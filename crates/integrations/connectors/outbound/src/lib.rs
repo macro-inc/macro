@@ -8,6 +8,12 @@
 
 /// The catalog's directory over the hosted app directory.
 pub(crate) mod app_directory;
+/// The table the connector service's connections are indexed in.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the connector service source reads it; it lands next")
+)]
+pub(crate) mod connector_connections;
 /// Builds the services from configuration: the only constructor of the adapters.
 pub mod composition;
 /// A fake of the services over in-memory sources, for tests (feature `test-fakes`).

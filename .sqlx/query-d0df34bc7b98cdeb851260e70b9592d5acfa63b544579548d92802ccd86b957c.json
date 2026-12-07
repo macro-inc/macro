@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM connector_events_applied\n            WHERE event_id IN (\n                SELECT event_id\n                FROM connector_events_applied\n                WHERE applied_at < NOW() - make_interval(days => $1)\n                LIMIT $2\n            )\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d0df34bc7b98cdeb851260e70b9592d5acfa63b544579548d92802ccd86b957c"
+}

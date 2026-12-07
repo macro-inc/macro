@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM connector_connections\n            WHERE user_id = $1 AND connection_id = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a2cfa1bf963ca10f4d380ee459d42d5df811cf4b69504adc935782071bf06020"
+}

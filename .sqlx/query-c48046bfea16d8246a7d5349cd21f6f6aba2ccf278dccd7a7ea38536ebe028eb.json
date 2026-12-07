@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO connector_events_applied (event_id)\n            VALUES ($1)\n            ON CONFLICT (event_id) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c48046bfea16d8246a7d5349cd21f6f6aba2ccf278dccd7a7ea38536ebe028eb"
+}
