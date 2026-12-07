@@ -172,10 +172,12 @@ impl Kms for FakeKms {
         context: &EncryptionContext,
     ) -> Result<Plaintext, KmsError> {
         self.begin(KmsOperation::Decrypt, key, context)?;
+        // KMS answers a damaged blob, another key's blob or a different
+        // context with InvalidCiphertextException.
         let (nonce, wrapped) = ciphertext
             .as_bytes()
             .split_first_chunk::<NONCE_LENGTH>()
-            .ok_or(KmsError::refused())?;
+            .ok_or(KmsError::invalid_ciphertext())?;
         let plaintext = self
             .wrapping_key
             .decrypt(
@@ -185,7 +187,7 @@ impl Kms for FakeKms {
                     aad: &Self::associated_data(key, context),
                 },
             )
-            .map_err(|_| KmsError::refused())?;
+            .map_err(|_| KmsError::invalid_ciphertext())?;
         Ok(Plaintext::new(plaintext))
     }
 

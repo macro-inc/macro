@@ -25,7 +25,10 @@ impl KmsError {
         }
     }
 
-    pub(crate) const fn invalid_ciphertext() -> Self {
+    /// KMS rejected the ciphertext: damaged, sealed under another key, or
+    /// opened with a different encryption context. Not retryable.
+    #[must_use]
+    pub const fn invalid_ciphertext() -> Self {
         Self {
             kind: KmsErrorKind::InvalidCiphertext,
         }
