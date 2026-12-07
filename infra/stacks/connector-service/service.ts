@@ -85,7 +85,10 @@ export function createSecurityGroups(args: {
     return securityGroup;
   };
   return {
-    task: group('task', 'Connector tasks: only the private NLB and public ALB in'),
+    task: group(
+      'task',
+      'Connector tasks: only the private NLB and public ALB in'
+    ),
     migration: group('migrate', 'Connector migration task: nothing in'),
   };
 }
@@ -476,8 +479,15 @@ function createAlarms(args: {
   publicEdge: PublicEdge;
   tags: Record<string, string>;
 }) {
-  const { name, serviceArn, serviceName, clusterName, privateApi, publicEdge, tags } =
-    args;
+  const {
+    name,
+    serviceArn,
+    serviceName,
+    clusterName,
+    privateApi,
+    publicEdge,
+    tags,
+  } = args;
   new EcsDeploymentFailureAlarm(`${name}-deployment-failure`, {
     serviceName: SERVICE_NAME,
     serviceArn,

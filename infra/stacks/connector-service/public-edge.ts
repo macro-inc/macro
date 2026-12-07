@@ -58,9 +58,7 @@ export function rateLimitedPathRegex(): string {
  * The web ACL's rules: the AWS managed groups cloud-storage-service runs, and
  * a per-IP rate limit on the connect and OAuth paths.
  */
-export function webAclRules(
-  name: string
-): aws.types.input.wafv2.WebAclRule[] {
+export function webAclRules(name: string): aws.types.input.wafv2.WebAclRule[] {
   return [
     {
       name: `${name}-rate-limit`,
@@ -176,7 +174,8 @@ export function createPublicEdge(args: {
   const securityGroup = new aws.ec2.SecurityGroup(`${name}-alb-sg`, {
     name: `${name}-alb-sg`,
     vpcId: network.vpcId,
-    description: 'Connector public ALB: HTTP(S) from the internet, the tasks out',
+    description:
+      'Connector public ALB: HTTP(S) from the internet, the tasks out',
     tags,
   });
   for (const port of [HTTP_PORT, TLS_PORT]) {
@@ -254,7 +253,11 @@ export function createPublicEdge(args: {
     defaultActions: [
       {
         type: 'redirect',
-        redirect: { protocol: 'HTTPS', port: `${TLS_PORT}`, statusCode: 'HTTP_301' },
+        redirect: {
+          protocol: 'HTTPS',
+          port: `${TLS_PORT}`,
+          statusCode: 'HTTP_301',
+        },
       },
     ],
     tags,
@@ -273,7 +276,10 @@ export function createPublicEdge(args: {
         { action: 'SUBSTITUTION', field: { fieldType: 'QUERY_STRING' } },
         {
           action: 'SUBSTITUTION',
-          field: { fieldType: 'SINGLE_HEADER', fieldKeys: [...SENSITIVE_HEADERS] },
+          field: {
+            fieldType: 'SINGLE_HEADER',
+            fieldKeys: [...SENSITIVE_HEADERS],
+          },
         },
       ],
     },
@@ -309,7 +315,9 @@ export function createPublicEdge(args: {
       ],
     },
     redactedFields: [
-      ...SENSITIVE_HEADERS.map((header) => ({ singleHeader: { name: header } })),
+      ...SENSITIVE_HEADERS.map((header) => ({
+        singleHeader: { name: header },
+      })),
       { queryString: {} },
     ],
   });

@@ -137,15 +137,18 @@ export function createPrivateApi(args: {
     }
   );
   for (const consumer of consumerSecurityGroupIds) {
-    new aws.vpc.SecurityGroupIngressRule(`${name}-consumer-in-${consumer.name}`, {
-      securityGroupId: consumerSecurityGroup.id,
-      description: `HTTPS from ${consumer.name}`,
-      referencedSecurityGroupId: consumer.id,
-      ipProtocol: 'tcp',
-      fromPort: TLS_PORT,
-      toPort: TLS_PORT,
-      tags,
-    });
+    new aws.vpc.SecurityGroupIngressRule(
+      `${name}-consumer-in-${consumer.name}`,
+      {
+        securityGroupId: consumerSecurityGroup.id,
+        description: `HTTPS from ${consumer.name}`,
+        referencedSecurityGroupId: consumer.id,
+        ipProtocol: 'tcp',
+        fromPort: TLS_PORT,
+        toPort: TLS_PORT,
+        tags,
+      }
+    );
   }
   const consumerEndpoint = new aws.ec2.VpcEndpoint(`${name}-consumer`, {
     vpcId: sharedVpcId,

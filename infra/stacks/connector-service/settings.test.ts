@@ -1,14 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import {
-  parsePublicHostnames,
-  parseVpcCidr,
-} from './settings';
+import { parsePublicHostnames, parseVpcCidr } from './settings';
 
 /** Top-level `config:` keys of a stack file, and their values as text. */
 function stackConfig(stackName: string): Map<string, string> {
-  const text = readFileSync(join(__dirname, `Pulumi.${stackName}.yaml`), 'utf8');
+  const text = readFileSync(
+    join(__dirname, `Pulumi.${stackName}.yaml`),
+    'utf8'
+  );
   const entries = new Map<string, string>();
   let key: string | undefined;
   for (const line of text.split('\n')) {

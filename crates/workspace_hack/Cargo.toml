@@ -420,7 +420,6 @@ hyper-util = { version = "0.1", default-features = false, features = ["client-pr
 mio = { version = "1", features = ["net", "os-ext"] }
 nix = { version = "0.31", features = ["feature", "fs", "ioctl", "mman", "socket"] }
 objc2 = { version = "0.6" }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["NSImage", "NSPasteboard", "NSPasteboardItem", "NSRunningApplication", "NSWorkspace", "objc2-core-graphics", "std"] }
 objc2-foundation = { version = "0.3" }
 rustix = { version = "1", features = ["net", "pipe", "system", "time"] }
 security-framework-sys = { version = "2" }
@@ -438,7 +437,6 @@ hyper-util = { version = "0.1", default-features = false, features = ["client-pr
 mio = { version = "1", features = ["net", "os-ext"] }
 nix = { version = "0.31", features = ["feature", "fs", "ioctl", "mman", "socket"] }
 objc2 = { version = "0.6" }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["NSImage", "NSPasteboard", "NSPasteboardItem", "NSRunningApplication", "NSWorkspace", "objc2-core-graphics", "std"] }
 objc2-foundation = { version = "0.3" }
 rustix = { version = "1", features = ["net", "pipe", "system", "time"] }
 security-framework-sys = { version = "2" }

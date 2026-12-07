@@ -102,10 +102,7 @@ const database = createDatabase({
   tags,
   vpcId: network.vpcId,
   subnetIds: network.privateSubnetIds,
-  clientSecurityGroupIds: [
-    securityGroups.task.id,
-    securityGroups.migration.id,
-  ],
+  clientSecurityGroupIds: [securityGroups.task.id, securityGroups.migration.id],
   kmsKeyArn: keys.databaseKey.arn,
 });
 createBackups({
