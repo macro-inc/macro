@@ -119,7 +119,7 @@ export type EntityConversationProps = {
   label?: string;
   /** The composer is rendered elsewhere, such as a floating mobile accessory. */
   hideComposer?: boolean;
-  /** Render nothing while there is no root to show. */
+  /** Hide empty writable discussions; keep view-only access notices visible. */
   hideWhenEmpty?: boolean;
   children?: (conversation: ConversationPresentation) => JSX.Element;
 };
