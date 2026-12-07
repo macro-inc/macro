@@ -1,0 +1,167 @@
+//! `keygen` and `mint-token`: connector tokens for local runs.
+//!
+//! `keygen --out <dir>` writes, refusing to overwrite:
+//! - `connector-token.key.pem`: the PKCS#8 private key (mode 0600);
+//! - `connector-token.pub.pem`: the SPKI public key;
+//! - `public-keys.json`: `[{"kid": .., "pem": ..}]`, the value of the
+//!   service's `CONNECTOR_TOKEN_PUBLIC_KEYS`.
+//!
+//! `mint-token` signs with that private key and prints the bearer. It
+//! refuses unless `ENVIRONMENT=local`: hosted tokens are minted by the
+//! services that hold the KMS key, never by hand.
+
+use std::fs::OpenOptions;
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use clap::Args;
+use connector_token::{Claims, Issue, MAX_LIFETIME_SECS, PemSigner, PublicKey, generate_keypair};
+use macro_env::Environment;
+use macro_env_var::maybe_env_vars;
+use macro_user_id::cowlike::CowLike;
+use macro_user_id::user_id::MacroUserIdStr;
+use rootcause::{Report, report};
+use uuid::Uuid;
+
+/// The private key's file name in `keygen`'s directory.
+pub(crate) const PRIVATE_KEY_FILE: &str = "connector-token.key.pem";
+/// The public key's file name.
+pub(crate) const PUBLIC_KEY_FILE: &str = "connector-token.pub.pem";
+/// The `CONNECTOR_TOKEN_PUBLIC_KEYS` value's file name.
+pub(crate) const PUBLIC_KEYS_JSON_FILE: &str = "public-keys.json";
+/// The `kid` a local key gets unless told otherwise.
+const DEFAULT_KID: &str = "local";
+
+maybe_env_vars! {
+    /// The issuer the service expects; `mint-token`'s default `--issuer`.
+    struct ConnectorTokenIssuer;
+    /// The audience the service expects; `mint-token`'s default `--audience`.
+    struct ConnectorTokenAudience;
+}
+
+/// `connector keygen`.
+#[derive(Args, Debug)]
+pub(crate) struct KeygenArgs {
+    /// The directory to write the key pair into (created if missing). Keep
+    /// it outside the repository.
+    #[arg(long)]
+    out: PathBuf,
+    /// The key's ID (`kid`).
+    #[arg(long, default_value = DEFAULT_KID)]
+    kid: String,
+}
+
+/// `connector mint-token`.
+#[derive(Args, Debug)]
+pub(crate) struct MintTokenArgs {
+    /// The PKCS#8 private key PEM (`keygen`'s `connector-token.key.pem`).
+    #[arg(long)]
+    key: PathBuf,
+    /// The key's ID, as in the service's `CONNECTOR_TOKEN_PUBLIC_KEYS`.
+    #[arg(long, default_value = DEFAULT_KID)]
+    kid: String,
+    /// The Macro user the token acts for: `macro|<email>`.
+    #[arg(long)]
+    user: String,
+    /// The agent acting for the user.
+    #[arg(long)]
+    agent: Option<Uuid>,
+    /// The agent session the call is part of.
+    #[arg(long)]
+    agent_session: Option<Uuid>,
+    /// The routine the call is part of.
+    #[arg(long)]
+    routine: Option<Uuid>,
+    /// Lifetime in seconds (at most 300).
+    #[arg(long, default_value_t = MAX_LIFETIME_SECS)]
+    ttl: u64,
+    /// `iss`; defaults to `CONNECTOR_TOKEN_ISSUER`.
+    #[arg(long)]
+    issuer: Option<String>,
+    /// `aud`; defaults to `CONNECTOR_TOKEN_AUDIENCE`.
+    #[arg(long)]
+    audience: Option<String>,
+}
+
+pub(crate) fn keygen(args: KeygenArgs) -> Result<(), Report> {
+    if args.kid.is_empty() {
+        return Err(report!("--kid is empty"));
+    }
+    std::fs::create_dir_all(&args.out)?;
+    let private = args.out.join(PRIVATE_KEY_FILE);
+    let public = args.out.join(PUBLIC_KEY_FILE);
+    let json = args.out.join(PUBLIC_KEYS_JSON_FILE);
+    for path in [&private, &public, &json] {
+        if path.exists() {
+            return Err(report!("refusing to overwrite an existing key file")
+                .attach(path.display().to_string()));
+        }
+    }
+
+    let pair = generate_keypair()?;
+    let keys = vec![PublicKey {
+        kid: args.kid,
+        pem: pair.public_pem.clone(),
+    }];
+    write_new(&private, pair.private_pem.as_bytes(), 0o600)?;
+    write_new(&public, pair.public_pem.as_bytes(), 0o644)?;
+    write_new(&json, serde_json::to_string(&keys)?.as_bytes(), 0o644)?;
+    println!("{}", private.display());
+    println!("{}", public.display());
+    println!("{}", json.display());
+    Ok(())
+}
+
+/// Creates `path` (never overwriting) with `mode`, holding `bytes`.
+fn write_new(path: &Path, bytes: &[u8], mode: u32) -> Result<(), Report> {
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(mode)
+        .open(path)?;
+    file.write_all(bytes)?;
+    Ok(())
+}
+
+pub(crate) async fn mint_token(args: MintTokenArgs) -> Result<(), Report> {
+    match Environment::new_from_env() {
+        Ok(Environment::Local) => {}
+        _ => {
+            return Err(report!(
+                "mint-token runs only with ENVIRONMENT=local; hosted connector tokens are \
+                 minted by the services holding the KMS key"
+            ));
+        }
+    }
+    let issuer = args
+        .issuer
+        .or_else(|| ConnectorTokenIssuer::new().map(|v| v.as_ref().to_owned()))
+        .ok_or_else(|| report!("pass --issuer or set CONNECTOR_TOKEN_ISSUER"))?;
+    let audience = args
+        .audience
+        .or_else(|| ConnectorTokenAudience::new().map(|v| v.as_ref().to_owned()))
+        .ok_or_else(|| report!("pass --audience or set CONNECTOR_TOKEN_AUDIENCE"))?;
+    let user = MacroUserIdStr::parse_from_str(&args.user)
+        .map_err(|_| report!("--user is not a Macro user ID (macro|<email>)"))?
+        .into_owned();
+
+    let pem = std::fs::read_to_string(&args.key)?;
+    let signer = PemSigner::from_pkcs8_pem(args.kid, &pem)?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+    let claims = Claims::issue(
+        Issue {
+            issuer,
+            audience,
+            user,
+            agent_id: args.agent,
+            agent_session_id: args.agent_session,
+            routine_id: args.routine,
+            ttl_secs: args.ttl,
+        },
+        now,
+    )?;
+    println!("{}", connector_token::mint(&signer, &claims).await?);
+    Ok(())
+}

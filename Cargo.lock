@@ -7658,11 +7658,14 @@ dependencies = [
  "connector_defs",
  "connector_outbound",
  "connector_testkit",
+ "connector_token",
  "http 1.4.0",
  "macro_aws_config",
  "macro_entrypoint",
+ "macro_env",
  "macro_env_var",
  "macro_kms",
+ "macro_user_id",
  "rootcause",
  "serde",
  "serde_json",
@@ -7675,6 +7678,36 @@ dependencies = [
  "tracing",
  "url",
  "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "connector_client"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "bytes",
+ "connector_core",
+ "connector_e2e",
+ "connector_inbound",
+ "connector_outbound",
+ "connector_testkit",
+ "hex",
+ "hmac 0.12.1",
+ "http 1.4.0",
+ "http-body-util",
+ "macro_tower_layers",
+ "macro_user_id",
+ "reqwest 0.13.4",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "subtle",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "url",
  "workspace-hack",
 ]
 
@@ -7829,6 +7862,7 @@ dependencies = [
  "aws-sdk-secretsmanager",
  "aws-types",
  "axum",
+ "clap",
  "connector_core",
  "connector_defs",
  "connector_inbound",
@@ -7880,6 +7914,24 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "workspace-hack",
+]
+
+[[package]]
+name = "connector_token"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.3.4",
+ "jsonwebtoken 10.3.0",
+ "macro_user_id",
+ "p256 0.13.2",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "uuid",
  "workspace-hack",
 ]
 

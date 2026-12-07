@@ -1,11 +1,17 @@
 # connector_cli
 
-`connector-migrate`: re-seals Macro Connect's grants into the connector
-service's store. Run book, refusals and mapping: [README](README.md). Family
-guide: [`connector`](../AGENTS.md).
+Two binaries. Family guide: [`connector`](../AGENTS.md).
+
+- `connector` (`src/bin/connector/`): the operator's CLI. `main.rs` only
+  registers subcommand groups; each group is its own module file
+  (`token.rs`: `keygen`, and `mint-token`, which refuses unless
+  `ENVIRONMENT=local`).
+- `connector-migrate` (`src/main.rs`): re-seals Macro Connect's grants into
+  the connector service's store. Run book, refusals and mapping:
+  [README](README.md).
 
 **On hold (2026-12-06):** whether Macro Connect's grants migrate at all is
-undecided, so this job is frozen as it is: don't extend it, or anything that
+undecided, so `connector-migrate` is frozen as it is: don't extend it, or anything that
 only serves it (per-customer partition URLs), until that is decided.
 
 ## Gotchas

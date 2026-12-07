@@ -8,6 +8,10 @@ version = "0.1.0"
 name = "connector-migrate"
 path = "src/main.rs"
 
+[[bin]]
+name = "connector"
+path = "src/bin/connector/main.rs"
+
 [dependencies]
 async-trait = { workspace = true }
 chrono = { workspace = true }
@@ -15,10 +19,13 @@ clap = { workspace = true, features = ["derive"] }
 connector_core = { workspace = true }
 connector_defs = { workspace = true }
 connector_outbound = { workspace = true }
+connector_token = { workspace = true }
 macro_aws_config = { workspace = true }
 macro_entrypoint = { workspace = true }
+macro_env = { workspace = true }
 macro_env_var = { workspace = true }
 macro_kms = { workspace = true }
+macro_user_id = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

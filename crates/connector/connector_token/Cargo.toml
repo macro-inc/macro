@@ -1,0 +1,21 @@
+[package]
+edition = "2024"
+name = "connector_token"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+base64 = { workspace = true }
+getrandom = { workspace = true }
+jsonwebtoken = { workspace = true }
+macro_user_id = { workspace = true }
+p256 = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }

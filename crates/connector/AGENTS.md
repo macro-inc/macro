@@ -9,6 +9,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 
 Crates: [`connector`](connector/AGENTS.md),
 [`connector_defs`](connector_defs/AGENTS.md) (the provider definitions and
-URL fixtures), and [`connector_testkit`](connector_testkit/AGENTS.md) (test
-doubles and the service suites; a dev-dependency only, never a normal one).
+URL fixtures), [`connector_testkit`](connector_testkit/AGENTS.md) (test
+doubles and the service suites; a dev-dependency only, never a normal one),
+and [`connector_token`](connector_token/AGENTS.md) (the connector token:
+minting, verifying, local keys).
 The binary is [`services/connector_service`](../../services/connector_service/AGENTS.md).
