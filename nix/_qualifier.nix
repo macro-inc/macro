@@ -17,6 +17,8 @@ rustPlatform.buildRustPackage (finalAttrs: {
   cargoHash = "sha256-AP4qMCvCClsA818LpXen4oUDcqvZGQI7LTDY3txhBPU=";
 
   nativeCheckInputs = [ git ];
+  # The test can hit BrokenPipe when the CLI rejects the flags before reading stdin.
+  checkFlags = [ "--skip=test_record_stdin_rejects_file_flag" ];
 
   meta = {
     description = "Record code-quality annotations alongside source files";
