@@ -110,8 +110,17 @@ pub struct SessionPrefixError(pub String);
 /// `bytes` OS random bytes, URL-safe base64 without padding.
 fn random(bytes: usize) -> String {
     let mut buf = vec![0u8; bytes];
-    // The port can't return an error, and without OS randomness no ID or
-    // token is safe to hand out: stop rather than continue predictably.
-    getrandom::fill(&mut buf).expect("the OS random number generator failed");
+    if let Err(error) = getrandom::fill(&mut buf) {
+        // A deliberate abort, not a panic: `Ids` returns plain values (it
+        // can't carry an error), and without OS randomness no session ID,
+        // state or token is safe to hand out, on this request or any other.
+        // Stop the process (and let the orchestrator replace it) rather than
+        // continue predictably.
+        tracing::error!(
+            code = error.raw_os_error(),
+            "the OS random number generator failed; aborting"
+        );
+        std::process::abort();
+    }
     URL_SAFE_NO_PAD.encode(buf)
 }
