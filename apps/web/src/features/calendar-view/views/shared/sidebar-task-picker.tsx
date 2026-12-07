@@ -2,7 +2,7 @@ import { SidebarTaskPicker } from '@app/features/calendar/components/tasks/Sideb
 import { createMemo, createSignal } from 'solid-js';
 import { useCalendarSidebarTasks } from './sidebar-tasks-context';
 
-/** Mounted only while the picker is open. Search stays scoped to my open, undated tasks. */
+/** Mounted only while open. Existing recents precede typed search of my open tasks. */
 export function CalendarSidebarTaskPicker(props: {
   onClose: () => void;
   onAdded?: () => void;
@@ -10,15 +10,17 @@ export function CalendarSidebarTaskPicker(props: {
   const sidebar = useCalendarSidebarTasks();
   const [query, setQuery] = createSignal('');
   const source = sidebar.search(query);
-  const tasks = createMemo(() =>
-    source
+  const tasks = createMemo(() => {
+    const candidates = source
       .tasks()
       .filter(
         (task) =>
           !sidebar.added().includes(task.id) &&
-          !sidebar.planning()?.isPlanned(task.id)
-      )
-  );
+          !sidebar.planning()?.isPlanned(task.id) &&
+          !sidebar.source.tasks().some((listed) => listed.id === task.id)
+      );
+    return query().trim() ? candidates : candidates.slice(0, 8);
+  });
   return (
     <SidebarTaskPicker
       source={{

@@ -123,6 +123,7 @@ export function useCalendarOpenTasks(
       requested.ids?.length !== 0
       ? {
           ...viewContext(id, DEFAULT_TASK_FACET_SELECTION),
+          tab: requested.ids ? ('team-tasks' as const) : ('my-tasks' as const),
           dueDate: requested.dueDate,
         }
       : undefined;

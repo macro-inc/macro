@@ -10,7 +10,6 @@ export type SidebarTasks = {
   added: () => readonly string[];
   add: (task: CalendarTaskItem) => void;
   remove: (id: string) => void;
-  reveal: () => string | undefined;
 };
 
 export const SidebarTasksContext = createContext<SidebarTasks>();

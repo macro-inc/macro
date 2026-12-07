@@ -751,23 +751,28 @@ With `enable-calendar-tasks` (read with `enable-task-start-date` by
 `useCalendarTasksFlag`), a persisted collapsible `Tasks` section sits directly below
 the mini calendar, above Booking links: the viewer's open tasks (the Tasks view's
 My tasks, default statuses) with a due date or planned time, plus tasks explicitly
-added to this list. Due dates sort soonest first, then planned-only tasks, then
-added undated tasks in insertion order. Five rows show initially; Show more reveals
+added to this list. Explicit additions come first, newest first, then automatic
+dated tasks soonest due first and planned-only tasks. Stable ID ties keep equal
+dates in the same order after refetch. Five rows show initially; Show more reveals
 and pages through the rest, and Show less folds it back.
 The header's `Assigned to me` is a fixed label. Its **+** opens **Search tasks**:
-it starts with only the search field. Typing searches the viewer's other open
-tasks by name through indexed Tasks search; there is no empty-query browse read.
-Picking one adds it immediately without setting a due date or planning time, and
-expands the list to reveal it. Arrow keys move through results, Enter adds, and
+it offers up to eight recent tasks in the existing Quick Access ranking, excluding
+listed tasks and tasks known to be completed or canceled. It reads the existing
+cache window without additional hydration or a new backend query; fewer or no suggestions
+are valid. Typing switches to indexed search of the viewer's open assigned tasks.
+Picking one adds it at the top without setting a due date or planning time.
+The existing Show more/Show less choice stays unchanged, and additions retain
+their saved order after reload or background refetch. Arrow keys move through results, Enter adds, and
 Escape closes and returns focus to the opener. With no matches the picker says
 **No tasks match**.
-An empty sidebar says **No tasks in this list**. Added undated rows expose Remove
+An empty sidebar says **No tasks in this list**. Added undated, unplanned rows expose Remove
 on hover or keyboard focus (always on touch); this changes only list membership.
 The IDs persist per user in browser storage (`calendar-added-tasks:v1`), following
 the collapsed-section preference. They survive reloads on this browser. A saved
-task that gains a due date or planned time appears once among dated/planned rows;
-its saved membership remains if that date is cleared. Completed, canceled,
-unassigned and inaccessible tasks stay out; reopening an added task brings it back.
+task that gains a due date or planned time appears once in its saved position.
+Completed, canceled and inaccessible tasks stay out; reopening an added task brings
+it back. An explicitly chosen task stays even if not assigned to the viewer; the
+automatic dated list and typed search remain assigned-to-me.
 Planned membership follows the existing next-28-days planned marker window.
 On a phone, the menu's Tasks header opens the same picker in a sheet. A row's circle completes the task (as the Tasks list does): it
 ticks at once and the row stays until the list drops it (about a second), or

@@ -195,7 +195,7 @@ test.describe('dated and added calendar sidebar tasks', () => {
     await add.click();
     const search = page.getByRole('combobox', { name: 'Search tasks' });
     await expect(search).toBeFocused();
-    await expect(page.getByRole('option')).toHaveCount(0);
+    await expect(page.getByRole('option')).toHaveCount(8);
     await search.fill('Open task 28');
     await page
       .getByRole('option', { name: 'Open task 28', exact: true })
@@ -210,10 +210,23 @@ test.describe('dated and added calendar sidebar tasks', () => {
     await page.getByRole('button', { name: /Show.*more|More tasks/ }).click();
     await expect(row).toBeVisible();
     await row.hover();
+    await page.evaluate(() => {
+      document.body.dataset.removePresses = '0';
+      for (const type of ['pointerdown', 'mousedown'])
+        document.body.addEventListener(type, () => {
+          document.body.dataset.removePresses = String(
+            Number(document.body.dataset.removePresses) + 1
+          );
+        });
+    });
     await row
       .getByRole('button', { name: 'Remove Open task 28 from list' })
       .click();
     await expect(row).toHaveCount(0);
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-remove-presses',
+      '0'
+    );
     await add.click();
     await search.fill('Open task 28');
     await expect(
@@ -240,6 +253,15 @@ test.describe('dated and added calendar sidebar tasks', () => {
     await expect(
       page.getByRole('option', { name: 'Open task 28', exact: true })
     ).toBeVisible();
+    await search.dispatchEvent('keydown', {
+      key: 'Enter',
+      code: 'Enter',
+      keyCode: 229,
+      isComposing: false,
+      bubbles: true,
+    });
+    await expect(search).toBeVisible();
+    await expect(page.locator('[data-calendar-task="task-27"]')).toHaveCount(0);
     await page.keyboard.press('Enter');
     const row = page.locator('[data-calendar-task="task-27"]');
     await expect(row).toBeVisible();
@@ -271,4 +293,87 @@ test.describe('dated and added calendar sidebar tasks', () => {
     await expect(row).toHaveCount(0);
     await context.close();
   });
+});
+
+// The picker reads existing recents in their order; it never browses the whole account.
+test('offers eight eligible recent tasks before typing and uses search when typed', async ({
+  page,
+}) => {
+  await openList(page, '?sidebar');
+  await page.getByRole('button', { name: 'Add a task', exact: true }).click();
+  const search = page.getByRole('combobox', { name: 'Search tasks' });
+  await expect(page.getByRole('option')).toHaveText([
+    'Open task 19',
+    'Open task 11',
+    'Open task 27',
+    'Open task 15',
+    'Open task 21',
+    'Open task 23',
+    'Open task 10',
+    'Open task 16',
+  ]);
+  await search.fill('Open task 28');
+  await expect(page.getByRole('option')).toHaveText(['Open task 28']);
+  await search.fill('');
+  await page.getByRole('option', { name: 'Open task 19', exact: true }).click();
+  await page.getByRole('button', { name: 'Add a task', exact: true }).click();
+  await expect(
+    page.getByRole('option', { name: 'Open task 19', exact: true })
+  ).toHaveCount(0);
+  await expect(page.getByRole('option')).toHaveCount(8);
+  await openList(page, '?sidebar&noRecents');
+  await page.getByRole('button', { name: 'Add a task', exact: true }).click();
+  await expect(page.getByRole('option')).toHaveCount(0);
+  await expect(page.getByText('No tasks match', { exact: true })).toHaveCount(
+    0
+  );
+  await search.fill('Open task 28');
+  await expect(page.getByRole('option')).toHaveText(['Open task 28']);
+});
+
+test('prepends additions without expanding and preserves order on reload and refetch', async ({
+  page,
+}) => {
+  await openList(page, '?sidebar');
+  const rows = page.locator('[data-calendar-task]');
+  const ids = () =>
+    rows.evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute('data-calendar-task'))
+    );
+  const add = async (title: string) => {
+    await page.getByRole('button', { name: 'Add a task', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Search tasks' }).fill(title);
+    await page.getByRole('option', { name: title, exact: true }).click();
+  };
+  await expect
+    .poll(ids)
+    .toEqual(['task-0', 'task-1', 'task-2', 'task-3', 'task-4']);
+  await add('Open task 28');
+  await expect
+    .poll(ids)
+    .toEqual(['task-27', 'task-0', 'task-1', 'task-2', 'task-3']);
+  await expect(
+    page.getByRole('button', { name: 'Show less', exact: true })
+  ).toHaveCount(0);
+  await add('Open task 27');
+  const collapsed = ['task-26', 'task-27', 'task-0', 'task-1', 'task-2'];
+  await expect.poll(ids).toEqual(collapsed);
+  await page
+    .getByRole('button', { name: 'Refresh task data', exact: true })
+    .click();
+  await expect.poll(ids).toEqual(collapsed);
+  await page.reload();
+  await expect.poll(ids).toEqual(collapsed);
+  await page.getByRole('button', { name: 'Show more', exact: true }).click();
+  await expect(rows).toHaveCount(10);
+  const expanded = await ids();
+  await add('Open task 26');
+  await expect.poll(ids).toEqual(['task-25', ...expanded]);
+  await expect(
+    page.getByRole('button', { name: 'Show less', exact: true })
+  ).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Refresh task data', exact: true })
+    .click();
+  await expect.poll(ids).toEqual(['task-25', ...expanded]);
 });

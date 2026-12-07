@@ -667,13 +667,17 @@ With the flag off nothing about plans shows and no planned-session query runs.
 
 The calendar's Tasks section includes your open tasks with a due date or planned
 time, plus ones you add with its **+** (the Tasks header on a phone opens the
-picker sheet). The picker starts with a search field and shows results after typing.
-Search and pick adds a task without setting any time or date;
-its membership survives reloads per user on this browser. Five rows show initially,
-then **Show more**. Hover or focus an added undated row to remove it from the list;
+picker sheet). Up to eight cached recent tasks appear before typing, in Quick
+Access order, excluding listed and known closed tasks. Typing switches to indexed
+search of open assigned tasks. Picking adds a task first without setting any time or date;
+its membership and newest-first order survive reloads per user on this browser.
+Added tasks precede dated tasks, which sort soonest due first. Adding keeps the
+current Show more/Show less choice. Five rows show initially,
+then **Show more**. Hover or focus an added undated, unplanned row to remove it from the list;
 on touch the remove control stays visible. This never deletes or edits the task.
 Saved membership is retained while a task is dated or completed: it appears once
-among dated rows, disappears while completed, and returns if reopened.
+in its saved position, disappears while completed, and returns if reopened.
+Explicitly chosen tasks can remain unassigned; automatic dated rows stay assigned-to-me.
 
 On desktop, dragging a task from the calendar's Tasks section onto a time opens
 the slot popover with **Plan time** selected each time. Enter plans an hour;

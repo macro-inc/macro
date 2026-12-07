@@ -28,7 +28,20 @@ const TaskDragSource = lazyNamed(
 
 /** One membership and query owner for the header picker and its list. */
 export function CalendarSidebarTasksProvider(props: ParentProps) {
-  const preferences = createSidebarTaskPreferences(useUserId());
+  const userId = useUserId();
+  return (
+    <Show when={userId()} keyed>
+      {(viewer) => (
+        <UserSidebarTasksProvider userId={viewer}>
+          {props.children}
+        </UserSidebarTasksProvider>
+      )}
+    </Show>
+  );
+}
+
+function UserSidebarTasksProvider(props: ParentProps<{ userId: string }>) {
+  const preferences = createSidebarTaskPreferences(() => props.userId);
   const sessionsEnabled = useCalendarSessionsFlag();
   const [planning, setPlanning] = createSignal<PlannedTasksHandle>();
   const state = createSidebarTasks(
@@ -113,7 +126,6 @@ export function CalendarTasksList(props: {
           !planning()?.isPlanned(id)
         }
         onRemove={sidebar.remove}
-        revealTask={sidebar.reveal()}
         emptyLabel={t('calendar.noSidebarTasks')}
       />
     </>

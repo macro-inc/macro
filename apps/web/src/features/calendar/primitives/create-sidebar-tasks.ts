@@ -32,12 +32,11 @@ export function createSidebarTasks(
   plannedIds: Accessor<readonly string[]>,
   createSource: (options: Accessor<SidebarTaskQuery>) => SidebarTaskSource
 ) {
-  const [reveal, setReveal] = createSignal<string>();
   const [picked, setPicked] = createSignal<CalendarTaskItem>();
   const [selectedIds, setSelectedIds] = createSignal<string[]>([]);
   const due = createSource(() => ({ dueDate: { hasDate: true }, pageSize: 5 }));
   const ids = createMemo(() => [
-    ...new Set([...plannedIds(), ...preferences.ids()]),
+    ...new Set([...preferences.ids().toReversed(), ...plannedIds()]),
   ]);
   const [extraLimit, setExtraLimit] = createSignal(5);
   const chunks = createMemo(() => {
@@ -75,25 +74,36 @@ export function createSidebarTasks(
       byId.set(immediate.id, immediate);
     const all = [...byId.values()];
     const dated = all.filter(
-      (task) => task.due || plannedIds().includes(task.id)
+      (task) =>
+        !preferences.ids().includes(task.id) &&
+        (task.due || plannedIds().includes(task.id))
     );
     dated.sort(
-      (a, b) => (a.due?.getTime() ?? Infinity) - (b.due?.getTime() ?? Infinity)
+      (a, b) =>
+        (a.due?.getTime() ?? Infinity) - (b.due?.getTime() ?? Infinity) ||
+        a.id.localeCompare(b.id)
     );
-    const added = preferences.ids().flatMap((id) => {
-      const task = byId.get(id);
-      return task && !task.due && !plannedIds().includes(id) ? [task] : [];
-    });
-    return [...dated, ...added];
+    const added = preferences
+      .ids()
+      .toReversed()
+      .flatMap((id) => {
+        const task = byId.get(id);
+        return task ? [task] : [];
+      });
+    return [...added, ...dated];
   });
   return {
     source: {
       tasks,
       loading: () =>
-        (due.loading() ||
+        ((due.loading() ||
           extras().some((source) => source.loading()) ||
           recent.loading()) &&
-        tasks().length === 0,
+          tasks().length === 0) ||
+        (!picked() &&
+          preferences.ids().length > 0 &&
+          extras().some((source) => source.loading()) &&
+          !tasks().some((task) => preferences.ids().includes(task.id))),
       error: () =>
         due.error() ||
         recent.error() ||
@@ -116,11 +126,12 @@ export function createSidebarTasks(
     },
     added: preferences.ids,
     add: (task: CalendarTaskItem) => {
+      const alreadyAdded = preferences.ids().includes(task.id);
       batch(() => {
         setPicked(task);
         preferences.add(task.id);
+        if (!alreadyAdded) setExtraLimit((limit) => limit + 1);
         setSelectedIds((previous) => [...new Set([...previous, task.id])]);
-        setReveal(task.id);
       });
     },
     remove: (id: string) => {
@@ -130,6 +141,5 @@ export function createSidebarTasks(
       );
       preferences.remove(id);
     },
-    reveal,
   };
 }

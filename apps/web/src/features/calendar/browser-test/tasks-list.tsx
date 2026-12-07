@@ -1,5 +1,6 @@
 import '@fontsource-variable/inter';
 import '../../../index.css';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { Accessor } from 'solid-js';
 import { createMemo, createSignal, Show } from 'solid-js';
@@ -30,6 +31,7 @@ declare global {
   }
 }
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
+applyTheme('Macro Light');
 
 const TITLES = ['Send the invoice', 'Book the venue', 'Pay the deposit'];
 const params = new URLSearchParams(location.search);
@@ -110,6 +112,8 @@ function SidebarFixture() {
       index
     ),
     due: index < 7 ? new Date(2030, 0, index + 1) : undefined,
+    completed: index === 24,
+    canceled: index === 23,
   }));
   const [all, setAll] = createSignal(initial);
   const preferences = createSidebarTaskPreferences(() => 'fixture-viewer');
@@ -119,14 +123,20 @@ function SidebarFixture() {
     const limit = () => pages() * (options().pageSize ?? 20);
     const matches = createMemo(() => {
       const filter = options();
-      return all().filter(
-        (task) =>
-          !task.completed &&
-          (!filter.ids || filter.ids.includes(task.id)) &&
-          (!filter.dueDate ||
-            !('hasDate' in filter.dueDate) ||
-            !!task.due === filter.dueDate.hasDate)
-      );
+      return all()
+        .filter(
+          (task) =>
+            !task.completed &&
+            !task.canceled &&
+            (!filter.ids || filter.ids.includes(task.id)) &&
+            (!filter.dueDate ||
+              !('hasDate' in filter.dueDate) ||
+              !!task.due === filter.dueDate.hasDate)
+        )
+        .sort(
+          (a, b) =>
+            (a.due?.getTime() ?? Infinity) - (b.due?.getTime() ?? Infinity)
+        );
     });
     return {
       tasks: () => matches().slice(0, limit()),
@@ -160,15 +170,24 @@ function SidebarFixture() {
         planning,
         search: (text) => {
           const source = createSource(() => ({ dueDate: { hasDate: false } }));
+          const recents = () =>
+            params.has('noRecents')
+              ? []
+              : [24, 23, 8, 0, 18, 10, 26, 14, 20, 22, 9, 15, 13, 27].flatMap(
+                  (index) =>
+                    all().find((task) => task.id === `task-${index}`) ?? []
+                );
           return {
             ...source,
+            hasMore: () => false,
             tasks: () =>
-              all().filter(
+              (text().trim() ? all() : recents()).filter(
                 (task) =>
-                  text().trim().length > 0 &&
                   !task.completed &&
-                  !task.due &&
-                  task.title.toLowerCase().includes(text().toLowerCase())
+                  !task.canceled &&
+                  (!text().trim() ||
+                    (!task.due &&
+                      task.title.toLowerCase().includes(text().toLowerCase())))
               ),
           };
         },
@@ -207,9 +226,14 @@ function SidebarFixture() {
             !plannedIds().includes(id)
           }
           onRemove={state.remove}
-          revealTask={state.reveal()}
           emptyLabel="No tasks in this list"
         />
+        <button
+          type="button"
+          onClick={() => setAll((tasks) => tasks.toReversed())}
+        >
+          Refresh task data
+        </button>
       </main>
     </SidebarTasksContext.Provider>
   );

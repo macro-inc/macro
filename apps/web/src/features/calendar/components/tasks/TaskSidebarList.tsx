@@ -5,16 +5,7 @@ import { Key } from '@solid-primitives/keyed';
 import { Button } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { cn } from '@ui/utils/classname';
-import {
-  createEffect,
-  createSignal,
-  For,
-  Match,
-  on,
-  onCleanup,
-  Show,
-  Switch,
-} from 'solid-js';
+import { createSignal, For, Match, onCleanup, Show, Switch } from 'solid-js';
 import { taskDueLabel } from '../../core/calendar-task';
 import type { CalendarTaskActions } from '../../hooks/use-calendar-task-actions';
 import { calendarTaskUrgency } from '../../utils/calendar-task-entity';
@@ -54,7 +45,7 @@ function keepKeyboardInList(
 }
 
 /**
- * My open tasks, soonest due first: the first five, and the rest on request.
+ * Calendar tasks in source order: the first five, and the rest on request.
  * A pressed checkbox reads done at once, and its row leaves when the list lets
  * the task go.
  */
@@ -67,7 +58,6 @@ export function TaskSidebarList(props: {
   planned?: (taskId: string) => boolean;
   removable?: (taskId: string) => boolean;
   onRemove?: (taskId: string) => void;
-  revealTask?: string;
   emptyLabel?: string;
   ref?: (element: HTMLDivElement) => void;
 }) {
@@ -75,21 +65,6 @@ export function TaskSidebarList(props: {
   const calendar = createDateBucketBoundariesSignal();
   // The choice outlives count changes, as the team out-of-office list's does.
   const [expanded, setExpanded] = createSignal(false);
-  createEffect(
-    on(
-      () => props.revealTask,
-      (id) => {
-        if (!id) return;
-        setExpanded(true);
-        queueMicrotask(() => {
-          const row = Array.from(list.querySelectorAll<HTMLElement>(ROW)).find(
-            (element) => element.dataset.calendarTask === id
-          );
-          row?.scrollIntoView({ block: 'nearest' });
-        });
-      }
-    )
-  );
   const tasks = () => props.source.tasks();
   const hiddenCount = () => tasks().length - INLINE_LIMIT;
   const shown = () => (expanded() ? tasks() : tasks().slice(0, INLINE_LIMIT));

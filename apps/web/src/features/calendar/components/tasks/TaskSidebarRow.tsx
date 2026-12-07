@@ -87,8 +87,8 @@ export function TaskSidebarRow(props: {
           size="icon-xs"
           class="absolute right-0 top-1/2 -translate-y-1/2 not-touch:opacity-0 group-hover/task:opacity-100 group-focus-within/task:opacity-100"
           aria-label={t('calendar.removeSidebarTask', { title: title() })}
-          onPointerDown={(event) => event.stopPropagation()}
-          onMouseDown={(event) => event.stopPropagation()}
+          on:pointerdown={(event) => event.stopPropagation()}
+          on:mousedown={(event) => event.stopPropagation()}
           onClick={() => props.onRemove?.()}
         >
           <XIcon class="size-3" />

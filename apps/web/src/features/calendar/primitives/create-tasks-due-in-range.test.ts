@@ -162,15 +162,15 @@ describe('calendar sidebar task windows', () => {
       }));
       expect(mounted.state.source.tasks()).toHaveLength(5);
       expect(mounted.measured.reads - before).toBe(0);
-      mounted.records.get('task-0')![1]((value) => ({
+      mounted.records.get(`task-${size - 3}`)![1]((value) => ({
         ...value,
         completed: true,
       }));
       expect(mounted.state.source.tasks().map((value) => value.id)).toEqual([
-        'task-1',
-        'task-2',
-        'task-3',
-        'task-4',
+        `task-${size - 4}`,
+        `task-${size - 5}`,
+        `task-${size - 6}`,
+        `task-${size - 7}`,
       ]);
       expect(mounted.measured.reads - before).toBe(1);
       await mounted.state.source.loadMore();
@@ -183,9 +183,9 @@ describe('calendar sidebar task windows', () => {
       expect(
         mounted.state.source
           .tasks()
-          .slice(-2)
+          .slice(0, 2)
           .map((value) => value.id)
-      ).toEqual([firstAdded.id, secondAdded.id]);
+      ).toEqual([secondAdded.id, firstAdded.id]);
       expect(mounted.state.source.tasks()).toHaveLength(26);
       expect(mounted.measured.largestIds).toBe(20);
       mounted.dispose();

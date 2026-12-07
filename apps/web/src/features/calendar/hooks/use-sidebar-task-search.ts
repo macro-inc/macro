@@ -5,6 +5,8 @@ import { buildTaskSearchRequest } from '@app/features/tasks-view/queries/task-se
 import { usePending } from '@app/observability/flow';
 import { useUserId } from '@core/context/user';
 import { isTaskEntity } from '@entity';
+import { isTaskClosed } from '@entity/utils/task-properties';
+import { useQuickAccessEntities } from '@property/editors/selectors/entityUtils';
 import { type Accessor, createMemo } from 'solid-js';
 import { calendarTaskOf } from '../utils/calendar-task-entity';
 import { useCalendarTasksFlag } from './use-calendar-ui-flag';
@@ -14,6 +16,17 @@ export function useSidebarTaskSearch(text: Accessor<string>) {
   const userId = useUserId();
   const enabled = useCalendarTasksFlag();
   const typed = () => text().trim().length > 0;
+  const recents = useQuickAccessEntities(
+    () => 'TASK',
+    () => '',
+    () => enabled() && !!userId() && !typed()
+  );
+  const suggested = createMemo(() =>
+    recents
+      .items()
+      .filter((item) => !isTaskClosed(item.data))
+      .map((item) => calendarTaskOf(item.data))
+  );
   const context = () => ({
     tab: 'my-tasks' as const,
     userId: userId(),
@@ -45,10 +58,11 @@ export function useSidebarTaskSearch(text: Accessor<string>) {
       .filter((task) => taskMatchesView(task, context()))
       .map(calendarTaskOf)
   );
-  const loading = () => typed() && (search.isLoading() || search.isSettling());
+  const loading = () =>
+    typed() ? search.isLoading() || search.isSettling() : recents.isLoading();
   usePending('calendar.tasks.search', loading);
   return {
-    tasks: () => (typed() ? found() : []),
+    tasks: () => (typed() ? found() : suggested()),
     loading,
     error: () => (typed() ? search.error() : undefined),
     hasMore: () => typed() && search.hasNextPage(),

@@ -51,7 +51,7 @@ export function SidebarTaskPicker(props: {
             list.setSelectedIndex(0);
           }}
           onKeyDown={(event) => {
-            if (event.isComposing) return;
+            if (event.isComposing || event.keyCode === 229) return;
             if (
               ['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(event.key)
             ) {
@@ -118,7 +118,7 @@ export function SidebarTaskPicker(props: {
                   decorative
                   class="size-4 shrink-0"
                 />
-                <span class="min-w-0 flex-1 truncate">
+                <span class="min-w-0 flex-1 whitespace-normal break-words">
                   {task.title || t('calendar.taskListUntitledTask')}
                 </span>
               </>
