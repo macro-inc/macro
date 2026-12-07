@@ -1,9 +1,9 @@
 //! OpenAPI document for the agent harness service's session routes.
 
-use agent_session_inbound::axum_router::agent_defaults::{AgentDefaultBody, AgentDefaultsBody};
 use agent_harness_core::mode_choice::AgentMode;
 use agent_harness_inbound::capability_discovery;
 use agent_session_core::coding_agents::CodingAgent;
+use agent_session_inbound::axum_router::agent_defaults::{AgentDefaultBody, AgentDefaultsBody};
 use utoipa::{
     Modify, OpenApi,
     openapi::security::{Http, HttpAuthScheme, SecurityScheme},

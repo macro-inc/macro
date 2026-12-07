@@ -1,7 +1,7 @@
 use super::*;
-use agent_session_core::agent_defaults::AgentDefaults;
 use agent_harness_core::sandbox::SandboxResizeEffect;
 use agent_harness_core::testing::helpers::egress::test_egress;
+use agent_session_core::agent_defaults::AgentDefaults;
 use agent_session_core::coding_preferences::CodingPreferences;
 use agent_session_core::error::Result as SessionResult;
 use bot_id::BotId;

@@ -8,11 +8,11 @@ use agent_harness_core::{
     model::{SessionBlocker, SpawnContainer},
     ports::{ContainerManager, ReachableRepositories},
 };
-use agent_session_core::agent_defaults::AgentDefaults;
 use agent_harness_outbound::cursor::{
     CURSOR_PROVIDER, CursorApiKeys, CursorContainerManager, keys::ResolvedCursorConfig,
     pipe::PipeSender,
 };
+use agent_session_core::agent_defaults::AgentDefaults;
 use agent_session_core::coding_preferences::CodingPreferences;
 use agent_session_core::error::Result as SessionResult;
 use agent_session_core::{

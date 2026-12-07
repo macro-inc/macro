@@ -21,9 +21,9 @@ mod source;
 mod turn_state;
 mod working_branch;
 
-use agent_session_core::agent_defaults::{AgentDefault, AgentDefaults};
 use crate::connection_gateway_realtime::SessionAudience;
 use agent_client_protocol::schema::v1::SessionId;
+use agent_session_core::agent_defaults::{AgentDefault, AgentDefaults};
 use agent_session_core::coding_preferences::CodingPreferences;
 use agent_session_core::error::{AgentSessionError, Result};
 use agent_session_core::model::{
