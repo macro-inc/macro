@@ -168,4 +168,26 @@ describe('deferred query rereads', () => {
       releaseLive();
     }
   });
+
+  it('re-defers a query still parked when another reader shows, without looping', async () => {
+    const releaseStillParked = registerQueryReader(11, () => false);
+    let shownLive = false;
+    const releaseShown = registerQueryReader(12, () => shownLive);
+    const run = vi.fn();
+    const queue = createDeferredQueryRereads(run, {
+      parked: queryReadersParked,
+      onShown: onQueryReadersShown,
+    });
+    try {
+      queue.request(11);
+      queue.request(12);
+      shownLive = true;
+      queryReadersShown();
+      await Promise.resolve();
+      expect(run.mock.calls).toEqual([[12, false]]);
+    } finally {
+      releaseStillParked();
+      releaseShown();
+    }
+  });
 });

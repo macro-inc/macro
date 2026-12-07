@@ -43,7 +43,10 @@ export function queryReadersShown(): void {
   shownQueued = true;
   queueMicrotask(() => {
     shownQueued = false;
-    for (const listener of shownListeners) listener();
+    // A listener may unsubscribe and subscribe again while it runs (a queue
+    // that re-defers a query still parked): iterate a snapshot, or a Set
+    // revisits the re-added listener forever.
+    for (const listener of [...shownListeners]) listener();
   });
 }
 
