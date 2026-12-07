@@ -1,5 +1,38 @@
-import { describe, expect, test } from 'vitest';
+import { UserContextProvider } from '@core/context/user';
+import { withResultMetadata } from '@graphql-cache/exchange/cache-result-metadata';
+import { INITIAL_CACHE_REVISION } from '@graphql-cache/protocol';
+import { EmailUserLabelsDocument } from '@service-storage/graphql/generated/graphql';
+import { createRequest, makeOperation } from '@urql/core';
+import { ok } from 'neverthrow';
+import { createComponent } from 'solid-js';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { currentQueryAccount } from '../auth/account-scope';
+import { authKeys } from '../auth/keys';
+import { queryClient } from '../client';
+import { useEmailLabelMutation } from './label-mutations';
+import { emailUserLabelsQueryOptions } from './labels';
 import { formatLabelPath, nestLabels } from './nested-labels';
+import { mountEmailMutation } from './tests/mutation';
+
+const io = vi.hoisted(() => ({
+  query: vi.fn(),
+  deleteLabel: vi.fn(),
+  records: new Set<string>(),
+  failCache: false,
+}));
+
+vi.mock('@service-email/client', () => ({
+  emailClient: { deleteLabel: io.deleteLabel },
+}));
+vi.mock('@service-storage/graphql-soup', () => ({
+  getGraphqlSoupClient: () => ({ query: io.query }),
+  getGraphqlCacheHost: () => ({
+    deleteRecords: async (keys: string[]) => {
+      if (io.failCache) throw new Error('Cache unavailable');
+      for (const key of keys) io.records.delete(key);
+    },
+  }),
+}));
 
 const named = (...names: string[]) => names.map((name) => ({ name }));
 const paths = (...args: Parameters<typeof nestLabels>) =>
@@ -51,4 +84,143 @@ describe('nestLabels', () => {
       ]);
     }
   );
+});
+
+describe('label catalog persistence and deletion', () => {
+  beforeEach(() => {
+    queryClient.clear();
+    queryClient.setQueryData(authKeys.userInfo.queryKey, {
+      id: 'viewer',
+      authenticated: true,
+    });
+    io.query.mockReset();
+    io.deleteLabel.mockReset().mockResolvedValue(ok({}));
+    io.records.clear();
+    io.records.add('GraphqlSoupEmailLabel:label');
+    io.records.add('GraphqlSoupEmailLabel:other');
+    io.failCache = false;
+  });
+  afterEach(() => queryClient.clear());
+
+  const operation = makeOperation(
+    'query',
+    createRequest(EmailUserLabelsDocument, {}),
+    { url: 'http://test.invalid', requestPolicy: 'network-only' }
+  );
+  const response = {
+    operation,
+    stale: false,
+    hasNext: false,
+    data: { user: { emailLabels: [] } },
+  };
+  const read = () =>
+    emailUserLabelsQueryOptions(currentQueryAccount(), true).queryFn({
+      signal: new AbortController().signal,
+    });
+  function mountLabels() {
+    let mutation!: ReturnType<typeof useEmailLabelMutation>;
+    mountEmailMutation(
+      () =>
+        createComponent(UserContextProvider, {
+          get children() {
+            mutation = useEmailLabelMutation();
+            return null;
+          },
+        }),
+      queryClient
+    );
+    return mutation;
+  }
+
+  test('waits for the catalog cache write before exposing its result', async () => {
+    let persist!: (value: typeof INITIAL_CACHE_REVISION) => void;
+    const persistence = new Promise<typeof INITIAL_CACHE_REVISION>(
+      (resolve) => {
+        persist = resolve;
+      }
+    );
+    let observed!: () => void;
+    const reachedPersistence = new Promise<void>((resolve) => {
+      observed = resolve;
+    });
+    io.query.mockReturnValue({
+      toPromise: async () =>
+        withResultMetadata(response, {
+          source: 'live-network',
+          get persistence() {
+            observed();
+            return persistence;
+          },
+        }),
+    });
+    let settled = false;
+    const result = read().then((value) => {
+      settled = true;
+      return value;
+    });
+    await reachedPersistence;
+    expect(settled).toBe(false);
+    persist(INITIAL_CACHE_REVISION);
+    await expect(result).resolves.toEqual({ labels: [] });
+  });
+
+  test('offers retry when the catalog cache write fails', async () => {
+    io.query.mockReturnValue({
+      toPromise: async () =>
+        withResultMetadata(response, {
+          source: 'live-network',
+          persistence: Promise.resolve(undefined),
+        }),
+    });
+    await expect(read()).rejects.toMatchObject({
+      errors: [{ code: 'CACHE_UNAVAILABLE' }],
+    });
+  });
+
+  test('removes only the accepted deletion from the local catalog', async () => {
+    const mutation = mountLabels();
+    await expect(
+      mutation.mutateAsync({
+        kind: 'delete',
+        linkId: 'inbox',
+        labelId: 'label',
+      })
+    ).resolves.toBe('saved');
+    expect([...io.records]).toEqual(['GraphqlSoupEmailLabel:other']);
+  });
+
+  test('keeps a replacement account catalog when an old deletion settles', async () => {
+    io.deleteLabel.mockImplementation(async () => {
+      queryClient.setQueryData(authKeys.userInfo.queryKey, {
+        id: 'replacement',
+        authenticated: true,
+      });
+      return ok({});
+    });
+    const mutation = mountLabels();
+    await expect(
+      mutation.mutateAsync({
+        kind: 'delete',
+        linkId: 'inbox',
+        labelId: 'label',
+      })
+    ).resolves.toBe('saved');
+    expect([...io.records]).toEqual([
+      'GraphqlSoupEmailLabel:label',
+      'GraphqlSoupEmailLabel:other',
+    ]);
+  });
+
+  test('keeps an accepted deletion successful when cache cleanup fails', async () => {
+    io.failCache = true;
+    const mutation = mountLabels();
+    await expect(
+      mutation.mutateAsync({
+        kind: 'delete',
+        linkId: 'inbox',
+        labelId: 'label',
+      })
+    ).resolves.toBe('saved');
+    expect(io.records.has('GraphqlSoupEmailLabel:label')).toBe(true);
+  });
 });
