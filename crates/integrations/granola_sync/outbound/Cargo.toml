@@ -31,6 +31,10 @@ connectors_outbound = {workspace = true, features = ["macro_env_var", "providers
 feature_flags_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
+bytes = { workspace = true }
+connector_core = { workspace = true }
+connector_defs = { workspace = true }
+connector_testkit = { workspace = true }
 connectors_outbound = { workspace = true, features = ["test-fakes"] }
 feature_flags_core = { workspace = true, features = ["test-utils"] }
 macro_db_migrator = { workspace = true }

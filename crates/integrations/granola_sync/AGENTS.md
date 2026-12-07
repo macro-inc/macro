@@ -10,6 +10,11 @@ the key already sees is gated by `enable-granola-backfill`. Layers: [`core`](cor
 ## Checks
 
 - `cargo test -p granola_sync_core -p granola_sync_inbound -p granola_sync_outbound` (DB tests; `SQLX_OFFLINE` unset).
+- Sync logic is tested over `FakeConnectors`; `outbound/tests/connector_service.rs`
+  runs it end to end over `fake::over_connector_service` and the connector
+  service's real core (`connector_testkit`, Granola's shipped definition, the
+  vendor's fixed routes). It is its own binary: the testkit installs the
+  global tracing subscriber.
 
 ## Gotchas
 
@@ -31,6 +36,8 @@ the key already sees is gated by `enable-granola-backfill`. Layers: [`core`](cor
   service's `granola` provider (a Granola API key, called through the proxy at
   `public-api.granola.ai`); `granola-mcp` alone gives no API, so its user is
   not a holder. The connection id names the credential, so a reconnect
-  mid-read is `CredentialChanged`.
+  mid-read is `CredentialChanged`. A second Granola account connected beside
+  the first is another connection; the one that counts is the lowest id
+  (`rank` in connectors' `connector_service.rs`), not the newest.
 - Reconcile can't see a reconnect to another Granola account; the connect
   hook's restart moves the webhook.
