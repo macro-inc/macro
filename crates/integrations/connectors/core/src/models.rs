@@ -711,11 +711,13 @@ impl Upstream {
     /// only. The egress proxy reaches it on its private address, but only
     /// when `url` is exactly the connector service it was configured with;
     /// marking any other URL this way gains nothing.
-    pub fn macro_service(url: Url, bearer: String) -> Self {
+    /// `headers` are the service's own (its base-URL override), stamped
+    /// with the token.
+    pub fn macro_service(url: Url, bearer: String, headers: http::HeaderMap) -> Self {
         Self {
             url,
             bearer: Some(bearer),
-            headers: http::HeaderMap::new(),
+            headers,
             macro_service: true,
         }
     }

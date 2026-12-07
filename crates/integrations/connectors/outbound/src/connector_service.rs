@@ -220,8 +220,17 @@ impl ConnectorServiceSource {
         let api_row = best(false);
         let primary = mcp_row.or(api_row)?;
         let key = ConnectorKey::App(app);
+        // Without an MCP provider connection, a REST one whose token also
+        // serves the vendor's MCP server (Linear) answers MCP through it.
+        let mcp_over_api = match mcp_row {
+            Some(_) => None,
+            None => api_row.and_then(|row| {
+                apps::api_mcp_server(&connector_core::model::ProviderId(row.provider_id.clone()))
+                    .map(|server| (row, server))
+            }),
+        };
 
-        let handle = |row: &ConnectorConnectionRow| {
+        let handle = |row: &ConnectorConnectionRow, mcp_server: Option<Url>| {
             Arc::new(ServiceConnection {
                 service: self.service.clone(),
                 tokens: self.tokens.clone(),
@@ -230,6 +239,7 @@ impl ConnectorServiceSource {
                 user: row.user.clone(),
                 connection_id: ConnectionId(row.connection_id.clone()),
                 key: key.clone(),
+                mcp_server,
             })
         };
 
@@ -243,8 +253,11 @@ impl ConnectorServiceSource {
                 ConnectionStatus::Active => GrantState::Working,
                 ConnectionStatus::NeedsReauth => GrantState::Dead,
             },
-            mcp: mcp_row.map(|row| handle(row) as Arc<dyn McpConnection<McpServer>>),
-            api: api_row.map(|row| handle(row) as Arc<dyn ApiConnection>),
+            mcp: mcp_row
+                .map(|row| handle(row, None))
+                .or_else(|| mcp_over_api.map(|(row, server)| handle(row, Some(server))))
+                .map(|handle| handle as Arc<dyn McpConnection<McpServer>>),
+            api: api_row.map(|row| handle(row, None) as Arc<dyn ApiConnection>),
         })
     }
 
@@ -555,9 +568,42 @@ struct ServiceConnection {
     user: MacroUserIdStr<'static>,
     connection_id: ConnectionId,
     key: ConnectorKey,
+    /// The vendor MCP server this REST connection's token also serves
+    /// ([`apps::api_mcp_server`]); `None` for an MCP provider's connection,
+    /// whose proxy root is its MCP endpoint.
+    mcp_server: Option<Url>,
 }
 
 impl ServiceConnection {
+    /// Where MCP goes, and the headers that take it there: the proxy root
+    /// for an MCP provider's connection; for a REST one serving its vendor's
+    /// MCP server, the server's path under the proxy, sent to the server's
+    /// origin by the service's base-URL override.
+    fn mcp_endpoint(&self) -> Result<(Url, http::HeaderMap), Report> {
+        let root = self.proxy_root()?;
+        let Some(server) = &self.mcp_server else {
+            return Ok((root, http::HeaderMap::new()));
+        };
+        let mut url = root;
+        {
+            let mut segments = url
+                .path_segments_mut()
+                .map_err(|()| rootcause::report!("the connector service URL can't take a path"))?;
+            segments.pop_if_empty();
+            if let Some(path) = server.path_segments() {
+                segments.extend(path);
+            }
+        }
+        let origin = http::HeaderValue::from_str(&server.origin().ascii_serialization())
+            .map_err(Report::new)?;
+        let mut headers = http::HeaderMap::new();
+        headers.insert(
+            http::HeaderName::from_static(connector_client::BASE_URL_OVERRIDE),
+            origin,
+        );
+        Ok((url, headers))
+    }
+
     /// The connection's proxy root, its MCP endpoint.
     fn proxy_root(&self) -> Result<Url, Report> {
         let mut url = self.settings.service_url.clone();
@@ -701,15 +747,18 @@ impl McpConnection<McpServer> for ServiceConnection {
             self.tokens.clone(),
             self.subject(&CallContext::default()),
         );
-        mcp::dial(client, &self.proxy_root()?).await
+        let (url, headers) = self.mcp_endpoint()?;
+        mcp::dial(client, &url, headers).await
     }
 
     #[tracing::instrument(name = "connector_service.upstream", skip_all, fields(connection_id = %self.connection_id.0), err)]
     async fn upstream(&self, context: &CallContext) -> Result<Upstream, Report> {
         let token = self.tokens.token(&self.subject(context)).await?;
+        let (url, headers) = self.mcp_endpoint()?;
         Ok(Upstream::macro_service(
-            self.proxy_root()?,
+            url,
             token.expose().to_owned(),
+            headers,
         ))
     }
 }

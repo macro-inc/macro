@@ -16,6 +16,7 @@ use rootcause::Report;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
+use url::Url;
 
 #[cfg(test)]
 mod test;
@@ -44,6 +45,21 @@ const PROVIDER_APPS: &[(&str, &str)] = &[
     ("vercel-mcp", "vercel_token_auth"),
     ("youtube", "youtube_data_api"),
 ];
+
+/// REST providers whose token also serves the vendor's own MCP server, with
+/// that server's endpoint: one consent covers both, and the service's proxy
+/// reaches the server as a base-URL override (its host is in the provider's
+/// `allowed_hosts`). Linear's definition says so; no other provider's does.
+const API_MCP_SERVERS: &[(&str, &str)] = &[("linear", "https://mcp.linear.app/mcp")];
+
+/// The vendor MCP server a REST provider's token also serves, if any
+/// ([`API_MCP_SERVERS`]).
+pub(crate) fn api_mcp_server(provider: &ProviderId) -> Option<Url> {
+    API_MCP_SERVERS
+        .iter()
+        .find(|(known, _)| *known == provider.0)
+        .and_then(|(_, url)| Url::parse(url).ok())
+}
 
 /// Apps whose connect flow starts with a provider other than the default
 /// (the MCP provider named like the app): the provider their background
@@ -85,9 +101,9 @@ pub(crate) fn surfaces(app: &ConnectorId, catalog: &[Provider]) -> Option<Surfac
     if serving.is_empty() {
         return None;
     }
-    let mcp = serving
-        .iter()
-        .any(|provider| provider.kind == ProviderKind::Mcp);
+    let mcp = serving.iter().any(|provider| {
+        provider.kind == ProviderKind::Mcp || api_mcp_server(&provider.id).is_some()
+    });
     let api = serving
         .iter()
         .any(|provider| provider.kind == ProviderKind::Api);

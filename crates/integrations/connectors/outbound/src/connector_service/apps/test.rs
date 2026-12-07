@@ -79,3 +79,26 @@ fn unlisted_provider_kind_comes_from_its_id() {
     assert!(is_mcp(&ProviderId("gone-mcp".to_owned()), &catalog));
     assert!(!is_mcp(&ProviderId("gone".to_owned()), &catalog));
 }
+
+/// Linear's REST token also serves its MCP server: the app has both
+/// surfaces from its one REST provider, and only Linear does.
+#[test]
+fn a_rest_provider_serving_mcp_gives_its_app_mcp() {
+    let catalog = vec![
+        provider("linear", ProviderKind::Api),
+        provider("notion", ProviderKind::Api),
+    ];
+    let linear = ConnectorId::parse("linear").unwrap();
+    let notion = ConnectorId::parse("notion").unwrap();
+
+    assert_eq!(surfaces(&linear, &catalog), Some(Surfaces::new(true, true)));
+    assert_eq!(
+        surfaces(&notion, &catalog),
+        Some(Surfaces::new(false, true))
+    );
+    assert_eq!(
+        api_mcp_server(&ProviderId("linear".to_owned())).map(String::from),
+        Some("https://mcp.linear.app/mcp".to_owned())
+    );
+    assert_eq!(api_mcp_server(&ProviderId("notion".to_owned())), None);
+}

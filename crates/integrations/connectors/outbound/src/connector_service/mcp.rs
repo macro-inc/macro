@@ -154,11 +154,18 @@ impl StreamableHttpClient for FreshBearer {
     }
 }
 
-/// Open an MCP session at `url` (a connection's proxy root) through
-/// `client`.
+/// Open an MCP session at `url` (a connection's MCP endpoint at the
+/// service) through `client`, sending `headers` with every request.
 #[tracing::instrument(name = "connector_service.dial", skip_all, fields(outcome = tracing::field::Empty), err)]
-pub(crate) async fn dial(client: FreshBearer, url: &Url) -> Result<McpServer, Report> {
-    let config = StreamableHttpClientTransportConfig::with_uri(url.as_str());
+pub(crate) async fn dial(
+    client: FreshBearer,
+    url: &Url,
+    headers: http::HeaderMap,
+) -> Result<McpServer, Report> {
+    let mut config = StreamableHttpClientTransportConfig::with_uri(url.as_str());
+    for (name, value) in &headers {
+        config.custom_headers.insert(name.clone(), value.clone());
+    }
     let transport = StreamableHttpClientTransport::with_client(client, config);
     let opened = tokio::time::timeout(HANDSHAKE_TIMEOUT, client_info().serve(transport)).await;
     let (outcome, result) = match opened {

@@ -265,8 +265,10 @@ async fn one_app_two_providers_is_one_connection_with_both_surfaces(pool: PgPool
         notion.api.as_ref().unwrap().credential_identity(),
         Some("conn_rest")
     );
+    // Linear's one REST connection answers both: its token also serves
+    // Linear's MCP server.
     let linear = &connections[0];
-    assert!(linear.mcp.is_none() && linear.api.is_some());
+    assert!(linear.mcp.is_some() && linear.api.is_some());
 
     // A turned-off or broken account loses to a working one.
     sqlx::query!(
@@ -303,9 +305,10 @@ async fn supports_reads_the_catalog(pool: PgPool) {
         source.supports(&app("notion")).await.unwrap(),
         Some(Surfaces::new(true, true))
     );
+    // Linear's REST provider serves its MCP server too.
     assert_eq!(
         source.supports(&app("linear")).await.unwrap(),
-        Some(Surfaces::new(false, true))
+        Some(Surfaces::new(true, true))
     );
     assert_eq!(
         source.supports(&app("gmail")).await.unwrap(),
@@ -755,4 +758,105 @@ async fn toggles_names_and_holders(pool: PgPool) {
         refusal_of(&missing),
         Some(SourceRefusal::NotFound(_))
     ));
+}
+
+/// Linear's REST connection also answers MCP: its token serves Linear's MCP
+/// server, which the service's proxy reaches by its base-URL override. The
+/// upstream is the server's path under the proxy, with the override stamped
+/// beside the token; a REST connection whose token serves no MCP server
+/// (Notion's) answers no MCP.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn a_rest_connection_serving_mcp_reaches_it_through_the_override(pool: PgPool) {
+    store(&pool, "conn_linear", "linear", "linear").await;
+    store(&pool, "conn_rest", "notion", "notion").await;
+    let source = source(&pool, &FakeService::with_catalog());
+    let connections = source.connections(&owner()).await.unwrap();
+    let held = |slug: &str| {
+        connections
+            .iter()
+            .find(|connection| connection.key == ConnectorKey::App(app(slug)))
+            .unwrap()
+    };
+
+    let linear = held("linear");
+    assert!(linear.api.is_some());
+    let upstream = linear
+        .mcp
+        .clone()
+        .unwrap()
+        .upstream(&CallContext::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        upstream.url().as_str(),
+        "http://connector.internal.example:18081/connections/conn_linear/proxy/mcp"
+    );
+    assert_eq!(
+        upstream.headers().get(connector_client::BASE_URL_OVERRIDE),
+        Some(&http::HeaderValue::from_static("https://mcp.linear.app"))
+    );
+    assert!(upstream.is_macro_service());
+    assert_eq!(
+        source.supports(&app("linear")).await.unwrap(),
+        Some(Surfaces::new(true, true))
+    );
+
+    assert!(held("notion").mcp.is_none());
+}
+
+/// Dialing Linear in process opens the session at the server's path under
+/// the proxy, with the override and a connector token on the request.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn dialing_a_rest_connection_serving_mcp_sends_the_override(pool: PgPool) {
+    use axum::routing::post;
+
+    let (sender, received) = tokio::sync::oneshot::channel();
+    let sender = Arc::new(Mutex::new(Some(sender)));
+    let router = axum::Router::new().route(
+        "/connections/conn_linear/proxy/mcp",
+        post(move |headers: http::HeaderMap| async move {
+            let read = |name: &str| {
+                headers
+                    .get(name)
+                    .and_then(|value| value.to_str().ok())
+                    .map(str::to_owned)
+            };
+            if let Some(sender) = sender.lock().unwrap().take() {
+                let _ = sender.send((
+                    read("authorization"),
+                    read(connector_client::BASE_URL_OVERRIDE),
+                ));
+            }
+            http::StatusCode::UNAUTHORIZED
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    store(&pool, "conn_linear", "linear", "linear").await;
+    let source = ConnectorServiceSource::new(
+        Arc::new(FakeService::with_catalog()),
+        Arc::new(CountingTokens::default()),
+        ConnectorConnectionsRepo::new(pool.clone()),
+        ConnectorServiceSettings {
+            service_url: Url::parse(&format!("http://127.0.0.1:{port}")).unwrap(),
+            app_origin: Url::parse(APP_ORIGIN).unwrap(),
+        },
+        reqwest::Client::new(),
+    );
+    let mcp = source.connections(&owner()).await.unwrap()[0]
+        .mcp
+        .clone()
+        .unwrap();
+
+    assert!(mcp.dial().await.is_err());
+    let (authorization, base) = received.await.unwrap();
+    assert_eq!(authorization.as_deref(), Some("Bearer token-1"));
+    assert_eq!(base.as_deref(), Some("https://mcp.linear.app"));
 }

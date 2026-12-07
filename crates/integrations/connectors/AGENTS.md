@@ -24,15 +24,15 @@ or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inboun
   (`ConnectorTokens`); never log one. `upstream` takes the caller's
   `CallContext`: egress's token names the session's agent and session.
   Provider ids map to app slugs in `outbound/src/connector_service/apps.rs`;
-  an app's MCP and REST providers answer as one connection.
+  an app's MCP and REST providers answer as one connection, and a REST token
+  serving its vendor's MCP server (Linear) is listed there.
 - Every call to a user's server goes through `McpHttp`
   (`outbound/guarded_http.rs`), which refuses non-public addresses on the
   address actually connected to; the egress proxy shares it. The one
   exception is the service itself: its upstream is `Upstream::macro_service`,
   which egress dials pinned to exactly `ConnectorServiceUrl`'s origin.
-- The catalog always offers overlaid apps and GitHub, named in
-  `outbound/src/app_directory/names.rs`; where the service lists an app,
-  its entry wins.
+- The catalog always offers overlaid apps and GitHub
+  (`app_directory/names.rs`); the service's entry wins where it lists one.
 - Call `build`/`compose` once per process: the flag, overlay and catalog
   caches live in what it returns.
 - Only a person in the app manages another account's connections; account

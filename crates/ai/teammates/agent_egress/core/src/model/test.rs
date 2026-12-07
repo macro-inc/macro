@@ -119,6 +119,20 @@ fn strips_every_x_pd_scoping_header() {
     assert_eq!(names(&headers), ["accept"]);
 }
 
+/// The connector service's base-URL override picks where a connection's
+/// token goes: the sandbox never sets it.
+#[test]
+fn strips_the_connector_services_base_url_override() {
+    let mut headers = header_map(&[
+        ("Base-Url-Override", "https://elsewhere.example.com"),
+        ("accept", "text/event-stream"),
+    ]);
+
+    sanitize_request_headers(&mut headers);
+
+    assert_eq!(names(&headers), ["accept"]);
+}
+
 /// The headers MCP needs to work across a proxy at all: the server's session
 /// id, event-stream resumption, and the accept header that asks for a stream.
 #[test]

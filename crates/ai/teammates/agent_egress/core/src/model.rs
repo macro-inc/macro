@@ -1174,6 +1174,11 @@ pub fn ensure_method_allowed(method: &Method) -> Result<(), EgressError> {
     }
 }
 
+/// The header Macro's connector service reads as where to send a
+/// connection's call (another of its provider's allowed hosts). Only the
+/// resolved call sets it, as a scoping header, never the sandbox.
+const BASE_URL_OVERRIDE: &str = "base-url-override";
+
 /// Headers that must not be forwarded upstream.
 ///
 /// Two kinds, and the distinction matters. `authorization` and `cookie` are
@@ -1237,6 +1242,7 @@ const STRIPPED_SCOPING_PREFIX: &str = "x-pd-";
 /// stream, and `accept` is how a client asks for one.
 pub fn sanitize_request_headers(headers: &mut HeaderMap) {
     strip(headers, STRIPPED_REQUEST_HEADERS);
+    headers.remove(BASE_URL_OVERRIDE);
     strip_scoping(headers);
 }
 

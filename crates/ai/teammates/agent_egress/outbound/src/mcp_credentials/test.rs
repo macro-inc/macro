@@ -543,7 +543,38 @@ fn connector_service() -> TrustedService {
 }
 
 fn service_upstream(url: &str) -> Upstream {
-    Upstream::macro_service(url::Url::parse(url).unwrap(), "connector-token".to_owned())
+    Upstream::macro_service(
+        url::Url::parse(url).unwrap(),
+        "connector-token".to_owned(),
+        http::HeaderMap::new(),
+    )
+}
+
+/// The service's own headers (its base-URL override, for an app whose REST
+/// token serves the vendor's MCP server) ride on the trusted call.
+#[test]
+fn a_trusted_call_carries_the_services_headers() {
+    let mut headers = http::HeaderMap::new();
+    headers.insert(
+        "base-url-override",
+        http::HeaderValue::from_static("https://mcp.linear.app"),
+    );
+    let upstream = Upstream::macro_service(
+        url::Url::parse("https://connector.internal.example/connections/c1/proxy/mcp").unwrap(),
+        "connector-token".to_owned(),
+        headers,
+    );
+
+    let call = upstream_call(upstream, Some(&connector_service())).unwrap();
+
+    assert!(call.is_trusted_service());
+    assert_eq!(
+        call.scope_headers(),
+        [(
+            http::HeaderName::from_static("base-url-override"),
+            http::HeaderValue::from_static("https://mcp.linear.app")
+        )]
+    );
 }
 
 /// The connector service's upstream is a trusted call, with its token.
