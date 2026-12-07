@@ -1,0 +1,47 @@
+crates/integrations/connector_fake/src/vendor.rs
+  s_98b772f9317e89::t_0f3b889347c0ea 97
+  s_98b772f9317e89::t_750c877ee3f846 8,48-52
+  s_98b772f9317e89::t_468c1e783a3d4a 10,100,128-131
+crates/integrations/connector_fake/src/grants.rs
+  s_98b772f9317e89::t_700ddb374b57ec 286-288
+  s_98b772f9317e89::t_750c877ee3f846 244-247
+crates/integrations/connector_fake/src/server.rs
+  s_98b772f9317e89::t_750c877ee3f846 32-35,41-44
+  s_98b772f9317e89::t_d7155a82927e4e 64
+crates/integrations/connector_fake/src/resource.rs
+  s_98b772f9317e89::t_700ddb374b57ec 209-211
+  s_98b772f9317e89::t_0f3b889347c0ea 22-23,183
+  s_98b772f9317e89::t_750c877ee3f846 58-60
+crates/integrations/connector_fake/src/errors.rs
+  s_98b772f9317e89::t_750c877ee3f846 48,150-151
+crates/integrations/connector_fake/src/oauth.rs
+  s_98b772f9317e89::t_750c877ee3f846 21,86-89,128,193-196,225-228,256-260,262-268,299-305,329-333,343-346,375-378,493-494,498-503,521-523,542-545
+  s_98b772f9317e89::t_700ddb374b57ec 810-812
+crates/integrations/connector_fake/src/state.rs
+  s_98b772f9317e89::t_750c877ee3f846 113-115
+crates/integrations/connector_fake/src/jose.rs
+  s_98b772f9317e89::t_468c1e783a3d4a 331-334
+crates/integrations/connector_fake/src/lib.rs
+  s_98b772f9317e89::t_750c877ee3f846 130-132,318-322
+  s_98b772f9317e89::t_468c1e783a3d4a 392-395
+crates/integrations/connector_fake/src/consent.rs
+  s_98b772f9317e89::t_750c877ee3f846 155-157
+crates/integrations/connector_fake/src/main.rs
+  s_98b772f9317e89::t_750c877ee3f846 57-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "36e2cd209eaf7bc4135c6688df8a72215ab659b5",
+  "prompts": {},
+  "sessions": {
+    "s_98b772f9317e89": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9ca8146-674c-472a-b9d6-6361e4c0197f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
