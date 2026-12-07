@@ -52,9 +52,11 @@ function MobileComposerFields(props: ParentProps<MobileComposerProps>) {
     title
   );
   // The description wraps: its icon sits on the first line's 44px. A tap on
-  // the row's icon or edge edits it too, so the whole row answers.
+  // the row's icon or edge edits it too, so the whole row answers, with the
+  // sheet rows' pressed fill (their pill radius at one 44px line).
   const description = () => (
     <div
+      class="rounded-[22px] transition-colors duration-150 active:bg-button-tertiary-pressed motion-reduce:transition-none"
       onClick={(event) => {
         const target = event.target as Element;
         if (!event.currentTarget.contains(target)) return;
@@ -133,7 +135,7 @@ function MobileComposerFields(props: ParentProps<MobileComposerProps>) {
               <MobileComposerDecline />
               <Show when={model.showsDeclineMessage()}>
                 <SheetRow class="py-2">
-                  <ComposerDeclineMessage />
+                  <ComposerDeclineMessage sheet />
                 </SheetRow>
               </Show>
             </Match>
