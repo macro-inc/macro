@@ -68,6 +68,7 @@ struct Calls {
     updated: Vec<(HarnessId, HarnessChanges)>,
     team_lookups: Vec<(String, Uuid)>,
     hosted_upserts: Vec<(NewPairing, NewHarness)>,
+    hosted_harnesses: Vec<NewHarness>,
     account_logins: Vec<(HarnessId, AccountLoginChange)>,
     team_access: Vec<(Uuid, bool)>,
 }
@@ -163,6 +164,16 @@ impl HarnessRepo for FakeRepo {
             .hosted_upserts
             .push((pairing, new_harness));
         Ok(self.hosted_upsert)
+    }
+
+    async fn upsert_hosted_harness(&self, new_harness: NewHarness) -> Result<HarnessId, Self::Err> {
+        let id = new_harness.id;
+        self.calls
+            .lock()
+            .unwrap()
+            .hosted_harnesses
+            .push(new_harness);
+        Ok(self.harness.as_ref().map_or(id, |harness| harness.id))
     }
 
     async fn computer_harness(
@@ -1154,8 +1165,8 @@ async fn only_a_harness_manager_may_patch() {
 
 const COMPUTER_ID: ComputerId = ComputerId::new_from_uuid(Uuid::from_u128(42));
 
-fn hosted_request() -> CreateHostedPairing {
-    CreateHostedPairing {
+fn hosted_request() -> CreateHostedHarness {
+    CreateHostedHarness {
         team_id: TEAM_ID,
         name: "  Team computer  ".to_owned(),
         created_by: caller(OWNER_ID),
@@ -1267,12 +1278,34 @@ async fn hosted_pairing_rotates_before_claim_and_returns_fresh_pairing_after_rek
 #[tokio::test]
 async fn hosted_pairing_validates_the_name() {
     let result = service(FakeRepo::default())
-        .create_hosted_pairing(CreateHostedPairing {
+        .create_hosted_pairing(CreateHostedHarness {
             name: "   ".to_owned(),
             ..hosted_request()
         })
         .await;
     assert!(matches!(result, Err(HarnessError::BadRequest(_))));
+}
+
+#[tokio::test]
+async fn an_agent_computer_harness_is_the_team_harness_without_a_pairing() {
+    let repo = FakeRepo::default();
+    let harness_id = service(repo.clone())
+        .create_hosted_harness(hosted_request())
+        .await
+        .unwrap();
+
+    let calls = repo.calls.lock().unwrap();
+    assert!(calls.hosted_upserts.is_empty());
+    assert!(calls.inserted_pairings.is_empty());
+    let [new_harness] = calls.hosted_harnesses.as_slice() else {
+        panic!("expected one harness, got {:?}", calls.hosted_harnesses);
+    };
+    assert_eq!(new_harness.id, harness_id);
+    assert_eq!(new_harness.name, "Team computer");
+    assert_eq!(new_harness.owner, user_owner(OWNER_ID));
+    assert_eq!(new_harness.team_grant, Some(TEAM_ID));
+    assert!(new_harness.allow_permission_bypass);
+    assert_eq!(new_harness.computer_id, Some(COMPUTER_ID));
 }
 
 #[tokio::test]

@@ -13,7 +13,7 @@ use std::sync::{Arc, PoisonError};
 use firecracker_host_api::{ComputerId, ComputerResources, DiskBackend, GoldenKey};
 
 use crate::domain::model::{ComputerRecord, SystemDisk};
-use crate::domain::ports::{ComputerDisks, Disks, DriveBacking};
+use crate::domain::ports::{ComputerDisks, Disks, DriveBacking, GoldenDeletion};
 use crate::outbound::file_clone::clone_file;
 use crate::outbound::layout::Layout;
 use crate::outbound::zfs::{COMPUTER_RECORDSIZE, Datasets, GOLDEN_RECORDSIZE, ZfsError};
@@ -816,6 +816,67 @@ impl Disks for FileDisks {
 
     fn golden_rootfs_present(&self, key: &GoldenKey) -> bool {
         self.layout.golden(key).join("rootfs.ext4").is_file()
+    }
+
+    async fn golden_clones(&self, key: &GoldenKey) -> Result<u32, DiskError> {
+        let Containers::Zfs(datasets) = &self.containers else {
+            return Ok(0);
+        };
+        let spares = format!("{}/spares/", datasets.parent());
+        let clones = datasets
+            .snapshot_clones(&golden_relative(key))
+            .await?
+            .into_iter()
+            .filter(|name| !name.starts_with(&spares))
+            .count();
+        Ok(u32::try_from(clones).unwrap_or(u32::MAX))
+    }
+
+    #[tracing::instrument(name = "firecracker_host.golden_files_delete", skip(self), fields(image = %key.image, vcpus = i64::from(key.vcpus), memory_mib = i64::from(key.memory_mib), spares_dropped = tracing::field::Empty), err)]
+    async fn delete_golden(&self, key: &GoldenKey) -> Result<GoldenDeletion, DiskError> {
+        let directory = self.layout.golden(key);
+        match &self.containers {
+            Containers::Xfs => {
+                // Computers' reflinks share blocks but depend on nothing.
+                // Gigabytes of files: off the async workers.
+                let removed = directory.clone();
+                tokio::task::spawn_blocking(move || std::fs::remove_dir_all(&removed))
+                    .await
+                    .map_err(|error| DiskError::Io {
+                        action: "remove golden",
+                        path: directory.clone(),
+                        source: std::io::Error::other(error),
+                    })?
+                    .or_else(|error| match error.kind() {
+                        ErrorKind::NotFound => Ok(()),
+                        _ => Err(io("remove", &directory)(error)),
+                    })?;
+            }
+            Containers::Zfs(datasets) => {
+                // Under the spares lock, so no refill clones a new spare
+                // from it meanwhile. A create that adopted a spare first
+                // made it a computer's clone: the destroy then refuses.
+                let _turn = self.spares.lock().await;
+                let relative = golden_relative(key);
+                let snapshots = format!("{}/{relative}@", datasets.parent());
+                let mut dropped = 0;
+                for (spare, tag) in datasets.spares().await? {
+                    if tag.starts_with(&snapshots) {
+                        datasets.destroy(&spare).await?;
+                        dropped += 1;
+                    }
+                }
+                tracing::Span::current().record("spares_dropped", dropped);
+                if !datasets.destroy_unless_cloned(&relative).await? {
+                    return Ok(GoldenDeletion::Cloned);
+                }
+            }
+        }
+        self.golden_homes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|(golden, _)| golden != key);
+        Ok(GoldenDeletion::Deleted)
     }
 
     async fn collect_garbage(&self) -> Result<(), DiskError> {

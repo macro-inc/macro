@@ -1,0 +1,3527 @@
+{
+  "adhook": {
+    "name": "Adhook",
+    "description": "Plans, publishes, analyzes and moderates ad campaigns and social media posts across Google and social.",
+    "icon_url": "https://www.adhook.io/en/images/favicon.png",
+    "categories": [
+      "Marketing",
+      "Social Media"
+    ]
+  },
+  "affinda": {
+    "name": "Affinda",
+    "description": "AI document processing platform that extracts data and automates document workflows.",
+    "icon_url": "https://www.affinda.com/apple-touch-icon.png",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Documents & Files"
+    ]
+  },
+  "affinity": {
+    "name": "Affinity",
+    "description": "Relationship intelligence CRM for private equity and venture capital dealmaking.",
+    "icon_url": "https://cdn.prod.website-files.com/69e63af550c7ba21cdac9029/6a4bc0bbe2da41cae3637d92_Dark.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "ahrefs": {
+    "name": "Ahrefs",
+    "description": "SEO toolset for backlinks, keyword research and competitor analysis.",
+    "icon_url": "https://static.ahrefs.com/apple-touch-icon-192x192.png?v=2",
+    "categories": [
+      "Marketing",
+      "Data & Analytics"
+    ]
+  },
+  "ai_ml_api": {
+    "name": "AI/ML API",
+    "description": "Single API for accessing AI models for chat, image, video, audio and search.",
+    "icon_url": "https://cdn.prod.website-files.com/65b8f36fa600366bc7cf9a67/6882319cfc66d25ec955be54_123.png",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Developer Tools"
+    ]
+  },
+  "aimtell": {
+    "name": "Aimtell",
+    "description": "Web push notification service for re-engaging website visitors.",
+    "icon_url": "https://aimtell.com/images/icons/icon-512x512.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "aircall": {
+    "name": "Aircall",
+    "description": "Cloud phone and customer communications platform that integrates with CRM and helpdesk tools.",
+    "icon_url": "https://aircall.io/apple-touch-icon.png",
+    "categories": [
+      "Communication",
+      "Support"
+    ]
+  },
+  "airops": {
+    "name": "AirOps",
+    "description": "Content platform for improving brand visibility in AI search and on the web.",
+    "icon_url": "https://www.airops.com/media/6a564a7c412b525028550f7c_AO-Symbol-Dark.png",
+    "categories": [
+      "Marketing",
+      "Artificial Intelligence (AI)"
+    ]
+  },
+  "airparser": {
+    "name": "Airparser",
+    "description": "Extracts structured data from emails, PDFs and documents.",
+    "icon_url": "https://airparser.com/favicon.ico",
+    "categories": [
+      "Documents & Files",
+      "Artificial Intelligence (AI)"
+    ]
+  },
+  "airtable_oauth": {
+    "name": "Airtable",
+    "description": "Spreadsheet-database hybrid for building apps and workflows.",
+    "icon_url": "https://www.airtable.com/favicon.ico",
+    "categories": [
+      "Productivity",
+      "Data & Analytics"
+    ]
+  },
+  "airweave": {
+    "name": "Airweave",
+    "description": "Open-source retrieval layer that lets AI agents search context from apps and databases.",
+    "icon_url": "https://framerusercontent.com/images/DHKpQri0c3VUyZZjiAf1DfQJnrk.png",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Developer Tools"
+    ]
+  },
+  "alchemy": {
+    "name": "Alchemy",
+    "description": "Blockchain developer platform with APIs for onchain data.",
+    "icon_url": "https://media.alchemy.com/1699253173-alchemy-logo.svg",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "algolia": {
+    "name": "Algolia",
+    "description": "Hosted search and retrieval platform for websites and apps.",
+    "icon_url": "https://www.algolia.com/files/live/sites/algolia-assets/files/icons/algolia-logo-for-favicon.svg",
+    "categories": [
+      "Developer Tools",
+      "Artificial Intelligence (AI)"
+    ]
+  },
+  "algomo": {
+    "name": "Algomo",
+    "description": "AI website agent for customer support, sales and lead qualification.",
+    "icon_url": "https://www.algomo.com/apple-touch-icon.png",
+    "categories": [
+      "Support",
+      "Artificial Intelligence (AI)"
+    ]
+  },
+  "altoviz": {
+    "name": "Altoviz",
+    "description": "Business management software for small businesses, with quotes, invoices and payments.",
+    "icon_url": "https://altoviz.com/apple-touch-icon.png",
+    "categories": [
+      "Finance & Accounting"
+    ]
+  },
+  "alttext_ai": {
+    "name": "AltText.ai",
+    "description": "Generates image alt text for accessibility and SEO in many languages.",
+    "icon_url": "https://assets.alttext.ai/assets/favicons/apple-touch-icon-98f21265b3a02761894848015c142b0c5280414a4a9fd8ac19ad9aa361791a8e.png",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Marketing"
+    ]
+  },
+  "amplitude": {
+    "name": "Amplitude",
+    "description": "Product analytics platform for understanding user behavior.",
+    "icon_url": "https://amplitude.com/nextjs-public/favicon/apple-touch-icon.png",
+    "categories": [
+      "Data & Analytics"
+    ]
+  },
+  "anchor_browser": {
+    "name": "Anchor Browser",
+    "description": "Cloud browser environments for AI agents, handling logins and bot detection.",
+    "icon_url": "https://cdn.prod.website-files.com/68e76a236cc487333075990b/68e76a236cc487333075996a_webclip.png",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Developer Tools"
+    ]
+  },
+  "announcekit": {
+    "name": "AnnounceKit",
+    "description": "Changelog, in-app announcement widgets, feature requests and NPS surveys.",
+    "icon_url": "https://announcekit.app/favicon.ico",
+    "categories": [
+      "Marketing",
+      "Communication"
+    ]
+  },
+  "anydb": {
+    "name": "AnyDB",
+    "description": "Flexible workspace for organizing data, processes and people for AI-driven operations.",
+    "icon_url": "https://www.anydb.com/images/apple-touch-icon.png",
+    "categories": [
+      "Productivity"
+    ]
+  },
+  "apaleo": {
+    "name": "Apaleo",
+    "description": "Open property management platform for hotels.",
+    "icon_url": "https://apaleo.com/dark-192.png",
+    "categories": [
+      "Travel"
+    ]
+  },
+  "apex_27": {
+    "name": "Apex27",
+    "description": "Estate agent software and CRM for UK property agencies.",
+    "icon_url": "https://apex27.co.uk/img/icon.png",
+    "categories": [
+      "Real Estate",
+      "Sales & CRM"
+    ]
+  },
+  "apify": {
+    "name": "Apify",
+    "description": "Web scraping and automation platform with a store of ready-made scrapers.",
+    "icon_url": "https://apify.com/apple-icon.png?apple-icon.1qabm0kj8blk6.png?dpl=8425a22c6c",
+    "categories": [
+      "Developer Tools",
+      "Data & Analytics"
+    ]
+  },
+  "apify_oauth": {
+    "name": "Apify",
+    "description": "Web scraping and automation platform with a store of ready-made scrapers.",
+    "icon_url": "https://apify.com/apple-icon.png?apple-icon.1qabm0kj8blk6.png?dpl=8425a22c6c",
+    "categories": [
+      "Developer Tools",
+      "Data & Analytics"
+    ]
+  },
+  "apimage": {
+    "name": "APImage",
+    "description": "Turns product photos into AI-generated video ads for social media.",
+    "icon_url": "https://apimage.org/favicon.ico?favicon.4d33d478.ico",
+    "categories": [
+      "Marketing",
+      "Artificial Intelligence (AI)"
+    ]
+  },
+  "apiverve": {
+    "name": "APIVerve",
+    "description": "Collection of utility APIs for weather, geocoding, validation and financial data.",
+    "icon_url": "https://apiverve.com/images/apple-touch-icon.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "apollo_io": {
+    "name": "Apollo.io",
+    "description": "Sales intelligence and engagement platform with B2B contact data.",
+    "icon_url": "https://www.apollo.io/apple-icon.png?apple-icon.0-gy.9xjm.kcw.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "apollo_io_oauth": {
+    "name": "Apollo.io",
+    "description": "Sales intelligence and engagement platform with B2B contact data.",
+    "icon_url": "https://www.apollo.io/apple-icon.png?apple-icon.0-gy.9xjm.kcw.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "appwrite": {
+    "name": "Appwrite",
+    "description": "Open-source backend platform with auth, databases, storage, functions and hosting.",
+    "icon_url": "https://appwrite.io/apple-touch-icon.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "are_na": {
+    "name": "Are.na",
+    "description": "Platform for collecting, connecting and organizing ideas and research.",
+    "icon_url": "https://www.are.na/apple-touch-icon.png",
+    "categories": [
+      "Productivity"
+    ]
+  },
+  "autobound": {
+    "name": "Autobound",
+    "description": "Company and contact signals such as funding, hiring and buyer intent for sales.",
+    "icon_url": "https://www.autobound.ai/apple-icon?e5b2fd8df1f0cbd6",
+    "categories": [
+      "Sales & CRM",
+      "Data & Analytics"
+    ]
+  },
+  "avaza": {
+    "name": "Avaza",
+    "description": "Project management, timesheets, expenses and invoicing for client work.",
+    "icon_url": "https://www.avaza.com/favicon.svg",
+    "categories": [
+      "Project Management",
+      "Finance & Accounting"
+    ]
+  },
+  "aweber": {
+    "name": "AWeber",
+    "description": "Email marketing software for newsletters and automated campaigns.",
+    "icon_url": "https://assets.aweber-static.com/www/assets/metadata/apple-touch-icon-180x180-precomposed.a86f3087.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "axonaut": {
+    "name": "Axonaut",
+    "description": "Business management software for small businesses: CRM, quotes, invoicing, projects and cash.",
+    "icon_url": "https://axonaut.com/apple-touch-icon.png",
+    "categories": [
+      "Finance & Accounting",
+      "Sales & CRM"
+    ]
+  },
+  "badger_maps": {
+    "name": "Badger Maps",
+    "description": "Route planning and mapping for field sales teams.",
+    "icon_url": "https://www.badgermapping.com/favicons/apple-touch-icon.png?v=YAoWzpdL5g",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "bannerbear": {
+    "name": "Bannerbear",
+    "description": "API for auto-generating images and videos from templates.",
+    "icon_url": "https://www.bannerbear.com/images/apple-touch-icon.png",
+    "categories": [
+      "Design",
+      "Marketing"
+    ]
+  },
+  "basecamp": {
+    "name": "Basecamp",
+    "description": "Project management with to-dos, message boards, docs, schedules and team chat.",
+    "icon_url": "https://basecamp.com/assets/images/general/apple-touch-icon.png",
+    "categories": [
+      "Project Management",
+      "Communication"
+    ]
+  },
+  "beehiiv": {
+    "name": "beehiiv",
+    "description": "Newsletter platform for publishing, growing subscribers and analytics.",
+    "icon_url": "https://beehiiv-marketing-images.s3.amazonaws.com/Redesign2023/favicon.png",
+    "categories": [
+      "Marketing",
+      "Media"
+    ]
+  },
+  "better_stack": {
+    "name": "Better Stack",
+    "description": "Uptime monitoring, incident management and logging platform.",
+    "icon_url": "https://betterstack.com/assets/favicon-64296699.png",
+    "categories": [
+      "IT & Security",
+      "Developer Tools"
+    ]
+  },
+  "bitly": {
+    "name": "Bitly",
+    "description": "Link shortening, QR codes and link performance tracking.",
+    "icon_url": "https://dl6fh5ptkejqa.cloudfront.net/0482a3c938673192a591f2845b9eb275.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "bitquery": {
+    "name": "Bitquery",
+    "description": "Blockchain data APIs and real-time crypto data streams across many chains.",
+    "icon_url": "https://bitquery.io/favicon/apple-touch-icon.png",
+    "categories": [
+      "Data & Analytics",
+      "Developer Tools"
+    ]
+  },
+  "blotato": {
+    "name": "Blotato",
+    "description": "Social media APIs for post scheduling, analytics and DM automation.",
+    "icon_url": "https://www.blotato.com/favicon.webp",
+    "categories": [
+      "Social Media",
+      "Marketing"
+    ]
+  },
+  "braze": {
+    "name": "Braze",
+    "description": "Customer engagement platform for cross-channel messaging.",
+    "icon_url": "https://www.braze.com/favicon.ico",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "breeze": {
+    "name": "Breeze",
+    "description": "Project management software for organizing tasks and team collaboration.",
+    "icon_url": "https://d4m6dyamkl3ur.cloudfront.net/assets/apple-touch-icon-3ada5b2a06d4bc1b3900677e6c1f1c284f4af83650598527766537fbd50954ba.png",
+    "categories": [
+      "Project Management"
+    ]
+  },
+  "breezy_hr": {
+    "name": "Breezy HR",
+    "description": "Recruiting and applicant tracking software.",
+    "icon_url": null,
+    "categories": [
+      "Human Resources"
+    ]
+  },
+  "bright_data": {
+    "name": "Bright Data",
+    "description": "Web data platform for searching, crawling and extracting public web data.",
+    "icon_url": "https://brightdata.com/wp-content/themes/brightdata/assets/images/favicon.png",
+    "categories": [
+      "Data & Analytics",
+      "Developer Tools"
+    ]
+  },
+  "browse_ai": {
+    "name": "Browse AI",
+    "description": "Scrapes web data, monitors page changes and turns websites into APIs.",
+    "icon_url": "https://www.browse.ai/apple-touch-icon.png",
+    "categories": [
+      "Data & Analytics",
+      "Artificial Intelligence (AI)"
+    ]
+  },
+  "bubble": {
+    "name": "Bubble",
+    "description": "No-code platform for building web apps with design, database and logic.",
+    "icon_url": "https://meta-q.cdn.bubble.io/cdn-cgi/image/f=auto,w=192,fit=contain,dpr=1/f1534423790492x745180500205606300/icon_512x512%402x.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "buddy": {
+    "name": "Buddy",
+    "description": "DevOps platform for CI/CD pipelines and deployments.",
+    "icon_url": "https://buddy.works/favicon.ico",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "bugbug": {
+    "name": "BugBug",
+    "description": "Test recorder for automated end-to-end web testing.",
+    "icon_url": "https://bugbug.io/apple-icon-180x180.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "bugherd": {
+    "name": "BugHerd",
+    "description": "Visual bug tracking and website feedback tool.",
+    "icon_url": "https://cdn.prod.website-files.com/5f348cefc28f73bfbed5b00a/5f348cefc28f732fc1d5b077_bug_logo.png",
+    "categories": [
+      "Developer Tools",
+      "Project Management"
+    ]
+  },
+  "buildkite": {
+    "name": "Buildkite",
+    "description": "CI/CD platform for running build and test pipelines.",
+    "icon_url": "https://buildkite.com/_site/favicon.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "cal_com": {
+    "name": "Cal.com",
+    "description": "Open-source scheduling platform for booking meetings.",
+    "icon_url": "https://cal.com/apple-icon.png?apple-icon.3ttu6-hm-t9l0.png?dpl=dpl_4VsvXFDEf7wTFuTWrnWcSHaBPRk3",
+    "categories": [
+      "Productivity"
+    ]
+  },
+  "calendly_v2": {
+    "name": "Calendly",
+    "description": "Meeting scheduling platform that handles booking, reminders and follow-ups.",
+    "icon_url": "https://calendly.com/media/favicon/apple-touch-icon.png",
+    "categories": [
+      "Productivity"
+    ]
+  },
+  "callerapi": {
+    "name": "CallerAPI",
+    "description": "Spam call detection API for telecom and voice providers.",
+    "icon_url": "https://callerapi.com/favicon.ico?v=2",
+    "categories": [
+      "Communication",
+      "IT & Security"
+    ]
+  },
+  "carbone": {
+    "name": "Carbone",
+    "description": "Generates PDF, Word, Excel and other reports from templates and JSON data.",
+    "icon_url": "https://carbone.io/favicon.ico",
+    "categories": [
+      "Documents & Files",
+      "Developer Tools"
+    ]
+  },
+  "cflow": {
+    "name": "Cflow",
+    "description": "No-code workflow automation for approvals and business processes.",
+    "icon_url": "https://www.cflowapps.com/wp-content/uploads/2023/10/cflow_new_logo_transp.png",
+    "categories": [
+      "Productivity"
+    ]
+  },
+  "cheddar": {
+    "name": "Cheddar",
+    "description": "Subscription management and recurring billing platform.",
+    "icon_url": "https://getcheddar.com/marketing/favicon.ico",
+    "categories": [
+      "Finance & Accounting",
+      "Commerce"
+    ]
+  },
+  "clappia": {
+    "name": "Clappia",
+    "description": "No-code platform for building mobile and web apps for business operations.",
+    "icon_url": "https://cdn.prod.website-files.com/6209ea99ee1f96af1bce7bee/6a880307cd5601ed063a3d63_square%20padding.jpg",
+    "categories": [
+      "Productivity",
+      "Developer Tools"
+    ]
+  },
+  "clearout": {
+    "name": "Clearout",
+    "description": "Email validation and B2B contact discovery to keep contact data clean.",
+    "icon_url": "https://clearout.io/fav-icon/icon-512x512.png?v=c37791c52e2536f63f1e32d8d245744e",
+    "categories": [
+      "Sales & CRM",
+      "Marketing"
+    ]
+  },
+  "clerk": {
+    "name": "Clerk",
+    "description": "User authentication and management for web applications.",
+    "icon_url": "https://clerk.com/v2/favicon.ico",
+    "categories": [
+      "Developer Tools",
+      "IT & Security"
+    ]
+  },
+  "clevertap": {
+    "name": "CleverTap",
+    "description": "Customer engagement platform for personalized messaging and campaigns.",
+    "icon_url": "https://clevertap.com/wp-content/uploads/2023/08/apple-touch-icon-1.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "clientify": {
+    "name": "Clientify",
+    "description": "CRM with WhatsApp that combines marketing and sales activities.",
+    "icon_url": "https://clientify.com/wp-content/uploads/2025/03/cropped-favicon_clientify_2.0-11-1-180x180.png",
+    "categories": [
+      "Sales & CRM",
+      "Marketing"
+    ]
+  },
+  "clockodo": {
+    "name": "Clockodo",
+    "description": "Time tracking for working hours, projects and absences.",
+    "icon_url": "https://www.clockodo.com/_assets/a7c9bdae4f95658a35856a93c809843f/Favicons/apple-touch-icon.png",
+    "categories": [
+      "Human Resources",
+      "Productivity"
+    ]
+  },
+  "clockwork_recruiting": {
+    "name": "Clockwork Recruiting",
+    "description": "Executive search software for recruiting firms and in-house teams.",
+    "icon_url": "https://www.clockworkrecruiting.com/hubfs/favicon-clockwork.png",
+    "categories": [
+      "Human Resources"
+    ]
+  },
+  "close": {
+    "name": "Close",
+    "description": "Sales CRM for managing pipelines, calls and emails.",
+    "icon_url": "https://close.com/apple-touch-icon.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "cloud_convert": {
+    "name": "CloudConvert",
+    "description": "File conversion service supporting audio, video, document, image and archive formats.",
+    "icon_url": "https://static.cloudconvert.com/build/assets/apple-touch-icon-gaCvqugM.png",
+    "categories": [
+      "Documents & Files"
+    ]
+  },
+  "cloudflare_api_key": {
+    "name": "Cloudflare",
+    "description": "Platform for CDN, DNS, security and serverless application hosting.",
+    "icon_url": "https://www.cloudflare.com/favicon.ico",
+    "categories": [
+      "IT & Security",
+      "Developer Tools"
+    ]
+  },
+  "cloudlayer": {
+    "name": "cloudlayer.io",
+    "description": "Generates PDFs and images from templates via API.",
+    "icon_url": "https://cloudlayer.io/apple-touch-icon.png",
+    "categories": [
+      "Documents & Files",
+      "Developer Tools"
+    ]
+  },
+  "cloudtalk": {
+    "name": "CloudTalk",
+    "description": "Cloud call center software that connects with business tools.",
+    "icon_url": "https://media.cloudtalk.io/2026/07/cropped-favicon-6-180x180.png",
+    "categories": [
+      "Communication",
+      "Support"
+    ]
+  },
+  "coda": {
+    "name": "Coda",
+    "description": "All-in-one doc that combines documents, spreadsheets and apps.",
+    "icon_url": "https://cdn.coda.io/icons/png/color/coda-apple-180.png",
+    "categories": [
+      "Productivity",
+      "Documents & Files"
+    ]
+  },
+  "codat": {
+    "name": "Codat",
+    "description": "Business data platform that connects banks to clients' accounting and financial data.",
+    "icon_url": "https://codat.io/wp-content/uploads/2026/04/codat-favicon-300x300.png",
+    "categories": [
+      "Finance & Accounting",
+      "Data & Analytics"
+    ]
+  },
+  "codeqr": {
+    "name": "CodeQR",
+    "description": "Creates editable dynamic QR codes with scan tracking.",
+    "icon_url": "https://codeqr.io/apple-touch-icon.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "coinbase": {
+    "name": "Coinbase",
+    "description": "Cryptocurrency exchange for buying, selling and storing crypto.",
+    "icon_url": null,
+    "categories": [
+      "Finance & Accounting"
+    ]
+  },
+  "coinmarketcap": {
+    "name": "CoinMarketCap",
+    "description": "Crypto prices, market caps, rankings and exchange data.",
+    "icon_url": "https://coinmarketcap.com/apple-touch-icon.png",
+    "categories": [
+      "Finance & Accounting",
+      "Data & Analytics"
+    ]
+  },
+  "commonninja": {
+    "name": "Common Ninja",
+    "description": "No-code website widgets such as reviews, forms, popups and social feeds.",
+    "icon_url": "https://www.commoninja.com/apple-icon.png",
+    "categories": [
+      "Marketing",
+      "Design"
+    ]
+  },
+  "contentdrips": {
+    "name": "Contentdrips",
+    "description": "Editor for designing and publishing social media posts and carousels.",
+    "icon_url": "https://contentdrips.com/contentdrips-favicon.ico",
+    "categories": [
+      "Social Media",
+      "Design"
+    ]
+  },
+  "contentful": {
+    "name": "Contentful",
+    "description": "Headless content management system for digital content.",
+    "icon_url": null,
+    "categories": [
+      "Developer Tools",
+      "Marketing"
+    ]
+  },
+  "conversion_tools": {
+    "name": "Conversion Tools",
+    "description": "Converts structured data files such as XML, JSON, CSV, Excel and PDF.",
+    "icon_url": "https://conversiontools.io/apple-touch-icon.png",
+    "categories": [
+      "Documents & Files"
+    ]
+  },
+  "convertkit": {
+    "name": "Kit",
+    "description": "Email marketing platform for creators.",
+    "icon_url": null,
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "conveyor": {
+    "name": "Conveyor",
+    "description": "AI for answering security reviews, vendor assessments and RFPs.",
+    "icon_url": "https://cdn.prod.website-files.com/696e25579726c96825c6d025/69a88002fde5ffb386e6cfb6_faviconV2.png",
+    "categories": [
+      "IT & Security",
+      "Sales & CRM"
+    ]
+  },
+  "copperx": {
+    "name": "Copperx",
+    "description": "Crypto payment gateway for checkout (being wound down).",
+    "icon_url": "https://copperx.io/apple-touch-icon-152x152.png",
+    "categories": [
+      "Finance & Accounting",
+      "Commerce"
+    ]
+  },
+  "corporate_merch": {
+    "name": "Corporate Merch",
+    "description": null,
+    "icon_url": "https://corporatemerch.com/apple-touch-icon.png",
+    "categories": [
+      "Commerce"
+    ]
+  },
+  "crossmint": {
+    "name": "Crossmint",
+    "description": "Blockchain infrastructure for wallets, payments and tokens.",
+    "icon_url": "https://www.crossmint.com/v16/apple-icon.png",
+    "categories": [
+      "Developer Tools",
+      "Finance & Accounting"
+    ]
+  },
+  "crove_app": {
+    "name": "Crove",
+    "description": "Matter workspace and client portal for immigration consultants and legal professionals.",
+    "icon_url": "https://crove.app/apple-icon.png?apple-icon.0zhstdmmz56od.png",
+    "categories": [
+      "Legal"
+    ]
+  },
+  "crowdin": {
+    "name": "Crowdin",
+    "description": "Localization and translation management platform.",
+    "icon_url": "https://crowdin.com/astro-website/apple-touch-icon.png",
+    "categories": [
+      "Developer Tools",
+      "Productivity"
+    ]
+  },
+  "crunchbase": {
+    "name": "Crunchbase",
+    "description": "Private company data and funding information.",
+    "icon_url": "https://www.crunchbase.com/favicon-32x32.png",
+    "categories": [
+      "Data & Analytics",
+      "Sales & CRM"
+    ]
+  },
+  "crustdata": {
+    "name": "Crustdata",
+    "description": "Real-time B2B people and company data API for sales, recruiting and investing.",
+    "icon_url": "https://framerusercontent.com/images/U2YRH6aaaO7oLNJR1oTwUbi8KQ.png",
+    "categories": [
+      "Data & Analytics",
+      "Sales & CRM"
+    ]
+  },
+  "customer_io": {
+    "name": "Customer.io",
+    "description": "Customer engagement platform for messaging across email, push, SMS and in-app.",
+    "icon_url": "https://customer.io/apple-touch-icon.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "data247": {
+    "name": "Data247",
+    "description": "On-demand data lookup and management services for businesses.",
+    "icon_url": "https://www.data247.com/img/favicon.ico",
+    "categories": [
+      "Data & Analytics"
+    ]
+  },
+  "databox": {
+    "name": "Databox",
+    "description": "Analytics platform for tracking business performance data.",
+    "icon_url": "https://databox.com/wp-content/themes/databox/inc/img/favicons/apple-touch-icon.png",
+    "categories": [
+      "Data & Analytics"
+    ]
+  },
+  "datadog": {
+    "name": "Datadog",
+    "description": "Cloud monitoring and observability for apps and infrastructure.",
+    "icon_url": "https://www.datadoghq.com/favicon.ico",
+    "categories": [
+      "IT & Security",
+      "Developer Tools"
+    ]
+  },
+  "dataforb2b": {
+    "name": "DataForB2B",
+    "description": "Search and enrichment of B2B people and company data.",
+    "icon_url": "https://dataforb2b.ai/asset/apple-touch-icon.png",
+    "categories": [
+      "Sales & CRM",
+      "Data & Analytics"
+    ]
+  },
+  "dataforseo": {
+    "name": "DataForSEO",
+    "description": "SEO and SEM data APIs.",
+    "icon_url": "https://dataforseo.com/wp-content/uploads/2022/04/cropped-favicon_512-1-180x180.png",
+    "categories": [
+      "Marketing",
+      "Data & Analytics"
+    ]
+  },
+  "deepl": {
+    "name": "DeepL",
+    "description": "AI translation and writing assistant.",
+    "icon_url": "https://www.deepl.com/apple-icon?ed95cb9948e32ca1",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Productivity"
+    ]
+  },
+  "deepsource": {
+    "name": "DeepSource",
+    "description": "Automated code review for security issues and code quality.",
+    "icon_url": "https://deepsource.com/apple-touch-icon.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "deutschlandgpt": {
+    "name": "DeutschlandGPT",
+    "description": "GDPR-compliant AI platform for German businesses, offering multiple chat models.",
+    "icon_url": "https://www.deutschlandgpt.de/apple-icon-12ddfx.png?apple-icon.2gqgkal15afaz.png",
+    "categories": [
+      "Artificial Intelligence (AI)"
+    ]
+  },
+  "devcycle": {
+    "name": "DevCycle",
+    "description": "Feature flag management platform.",
+    "icon_url": "https://devcycle.com/apple-icon.png?1d62bb615e6d0102",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "devin": {
+    "name": "Devin",
+    "description": "AI coding agent that works as a software engineer.",
+    "icon_url": "https://devin.ai/apple-icon.png",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Developer Tools"
+    ]
+  },
+  "devolens": {
+    "name": "Devolens",
+    "description": "Software licensing management for commercial applications.",
+    "icon_url": "https://cdn.prod.website-files.com/6808f807c463bfccfab5e199/6b002c23f684644f13c9283e_DevolensCircleLogo.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "dialpad": {
+    "name": "Dialpad",
+    "description": "AI-powered business phone, contact center and communications platform.",
+    "icon_url": "https://www.dialpad.com/assets/images/favicons/favicon-192x192.png",
+    "categories": [
+      "Communication",
+      "Support"
+    ]
+  },
+  "diffbot": {
+    "name": "Diffbot",
+    "description": "Extracts structured knowledge from web pages.",
+    "icon_url": "https://www.diffbot.com/favicon.svg",
+    "categories": [
+      "Data & Analytics",
+      "Artificial Intelligence (AI)"
+    ]
+  },
+  "digital_ocean": {
+    "name": "DigitalOcean",
+    "description": "Cloud hosting for apps, servers, databases and storage.",
+    "icon_url": "https://www.digitalocean.com/_do-www-marketing/9c64c1eb/_next/static/media/apple-touch-icon.9537f22a.png",
+    "categories": [
+      "Developer Tools",
+      "IT & Security"
+    ]
+  },
+  "dispatch": {
+    "name": "Dispatch",
+    "description": "Last-mile delivery platform with an on-demand driver network.",
+    "icon_url": "https://cdn.prod.website-files.com/5f08770cdf60e2d5e1ec00d4/5f1fa5dcd37e8360983cb372_Webclip.png",
+    "categories": [
+      "Commerce"
+    ]
+  },
+  "docsautomator": {
+    "name": "DocsAutomator",
+    "description": "Generates branded documents from your data and sends them for acceptance or signature.",
+    "icon_url": "https://docsautomator.co/images/webclip.png",
+    "categories": [
+      "Documents & Files"
+    ]
+  },
+  "docsbot_ai": {
+    "name": "DocsBot AI",
+    "description": "Builds AI agents that answer questions from your knowledge and take actions in business tools.",
+    "icon_url": "https://docsbot.ai/apple-touch-icon.png",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Support"
+    ]
+  },
+  "domo": {
+    "name": "Domo",
+    "description": "Business intelligence platform for connecting, preparing and analyzing data.",
+    "icon_url": "https://cdn.prod.website-files.com/679b91372d2e093f2a4287aa/6ab6e5a5e09b6366f9bb522f_Progress_favicon.ico",
+    "categories": [
+      "Data & Analytics"
+    ]
+  },
+  "dropbox": {
+    "name": "Dropbox",
+    "description": "Cloud storage for storing, syncing, sharing and signing files.",
+    "icon_url": "https://cfl.dropboxstatic.com/static/metaserver/static/images/favicon.ico",
+    "categories": [
+      "Documents & Files"
+    ]
+  },
+  "dropcontact": {
+    "name": "Dropcontact",
+    "description": "Finds and verifies professional email addresses from a name and company.",
+    "icon_url": "https://cdn.prod.website-files.com/655b8092803c160e897db876/655b8092803c160e897db913_DropcontactSymbol.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "echtpost_postcards": {
+    "name": "EchtPost",
+    "description": "Online service for businesses to send printed postcards.",
+    "icon_url": "https://echtpost.de/apple-touch-icon.png",
+    "categories": [
+      "Marketing",
+      "Communication"
+    ]
+  },
+  "edusign": {
+    "name": "Edusign",
+    "description": "Digital attendance tracking for training and education programs.",
+    "icon_url": "https://edusign.com/apple-icon.png?0107a248625c6ff4",
+    "categories": [
+      "Education"
+    ]
+  },
+  "elastic_email": {
+    "name": "Elastic Email",
+    "description": "Email marketing service and email API for sending campaigns and transactional email.",
+    "icon_url": "https://elasticemail.com/favicon.ico?favicon.1an-eiok9gg4_.ico",
+    "categories": [
+      "Marketing",
+      "Communication"
+    ]
+  },
+  "emelia": {
+    "name": "Emelia",
+    "description": "LinkedIn and email prospecting platform for finding new clients.",
+    "icon_url": "https://emelia.io/favicon.ico",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "encharge": {
+    "name": "Encharge",
+    "description": "Marketing automation for nurturing, converting and onboarding customers.",
+    "icon_url": "https://cdn-aipmi.nitrocdn.com/pUHWBQidOlEeRPsGpymdfXQXdCAwwKii/assets/images/optimized/rev-1463daf/encharge.io/wp-content/uploads/Template/cropped-blog-logo-512-300x300.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "enigma": {
+    "name": "Enigma",
+    "description": "Business data linking public and private datasets on companies.",
+    "icon_url": "https://www.enigma.com/favicon-260.png",
+    "categories": [
+      "Data & Analytics"
+    ]
+  },
+  "enormail": {
+    "name": "Enormail",
+    "description": "Email marketing software for businesses.",
+    "icon_url": "https://enormail.eu/apple-touch-icon.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "enrich_layer": {
+    "name": "Enrich Layer",
+    "description": "API for people, company and job data for enrichment and prospecting.",
+    "icon_url": "https://enrichlayer.com/apple-touch-icon.png",
+    "categories": [
+      "Data & Analytics",
+      "Sales & CRM"
+    ]
+  },
+  "enrichley": {
+    "name": "Enrichley",
+    "description": "Finds lookalike target accounts, decision-makers and verified emails for outreach.",
+    "icon_url": "https://enrichley.com/apple-touch-icon.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "envoy": {
+    "name": "Envoy",
+    "description": "Visitor and workplace management for offices.",
+    "icon_url": "https://cdn.prod.website-files.com/64820bb890b5d776bb0c9faf/64820d0de75a4a2af1c28912_webclip.png",
+    "categories": [
+      "IT & Security",
+      "Productivity"
+    ]
+  },
+  "esputnik": {
+    "name": "eSputnik",
+    "description": "Customer data platform for omnichannel marketing.",
+    "icon_url": "https://cdn.esputnik.com/img/favicon.ico",
+    "categories": [
+      "Marketing",
+      "Data & Analytics"
+    ]
+  },
+  "evernote": {
+    "name": "Evernote",
+    "description": "Note-taking app for notes, attachments and tasks.",
+    "icon_url": "https://evernote.com/images/evernote-logo-ios.png",
+    "categories": [
+      "Productivity"
+    ]
+  },
+  "ez_texting": {
+    "name": "EZ Texting",
+    "description": "SMS and MMS marketing and messaging platform.",
+    "icon_url": "https://www.eztexting.com/themes/custom/ezevo/apple-touch-icon.png",
+    "categories": [
+      "Communication",
+      "Marketing"
+    ]
+  },
+  "ezeep_blue": {
+    "name": "ezeep Blue",
+    "description": "Cloud printing service.",
+    "icon_url": "https://www.ezeep.com/hubfs/ezeep-1.svg",
+    "categories": [
+      "IT & Security"
+    ]
+  },
+  "f15five": {
+    "name": "15Five",
+    "description": "Performance management and employee engagement platform.",
+    "icon_url": "https://www.15five.com/hubfs/15five_July2022/images/cropped-favicon-270x270.png",
+    "categories": [
+      "Human Resources"
+    ]
+  },
+  "factorial_api_keys": {
+    "name": "Factorial",
+    "description": "HR software that also covers finance and IT operations.",
+    "icon_url": "https://factorial.com/next-favicons/apple-touch-icon.png",
+    "categories": [
+      "Human Resources"
+    ]
+  },
+  "facturadirecta": {
+    "name": "FacturaDirecta",
+    "description": "Online invoicing, expense, banking and tax software for freelancers and small businesses.",
+    "icon_url": "https://www.facturadirecta.com/favicon.ico",
+    "categories": [
+      "Finance & Accounting"
+    ]
+  },
+  "fal_ai": {
+    "name": "fal.ai",
+    "description": "Generative AI platform for running image, video and audio models.",
+    "icon_url": "https://cdn.prod.website-files.com/6a72ef21c470312422dea9b3/6adae13a030770b54ecc8783_fal-icon-favicon.png",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Developer Tools"
+    ]
+  },
+  "faraday": {
+    "name": "Faraday",
+    "description": "Consumer data and predictions for B2C brands, delivered to CRMs, ads and AI agents.",
+    "icon_url": "https://faraday.ai/apple-touch-icon.png",
+    "categories": [
+      "Data & Analytics",
+      "Marketing"
+    ]
+  },
+  "fibery": {
+    "name": "Fibery",
+    "description": "Connected work platform for teams to build custom workspaces.",
+    "icon_url": "https://fibery.com/favicon.svg",
+    "categories": [
+      "Productivity",
+      "Project Management"
+    ]
+  },
+  "fillout": {
+    "name": "Fillout",
+    "description": "Form, survey and quiz builder.",
+    "icon_url": "https://www.fillout.com/favicon.ico",
+    "categories": [
+      "Productivity"
+    ]
+  },
+  "findymail": {
+    "name": "Findymail",
+    "description": "Finds and verifies B2B email addresses.",
+    "icon_url": null,
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "finlight_me": {
+    "name": "finlight.me",
+    "description": "Financial news API with filtering and sentiment analysis.",
+    "icon_url": "https://finlight.me/apple-icon.png",
+    "categories": [
+      "Finance & Accounting",
+      "Data & Analytics"
+    ]
+  },
+  "fireflies": {
+    "name": "Fireflies",
+    "description": "AI meeting assistant that records, transcribes and summarizes meetings.",
+    "icon_url": "https://fireflies.ai/apple-icon.png?apple-icon.0zim7nfg3coaw.png",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Productivity"
+    ]
+  },
+  "flodesk": {
+    "name": "Flodesk",
+    "description": "Email marketing with design-focused templates.",
+    "icon_url": "https://flodesk.com/apple-touch-icon.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "flowla": {
+    "name": "Flowla",
+    "description": "Digital sales rooms and mutual action plans for sales and onboarding.",
+    "icon_url": "https://cdn.prod.website-files.com/638e09f4e83fdd19c81b7cc8/639648c1048bbb6137595cbe_webclip%20flowla.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "fly_io": {
+    "name": "Fly.io",
+    "description": "Cloud platform for deploying apps and databases on VMs.",
+    "icon_url": "https://fly.io/phx/ui/images/favicon/apple-touch-icon-3e4c9ce127b5cd6f5516638d4bbf1dd5.png?vsn=d",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "formaloo": {
+    "name": "Formaloo",
+    "description": "Builds AI systems that run business processes.",
+    "icon_url": "https://cdn.prod.website-files.com/656ce8668244222553627f66/6acf747c06b1bbe4a812cc48_formaloo-webclip-256.png",
+    "categories": [
+      "Productivity",
+      "Artificial Intelligence (AI)"
+    ]
+  },
+  "formcarry": {
+    "name": "Formcarry",
+    "description": "Form backend that collects submissions with email notifications and webhooks.",
+    "icon_url": "https://formcarry.com/apple-touch-icon.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "freedcamp": {
+    "name": "Freedcamp",
+    "description": "Project management with tasks, boards, Gantt charts, calendars and time tracking.",
+    "icon_url": "https://cdn.freedcamp.com/frontpage/front_c/images/favicon/Favicon.svg",
+    "categories": [
+      "Project Management"
+    ]
+  },
+  "freelancer": {
+    "name": "Freelancer",
+    "description": "Online marketplace for hiring freelancers.",
+    "icon_url": "https://www.f-cdn.com/assets/main/en/assets/app-icons/apple-touch-icon.png",
+    "categories": [
+      "Human Resources"
+    ]
+  },
+  "freshservice": {
+    "name": "Freshservice",
+    "description": "IT service management platform.",
+    "icon_url": "https://www.freshworks.com/favicons/apple-touch-icon.png",
+    "categories": [
+      "IT & Security",
+      "Support"
+    ]
+  },
+  "gem": {
+    "name": "Gem",
+    "description": "Recruiting platform for sourcing, reviewing, scheduling and hiring candidates.",
+    "icon_url": "https://www.gem.com/webassets/fav.png",
+    "categories": [
+      "Human Resources"
+    ]
+  },
+  "genpage": {
+    "name": "GenPage",
+    "description": "Builds and tests landing pages for each ad and keyword.",
+    "icon_url": "https://framerusercontent.com/images/4uaTnSoSiFAL8jc6L80pn19oeQ.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "getaccept": {
+    "name": "GetAccept",
+    "description": "Digital sales rooms, proposals, e-signatures and contract management for B2B sales.",
+    "icon_url": "https://www.getaccept.com/hubfs/GetAccept-Logo-2023%20Screen.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "getresponse": {
+    "name": "GetResponse",
+    "description": "Email marketing and marketing automation software.",
+    "icon_url": "https://www.getresponse.com/global/favicons/apple-touch-icon-180x180.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "github": {
+    "name": "GitHub",
+    "description": "Code hosting and collaboration platform for repositories, issues and pull requests.",
+    "icon_url": null,
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "gitlab": {
+    "name": "GitLab",
+    "description": "DevOps platform for source code, CI/CD and issue tracking.",
+    "icon_url": "https://about.gitlab.com/images/ico/favicon-192x192.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "givebutter": {
+    "name": "Givebutter",
+    "description": "Fundraising, donor management and marketing platform for nonprofits.",
+    "icon_url": "https://cdn.prod.website-files.com/612f5131b9c94ecd0fe9c722/612f5131b9c94e1aafe9cb21_gb-ico.png",
+    "categories": [
+      "Finance & Accounting",
+      "Marketing"
+    ]
+  },
+  "gleap": {
+    "name": "Gleap",
+    "description": "In-app support, bug reporting and user feedback for web and mobile apps.",
+    "icon_url": "https://www.gleap.ai/webclip.webp",
+    "categories": [
+      "Support",
+      "Developer Tools"
+    ]
+  },
+  "grafana": {
+    "name": "Grafana",
+    "description": "Observability platform for metrics, logs, traces and dashboards.",
+    "icon_url": "https://grafana.com/favicon.ico?67f0da79a12facce",
+    "categories": [
+      "IT & Security",
+      "Data & Analytics"
+    ]
+  },
+  "greenhouse": {
+    "name": "Greenhouse",
+    "description": "Hiring platform and applicant tracking system.",
+    "icon_url": "https://cdn.prod.website-files.com/6668a687e71e2722fccb8357/679a83f9b21b5caab0c682c9_GH-logo-web.png",
+    "categories": [
+      "Human Resources"
+    ]
+  },
+  "growsurf": {
+    "name": "GrowSurf",
+    "description": "Referral program software.",
+    "icon_url": "https://growsurf.com/apple-touch-icon.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "habitify": {
+    "name": "Habitify",
+    "description": "Habit tracking app.",
+    "icon_url": "https://cdn.prod.website-files.com/5d3aa39f8474c472841a7dfc/5ebe000e5c85a10aec98d693_Webclip.png",
+    "categories": [
+      "Health",
+      "Productivity"
+    ]
+  },
+  "handelsregister_ai": {
+    "name": "handelsregister.ai",
+    "description": "API for German commercial register, federal gazette and insolvency data.",
+    "icon_url": "https://handelsregister.ai/favicon.ico",
+    "categories": [
+      "Data & Analytics",
+      "Legal"
+    ]
+  },
+  "hashnode": {
+    "name": "Hashnode",
+    "description": "Blogging platform for publishing on your own domain.",
+    "icon_url": "https://hashnode.com/apple-icon.png?apple-icon.23nnv7gka9h2i.png",
+    "categories": [
+      "Media",
+      "Marketing"
+    ]
+  },
+  "heroku": {
+    "name": "Heroku",
+    "description": "Managed platform for building, deploying and scaling apps.",
+    "icon_url": "https://www.heroku.com/wp-content/uploads/2025/01/apple-touch-icon-180x180-1.png?w=180",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "holded": {
+    "name": "Holded",
+    "description": "Business software for invoicing, accounting, CRM, projects, inventory and HR.",
+    "icon_url": "https://www.holded.com/assets/favicons/apple-touch-icon.png",
+    "categories": [
+      "Finance & Accounting"
+    ]
+  },
+  "honeybadger": {
+    "name": "Honeybadger",
+    "description": "Error tracking, performance monitoring and logging for developers.",
+    "icon_url": "https://www.honeybadger.io/apple-touch-icon.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "hospitable": {
+    "name": "Hospitable",
+    "description": "Short-term rental management for listing across platforms and automating guest operations.",
+    "icon_url": "https://framerusercontent.com/images/JXdZWJdlR7H6AvJLRxqTcU8Qqo.png",
+    "categories": [
+      "Real Estate",
+      "Travel"
+    ]
+  },
+  "https_airbyte_com": {
+    "name": "Airbyte",
+    "description": "Open-source data integration and ELT pipelines.",
+    "icon_url": "https://airbyte.com/apple-touch-icon.png?v=20260618",
+    "categories": [
+      "Data & Analytics",
+      "Developer Tools"
+    ]
+  },
+  "hubstaff": {
+    "name": "Hubstaff",
+    "description": "Employee time tracking, productivity monitoring and payroll.",
+    "icon_url": "https://hubstaff.com/images/icons/favicon/hubstaff/apple-touch-icon.png",
+    "categories": [
+      "Human Resources",
+      "Productivity"
+    ]
+  },
+  "humaans": {
+    "name": "Humaans",
+    "description": "HR platform for onboarding and people operations.",
+    "icon_url": "https://humaans.io/favicon.png",
+    "categories": [
+      "Human Resources"
+    ]
+  },
+  "humantic_ai": {
+    "name": "Humantic AI",
+    "description": "Buyer intelligence platform with account, people and intent signals for sales.",
+    "icon_url": "https://humantic.ai/comparison-assets/brand/webclip-humantic.svg",
+    "categories": [
+      "Sales & CRM",
+      "Artificial Intelligence (AI)"
+    ]
+  },
+  "hunter": {
+    "name": "Hunter",
+    "description": "Finds and verifies professional email addresses.",
+    "icon_url": "https://hunter.io/assets/touch-icon-iphone-BHR1wsDV.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "hygraph": {
+    "name": "Hygraph",
+    "description": "Headless CMS for modeling and delivering structured content.",
+    "icon_url": "https://hygraph.com/icons/icon-512x512.png",
+    "categories": [
+      "Developer Tools",
+      "Marketing"
+    ]
+  },
+  "hypeauditor": {
+    "name": "HypeAuditor",
+    "description": "Finds and vets influencers on Instagram, YouTube and TikTok.",
+    "icon_url": "https://hypeauditor.com/favicon.ico",
+    "categories": [
+      "Marketing",
+      "Social Media"
+    ]
+  },
+  "hyros": {
+    "name": "Hyros",
+    "description": "Ad tracking and attribution software.",
+    "icon_url": "https://framerusercontent.com/images/DlxHK42ayCXARS1UirIvroYFDEg.png",
+    "categories": [
+      "Marketing",
+      "Data & Analytics"
+    ]
+  },
+  "iauditor_by_safetyculture": {
+    "name": "SafetyCulture",
+    "description": "Operations platform for inspections, safety checks and site standards.",
+    "icon_url": "https://mitti.com/apple-touch-icon-mitti.png",
+    "categories": [
+      "Productivity"
+    ]
+  },
+  "icypeas": {
+    "name": "Icypeas",
+    "description": "Finds and verifies professional emails and enriches B2B leads.",
+    "icon_url": "https://www.icypeas.com/apple-icon.png?apple-icon.2904fz20bup5s.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "ilovepdf": {
+    "name": "iLovePDF",
+    "description": "Online tools to merge, split, compress and convert PDF files.",
+    "icon_url": "https://www.ilovepdf.com/img/app-icon.png",
+    "categories": [
+      "Documents & Files"
+    ]
+  },
+  "implisense_api": {
+    "name": "Implisense",
+    "description": "Data and analysis on active German companies via reports and API.",
+    "icon_url": "https://implisense.com/apple-touch-icon.png",
+    "categories": [
+      "Data & Analytics",
+      "Sales & CRM"
+    ]
+  },
+  "insightly": {
+    "name": "Insightly",
+    "description": "CRM for managing sales and customer relationships.",
+    "icon_url": "https://www.insightly.com/wp-content/uploads/2022/05/cropped-cropped-favicon-1-180x180.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "instant": {
+    "name": "Instant",
+    "description": "Real-time database for frontend applications.",
+    "icon_url": "https://www.instantdb.com/img/icon/apple-touch-icon-152x152.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "instasent": {
+    "name": "Instasent",
+    "description": "SMS and RCS marketing built on customer data.",
+    "icon_url": "https://www.instasent.com/apple-touch-icon.png",
+    "categories": [
+      "Marketing",
+      "Communication"
+    ]
+  },
+  "intervals_icu": {
+    "name": "Intervals.icu",
+    "description": "Training platform for athletes to track fitness, analyze activities and plan workouts.",
+    "icon_url": "https://www.intervals.icu/favicon.svg",
+    "categories": [
+      "Health"
+    ]
+  },
+  "ipinfo_io": {
+    "name": "IPinfo",
+    "description": "IP address data and geolocation API.",
+    "icon_url": "https://cdn.assets.ipinfo.io/static/deviceicons/apple-icon-precomposed.png",
+    "categories": [
+      "Data & Analytics",
+      "IT & Security"
+    ]
+  },
+  "jibble": {
+    "name": "Jibble",
+    "description": "Time and attendance tracking with automated timesheets.",
+    "icon_url": "https://www.jibble.io/wp-content/themes/jibble-theme/img/favicon/apple-icon-180x180.png",
+    "categories": [
+      "Human Resources"
+    ]
+  },
+  "jotform": {
+    "name": "Jotform",
+    "description": "Online form builder.",
+    "icon_url": "https://www.jotform.com/apple-touch-icon.png",
+    "categories": [
+      "Productivity"
+    ]
+  },
+  "jumpseller": {
+    "name": "Jumpseller",
+    "description": "E-commerce platform for building online stores.",
+    "icon_url": null,
+    "categories": [
+      "Commerce"
+    ]
+  },
+  "kadoa": {
+    "name": "Kadoa",
+    "description": "AI agents that build and maintain web data pipelines for finance.",
+    "icon_url": "https://www.kadoa.com/favicon/favicon.svg?dark",
+    "categories": [
+      "Data & Analytics",
+      "Finance & Accounting"
+    ]
+  },
+  "karbon": {
+    "name": "Karbon",
+    "description": "Practice management software for accounting firms.",
+    "icon_url": null,
+    "categories": [
+      "Finance & Accounting",
+      "Project Management"
+    ]
+  },
+  "keboola": {
+    "name": "Keboola",
+    "description": "Data platform for integrating, transforming and governing data.",
+    "icon_url": "https://www.keboola.com/icon.svg?icon.2e8qfr5gz2qfv.svg",
+    "categories": [
+      "Data & Analytics"
+    ]
+  },
+  "klaviyo": {
+    "name": "Klaviyo",
+    "description": "Email and SMS marketing platform for e-commerce.",
+    "icon_url": "https://www.klaviyo.com/icons/icon-512x512.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "klaviyo_oauth": {
+    "name": "Klaviyo",
+    "description": "Email and SMS marketing platform for e-commerce.",
+    "icon_url": "https://www.klaviyo.com/icons/icon-512x512.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "knack": {
+    "name": "Knack",
+    "description": "No-code builder for database-driven apps.",
+    "icon_url": "https://www.knack.com/uploads/2023/06/cropped-favicon-1-180x180.png",
+    "categories": [
+      "Developer Tools",
+      "Productivity"
+    ]
+  },
+  "lagrowthmachine": {
+    "name": "La Growth Machine",
+    "description": "Multichannel sales outreach across LinkedIn, email and calls.",
+    "icon_url": "https://cdn.prod.website-files.com/6866d7c6ccdb9f9f82800626/686e2a6d298d164518517027_Webclip.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "landbot": {
+    "name": "Landbot",
+    "description": "Builds AI chatbots that qualify leads and support customers.",
+    "icon_url": "https://cdn.prod.website-files.com/5e1c4fb5db4d5243c0021d34/61fbe5483be78212776f02c9_webclip.jpg",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Support"
+    ]
+  },
+  "launchnotes": {
+    "name": "LaunchNotes",
+    "description": "Release notes and product announcement tool.",
+    "icon_url": "https://cdn.prod.website-files.com/69fbf67f935d4bffd0e160d7/6a394b45aae04e3778011a7b_launchnotes_webclip-dark.png",
+    "categories": [
+      "Communication",
+      "Marketing"
+    ]
+  },
+  "leadboxer": {
+    "name": "LeadBoxer",
+    "description": "Identifies, enriches and scores companies visiting your website.",
+    "icon_url": "https://framerusercontent.com/images/BlilYuG6IEhNFc8SF54blbFRKe8.png",
+    "categories": [
+      "Sales & CRM",
+      "Marketing"
+    ]
+  },
+  "leadiq": {
+    "name": "LeadIQ",
+    "description": "B2B sales prospecting tools for finding contact data and buying signals.",
+    "icon_url": "https://cdn.prod.website-files.com/60819f9be381394642b5659e/60dccbfd2f79b364f4272d82_leadiq-icon-2.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "letzai": {
+    "name": "LetzAI",
+    "description": "AI content creation from text, images and video, with editing and feedback.",
+    "icon_url": "https://letz.ai/apple-touch-icon.png",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Media"
+    ]
+  },
+  "linear": {
+    "name": "Linear",
+    "description": "Issue tracking and project management for software teams.",
+    "icon_url": "https://linear.app/static/apple-touch-icon.png?v=2",
+    "categories": [
+      "Project Management",
+      "Developer Tools"
+    ]
+  },
+  "linkupapi": {
+    "name": "LinkupAPI",
+    "description": "API to connect users' LinkedIn, email, WhatsApp and iMessage accounts to apps and agents.",
+    "icon_url": "https://cdn.prod.website-files.com/68d45c2109f279ad4d741a36/68d45d3773565d1cc400dae1_webclip.png",
+    "categories": [
+      "Communication",
+      "Developer Tools"
+    ]
+  },
+  "livespace": {
+    "name": "Livespace",
+    "description": "Process-driven CRM with task and sales automation.",
+    "icon_url": "https://livespace.io/media/brand/apple-touch-icon.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "livestorm": {
+    "name": "Livestorm",
+    "description": "Webinar and virtual event platform.",
+    "icon_url": "https://livestorm.co/favicon.svg",
+    "categories": [
+      "Marketing",
+      "Communication"
+    ]
+  },
+  "llamaindex": {
+    "name": "LlamaIndex",
+    "description": "Document parsing and extraction that turns complex files into AI-ready data.",
+    "icon_url": "https://www.llamaindex.ai/apple-touch-icon.png",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Developer Tools"
+    ]
+  },
+  "logo_dev": {
+    "name": "Logo.dev",
+    "description": "API for fetching company logos.",
+    "icon_url": "https://www.logo.dev/favicon.svg",
+    "categories": [
+      "Developer Tools",
+      "Design"
+    ]
+  },
+  "lokalise": {
+    "name": "Lokalise",
+    "description": "Localization and translation management platform.",
+    "icon_url": "https://lokalise.com/favicon.ico",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "loops_so": {
+    "name": "Loops",
+    "description": "Email platform for SaaS marketing, product and transactional email.",
+    "icon_url": "https://framerusercontent.com/images/vqkUynWM9t1cVWKFlqiYLmA1w.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "luma": {
+    "name": "Luma",
+    "description": "Event hosting platform for invitations, ticketing and discovery.",
+    "icon_url": "https://luma.com/apple-touch-icon.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "lumin_pdf": {
+    "name": "Lumin",
+    "description": "PDF editing, document creation and e-signatures.",
+    "icon_url": "https://www.luminpdf.com/favicon/apple-icon-180x180.png?v=0.2",
+    "categories": [
+      "Documents & Files"
+    ]
+  },
+  "mailbox_power": {
+    "name": "Mailbox Power",
+    "description": "Relationship marketing platform for prospecting, retention and referrals.",
+    "icon_url": "https://www.mailboxpower.com/assets/www/img/favicon.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "mailercloud": {
+    "name": "Mailercloud",
+    "description": "Email marketing tool for businesses.",
+    "icon_url": "https://www.mailercloud.com/favicon/apple-touch-icon.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "mailerlite": {
+    "name": "MailerLite",
+    "description": "Email marketing and audience growth tools.",
+    "icon_url": "https://www.mailerlite.com/site/themes/new/img/favicons/apple-touch-icon.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "mailersend": {
+    "name": "MailerSend",
+    "description": "Transactional email service via API or SMTP.",
+    "icon_url": "https://www.mailersend.com/img/containers/favicon/apple-touch-icon.png/94e539193bb716b3a3d57fe5e3805022.png",
+    "categories": [
+      "Developer Tools",
+      "Communication"
+    ]
+  },
+  "manifestly_checklists": {
+    "name": "Manifestly",
+    "description": "Checklists and workflow automation for recurring processes and SOPs.",
+    "icon_url": "https://www.manifest.ly/apple-touch-icon.png",
+    "categories": [
+      "Productivity"
+    ]
+  },
+  "mapbox": {
+    "name": "Mapbox",
+    "description": "Maps, location search, navigation and geospatial APIs for apps.",
+    "icon_url": "https://cdn.prod.website-files.com/6050a76fa6a633d5d54ae714/6050ac04955ff26c84dcb8c8_mapbox_favicon_256x256.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "mapulus": {
+    "name": "Mapulus",
+    "description": "Australian movement, property, environment and demographic data.",
+    "icon_url": "https://www.mapulus.com/apple-touch-icon.png",
+    "categories": [
+      "Data & Analytics"
+    ]
+  },
+  "meetgeek": {
+    "name": "MeetGeek",
+    "description": "AI meeting assistant that records, transcribes and summarizes meetings and automates follow-ups.",
+    "icon_url": "https://cdn.prod.website-files.com/63af97f08f22087ab0e44f0a/63bcb98e8eab05a5e0004c20_MeetGeek%20Webclip.png",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Productivity"
+    ]
+  },
+  "meetstream_ai": {
+    "name": "MeetStream",
+    "description": "API for building meeting bots that record, stream and transcribe Zoom, Meet and Teams calls.",
+    "icon_url": "https://meetstream.ai/framer/images/vVjayWxc2NeJjNxt1hTjI7bHptE.png",
+    "categories": [
+      "Developer Tools",
+      "Artificial Intelligence (AI)"
+    ]
+  },
+  "meetup": {
+    "name": "Meetup",
+    "description": "Platform for finding and hosting local events and interest groups.",
+    "icon_url": "https://secure.meetupstatic.com/next/images/general/m_redesign_167x167.png",
+    "categories": [
+      "Social Media",
+      "Communication"
+    ]
+  },
+  "mem": {
+    "name": "Mem",
+    "description": "AI-powered note-taking app that organizes your team's knowledge.",
+    "icon_url": "https://mem.ai/favicons/apple-touch-icon-180x180.png",
+    "categories": [
+      "Productivity",
+      "Artificial Intelligence (AI)"
+    ]
+  },
+  "message_bird": {
+    "name": "Bird",
+    "description": "Messaging API for email, SMS, WhatsApp and voice notifications and campaigns.",
+    "icon_url": "https://bird.com/favicon-light.png",
+    "categories": [
+      "Communication",
+      "Marketing"
+    ]
+  },
+  "middesk": {
+    "name": "Middesk",
+    "description": "Business verification, risk assessment and monitoring for onboarding customers.",
+    "icon_url": "https://www.middesk.com:443/favicon/apple-touch-icon.png",
+    "categories": [
+      "Finance & Accounting",
+      "Legal"
+    ]
+  },
+  "mintlify": {
+    "name": "Mintlify",
+    "description": "Documentation platform for developer docs.",
+    "icon_url": "https://www.mintlify.com/favicon.ico?favicon.d9fa433b.ico",
+    "categories": [
+      "Developer Tools",
+      "Documents & Files"
+    ]
+  },
+  "miro_custom_app": {
+    "name": "Miro",
+    "description": "Visual collaboration whiteboard for teams.",
+    "icon_url": "https://framerusercontent.com/images/6FBG66PBxjV2QFaDfIdUi5mi9A.png",
+    "categories": [
+      "Design",
+      "Productivity"
+    ]
+  },
+  "missive": {
+    "name": "Missive",
+    "description": "Shared team inbox for email, chat and collaboration.",
+    "icon_url": "https://cdn.prod.website-files.com/66c7823b4706f4a0a95d2d31/67100e63f9a272804370b0ac_missive-webclip.png",
+    "categories": [
+      "Communication",
+      "Support"
+    ]
+  },
+  "mixmax": {
+    "name": "Mixmax",
+    "description": "Sales engagement tool for Gmail with sequences, tracking and scheduling.",
+    "icon_url": "https://www.mixmax.com/favicon.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "mixpanel": {
+    "name": "Mixpanel",
+    "description": "Product analytics with session replay, experiments and feature flags.",
+    "icon_url": "https://framerusercontent.com/images/j6EPdIw4BKPE9dPx3zrTjkkAM14.png",
+    "categories": [
+      "Data & Analytics"
+    ]
+  },
+  "mixpanel_service_account": {
+    "name": "Mixpanel",
+    "description": "Product analytics with session replay, experiments and feature flags.",
+    "icon_url": "https://framerusercontent.com/images/j6EPdIw4BKPE9dPx3zrTjkkAM14.png",
+    "categories": [
+      "Data & Analytics"
+    ]
+  },
+  "mobile_text_alerts": {
+    "name": "Mobile Text Alerts",
+    "description": "SMS platform for marketing, alerts and customer messaging.",
+    "icon_url": "https://mta-cdk-site-cms-prod.s3.us-west-2.amazonaws.com/remove_background_removebg_preview_1_ea7dc2f4c5.png",
+    "categories": [
+      "Communication",
+      "Marketing"
+    ]
+  },
+  "mobygames": {
+    "name": "MobyGames",
+    "description": "Database of video games and their credits.",
+    "icon_url": null,
+    "categories": [
+      "Media"
+    ]
+  },
+  "mollie": {
+    "name": "Mollie",
+    "description": "Payment processing platform for accepting online payments.",
+    "icon_url": "https://framerusercontent.com/images/qv5pP6IyH5pkUJsKlgG23E4RbBM.png",
+    "categories": [
+      "Finance & Accounting",
+      "Commerce"
+    ]
+  },
+  "monday": {
+    "name": "monday.com",
+    "description": "Work management platform for projects, workflows and team collaboration.",
+    "icon_url": "https://cdn.prod.website-files.com/656da6fea306219773d04208/65af6bd6e742d497b5f23f69_645898132bbaac20f1963919_256x256.png",
+    "categories": [
+      "Project Management",
+      "Productivity"
+    ]
+  },
+  "mongodb": {
+    "name": "MongoDB",
+    "description": "Document database platform for applications.",
+    "icon_url": "https://www.mongodb.com/favicon.ico",
+    "categories": [
+      "Developer Tools",
+      "Data & Analytics"
+    ]
+  },
+  "morgen": {
+    "name": "Morgen",
+    "description": "Daily planner that combines calendars and tasks for time blocking.",
+    "icon_url": "https://2rac3idqlc8wgfl5.public.blob.vercel-storage.com/wf/64f1cb4a73596e4aeb543ab2/678fb90c00f4b79989d6fe86_icon-round-256.png",
+    "categories": [
+      "Productivity"
+    ]
+  },
+  "mux": {
+    "name": "Mux",
+    "description": "Video infrastructure API for streaming and hosting video.",
+    "icon_url": "https://www.mux.com/apple-icon-pwu6ef.png?apple-icon.30dosf78dmoz6.png",
+    "categories": [
+      "Developer Tools",
+      "Media"
+    ]
+  },
+  "mx_toolbox": {
+    "name": "MxToolbox",
+    "description": "Email and DNS diagnostics, including MX lookup and blacklist checks.",
+    "icon_url": "https://mxtoolbox.com/public/favicon/apple-touch-icon.png",
+    "categories": [
+      "IT & Security"
+    ]
+  },
+  "namecheap": {
+    "name": "Namecheap",
+    "description": "Domain registrar and web hosting provider.",
+    "icon_url": null,
+    "categories": [
+      "IT & Security",
+      "Developer Tools"
+    ]
+  },
+  "nango": {
+    "name": "Nango",
+    "description": "Platform for building and running integrations with third-party APIs.",
+    "icon_url": "https://nango.dev/apple-touch-icon.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "nano_nets": {
+    "name": "Nanonets",
+    "description": "AI document processing that automates accounts payable, claims and order workflows.",
+    "icon_url": "https://nanonets.com/apple-icon.png?apple-icon.1z50sw7udfla6.png",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Documents & Files"
+    ]
+  },
+  "navan": {
+    "name": "Navan",
+    "description": "Business travel, events and expense management platform.",
+    "icon_url": "https://navan.com/favicon.ico",
+    "categories": [
+      "Travel",
+      "Finance & Accounting"
+    ]
+  },
+  "nectar_crm": {
+    "name": "Nectar CRM",
+    "description": "CRM for organizing sales data and growing business.",
+    "icon_url": "https://nectarcrm.com.br/wp-content/uploads/2022/03/favicon_nectar.svg",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "neon_api_keys": {
+    "name": "Neon",
+    "description": "Serverless Postgres database with branching.",
+    "icon_url": "https://neon.com/apple-touch-icon.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "neon_postgres": {
+    "name": "Neon",
+    "description": "Serverless Postgres database with branching.",
+    "icon_url": "https://neon.com/apple-touch-icon.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "netlify": {
+    "name": "Netlify",
+    "description": "Platform for building, deploying and hosting web apps.",
+    "icon_url": "https://www.netlify.com/favicon/v2/apple-touch-icon.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "new_relic": {
+    "name": "New Relic",
+    "description": "Observability platform for monitoring apps and infrastructure.",
+    "icon_url": "https://newrelic.com/themes/custom/erno/assets/images/metadata/apple-touch-icon.png",
+    "categories": [
+      "IT & Security",
+      "Developer Tools"
+    ]
+  },
+  "ngrok": {
+    "name": "ngrok",
+    "description": "Ingress platform that routes and secures traffic to apps and APIs.",
+    "icon_url": "https://ngrok.com/apple-touch-icon.png",
+    "categories": [
+      "Developer Tools",
+      "IT & Security"
+    ]
+  },
+  "nordigen": {
+    "name": "GoCardless",
+    "description": "Manages GoCardless payments, mandates, subscriptions, refunds and payouts.",
+    "icon_url": "https://framerusercontent.com/images/DttpiSG0Zmnl5Ae6JgVz0wbnkqQ.png",
+    "categories": [
+      "Finance & Accounting"
+    ]
+  },
+  "notion": {
+    "name": "Notion",
+    "description": "Workspace for notes, docs, wikis and project tracking.",
+    "icon_url": "https://www.notion.com/front-static/logo-ios.png",
+    "categories": [
+      "Productivity",
+      "Documents & Files"
+    ]
+  },
+  "nusii_proposals": {
+    "name": "Nusii",
+    "description": "Proposal software for creating and sending client proposals.",
+    "icon_url": "https://nusii.com/images/favicon.ico",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "nvoip": {
+    "name": "Nvoip",
+    "description": "VoIP telephony service with call reports and analytics.",
+    "icon_url": null,
+    "categories": [
+      "Communication"
+    ]
+  },
+  "octagon": {
+    "name": "Octagon",
+    "description": "Research and analytics on prediction markets.",
+    "icon_url": "https://cdn.prod.website-files.com/67e20964923f8dc825a5dbd0/67e20964923f8dc825a5dc20_favico.png",
+    "categories": [
+      "Finance & Accounting",
+      "Data & Analytics"
+    ]
+  },
+  "octoparse": {
+    "name": "Octoparse",
+    "description": "No-code web scraping that turns websites into structured data.",
+    "icon_url": "https://www.octoparse.com/favicon.ico?v1",
+    "categories": [
+      "Data & Analytics"
+    ]
+  },
+  "onlyoffice_docspace": {
+    "name": "ONLYOFFICE DocSpace",
+    "description": "Collaborative editing of documents, spreadsheets, slides, PDFs and forms.",
+    "icon_url": "https://static-site.onlyoffice.com/public/images/favicons/favicon325.png",
+    "categories": [
+      "Documents & Files",
+      "Productivity"
+    ]
+  },
+  "ontraport": {
+    "name": "Ontraport",
+    "description": "Marketing, sales and support automation platform.",
+    "icon_url": "https://i.ontraport.com/3.83c626c8f48bd86cbc432399a7a6d261.PNG",
+    "categories": [
+      "Marketing",
+      "Sales & CRM"
+    ]
+  },
+  "opengraph_io": {
+    "name": "OpenGraph.io",
+    "description": "API for link previews, Open Graph metadata, screenshots and page extraction.",
+    "icon_url": "https://www.opengraph.io/images/opengraph-logo-set/apple-touch-icon.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "openphone": {
+    "name": "Quo",
+    "description": "Business phone system for shared calls, texts and contacts.",
+    "icon_url": "https://cdn.prod.website-files.com/6899ec2c2b29c1edf8c20f15/690d1eb54b67bdcacae054b6_quo-ios-256.png",
+    "categories": [
+      "Communication"
+    ]
+  },
+  "openrouter": {
+    "name": "OpenRouter",
+    "description": "Unified API for accessing many AI models.",
+    "icon_url": "https://openrouter.ai/apple-touch-icon.png",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Developer Tools"
+    ]
+  },
+  "operating": {
+    "name": "Operating",
+    "description": "Professional services automation for resource planning, time tracking and invoicing.",
+    "icon_url": "https://cdn.prod.website-files.com/6a709a2e39bec104fb7d94f9/6a70d5808ff42397ecab2a04_operating-light-favicon.png",
+    "categories": [
+      "Project Management",
+      "Finance & Accounting"
+    ]
+  },
+  "orca_scan": {
+    "name": "Orca Scan",
+    "description": "No-code barcode scanning and tracking system.",
+    "icon_url": "https://orcascan.com/favicons/favicon-96x96.png",
+    "categories": [
+      "Productivity"
+    ]
+  },
+  "originality_ai": {
+    "name": "Originality.ai",
+    "description": "Detects AI-generated text.",
+    "icon_url": "https://cdn.prod.website-files.com/63ee996e404f6475c7b177b3/640832f3532983383c607051_256-A.png",
+    "categories": [
+      "Artificial Intelligence (AI)"
+    ]
+  },
+  "orshot": {
+    "name": "Orshot",
+    "description": "Generates images, PDFs and videos from templates via API.",
+    "icon_url": "https://orshot.com/brand/icon-square-512.png",
+    "categories": [
+      "Design",
+      "Developer Tools"
+    ]
+  },
+  "oto": {
+    "name": "OTO",
+    "description": "Multi-carrier shipping and logistics platform.",
+    "icon_url": "https://framerusercontent.com/images/HFPCCTHIuAUJawEPAoBWGAcNXo.png",
+    "categories": [
+      "Commerce"
+    ]
+  },
+  "outline": {
+    "name": "Outline",
+    "description": "Team knowledge base and wiki for internal documentation.",
+    "icon_url": "https://www.getoutline.com/favicon-32.png",
+    "categories": [
+      "Documents & Files",
+      "Productivity"
+    ]
+  },
+  "paddle": {
+    "name": "Paddle",
+    "description": "Payments, billing, tax and compliance platform for software companies.",
+    "icon_url": "https://www.paddle.com/icon4.png",
+    "categories": [
+      "Finance & Accounting",
+      "Commerce"
+    ]
+  },
+  "pandadoc": {
+    "name": "PandaDoc",
+    "description": "Document automation for proposals, quotes, contracts and e-signatures.",
+    "icon_url": null,
+    "categories": [
+      "Documents & Files",
+      "Sales & CRM"
+    ]
+  },
+  "partnerstack": {
+    "name": "PartnerStack",
+    "description": "Partner management for affiliate, referral and reseller programs.",
+    "icon_url": "https://cdn.prod.website-files.com/655381e691678a2583615d93/655381e691678a2583616010_webclip.png",
+    "categories": [
+      "Marketing",
+      "Sales & CRM"
+    ]
+  },
+  "passcreator": {
+    "name": "Passcreator",
+    "description": "Creates mobile wallet passes such as loyalty cards, coupons and tickets.",
+    "icon_url": "https://www.passcreator.com/_Resources/Static/Packages/Brainswarm.PasscreatorDe/Images/favicon.en.ico?bust=90e16d98",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "paypal": {
+    "name": "PayPal",
+    "description": "Online payments and money transfer platform.",
+    "icon_url": "https://paypal.com/favicon.ico",
+    "categories": [
+      "Finance & Accounting",
+      "Commerce"
+    ]
+  },
+  "pdf4me": {
+    "name": "PDF4me",
+    "description": "PDF tools, document automation and document APIs.",
+    "icon_url": "https://pdf4me.com/apple-touch-icon.png",
+    "categories": [
+      "Documents & Files"
+    ]
+  },
+  "peerdom": {
+    "name": "Peerdom",
+    "description": "Interactive maps of team roles and responsibilities.",
+    "icon_url": "https://peerdom.org/assets/favicons/apple-touch-icon.png",
+    "categories": [
+      "Human Resources",
+      "Productivity"
+    ]
+  },
+  "peliqan": {
+    "name": "Peliqan",
+    "description": "Data warehouse with built-in ELT connectors and data apps.",
+    "icon_url": "https://peliqan.io/apple-touch-icon.png",
+    "categories": [
+      "Data & Analytics"
+    ]
+  },
+  "pennylane": {
+    "name": "Pennylane",
+    "description": "Accounting and financial management for small businesses and their accountants.",
+    "icon_url": "https://www.pennylane.com/favicon.svg",
+    "categories": [
+      "Finance & Accounting"
+    ]
+  },
+  "pixelbin": {
+    "name": "Pixelbin",
+    "description": "AI image and video editing, generation and upscaling.",
+    "icon_url": "https://cdn.pixelbin.io/v2/dummy-cloudname/original/__home_assets/32b7f7973a52ba75.png.png",
+    "categories": [
+      "Design",
+      "Artificial Intelligence (AI)"
+    ]
+  },
+  "plaid": {
+    "name": "Plaid",
+    "description": "Connects bank and financial accounts to apps.",
+    "icon_url": "https://plaid.com/assets/img/favicons/apple-touch-icon.png",
+    "categories": [
+      "Finance & Accounting",
+      "Developer Tools"
+    ]
+  },
+  "plain": {
+    "name": "Plain",
+    "description": "Customer support platform for B2B companies.",
+    "icon_url": "https://framerusercontent.com/images/oPE9BwSE8LUYzrxvpHa5FCmXc.png",
+    "categories": [
+      "Support"
+    ]
+  },
+  "podio": {
+    "name": "Podio",
+    "description": "Work management for collaboration, workflows and projects.",
+    "icon_url": "https://www.progress.com/favicon.ico?v=2",
+    "categories": [
+      "Project Management",
+      "Productivity"
+    ]
+  },
+  "polly": {
+    "name": "Polly",
+    "description": "Polls, surveys, quizzes and Q&A in team chat and meetings.",
+    "icon_url": "https://www.polly.ai/hubfs/favicon-2.ico",
+    "categories": [
+      "Productivity",
+      "Communication"
+    ]
+  },
+  "poper": {
+    "name": "Poper",
+    "description": "No-code popups, forms, quizzes, surveys and website widgets.",
+    "icon_url": "https://www.poper.ai/fav-icon/apple-touch-icon.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "postgrid": {
+    "name": "PostGrid",
+    "description": "API for automating direct mail, transactional mail and address verification.",
+    "icon_url": "https://www.postgrid.com/wp-content/uploads/2026/05/cropped-favicon-180x180.png",
+    "categories": [
+      "Marketing",
+      "Communication"
+    ]
+  },
+  "posthog": {
+    "name": "PostHog",
+    "description": "Product analytics, session replay, feature flags and experiments.",
+    "icon_url": null,
+    "categories": [
+      "Data & Analytics",
+      "Developer Tools"
+    ]
+  },
+  "postnitro": {
+    "name": "PostNitro",
+    "description": "Creates carousels, image posts and slide videos and schedules them to social media.",
+    "icon_url": "https://postnitro.ai/favicon.ico",
+    "categories": [
+      "Social Media",
+      "Design"
+    ]
+  },
+  "predictleads": {
+    "name": "PredictLeads",
+    "description": "Company intelligence data such as news, job openings and technologies used.",
+    "icon_url": "https://predictleads.com/vite/assets/predictleads-favicon-9dD7SpqR.svg",
+    "categories": [
+      "Data & Analytics",
+      "Sales & CRM"
+    ]
+  },
+  "predis_ai": {
+    "name": "Predis.ai",
+    "description": "AI generator for ad creatives and video ads.",
+    "icon_url": "https://predis.ai/assets/img/favicon.png",
+    "categories": [
+      "Marketing",
+      "Artificial Intelligence (AI)"
+    ]
+  },
+  "prepr_graphql": {
+    "name": "Prepr",
+    "description": "Headless CMS for personalized content.",
+    "icon_url": "https://prepr.io/apple-icon-180x180.png",
+    "categories": [
+      "Marketing",
+      "Developer Tools"
+    ]
+  },
+  "prisma_management_api": {
+    "name": "Prisma",
+    "description": "Hosts Prisma Postgres databases and TypeScript apps.",
+    "icon_url": "https://www.prisma.io/apple-icon.png?apple-icon.2fqk5558kkh79.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "process_street": {
+    "name": "Process Street",
+    "description": "Workflow and checklist platform for compliance operations.",
+    "icon_url": "https://www.process.st/wp-content/themes/koombea/icons/apple-touch-icon-180x180.png",
+    "categories": [
+      "Productivity"
+    ]
+  },
+  "product_hunt": {
+    "name": "Product Hunt",
+    "description": "Community for discovering and launching new tech products.",
+    "icon_url": "https://producthunt.com/favicon.ico",
+    "categories": [
+      "Social Media",
+      "Media"
+    ]
+  },
+  "productboard": {
+    "name": "Productboard",
+    "description": "Product management system for customer feedback, roadmaps and prioritization.",
+    "icon_url": "https://www.productboard.com/apple-touch-icon.png",
+    "categories": [
+      "Project Management"
+    ]
+  },
+  "productive_io": {
+    "name": "Productive",
+    "description": "Agency management for resources, projects and finances.",
+    "icon_url": "https://website-assets.productive.io/wf/69273e1d1bd1fcfcff2fe0d4/692d4e1ddbb0bdee9e624f23_68bd8252212540550b46f92f_webclip.png",
+    "categories": [
+      "Project Management",
+      "Finance & Accounting"
+    ]
+  },
+  "proposify": {
+    "name": "Proposify",
+    "description": "Proposal software for creating, tracking and signing sales proposals.",
+    "icon_url": "https://www.proposify.com/hubfs/favicon.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "prospeo": {
+    "name": "Prospeo",
+    "description": "Finds verified business emails and mobile numbers for sales.",
+    "icon_url": "https://prospeo.io/favicon/apple-touch-icon.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "quentn": {
+    "name": "Quentn",
+    "description": null,
+    "icon_url": "https://quentn.com/assets/q_180x180.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "questionpro": {
+    "name": "QuestionPro",
+    "description": "Online survey software.",
+    "icon_url": "https://www.questionpro.com/images/qphome/favicon.ico",
+    "categories": [
+      "Data & Analytics"
+    ]
+  },
+  "qwilr": {
+    "name": "Qwilr",
+    "description": "Interactive proposal and quote software with buyer analytics.",
+    "icon_url": "https://qwilr.com/apple-touch-icon.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "railway": {
+    "name": "Railway",
+    "description": "Cloud platform for deploying apps, servers and databases.",
+    "icon_url": "https://railway.com/apple-touch-icon.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "raisely": {
+    "name": "Raisely",
+    "description": "Fundraising platform for nonprofits to take donations and run events.",
+    "icon_url": "https://cdn.prod.website-files.com/68f6c4a3bcdca22a4de5c375/694f53c6b17a8dac90621ef3_faviconV2-256.png",
+    "categories": [
+      "Finance & Accounting"
+    ]
+  },
+  "ramp": {
+    "name": "Ramp",
+    "description": "Spend management with corporate cards, expenses, travel and bill pay.",
+    "icon_url": "https://ramp.com/apple-touch-icon.png",
+    "categories": [
+      "Finance & Accounting"
+    ]
+  },
+  "razorpay": {
+    "name": "Razorpay",
+    "description": "Payment gateway for accepting online payments.",
+    "icon_url": "https://framerusercontent.com/images/CU1m0xFonUl76ZeaW0IdkQ0M.png",
+    "categories": [
+      "Finance & Accounting",
+      "Commerce"
+    ]
+  },
+  "rebrandly": {
+    "name": "Rebrandly",
+    "description": "Branded link shortener with click tracking.",
+    "icon_url": "https://cdn.prod.website-files.com/688a5cbe40e5592f8f57f7b5/689e417605565834bebf994a_Rebrandly.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "recurly": {
+    "name": "Recurly",
+    "description": "Subscription billing and recurring payments management.",
+    "icon_url": "https://recurly.com/favicon.ico?favicon.041ck3f125wt4.ico",
+    "categories": [
+      "Finance & Accounting",
+      "Commerce"
+    ]
+  },
+  "remote": {
+    "name": "Remote",
+    "description": "Global employment, payroll and contractor management.",
+    "icon_url": "https://remote.com/remote-symbol.svg",
+    "categories": [
+      "Human Resources"
+    ]
+  },
+  "replicate": {
+    "name": "Replicate",
+    "description": "Cloud API for running open-source machine learning models.",
+    "icon_url": "https://static.replicateassets.com/fe/4695020632c35357955d28410fab6cac36f42c78/favicon-CKiqAkf2.png",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Developer Tools"
+    ]
+  },
+  "reply_io": {
+    "name": "Reply.io",
+    "description": "Multichannel sales outreach automation.",
+    "icon_url": "https://reply.io/apple-touch-icon.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "resend": {
+    "name": "Resend",
+    "description": "Email API for transactional and marketing emails.",
+    "icon_url": "https://resend.com/static/favicons/favicon-marketing.ico?v=1",
+    "categories": [
+      "Developer Tools",
+      "Communication"
+    ]
+  },
+  "resource_guru": {
+    "name": "Resource Guru",
+    "description": "Resource scheduling and management software.",
+    "icon_url": "https://resourceguruapp.com/cms-files/icons/apple-touch-icon.png",
+    "categories": [
+      "Project Management"
+    ]
+  },
+  "respond_io": {
+    "name": "respond.io",
+    "description": "Team inbox for customer conversations across WhatsApp, Instagram, Facebook and more.",
+    "icon_url": "https://assets.respond.io/favicon/apple-touch-icon.png",
+    "categories": [
+      "Communication",
+      "Support"
+    ]
+  },
+  "retently": {
+    "name": "Retently",
+    "description": "Customer feedback surveys such as NPS, CSAT and CES.",
+    "icon_url": "https://www.retently.com/favicon.ico?favicon.1j85np19lewhi.ico",
+    "categories": [
+      "Support",
+      "Data & Analytics"
+    ]
+  },
+  "retool": {
+    "name": "Retool",
+    "description": "Platform for building internal tools on databases and APIs.",
+    "icon_url": "https://dqpcjghenxt8u.cloudfront.net/images/sanity/retool-favicon-light-128x128.svg",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "ringg_ai": {
+    "name": "Ringg AI",
+    "description": "Builds multilingual AI voice and chat agents for calls and messaging.",
+    "icon_url": "https://www.ringg.ai/favicon.ico?favicon.0as-kfawhwor2.ico",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Communication"
+    ]
+  },
+  "rize": {
+    "name": "Rize",
+    "description": "Automatic time tracking app for Mac and Windows.",
+    "icon_url": "https://rize.io/favicon.ico?favicon.1ca4wwrcrk1-w.ico",
+    "categories": [
+      "Productivity"
+    ]
+  },
+  "roamresearch": {
+    "name": "Roam Research",
+    "description": "Networked note-taking app for connecting ideas.",
+    "icon_url": "https://roamresearch.com/favicon.ico",
+    "categories": [
+      "Productivity"
+    ]
+  },
+  "roboflow": {
+    "name": "Roboflow",
+    "description": "Computer vision platform for building vision AI models.",
+    "icon_url": "https://roboflow.com/apple-icon.png?apple-icon.44hzu8-ttqbmn.png",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Developer Tools"
+    ]
+  },
+  "rocketreach": {
+    "name": "RocketReach",
+    "description": "B2B contact data with verified emails and phone numbers.",
+    "icon_url": "https://static.rocketreach.co/images/favicons/apple-icon.png?v=2020120",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "rootly": {
+    "name": "Rootly",
+    "description": "Incident management platform for engineering teams.",
+    "icon_url": "https://rootly.com/brand/favicon.svg",
+    "categories": [
+      "IT & Security",
+      "Developer Tools"
+    ]
+  },
+  "runware": {
+    "name": "Runware",
+    "description": "API for running AI models with serverless GPU capacity.",
+    "icon_url": "https://website.runware.ai/apple-touch-icon.png",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Developer Tools"
+    ]
+  },
+  "runway": {
+    "name": "Runway",
+    "description": "AI video generation and editing platform.",
+    "icon_url": "https://runway.com/icon.png?icon.35ps9bmugbe1e.png",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Media"
+    ]
+  },
+  "rydoo": {
+    "name": "Rydoo",
+    "description": "Expense management and accounts payable automation.",
+    "icon_url": "https://www.rydoo.com/uploads/thumbnail_rydoo_favicon_38336e5729.png",
+    "categories": [
+      "Finance & Accounting"
+    ]
+  },
+  "salesflare": {
+    "name": "Salesflare",
+    "description": "Simple CRM for small B2B sales teams.",
+    "icon_url": "https://salesflare.com/apple-touch-icon.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "salesmsg": {
+    "name": "Salesmsg",
+    "description": "Business texting and calling for sales, marketing and support teams.",
+    "icon_url": "https://cdn.prod.website-files.com/61e005adf5b93f9f89f0ddd4/61e69bcaba496cec8f1e87a2_fav-256.png",
+    "categories": [
+      "Communication",
+      "Sales & CRM"
+    ]
+  },
+  "samcart": {
+    "name": "SamCart",
+    "description": "E-commerce platform for selling products and courses online.",
+    "icon_url": "https://framerusercontent.com/images/LNrcom7l4rBkvwjucathz4Gc.svg",
+    "categories": [
+      "Commerce"
+    ]
+  },
+  "sanity": {
+    "name": "Sanity",
+    "description": "Content platform and headless CMS for websites and apps.",
+    "icon_url": "https://www.sanity.io/_astro/apple-icon-180x180.QY6ZQ2w3.png",
+    "categories": [
+      "Developer Tools",
+      "Marketing"
+    ]
+  },
+  "sapling_ai": {
+    "name": "Sapling",
+    "description": "Writing tools for grammar checking, paraphrasing and AI text detection.",
+    "icon_url": "https://sapling.ai/static/img/sapling-128x128.png?v=1708125784000000000",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Productivity"
+    ]
+  },
+  "saucelabs": {
+    "name": "Sauce Labs",
+    "description": "Testing of web and mobile apps on real devices, browsers and emulators.",
+    "icon_url": "https://cdn.prod.website-files.com/6a23c6059a4ce400627c8a99/6a4f46b1c1d920fd413fc34c_olive-logo.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "scoro": {
+    "name": "Scoro",
+    "description": "Professional services automation for projects, resources and finances.",
+    "icon_url": "https://www.scoro.com/wp-content/uploads/2019/09/cropped-favicon-rebranding-180x180.png",
+    "categories": [
+      "Project Management",
+      "Finance & Accounting"
+    ]
+  },
+  "scrapeops": {
+    "name": "ScrapeOps",
+    "description": "Proxy aggregator for web scraping that routes across many proxy providers.",
+    "icon_url": "https://scrapeops.io/img/favicon.svg",
+    "categories": [
+      "Developer Tools",
+      "Data & Analytics"
+    ]
+  },
+  "scrapingbot": {
+    "name": "ScrapingBot",
+    "description": "Web scraping API with JavaScript rendering and proxy rotation.",
+    "icon_url": "https://scraping-bot.io/favicon.ico",
+    "categories": [
+      "Developer Tools",
+      "Data & Analytics"
+    ]
+  },
+  "screenshotone": {
+    "name": "ScreenshotOne",
+    "description": "API for capturing website screenshots, PDFs and scrolling videos.",
+    "icon_url": "https://screenshotone.com/apple-touch-icon.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "selzy": {
+    "name": "Selzy",
+    "description": "Email marketing service for bulk campaigns and automation.",
+    "icon_url": "https://selzy.com/apple-icon-180x180.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "sender": {
+    "name": "Sender",
+    "description": "Email marketing, automation and transactional email.",
+    "icon_url": "https://www.sender.net/assets/touchicon-180.png?v=1",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "sendpulse": {
+    "name": "SendPulse",
+    "description": "Multichannel marketing automation with email, web push, SMS and chatbots.",
+    "icon_url": "https://sendpulse.com/templates/sendpulsev1/img/favicons/apple-touch-icon.png",
+    "categories": [
+      "Marketing",
+      "Communication"
+    ]
+  },
+  "sentry": {
+    "name": "Sentry",
+    "description": "Error tracking and application performance monitoring.",
+    "icon_url": "https://sentry.io/favicon.ico",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "seqera": {
+    "name": "Seqera",
+    "description": "Bioinformatics platform for running scientific data pipelines.",
+    "icon_url": "https://seqera.io/images/favicon--dynamic.svg",
+    "categories": [
+      "Data & Analytics",
+      "Health"
+    ]
+  },
+  "seven": {
+    "name": "seven",
+    "description": "SMS gateway for sending and receiving text messages.",
+    "icon_url": "https://www.seven.io/wp-content/uploads/icon-green-bold.png",
+    "categories": [
+      "Communication"
+    ]
+  },
+  "shiphero": {
+    "name": "ShipHero",
+    "description": "Warehouse management system for 3PLs and e-commerce brands.",
+    "icon_url": "https://cdn.prod.website-files.com/6915f01ece943af094239ff7/691e04e46f3f7cbdab9c1408_S%20copy_256x%20256.ico",
+    "categories": [
+      "Commerce"
+    ]
+  },
+  "shortcut": {
+    "name": "Shortcut",
+    "description": "Project management and issue tracking for software teams.",
+    "icon_url": "https://www.shortcut.com/favicons/production/apple-touch-icon.png",
+    "categories": [
+      "Project Management",
+      "Developer Tools"
+    ]
+  },
+  "shotstack": {
+    "name": "Shotstack",
+    "description": "Cloud video editing API for generating videos at scale.",
+    "icon_url": "https://shotstack.io/apple-touch-icon.png",
+    "categories": [
+      "Media",
+      "Developer Tools"
+    ]
+  },
+  "signatureapi": {
+    "name": "SignatureAPI",
+    "description": "API for adding legally binding e-signatures to apps and workflows.",
+    "icon_url": "https://signatureapi.com/apple-touch-icon.png",
+    "categories": [
+      "Documents & Files",
+      "Legal"
+    ]
+  },
+  "signaturit": {
+    "name": "Signaturit",
+    "description": "Electronic signature platform.",
+    "icon_url": null,
+    "categories": [
+      "Documents & Files",
+      "Legal"
+    ]
+  },
+  "siit": {
+    "name": "Siit",
+    "description": "AI service desk for IT and internal operations.",
+    "icon_url": "https://cdn.prod.website-files.com/698c3b7d08b1ddf171af643a/6a2948ae91867786db900e37_Frame%203438767.png",
+    "categories": [
+      "IT & Security",
+      "Support"
+    ]
+  },
+  "similarweb_digitalrank_api": {
+    "name": "Similarweb",
+    "description": "Website traffic data, market intelligence and competitive insights.",
+    "icon_url": "https://static-us-east-1.similarcdn.com/build/20261207.master.25fd00e/dist/scripts/lite-app/assets/bf0781432ef84ce62b85.png",
+    "categories": [
+      "Data & Analytics",
+      "Marketing"
+    ]
+  },
+  "siteglide": {
+    "name": "Siteglide",
+    "description": "Platform for building and managing websites, portals and marketplaces.",
+    "icon_url": "https://files.uk-siteglide.com/instances/582/assets/brand/site/sg-mark-v2-180.png?updated=1795855461",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "slab": {
+    "name": "Slab",
+    "description": "Team knowledge base and wiki.",
+    "icon_url": "https://slab.com/favicon.svg",
+    "categories": [
+      "Documents & Files",
+      "Productivity"
+    ]
+  },
+  "smartlead": {
+    "name": "Smartlead",
+    "description": "Cold email outreach for campaigns, leads, mailboxes and replies.",
+    "icon_url": "https://cdn.prod.website-files.com/6204a703ff61516512c04f55/6a6af43a690fcb45072c8410_512.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "smstools": {
+    "name": "SMSTools",
+    "description": "SMS gateway, bulk SMS marketing and SMS API.",
+    "icon_url": "https://www.smstools.com/apple-touch-icon.png",
+    "categories": [
+      "Communication",
+      "Marketing"
+    ]
+  },
+  "snov": {
+    "name": "Snov.io",
+    "description": "Lead generation with email finding, verification and cold outreach.",
+    "icon_url": "https://snov.io/images/favicon/apple-touch-icon-152x152.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "softr": {
+    "name": "Softr",
+    "description": "No-code builder for business apps and internal tools.",
+    "icon_url": "https://cdn.prod.website-files.com/6772e8855f7859bc8df95c78/67c5520c14af2aa8657fedbd_softr_webclip.png",
+    "categories": [
+      "Developer Tools",
+      "Productivity"
+    ]
+  },
+  "solve_crm": {
+    "name": "Solve CRM",
+    "description": "CRM that connects people, companies and related work.",
+    "icon_url": "https://solve360.com/assets/img/icons/favicon/apple-touch-icon.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "sparkpost": {
+    "name": "SparkPost",
+    "description": "Email delivery for transactional and marketing email.",
+    "icon_url": "https://bird.com/favicon-light.png",
+    "categories": [
+      "Communication",
+      "Marketing"
+    ]
+  },
+  "spider": {
+    "name": "Spider",
+    "description": "Web crawling, scraping and browser automation API.",
+    "icon_url": "https://spider.cloud/apple-touch-icon.png",
+    "categories": [
+      "Developer Tools",
+      "Data & Analytics"
+    ]
+  },
+  "spike": {
+    "name": "Spike",
+    "description": "Incident management with on-call schedules, escalations and alerts.",
+    "icon_url": "https://spike.sh/apple-touch-icon.png",
+    "categories": [
+      "IT & Security"
+    ]
+  },
+  "stammer_ai": {
+    "name": "Stammer.ai",
+    "description": "White-label AI chatbots and voice agents for agencies.",
+    "icon_url": "https://storage.googleapis.com/msgsndr/P5J4HRint748RCbZ7EGK/media/64532e56c396a28647041380.png",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Support"
+    ]
+  },
+  "streamtime": {
+    "name": "Streamtime",
+    "description": "Project management for creative teams, with time tracking, quoting and invoicing.",
+    "icon_url": "https://cdn.prod.website-files.com/6807989b8d233f8b34bccb3e/68616f1a494fb5b58b758b09_webclip.svg",
+    "categories": [
+      "Project Management"
+    ]
+  },
+  "stripe": {
+    "name": "Stripe",
+    "description": "Payments, billing and financial infrastructure for businesses.",
+    "icon_url": "https://images.stripeassets.com/fzn2n1nzq965/4vVgZi0ZMoEzOhkcv7EVwK/8cce6fdcf2733b2ec8e99548908847ed/favicon.png?w=180&h=180",
+    "categories": [
+      "Finance & Accounting",
+      "Commerce"
+    ]
+  },
+  "stripo": {
+    "name": "Stripo",
+    "description": "Email template builder for responsive emails.",
+    "icon_url": "https://live-content-worker.stripocdn.email/static-assets/apple-touch-icon-180x180.png",
+    "categories": [
+      "Marketing",
+      "Design"
+    ]
+  },
+  "sumo_logic": {
+    "name": "Sumo Logic",
+    "description": "Cloud log management, monitoring and SIEM.",
+    "icon_url": "https://www.sumologic.com/wp-content/uploads/2024/10/favicon-large-300x300.png",
+    "categories": [
+      "IT & Security",
+      "Developer Tools"
+    ]
+  },
+  "supabase_management_api": {
+    "name": "Supabase",
+    "description": "Postgres development platform with auth, APIs, storage and functions.",
+    "icon_url": "https://supabase.com/favicon/apple-icon-180x180.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "supercast": {
+    "name": "Supercast",
+    "description": "Podcast subscription platform for paid shows.",
+    "icon_url": "https://cdn.prod.website-files.com/614de09034e9eb7ea9d96614/614de09034e9eb12cdd9666c_supercast.png",
+    "categories": [
+      "Media"
+    ]
+  },
+  "survicate": {
+    "name": "Survicate",
+    "description": "Customer feedback and survey platform.",
+    "icon_url": "https://cdn.prod.website-files.com/5fca234a1c4867bb3d78dced/6350f895b0b2fed776cdf2fe_Survicate_ICON%20x3(2).png",
+    "categories": [
+      "Data & Analytics",
+      "Support"
+    ]
+  },
+  "tableau": {
+    "name": "Tableau",
+    "description": "Data visualization and business intelligence platform.",
+    "icon_url": "https://tableau.com/favicon.ico",
+    "categories": [
+      "Data & Analytics"
+    ]
+  },
+  "tavily": {
+    "name": "Tavily",
+    "description": "Web search and content extraction API for AI agents.",
+    "icon_url": "https://www.tavily.com/apple-icon.png?apple-icon.2rsjznomrsf77.png",
+    "categories": [
+      "Artificial Intelligence (AI)",
+      "Developer Tools"
+    ]
+  },
+  "templated": {
+    "name": "Templated",
+    "description": "API for generating images, videos and PDFs from templates.",
+    "icon_url": null,
+    "categories": [
+      "Design",
+      "Developer Tools"
+    ]
+  },
+  "textmagic": {
+    "name": "Textmagic",
+    "description": "Business SMS messaging with automation.",
+    "icon_url": "https://www.textmagic.com/apple-touch-icon.png?v=f6c0bd848b",
+    "categories": [
+      "Communication",
+      "Marketing"
+    ]
+  },
+  "thanks_io": {
+    "name": "Thanks.io",
+    "description": "Automated direct mail of handwritten-style postcards, letters and gift cards.",
+    "icon_url": "https://thanks.io/favicon.svg",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "themarketer": {
+    "name": "theMarketer",
+    "description": "Email, SMS, loyalty and referral marketing platform for e-commerce.",
+    "icon_url": "https://themarketer.com/favicon.ico",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "thinkific": {
+    "name": "Thinkific",
+    "description": "Platform for creating and selling online courses.",
+    "icon_url": null,
+    "categories": [
+      "Education",
+      "Commerce"
+    ]
+  },
+  "thrivecart": {
+    "name": "ThriveCart",
+    "description": "Checkout and sales funnel platform for digital products and subscriptions.",
+    "icon_url": "https://thrivecart.com/favicon.ico",
+    "categories": [
+      "Commerce"
+    ]
+  },
+  "ticktick": {
+    "name": "TickTick",
+    "description": "To-do list and task manager with calendar and habit tracking.",
+    "icon_url": "https://d107mjio2rjf74.cloudfront.net/web/static/img/apple-touch-icon-180x180.png",
+    "categories": [
+      "Productivity"
+    ]
+  },
+  "time_tracker_by_ebillity": {
+    "name": "Time Tracker by eBillity",
+    "description": "Time tracking, billing and payroll software.",
+    "icon_url": "https://ebillity.com/wp-content/uploads/2023/10/cropped-ebillity-favicon-180x180.png",
+    "categories": [
+      "Human Resources",
+      "Finance & Accounting"
+    ]
+  },
+  "timecamp": {
+    "name": "TimeCamp",
+    "description": "Time tracking with project reports, invoicing and budgets.",
+    "icon_url": "https://cdn-y.timecamp.com/img/timecamp-logo-152x152.png",
+    "categories": [
+      "Productivity",
+      "Project Management"
+    ]
+  },
+  "todoist": {
+    "name": "Todoist",
+    "description": "To-do list and task management app.",
+    "icon_url": null,
+    "categories": [
+      "Productivity"
+    ]
+  },
+  "tomba": {
+    "name": "Tomba",
+    "description": "Finds verified B2B emails and phone numbers.",
+    "icon_url": "https://tomba.io/logo.svg",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "trackingtime": {
+    "name": "TrackingTime",
+    "description": "Time tracking, billable hours and timesheets for agencies.",
+    "icon_url": "https://trackingtime.co/apple-touch-icon.png",
+    "categories": [
+      "Productivity",
+      "Human Resources"
+    ]
+  },
+  "trainual": {
+    "name": "Trainual",
+    "description": "Employee training and onboarding documentation software.",
+    "icon_url": "https://cdn.prod.website-files.com/699d952b0db70396d7a1210a/6ac6326277d7bcbf34f0b6f4_Webclip-icon.png",
+    "categories": [
+      "Human Resources",
+      "Education"
+    ]
+  },
+  "transistor_fm": {
+    "name": "Transistor",
+    "description": "Podcast hosting and distribution with analytics.",
+    "icon_url": "https://transistor.fm/favicon.ico",
+    "categories": [
+      "Media"
+    ]
+  },
+  "travel_code": {
+    "name": "Travel Code",
+    "description": "Business travel booking and expense management.",
+    "icon_url": "https://cdn.travel-code.com/images/seo/apple-touch-icon-180x180.png",
+    "categories": [
+      "Travel"
+    ]
+  },
+  "trello": {
+    "name": "Trello",
+    "description": "Kanban boards for organizing tasks and projects.",
+    "icon_url": "https://www.trello.com/favicon.ico",
+    "categories": [
+      "Project Management",
+      "Productivity"
+    ]
+  },
+  "trengo": {
+    "name": "Trengo",
+    "description": "Omnichannel customer engagement inbox with automation.",
+    "icon_url": "https://cdn.prod.website-files.com/65b287adb93277a8f53ea884/65d25ba372af01bb6f40aff8_trengo-appicon.png",
+    "categories": [
+      "Support",
+      "Communication"
+    ]
+  },
+  "trint": {
+    "name": "Trint",
+    "description": "AI transcription and translation for media production.",
+    "icon_url": "https://cdn.prod.website-files.com/626a98c2cc210b4d326f4b35/62e7c3843b02f9df1974ddec_Trint-favicon-Webclip.png",
+    "categories": [
+      "Media",
+      "Artificial Intelligence (AI)"
+    ]
+  },
+  "twelve_data": {
+    "name": "Twelve Data",
+    "description": "Financial market data APIs for stocks, forex and crypto.",
+    "icon_url": "https://twelvedata.com/build/favicons/favicon-180.png",
+    "categories": [
+      "Finance & Accounting",
+      "Data & Analytics"
+    ]
+  },
+  "twenty": {
+    "name": "Twenty",
+    "description": "Open-source CRM.",
+    "icon_url": "https://twenty.com/favicon.ico?favicon.32uhsgd5leeaf.ico?dpl=dpl-a54da4eb-47129880394-1",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "typeform": {
+    "name": "Typeform",
+    "description": "Conversational form and survey builder.",
+    "icon_url": "https://cdn.prod.website-files.com/66ffe2174aa8e8d5661c2708/68b6f00951eb33cd19b77288_Frame%201867174.png",
+    "categories": [
+      "Productivity",
+      "Marketing"
+    ]
+  },
+  "typefully": {
+    "name": "Typefully",
+    "description": "Writes, schedules and publishes social media posts with analytics.",
+    "icon_url": "https://typefully.com/icon/apple-icon.png",
+    "categories": [
+      "Social Media"
+    ]
+  },
+  "unbounce": {
+    "name": "Unbounce",
+    "description": "Landing page builder for marketing campaigns.",
+    "icon_url": null,
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "unisender": {
+    "name": "Unisender",
+    "description": "Email marketing service for campaigns, A/B tests and automation.",
+    "icon_url": "https://www.unisender.com/apple-touch-icon-precomposed.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "unsplash": {
+    "name": "Unsplash",
+    "description": "Library of free high-resolution photos.",
+    "icon_url": "https://unsplash.com/apple-touch-icon.png",
+    "categories": [
+      "Media",
+      "Design"
+    ]
+  },
+  "upsales": {
+    "name": "Upsales",
+    "description": "Sales and marketing platform for finding and prioritizing opportunities.",
+    "icon_url": "https://www.upsales.com/icon-4usi79.svg?icon.0mhkml5gstd0c.svg",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "upstash_redis": {
+    "name": "Upstash",
+    "description": "Serverless Redis, vector and search databases.",
+    "icon_url": "https://upstash.com/icons/apple-touch-icon.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "uptimerobot": {
+    "name": "UptimeRobot",
+    "description": "Website and service uptime monitoring with alerts.",
+    "icon_url": "https://uptimerobot.com/apple-touch-icon.png",
+    "categories": [
+      "IT & Security",
+      "Developer Tools"
+    ]
+  },
+  "userlist": {
+    "name": "Userlist",
+    "description": "Email automation for onboarding and engaging SaaS customers.",
+    "icon_url": "https://userlist.com/images/icon-1024.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "uspacy": {
+    "name": "Uspacy",
+    "description": "Business workspace with CRM, tasks, calendar and workflow automation.",
+    "icon_url": "https://uspacy.com/images/favicon/apple-icon-180x180.png",
+    "categories": [
+      "Productivity",
+      "Sales & CRM"
+    ]
+  },
+  "vercel_token_auth": {
+    "name": "Vercel",
+    "description": "Platform for deploying and hosting web apps.",
+    "icon_url": "https://assets.vercel.com/image/upload/q_auto/front/favicon/vercel/apple-touch-icon-256x256.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "vero": {
+    "name": "Vero",
+    "description": "Behavior-based email, push and SMS messaging for product users.",
+    "icon_url": "https://www.getvero.com/favicon.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "vestaboard": {
+    "name": "Vestaboard",
+    "description": "Smart split-flap message display you control remotely.",
+    "icon_url": "https://www.vestaboard.com/icon.png?icon.0m0fm6vv5yvos.png",
+    "categories": [
+      "Communication"
+    ]
+  },
+  "vimeo": {
+    "name": "Vimeo",
+    "description": "Video hosting and sharing platform.",
+    "icon_url": "https://f.vimeocdn.com/cms/images/apple-icon.png",
+    "categories": [
+      "Media"
+    ]
+  },
+  "voice_monkey": {
+    "name": "Voice Monkey",
+    "description": "Extends Amazon Alexa routines for smart home automation.",
+    "icon_url": "https://voicemonkey.io/apple-touch-icon.png",
+    "categories": [
+      "Productivity"
+    ]
+  },
+  "voluum": {
+    "name": "Voluum",
+    "description": "Ad tracking and campaign optimization software.",
+    "icon_url": "https://voluum.com/apple-touch-icon.png",
+    "categories": [
+      "Marketing",
+      "Data & Analytics"
+    ]
+  },
+  "voluum_session_auth": {
+    "name": "Voluum",
+    "description": "Ad tracking and campaign optimization software.",
+    "icon_url": "https://voluum.com/apple-touch-icon.png",
+    "categories": [
+      "Marketing",
+      "Data & Analytics"
+    ]
+  },
+  "vosfactures": {
+    "name": "VosFactures",
+    "description": "Online invoicing with quotes, reminders, payments and inventory.",
+    "icon_url": "https://assets2.intum.net/10/cms/assets/vosfactures-favicon-180x180.png",
+    "categories": [
+      "Finance & Accounting"
+    ]
+  },
+  "walletap": {
+    "name": "Walletap",
+    "description": "Connects Apple Wallet and Google Wallet passes for loyalty, membership and tickets.",
+    "icon_url": "https://www.walletap.com/favicon/apple-touch-icon.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "wappalyzer": {
+    "name": "Wappalyzer",
+    "description": "Website technology lookup for building prospect lists and enriching CRM records.",
+    "icon_url": "https://www.wappalyzer.com/apple-touch-icon.png",
+    "categories": [
+      "Sales & CRM",
+      "Data & Analytics"
+    ]
+  },
+  "wati": {
+    "name": "WATI",
+    "description": "WhatsApp business messaging with broadcasts, chatbots and AI agents.",
+    "icon_url": "https://www.wati.io/_astro/images/wati-icon.svg",
+    "categories": [
+      "Communication",
+      "Marketing"
+    ]
+  },
+  "wbiztool": {
+    "name": "WbizTool",
+    "description": "Sends WhatsApp messages from your own number via API and integrations.",
+    "icon_url": "https://wbiztool.com/apple-icon.png?apple-icon.12pgm--duny14.png",
+    "categories": [
+      "Communication"
+    ]
+  },
+  "webcrawler_api": {
+    "name": "WebCrawler API",
+    "description": "Crawls websites into clean markdown for AI.",
+    "icon_url": "https://webcrawlerapi.com/apple-touch-icon.png",
+    "categories": [
+      "Developer Tools",
+      "Artificial Intelligence (AI)"
+    ]
+  },
+  "webflow": {
+    "name": "Webflow",
+    "description": "Website builder with CMS and hosting.",
+    "icon_url": "https://cdn.prod.website-files.com/686294e263eb7e215bd232f7/686d53d0446d4237b2f38c5f_webclip.png",
+    "categories": [
+      "Design",
+      "Developer Tools"
+    ]
+  },
+  "webscraping_ai": {
+    "name": "WebScraping.AI",
+    "description": "Web scraping API that handles proxies, browsers and parsing.",
+    "icon_url": "https://webscraping.ai/apple-touch-icon.png",
+    "categories": [
+      "Developer Tools",
+      "Data & Analytics"
+    ]
+  },
+  "whimsical": {
+    "name": "Whimsical",
+    "description": "Visual workspace for diagrams, flowcharts, wireframes and docs.",
+    "icon_url": "https://whimsical.com/_next_public/favicon-32.png",
+    "categories": [
+      "Design",
+      "Productivity"
+    ]
+  },
+  "whop": {
+    "name": "Whop",
+    "description": "Marketplace and platform for selling digital products and memberships.",
+    "icon_url": "https://whop.com/apple-icon.png",
+    "categories": [
+      "Commerce"
+    ]
+  },
+  "wise": {
+    "name": "Wise",
+    "description": "International money transfers and multi-currency accounts.",
+    "icon_url": "https://wise.com/public-resources/assets/icons/wise-personal/apple_touch_icon.png",
+    "categories": [
+      "Finance & Accounting"
+    ]
+  },
+  "wisepops": {
+    "name": "Wisepops",
+    "description": "Onsite popups and messaging for website conversions.",
+    "icon_url": "https://wisepops.com/apple-touch-icon.png",
+    "categories": [
+      "Marketing"
+    ]
+  },
+  "withings": {
+    "name": "Withings",
+    "description": "Connected health devices such as scales, watches and monitors.",
+    "icon_url": "https://www.withings.com/cdn/shop/files/favicon_www_withings_com_64x64_213c642c-0ccc-4d46-ab87-f3e7cf7ec36d.png?crop=center&height=32&v=1775229077&width=32",
+    "categories": [
+      "Health"
+    ]
+  },
+  "wix_api_key": {
+    "name": "Wix",
+    "description": "Website builder with hosting, domains and business tools.",
+    "icon_url": "https://www.wix.com/favicon.ico",
+    "categories": [
+      "Design",
+      "Commerce"
+    ]
+  },
+  "wiza": {
+    "name": "Wiza",
+    "description": "B2B contact data with verified emails and mobile numbers.",
+    "icon_url": "https://cdn.prod.website-files.com/6883340bfc8ef2bdd680f851/688a2988a4fad24aeff16d79_webclip.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "wordpress_com": {
+    "name": "WordPress.com",
+    "description": "Hosted platform for blogs and websites.",
+    "icon_url": "https://developer.wordpress.com/wp-content/uploads/2026/04/cropped-wpcom-developer-logo.png?w=180",
+    "categories": [
+      "Media",
+      "Marketing"
+    ]
+  },
+  "workast": {
+    "name": "Workast",
+    "description": "Project and task management with AI triage and assignment.",
+    "icon_url": "https://www.workast.com/assets/icons/icon-512x512.png?v=13ef3f0cfb1743819baadd68fe617602",
+    "categories": [
+      "Project Management"
+    ]
+  },
+  "workbooks_crm": {
+    "name": "Workbooks",
+    "description": "CRM platform for sales, marketing and customer service.",
+    "icon_url": "https://www.workbooks.com/apple-touch-icon.png",
+    "categories": [
+      "Sales & CRM"
+    ]
+  },
+  "workiom": {
+    "name": "Workiom",
+    "description": "No-code work platform for building business apps and automations.",
+    "icon_url": "https://cdn.prod.website-files.com/60dece8aa1eb0fa6ceb39450/66bb6c14cb96051020676a9a_Workiom.png",
+    "categories": [
+      "Productivity"
+    ]
+  },
+  "xano_metadata_api": {
+    "name": "Xano",
+    "description": "Backend platform for building APIs and apps on Postgres.",
+    "icon_url": "https://cdn.xano.com/home/0.0.659-dLQaNlUa/assets/favicon/favicon.png",
+    "categories": [
+      "Developer Tools"
+    ]
+  },
+  "ybug": {
+    "name": "Ybug",
+    "description": "Visual feedback and bug reporting for websites.",
+    "icon_url": "https://ybug.io/images/favicon.svg",
+    "categories": [
+      "Developer Tools",
+      "Support"
+    ]
+  },
+  "yespo": {
+    "name": "Yespo",
+    "description": "Customer data platform for omnichannel e-commerce marketing.",
+    "icon_url": "https://cdn.yespo.io/img/favicon.ico",
+    "categories": [
+      "Marketing",
+      "Data & Analytics"
+    ]
+  },
+  "zendesk": {
+    "name": "Zendesk",
+    "description": "Customer service software with ticketing and AI agents.",
+    "icon_url": "https://d1eipm3vz40hy0.cloudfront.net/images/logos/favicons/zendesk-icon-57.png",
+    "categories": [
+      "Support"
+    ]
+  },
+  "zonka_feedback": {
+    "name": "Zonka Feedback",
+    "description": "Customer feedback and experience management platform.",
+    "icon_url": "https://www.zonkafeedback.com/hubfs/favicon.ico",
+    "categories": [
+      "Support",
+      "Data & Analytics"
+    ]
+  },
+  "zyte_api": {
+    "name": "Zyte API",
+    "description": "Web scraping API for extracting data from websites.",
+    "icon_url": "https://www.zyte.com/apple-touch-icon.png?v=2",
+    "categories": [
+      "Developer Tools",
+      "Data & Analytics"
+    ]
+  }
+}

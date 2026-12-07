@@ -129,13 +129,11 @@ export function doneWhenTakenUp(suggestion: Suggestion): boolean {
   return suggestion.kind === 'prompt' && suggestion.runMode === 'composer';
 }
 
-/** Where a saved reply draft came from: its thread, and what else its suggestion cites. */
+/** Where a saved reply draft came from: its suggestion and thread. */
 export type DraftOrigin = {
   /** The suggestion the draft was written for. */
   suggestion: Pick<Suggestion, 'id' | 'status'>;
   thread: SuggestionTarget;
-  /** The suggestion's other items, without the draft's own thread. */
-  sources: SuggestionTarget[];
 };
 
 /**
@@ -155,11 +153,6 @@ export function draftOrigin(
     return {
       suggestion: { id: suggestion.id, status: suggestion.status },
       thread: { entityType: draft.entityType, entityId: draft.entityId },
-      sources: suggestion.about.filter(
-        (target) =>
-          target.entityType !== draft.entityType ||
-          target.entityId !== draft.entityId
-      ),
     };
   }
 

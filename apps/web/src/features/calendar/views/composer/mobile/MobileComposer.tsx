@@ -1,8 +1,6 @@
-import { t } from '@app/lib/i18n';
 import { SheetFooter } from '@components/app/mobile/SheetFooter';
 import { SheetGroup } from '@components/app/mobile/SheetGroup';
 import { SheetRow } from '@components/app/mobile/SheetRow';
-import { triggerFocusInput } from '@core/directive/focusInput';
 import { virtualKeyboardVisible } from '@core/mobile/virtualKeyboard';
 import LocationIcon from '@icon/system/regular/map-pin.svg';
 import TextIcon from '@icon/system/regular/text-align-left.svg';
@@ -19,28 +17,20 @@ import {
 import { Portal } from 'solid-js/web';
 import { ComposerSubmit } from '../../../components/composer/actions/ComposerSubmit';
 import { ComposerDeclineMessage } from '../../../components/composer/parts/ComposerDeclineMessage';
-import { ComposerDescription } from '../../../components/composer/parts/ComposerDescription';
-import { ComposerLocation } from '../../../components/composer/parts/ComposerLocation';
+import type { ComposerDescription } from '../../../components/composer/parts/ComposerDescription';
 import { ComposerNotices } from '../../../components/composer/parts/ComposerNotices';
 import { PhoneComposerMenuRoot } from '../../../components/composer/phone-menu/PhoneComposerMenuRoot';
+import { ComposerTextRow } from '../../../components/composer/rows/ComposerTextRow';
+import { PhoneCalendarGroup } from '../../../components/composer/rows/PhoneCalendarGroup';
+import { PhoneDateGroup } from '../../../components/composer/rows/PhoneDateGroup';
+import { PhoneGuestsGroup } from '../../../components/composer/rows/PhoneGuestsGroup';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { usePhoneComposerMenu } from '../../../context/phone-composer-menu-context';
-import {
-  type ComposerOptionalField,
-  createComposerOptionalFields,
-} from '../../../primitives/create-composer-optional-fields';
 import { createComposerTitleVisibility } from '../../../primitives/create-composer-title-visibility';
-import { MobileComposerCalendar } from './MobileComposerCalendar';
 import { MobileComposerCompactTitle } from './MobileComposerCompactTitle';
 import { MobileComposerConference } from './MobileComposerConference';
 import { MobileComposerDecline } from './MobileComposerDecline';
-import { MobileComposerGuestPermissions } from './MobileComposerGuestPermissions';
-import { MobileComposerGuests } from './MobileComposerGuests';
-import { MobileComposerOptionalField } from './MobileComposerOptionalField';
-import { MobileComposerReminders } from './MobileComposerReminders';
 import { MobileComposerTitle } from './MobileComposerTitle';
-import { MobileComposerVisibility } from './MobileComposerVisibility';
-import { PhoneWhen } from './PhoneWhen';
 
 export interface MobileComposerProps {
   headerMount?: HTMLElement;
@@ -61,57 +51,42 @@ function MobileComposerFields(props: ParentProps<MobileComposerProps>) {
     props.scrollElement,
     title
   );
-  const fields = createComposerOptionalFields({
-    value: (field) => model.state()[field],
-    disabled: model.fieldIsDisabled,
-  });
-  let description: HTMLDivElement | undefined;
-  let location: HTMLTextAreaElement | undefined;
-  const reveal = (field: ComposerOptionalField, button: HTMLButtonElement) => {
-    if (!fields.reveal(field)) return;
-    triggerFocusInput(
-      () => (field === 'description' ? description : location),
-      button
-    );
-  };
-  const optionalField = (field: ComposerOptionalField) => (
-    <MobileComposerOptionalField
-      field={field}
-      label={t(
-        field === 'description'
-          ? 'calendar.addDescription'
-          : 'calendar.addLocation'
-      )}
-      icon={
-        field === 'description' ? (
-          <TextIcon class="size-4" />
-        ) : (
-          <LocationIcon class="size-4" />
-        )
-      }
-      visible={fields.visible(field)}
-      empty={fields.empty(field)}
-      disabled={model.fieldIsDisabled(field)}
-      onReveal={(button) => reveal(field, button)}
-      onFocus={() => fields.reveal(field)}
-      onRemove={() => fields.remove(field)}
+  // The description wraps: its icon sits on the first line's 44px. A tap on
+  // the row's icon or edge edits it too, so the whole row answers, with the
+  // sheet rows' pressed fill (their pill radius at one 44px line): the
+  // Button row's own state, so not the touch row press. A press inside the
+  // editor moves its caret instead, and a locked description doesn't press.
+  const description = () => (
+    <div
+      class="rounded-[22px] transition-colors duration-150 motion-reduce:transition-none"
+      classList={{
+        'active:not-has-[[contenteditable]:active]:bg-button-tertiary-pressed':
+          !model.fieldIsDisabled('description'),
+      }}
+      onClick={(event) => {
+        const target = event.target as Element;
+        if (!event.currentTarget.contains(target)) return;
+        if (target.closest('[contenteditable]')) return;
+        event.currentTarget
+          .querySelector<HTMLElement>('[contenteditable="true"]')
+          ?.focus();
+      }}
     >
-      <Show
-        when={field === 'description'}
-        fallback={
-          <ComposerLocation
-            inputRef={(element) => (location = element)}
-            rows={2}
-          />
+      <SheetRow
+        icon={
+          <span class="flex h-11 items-center">
+            <TextIcon class="size-4" />
+          </span>
         }
+        class="items-start"
       >
-        <ComposerDescription
-          minLines={3}
-          inputRef={(element) => (description = element)}
+        <ComposerTextRow
+          field="description"
+          sheet
           resolveAppLink={props.resolveAppLink}
         />
-      </Show>
-    </MobileComposerOptionalField>
+      </SheetRow>
+    </div>
   );
   const footer = () => (
     <SheetFooter
@@ -147,59 +122,32 @@ function MobileComposerFields(props: ParentProps<MobileComposerProps>) {
         style={{ display: menus.page() ? 'none' : undefined }}
       >
         <MobileComposerTitle inputRef={setTitle} icon={props.titleIcon} />
-        <PhoneWhen scrollElement={props.scrollElement} />
+        <PhoneDateGroup scrollElement={props.scrollElement} />
         <Show when={!model.isOutOfOffice()}>
-          <Show when={fields.initiallyVisible('description')}>
-            <SheetGroup>{optionalField('description')}</SheetGroup>
-          </Show>
-          <MobileComposerGuests />
+          <SheetGroup>{description()}</SheetGroup>
+          <PhoneGuestsGroup />
         </Show>
         <SheetGroup>
           <Switch>
             <Match when={!model.isOutOfOffice()}>
               <MobileComposerConference />
-              <Show when={fields.initiallyVisible('location')}>
-                {optionalField('location')}
-              </Show>
+              <ComposerTextRow
+                field="location"
+                sheet
+                icon={<LocationIcon class="size-4" />}
+              />
             </Match>
             <Match when={model.isOutOfOffice()}>
               <MobileComposerDecline />
               <Show when={model.showsDeclineMessage()}>
                 <SheetRow class="py-2">
-                  <ComposerDeclineMessage />
+                  <ComposerDeclineMessage sheet />
                 </SheetRow>
               </Show>
             </Match>
           </Switch>
-          <MobileComposerCalendar />
-          <MobileComposerReminders
-            minutes={model.controller.reminderMinutes()}
-            canAdd={model.controller.canAddReminder()}
-            preservedCount={model.controller.preservedReminderCount()}
-            disabled={model.fieldIsDisabled('reminders')}
-            onChange={model.controller.setReminderMinutes}
-          />
-          <MobileComposerVisibility />
+          <PhoneCalendarGroup />
         </SheetGroup>
-        <Show
-          when={
-            !model.isOutOfOffice() &&
-            (!fields.initiallyVisible('description') ||
-              !fields.initiallyVisible('location'))
-          }
-        >
-          <SheetGroup>
-            <Show when={!fields.initiallyVisible('description')}>
-              {optionalField('description')}
-            </Show>
-            <Show when={!fields.initiallyVisible('location')}>
-              {optionalField('location')}
-            </Show>
-          </SheetGroup>
-        </Show>
-        <Show when={model.showsGuestPolicy()}>
-          <MobileComposerGuestPermissions />
-        </Show>
         <ComposerNotices />
         {props.children}
       </div>
@@ -214,7 +162,10 @@ function MobileComposerFields(props: ParentProps<MobileComposerProps>) {
 
 export function MobileComposer(props: ParentProps<MobileComposerProps>) {
   return (
-    <PhoneComposerMenuRoot scrollElement={props.scrollElement}>
+    <PhoneComposerMenuRoot
+      scrollElement={props.scrollElement}
+      headerMount={props.headerMount}
+    >
       <MobileComposerFields {...props} />
     </PhoneComposerMenuRoot>
   );

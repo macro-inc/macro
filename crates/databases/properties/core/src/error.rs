@@ -12,6 +12,32 @@ pub struct InvalidStoredPropertyValue;
 /// Domain error type for property operations.
 #[derive(Debug, Error)]
 pub enum PropertiesErr {
+    /// Concurrent dependency work rolled back; retry the idempotent request.
+    #[error("Task dependencies changed; retry")]
+    DependencyContended,
+
+    /// A direct dependency cycle would be introduced.
+    #[error("Task dependency cycle")]
+    DependencyCycle,
+
+    /// A task cannot reference itself as a dependency.
+    #[error("A task cannot depend on itself")]
+    DependencySelfReference,
+
+    /// A changed dependency endpoint is not accessible to the caller.
+    #[error("Access denied to task dependency endpoint")]
+    DependencyAccessDenied,
+
+    /// Generic option deltas cannot write the canonical task dependency graph.
+    #[error(
+        "DEPENDENCY_OPTION_DELTA_UNSUPPORTED: Use PUT /properties/entities/{{entity_type}}/{{entity_id}}/{{property_id}} with add_ids/remove_ids for task dependencies"
+    )]
+    DependencyOptionDeltaUnsupported,
+
+    /// Atomic storage admission rejected a blocked task's completion.
+    #[error("Task is blocked")]
+    TaskCompletionBlocked,
+
     /// Validation errors (includes property not found) - maps to 400
     #[error("{0}")]
     Validation(String),
@@ -75,9 +101,18 @@ pub enum PropertiesErr {
 
     /// Repository/database errors - maps to 500
     #[error(transparent)]
-    Repo(#[from] anyhow::Error),
+    Repo(anyhow::Error),
 
     /// Permission service is not configured
     #[error("permission service is not configured")]
     PermissionServiceNotConfigured,
+}
+
+impl From<anyhow::Error> for PropertiesErr {
+    fn from(error: anyhow::Error) -> Self {
+        match error.downcast::<Self>() {
+            Ok(error) => error,
+            Err(error) => Self::Repo(error),
+        }
+    }
 }

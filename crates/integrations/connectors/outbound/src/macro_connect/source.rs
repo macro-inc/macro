@@ -29,7 +29,7 @@ const ACCESS_API: &str = "api";
 
 /// The slugs Macro addresses a Connect app by: the Pipedream slugs it
 /// replaces, or its Connect id when it replaces none.
-fn macro_slugs(entry: &wire::CatalogEntry) -> &[String] {
+pub(super) fn macro_slugs(entry: &wire::CatalogEntry) -> &[String] {
     if entry.pipedream_app_slugs.is_empty() {
         std::slice::from_ref(&entry.id)
     } else {

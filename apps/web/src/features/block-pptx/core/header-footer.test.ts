@@ -17,6 +17,7 @@ const slide = (
   index: id,
   layout,
   hidden: false,
+  background: { kind: 'none', own: false },
   shapes: [],
   headerFooter,
 });
@@ -24,6 +25,7 @@ const slide = (
 const deck = (slides: SlideOutline[]): DeckOutline => ({
   width: 960,
   height: 540,
+  masters: [],
   slides,
   layouts: [
     { part: 'l1', name: 'Title Slide', kind: 'title', master: 'm' },

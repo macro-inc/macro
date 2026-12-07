@@ -160,7 +160,12 @@ export function graphqlSoupRecordProperties(
       },
       (record) =>
         'properties' in record
-          ? mapGraphqlProperties(record.properties)
+          ? mapGraphqlProperties(
+              record.properties,
+              record.__typename === 'GraphqlSoupDocument'
+                ? record.taskDependencies?.properties
+                : undefined
+            )
           : undefined
     )
     .exhaustive(() => undefined);
@@ -315,7 +320,10 @@ export function graphqlSoupEntity(
     })
 
     .with({ __typename: 'GraphqlSoupDocument' }, (record) => {
-      const rawSubType = mapDocumentSubType(record.subType);
+      const rawSubType = mapDocumentSubType(
+        record.subType,
+        record.taskDependencies
+      );
       if (
         rawSubType?.type === 'initiative_description' &&
         !options?.includeHidden
@@ -332,7 +340,19 @@ export function graphqlSoupEntity(
         viewedAt: record.viewedAt ?? undefined,
         deletedAt: record.deletedAt ?? undefined,
         documentVersionId: 0,
-        properties: mapGraphqlProperties(record.properties),
+        ...('viewerPermission' in record
+          ? { viewerPermission: record.viewerPermission }
+          : {}),
+        properties: mapGraphqlProperties(
+          record.properties,
+          record.taskDependencies?.properties
+        ),
+        ...(record.taskDependencies
+          ? {
+              isBlocked: record.taskDependencies.isBlocked,
+              openBlockerIds: record.taskDependencies.openBlockerIds,
+            }
+          : {}),
         notifications,
         type: 'document',
         frecencyScore,

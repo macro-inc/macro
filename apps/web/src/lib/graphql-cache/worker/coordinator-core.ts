@@ -1,4 +1,4 @@
-import { cacheRequestStamp } from '../host/read-availability';
+import { isRefusableWrite } from '../host/read-availability';
 import {
   ADMITTED_ENQUEUE_UNCERTAIN_ERROR_CODE,
   CACHE_SUPERSEDED_ERROR_CODE,
@@ -281,15 +281,6 @@ function isHeldThroughOutage(request: CacheRequest): boolean {
   );
 }
 
-/** A write its caller can be told was never made. A removal is not: dropping it
- * would leave what it removes. */
-function isRefusableWrite(request: CacheRequest): boolean {
-  return (
-    cacheRequestStamp(request.kind) === 'captured' &&
-    !isMutationSettlement(request)
-  );
-}
-
 /**
  * The order held requests reach a new engine. The engine starts on the first
  * one before it has seen the rest, so a typed search someone is waiting on
@@ -529,8 +520,9 @@ export class CoordinatorCore {
 
   /** When the oldest write that may still be refused was queued. */
   get oldestQueuedWriteAt(): number | undefined {
-    return this.queuedRequests.find(({ request }) => isRefusableWrite(request))
-      ?.queuedAt;
+    return this.queuedRequests.find(({ request }) =>
+      isRefusableWrite(request.kind)
+    )?.queuedAt;
   }
 
   /** Refuses the writes queued until `queuedUntil`. No engine ever got them. */
@@ -538,7 +530,10 @@ export class CoordinatorCore {
     const kept: QueuedRequest[] = [];
     const actions: CoordinatorAction[] = [];
     for (const queued of this.queuedRequests.splice(0)) {
-      if (queued.queuedAt <= queuedUntil && isRefusableWrite(queued.request))
+      if (
+        queued.queuedAt <= queuedUntil &&
+        isRefusableWrite(queued.request.kind)
+      )
         actions.push(
           this.reject(
             queued.tabId,
