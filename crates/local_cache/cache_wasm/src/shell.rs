@@ -268,6 +268,9 @@ struct JsInspectionPathSegment {
 #[serde(rename_all = "camelCase")]
 struct JsEnqueueOptimisticMutationResult {
     #[serde(skip_serializing_if = "Option::is_none")]
+    email_trash_restore:
+        Option<soup_filter_cache_adapter::mail::trash_restore::EmailTrashRestoreSnapshot>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     field_changes: Option<Vec<cache_core::field_changes::RecordFieldChange>>,
     transaction_id: String,
     upsert_kind: JsMutationUpsertKind,
@@ -2717,6 +2720,35 @@ impl CacheEngine {
             let empty = serde_json::json!({});
             let projection_data = if admitted { &data } else { &empty };
 
+            let email_trash_restore = if let (true, Some(generation)) = (admitted, generation) {
+                let CacheState {
+                    engine, selections, ..
+                } = &mut *state;
+                match engine.as_mut() {
+                    Some(engine) => {
+                        soup_filter_cache_adapter::mail::trash_restore::capture(
+                            engine,
+                            selections,
+                            generation,
+                            &query,
+                            operation_name.as_deref(),
+                            &vars,
+                        )
+                        .await
+                    }
+                    None => Ok(None),
+                }
+            } else {
+                Ok(None)
+            };
+            let email_trash_restore = match email_trash_restore {
+                Ok(snapshot) => snapshot,
+                Err(error) if engine_error_requires_reset(&error) => {
+                    return Err(state.engine_error(error));
+                }
+                Err(_) => None,
+            };
+
             let task_dependency_recipe: Option<cache_core::task_dependency::TaskDependencyRecipe> =
                 if task_dependency_recipe.is_null() || task_dependency_recipe.is_undefined() {
                     None
@@ -2831,6 +2863,15 @@ impl CacheEngine {
                 },
             };
             to_js(&JsEnqueueOptimisticMutationResult {
+                // A collision's effective state can already include its Trash.
+                email_trash_restore: if matches!(
+                    result.upsert_kind,
+                    cache_core::queue::MutationUpsertKind::Inserted
+                ) {
+                    email_trash_restore
+                } else {
+                    None
+                },
                 field_changes: result.write_result.field_changes,
                 transaction_id: result.transaction_id.to_string(),
                 upsert_kind: result.upsert_kind.into(),

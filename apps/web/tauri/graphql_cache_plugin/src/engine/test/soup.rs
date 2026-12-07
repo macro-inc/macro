@@ -41,6 +41,7 @@ fn row(n: u16) -> Value {
         "ownerId": VIEWER, "linkId": id(1000), "isRead": n.is_multiple_of(4),
         "inboxVisible": n.is_multiple_of(2), "isSignal": n.is_multiple_of(3), "isFavorited": false,
         "cacheProjection": capsule, "latestInboundMessageTs": TIMESTAMP, "reminderReturnedAt": null, "updatedAt": TIMESTAMP, "properties": [],
+        "latestNonSpamMessageTs": TIMESTAMP, "latestOutboundMessageTs": null,
         "mailAllPreview": preview(n, 1000),
         "mailDraftPreview": n.is_multiple_of(3).then(|| preview(n, 2000)),
         "mailSentPreview": n.is_multiple_of(4).then(|| preview(n, 3000)),
@@ -469,6 +470,44 @@ fn enqueue_archive(handle: &EngineHandle, n: u16) -> (String, String) {
         panic!("claim expected")
     };
     (result.transaction_id, mutation.lease_generation)
+}
+
+#[test]
+fn native_trash_snapshot_requires_current_generation_and_a_new_queue_uuid() {
+    let handle = spawn_handle();
+    hydrate(&handle);
+    let generation = block_on(handle.current_authority("profile"))
+        .unwrap()
+        .generation;
+    let query = "mutation SetEmailThreadFolderStates($input: SetEmailThreadFolderStatesInput!) { setEmailThreadFolderStates(input: $input) { threadId error effect { __typename id } } }";
+    let enqueue = |generation, uuid: &str| {
+        block_on(handle.clone().with_generation(generation).enqueue_optimistic_mutation(
+            None, uuid.into(), query.into(), Some("SetEmailThreadFolderStates".into()),
+            json!({"input":{"field":"TRASHED","value":true,"threadIds":[id(4)]}}).as_object().unwrap().clone(),
+            json!({"setEmailThreadFolderStates":[{"threadId":id(4),"error":null,"effect":{"__typename":"GraphqlSoupEmailThread","id":id(4)}}]}),
+            vec![], vec![], vec![], 0, "native-runner".into(), 10, 1000, None, vec![], None,
+        )).unwrap()
+    };
+    // Omitted generations are accepted for older bundles, but cannot supply
+    // an authority-qualified preimage to a newer caller.
+    assert!(enqueue(None, &id(901)).email_trash_restore.is_none());
+    assert!(
+        enqueue(Some(uuid::Uuid::from_u128(902)), &id(902))
+            .email_trash_restore
+            .is_none()
+    );
+    let first = enqueue(Some(generation), &id(903));
+    let snapshot = first.email_trash_restore.unwrap();
+    assert_eq!(snapshot.generation, generation);
+    assert_eq!(snapshot.records.len(), 1);
+    assert_eq!(snapshot.records[0].record["inboxVisible"], true);
+    assert_eq!(snapshot.records[0].record_key.to_string(), key(4));
+    let duplicate = enqueue(Some(generation), &id(903));
+    assert!(matches!(
+        duplicate.upsert_kind,
+        MutationUpsertKindWire::ReplacedPending { .. }
+    ));
+    assert!(duplicate.email_trash_restore.is_none());
 }
 
 #[test]
