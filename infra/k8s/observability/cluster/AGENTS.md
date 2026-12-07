@@ -21,8 +21,8 @@ contract with `../aws/`; alert rules, SLOs and dashboards live in
 - A new component is its own Application with its own NetworkPolicies
   (README, "Adding a component"). Backends admit only pods with the
   `clientLabels` of `modules/backends/endpoints.nix`.
-- Pod Security is `baseline`: host-path pods get their own namespace
-  (`alloy-node`). Pod Identity matches service account names fixed by
+- Pod Security is `baseline` (`forgejo`: `restricted`): host-path pods get
+  their own namespace (`alloy-node`). Pod Identity matches service account names fixed by
   `../aws/`; `kubernetesVersion` in `env/prod.nix` matches the cluster there.
 - Applications have no resources finalizer: a deleted module's workloads stay.
 - Backend replicas spread one per zone on zonal gp3 volumes; a drained node's

@@ -14,5 +14,7 @@
     ./cloudwatch-metrics
     ./sampler
     ./edge.nix
+    # Its own application in the `forgejo` namespace.
+    ./forgejo.nix
   ];
 }
