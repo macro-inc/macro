@@ -302,7 +302,9 @@ describe('makeDeleteAction.execute', () => {
 
     it('stops watching when the last row cannot move the reading pane', async () => {
       vi.useFakeTimers();
-      onTestFinished(() => vi.useRealTimers());
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
       const [shownId, setShownId] = createSignal(email.id);
       let reads = 0;
       const splits = () => {
