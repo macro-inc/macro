@@ -1,0 +1,19 @@
+infra/k8s/observability/cluster/modules/forgejo.nix
+  s_0c44685a1c8918::t_6c2433e2a51614 7,266
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "40a4658edf6499819147fbd11dc98121a5d7cedb",
+  "prompts": {},
+  "sessions": {
+    "s_0c44685a1c8918": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4063b88b-4cc7-49d6-aa2e-6d3f8f5628d2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
