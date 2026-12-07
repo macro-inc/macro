@@ -45,7 +45,9 @@ of a shipped crate. Family guide: [`connector`](../../connector/AGENTS.md).
   `Step(Redirect)` alike (303, or meta refresh after a form post), so a
   redirect is `Done` when its target is a `callback_origins` origin or the
   service's `/installed`, else a step. `Field::config` isn't rendered and
-  reads back `false`. `providers` acts for `providers-caller@example.com`
+  reads back `false`. A hosted error is a page with fixed text: only the
+  `connector-error` kind and `Retry-After` survive (`Invalid` reads back
+  as `HOSTED_INVALID`, `NeedsReauth`/`MissingScope` with empty payloads). `providers` acts for `providers-caller@example.com`
   (the route needs a user; the port has none). `Housekeeping` and
   `HostedFlow::page(Input::Callback)` have no route: the first goes to the
   core, the second is `Invalid`.

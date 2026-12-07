@@ -57,6 +57,10 @@ mod test;
 /// The proxy route's base-URL override header (as `connector_inbound` names it).
 const BASE_URL_OVERRIDE: &str = "base-url-override";
 
+/// `Invalid`'s message as read back from a hosted error page, which shows
+/// fixed text instead of the service's message.
+pub const HOSTED_INVALID: &str = "(a hosted error page: the message isn't shown)";
+
 /// Who `Connect::providers` acts for: the route needs a Macro user, the
 /// port names none.
 /// (`World::user` of this, `providers-caller@example.com`).
@@ -265,16 +269,34 @@ fn host(url: &Url) -> String {
     }
 }
 
-/// The service's error if the edge marked the answer as one.
+/// The service's error if the edge marked the answer as one. The private
+/// routes send the `Error` as JSON; the hosted pages send a page with fixed
+/// text, so only the `connector-error` kind (and `Retry-After`) survives:
+/// `Invalid`'s message reads back as [`HOSTED_INVALID`], and `NeedsReauth`
+/// and `MissingScope` come back with empty payloads.
 fn service_error(reply: &Reply) -> Option<Error> {
-    reply.header(ERROR_HEADER)?;
-    Some(serde_json::from_slice(&reply.body).unwrap_or_else(|e| {
-        panic!(
-            "a {} marked {ERROR_HEADER} whose body is not an Error ({e}): {}",
+    let kind = reply.header(ERROR_HEADER)?;
+    if let Ok(error) = serde_json::from_slice(&reply.body) {
+        return Some(error);
+    }
+    Some(match kind {
+        "not_found" => Error::NotFound,
+        "invalid" => Error::Invalid(HOSTED_INVALID.to_owned()),
+        "unavailable" => Error::Unavailable,
+        "rate_limited" => Error::RateLimited {
+            retry_after_secs: reply
+                .header(header::RETRY_AFTER.as_str())
+                .and_then(|v| v.parse().ok())
+                .unwrap_or_else(|| panic!("rate_limited without Retry-After: {reply:?}")),
+        },
+        "needs_reauth" => Error::NeedsReauth(ConnectionId(String::new())),
+        "missing_scope" => Error::MissingScope { needed: Vec::new() },
+        other => panic!(
+            "a {} marked {ERROR_HEADER}: {other} with neither an Error body nor a known kind: {}",
             reply.status,
             reply.text()
-        )
-    }))
+        ),
+    })
 }
 
 /// An answer the router gave without reaching a handler: an unmatched route

@@ -12,7 +12,7 @@ use connector_testkit::world::call::{api_request, read};
 use connector_testkit::world::{InProcess, PROD_ORIGIN, WEB_CALLBACK};
 use connector_testkit::{Browser, Consent, World, modes};
 
-use super::{EdgeClient, OverHttp};
+use super::{EdgeClient, HOSTED_INVALID, OverHttp};
 
 /// A world whose `service` is the core in process, to compare against.
 async fn world() -> World {
@@ -37,6 +37,7 @@ async fn every_mode_connects_calls_and_disconnects_over_http() {
     let world = world().await;
     let client = client(&world);
     let ada = World::user("ada");
+    let eve = World::user("eve");
     for mode in &world.modes {
         let session = client
             .begin(&ada, mode.target.clone(), world.options())
@@ -49,10 +50,34 @@ async fn every_mode_connects_calls_and_disconnects_over_http() {
         let landing =
             landing.unwrap_or_else(|e| panic!("{}: {e:?}\n{:#?}", mode.name, browser.transcript()));
         assert!(landing.as_str().starts_with(WEB_CALLBACK), "{landing}");
+        let code = landing
+            .query_pairs()
+            .find(|(k, _)| k == "confirm")
+            .map(|(_, v)| v.into_owned())
+            .unwrap_or_else(|| panic!("{}: no confirm code in {landing}", mode.name));
+        assert_eq!(
+            client.confirm(&eve, &session.id, &code).await.map(|_| ()),
+            Err(Error::NotFound),
+            "{}: another user can't confirm",
+            mode.name
+        );
+        assert!(
+            matches!(
+                client.confirm(&ada, &session.id, "wrong").await,
+                Err(Error::Invalid(_))
+            ),
+            "{}: a wrong code is refused",
+            mode.name
+        );
+        let confirmed = client
+            .confirm(&ada, &session.id, &code)
+            .await
+            .unwrap_or_else(|e| panic!("{}: confirm: {e:?}", mode.name));
         let connection = match client.session(&ada, &session.id).await {
             Ok(SessionOutcome::Connected(c)) => c,
             other => panic!("{}: {other:?}", mode.name),
         };
+        assert_eq!(confirmed.id, connection.id);
         assert_eq!(
             client.get(&ada, &connection.id).await.map(|c| c.id),
             Ok(connection.id.clone())
@@ -106,8 +131,12 @@ async fn errors_come_back_as_the_cores() {
     );
     let page = client.page(&unknown, Input::Start).await;
     assert_eq!(
-        page,
-        world.service.page(&unknown, Input::Start).await,
+        page.map_err(|e| kind(&e)),
+        world
+            .service
+            .page(&unknown, Input::Start)
+            .await
+            .map_err(|e| kind(&e)),
         "a hosted page for no session"
     );
     let mut bad = world.options();
@@ -167,10 +196,20 @@ async fn a_callback_with_no_flow_is_refused_as_the_core_refuses_it() {
     let world = world().await;
     let client = client(&world);
     let query = BTreeMap::from([("state".to_owned(), "forged".to_owned())]);
+    let over_http = client.callback(query.clone()).await;
+    let direct = world.service.callback(query).await;
+    assert!(direct.is_err(), "{direct:?}");
     assert_eq!(
-        client.callback(query.clone()).await,
-        world.service.callback(query).await
+        over_http.map_err(|e| kind(&e)),
+        direct.map_err(|e| kind(&e))
     );
+    // A hosted error page shows fixed text, never the service's message.
+    if let Err(Error::Invalid(message)) = client
+        .callback(BTreeMap::from([("state".to_owned(), "forged".to_owned())]))
+        .await
+    {
+        assert_eq!(message, HOSTED_INVALID);
+    }
 }
 
 #[tokio::test]
@@ -210,4 +249,9 @@ async fn the_metadata_document_is_the_cores_byte_for_byte() {
             .client_metadata_document(host, Some("0123"))
             .await
     );
+}
+
+/// An error without its payload: what a hosted error page keeps.
+fn kind(error: &Error) -> std::mem::Discriminant<Error> {
+    std::mem::discriminant(error)
 }
