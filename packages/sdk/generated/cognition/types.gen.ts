@@ -244,6 +244,10 @@ export type CallToolResponse = {
  */
 export type CatalogApp = {
     /**
+     * Whether it can be connected now.
+     */
+    availability: CatalogAvailability;
+    /**
      * The directory's categories for it.
      */
     categories: Array<string>;
@@ -268,6 +272,11 @@ export type CatalogApp = {
      */
     slug: string;
 };
+
+/**
+ * Whether a catalog app can be connected now.
+ */
+export type CatalogAvailability = 'available' | 'temporarilyUnavailable';
 
 /**
  * A page of the catalog, most popular first.
@@ -653,6 +662,11 @@ export type Connector = {
      * What the key names.
      */
     target: ConnectorTarget;
+    /**
+     * Whether the app's only source is down: the connection is kept, but
+     * cannot be used or made again until it is back.
+     */
+    temporarilyUnavailable: boolean;
 };
 
 /**

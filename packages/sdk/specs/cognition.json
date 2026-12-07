@@ -4326,8 +4326,12 @@
       "CatalogApp": {
         "type": "object",
         "description": "One connectable app.",
-        "required": ["key", "slug", "name", "categories"],
+        "required": ["key", "slug", "name", "categories", "availability"],
         "properties": {
+          "availability": {
+            "$ref": "#/components/schemas/CatalogAvailability",
+            "description": "Whether it can be connected now."
+          },
           "categories": {
             "type": "array",
             "items": {
@@ -4356,6 +4360,11 @@
             "description": "Its canonical slug."
           }
         }
+      },
+      "CatalogAvailability": {
+        "type": "string",
+        "description": "Whether a catalog app can be connected now.",
+        "enum": ["available", "temporarilyUnavailable"]
       },
       "CatalogPage": {
         "type": "object",
@@ -4958,7 +4967,8 @@
           "connectable",
           "mcp",
           "api",
-          "importAvailable"
+          "importAvailable",
+          "temporarilyUnavailable"
         ],
         "properties": {
           "api": {
@@ -4992,6 +5002,10 @@
           "target": {
             "$ref": "#/components/schemas/ConnectorTarget",
             "description": "What the key names."
+          },
+          "temporarilyUnavailable": {
+            "type": "boolean",
+            "description": "Whether the app's only source is down: the connection is kept, but\ncannot be used or made again until it is back."
           }
         }
       },
