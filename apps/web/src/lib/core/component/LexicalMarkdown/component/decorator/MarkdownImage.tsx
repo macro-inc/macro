@@ -5,8 +5,8 @@ import { internalDrag } from '@core/directive/internalDragState';
 false && internalDrag;
 
 import { URL_PARAMS } from '@block-md/constants';
+import { useMaybeMarkdownDocument } from '@block-md/context/markdown-document-context';
 import { copyLink } from '@block-md/util/copyLink';
-import { useMaybeBlockId, useMaybeBlockName } from '@core/block';
 import { Lightbox } from '@core/component/Lightbox';
 import { ScopedPortal } from '@core/component/ScopedPortal';
 import { toast } from '@core/component/Toast/Toast';
@@ -104,8 +104,9 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   // Lexical's editability isn't reactive; the listener below keeps this in step.
   const [editable, setEditable] = createSignal(editor()?.isEditable() ?? false);
   const canEdit = () => interactable() && editable();
-  const blockId = useMaybeBlockId();
-  const blockName = useMaybeBlockName();
+  // The opened document, which both the document view and the legacy block
+  // provide; a channel or a preview has none, and so no link to the image.
+  const markdownDocument = useMaybeMarkdownDocument();
 
   const [viewerOpen, setViewerOpen] = createSignal(false);
   const [imageHover, setImageHover] = createSignal(false);
@@ -341,9 +342,13 @@ export function MarkdownImage(props: ImageDecoratorProps) {
     return response.blob();
   };
 
-  const nodeLink = () => {
-    const id = blockId;
-    if (!id || blockName !== 'md') return undefined;
+  const linkedDocumentId = () => {
+    if (markdownDocument?.kind() !== 'document') return undefined;
+    return markdownDocument.documentId();
+  };
+
+  // Read when copying, so the link carries the node's id as it is then.
+  const nodeLink = (id: string) => {
     const nodeId = editor()?.read(() => {
       const node = $getNodeByKey(props.key);
       return node ? $getId(node) : null;
@@ -372,7 +377,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   const toolbarActions = (): ImageToolbarActions => {
     const loaded = state() === 'ok';
     const editable = canEdit();
-    const link = nodeLink();
+    const documentId = linkedDocumentId();
     return {
       align:
         editable && !inListItem()
@@ -392,7 +397,13 @@ export function MarkdownImage(props: ImageDecoratorProps) {
       download: loaded
         ? () => downloadImage(getBlob, props.id || 'image')
         : undefined,
-      copyLink: link ? async () => (await copyLink(link)).isOk() : undefined,
+      copyLink: documentId
+        ? async () => {
+            const link = nodeLink(documentId);
+            if (!link) return false;
+            return (await copyLink(link)).isOk();
+          }
+        : undefined,
       openOriginal: loaded ? () => openExternalUrl(imageUrl()) : undefined,
       setSize:
         editable && loaded

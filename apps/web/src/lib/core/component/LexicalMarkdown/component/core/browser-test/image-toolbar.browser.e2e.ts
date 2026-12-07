@@ -107,6 +107,48 @@ test('the image toolbar aligns, crops, edits alt text and sizes an image', async
   expect(errors).toEqual([]);
 });
 
+test('the More menu copies a link to the image in an opened document', async ({
+  page,
+}) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const { image } = await openFixture(page);
+  const toolbar = page.getByRole('toolbar', { name: 'Image' });
+  await image.click();
+  await toolbar.getByRole('button', { name: 'More image actions' }).click();
+  await page.getByRole('menuitem', { name: 'Copy link' }).click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toMatch(/\/app\/md\/image-toolbar-doc\?node_id=[\w-]+$/);
+});
+
+test('the alt text popover leaves the picture visible', async ({
+  page,
+}, testInfo) => {
+  const { image } = await openFixture(page);
+  const toolbar = page.getByRole('toolbar', { name: 'Image' });
+  // Inserting scrolls the picture into view; back at the top, the two
+  // paragraphs above it leave the toolbar room there.
+  await page.locator('main').evaluate((main) => main.scrollTo(0, 0));
+  await image.click();
+  const toolbarBox = await toolbar.boundingBox();
+  const frameBox = await page.locator('[data-image-frame]').boundingBox();
+  expect((toolbarBox?.y ?? 0) + (toolbarBox?.height ?? 0)).toBeLessThanOrEqual(
+    frameBox?.y ?? 0
+  );
+  await toolbar.getByRole('button', { name: 'Edit alt text' }).click();
+  await expect(page.getByRole('textbox', { name: 'Alt text' })).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath('alt-popover.png') });
+  const popover = await page.locator('[data-image-alt]').boundingBox();
+  const picture = await page.locator('[data-image-frame]').boundingBox();
+  if (!popover || !picture) throw new Error('popover or picture not laid out');
+  const overlaps =
+    popover.y < picture.y + picture.height &&
+    picture.y < popover.y + popover.height &&
+    popover.x < picture.x + picture.width &&
+    picture.x < popover.x + popover.width;
+  expect(overlaps).toBe(false);
+});
+
 test('the image toolbar is reachable from the keyboard', async ({
   page,
 }, testInfo) => {
