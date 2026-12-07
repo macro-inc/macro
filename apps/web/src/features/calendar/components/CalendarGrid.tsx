@@ -115,11 +115,6 @@ const TASK_DUE_RANK = 'taskDueRank';
  * and only they carry it.
  */
 const EVENT_ORDER = `-${TASK_DUE_RANK},start,-duration,allDay,title`;
-/**
- * How long a finger holds an event before it lifts to move, FullCalendar's
- * default, shared with the lift of an event that won't move.
- */
-const EVENT_LONG_PRESS_MS = 1000;
 
 function setCalendarEventColor(el: HTMLElement, event: CalendarEvent) {
   for (const [name, value] of Object.entries(
@@ -417,7 +412,14 @@ function CalendarGridHost(props: {
       <LockedEventDragFeedback
         host={element()}
         lockOf={props.lockOf}
-        longPressDelay={EVENT_LONG_PRESS_MS}
+        longPressDelay={() => {
+          // The hold a finger takes to lift an event that moves.
+          const api = calendar.api();
+          return (
+            api?.getOption('eventLongPressDelay') ??
+            api?.getOption('longPressDelay')
+          );
+        }}
       />
       {props.children?.(handle)}
     </>
@@ -624,11 +626,12 @@ export function CalendarGrid(props: CalendarGridProps) {
   const timeLockOf = (chip: HTMLElement) => {
     if (
       !props.onEventTimeChange ||
-      chip.classList.contains('fc-event-draggable')
+      chip.classList.contains('fc-event-draggable') ||
+      chip.classList.contains('calendar-composer-preview')
     )
       return undefined;
     const id = chipEventIds.get(chip);
-    if (id === undefined || id === props.composerPreviewId) return undefined;
+    if (id === undefined) return undefined;
     const event = eventByRenderId(id);
     return event ? calendarEventTimeLock(event) : undefined;
   };
@@ -732,7 +735,6 @@ export function CalendarGrid(props: CalendarGridProps) {
           });
       }}
       eventResizableFromStart
-      eventLongPressDelay={EVENT_LONG_PRESS_MS}
       eventDragStart={handleEventInteractionStart}
       eventDragStop={handleEventInteractionStop}
       eventDrop={(change) =>
