@@ -1,0 +1,32 @@
+infra/k8s/observability/cluster/modules/forgejo-runners/default.nix
+  s_a17e9ee720e58f::t_d8876655d817ca 86-87
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/ScaledJob-forgejo-runner.yaml
+  s_a17e9ee720e58f::t_9b8277483bab90 13-14,90,92,94
+infra/k8s/observability/cluster/README.md
+  s_a17e9ee720e58f::t_d8876655d817ca 19,253-259,273-282
+infra/k8s/observability/aws/modules/eks.nix
+  s_a17e9ee720e58f::t_ba9f158d5b3888 157-158,217-294,408
+  s_a17e9ee720e58f::t_6401df8d7db898 85-90
+infra/k8s/observability/cluster/modules/forgejo-runners/runners.nix
+  s_a17e9ee720e58f::t_d8876655d817ca 29-39,243-249,289-290,292-293,296
+infra/k8s/observability/aws/settings.nix
+  s_a17e9ee720e58f::t_6401df8d7db898 7-10
+infra/k8s/observability/aws/README.md
+  s_a17e9ee720e58f::t_9b8277483bab90 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5d5e763819e2b12e0b55a145c1e6fd88498aaf86",
+  "prompts": {},
+  "sessions": {
+    "s_a17e9ee720e58f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "98d19e0e-871b-4f95-b18d-796e9d389aaa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
