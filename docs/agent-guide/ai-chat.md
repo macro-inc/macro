@@ -2926,6 +2926,10 @@ Multiple drafts appear as a deck with subtle card edges behind the active compos
 The position button opens a searchable list of recipients/subjects or event
 titles/times. Only the active composer is mounted. A single email or event has no
 deck header, position counter, navigation, or batch action.
+Opening an email review imports its body locally without saving an edit.
+Verify this with both Markdown and saved HTML: wait beyond the edit debounce,
+then reload; neither open should write. Typing still saves, and sending an
+untouched Markdown draft must save its rendered HTML before submission.
 Navigation and batch submission save the visible editor first. In an import plan,
 untick every source, tick them back, then approve immediately: the imported set
 must match the restored selections. Repeat while the exclusion save is still in
