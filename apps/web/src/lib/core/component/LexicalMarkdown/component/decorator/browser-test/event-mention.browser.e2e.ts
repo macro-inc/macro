@@ -593,6 +593,15 @@ test.describe("a mentioned meeting's card from the keyboard", () => {
     await page.keyboard.press('Shift+Tab');
     await expect(shared).toBeFocused();
     await expect(channelTab).toHaveText('messages');
+
+    // On the message list itself, Tab is the channel's tabs'.
+    await expect(card).toContainText(titleOf('Shared series'));
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('main', { name: 'Messages' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(channelTab).toHaveText('attachments');
   });
 
   // Class web-hover-card-keyboard: when this fails, a number key on a

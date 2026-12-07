@@ -1,8 +1,8 @@
 import '@app/index.css';
+import { useViewTabHotkeys } from '@app/components/view-shell/use-view-tab-hotkeys';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { isLanguage, setInterfaceLanguage } from '@app/lib/i18n';
-import { useViewTabHotkeys } from '@app/components/view-shell/use-view-tab-hotkeys';
 import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { UserContextProvider } from '@core/context/user';
 import {
