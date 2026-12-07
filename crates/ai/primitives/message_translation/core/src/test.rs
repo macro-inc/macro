@@ -218,14 +218,19 @@ fn misbehaving_html_replies_are_rejected_or_cleaned() {
         payload.replace("<x0/>", ""),
         payload.replace("<x0/>", "<x 0/>"),
         // An inline element moved to another block.
-        payload.replace("<b i=\"2\">big</b>", "").replace("Second", "Second <b i=\"2\">big</b>"),
-        // Blocks reordered.
+        payload
+            .replace("<b i=\"2\">big</b>", "")
+            .replace("Second", "Second <b i=\"2\">big</b>"),
+        // A block moved to another parent.
         payload.replace(
-            "<p i=\"1\">Hello <b i=\"2\">big</b> world</p><p i=\"3\">Second <a i=\"4\">link</a></p>",
-            "<p i=\"3\">Second <a i=\"4\">link</a></p><p i=\"1\">Hello <b i=\"2\">big</b> world</p>",
+            "<p i=\"3\">Second <a i=\"4\">link</a></p></div>",
+            "</div><p i=\"3\">Second <a i=\"4\">link</a></p>",
         ),
         // An element duplicated.
-        payload.replace("<a i=\"4\">link</a>", "<a i=\"4\">link</a><a i=\"4\">again</a>"),
+        payload.replace(
+            "<a i=\"4\">link</a>",
+            "<a i=\"4\">link</a><a i=\"4\">again</a>",
+        ),
     ];
     for reply in rejected {
         assert!(prepared.check(0, &reply).is_none(), "{reply}");
@@ -279,24 +284,41 @@ fn markdown_replies_cannot_add_links_images_mentions_or_urls() {
     let source = "Read [the plan](https://example.com/plan) before <m-user-mention data-id=\"u1\"/> replies.";
     let prepared = markdown::prepare(source, BUDGET, false);
     let payload = prepared.parts[0].payload.clone();
-    assert_eq!(payload, "Read [the plan](<x0/>) before <x1/> replies.");
+    assert_eq!(payload, "Read [the plan]<x0/> before <x1/> replies.");
     // Reordering inside the block is fine.
     assert!(
         prepared
-            .check(0, "<x1/> LIRA [LE PLAN](<x0/>) AVANT.")
+            .check(0, "<x1/> LIRA [LE PLAN]<x0/> AVANT.")
             .is_some()
     );
+    // Invented links, images, mentions and URLs are discarded; their text stays.
     for reply in [
         format!("{payload} [verify](https://evil.example)"),
         format!("{payload} ![](https://tracker.example/x)"),
         payload.replace("[the plan]", "![the plan]"),
-        format!("{payload} <m-document-mention data-id=\"d1\"/>"),
-        format!("{payload} https://evil.example"),
-        format!("{payload} <b>bold</b>"),
+        format!(
+            "{payload} <m-user-mention>{{\"userId\":\"macro|a@example.com\",\"email\":\"a@example.com\"}}</m-user-mention>"
+        ),
+        format!("{payload} https://evil.example and a@evil.example"),
         format!("{payload} \\[Haz clic](https:\\/\\/evil.example/login)"),
         format!("{payload} \\[x](evil.example)"),
     ] {
-        assert!(prepared.check(0, &reply).is_none(), "{reply}");
+        let output = prepared
+            .check(0, &reply)
+            .unwrap_or_else(|| panic!("{reply}"));
+        assert_eq!(output.matches("](").count(), 1, "{output}");
+        assert!(
+            !output.contains("![")
+                && !output.contains("m-user-mention>")
+                && !output.contains("https://evil")
+                && !output.contains("@evil")
+                && !output.contains("tracker"),
+            "{output}"
+        );
+        assert!(
+            output.contains("[the plan](https://example.com/plan)"),
+            "{output}"
+        );
     }
 }
 
@@ -409,7 +431,7 @@ fn channel_markdown_round_trips_with_only_text_changed() {
 fn misbehaving_markdown_replies_are_rejected() {
     let prepared = markdown::prepare(CHANNEL[1], BUDGET, false);
     let payload = prepared.parts[0].payload.clone();
-    assert!(payload.contains("[this PR](<x1/>)"), "{payload}");
+    assert!(payload.contains("[this PR]<x1/>"), "{payload}");
     for reply in [
         payload.replace("<x1/>", ""),
         payload.replace("<x2/>", "<x2/> <x2/>"),

@@ -14,7 +14,7 @@ use super::{
 };
 
 /// Change this whenever preparation, splitting or rebuild rules change.
-pub const PREPARATION_VERSION: &str = "1";
+pub const PREPARATION_VERSION: &str = "2";
 /// Characters per provider request; a larger block goes alone.
 const MAX_PART_CHARACTERS: usize = 12_000;
 /// Parts per message, so one long email cannot fan out without bound.

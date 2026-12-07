@@ -32,7 +32,7 @@ impl Translator for GeminiTranslator {
     const IDENTITY: TranslatorIdentity = TranslatorIdentity {
         model: "google/gemini-4-hydrogen",
         // Bump when the prompt or the reply parsing changes.
-        version: "9",
+        version: "10",
     };
     type Err = std::io::Error;
 

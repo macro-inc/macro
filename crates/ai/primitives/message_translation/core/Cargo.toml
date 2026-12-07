@@ -10,6 +10,8 @@ async-trait = { workspace = true }
 ego-tree = { workspace = true }
 futures = { workspace = true }
 html5ever = { workspace = true }
+linkify = { workspace = true }
+mention_utils = { workspace = true }
 email_utils = { workspace = true }
 macro_user_id = { workspace = true }
 model_user = { workspace = true }

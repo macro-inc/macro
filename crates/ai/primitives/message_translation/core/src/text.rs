@@ -1,29 +1,35 @@
 //! Text helpers shared by the Markdown and HTML preparation.
-use nom::{IResult, Parser, branch::alt, bytes::complete::tag_no_case};
+use std::sync::LazyLock;
 
-/// Escape text for HTML element content.
+use linkify::LinkFinder;
+use nom::{
+    IResult, Parser,
+    branch::alt,
+    bytes::complete::tag,
+    character::complete::digit1,
+    combinator::{opt, recognize},
+    sequence::delimited,
+};
+
+static LINKS: LazyLock<LinkFinder> = LazyLock::new(LinkFinder::new);
+
 /// `text[range]`, or empty for a range that is out of bounds or splits a
 /// character; ranges here come from parsers, so that never happens.
 pub(crate) fn slice<R: std::slice::SliceIndex<str, Output = str>>(text: &str, range: R) -> &str {
     text.get(range).unwrap_or_default()
 }
 
-pub(crate) fn escape_text(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
+/// `(is_link, run)` pairs covering `text`: URLs with a scheme and email
+/// addresses, as linkify finds them, and the text between.
+pub(crate) fn links(text: &str) -> impl Iterator<Item = (bool, &str)> {
+    LINKS
+        .spans(text)
+        .map(|span| (span.kind().is_some(), span.as_str()))
 }
 
-/// Escape an attribute value for a double-quoted attribute.
-pub(crate) fn escape_attribute(value: &str) -> String {
-    value.replace('&', "&amp;").replace('"', "&quot;")
-}
-
-/// True when the text has a letter outside URLs.
+/// True when the text has a letter outside links.
 pub(crate) fn has_letters(text: &str) -> bool {
-    url_split(text)
-        .into_iter()
-        .any(|(url, part)| !url && part.chars().any(char::is_alphabetic))
+    links(text).any(|(link, run)| !link && run.chars().any(char::is_alphabetic))
 }
 
 /// Collapse runs of ASCII whitespace to one space.
@@ -47,54 +53,53 @@ pub(crate) fn collapse_whitespace(text: &str) -> String {
     collapsed
 }
 
-fn url_start(input: &str) -> IResult<&str, &str> {
-    alt((
-        tag_no_case("https://"),
-        tag_no_case("http://"),
-        tag_no_case("www."),
-        tag_no_case("mailto:"),
+/// A placeholder token: `<xN/>`, `<xN />` or `<xN></xN>`.
+pub(crate) fn placeholder(input: &str) -> IResult<&str, usize> {
+    let (rest, digits) = alt((
+        delimited(tag("<x"), digit1, (opt(tag(" ")), tag("/>"))),
+        delimited(
+            tag("<x"),
+            digit1,
+            (tag("></x"), recognize(digit1), tag(">")),
+        ),
     ))
-    .parse(input)
+    .parse(input)?;
+    digits
+        .parse()
+        .map(|index| (rest, index))
+        .map_err(|_| nom::Err::Error(nom::error::Error::new(input, nom::error::ErrorKind::Digit)))
 }
 
-/// Split text into `(is_url, part)` runs. A URL starts a word, after opening
-/// punctuation, with a scheme or `www.`, and runs over printable ASCII other
-/// than quotes and angle brackets, minus closing punctuation, so text joined
-/// to it (as in CJK) stays visible.
-pub(crate) fn url_split(text: &str) -> Vec<(bool, &str)> {
-    let mut parts = Vec::new();
-    let mut plain = 0;
-    let mut position = 0;
-    while position < text.len() {
-        let word_end = slice(text, position..)
-            .find(|value: char| value.is_ascii_whitespace())
-            .map_or(text.len(), |offset| position + offset);
-        let start = slice(text, position..word_end)
-            .find(|value: char| !matches!(value, '(' | '[' | '<' | '"' | '\''))
-            .map_or(word_end, |offset| position + offset);
-        let run = slice(text, start..word_end)
-            .find(|value: char| {
-                !value.is_ascii_graphic() || matches!(value, '<' | '>' | '"' | '\'' | '`')
-            })
-            .map_or(word_end, |offset| start + offset);
-        let end = slice(text, start..run)
-            .trim_end_matches(|value: char| ".,;:!?)]>\"'".contains(value))
-            .len()
-            + start;
-        if start < end && url_start(slice(text, start..end)).is_ok_and(|(rest, _)| !rest.is_empty())
-        {
-            if plain < start {
-                parts.push((false, slice(text, plain..start)));
+/// A run of text, or a placeholder's index and its text.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Token<'a> {
+    Text(&'a str),
+    Placeholder(usize, &'a str),
+}
+
+/// `text` split into text runs and placeholders.
+pub(crate) fn tokens(text: &str) -> Vec<Token<'_>> {
+    let mut tokens = Vec::new();
+    let mut rest = text;
+    let mut start = 0;
+    while start < rest.len() {
+        if let Ok((next, index)) = placeholder(slice(rest, start..)) {
+            if start > 0 {
+                tokens.push(Token::Text(slice(rest, ..start)));
             }
-            parts.push((true, slice(text, start..end)));
-            plain = end;
+            let raw = slice(rest, start..rest.len() - next.len());
+            tokens.push(Token::Placeholder(index, raw));
+            rest = next;
+            start = 0;
+        } else {
+            start += slice(rest, start..)
+                .chars()
+                .next()
+                .map_or(1, char::len_utf8);
         }
-        position = slice(text, word_end..)
-            .find(|value: char| !value.is_ascii_whitespace())
-            .map_or(text.len(), |offset| word_end + offset);
     }
-    if plain < text.len() {
-        parts.push((false, slice(text, plain..)));
+    if !rest.is_empty() {
+        tokens.push(Token::Text(rest));
     }
-    parts
+    tokens
 }
