@@ -1567,17 +1567,6 @@ mod failed_conversion_marking {
         .unwrap_err();
         assert!(conv.is_conversion_failure());
 
-        let timed_out = classify_child_status(
-            "job",
-            pid,
-            WaitStatus::Signaled(pid, Signal::SIGKILL, false),
-            true,
-            true,
-            false,
-        )
-        .unwrap_err();
-        assert!(timed_out.is_conversion_failure());
-
         for crash_signal in [Signal::SIGSEGV, Signal::SIGABRT] {
             let crash = classify_child_status(
                 "job",
@@ -1590,6 +1579,18 @@ mod failed_conversion_marking {
             .unwrap_err();
             assert!(crash.is_conversion_failure(), "{crash_signal:?}");
         }
+
+        // Post-init conversion timeout is `Other` so valid slow/large files stay pending.
+        let timed_out = classify_child_status(
+            "job",
+            pid,
+            WaitStatus::Signaled(pid, Signal::SIGKILL, false),
+            true,
+            true,
+            false,
+        )
+        .unwrap_err();
+        assert!(!timed_out.is_conversion_failure());
 
         // Host / LOK-init / stop / OOM / full-disk failures must not mark documents damaged.
         for timed_out in [false, true] {
@@ -1862,6 +1863,37 @@ mod failed_conversion_marking {
         .await;
         assert!(result.is_err());
         assert!(store.events.lock().unwrap().is_empty());
+
+        // A post-init timeout on the final receive classifies as `Other` and
+        // must leave the pending document untouched (no DB write).
+        let timeout_req = convert_msg(
+            build_docx_staging_bucket_document_key(&owner, "doc-timeout", 4),
+            build_docx_to_pdf_converted_document_key(&owner, "doc-timeout"),
+            None,
+            None,
+            false,
+        );
+        let store = RecordingStore::returning(Ok(true));
+        let pid = Pid::from_raw(4321);
+        let (result, span) = run_with_span(
+            &store,
+            &sqs_message(&timeout_req, Some(CONVERT_MAX_RECEIVES)),
+            || {
+                classify_child_status(
+                    "job-timeout",
+                    pid,
+                    WaitStatus::Signaled(pid, Signal::SIGKILL, false),
+                    true,
+                    true,
+                    false,
+                )
+            },
+            store.events.clone(),
+        )
+        .await;
+        assert!(result.is_err());
+        assert!(store.events.lock().unwrap().is_empty());
+        assert_eq!(span_attr(&span, "marked_damaged"), None);
 
         let legacy_req = convert_msg(
             build_cloud_storage_bucket_document_key(&owner, "doc-legacy", 3),

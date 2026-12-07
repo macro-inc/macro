@@ -59,19 +59,21 @@ pub(super) const EXIT_LOK_INIT_FAILED: i32 = 2;
 /// Why a conversion attempt failed.
 ///
 /// Only `ConversionFailed` can mark a document `damaged` on the final queue
-/// receive; S3, disk, LOK-init, OOM/stop-signal, and message errors belong to
-/// the host or caller, not the document.
+/// receive; timeouts, S3, disk, LOK-init, OOM/stop-signal, and message errors
+/// leave the document `pending` (with Download, Try again, and backfill
+/// eligibility intact).
 #[derive(Debug)]
 pub(crate) enum ConvertError {
-    /// After LibreOfficeKit initialized, the child timed out, exited with
-    /// [`EXIT_CONVERSION_FAILED`], or crashed with a signal while converting
-    /// the document.
+    /// After LibreOfficeKit initialized (with disk space available and without
+    /// timing out), the child exited with [`EXIT_CONVERSION_FAILED`] or crashed
+    /// with a signal while converting the document.
     ConversionFailed(anyhow::Error),
-    /// Anything outside LibreOffice failing on the document: bad message or
-    /// unsupported file types, S3 I/O, local filesystem/fork/wait errors,
-    /// LibreOfficeKit init failure (exit, crash, or timeout before loading the
-    /// document), or a child stopped by SIGTERM/SIGINT or an external SIGKILL
-    /// (such as the OOM killer).
+    /// Anything that does not establish the document itself is damaged: bad
+    /// message or unsupported file types, S3 I/O, local filesystem/fork/wait
+    /// errors, LibreOfficeKit init failure (exit, crash, or timeout before
+    /// loading the document), full task disk, conversion timeout, or a child
+    /// stopped by SIGTERM/SIGINT or an external SIGKILL (such as the OOM
+    /// killer).
     Other(anyhow::Error),
 }
 
@@ -543,6 +545,14 @@ pub(super) fn classify_child_status(
                 low_disk_space=true,
                 "conversion failed with non-zero status code"
             );
+            Err(ConvertError::Other(anyhow::anyhow!("conversion failed")))
+        }
+        // A timeout isn't evidence of damage: with `Batch=true`, damaged
+        // packages fail fast instead of hanging on dialogs, while a valid but
+        // large/slow document should stay `pending` (keeping Download, Try
+        // again, and backfill eligibility).
+        status if timed_out => {
+            tracing::error!(job_id=%job_id, status=?status, "conversion failed with non-zero status code");
             Err(ConvertError::Other(anyhow::anyhow!("conversion failed")))
         }
         status => {
