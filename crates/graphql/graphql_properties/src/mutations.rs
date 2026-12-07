@@ -870,8 +870,7 @@ where
         ctx: &Context<'_>,
         input: SetEntityPropertyInput,
     ) -> async_graphql::Result<TaskPropertyEffects> {
-        use crate::task_dependencies::TaskDependencyLoader;
-        use async_graphql::dataloader::DataLoader;
+        use crate::task_dependencies::TaskDependencyDataLoader;
         if input.entity_type != GraphqlPropertyTargetEntityType::Document {
             return Err(async_graphql::Error::new("Expected a task document"));
         }
@@ -889,7 +888,7 @@ where
                 "Expected a task dependency or Status property",
             ));
         }
-        let loader = ctx.data::<DataLoader<TaskDependencyLoader>>()?;
+        let loader = ctx.data::<TaskDependencyDataLoader>()?;
         let before = loader
             .load_one(task_id)
             .await
@@ -950,7 +949,7 @@ where
         ids.extend(mutation.affected_task_ids);
         let property = mutation.property;
         let effects =
-            crate::task_dependencies::load_task_property_effects(loader, task_id, ids).await;
+            crate::task_dependencies::load_task_property_effects(ctx, task_id, ids).await;
         let (tasks, effects_complete) = match effects {
             Ok(tasks) => (tasks, true),
             Err(error) => {
