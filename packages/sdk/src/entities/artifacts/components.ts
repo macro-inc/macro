@@ -71,9 +71,9 @@ export interface MacroButtonElement {
    */
   label: string | undefined;
   /**
-   * Inside a `<form>`, `submit` submits it and `reset` resets it. Default `button`. Attribute `type`.
+   * `reset` resets the `<form>` it is in. Default `button`. Artifact pages cannot submit forms: handle `click` and read the form with `new FormData(form)`. Attribute `type`.
    */
-  type: 'button' | 'submit' | 'reset' | undefined;
+  type: 'button' | 'reset' | undefined;
 }
 
 /**
@@ -332,6 +332,1615 @@ export interface MacroSwitchElement {
 }
 
 /**
+ * `<macro-button-group>`: Related actions joined in one frame, like a toolbar segment. Its segments are plain `<button>` children, split by `<hr>` dividers; each keeps its own listeners.
+ *
+ * Slots:
+ * - default: `<button>` segments and `<hr>` dividers. A segment shows the button's content and copies its `disabled`, `aria-label`, `aria-pressed` (shown pressed when `"true"`) and `title` (shown as a tooltip); change them at any time.
+ *
+ * Events (bubbling, from the element):
+ * - `click`: Pressing a segment clicks its `<button>`: its own listeners and `onclick` run. Listen on the `<button>`, not the group.
+ *
+ * ```html
+ * <macro-button-group label="View">
+ *   <button id="list" aria-pressed="true">List</button>
+ *   <button id="board">Board</button>
+ *   <hr>
+ *   <button id="refresh">Refresh</button>
+ * </macro-button-group>
+ * ```
+ */
+export interface MacroButtonGroupElement {
+  /**
+   * The frame's and every segment's variant. Default `secondary`. Attribute `variant`.
+   */
+  variant:
+    | 'primary'
+    | 'accent'
+    | 'secondary'
+    | 'outline'
+    | 'ghost'
+    | 'value'
+    | 'row'
+    | 'danger'
+    | 'danger-ghost'
+    | 'success'
+    | 'link'
+    | undefined;
+  /**
+   * Segment size: `xs`–`xl` for labelled segments, `icon-*` for icon-only ones. Default `md`. Attribute `size`.
+   */
+  size:
+    | 'xs'
+    | 'sm'
+    | 'md'
+    | 'lg'
+    | 'xl'
+    | 'icon-xs'
+    | 'icon-sm'
+    | 'icon-md'
+    | 'icon-lg'
+    | 'icon-xl'
+    | undefined;
+  /**
+   * `raised` adds the elevated edge to the frame. Attribute `finish`.
+   */
+  finish: 'flat' | 'raised' | undefined;
+  /**
+   * The group's accessible name, e.g. `Text formatting`. Attribute `label`.
+   */
+  label: string | undefined;
+}
+
+/**
+ * `<macro-hold-button>`: A button that acts only after it is held down, for irreversible actions people could trigger by accident. A fill sweeps across while held; letting go early resets it. Say "Hold" in the label.
+ *
+ * Slots:
+ * - default: The label: text, an icon, or both.
+ *
+ * Events (bubbling, from the element):
+ * - `hold`: The person held it for the full `duration` (pointer, or Space/Enter held down).
+ *
+ * ```html
+ * <macro-hold-button variant="danger" duration="2000">Hold to delete</macro-hold-button>
+ * ```
+ */
+export interface MacroHoldButtonElement {
+  /**
+   * How long it must be held, in milliseconds. Default 1500. Attribute `duration`.
+   */
+  duration: number | undefined;
+  /**
+   * As on `macro-button`; usually `danger`. Default `primary`. Attribute `variant`.
+   */
+  variant:
+    | 'primary'
+    | 'accent'
+    | 'secondary'
+    | 'outline'
+    | 'ghost'
+    | 'value'
+    | 'row'
+    | 'danger'
+    | 'danger-ghost'
+    | 'success'
+    | 'link'
+    | undefined;
+  /**
+   * As on `macro-button`. Default `md`. Attribute `size`.
+   */
+  size:
+    | 'xs'
+    | 'sm'
+    | 'md'
+    | 'lg'
+    | 'xl'
+    | 'icon-xs'
+    | 'icon-sm'
+    | 'icon-md'
+    | 'icon-lg'
+    | 'icon-xl'
+    | undefined;
+  /**
+   * `raised` adds the elevated edge; `flat` drops it. Attribute `finish`.
+   */
+  finish: 'flat' | 'raised' | undefined;
+  /**
+   * Not available. Attribute `disabled`.
+   */
+  disabled: boolean;
+  /**
+   * Text shown on hover and focus. Attribute `tooltip`.
+   */
+  tooltip: string | undefined;
+  /**
+   * Accessible name, required for icon-only buttons. Attribute `label`.
+   */
+  label: string | undefined;
+}
+
+/**
+ * `<macro-pill-button>`: A compact rounded call to action for empty states and setup cards, with an optional leading icon.
+ *
+ * Slots:
+ * - default: The label.
+ * - `icon`: A leading icon, e.g. an inline `<svg>` 16px square.
+ *
+ * Events (bubbling, from the element):
+ * - `click`: A person pressed it (never while disabled).
+ *
+ * ```html
+ * <macro-pill-button>Create a project</macro-pill-button>
+ * ```
+ */
+export interface MacroPillButtonElement {
+  /**
+   * `cta` (default) is solid with strong ink; `subtle` is the quieter secondary look. Attribute `tone`.
+   */
+  tone: 'cta' | 'subtle' | undefined;
+  /**
+   * Not available. Attribute `disabled`.
+   */
+  disabled: boolean;
+  /**
+   * Text shown on hover and focus. Attribute `tooltip`.
+   */
+  tooltip: string | undefined;
+  /**
+   * Accessible name. Attribute `label`.
+   */
+  label: string | undefined;
+  /**
+   * Inside a `<form>`, `submit` submits it and `reset` resets it. Default `button`. Attribute `type`.
+   */
+  type: 'button' | 'submit' | 'reset' | undefined;
+}
+
+/**
+ * `<macro-confirm-dialog>`: Asks the person to confirm an action, with Cancel and a confirm button. A modal dialog on desktop, a bottom sheet on phones. It closes itself when either is chosen.
+ *
+ * Slots:
+ * - default: The explanation under the heading.
+ *
+ * Events (bubbling, from the element):
+ * - `confirm`: The person confirmed.
+ * - `cancel`: The person cancelled (Cancel, Escape, or a click outside).
+ *
+ * Methods:
+ * - `show`: Opens it.
+ * - `close`: Closes it without an answer (no event).
+ *
+ * ```html
+ * <macro-confirm-dialog heading="Archive project?" tone="danger" confirm-label="Archive">
+ *   It moves to Archive; you can restore it later.
+ * </macro-confirm-dialog>
+ * ```
+ */
+export interface MacroConfirmDialogElement {
+  /**
+   * Shown. Set it to ask; it clears when the person answers. Attribute `open`. The element writes it back when the person changes it.
+   */
+  open: boolean;
+  /**
+   * The question, e.g. `Archive 3 projects?`. Attribute `heading`.
+   */
+  heading: string | undefined;
+  /**
+   * The confirm button's color: `danger` for destructive actions. Default `default`. Attribute `tone`.
+   */
+  tone: 'default' | 'danger' | 'success' | undefined;
+  /**
+   * The confirm button. Default `Confirm`. Attribute `confirm-label`.
+   */
+  confirmLabel: string | undefined;
+  /**
+   * The cancel button. Default `Cancel`. Attribute `cancel-label`.
+   */
+  cancelLabel: string | undefined;
+  /**
+   * Where it sits on desktop. Default `center`. Attribute `position`.
+   */
+  position: 'center' | 'top' | undefined;
+  /**
+   * Opens it.
+   */
+  show(): void;
+  /**
+   * Closes it without an answer (no event).
+   */
+  close(): void;
+}
+
+/**
+ * `<macro-delete-dialog>`: Confirms a deletion, optionally making the person type a phrase first. A modal dialog on desktop, a bottom sheet on phones. It closes itself when the person deletes or cancels.
+ *
+ * Slots:
+ * - default: What deleting does, under the heading.
+ *
+ * Events (bubbling, from the element):
+ * - `delete`: The person chose Delete; `detail.confirmation` is the phrase they typed (empty without `confirmation-phrase`).
+ * - `cancel`: The person cancelled (Cancel, Escape, or a click outside).
+ *
+ * Methods:
+ * - `show`: Opens it, with the typed phrase cleared.
+ * - `close`: Closes it without an answer (no event).
+ *
+ * ```html
+ * <macro-delete-dialog heading="Delete workspace?" confirmation-phrase="delete">
+ *   Every page in it is deleted for everyone.
+ * </macro-delete-dialog>
+ * ```
+ */
+export interface MacroDeleteDialogElement {
+  /**
+   * Shown. Set it to ask; it clears when the person answers. Attribute `open`. The element writes it back when the person changes it.
+   */
+  open: boolean;
+  /**
+   * The question, e.g. `Delete "Q3 plan"?`. Attribute `heading`.
+   */
+  heading: string | undefined;
+  /**
+   * When set, Delete stays disabled until the person types exactly this. Attribute `confirmation-phrase`.
+   */
+  confirmationPhrase: string | undefined;
+  /**
+   * The delete button. Default `Delete`. Attribute `delete-label`.
+   */
+  deleteLabel: string | undefined;
+  /**
+   * The cancel button. Default `Cancel`. Attribute `cancel-label`.
+   */
+  cancelLabel: string | undefined;
+  /**
+   * Where it sits on desktop. Default `center`. Attribute `position`.
+   */
+  position: 'center' | 'top' | undefined;
+  /**
+   * Opens it, with the typed phrase cleared.
+   */
+  show(): void;
+  /**
+   * Closes it without an answer (no event).
+   */
+  close(): void;
+}
+
+/**
+ * `<macro-hover-card>`: A rich preview card that opens while the pointer rests on its children, and may hold links and buttons. Pointer only: it never opens from the keyboard or on touch devices, so never put essential information only here. Use `macro-tooltip` for short text.
+ *
+ * Slots:
+ * - default: What the card describes (the hover target).
+ * - `content`: The card's content: any HTML, links and buttons included.
+ *
+ * ```html
+ * <macro-hover-card>
+ *   <a href="#ada">Ada Lovelace</a>
+ *   <div slot="content">Analyst · London<br><macro-button size="sm">Message</macro-button></div>
+ * </macro-hover-card>
+ * ```
+ */
+export interface MacroHoverCardElement {
+  /**
+   * Where the card opens. Default `bottom`. Attribute `placement`.
+   */
+  placement:
+    | 'top'
+    | 'top-start'
+    | 'top-end'
+    | 'bottom'
+    | 'bottom-start'
+    | 'bottom-end'
+    | 'left'
+    | 'left-start'
+    | 'left-end'
+    | 'right'
+    | 'right-start'
+    | 'right-end'
+    | undefined;
+  /**
+   * Never opens. Attribute `disabled`.
+   */
+  disabled: boolean;
+}
+
+/**
+ * `<macro-notification-stack>`: A short queue of independent updates resting as a stack of cards, the newest in front; Show all (or a click on the stack) spreads them into a list. Each child element is one card. Renders nothing with no cards.
+ *
+ * Slots:
+ * - default: One element per card, e.g. a `<div>` with padding. The last card is in front, and a card appended later goes to the front. Remove a card with `card.remove()`; it animates out.
+ * - `heading`: The header above the stack, e.g. `<span slot="heading">3 updates</span>`.
+ *
+ * Events (bubbling, from the element):
+ * - `toggle`: The person expanded or collapsed it; `expanded` holds which.
+ *
+ * ```html
+ * <macro-notification-stack label="Updates">
+ *   <strong slot="heading">2 updates</strong>
+ *   <div style="padding:12px">Build passed.</div>
+ *   <div style="padding:12px">Review requested.</div>
+ * </macro-notification-stack>
+ * ```
+ */
+export interface MacroNotificationStackElement {
+  /**
+   * Accessible name of the stack. Default `Notifications`. Attribute `label`.
+   */
+  label: string | undefined;
+  /**
+   * Spread into a list. Set it to expand; it changes as the person toggles. A stack of fewer than two cards is never expanded. Attribute `expanded`. The element writes it back when the person changes it.
+   */
+  expanded: boolean;
+}
+
+/**
+ * `<macro-avatar>`: A person's or thing's picture, with initials from `name` when there is no picture or it fails to load.
+ *
+ * ```html
+ * <macro-avatar size="lg" name="Ada Lovelace"></macro-avatar>
+ * ```
+ */
+export interface MacroAvatarElement {
+  /**
+   * The image URL. Attribute `src`.
+   */
+  src: string | undefined;
+  /**
+   * Who it shows: the accessible name, and the initials fallback (first letters of the first and last words). Attribute `name`.
+   */
+  name: string | undefined;
+  /**
+   * `sm` 16px (default), `md` 24px, `lg` 40px; `fill` takes the size of a parent you size. Attribute `size`.
+   */
+  size: 'sm' | 'md' | 'lg' | 'fill' | undefined;
+  /**
+   * `rounded` (default) is a circle; `square` has rounded corners. Attribute `shape`.
+   */
+  shape: 'rounded' | 'square' | undefined;
+  /**
+   * Draws a hairline edge around it. Attribute `highlight-edge`.
+   */
+  highlightEdge: boolean;
+}
+
+/**
+ * `<macro-avatar-group>`: Overlapping avatars, each ringed in the page background, with an optional `+N` count at the end.
+ *
+ * Slots:
+ * - default: `<macro-avatar>` elements.
+ *
+ * ```html
+ * <macro-avatar-group size="md" count="3">
+ *   <macro-avatar size="md" name="Ada Lovelace"></macro-avatar>
+ *   <macro-avatar size="md" name="Alan Turing"></macro-avatar>
+ * </macro-avatar-group>
+ * ```
+ */
+export interface MacroAvatarGroupElement {
+  /**
+   * Overlap and ring size. Default `sm`; give every `<macro-avatar>` inside the same size. Attribute `size`.
+   */
+  size: 'sm' | 'md' | 'lg' | undefined;
+  /**
+   * People not shown, as `+N` after the avatars. Hidden when unset or 0. Attribute `count`.
+   */
+  count: number | undefined;
+}
+
+/**
+ * `<macro-card>`: A rounded frame for one piece of content: optional media, a heading and description, a body, and a footer. Its height follows its content.
+ *
+ * Slots:
+ * - default: The body: any HTML.
+ * - `media`: An image or chart across the top; give it a height.
+ * - `footer`: Actions or metadata along the bottom, above a divider.
+ *
+ * ```html
+ * <macro-card heading="Q3 revenue" description="Updated hourly">
+ *   <p>$1.2M, up 8% on Q2.</p>
+ *   <macro-button slot="footer" variant="secondary">Details</macro-button>
+ * </macro-card>
+ * ```
+ */
+export interface MacroCardElement {
+  /**
+   * `outlined` (default) a muted edge, `filled` the surface color with an edge, `raised` an elevated surface for a card standing on the page, `ghost` no frame. Attribute `variant`.
+   */
+  variant: 'ghost' | 'outlined' | 'filled' | 'raised' | undefined;
+  /**
+   * The title. Attribute `heading`.
+   */
+  heading: string | undefined;
+  /**
+   * A muted line under the title. Attribute `description`.
+   */
+  description: string | undefined;
+}
+
+/**
+ * `<macro-item>`: A content row for lists: a leading icon or picture, a heading with description and metadata, and actions at the end.
+ *
+ * Slots:
+ * - default: More content under the description and metadata.
+ * - `icon`: A small 16px icon aligned with the title.
+ * - `media`: A 40px tile at the start: an image, avatar or larger icon.
+ * - `metadata`: Small muted details under the description (dates, counts).
+ * - `actions`: Controls at the end, e.g. `<macro-button>`s.
+ *
+ * ```html
+ * <macro-item variant="outlined" heading="Design review" description="Thursday, 3pm">
+ *   <macro-avatar slot="media" size="lg" name="Ada Lovelace"></macro-avatar>
+ *   <macro-button slot="actions" variant="ghost">Join</macro-button>
+ * </macro-item>
+ * ```
+ */
+export interface MacroItemElement {
+  /**
+   * `ghost` (default) no frame, `outlined` a muted edge, `filled` the surface color with an edge. Attribute `variant`.
+   */
+  variant: 'ghost' | 'outlined' | 'filled' | undefined;
+  /**
+   * `sm` for compact rows (less padding). Default `md`. Attribute `size`.
+   */
+  size: 'sm' | 'md' | undefined;
+  /**
+   * The bold title line. Attribute `heading`.
+   */
+  heading: string | undefined;
+  /**
+   * A muted line under it. Attribute `description`.
+   */
+  description: string | undefined;
+}
+
+/**
+ * `<macro-panel>`: A bordered pane filling the height you give it: a header, a toolbar and a footer, each 40px high and divided off, around a body that takes the rest. Size it (e.g. `style="display:block;height:400px"`).
+ *
+ * Slots:
+ * - default: The body.
+ * - `header`: A title row.
+ * - `toolbar`: Controls under the header.
+ * - `footer`: A row along the bottom.
+ *
+ * ```html
+ * <macro-panel scroll style="display:block;height:320px">
+ *   <strong slot="header">Activity</strong>
+ *   <p>…</p>
+ * </macro-panel>
+ * ```
+ */
+export interface MacroPanelElement {
+  /**
+   * The body scrolls, with Macro's scrollbar, when its content is taller. Without it, overflow is cut off. Attribute `scroll`.
+   */
+  scroll: boolean;
+}
+
+/**
+ * `<macro-empty-state>`: What a view shows when it has nothing yet: a heading, a description and actions, placed a little above the middle of the space you give it. Announced to screen readers.
+ *
+ * Slots:
+ * - `actions`: Buttons under the description, e.g. `<macro-button>`s.
+ * - default: More content under the actions.
+ *
+ * ```html
+ * <macro-empty-state centered heading="No results" description="Try a different search." style="display:block;height:300px"></macro-empty-state>
+ * ```
+ */
+export interface MacroEmptyStateElement {
+  /**
+   * The headline. Attribute `heading`.
+   */
+  heading: string | undefined;
+  /**
+   * A sentence under it. Attribute `description`.
+   */
+  description: string | undefined;
+  /**
+   * Centers the text, for simple states like "No results". Default is left-aligned. Attribute `centered`.
+   */
+  centered: boolean;
+}
+
+/**
+ * `<macro-spinner>`: An indeterminate loading ring in the current text color. Use `macro-progress-ring` when progress can be measured.
+ *
+ * ```html
+ * <macro-spinner label="Loading results"></macro-spinner>
+ * ```
+ */
+export interface MacroSpinnerElement {
+  /**
+   * `sm` 16px, `md` 20px (default), `lg` 32px. Attribute `size`.
+   */
+  size: 'sm' | 'md' | 'lg' | undefined;
+  /**
+   * What is loading, read to screen readers. Default "Loading…". Attribute `label`.
+   */
+  label: string | undefined;
+  /**
+   * Hidden from screen readers, for a spinner beside text that already says it is loading. Attribute `decorative`.
+   */
+  decorative: boolean;
+}
+
+/**
+ * `<macro-progress-pill>`: A small label with a ring filling clockwise for completed out of total, e.g. "2 of 4 done". Not a button.
+ *
+ * ```html
+ * <macro-progress-pill value="2" max="4" label="2 of 4 done"></macro-progress-pill>
+ * ```
+ */
+export interface MacroProgressPillElement {
+  /**
+   * How many are done. Default 0. Attribute `value`.
+   */
+  value: number | undefined;
+  /**
+   * How many in total. Default 0. Attribute `max`.
+   */
+  max: number | undefined;
+  /**
+   * The text shown, which also names it, e.g. "2 of 4 done". Attribute `label`.
+   */
+  label: string | undefined;
+  /**
+   * Default `xs`. Attribute `size`.
+   */
+  size: 'xs' | 'sm' | 'md' | 'lg' | undefined;
+}
+
+/**
+ * `<macro-progress-ring>`: A ring in the accent color filling clockwise; without `value` it spins, for progress that cannot be measured.
+ *
+ * ```html
+ * <macro-progress-ring value="0.6" size="lg" label="Upload"></macro-progress-ring>
+ * ```
+ */
+export interface MacroProgressRingElement {
+  /**
+   * The completed fraction, 0 to 1. Unset: indeterminate, a spinning arc. Attribute `value`.
+   */
+  value: number | undefined;
+  /**
+   * `sm` 12px, `md` 16px (default), `lg` 44px. Attribute `size`.
+   */
+  size: 'sm' | 'md' | 'lg' | undefined;
+  /**
+   * What is progressing, read to screen readers with the percentage. Without it the ring is decorative. Attribute `label`.
+   */
+  label: string | undefined;
+}
+
+/**
+ * `<macro-tag-dot>`: A small color dot for a tag or category, split like a pie when given several colors. Decorative: put a text label beside it.
+ *
+ * ```html
+ * <macro-tag-dot fill="var(--color-green)"></macro-tag-dot> Shipped
+ * ```
+ */
+export interface MacroTagDotElement {
+  /**
+   * Its CSS color, e.g. `var(--color-green)` or `#e11d48`. Default a muted gray. Attribute `fill`.
+   */
+  fill: string | undefined;
+  /**
+   * Several CSS colors as a JSON array, shown as pie slices (up to four distinct; repeating one makes its slice larger). Overrides `fill`. Attribute `fills`.
+   */
+  fills: unknown;
+  /**
+   * `sm` 8px, `md` 10px (default), `lg` 12px. Attribute `size`.
+   */
+  size: 'sm' | 'md' | 'lg' | undefined;
+}
+
+/**
+ * `<macro-hotkey>`: A keyboard shortcut shown the way the viewer's system writes it (⌘⇧K on a Mac, CtrlShiftK elsewhere). Display only: it does not listen for the keys.
+ *
+ * ```html
+ * <macro-hotkey shortcut="cmd+k" theme="muted"></macro-hotkey>
+ * ```
+ */
+export interface MacroHotkeyElement {
+  /**
+   * Keys joined by `+`: modifiers `cmd`/`meta`, `ctrl`, `shift`, `opt`, then the key, e.g. `cmd+shift+k`, `enter`, `arrowup`. Attribute `shortcut`.
+   */
+  shortcut: string | undefined;
+  /**
+   * Draws it as a small outlined keycap in that color. Unset: plain text. Attribute `theme`.
+   */
+  theme:
+    | 'base'
+    | 'muted'
+    | 'extraMuted'
+    | 'subtle'
+    | 'disabled'
+    | 'accent'
+    | 'accentFill'
+    | 'current'
+    | 'reverse'
+    | undefined;
+  /**
+   * Puts `+` between the keys. Attribute `show-plus`.
+   */
+  showPlus: boolean;
+  /**
+   * Lowercase letters (default uppercase). Attribute `lowercase`.
+   */
+  lowercase: boolean;
+}
+
+/**
+ * `<macro-collapse>`: Content that slides open and closed (and fades) when `open` changes. It has no trigger of its own: toggle `open` from a button.
+ *
+ * Slots:
+ * - default: The content. While closed it stays in the page, hidden, so scripts still find it by id.
+ *
+ * ```html
+ * <macro-button id="more" variant="ghost">Details</macro-button>
+ * <macro-collapse id="details"><p>…</p></macro-collapse>
+ * <script>more.onclick = () => (details.open = !details.open);</script>
+ * ```
+ */
+export interface MacroCollapseElement {
+  /**
+   * Shown. Default closed. Attribute `open`.
+   */
+  open: boolean;
+  /**
+   * `height` (default) for a section below a heading, `width` for a side column. Attribute `axis`.
+   */
+  axis: 'height' | 'width' | undefined;
+}
+
+/**
+ * `<macro-scroll>`: A scrolling area with Macro's thin overlay scrollbar, which shows while scrolling or hovering. It fills the height you give it (e.g. `style="display:block;height:300px"`).
+ *
+ * Slots:
+ * - default: The content.
+ *
+ * ```html
+ * <macro-scroll style="display:block;height:240px">
+ *   <p>…long content…</p>
+ * </macro-scroll>
+ * ```
+ */
+export interface MacroScrollElement {
+  /**
+   * Which ways it scrolls. Default `vertical`. Attribute `orientation`.
+   */
+  orientation: 'vertical' | 'horizontal' | 'both' | undefined;
+  /**
+   * Which scrollbars to draw when content overflows. Default `vertical`; set `horizontal` or `both` for sideways scrolling. Attribute `scrollbars`.
+   */
+  scrollbars: 'vertical' | 'horizontal' | 'both' | 'none' | undefined;
+  /**
+   * Keeps the scrollbar visible instead of hiding it at rest. Attribute `always-show`.
+   */
+  alwaysShow: boolean;
+}
+
+/**
+ * `<macro-toolbar>`: A floating bar of controls on a raised surface. Tab moves between its controls (no arrow-key navigation).
+ *
+ * Slots:
+ * - default: Controls, usually `<macro-button variant="ghost">`; an `<hr>` between them becomes a divider.
+ *
+ * ```html
+ * <macro-toolbar label="Formatting">
+ *   <macro-button variant="ghost" size="sm">Bold</macro-button>
+ *   <macro-button variant="ghost" size="sm">Italic</macro-button>
+ *   <hr>
+ *   <macro-button variant="ghost" size="sm">Link</macro-button>
+ * </macro-toolbar>
+ * ```
+ */
+export interface MacroToolbarElement {
+  /**
+   * Default `horizontal`. Attribute `orientation`.
+   */
+  orientation: 'horizontal' | 'vertical' | undefined;
+  /**
+   * Accessible name, e.g. "Formatting". Attribute `label`.
+   */
+  label: string | undefined;
+}
+
+/**
+ * `<macro-side-nav>`: A 220px vertical navigation column, like Settings in Macro, holding `<macro-side-nav-group>`s or `<macro-side-nav-item>`s.
+ *
+ * Slots:
+ * - default: Groups or items.
+ *
+ * ```html
+ * <macro-side-nav>
+ *   <macro-side-nav-group label="General">
+ *     <macro-side-nav-item active>Overview</macro-side-nav-item>
+ *     <macro-side-nav-item>Members</macro-side-nav-item>
+ *   </macro-side-nav-group>
+ * </macro-side-nav>
+ * ```
+ */
+export interface MacroSideNavElement {}
+
+/**
+ * `<macro-side-nav-group>`: A labelled set of rows in a `<macro-side-nav>`.
+ *
+ * Slots:
+ * - default: `<macro-side-nav-item>`s.
+ *
+ * ```html
+ * <macro-side-nav-group label="General">
+ *   <macro-side-nav-item>Overview</macro-side-nav-item>
+ * </macro-side-nav-group>
+ * ```
+ */
+export interface MacroSideNavGroupElement {
+  /**
+   * The small heading above the rows. Attribute `label`.
+   */
+  label: string | undefined;
+}
+
+/**
+ * `<macro-side-nav-item>`: One row of a `<macro-side-nav>`: a button. It does not mark itself active; set `active` on the chosen row when `select` fires.
+ *
+ * Slots:
+ * - default: The label.
+ * - `icon`: A 16px icon before the label (e.g. an `<svg>`).
+ *
+ * Events (bubbling, from the element):
+ * - `select`: A person chose the row (click, Enter or Space).
+ *
+ * ```html
+ * <macro-side-nav-item active>Overview</macro-side-nav-item>
+ * ```
+ */
+export interface MacroSideNavItemElement {
+  /**
+   * The current section: highlighted. Attribute `active`.
+   */
+  active: boolean;
+  /**
+   * Not available. Attribute `disabled`.
+   */
+  disabled: boolean;
+}
+
+/**
+ * `<macro-invert>`: Flips the theme's colors for what is inside: dark on a light page, light on a dark one. It paints nothing itself: give its child `background: var(--color-surface); color: var(--color-ink)`. Macro elements inside follow the inverted colors.
+ *
+ * Slots:
+ * - default: The inverted section.
+ *
+ * ```html
+ * <macro-invert>
+ *   <div style="background:var(--color-surface);color:var(--color-ink);padding:16px;border-radius:12px">
+ *     Tip: press <macro-button size="sm">Share</macro-button> to invite.
+ *   </div>
+ * </macro-invert>
+ * ```
+ */
+export interface MacroInvertElement {}
+
+/**
+ * `<macro-input>`: A one-line text field with no visible label. Use `<macro-text-field>` when it needs a label, a hint or an error.
+ *
+ * Events (bubbling, from the element):
+ * - `input`: Each edit; `value` already holds the new text.
+ * - `change`: The person committed an edit (Enter, or leaving the field after changing it).
+ *
+ * Takes part in a `<form>` under its `name`, follows a disabled `<fieldset>` and resets with the form.
+ *
+ * ```html
+ * <macro-input name="q" type="search" placeholder="Search" label="Search"></macro-input>
+ * ```
+ */
+export interface MacroInputElement {
+  /**
+   * The text. The attribute is the starting text (a form reset goes back to it); the property follows what the person types. Attribute `value`.
+   */
+  value: string | undefined;
+  /**
+   * Shown while it is empty. Attribute `placeholder`.
+   */
+  placeholder: string | undefined;
+  /**
+   * Not available. Attribute `disabled`.
+   */
+  disabled: boolean;
+  /**
+   * Shown and selectable, but not editable. Attribute `readonly`.
+   */
+  readonly: boolean;
+  /**
+   * A `<form>` will not submit while it is empty. Attribute `required`.
+   */
+  required: boolean;
+  /**
+   * Field name in a `<form>`; submits `value`. Attribute `name`.
+   */
+  name: string | undefined;
+  /**
+   * The browser autofill hint, as on `<input>` (`email`, `name`, `off`…). Attribute `autocomplete`.
+   */
+  autocomplete: string | undefined;
+  /**
+   * What it holds, as on `<input>`. Default `text`. Attribute `type`.
+   */
+  type: 'text' | 'email' | 'url' | 'tel' | 'search' | 'password' | undefined;
+  /**
+   * Height, matching `<macro-button>` sizes: `xs` 20px … `xl` 48px, `field` 36px for forms. Default `md` (32px). Attribute `size`.
+   */
+  size: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'field' | undefined;
+  /**
+   * `outline` (default) is a bordered field; `value` a borderless filled one, for values edited in place. Attribute `variant`.
+   */
+  variant: 'outline' | 'value' | undefined;
+  /**
+   * Accessible name, since nothing visible names it. Attribute `label`.
+   */
+  label: string | undefined;
+}
+
+/**
+ * `<macro-text-field>`: A labelled text field for forms: a visible label, the field, and a hint or an error under it. `multiline` makes it a growing text area.
+ *
+ * Events (bubbling, from the element):
+ * - `input`: Each edit; `value` already holds the new text.
+ * - `change`: The person committed an edit (Enter, or leaving the field after changing it).
+ *
+ * Takes part in a `<form>` under its `name`, follows a disabled `<fieldset>` and resets with the form.
+ *
+ * ```html
+ * <macro-text-field name="project" label="Project name" description="Shown to everyone on the team."></macro-text-field>
+ * ```
+ */
+export interface MacroTextFieldElement {
+  /**
+   * The text. The attribute is the starting text (a form reset goes back to it); the property follows what the person types. Attribute `value`.
+   */
+  value: string | undefined;
+  /**
+   * Shown while it is empty. Attribute `placeholder`.
+   */
+  placeholder: string | undefined;
+  /**
+   * Not available. Attribute `disabled`.
+   */
+  disabled: boolean;
+  /**
+   * Shown and selectable, but not editable. Attribute `readonly`.
+   */
+  readonly: boolean;
+  /**
+   * A `<form>` will not submit while it is empty. Attribute `required`.
+   */
+  required: boolean;
+  /**
+   * Field name in a `<form>`; submits `value`. Attribute `name`.
+   */
+  name: string | undefined;
+  /**
+   * The browser autofill hint, as on `<input>` (`email`, `name`, `off`…). Attribute `autocomplete`.
+   */
+  autocomplete: string | undefined;
+  /**
+   * The visible label above the field; also its name. Attribute `label`.
+   */
+  label: string | undefined;
+  /**
+   * A hint under the field, read with it. Attribute `description`.
+   */
+  description: string | undefined;
+  /**
+   * An error under the field. While set, the field shows as invalid; clear it to remove. Attribute `error`.
+   */
+  error: string | undefined;
+  /**
+   * A text area that grows with its text instead of a one-line field. Enter adds a line. Attribute `multiline`.
+   */
+  multiline: boolean;
+  /**
+   * What a one-line field holds, as on `<input>`. Default `text`. Attribute `type`.
+   */
+  type: 'text' | 'email' | 'url' | 'tel' | 'search' | 'password' | undefined;
+  /**
+   * Height of a one-line field: `xs` 20px … `xl` 48px, `field` 36px. Default `md` (32px). Attribute `size`.
+   */
+  size: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'field' | undefined;
+}
+
+/**
+ * `<macro-input-group>`: A one-line text field in one frame with things at its edges: an icon or prefix text before it, a unit, a button or a clear button after it.
+ *
+ * Slots:
+ * - `start`: Before the text: an icon (`<svg>`) or short text such as `https://`.
+ * - `end`: After the text: a unit, or a `<macro-button variant="ghost" size="sm">`.
+ *
+ * Events (bubbling, from the element):
+ * - `input`: Each edit; `value` already holds the new text.
+ * - `change`: The person committed an edit (Enter, or leaving the field after changing it).
+ *
+ * Takes part in a `<form>` under its `name`, follows a disabled `<fieldset>` and resets with the form.
+ *
+ * ```html
+ * <macro-input-group name="site" label="Website" placeholder="macro.com" clearable>
+ *   <span slot="start">https://</span>
+ * </macro-input-group>
+ * ```
+ */
+export interface MacroInputGroupElement {
+  /**
+   * The text. The attribute is the starting text (a form reset goes back to it); the property follows what the person types. Attribute `value`.
+   */
+  value: string | undefined;
+  /**
+   * Shown while it is empty. Attribute `placeholder`.
+   */
+  placeholder: string | undefined;
+  /**
+   * Not available. Attribute `disabled`.
+   */
+  disabled: boolean;
+  /**
+   * Shown and selectable, but not editable. Attribute `readonly`.
+   */
+  readonly: boolean;
+  /**
+   * A `<form>` will not submit while it is empty. Attribute `required`.
+   */
+  required: boolean;
+  /**
+   * Field name in a `<form>`; submits `value`. Attribute `name`.
+   */
+  name: string | undefined;
+  /**
+   * The browser autofill hint, as on `<input>` (`email`, `name`, `off`…). Attribute `autocomplete`.
+   */
+  autocomplete: string | undefined;
+  /**
+   * Shows a clear (×) button at the end while there is text. Clearing sends `input`, and `change` once the field loses focus, as typing does. Attribute `clearable`.
+   */
+  clearable: boolean;
+  /**
+   * What it holds, as on `<input>`. Default `text`. Attribute `type`.
+   */
+  type: 'text' | 'email' | 'url' | 'tel' | 'search' | 'password' | undefined;
+  /**
+   * Height: `xs` 20px … `xl` 48px, `field` 36px. Default `md` (32px). Attribute `size`.
+   */
+  size: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'field' | undefined;
+  /**
+   * `outline` (default) is a bordered field; `value` a borderless filled one. Attribute `variant`.
+   */
+  variant: 'outline' | 'value' | undefined;
+  /**
+   * Accessible name, since nothing visible names it. Attribute `label`.
+   */
+  label: string | undefined;
+}
+
+/**
+ * `<macro-secret-input>`: A masked field for a password, token or other secret. An eye button reveals what is being typed; spellcheck and autocorrect stay off.
+ *
+ * Events (bubbling, from the element):
+ * - `input`: Each edit; `value` already holds the new text.
+ * - `change`: The person committed an edit (Enter, or leaving the field after changing it).
+ *
+ * Takes part in a `<form>` under its `name`, follows a disabled `<fieldset>` and resets with the form.
+ *
+ * ```html
+ * <macro-secret-input name="token" label="Access token" placeholder="Paste a token"></macro-secret-input>
+ * ```
+ */
+export interface MacroSecretInputElement {
+  /**
+   * What the person has typed so far. Never put a stored secret here. Attribute `value`.
+   */
+  value: string | undefined;
+  /**
+   * A secret is already stored: the empty field shows a mask (••••) in place of the placeholder. Attribute `saved`.
+   */
+  saved: boolean;
+  /**
+   * Not available. Attribute `disabled`.
+   */
+  disabled: boolean;
+  /**
+   * A `<form>` will not submit while it is empty. Attribute `required`.
+   */
+  required: boolean;
+  /**
+   * Field name in a `<form>`; submits what was typed. Attribute `name`.
+   */
+  name: string | undefined;
+  /**
+   * Height: `xs` 20px … `xl` 48px, `field` 36px. Default `md` (32px). Attribute `size`.
+   */
+  size: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'field' | undefined;
+  /**
+   * Accessible name, since nothing visible names it. Attribute `label`.
+   */
+  label: string | undefined;
+  /**
+   * Shown while it is empty. Attribute `placeholder`.
+   */
+  placeholder: string | undefined;
+  /**
+   * How the browser's password manager treats it: `new-password` (default) when setting a secret, `current-password` when signing in, `off` for secrets it should not fill. Attribute `autocomplete`.
+   */
+  autocomplete: 'new-password' | 'current-password' | 'off' | undefined;
+}
+
+/**
+ * `<macro-api-key-input>`: A `<macro-secret-input>` for pasting an API key: a key icon, and the provider’s key prefix in the placeholder.
+ *
+ * Events (bubbling, from the element):
+ * - `input`: Each edit; `value` already holds the new text.
+ * - `change`: The person committed an edit (Enter, or leaving the field after changing it).
+ *
+ * Takes part in a `<form>` under its `name`, follows a disabled `<fieldset>` and resets with the form.
+ *
+ * ```html
+ * <macro-api-key-input name="key" label="API key" prefix="sk-"></macro-api-key-input>
+ * ```
+ */
+export interface MacroApiKeyInputElement {
+  /**
+   * What the person has typed so far. Never put a stored secret here. Attribute `value`.
+   */
+  value: string | undefined;
+  /**
+   * A secret is already stored: the empty field shows a mask (••••) in place of the placeholder. Attribute `saved`.
+   */
+  saved: boolean;
+  /**
+   * Not available. Attribute `disabled`.
+   */
+  disabled: boolean;
+  /**
+   * A `<form>` will not submit while it is empty. Attribute `required`.
+   */
+  required: boolean;
+  /**
+   * Field name in a `<form>`; submits what was typed. Attribute `name`.
+   */
+  name: string | undefined;
+  /**
+   * Height: `xs` 20px … `xl` 48px, `field` 36px. Default `md` (32px). Attribute `size`.
+   */
+  size: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'field' | undefined;
+  /**
+   * Accessible name, since nothing visible names it. Attribute `label`.
+   */
+  label: string | undefined;
+  /**
+   * The key’s public prefix, such as `sk-ant-`: the placeholder reads `sk-ant-…`, or `sk-ant-••••` once `saved`. Attribute `prefix`.
+   */
+  prefix: string | undefined;
+}
+
+/**
+ * `<macro-checkbox>`: A checkbox for a choice saved with the rest of a form. Use `<macro-switch>` for a setting that applies at once.
+ *
+ * Slots:
+ * - default: The label text; clicking it toggles the box.
+ *
+ * Events (bubbling, from the element):
+ * - `change`: The person toggled it; `checked` holds the new state.
+ *
+ * Takes part in a `<form>` under its `name`, follows a disabled `<fieldset>` and resets with the form.
+ *
+ * ```html
+ * <macro-checkbox name="terms" required>I accept the terms</macro-checkbox>
+ * ```
+ */
+export interface MacroCheckboxElement {
+  /**
+   * Checked. The attribute is the starting state (a form reset goes back to it); the property follows the person. Attribute `checked`.
+   */
+  checked: boolean;
+  /**
+   * Shows a dash for "some": a select-all box over a partly checked list. Checking it clears this. Attribute `indeterminate`.
+   */
+  indeterminate: boolean;
+  /**
+   * Not available. Attribute `disabled`.
+   */
+  disabled: boolean;
+  /**
+   * A `<form>` will not submit until it is checked. Attribute `required`.
+   */
+  required: boolean;
+  /**
+   * Field name in a `<form>`; submits `value` while checked. Attribute `name`.
+   */
+  name: string | undefined;
+  /**
+   * What it submits while checked. Default `on`. Attribute `value`.
+   */
+  value: string | undefined;
+  /**
+   * Box size: 14, 16 (default `md`) or 20px. Attribute `size`.
+   */
+  size: 'sm' | 'md' | 'lg' | undefined;
+  /**
+   * Accessible name when it has no label text. Attribute `label`.
+   */
+  label: string | undefined;
+}
+
+/**
+ * `<macro-radio-group>`: One choice among a few values, all shown at once, with arrow-key movement between them. Options are plain `<option>` children.
+ *
+ * Slots:
+ * - default: `<option value="…">Label</option>` elements; `disabled` options show but cannot be chosen. Change them at any time.
+ *
+ * Events (bubbling, from the element):
+ * - `change`: The person chose an option; `value` holds it.
+ *
+ * Takes part in a `<form>` under its `name`, follows a disabled `<fieldset>` and resets with the form.
+ *
+ * ```html
+ * <macro-radio-group name="plan" value="team" label="Plan">
+ *   <option value="solo">Solo</option>
+ *   <option value="team">Team</option>
+ * </macro-radio-group>
+ * ```
+ */
+export interface MacroRadioGroupElement {
+  /**
+   * The chosen option's `value`. The attribute is the starting choice (a form reset goes back to it); the property follows the person. Attribute `value`.
+   */
+  value: string | undefined;
+  /**
+   * Not available. Attribute `disabled`.
+   */
+  disabled: boolean;
+  /**
+   * A `<form>` will not submit until one is chosen (needs `name`). Attribute `required`.
+   */
+  required: boolean;
+  /**
+   * Field name in a `<form>`; submits the chosen `value`. Attribute `name`.
+   */
+  name: string | undefined;
+  /**
+   * Radio size: 14, 16 (default `md`) or 20px. Attribute `size`.
+   */
+  size: 'sm' | 'md' | 'lg' | undefined;
+  /**
+   * `list` (default) is radios with labels; `cards` frames each option as a card clickable as a whole. Attribute `variant`.
+   */
+  variant: 'list' | 'cards' | undefined;
+  /**
+   * Stacked (default `vertical`) or in a row. Attribute `orientation`.
+   */
+  orientation: 'vertical' | 'horizontal' | undefined;
+  /**
+   * Accessible name of the group; put a visible heading beside it. Attribute `label`.
+   */
+  label: string | undefined;
+}
+
+/**
+ * `<macro-slider>`: Picks a number in a range by dragging a thumb or with the arrow keys. Pair it with a `<macro-number-unit-input>` when exact values matter.
+ *
+ * Events (bubbling, from the element):
+ * - `input`: The value moved (while dragging, or per arrow key); `value` holds it.
+ * - `change`: The person let go of the thumb, or moved it by key and then left it; `value` holds where it settled.
+ *
+ * Takes part in a `<form>` under its `name`, follows a disabled `<fieldset>` and resets with the form.
+ *
+ * ```html
+ * <macro-slider name="volume" label="Volume" value="40" show-value></macro-slider>
+ * ```
+ */
+export interface MacroSliderElement {
+  /**
+   * The number. The attribute is the starting value (a form reset goes back to it); the property follows the thumb. Default `min`. Attribute `value`.
+   */
+  value: number | undefined;
+  /**
+   * The low end. Default 0. Attribute `min`.
+   */
+  min: number | undefined;
+  /**
+   * The high end. Default 100. Attribute `max`.
+   */
+  max: number | undefined;
+  /**
+   * The value moves in these steps. Default 1. Attribute `step`.
+   */
+  step: number | undefined;
+  /**
+   * Not available. Attribute `disabled`.
+   */
+  disabled: boolean;
+  /**
+   * Field name in a `<form>`; submits `value`. Attribute `name`.
+   */
+  name: string | undefined;
+  /**
+   * The visible label above the track, and the only accessible name the slider gets. Attribute `label`.
+   */
+  label: string | undefined;
+  /**
+   * Shows the current value at the end of the label row. Attribute `show-value`.
+   */
+  showValue: boolean;
+}
+
+/**
+ * `<macro-number-unit-input>`: A short number field with its unit beside it (`30 min`), optionally with − and + buttons. Arrow keys step it; leaving it clamps to `min`/`max`.
+ *
+ * Events (bubbling, from the element):
+ * - `input`: Each keystroke; `value` already holds the number typed so far.
+ * - `change`: The value settled: Enter or leaving the field after typing, an arrow key, or a − / + press.
+ *
+ * Takes part in a `<form>` under its `name`, follows a disabled `<fieldset>` and resets with the form.
+ *
+ * ```html
+ * <macro-number-unit-input name="duration" label="Duration" unit="min" value="30" min="0" max="120" step="5" controls></macro-number-unit-input>
+ * ```
+ */
+export interface MacroNumberUnitInputElement {
+  /**
+   * The number, unset while empty. The attribute is the starting value (a form reset goes back to it); the property follows the person. Attribute `value`.
+   */
+  value: number | undefined;
+  /**
+   * The unit shown after the number, e.g. `min` or `%`. Attribute `unit`.
+   */
+  unit: string | undefined;
+  /**
+   * The lowest value. Attribute `min`.
+   */
+  min: number | undefined;
+  /**
+   * The highest value. Attribute `max`.
+   */
+  max: number | undefined;
+  /**
+   * How far the arrow keys and buttons move it. Default 1. Attribute `step`.
+   */
+  step: number | undefined;
+  /**
+   * Shows − and + buttons on either side. Attribute `controls`.
+   */
+  controls: boolean;
+  /**
+   * Shown while it is empty. Attribute `placeholder`.
+   */
+  placeholder: string | undefined;
+  /**
+   * Not available. Attribute `disabled`.
+   */
+  disabled: boolean;
+  /**
+   * Shown and selectable, but not editable. Attribute `readonly`.
+   */
+  readonly: boolean;
+  /**
+   * A `<form>` will not submit while it is empty. Attribute `required`.
+   */
+  required: boolean;
+  /**
+   * Field name in a `<form>`; submits `value` (empty when unset). Attribute `name`.
+   */
+  name: string | undefined;
+  /**
+   * Accessible name (the unit is not one), since nothing visible names it. Attribute `label`.
+   */
+  label: string | undefined;
+}
+
+/**
+ * `<macro-date-picker>`: A date field that opens a small calendar with Today and Clear. Holds one day as `YYYY-MM-DD`; no times or ranges (use two pickers for a range).
+ *
+ * Events (bubbling, from the element):
+ * - `change`: The person picked or cleared a day; `value` holds it (`YYYY-MM-DD`, or empty).
+ *
+ * Takes part in a `<form>` under its `name`, follows a disabled `<fieldset>` and resets with the form.
+ *
+ * ```html
+ * <macro-date-picker name="due" label="Due date" value="2026-11-12"></macro-date-picker>
+ * ```
+ */
+export interface MacroDatePickerElement {
+  /**
+   * The picked day as `YYYY-MM-DD`; empty when none. Changes as the person picks or clears one. Attribute `value`. The element writes it back when the person changes it.
+   */
+  value: string | undefined;
+  /**
+   * Earliest day that can be picked, `YYYY-MM-DD` (inclusive). Attribute `min`.
+   */
+  min: string | undefined;
+  /**
+   * Latest day that can be picked, `YYYY-MM-DD` (inclusive). Attribute `max`.
+   */
+  max: string | undefined;
+  /**
+   * Shown while no day is picked. Default `Select date`. Attribute `placeholder`.
+   */
+  placeholder: string | undefined;
+  /**
+   * A day must be picked before the form submits (the calendar opens if not), and Clear is hidden. Attribute `required`.
+   */
+  required: boolean;
+  /**
+   * Height, matching buttons of the same size. Default `md` (32px); `field` (36px) in forms with labelled fields. Attribute `size`.
+   */
+  size: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'field' | undefined;
+  /**
+   * Not available. Attribute `disabled`.
+   */
+  disabled: boolean;
+  /**
+   * Field name in a `<form>`; submits `value` (`YYYY-MM-DD`, or empty). Attribute `name`.
+   */
+  name: string | undefined;
+  /**
+   * Accessible name, e.g. `Due date`. Default `Choose date`. Set it when no visible label names the field. Attribute `label`.
+   */
+  label: string | undefined;
+}
+
+/**
+ * `<macro-calendar>`: An always-visible month calendar that picks one day. Use `<macro-date-picker>` for a compact field that opens one.
+ *
+ * Events (bubbling, from the element):
+ * - `change`: The person picked a day; `value` holds it as `YYYY-MM-DD`.
+ *
+ * Takes part in a `<form>` under its `name`, follows a disabled `<fieldset>` and resets with the form.
+ *
+ * ```html
+ * <macro-calendar name="day" value="2026-11-12" min="2026-11-01"></macro-calendar>
+ * ```
+ */
+export interface MacroCalendarElement {
+  /**
+   * The picked day as `YYYY-MM-DD`. Changes as the person picks one. The calendar opens on its month, or on today’s when empty. Attribute `value`. The element writes it back when the person changes it.
+   */
+  value: string | undefined;
+  /**
+   * Earliest day that can be picked, `YYYY-MM-DD` (inclusive). Attribute `min`.
+   */
+  min: string | undefined;
+  /**
+   * Latest day that can be picked, `YYYY-MM-DD` (inclusive). Attribute `max`.
+   */
+  max: string | undefined;
+  /**
+   * Coloured dots under days: an object from `YYYY-MM-DD` to an array of CSS colors (up to 4 dots shown), e.g. `{"2026-11-03":["#2563eb"]}`. Decorative only. Attribute `markers`.
+   */
+  markers: unknown;
+  /**
+   * No day can be picked; the months can still be browsed. Attribute `disabled`.
+   */
+  disabled: boolean;
+  /**
+   * Field name in a `<form>`; submits `value` (`YYYY-MM-DD`). Attribute `name`.
+   */
+  name: string | undefined;
+}
+
+/**
+ * `<macro-color-picker>`: An inline color picker: a saturation/brightness field, a hue slider, an optional opacity slider, a swatch, and a hex text field.
+ *
+ * Events (bubbling, from the element):
+ * - `change`: The person finished a change (a drag or key press ended, or a hex value was entered); `value` holds the color.
+ *
+ * Takes part in a `<form>` under its `name`, follows a disabled `<fieldset>` and resets with the form.
+ *
+ * ```html
+ * <macro-color-picker name="accent" value="#2563eb"></macro-color-picker>
+ * ```
+ */
+export interface MacroColorPickerElement {
+  /**
+   * The color as hex: `#rrggbb`, or `#rrggbbaa` when not fully opaque. Accepts any hex color when set. Updates live while the person drags. Default `#000000`. Attribute `value`. The element writes it back when the person changes it.
+   */
+  value: string | undefined;
+  /**
+   * Show the opacity slider. Off by default. Attribute `alpha`.
+   */
+  alpha: boolean;
+  /**
+   * Not available. Attribute `disabled`.
+   */
+  disabled: boolean;
+  /**
+   * Shows the color without letting the person change it. Attribute `readonly`.
+   */
+  readonly: boolean;
+  /**
+   * Field name in a `<form>`; submits `value`. Attribute `name`.
+   */
+  name: string | undefined;
+}
+
+/**
+ * `<macro-chip-combobox>`: A field holding several short values as removable chips, picked from suggestions as the person types (and, with `allow-custom`, typed freely). Suggestions are plain `<option>` children.
+ *
+ * Slots:
+ * - default: Suggestions, best first: `<option value="…">Label</option>`; typing filters them by label. `disabled` options are left out. A chosen value no option describes shows as itself.
+ *
+ * Events (bubbling, from the element):
+ * - `change`: The person added or removed a chip; `value` holds the array of values.
+ *
+ * Takes part in a `<form>` under its `name`, follows a disabled `<fieldset>` and resets with the form.
+ *
+ * ```html
+ * <macro-chip-combobox name="tags" label="Tags" placeholder="Add tags" allow-custom>
+ *   <option value="design">Design</option>
+ *   <option value="web">Web</option>
+ * </macro-chip-combobox>
+ * ```
+ */
+export interface MacroChipComboboxElement {
+  /**
+   * The chosen values, as an array of strings in the order added, e.g. `["design","web"]` (the attribute is JSON). Changes as the person adds or removes chips. Default `[]`. Attribute `value`. The element writes it back when the person changes it.
+   */
+  value: unknown;
+  /**
+   * Typed text becomes a value too: Enter, a comma, a semicolon or leaving the field adds it. Without it only suggestions can be added. Attribute `allow-custom`.
+   */
+  allowCustom: boolean;
+  /**
+   * Shown in the empty field while no chip is chosen. Attribute `placeholder`.
+   */
+  placeholder: string | undefined;
+  /**
+   * Most suggestions listed at once. Default 8. Attribute `max-options`.
+   */
+  maxOptions: number | undefined;
+  /**
+   * Not available. Attribute `disabled`.
+   */
+  disabled: boolean;
+  /**
+   * Field name in a `<form>`; submits the values joined with commas (`design,web`), or nothing when empty. Attribute `name`.
+   */
+  name: string | undefined;
+  /**
+   * Accessible name of the text field, e.g. `Tags`. Default `Add values`. Attribute `label`.
+   */
+  label: string | undefined;
+}
+
+/**
+ * `<macro-tabs>`: A row of pill tabs choosing one of a few values (2 to 6), all visible at once: switch a view, a period, a filter. It shows no panels itself; listen for `change`. Use `<macro-tab-selector>` for tabs that each show a panel of content.
+ *
+ * Slots:
+ * - default: `<option value="…">Label</option>` elements; `disabled` options show but cannot be picked. Change them at any time.
+ *
+ * Events (bubbling, from the element):
+ * - `change`: The person picked an option; `value` holds it.
+ *
+ * Takes part in a `<form>` under its `name`, follows a disabled `<fieldset>` and resets with the form.
+ *
+ * ```html
+ * <macro-tabs value="week" label="Period">
+ *   <option value="day">Day</option>
+ *   <option value="week">Week</option>
+ *   <option value="month">Month</option>
+ * </macro-tabs>
+ * ```
+ */
+export interface MacroTabsElement {
+  /**
+   * The chosen option's `value`. Changes as the person picks one. Attribute `value`. The element writes it back when the person changes it.
+   */
+  value: string | undefined;
+  /**
+   * `grouped` (default): pills in one rounded frame, for view tabs. `pills`: separate pills. `choices`: small preset chips for a form value; `choices-filled`: the same, filled. Attribute `variant`.
+   */
+  variant: 'grouped' | 'pills' | 'choices' | 'choices-filled' | undefined;
+  /**
+   * Height, matching buttons of the same size. Default `md` (32px); `sm` (28px) in compact headers. Attribute `size`.
+   */
+  size: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | undefined;
+  /**
+   * Stretch to the container, options sharing it equally. Attribute `full-width`.
+   */
+  fullWidth: boolean;
+  /**
+   * Let many options flow onto more lines (as separate pills). Attribute `wrap`.
+   */
+  wrap: boolean;
+  /**
+   * Not available. Attribute `disabled`.
+   */
+  disabled: boolean;
+  /**
+   * Field name in a `<form>`; submits `value`. Attribute `name`.
+   */
+  name: string | undefined;
+  /**
+   * Accessible name of the group, e.g. `Period`. Default `Tabs`. Attribute `label`.
+   */
+  label: string | undefined;
+}
+
+/**
+ * `<macro-tab-selector>`: Tabs that each show a panel of the page’s own content: a scrollable row of pill tabs above the selected panel. Each child element with `data-tab` is one panel. Use `<macro-tabs>` for a plain value switch without panels.
+ *
+ * Slots:
+ * - default: Panels: any elements with `data-tab="<value>"` and `data-label="<tab name>"` (the name defaults to the value), e.g. `<section data-tab="summary" data-label="Summary">…</section>`. Only the selected one shows; the others stay in the page, hidden, so ids still resolve. A panel with `data-disabled` has a tab that cannot be picked. Children without `data-tab` are ignored.
+ *
+ * Events (bubbling, from the element):
+ * - `change`: The person picked a tab; `value` holds its `data-tab`.
+ *
+ * ```html
+ * <macro-tab-selector label="Report">
+ *   <section data-tab="summary" data-label="Summary"><p>Totals…</p></section>
+ *   <section data-tab="details" data-label="Details"><p>Rows…</p></section>
+ * </macro-tab-selector>
+ * ```
+ */
+export interface MacroTabSelectorElement {
+  /**
+   * The selected panel's `data-tab`. Changes as the person picks a tab. Default: the first panel. Attribute `value`. The element writes it back when the person changes it.
+   */
+  value: string | undefined;
+  /**
+   * Accessible name of the tab list, e.g. `Report sections`. Attribute `label`.
+   */
+  label: string | undefined;
+}
+
+/**
+ * `<macro-stepper>`: Shows one step of a multi-step flow at a time (a wizard or onboarding), animating between steps. Each child element is a step; the page moves between them by setting `step` (e.g. from Back and Next buttons). It draws no buttons or progress of its own.
+ *
+ * Slots:
+ * - default: The steps, in order: one child element each. Steps not shown stay in the page, hidden and inert, so their fields keep their values and ids still resolve.
+ *
+ * ```html
+ * <macro-stepper id="setup" step="0" transition="slide">
+ *   <div><h3>Welcome</h3></div>
+ *   <div><h3>Profile</h3></div>
+ * </macro-stepper>
+ * <!-- script: setup.step = setup.step + 1 -->
+ * ```
+ */
+export interface MacroStepperElement {
+  /**
+   * Index of the step shown, from 0. Default 0. An index with no step shows nothing. Attribute `step`.
+   */
+  step: number | undefined;
+  /**
+   * How steps change: `fade` (default), `slide` (a short slide in the direction of travel), `slide-full` (the whole width), or `scale`. Reduced motion switches instantly. Attribute `transition`.
+   */
+  transition: 'fade' | 'slide' | 'slide-full' | 'scale' | undefined;
+}
+
+/**
+ * `<macro-file-tree>`: A tree of files built from their paths, like the sidebar’s folder trees: folders open and close, a file can be selected. For changed files, attachments, or a repository listing.
+ *
+ * Events (bubbling, from the element):
+ * - `change`: The person selected a file; `selected` holds its path. Clicking the selected file again sends it again.
+ *
+ * ```html
+ * <macro-file-tree label="Files" items='["src/app.ts","src/lib/util.ts","README.md"]'></macro-file-tree>
+ * ```
+ */
+export interface MacroFileTreeElement {
+  /**
+   * The file paths, `/`-separated, as an array of strings, e.g. `["src/app.ts","src/lib/util.ts","README.md"]` (the attribute is JSON). Folders come from the paths; a folder with a single subfolder shows as one row (`src/lib`). Folders start open. Attribute `items`.
+   */
+  items: unknown;
+  /**
+   * Path of the selected file, highlighted. Changes as the person clicks a file. Attribute `selected`. The element writes it back when the person changes it.
+   */
+  selected: string | undefined;
+  /**
+   * Accessible name of the tree, e.g. `Changed files`. Attribute `label`.
+   */
+  label: string | undefined;
+}
+
+/**
  * Every element `/__macro/components/1.js` defines, by tag.
  *
  * @agent
@@ -363,6 +1972,48 @@ export interface MacroSwitchElement {
  * - `<macro-dialog>`: A modal dialog (a bottom sheet on phones).
  * - `<macro-select>`: Picks one value from a short list (about a dozen at most) in a styled popup.
  * - `<macro-switch>`: An on/off setting that applies at once.
+ * - `<macro-button-group>`: Related actions joined in one frame, like a toolbar segment.
+ * - `<macro-hold-button>`: A button that acts only after it is held down, for irreversible actions people could trigger by accident.
+ * - `<macro-pill-button>`: A compact rounded call to action for empty states and setup cards, with an optional leading icon.
+ * - `<macro-confirm-dialog>`: Asks the person to confirm an action, with Cancel and a confirm button.
+ * - `<macro-delete-dialog>`: Confirms a deletion, optionally making the person type a phrase first.
+ * - `<macro-hover-card>`: A rich preview card that opens while the pointer rests on its children, and may hold links and buttons.
+ * - `<macro-notification-stack>`: A short queue of independent updates resting as a stack of cards, the newest in front; Show all (or a click on the stack) spreads them into a list.
+ * - `<macro-avatar>`: A person's or thing's picture, with initials from `name` when there is no picture or it fails to load.
+ * - `<macro-avatar-group>`: Overlapping avatars, each ringed in the page background, with an optional `+N` count at the end.
+ * - `<macro-card>`: A rounded frame for one piece of content: optional media, a heading and description, a body, and a footer.
+ * - `<macro-item>`: A content row for lists: a leading icon or picture, a heading with description and metadata, and actions at the end.
+ * - `<macro-panel>`: A bordered pane filling the height you give it: a header, a toolbar and a footer, each 40px high and divided off, around a body that takes the rest.
+ * - `<macro-empty-state>`: What a view shows when it has nothing yet: a heading, a description and actions, placed a little above the middle of the space you give it.
+ * - `<macro-spinner>`: An indeterminate loading ring in the current text color.
+ * - `<macro-progress-pill>`: A small label with a ring filling clockwise for completed out of total, e.g. "2 of 4 done".
+ * - `<macro-progress-ring>`: A ring in the accent color filling clockwise; without `value` it spins, for progress that cannot be measured.
+ * - `<macro-tag-dot>`: A small color dot for a tag or category, split like a pie when given several colors.
+ * - `<macro-hotkey>`: A keyboard shortcut shown the way the viewer's system writes it (⌘⇧K on a Mac, CtrlShiftK elsewhere).
+ * - `<macro-collapse>`: Content that slides open and closed (and fades) when `open` changes.
+ * - `<macro-scroll>`: A scrolling area with Macro's thin overlay scrollbar, which shows while scrolling or hovering.
+ * - `<macro-toolbar>`: A floating bar of controls on a raised surface.
+ * - `<macro-side-nav>`: A 220px vertical navigation column, like Settings in Macro, holding `<macro-side-nav-group>`s or `<macro-side-nav-item>`s.
+ * - `<macro-side-nav-group>`: A labelled set of rows in a `<macro-side-nav>`.
+ * - `<macro-side-nav-item>`: One row of a `<macro-side-nav>`: a button.
+ * - `<macro-invert>`: Flips the theme's colors for what is inside: dark on a light page, light on a dark one.
+ * - `<macro-input>`: A one-line text field with no visible label.
+ * - `<macro-text-field>`: A labelled text field for forms: a visible label, the field, and a hint or an error under it. `multiline` makes it a growing text area.
+ * - `<macro-input-group>`: A one-line text field in one frame with things at its edges: an icon or prefix text before it, a unit, a button or a clear button after it.
+ * - `<macro-secret-input>`: A masked field for a password, token or other secret.
+ * - `<macro-api-key-input>`: A `<macro-secret-input>` for pasting an API key: a key icon, and the provider’s key prefix in the placeholder.
+ * - `<macro-checkbox>`: A checkbox for a choice saved with the rest of a form.
+ * - `<macro-radio-group>`: One choice among a few values, all shown at once, with arrow-key movement between them.
+ * - `<macro-slider>`: Picks a number in a range by dragging a thumb or with the arrow keys.
+ * - `<macro-number-unit-input>`: A short number field with its unit beside it (`30 min`), optionally with − and + buttons.
+ * - `<macro-date-picker>`: A date field that opens a small calendar with Today and Clear.
+ * - `<macro-calendar>`: An always-visible month calendar that picks one day.
+ * - `<macro-color-picker>`: An inline color picker: a saturation/brightness field, a hue slider, an optional opacity slider, a swatch, and a hex text field.
+ * - `<macro-chip-combobox>`: A field holding several short values as removable chips, picked from suggestions as the person types (and, with `allow-custom`, typed freely).
+ * - `<macro-tabs>`: A row of pill tabs choosing one of a few values (2 to 6), all visible at once: switch a view, a period, a filter.
+ * - `<macro-tab-selector>`: Tabs that each show a panel of the page’s own content: a scrollable row of pill tabs above the selected panel.
+ * - `<macro-stepper>`: Shows one step of a multi-step flow at a time (a wizard or onboarding), animating between steps.
+ * - `<macro-file-tree>`: A tree of files built from their paths, like the sidebar’s folder trees: folders open and close, a file can be selected.
  *
  * ```html
  * <script src="/__macro/components/1.js"></script>
@@ -390,4 +2041,46 @@ export interface ArtifactComponents {
   'macro-dialog': MacroDialogElement;
   'macro-select': MacroSelectElement;
   'macro-switch': MacroSwitchElement;
+  'macro-button-group': MacroButtonGroupElement;
+  'macro-hold-button': MacroHoldButtonElement;
+  'macro-pill-button': MacroPillButtonElement;
+  'macro-confirm-dialog': MacroConfirmDialogElement;
+  'macro-delete-dialog': MacroDeleteDialogElement;
+  'macro-hover-card': MacroHoverCardElement;
+  'macro-notification-stack': MacroNotificationStackElement;
+  'macro-avatar': MacroAvatarElement;
+  'macro-avatar-group': MacroAvatarGroupElement;
+  'macro-card': MacroCardElement;
+  'macro-item': MacroItemElement;
+  'macro-panel': MacroPanelElement;
+  'macro-empty-state': MacroEmptyStateElement;
+  'macro-spinner': MacroSpinnerElement;
+  'macro-progress-pill': MacroProgressPillElement;
+  'macro-progress-ring': MacroProgressRingElement;
+  'macro-tag-dot': MacroTagDotElement;
+  'macro-hotkey': MacroHotkeyElement;
+  'macro-collapse': MacroCollapseElement;
+  'macro-scroll': MacroScrollElement;
+  'macro-toolbar': MacroToolbarElement;
+  'macro-side-nav': MacroSideNavElement;
+  'macro-side-nav-group': MacroSideNavGroupElement;
+  'macro-side-nav-item': MacroSideNavItemElement;
+  'macro-invert': MacroInvertElement;
+  'macro-input': MacroInputElement;
+  'macro-text-field': MacroTextFieldElement;
+  'macro-input-group': MacroInputGroupElement;
+  'macro-secret-input': MacroSecretInputElement;
+  'macro-api-key-input': MacroApiKeyInputElement;
+  'macro-checkbox': MacroCheckboxElement;
+  'macro-radio-group': MacroRadioGroupElement;
+  'macro-slider': MacroSliderElement;
+  'macro-number-unit-input': MacroNumberUnitInputElement;
+  'macro-date-picker': MacroDatePickerElement;
+  'macro-calendar': MacroCalendarElement;
+  'macro-color-picker': MacroColorPickerElement;
+  'macro-chip-combobox': MacroChipComboboxElement;
+  'macro-tabs': MacroTabsElement;
+  'macro-tab-selector': MacroTabSelectorElement;
+  'macro-stepper': MacroStepperElement;
+  'macro-file-tree': MacroFileTreeElement;
 }

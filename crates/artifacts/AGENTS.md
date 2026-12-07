@@ -89,6 +89,12 @@ block is
   `components-1.js`, its gzip and the SDK's catalog. Only add elements,
   attributes and events; a change that would break a page loading it is a new
   `components-<n>.js` in `assets::components_script`.
+  Every component under `apps/web/src/components/ui/components` is exported
+  or listed with a reason in `SKIPPED_COMPONENTS` (`core/catalog.test.ts`).
+  Check it in Chromium under the artifact CSP, with the committed bundle:
+  `bunx playwright test --config src/features/artifact-components/browser-test/playwright.config.ts`
+  in `apps/web` (`COMPONENTS_SCRIPT=<file>` tries a build made with
+  `bun scripts/artifact-components/build.ts --out <file>`).
 - Accept a declaration a later phase enforces: lift its line in
   `manifest::validate_declares` together with the code that enforces it.
 - A new route a public visitor reaches: no credential, a per-address limit

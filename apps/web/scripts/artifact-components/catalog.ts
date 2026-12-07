@@ -101,6 +101,11 @@ function elementInterface(spec: ElementSpec): string {
   ].join('\n')}\n}`;
 }
 
+/** A summary's first sentence: up to a stop followed by a capital. */
+function firstSentence(summary: string): string {
+  return summary.match(/^.*?[.!?](?=\s+[A-Z]|$)/s)?.[0] ?? summary;
+}
+
 const OVERVIEW = `Macro's components for artifact pages: the app's own controls, with its
 look, keyboard behavior and accessibility, as HTML elements. Add
 \`<script src="/__macro/components/1.js"></script>\` to \`<head>\` (after the
@@ -122,7 +127,7 @@ under its \`name\` (pages cannot submit forms, so read them with
 
 Elements (read each one's interface, e.g. \`MacroButtonElement\`, for its
 attributes, slots and events):
-${ELEMENT_SPECS.map((spec) => `- \`<${spec.tag}>\`: ${spec.summary.split('. ')[0]?.replace(/\.$/, '')}.`).join('\n')}
+${ELEMENT_SPECS.map((spec) => `- \`<${spec.tag}>\`: ${firstSentence(spec.summary)}`).join('\n')}
 
 \`\`\`html
 <script src="/__macro/components/1.js"></script>
