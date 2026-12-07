@@ -899,3 +899,46 @@ it('keeps a reconnect on its link address', async () => {
   expect(address).toHaveProperty('value', 'stored@example.org');
   expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
 });
+
+it('sends the edited sender name with a new connection and none with a reconnect', async () => {
+  mail.connect.mockResolvedValue(ok({ linkId: 'connected-inbox' }));
+  const first = render(() => (
+    <ImapConnectDialog
+      open
+      onOpenChange={() => {}}
+      onResult={() => {}}
+      emailAddress="owner@example.com"
+      senderName="Olive Owner"
+    />
+  ));
+  continueToDiscovery();
+  const password = await screen.findByLabelText('Password or app password');
+  const name = screen.getByLabelText('Your name');
+  expect(name).toHaveProperty('value', 'Olive Owner');
+  fireEvent.input(name, { target: { value: '  Olive at Work ' } });
+  fireEvent.input(password, { target: { value: 'synthetic-app-password' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Connect inbox' }));
+  await vi.waitFor(() => expect(mail.connect).toHaveBeenCalledTimes(1));
+  expect(mail.connect.mock.calls[0]?.[0]).toHaveProperty(
+    'displayName',
+    'Olive at Work'
+  );
+  first.unmount();
+
+  render(() => (
+    <ImapConnectDialog
+      open
+      onOpenChange={() => {}}
+      onResult={() => {}}
+      emailAddress="owner@example.com"
+      linkId="existing-inbox"
+      senderName="Olive Owner"
+    />
+  ));
+  const saved = await screen.findByLabelText('Password or app password');
+  expect(screen.queryByLabelText('Your name')).toBeNull();
+  fireEvent.input(saved, { target: { value: 'synthetic-app-password' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
+  await vi.waitFor(() => expect(mail.connect).toHaveBeenCalledTimes(2));
+  expect(mail.connect.mock.calls[1]?.[0]?.displayName).toBeUndefined();
+});

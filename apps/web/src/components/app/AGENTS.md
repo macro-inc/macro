@@ -14,6 +14,7 @@
 - Register controlled/uncontrolled MobileDrawer open accessors with the float-region registry, never document-wide mutation observers.
 - Use PickerSheet.Search for phone picker bodies; preserve desktop popover search styling.
 - Keep phone fields composed from existing sheet/row/wheel parts; selection, permissions and active-field state belong to the consuming view.
+- Use SheetFooter's sheetActionClasses and SheetRow's sheetRowButtonClasses over generic Button sizes; keep sheet geometry out of Button.
 - Auto-close touch sheets/dialogs on navigation with createCloseOnNavigation.
 
 ## Navigation
