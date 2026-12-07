@@ -110,6 +110,18 @@ describe('shown locations', () => {
     expect(reloaded.list()).toEqual([at('/drive', 'e2'), at('/mail/t1', 'e1')]);
   });
 
+  it('drops what a host entry showed once a replace overwrites it', () => {
+    const shown = createShownLocations(window.sessionStorage);
+    shown.add(at('/drive', 'e1'));
+    shown.add(at('/mail', 'e2'));
+    shown.add(at('/mail/t1', 'e3'), at('/mail', 'e2'));
+
+    expect(createShownLocations(window.sessionStorage).list()).toEqual([
+      at('/drive', 'e1'),
+      at('/mail/t1', 'e3'),
+    ]);
+  });
+
   it('keeps only the newest locations', () => {
     const shown = createShownLocations(window.sessionStorage);
     for (let entry = 0; entry <= 100; entry += 1) {

@@ -146,10 +146,10 @@ export function createSolidRouterHistory(
       replace,
       current: hostState(),
     });
+    shown?.add(next, replace ? last.location : undefined);
     // Before navigating: the write may land synchronously and must be recognized.
     last = { index, location: next };
     furthest = replace ? Math.max(furthest, index) : index;
-    shown?.add(next);
     writing = true;
 
     try {

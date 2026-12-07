@@ -172,8 +172,11 @@ const SHOWN_KEY = `${STATE_KEY}:shown`;
 const SHOWN_LIMIT = 100;
 
 export type ShownLocations = {
-  /** Records a location the host shows, in place of what the same pane entries showed before. */
-  add(location: ExternalLocation): void;
+  /**
+   * Records a location the host shows, in place of what the same pane entries
+   * showed before and of `replaced`, what the host entry it overwrote showed.
+   */
+  add(location: ExternalLocation, replaced?: ExternalLocation): void;
   /** Oldest first. */
   list(): readonly ExternalLocation[];
 };
@@ -241,10 +244,12 @@ export function createShownLocations(storage?: Storage): ShownLocations {
   };
 
   return {
-    add(location) {
+    add(location, replaced) {
       const kept = withoutPaneState(location);
       if (!kept) return;
 
+      // A replace reuses the host entry, so what it showed is gone.
+      if (replaced) shown.delete(shownKey(replaced));
       const key = shownKey(kept);
       shown.delete(key);
       shown.set(key, kept);
