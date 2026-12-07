@@ -1,0 +1,19 @@
+apps/web/src/lib/core/component/AI/constant/model-channels.ts
+  s_ec78ebbeaf507a::t_2b23b9e8a4d525 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9fdc318346b3d0ab0a17bb8183f0f2eb1e1f5a2a",
+  "prompts": {},
+  "sessions": {
+    "s_ec78ebbeaf507a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58ef3185-f8df-419f-bfdf-d1df8ef992ac",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
