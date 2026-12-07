@@ -1,0 +1,47 @@
+[package]
+edition = "2024"
+name = "soup_realtime_inbound"
+publish = false
+version = "0.1.0"
+
+[features]
+# Independent Kafka consumer of recipient-targeted patches.
+consumer = []
+
+[dependencies]
+futures = { workspace = true }
+kafka_util = { workspace = true }
+macro_user_id = { workspace = true }
+entity_kind = { workspace = true }
+model_owner = { workspace = true }
+properties_types = { workspace = true }
+rdkafka = { workspace = true }
+rootcause = { workspace = true }
+soup_realtime_core = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time"] }
+tokio-retry = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+call_core = {workspace = true, default-features = false}
+channels_core = {workspace = true, default-features = false}
+ai_chat_core = {workspace = true, default-features = false}
+email_core = {workspace = true, default-features = false}
+github_pull_requests_core = {workspace = true, default-features = false}
+project_core = {workspace = true, default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false}
+macro_event_broker_inbound = { workspace = true }
+messages_core = {workspace = true, features = ["broker"], default-features = false}
+folder_core = {workspace = true, features = ["service"], default-features = false}
+properties_core = {workspace = true, default-features = false}
+system_properties_core = {workspace = true, default-features = false}
+time_tracking_core = {workspace = true, default-features = false}
+agent_session_core = {workspace = true, default-features = false}
+documents_core = {workspace = true, features = ["service"], default-features = false}
+
+[dev-dependencies]
+chrono = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util", "time"] }
+soup_realtime_outbound = { workspace = true }
+entity_access_core = {workspace = true,  default-features = false}

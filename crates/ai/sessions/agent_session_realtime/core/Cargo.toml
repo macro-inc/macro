@@ -1,0 +1,21 @@
+[package]
+edition = "2024"
+name = "agent_session_realtime_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_session_core = { workspace = true, default-features = false }
+broadcast = { workspace = true }
+rootcause = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time"] }
+tokio-retry = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+agent_runtime_protocol_core = { workspace = true }
+agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
+chrono = { workspace = true }
+macro_uuid = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util", "time"] }

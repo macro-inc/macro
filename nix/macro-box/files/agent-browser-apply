@@ -1,32 +1,24 @@
-# `agent-browser-apply <agent.env> <private dir> <published>`: run as root
-# when agent.env is written, rewritten or removed.
+# `agent-browser-apply <agent.env>`: run as root when agent.env is written,
+# rewritten or removed.
 #
-# - With an agent: restarts the browser network and the switcher on it.
-#   The browser isn't restarted here: the switcher restarts it once what
-#   it runs on differs from what the browser network publishes (at once
-#   off a residential IP, and the published file goes while the browser
-#   network is down), so an apply that fails and is retried never restarts
-#   Chromium again and again.
-# - Without one: stops both, removes the browser network's files (the
-#   published browser part, the private setting, forwarder config and
-#   socket and failure reports, all in directories only the browser network's user
-#   writes, never the agent's), and restarts the browser as plain Chromium.
+# - With an agent: restarts the switcher. The browser isn't restarted here:
+#   the switcher restarts it once what it runs on differs from what the
+#   guest daemon publishes (`browser.lease`), so an apply that fails and is
+#   retried never restarts Chromium again and again.
+# - Without one: stops the switcher and restarts the browser as plain
+#   Chromium (`agent.remove` has stopped gost and unpublished the network).
 #
 # A restart that fails is retried by systemd (`Restart=on-failure`).
 credentials=$1
-private=$2
-published=$3
 
 if [[ -e $credentials ]]; then
-  units=(macro-agent-browser-net.service macro-agent-browser-switch.service)
+  unit=macro-agent-browser-switch.service
 else
-  systemctl stop macro-agent-browser-net.service macro-agent-browser-switch.service
-  rm -f "$published" "$private/setting.json" "$private/candidate.json" \
-    "$private/forwarder.json" "$private/forwarder.sock" "$private"/failed-*.json
-  units=(macro-agent-browser.service)
+  systemctl stop macro-agent-browser-switch.service
+  unit=macro-agent-browser.service
 fi
 
-if ! systemctl restart "${units[@]}"; then
+if ! systemctl restart "$unit"; then
   echo "couldn't apply the browser network; trying again" >&2
   exit 1
 fi

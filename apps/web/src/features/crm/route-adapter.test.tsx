@@ -50,10 +50,15 @@ let route: CrmRoute;
 let mounted: CrmRoute[] = [];
 let capture = vi.fn();
 let activate = vi.fn();
+let focusShown = vi.fn();
 
 function Customers() {
   // Each split renders its own route; `route` is the last one mounted.
-  const own = createCrmRoute({ captureEntryState: capture, activate });
+  const own = createCrmRoute({
+    captureEntryState: capture,
+    activate,
+    focusShown,
+  });
   route = own;
   mounted.push(own);
   return (
@@ -103,6 +108,7 @@ const routes: SplitRoutes = {
 function renderCustomers(url: string) {
   capture = vi.fn();
   activate = vi.fn();
+  focusShown = vi.fn();
   mounted = [];
   const history = createMemoryHistory(url);
   const testPolicy = createTestPolicy();
@@ -207,10 +213,11 @@ it('follows a link to a record into the split already showing it', async () => {
   );
 
   // The contact's company link goes to the split showing the company.
-  mounted[1]!.open([maya, acme], { followLink: true });
+  mounted[1]!.open([maya, acme]);
   await settled();
 
   expect(activated).toEqual([paneAt(0)]);
+  expect(focusShown).toHaveBeenCalledTimes(1);
   expect(panes()).toEqual([
     'tab:active section:- records:company:acme:',
     'tab:active section:- records:contact:maya:',
@@ -221,13 +228,84 @@ it('follows a link to a record in place when no other split shows it', async () 
   const { url, shows, canGo } = renderCustomers('/companies/contact/maya');
   await shows('tab:active section:- records:contact:maya:');
 
-  route.open([maya, acme], { followLink: true });
+  route.open([maya, acme]);
   await shows(
     'tab:active section:- records:contact:maya:Maya,company:acme:Acme'
   );
+  expect(focusShown).not.toHaveBeenCalled();
   expect(url()).toBe('/companies/company/acme');
   expect(canGo(-1)).toBe(true);
 });
+
+it.each([
+  {
+    name: 'People',
+    listUrl: '/companies?s1.crm.tab=people',
+    listText: 'tab:people section:- records:',
+    openUrl: '/companies/contact/maya/emails',
+    openText: 'tab:active section:emails records:contact:maya:',
+    record: maya,
+  },
+  {
+    name: 'People when the existing split also carries a CRM tab',
+    listUrl: '/companies?s1.crm.tab=people',
+    listText: 'tab:people section:- records:',
+    openUrl: '/companies/contact/maya/emails?s0.crm.tab=people',
+    openText: 'tab:people section:emails records:contact:maya:',
+    record: maya,
+  },
+  {
+    name: 'Companies',
+    listUrl: '/companies',
+    listText: 'tab:active section:- records:',
+    openUrl: '/companies/company/acme/team',
+    openText: 'tab:active section:team records:company:acme:',
+    record: acme,
+  },
+  {
+    name: 'a pipeline',
+    listUrl: '/companies/pipeline/sales',
+    listText: 'tab:pipeline:sales section:- records:',
+    openUrl: '/companies/company/acme/emails',
+    openText: 'tab:active section:emails records:company:acme:',
+    record: acme,
+  },
+])(
+  'reuses and focuses a split already showing a record opened from $name without leaking the list tab',
+  async ({ listUrl, listText, openUrl, openText, record }) => {
+    const openPath = openUrl.split('?')[0];
+    const openQuery = openUrl.includes('?') ? openUrl.split('?')[1] : '';
+    const listPath = listUrl.split('?')[0];
+    const listQuery = listUrl.includes('?') ? listUrl.split('?')[1] : '';
+    const combinedQuery = [openQuery, listQuery].filter(Boolean).join('&');
+    const initialUrl = `${openPath}/~${listPath}${combinedQuery ? `?${combinedQuery}` : ''}`;
+
+    for (const activeIndex of [0, 1]) {
+      const { activated, activatePane, paneAt, settled, url } =
+        renderCustomers(initialUrl);
+      const panes = () =>
+        screen.getAllByTestId('customers').map((pane) => pane.textContent);
+      await vi.waitFor(() => expect(panes()).toEqual([openText, listText]));
+      activatePane(activeIndex);
+      const before = activated.length;
+      let activatedWhenSourceActivated: number | undefined;
+      activate.mockImplementation(() => {
+        activatedWhenSourceActivated = activated.length;
+      });
+
+      mounted[1]!.open([record]);
+      await settled();
+
+      expect(activate).toHaveBeenCalledTimes(1);
+      expect(activatedWhenSourceActivated).toBe(before);
+      expect(activated.slice(before)).toEqual([paneAt(0)]);
+      expect(focusShown).toHaveBeenCalledTimes(1);
+      expect(panes()).toEqual([openText, listText]);
+      expect(url()).toBe(initialUrl);
+      cleanup();
+    }
+  }
+);
 
 it("shows the company a merged one went into in the merged one's place", async () => {
   const { url, shows, canGo } = renderCustomers('/companies/company/merged');

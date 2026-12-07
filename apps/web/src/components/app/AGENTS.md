@@ -21,6 +21,9 @@
 Split routes mount before Solid Router updates location; wait for a location
 match before acting on missing query parameters.
 
+- Forward calendar composer preview, failure recovery, and generated-default provenance
+  through the split registry; never persist transient callbacks.
+
 ## Swipe rows
 
 Give `SwipableRow`'s surface `min-height: 0` only from the start of a fold

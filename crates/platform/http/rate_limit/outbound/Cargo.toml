@@ -1,0 +1,17 @@
+[package]
+edition = "2024"
+name = "rate_limit_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+rate_limit_core = { workspace = true, default-features = false }
+redis = { workspace = true, features = ["aio", "connection-manager", "tokio-comp", "tokio-rustls-comp"] }
+rootcause = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+macro_env_var = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+uuid = { workspace = true }

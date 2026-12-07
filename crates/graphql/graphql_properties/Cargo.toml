@@ -1,0 +1,28 @@
+[package]
+edition = "2024"
+name = "graphql_properties"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+futures = { workspace = true }
+async-graphql = { workspace = true, features = ["dataloader"] }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+graphql_common = { workspace = true }
+macro_user_id = { workspace = true }
+entity_kind = { workspace = true }
+properties_types = { workspace = true }
+rootcause = { workspace = true }
+system_properties_core = { workspace = true, default-features = false }
+tokio = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+entity_access_core = {workspace = true, default-features = false}
+properties_core = {workspace = true, default-features = false}
+
+[dev-dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }

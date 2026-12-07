@@ -1,0 +1,26 @@
+[package]
+name = "computer_screen_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+chrono = { workspace = true }
+computer_id = { workspace = true, features = ["sqlx"] }
+computer_screen_core = { workspace = true, default-features = false }
+harness_id = { workspace = true, features = ["sqlx"] }
+macro_user_id = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["v7", "serde"] }
+
+[dev-dependencies]
+computer_screen_core = { workspace = true, default-features = false, features = ["test-utils"] }
+harness_id = { workspace = true, features = ["test-utils"] }
+macro_db_migrator = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
