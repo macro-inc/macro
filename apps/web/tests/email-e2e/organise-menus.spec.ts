@@ -7,6 +7,8 @@ import { loadAppSteadily } from './harness/drafts';
 import { expect, test } from './harness/fixtures';
 import { deliverNoise, rowIds } from './harness/list';
 import type { Provider } from './harness/stack';
+import { commandAction } from './harness/ways-organise';
+import { inInboxAt } from './harness/ways-organise-more';
 import { did, saw } from './ledger/record';
 
 /** The row of a thread in the list. */
@@ -134,8 +136,9 @@ for (const provider of PROVIDERS) {
     });
 
     // When this fails, the lightning button of a row finds no results while
-    // another split has the keyboard, such as the one its thread opened in.
-    test('the command menu lists the actions of a row whose thread is open in another split', async ({
+    // another split has the keyboard, such as an open thread's, or the
+    // actions it lists run on that thread instead of on the row.
+    test('the command menu of a row acts on it while another thread is open in a split', async ({
       page,
       mailbox,
     }) => {
@@ -159,14 +162,19 @@ for (const provider of PROVIDERS) {
       await expect(page.locator('[data-split-id]:focus-within')).toContainText(
         'About Agenda.'
       );
-      await row(page, agenda.id).hover();
-      await row(page, agenda.id)
+      await row(page, minutes.id).hover();
+      await row(page, minutes.id)
         .getByRole('button', { name: 'Open command menu' })
         .click();
       did('AL-600');
       await threadActions(page);
-      await expect(page.getByRole('dialog').getByText('Agenda')).toBeVisible();
+      await expect(page.getByRole('dialog').getByText('Minutes')).toBeVisible();
       saw('STL-606');
+      await commandAction(page, 'done', /^Mark done/);
+      did('AL-601');
+      await expect.poll(inInboxAt(mailbox, 'Minutes')).toBe(false);
+      await expect.poll(() => rowIds(page)).toEqual([agenda.id]);
+      expect(await inInboxAt(mailbox, 'Agenda')()).toBe(true);
     });
 
     // When this fails, the button after an open thread's subject opens no
