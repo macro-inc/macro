@@ -863,9 +863,9 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
                     access: entity_access_service.clone(),
                 },
             ),
-            Arc::new(message_translation_outbound::LexicalProtectedRegions(
-                Arc::new(test_lexical_client.clone()),
-            )),
+            Arc::new(message_translation_outbound::LexicalTextMasking(Arc::new(
+                test_lexical_client.clone(),
+            ))),
         )),
         web_rate_limiter: rate_limit_core::RateLimitServiceImpl {
             repo: rate_limit_outbound::redis::RedisRateLimitAdapter {

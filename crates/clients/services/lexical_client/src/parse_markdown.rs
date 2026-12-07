@@ -54,21 +54,6 @@ struct HtmlRequest<'a> {
     markdown: &'a str,
 }
 
-#[derive(serde::Serialize)]
-struct EmailTranslationRegionsRequest<'a> {
-    html: &'a str,
-}
-
-/// An email body whose signature, quoted history and hidden content are
-/// replaced by `<x p="N"></x>`, with each original in `regions[N]`.
-#[derive(Debug, serde::Deserialize)]
-pub struct EmailTranslationRegions {
-    /// The body with placeholders.
-    pub html: String,
-    /// Original markup per placeholder, in document order.
-    pub regions: Vec<String>,
-}
-
 /// An email body rendered from markdown: the two parts a MIME message carries.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct RenderedBody {
@@ -691,24 +676,6 @@ impl LexicalClient {
             self.client
                 .post(&url)
                 .json(&HtmlRequest { markdown })
-                .send()
-                .await?,
-        )
-        .await?;
-        response.json().await.context("unexpected response")
-    }
-
-    /// Replaces the regions of an email body that message translation never
-    /// translates (signature, quoted history, hidden content) with placeholders.
-    #[tracing::instrument(skip_all, err)]
-    pub async fn email_translation_regions(&self, html: &str) -> Result<EmailTranslationRegions> {
-        let mut headers = reqwest::header::HeaderMap::new();
-        macro_tower_layers::inject_trace_headers(&mut headers);
-        let response = check_response(
-            self.client
-                .post(format!("{}/email/translation-regions", self.url))
-                .headers(headers)
-                .json(&EmailTranslationRegionsRequest { html })
                 .send()
                 .await?,
         )

@@ -7,17 +7,10 @@ publish = false
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 async-trait = { workspace = true }
-ego-tree = { workspace = true }
 futures = { workspace = true }
-html5ever = { workspace = true }
-linkify = { workspace = true }
-mention_utils = { workspace = true }
 email_utils = { workspace = true }
 macro_user_id = { workspace = true }
 model_user = { workspace = true }
-nom = { workspace = true }
-pulldown-cmark = { workspace = true }
-scraper = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

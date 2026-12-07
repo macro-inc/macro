@@ -18,7 +18,7 @@ import {
  * @param node
  * @returns
  */
-function $deepCopyNode(node: LexicalNode): LexicalNode {
+export function $deepCopyNode(node: LexicalNode): LexicalNode {
   const cloned = $parseSerializedNode(node.exportJSON());
   if ($isElementNode(node) && $isElementNode(cloned)) {
     const children = node.getChildren();

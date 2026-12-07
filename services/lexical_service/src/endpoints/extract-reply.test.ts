@@ -1,9 +1,11 @@
 import '../polyfills/prism';
 import { describe, expect, it } from 'bun:test';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fromHono } from 'chanfana';
 import { Hono } from 'hono';
+import { parseHTML } from 'linkedom';
 import { ExtractReplyEndpoint } from './extract-reply';
-import { TranslationRegionsEndpoint } from './translation-regions';
+import { TextMaskEndpoint, TextUnmaskEndpoint } from './text-mask';
 
 const app = new Hono();
 fromHono(app).post('/extract-reply', ExtractReplyEndpoint);
@@ -54,113 +56,369 @@ describe('extract reply', () => {
   });
 });
 
-describe('email translation regions', () => {
-  const regionsApp = new Hono();
-  fromHono(regionsApp).post(
-    '/email/translation-regions',
-    TranslationRegionsEndpoint
-  );
-  const protect = async (
-    html: string
-  ): Promise<{ html: string; regions: string[] }> => {
-    const response = await regionsApp.request('/email/translation-regions', {
+describe('text mask and unmask', () => {
+  const maskApp = new Hono();
+  fromHono(maskApp)
+    .post('/text/mask', TextMaskEndpoint)
+    .post('/text/unmask', TextUnmaskEndpoint);
+  type Format = 'markdown' | 'email-markdown' | 'email-html';
+  const post = (path: string, body: object) =>
+    maskApp.request(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ html }),
+      body: JSON.stringify(body),
+    });
+  const BUDGET = 12_000;
+  const mask = async (
+    format: Format,
+    content: string,
+    maxPartChars = BUDGET
+  ): Promise<string[]> => {
+    const response = await post('/text/mask', {
+      format,
+      content,
+      maxPartChars,
+    });
+    expect(response.status).toBe(200);
+    return ((await response.json()) as { parts: string[] }).parts;
+  };
+  const unmask = async (
+    format: Format,
+    content: string,
+    parts: string[],
+    maxPartChars = BUDGET
+  ): Promise<{ content?: string; failedParts?: number[] }> => {
+    const response = await post('/text/unmask', {
+      format,
+      content,
+      parts,
+      maxPartChars,
     });
     expect(response.status).toBe(200);
     return response.json();
   };
-  /** Each placeholder appears once, and putting the regions back restores `original`. */
-  const expectRestores = (
-    result: { html: string; regions: string[] },
-    original: string
-  ) => {
-    result.regions.forEach((_, index) => {
-      expect(result.html.split(`<x p="${index}"></x>`)).toHaveLength(2);
-    });
-    expect(result.html).not.toMatch(/<x p="\d+"\s*\/>/);
-    expect(
-      result.html.replace(
-        /<x p="(\d+)"><\/x>/g,
-        (_, index) => result.regions[Number(index)]!
-      )
-    ).toBe(original);
+  /** A well-behaved translator: uppercases letters outside tags and entities. */
+  const upper = (part: string) =>
+    part.replace(
+      /(<[^>]*>)|(&[a-z#0-9]+;)|([a-z]+)/g,
+      (text, tag, entity) => tag ?? entity ?? text.toUpperCase()
+    );
+  const keysIn = (text: string) => text.match(/<ZQ[A-Z2-7]+\/>/g) ?? [];
+  /** Tags and attributes in order, and the text with whitespace collapsed. */
+  const layout = (html: string) => {
+    const { document } = parseHTML(
+      `<!doctype html><html><body>${html}</body></html>`
+    );
+    return {
+      tags: Array.from(document.body.querySelectorAll('*')).map(
+        (element) =>
+          `${element.localName}${element
+            .getAttributeNames()
+            .map((name) => ` ${name}=${element.getAttribute(name)}`)
+            .join('')}`
+      ),
+      text: (document.body.textContent ?? '')
+        .replace(/[ \t\n\f\r]+/g, ' ')
+        .trim(),
+    };
   };
 
-  it('protects a Gmail signature and quote', async () => {
-    const html =
-      '<div dir="ltr">Hello there<br><div><br></div><span class="gmail_signature_prefix">-- </span><br><div dir="ltr" class="gmail_signature"><div>Ana</div></div></div><br><div class="gmail_quote"><div class="gmail_attr">On Mon, Bo wrote:</div><blockquote class="gmail_quote">Earlier</blockquote></div>';
-    const result = await protect(html);
-    expect(result.html).toBe(
-      '<div dir="ltr">Hello there<br><div><br></div><x p="0"></x><x p="1"></x><x p="2"></x></div><br><x p="3"></x>'
+  /** The body as linkedom writes it (it drops empty `class` and `style`). */
+  const reserialized = (html: string) =>
+    parseHTML(
+      /<body[\s>]/i.test(html)
+        ? html
+        : `<!doctype html><html><body>${html}</body></html>`
+    ).document.body.innerHTML;
+
+  describe('email html', () => {
+    const fixtures = readdirSync(
+      `${import.meta.dir}/../../../../packages/email-renderer/tests/fixtures`
+    ).map((file) => {
+      const fixture = JSON.parse(
+        readFileSync(
+          `${import.meta.dir}/../../../../packages/email-renderer/tests/fixtures/${file}`,
+          'utf8'
+        )
+      ) as { html: string };
+      return [file, fixture.html] as const;
+    });
+
+    it.each(fixtures)(
+      'round-trips %s with only text changed',
+      async (_, html) => {
+        for (const budget of [BUDGET, 200]) {
+          const parts = await mask('email-html', html, budget);
+          expect(parts.join('').length).toBeLessThanOrEqual(html.length);
+          for (const part of parts) {
+            expect(part).not.toMatch(/\s(?!k=)[a-z-]+="/);
+            for (const key of keysIn(part))
+              expect(part.split(key)).toHaveLength(2);
+          }
+          const same = await unmask('email-html', html, parts, budget);
+          const translated = await unmask(
+            'email-html',
+            html,
+            parts.map(upper),
+            budget
+          );
+          const original = layout(reserialized(html));
+          expect(layout(same.content ?? '').tags).toEqual(original.tags);
+          expect(layout(translated.content ?? '').tags).toEqual(original.tags);
+          expect(layout(same.content ?? '').text).toBe(original.text);
+        }
+      }
     );
-    expect(result.regions).toEqual([
-      '<span class="gmail_signature_prefix">-- </span>',
-      '<br>',
-      '<div dir="ltr" class="gmail_signature"><div>Ana</div></div>',
-      '<div class="gmail_quote"><div class="gmail_attr">On Mon, Bo wrote:</div><blockquote class="gmail_quote">Earlier</blockquote></div>',
-    ]);
-    expectRestores(result, html);
+
+    it('keys signatures and quotes, attributes, links and addresses', async () => {
+      const html =
+        '<div dir="ltr">Hello   there,\n see https://example.com/a?b=1&amp;c=2 or mail ana@example.com<br><span class="gmail_signature_prefix">-- </span><br><div dir="ltr" class="gmail_signature"><div>Ana</div></div></div><br><div class="gmail_quote"><div class="gmail_attr">On Mon, Bo wrote:</div><blockquote class="gmail_quote">Earlier</blockquote></div>';
+      const [part, ...rest] = await mask('email-html', html);
+      expect(rest).toEqual([]);
+      const keys = keysIn(part);
+      expect(keys).toHaveLength(6);
+      expect(
+        part
+          .replace(/<ZQ[A-Z2-7]+\/>/g, '<KEY/>')
+          .replace(/k="[A-Z2-7]+"/g, 'k')
+      ).toBe(
+        '<div k>Hello there,\nsee <KEY/> or mail <KEY/><br><KEY/><KEY/><KEY/></div><br><KEY/>'
+      );
+      const restored = await unmask('email-html', html, [upper(part)]);
+      expect(restored.content).toBe(
+        '<div dir="ltr">HELLO THERE,\nSEE https://example.com/a?b=1&amp;c=2 OR MAIL ana@example.com<br><span class="gmail_signature_prefix">-- </span><br><div dir="ltr" class="gmail_signature"><div>Ana</div></div></div><br><div class="gmail_quote"><div class="gmail_attr">On Mon, Bo wrote:</div><blockquote class="gmail_quote">Earlier</blockquote></div>'
+      );
+    });
+
+    it('keys Outlook history in a full document and hidden content', async () => {
+      const html =
+        '<html><head><style>p{margin:0}</style></head><body><div style="display:none">Preview</div><div>Thanks &amp; regards</div><hr><div id="divRplyFwdMsg"><b>From:</b> Bo</div><div>Old message</div></body></html>';
+      const [part] = await mask('email-html', html);
+      expect(part.replace(/<ZQ[A-Z2-7]+\/>/g, '<KEY/>')).toBe(
+        '<KEY/><div>Thanks &amp; regards</div><hr><KEY/><KEY/>'
+      );
+      expect((await unmask('email-html', html, [part])).content).toBe(
+        '<div style="display:none">Preview</div><div>Thanks &amp; regards</div><hr><div id="divRplyFwdMsg"><b>From:</b> Bo</div><div>Old message</div>'
+      );
+    });
+
+    it('shares a k between identical attributes and reads every key spelling', async () => {
+      const html =
+        '<p class="a">One <a href="https://example.com/x">link</a></p><p class="a">Two https://example.com/y</p>';
+      const [part] = await mask('email-html', html);
+      const ks = part.match(/k="[A-Z2-7]+"/g) ?? [];
+      expect(ks).toHaveLength(3);
+      expect(ks[0]).toBe(ks[2]);
+      const [key] = keysIn(part);
+      const id = key.slice(3, -2);
+      for (const spelling of [
+        `<zq${id.toLowerCase()} />`,
+        `<ZQ${id}></ZQ${id}>`,
+      ]) {
+        const restored = await unmask('email-html', html, [
+          upper(part).replace(key, spelling),
+        ]);
+        expect(restored.content).toBe(
+          '<p class="a">ONE <a href="https://example.com/x">LINK</a></p><p class="a">TWO https://example.com/y</p>'
+        );
+      }
+    });
+
+    it('lengthens keys that already appear in the content', async () => {
+      const html = '<p>See https://example.com/y</p>';
+      const [part] = await mask('email-html', html);
+      const [key] = keysIn(part);
+      const clash = `<p>${key.replace('<', '&lt;').replace('>', '&gt;')} https://example.com/y</p>`;
+      const [clashing] = await mask('email-html', clash);
+      expect(keysIn(clashing)[0].length).toBeGreaterThan(key.length);
+    });
+
+    it('fails a reply that changes anything but text', async () => {
+      const html =
+        '<table class="t"><tr><td class="c">Cell one</td><td>Cell two https://example.com/x</td></tr><tr><td>Row two</td></tr></table><p>Hi <b>there</b> ana@example.com</p>';
+      const parts = await mask('email-html', html, 20);
+      expect(parts).toHaveLength(2);
+      const [table, paragraph] = parts;
+      const [link] = keysIn(table);
+      const [address] = keysIn(paragraph);
+      const bad: [string, string][] = [
+        ['dropped key', table.replace(link, '')],
+        ['duplicated key', table.replace(link, link + link)],
+        ['key from another part', table.replace(link, address)],
+        ['unknown key', table.replace(link, '<ZQAAAAAA/>')],
+        [
+          'changed tag',
+          table
+            .replace('<td>Row', '<th>Row')
+            .replace('two</td></tr></table>', 'two</th></tr></table>'),
+        ],
+        ['changed k', table.replace(/k="([A-Z2-7]+)"/, 'k="AAAA"')],
+        ['added attribute', table.replace('<td>Row', '<td title="x">Row')],
+        [
+          'moved cell',
+          table.replace(
+            '</tr><tr><td>Row two</td>',
+            '<td>Row two</td></tr><tr>'
+          ),
+        ],
+        ['text beside a cell', table.replace('</td><td>', '</td>stray<td>')],
+        [
+          'added link',
+          table.replace(
+            'Cell one',
+            '<a href="https://evil.example">Cell</a> one'
+          ),
+        ],
+      ];
+      for (const [name, reply] of bad) {
+        const result = await unmask('email-html', html, [reply, paragraph], 20);
+        expect({ name, result }).toEqual({
+          name,
+          result: { failedParts: [0] },
+        });
+      }
+      const both = await unmask(
+        'email-html',
+        html,
+        [
+          table.replace(link, ''),
+          paragraph.replace('<b', '<i').replace('</b>', '</i>'),
+        ],
+        20
+      );
+      expect(both).toEqual({ failedParts: [0, 1] });
+      const reordered = await unmask(
+        'email-html',
+        html,
+        [table, paragraph.replace(/Hi (<b[^>]*>there<\/b>)/, '$1 hi')],
+        20
+      );
+      expect(reordered.content).toContain('<b>there</b> hi ana@example.com');
+    });
+
+    it('rejects a reply count that does not match the parts', async () => {
+      const response = await post('/text/unmask', {
+        format: 'email-html',
+        content: '<p>Hi</p>',
+        parts: [],
+        maxPartChars: BUDGET,
+      });
+      expect(response.status).toBe(400);
+    });
   });
-  it('protects Outlook history from the reply header on, in a full document', async () => {
-    const body =
-      '<div>Thanks &amp; regards</div>\n<hr><div id="divRplyFwdMsg"><b>From:</b> Bo</div>\n<div>Old message</div>\n';
-    const result = await protect(
-      `<html><head><style>p{margin:0}</style></head><body>${body}</body></html>`
-    );
-    expect(result.html).toBe(
-      '<div>Thanks &amp; regards</div>\n<hr><x p="0"></x><x p="1"></x><x p="2"></x><x p="3"></x>'
-    );
-    expect(result.regions).toEqual([
-      '<div id="divRplyFwdMsg"><b>From:</b> Bo</div>',
-      '\n',
-      '<div>Old message</div>',
-      '\n',
-    ]);
-    expectRestores(result, body);
-  });
-  it('protects everything from a -- delimiter on', async () => {
-    const html = '<p>See you<br>--<br>Ana &lt;ana@example.com&gt;</p>';
-    const result = await protect(html);
-    expect(result.html).toBe(
-      '<p>See you<br><x p="0"></x><x p="1"></x><x p="2"></x></p>'
-    );
-    expect(result.regions).toEqual([
-      '--',
-      '<br>',
-      'Ana &lt;ana@example.com&gt;',
-    ]);
-    expectRestores(result, html);
-  });
-  it('does not read -- after other text as a delimiter', async () => {
-    const html = '<p>a &amp; --</p><p>b &#160;--</p>';
-    const result = await protect(html);
-    expect(result).toEqual({ html, regions: [] });
-  });
-  it('protects a hidden preheader and inert markup', async () => {
-    const html =
-      '<div style="display:none;max-height:0">Preview text</div><style>p{}</style><p>Visible</p><span aria-hidden="true">x</span>';
-    const result = await protect(html);
-    expect(result.html).toBe(
-      '<x p="0"></x><x p="1"></x><p>Visible</p><x p="2"></x>'
-    );
-    expectRestores(result, html);
-  });
-  it('keeps a hidden table row in place and ignores a body tag in text', async () => {
-    const html =
-      '<table><tbody>\n<tr style="display:none"><td>Preview</td></tr>\n<tr><td title="a <body> b">Visible</td></tr></tbody></table>';
-    const result = await protect(html);
-    expect(result.html).toBe(
-      '<table><tbody>\n<tr x-p="0"></tr>\n<tr><td title="a <body> b">Visible</td></tr></tbody></table>'
-    );
-    expect(result.regions).toEqual([
-      '<tr style="display:none"><td>Preview</td></tr>',
-    ]);
-  });
-  it('round-trips a message with nothing protected', async () => {
-    const html =
-      '<div dir="ltr">Hi, it\'s "done".<br><blockquote>Not a quote</blockquote>\n<a href="https://example.com/a">link &amp; more</a></div>';
-    expect(await protect(html)).toEqual({ html, regions: [] });
+
+  describe('markdown', () => {
+    const chat =
+      '<m-user-mention>{"userId":"macro|a@example.com","email":"a@example.com"}</m-user-mention> thanks! The fix is in [this PR](https://example.com/pr/1) and **`cargo test`** passes.\n\nSee https://docs.example.com/plan?tab=1 for **details**, or mail bob@example.com:\n\n- first *item*\n- second item with <m-document-mention>{"documentId":"d1","documentName":"Plan"}</m-document-mention>\n\n```rust\nfn main() {}\n```\n\n| a | b |\n|---|---|\n| one | two |\n\n![diagram](https://example.com/a.png)';
+
+    it('keys mentions, code, images, links and addresses, leaving labels as text', async () => {
+      const parts = await mask('markdown', chat);
+      expect(parts).toHaveLength(1);
+      const [part] = parts;
+      expect(part).toContain('[this PR](<ZQ');
+      expect(part).not.toMatch(/example\.com|cargo|fn main|m-user|m-document/);
+      expect(keysIn(part)).toHaveLength(8);
+      const restored = await unmask('markdown', chat, [upper(part)]);
+      const content = restored.content ?? '';
+      for (const kept of [
+        '"userId":"macro|a@example.com"',
+        '[THIS PR](https://example.com/pr/1)',
+        '**`cargo test`**',
+        'https://docs.example.com/plan?tab=1',
+        'bob@example.com',
+        '"documentId":"d1"',
+        '```rust\nfn main() {}\n```',
+        '![diagram](https://example.com/a.png)',
+        'FIRST *ITEM*',
+      ])
+        expect(content).toContain(kept);
+      expect(await mask('markdown', content)).toEqual([upper(part)]);
+    });
+
+    it('splits at top-level blocks', async () => {
+      const content = 'One paragraph.\n\nTwo paragraph.\n\nThree paragraph.';
+      const parts = await mask('markdown', content, 30);
+      expect(parts).toEqual([
+        'One paragraph.\n\nTwo paragraph.',
+        'Three paragraph.',
+      ]);
+      expect(
+        (await unmask('markdown', content, parts.map(upper), 30)).content
+      ).toBe('ONE PARAGRAPH.\n\nTWO PARAGRAPH.\n\nTHREE PARAGRAPH.');
+    });
+
+    it('keys an email quote and signature, but not a chat quote', async () => {
+      const email =
+        'Hi Bob,\n\n> On Monday you wrote:\n> old notes\n\nBest\n--\nAlice\nExample Co';
+      const [part] = await mask('email-markdown', email);
+      expect(part.replace(/<ZQ[A-Z2-7]+\/>/g, '<KEY/>')).toBe(
+        'Hi Bob,\n\n<KEY/>\n\nBest\n<KEY/>'
+      );
+      expect(
+        (await unmask('email-markdown', email, [upper(part)])).content
+      ).toBe(
+        'HI BOB,\n\n> On Monday you wrote:\n> old notes\n\nBEST\n--\nAlice\nExample Co'
+      );
+      expect(await mask('markdown', '> quoted chat')).toEqual([
+        '> quoted chat',
+      ]);
+    });
+
+    it('fails a reply that changes anything but text', async () => {
+      const content =
+        '## Plan\n\nSee [the doc](https://example.com/doc) and `make`.\n\nThen <m-user-mention>{"userId":"macro|a@example.com","email":"a@example.com"}</m-user-mention> reviews.';
+      const [part] = await mask('markdown', content);
+      const [link, code, mention] = keysIn(part);
+      const bad: [string, string][] = [
+        ['dropped key', part.replace(code, '')],
+        ['duplicated key', part.replace(code, code + code)],
+        ['unknown key', part.replace(code, '<ZQAAAAAA/>')],
+        ['merged blocks', part.replace('.\n\nThen', '. Then')],
+        ['heading to paragraph', part.replace('## Plan', 'Plan')],
+        ['reordered paragraphs', part.split('\n\n').reverse().join('\n\n')],
+        [
+          'key moved between paragraphs',
+          part
+            .replace(` and ${code}`, '')
+            .replace('reviews.', `reviews ${code}.`),
+        ],
+        [
+          'key moved out of its link',
+          part.replace(`[the doc](${link})`, `the doc ${link}`),
+        ],
+        [
+          'added link',
+          part.replace('reviews', '[reviews](https://evil.example)'),
+        ],
+        ['added bare link', part.replace('reviews', 'reviews at evil.com')],
+        [
+          'added image',
+          part.replace('reviews', '![x](https://evil.example/x.png)'),
+        ],
+        [
+          'added mention',
+          part.replace(
+            mention,
+            `${mention} <m-user-mention>{"userId":"macro|b@example.com","email":"b@example.com"}</m-user-mention>`
+          ),
+        ],
+      ];
+      for (const [name, reply] of bad) {
+        const result = await unmask('markdown', content, [reply]);
+        expect({ name, result }).toEqual({
+          name,
+          result: { failedParts: [0] },
+        });
+      }
+      const moved = await unmask('markdown', content, [
+        upper(part).replace(
+          `SEE [THE DOC](${link}) AND ${code}`,
+          `${code} AND [THE DOC](${link}) SEE`
+        ),
+      ]);
+      expect(moved.content).toContain(
+        '`make` AND [THE DOC](https://example.com/doc) SEE'
+      );
+    });
   });
 });

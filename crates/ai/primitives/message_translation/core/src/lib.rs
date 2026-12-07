@@ -1,11 +1,8 @@
 #![deny(missing_docs)]
-//! Display-only message translation: authorized loading, cache, preparation
-//! (placeholders, indexed HTML, parts), validation and parse-based rebuild,
-//! behind the translator, source, region and cache ports. No I/O.
-mod html;
-mod markdown;
+//! Display-only message translation: authorized loading, cache, parts and
+//! retries behind the source, masking, translator and cache ports. Masking and
+//! the reply checks live in the lexical service. No I/O.
 mod service;
-mod text;
 mod translator;
 pub use service::*;
 pub use translator::*;

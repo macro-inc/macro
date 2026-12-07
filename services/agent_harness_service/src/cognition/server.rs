@@ -1075,7 +1075,7 @@ pub async fn build(
                 access: entity_access_service.clone(),
             },
         ),
-        Arc::new(message_translation_outbound::LexicalProtectedRegions(
+        Arc::new(message_translation_outbound::LexicalTextMasking(
             lexical_client.clone(),
         )),
     ));

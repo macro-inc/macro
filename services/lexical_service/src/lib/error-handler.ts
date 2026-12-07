@@ -20,6 +20,14 @@ export class ConversionError extends Error {
   }
 }
 
+/** A request that passed validation but cannot be served as asked. */
+export class InvalidRequestError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InvalidRequestError';
+  }
+}
+
 export function handleEndpointError(
   error: unknown,
   c: Context,
@@ -42,6 +50,9 @@ export function handleEndpointError(
       errorMessage = 'Service configuration error';
     } else if (error instanceof ConversionError) {
       statusCode = 500;
+      errorMessage = error.message;
+    } else if (error instanceof InvalidRequestError) {
+      statusCode = 400;
       errorMessage = error.message;
     } else if (error.name === 'ZodError') {
       statusCode = 400;

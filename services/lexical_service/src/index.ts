@@ -19,7 +19,7 @@ import { NotionLinksEndpoint } from './endpoints/notion-links';
 import { NotionSnapshotEndpoint } from './endpoints/notion-snapshot';
 import { PlaintextEndpoint } from './endpoints/plaintext';
 import { SearchTextEndpoint } from './endpoints/search-text';
-import { TranslationRegionsEndpoint } from './endpoints/translation-regions';
+import { TextMaskEndpoint, TextUnmaskEndpoint } from './endpoints/text-mask';
 import { XmlEndpoint } from './endpoints/xml';
 
 type Bindings = {
@@ -56,7 +56,7 @@ app.use('/extract-reply', internalAuth);
 app.use('/agent-announcement', internalAuth);
 app.use('/agent-context', internalAuth);
 app.use('/image-markdown', internalAuth);
-app.use('/email/*', internalAuth);
+app.use('/text/*', internalAuth);
 app.use('/internal/health', internalAuth);
 
 const openapi = fromHono(app, {
@@ -89,7 +89,8 @@ openapi.post('/extract-reply', ExtractReplyEndpoint);
 openapi.post('/agent-announcement', AgentAnnouncementEndpoint);
 openapi.post('/agent-context', AgentContextEndpoint);
 openapi.post('/image-markdown', ImageMarkdownEndpoint);
-openapi.post('/email/translation-regions', TranslationRegionsEndpoint);
+openapi.post('/text/mask', TextMaskEndpoint);
+openapi.post('/text/unmask', TextUnmaskEndpoint);
 openapi.get('/internal/health', (c) => c.json({ status: 'healthy' }));
 
 export default app;

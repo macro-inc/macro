@@ -8,13 +8,10 @@ use tokio::sync::Semaphore;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::{
-    html, markdown,
-    translator::{TranslatedPart, Translator},
-};
+use super::translator::{TranslatedPart, Translator};
 
 /// Change this whenever preparation, splitting or rebuild rules change.
-pub const PREPARATION_VERSION: &str = "2";
+pub const PREPARATION_VERSION: &str = "3";
 /// Characters per provider request; a larger block goes alone.
 const MAX_PART_CHARACTERS: usize = 12_000;
 /// Parts per message, so one long email cannot fan out without bound.
@@ -115,21 +112,47 @@ pub trait TranslationSource: Send + Sync {
     ) -> Result<StoredContent, TranslationError>;
 }
 
-/// An email body with its signature, quoted history and hidden content
-/// replaced by `<x p="N"></x>`, originals in order.
-#[derive(Debug, Deserialize)]
-pub struct ProtectedHtml {
-    /// The body with placeholders.
-    pub html: String,
-    /// Original markup per placeholder.
-    pub regions: Vec<String>,
+/// What a message's content is to the masker; each has one fixed protection set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MaskFormat {
+    /// Channel Markdown.
+    Markdown,
+    /// Macro-authored or plain-text email Markdown (`>` quotes and the `--`
+    /// signature are kept too).
+    EmailMarkdown,
+    /// A sanitized email body.
+    EmailHtml,
 }
 
-/// Finds the parts of an email that are never translated.
+/// The restored content, or the parts whose replies changed more than text.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Unmasked {
+    /// Every part passed; masked content and attributes are restored.
+    Content(String),
+    /// Indexes of the parts that failed the check.
+    FailedParts(Vec<usize>),
+}
+
+/// Keeps what a model must not change out of its parts (`<ZQxxxx/>` keys,
+/// `k` attributes) and restores it after checking that only text changed.
+/// Stateless: unmask masks the original again.
 #[async_trait::async_trait]
-pub trait ProtectedRegions: Send + Sync {
-    /// Replace protected regions with placeholders.
-    async fn protect(&self, html: &str) -> Result<ProtectedHtml, TranslationError>;
+pub trait TextMasking: Send + Sync {
+    /// The parts to translate, split at top-level blocks within `max_part_chars`.
+    async fn mask(
+        &self,
+        format: MaskFormat,
+        content: &str,
+        max_part_chars: usize,
+    ) -> Result<Vec<String>, TranslationError>;
+    /// Check one reply per part against the original and restore it.
+    async fn unmask(
+        &self,
+        format: MaskFormat,
+        content: &str,
+        replies: &[String],
+        max_part_chars: usize,
+    ) -> Result<Unmasked, TranslationError>;
 }
 
 /// A cache of whole-message translations. Keys are opaque SHA-256 digests.
@@ -164,7 +187,7 @@ pub enum TranslationError {
     /// The message is longer than one translation may be.
     #[error("message too long to translate")]
     TooLong,
-    /// The protected-region service is unavailable; nothing is translated without it.
+    /// The masking service is unavailable; nothing is translated without it.
     #[error("translation preparation unavailable")]
     Preparation,
     /// Provider failure, or a reply that stayed invalid after a retry.
@@ -172,88 +195,28 @@ pub enum TranslationError {
     Provider,
 }
 
-/// A message ready for a translator.
-enum Prepared {
-    Markdown(markdown::Prepared),
-    Html(html::Prepared),
-}
-
-/// One part's accepted outcome.
-enum Outcome {
-    Same,
-    Markdown(String),
-    Html(html::Checked),
-}
-
-impl Prepared {
-    fn parts(&self) -> Vec<(&str, bool)> {
-        match self {
-            Self::Markdown(prepared) => prepared
-                .parts
-                .iter()
-                .map(|part| (part.payload.as_str(), part.has_letters))
-                .collect(),
-            Self::Html(prepared) => prepared
-                .parts
-                .iter()
-                .map(|part| (part.payload.as_str(), part.has_letters))
-                .collect(),
-        }
-    }
-
-    fn check(&self, part: usize, reply: &str) -> Option<Outcome> {
-        match self {
-            Self::Markdown(prepared) => prepared.check(part, reply).map(Outcome::Markdown),
-            Self::Html(prepared) => prepared.check(part, reply).map(Outcome::Html),
-        }
-    }
-
-    fn rebuild(&self, outcomes: Vec<Option<Outcome>>) -> Option<String> {
-        match self {
-            Self::Markdown(prepared) => prepared.rebuild(
-                &outcomes
-                    .into_iter()
-                    .map(|outcome| match outcome {
-                        Some(Outcome::Markdown(text)) => Some(text),
-                        _ => None,
-                    })
-                    .collect::<Vec<_>>(),
-            ),
-            Self::Html(prepared) => prepared.rebuild(
-                outcomes
-                    .into_iter()
-                    .map(|outcome| match outcome {
-                        Some(Outcome::Html(checked)) => Some(checked),
-                        _ => None,
-                    })
-                    .collect(),
-            ),
-        }
-    }
-}
-
-/// Authorized whole-message translation: cache, preparation, parts, checks, rebuild.
+/// Authorized whole-message translation: cache, masking, parts, retries.
 pub struct TranslationService<C, T> {
     cache: C,
     translator: T,
     source: Arc<dyn TranslationSource>,
-    regions: Arc<dyn ProtectedRegions>,
+    masking: Arc<dyn TextMasking>,
     model_slots: Semaphore,
 }
 
 impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
-    /// Bind the cache, translator, source reader and region finder.
+    /// Bind the cache, translator, source reader and masker.
     pub fn new(
         cache: C,
         translator: T,
         source: Arc<dyn TranslationSource>,
-        regions: Arc<dyn ProtectedRegions>,
+        masking: Arc<dyn TextMasking>,
     ) -> Self {
         Self {
             cache,
             translator,
             source,
-            regions,
+            masking,
             model_slots: Semaphore::new(MAX_CONCURRENT_MODEL_CALLS),
         }
     }
@@ -301,96 +264,63 @@ impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
             return Ok(response);
         }
 
-        let prepared = match stored.format {
-            ContentFormat::Markdown => Prepared::Markdown(markdown::prepare(
-                &stored.content,
-                MAX_PART_CHARACTERS,
-                matches!(request.message, TranslationMessage::Email { .. }),
-            )),
-            ContentFormat::Html => {
-                let protected = self.regions.protect(&stored.content).await?;
-                Prepared::Html(html::prepare(
-                    &protected.html,
-                    &protected.regions,
-                    MAX_PART_CHARACTERS,
-                )?)
+        let format = match (stored.format, &request.message) {
+            (ContentFormat::Html, _) => MaskFormat::EmailHtml,
+            (ContentFormat::Markdown, TranslationMessage::Email { .. }) => {
+                MaskFormat::EmailMarkdown
             }
+            (ContentFormat::Markdown, TranslationMessage::Channel { .. }) => MaskFormat::Markdown,
         };
-        let parts = prepared.parts();
+        let parts = self
+            .masking
+            .mask(format, &stored.content, MAX_PART_CHARACTERS)
+            .await?;
+        let letters: Vec<bool> = parts.iter().map(|part| has_letters(part)).collect();
         span.record("part_count", parts.len() as i64);
         span.record("characters_before", stored.content.chars().count() as i64);
         span.record(
             "characters_after",
             parts
                 .iter()
-                .filter(|(_, letters)| *letters)
-                .map(|(payload, _)| payload.chars().count())
+                .zip(&letters)
+                .filter(|(_, letters)| **letters)
+                .map(|(part, _)| part.chars().count())
                 .sum::<usize>() as i64,
         );
         span.record(
             "placeholder_count",
             parts
                 .iter()
-                .map(|(payload, _)| payload.matches("<x").count())
+                .map(|part| part.matches("<ZQ").count())
                 .sum::<usize>() as i64,
         );
         // A block over the budget goes alone, up to a hard cap per call.
         if parts.len() > MAX_PARTS
-            || parts.iter().any(|(payload, letters)| {
-                *letters && payload.chars().count() > MAX_PART_CHARACTERS * 2
-            })
+            || parts
+                .iter()
+                .zip(&letters)
+                .any(|(part, letters)| *letters && part.chars().count() > MAX_PART_CHARACTERS * 2)
         {
             span.record("outcome", "too_long");
             return Err(TranslationError::TooLong);
         }
 
         let started = Instant::now();
-        // The first part that fails twice cancels the rest.
-        let results = futures::future::try_join_all(parts.iter().enumerate().map(
-            |(index, (payload, letters))| {
-                self.translate_part(
-                    &user,
-                    &prepared,
-                    index,
-                    payload,
-                    *letters,
-                    stored.format,
-                    language,
-                )
-            },
-        ))
-        .await;
+        let result = self
+            .translate_parts(&user, &parts, &letters, format, &stored, language)
+            .await;
         span.record("provider_latency_ms", started.elapsed().as_millis() as i64);
-        let results = results.inspect_err(|_| {
+        let (content, retries) = result.inspect_err(|_| {
             span.record("outcome", "failed");
         })?;
-        let mut outcomes = Vec::with_capacity(results.len());
-        let mut retries = 0_u64;
-        for (outcome, retried) in results {
-            retries += u64::from(retried);
-            outcomes.push(outcome);
-        }
         span.record("retries", retries as i64);
-
-        let already_in_target = outcomes
-            .iter()
-            .all(|outcome| matches!(outcome, Outcome::Same));
-        let content = if already_in_target {
-            None
-        } else {
-            Some(
-                prepared
-                    .rebuild(outcomes.into_iter().map(Some).collect())
-                    .ok_or_else(|| {
-                        span.record("outcome", "failed");
-                        TranslationError::Provider
-                    })?,
-            )
-        };
         let response = TranslateResponse {
-            already_in_target,
+            already_in_target: content.is_none(),
             format: stored.format,
-            content,
+            content: content.map(|content| match stored.format {
+                ContentFormat::Html => email_utils::sanitizer::sanitize_html_fragment(&content),
+                ContentFormat::Markdown => content,
+            }),
         };
         span.record("outcome", outcome_name(&response));
         // The translation is paid for; a failed write only costs a later call.
@@ -402,25 +332,78 @@ impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
         Ok(response)
     }
 
-    /// One part: no letters needs no call; otherwise up to two checked
-    /// attempts, retrying a provider error or an unusable reply.
-    /// Returns the outcome and whether it was retried.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "per-part state for one call site"
-    )]
+    /// Translates every part (the first that fails twice cancels the rest),
+    /// unmasks, and translates parts that fail the check once more. Returns the
+    /// restored content (`None` when every part is already in the target
+    /// language) and the number of retries.
+    async fn translate_parts(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        parts: &[String],
+        letters: &[bool],
+        format: MaskFormat,
+        stored: &StoredContent,
+        language: Language,
+    ) -> Result<(Option<String>, usize), TranslationError> {
+        let translate = |index: usize| {
+            self.translate_part(user, &parts[index], letters[index], stored.format, language)
+        };
+        let results = futures::future::try_join_all((0..parts.len()).map(translate)).await?;
+        let mut retries = results.iter().filter(|(_, retried)| *retried).count();
+        if results.iter().all(|(reply, _)| reply.is_none()) {
+            return Ok((None, retries));
+        }
+        // An unchanged part restores to the original.
+        let mut replies: Vec<String> = results
+            .into_iter()
+            .zip(parts)
+            .map(|((reply, _), part)| reply.unwrap_or_else(|| part.clone()))
+            .collect();
+        let failed = match self
+            .masking
+            .unmask(format, &stored.content, &replies, MAX_PART_CHARACTERS)
+            .await?
+        {
+            Unmasked::Content(content) => return Ok((Some(content), retries)),
+            Unmasked::FailedParts(failed) => failed,
+        };
+        if failed.iter().any(|index| *index >= parts.len()) {
+            return Err(TranslationError::Provider);
+        }
+        tracing::warn!(
+            failed = failed.len(),
+            "translation replies failed the check"
+        );
+        retries += failed.len();
+        let again =
+            futures::future::try_join_all(failed.iter().map(|index| translate(*index))).await?;
+        for (index, (reply, retried)) in failed.iter().zip(again) {
+            retries += usize::from(retried);
+            replies[*index] = reply.unwrap_or_else(|| parts[*index].clone());
+        }
+        match self
+            .masking
+            .unmask(format, &stored.content, &replies, MAX_PART_CHARACTERS)
+            .await?
+        {
+            Unmasked::Content(content) => Ok((Some(content), retries)),
+            Unmasked::FailedParts(_) => Err(TranslationError::Provider),
+        }
+    }
+
+    /// One part: no letters needs no call; otherwise up to two attempts,
+    /// retrying a provider error or an unreadable reply. `None` when the part
+    /// is already in the target language; also returns whether it was retried.
     async fn translate_part(
         &self,
         user: &MacroUserIdStr<'static>,
-        prepared: &Prepared,
-        index: usize,
-        payload: &str,
+        part: &str,
         letters: bool,
         format: ContentFormat,
         language: Language,
-    ) -> Result<(Outcome, bool), TranslationError> {
+    ) -> Result<(Option<String>, bool), TranslationError> {
         if !letters {
-            return Ok((Outcome::Same, false));
+            return Ok((None, false));
         }
         for attempt in 0..2 {
             // The bound is shared by requests, not multiplied by each message's parts.
@@ -431,25 +414,50 @@ impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
                     .await
                     .map_err(|_| TranslationError::Provider)?;
                 self.translator
-                    .translate(user.clone(), payload, format, language)
+                    .translate(user.clone(), part, format, language)
                     .await
                     // The provider's error text can quote the part; log its kind only.
                     .inspect_err(|_| tracing::warn!(attempt, "translation provider call failed"))
                     .ok()
                     .flatten()
             };
-            let outcome = match reply {
-                Some(TranslatedPart::AlreadyInTarget) => Some(Outcome::Same),
-                Some(TranslatedPart::Translated(text)) if text == payload => Some(Outcome::Same),
-                Some(TranslatedPart::Translated(text)) => prepared.check(index, &text),
-                None => None,
-            };
-            if let Some(outcome) = outcome {
-                return Ok((outcome, attempt > 0));
+            match reply {
+                Some(TranslatedPart::AlreadyInTarget) => return Ok((None, attempt > 0)),
+                Some(TranslatedPart::Translated(text)) if text == part => {
+                    return Ok((None, attempt > 0));
+                }
+                Some(TranslatedPart::Translated(text)) => return Ok((Some(text), attempt > 0)),
+                None => {}
             }
         }
         Err(TranslationError::Provider)
     }
+}
+
+/// Letters outside tags (`<ZQxxxx/>` keys, HTML elements) and character
+/// references; a part without any is not sent.
+fn has_letters(part: &str) -> bool {
+    let mut chars = part.chars().peekable();
+    while let Some(value) = chars.next() {
+        let tag = value == '<'
+            && chars
+                .peek()
+                .is_some_and(|next| next.is_ascii_alphabetic() || *next == '/');
+        let reference = value == '&'
+            && chars
+                .peek()
+                .is_some_and(|next| next.is_ascii_alphanumeric() || *next == '#');
+        if tag {
+            chars.by_ref().find(|value| *value == '>');
+        } else if reference {
+            chars
+                .by_ref()
+                .find(|value| *value == ';' || value.is_whitespace());
+        } else if value.is_alphabetic() {
+            return true;
+        }
+    }
+    false
 }
 
 fn outcome_name(response: &TranslateResponse) -> &'static str {

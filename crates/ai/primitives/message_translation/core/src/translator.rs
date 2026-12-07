@@ -1,6 +1,5 @@
 //! The provider port. Everything provider-independent (access, loading,
-//! cache, preparation, splitting, validation, rebuild, errors)
-//! stays in the service.
+//! cache, masking, retries, errors) stays in the service.
 use std::future::Future;
 
 use macro_user_id::user_id::MacroUserIdStr;
@@ -26,10 +25,10 @@ pub enum TranslatedPart {
     AlreadyInTarget,
 }
 
-/// Translates one prepared part: Markdown or HTML in which every untranslatable
-/// piece is an `<xN/>` placeholder and HTML elements carry only an `i` index.
-/// Each part is one provider request; the service runs, retries and validates
-/// parts.
+/// Translates one masked part: Markdown or HTML in which everything that must
+/// not change is a `<ZQxxxx/>` key and HTML elements carry only a `k`
+/// attribute. Each part is one provider request; the service runs and retries
+/// parts, and the masker checks them.
 pub trait Translator: Send + Sync {
     /// Model and version, part of every cache key.
     const IDENTITY: TranslatorIdentity;

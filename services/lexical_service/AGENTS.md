@@ -30,11 +30,14 @@ then bind it to a route here. Persistence and CRDT sync belong to
   and autolink nodes and can prepare an href-only Loro update for
   destinations the importer verified. Keep code, unmapped block anchors and
   unresolved references out of the update.
-- `POST /email/translation-regions` (message translation, cache misses only)
-  swaps signatures, quoted history and hidden content for `<x p="N"></x>`
-  (table parts: emptied with `x-p="N"`, so parsers never move them) so they
-  are never translated; keep the explicit close tag, and bump the
-  translation `PREPARATION_VERSION` when these rules change.
+## Text masking (`/text/*`)
+
+- `/text/mask` and `/text/unmask` (`src/lib/text-mask`) are stateless: keys
+  are content hashes, so unmask masks the original again with the same
+  `maxPartChars`. Bump the translation `PREPARATION_VERSION` on rule changes.
+- Email HTML: linkedom never moves nodes out of tables. Keys are empty
+  `<zqxxxx></zqxxxx>` elements until serialized (a parser reads `<ZQXXXX/>`
+  as an open tag); originals go back after serializing, never re-parsed.
 
 ## Checks
 
