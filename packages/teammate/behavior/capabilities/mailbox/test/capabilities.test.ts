@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { invoke } from '../../../../test/invoke.ts';
+import type { ContactPorts } from '../../approvals/contact.ts';
 import {
   cancelQueuedEmail,
   listMyEmail,
@@ -9,7 +10,6 @@ import {
   replyToMyEmail,
   sendMyEmail,
 } from '../index.ts';
-import type { ContactPorts } from '../../approvals/contact.ts';
 import type { Mail, Mailbox, MailWithBody } from '../macro.ts';
 
 const inbound: Mail = {
@@ -96,6 +96,7 @@ const rig = ({
     team: async () => ({
       ids: new Set(['macro|owner@example.com', 'macro|ada@example.com']),
     }),
+    mine: async () => new Set<string>(),
     mailedMe: async () => new Set(['person@example.org']),
     others: async () => [],
     posted: async () => new Set(),

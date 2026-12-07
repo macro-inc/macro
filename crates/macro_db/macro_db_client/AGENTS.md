@@ -1,9 +1,9 @@
 # macro_db_client
 
-MacroDB migrations and compile-time checked queries for tables in `src/lib.rs`.
-Check ownership before adding queries: many tables migrate here but their
-queries belong to feature crates. See the [database guide](../../../docs/development/database.md),
-`migration-review` and `query-writing` skills, and [MacroDB runbook](../../../docs/runbooks/macrodb.md).
+MacroDB migrations and compile-time checked queries for `src/lib.rs` tables.
+Many tables migrate here but their domain owns queries; check the owner first.
+Rules: [database guide](../../../docs/development/database.md), `migration-review`
+and `query-writing`. Operations: [MacroDB runbook](../../../docs/runbooks/macrodb.md).
 
 ## Checks
 
@@ -15,6 +15,8 @@ queries belong to feature crates. See the [database guide](../../../docs/develop
 
 ## Gotchas
 
+- Dependency backfill, locking and retry rules: [properties](../../databases/properties/README.md).
+- Immutable task bindings and scope queries: [README](README.md#task-catalog-bindings).
 - `entity_access`, `"Document"`, `"Chat"`, `"Project"` and `document_sub_type`
   carry `source_items` triggers: DDL locking one stalls writers to all five, so
   set a short `lock_timeout`; batch mass updates, and writers stay READ

@@ -15,6 +15,8 @@ const ports = (
     team: async () => ({
       ids: new Set(['macro|owner@example.com', 'macro|ada@example.com']),
     }),
+    mine: async () =>
+      new Set(['agent@agents.example.com', 'agent-account@example.com']),
     mailedMe: async () => new Set(['grace@example.org']),
     others: async (channelId) =>
       channelId === 'shared'
@@ -47,6 +49,39 @@ test('outside the team and never wrote first: only those count', async () => {
     'macro|bob@example.net',
   ]);
   expect(await chatOutsiders(contact, 'team')).toEqual([]);
+});
+
+test('mail to the agent itself is never contact with an outsider', async () => {
+  const contact = ports();
+
+  expect(
+    await emailOutsiders(contact, [
+      'Agent <AGENT@agents.example.com>',
+      'agent-account@example.com',
+    ])
+  ).toEqual([]);
+  expect(
+    await emailOutsiders(contact, [
+      'agent@agents.example.com',
+      'bob@example.net',
+    ])
+  ).toEqual(['bob@example.net']);
+});
+
+test('mail to someone who wrote reads nothing more, and mail to the agent itself never reads the team', async () => {
+  const unread = async (): Promise<never> => {
+    throw new Error('not read');
+  };
+  expect(
+    await emailOutsiders({ ...ports(), mine: unread, team: unread }, [
+      'grace@example.org',
+    ])
+  ).toEqual([]);
+  expect(
+    await emailOutsiders({ ...ports(), team: unread }, [
+      'agent@agents.example.com',
+    ])
+  ).toEqual([]);
 });
 
 test('a first message to an outsider goes only with an approval it uses up', async () => {

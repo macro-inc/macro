@@ -9,3 +9,6 @@ pub mod kafka_publisher;
 
 /// Session dependencies for PR updates.
 pub mod agent_sessions;
+
+/// Task dependency neighbors through the properties read model.
+pub mod task_dependency_neighbors;
