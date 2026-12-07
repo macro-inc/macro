@@ -67,10 +67,14 @@ pub(crate) fn scalar(v: &Value) -> Option<String> {
     (!s.is_empty()).then(|| s.chars().take(MAX_LEN).collect())
 }
 
-/// Whether the token may go to `userinfo`: the issuer's own host, the MCP
+/// Whether the token may go to `userinfo`: over https only, to the issuer's
+/// own host, the MCP
 /// server's, or a subdomain of the issuer's domain (`api.vercel.com` for
 /// `vercel.com`). The token is the user's; it goes nowhere else.
 fn may_send_to(userinfo: &Url, issuer: &Url, server: &Url) -> bool {
+    if userinfo.scheme() != "https" {
+        return false;
+    }
     let Some(host) = userinfo.host_str() else {
         return false;
     };
