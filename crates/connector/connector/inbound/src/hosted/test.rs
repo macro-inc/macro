@@ -1,0 +1,456 @@
+use std::sync::Arc;
+
+use axum::body::Body;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use connector_core::model::{ERROR_HEADER, Error, Field, Input, Screen, Secret, SessionId, Step};
+use http::{Request, StatusCode, header};
+use sha2::{Digest, Sha256};
+
+use crate::public_router;
+use crate::test::{PARTITION, Seen, Stub, assert_service_error, body_bytes, edge, send};
+
+fn field(name: &str, label: &str, secret: bool, note: Option<&str>) -> Field {
+    Field {
+        name: name.into(),
+        label: label.into(),
+        secret,
+        config: false,
+        note: note.map(Into::into),
+    }
+}
+
+fn redirect_to(url: &str) -> Screen {
+    Screen::Step(Step::Redirect(url.parse().unwrap()))
+}
+
+fn assert_security_headers(response: &axum::response::Response) {
+    let headers = response.headers();
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    assert_eq!(headers[header::REFERRER_POLICY], "no-referrer");
+    assert_eq!(headers[header::X_FRAME_OPTIONS], "DENY");
+    assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    let csp = headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
+    for directive in [
+        "default-src 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+        "base-uri 'none'",
+    ] {
+        assert!(csp.contains(directive), "{csp} lacks {directive}");
+    }
+    assert!(!csp.contains("unsafe-inline"));
+}
+
+async fn text(response: axum::response::Response) -> String {
+    String::from_utf8(body_bytes(response).await.to_vec()).unwrap()
+}
+
+#[tokio::test]
+async fn opening_the_page_starts_the_flow_and_redirects_with_303() {
+    let stub = Stub::showing(redirect_to(
+        "https://api.notion.com/v1/oauth/authorize?state=x",
+    ));
+    let response = send(
+        public_router(edge(&stub)),
+        Request::get("/connect/s-1").body(Body::empty()).unwrap(),
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        response.headers()[header::LOCATION],
+        "https://api.notion.com/v1/oauth/authorize?state=x"
+    );
+    assert_security_headers(&response);
+    let [
+        Seen::Page {
+            session,
+            input: Input::Start,
+        },
+    ] = &stub.seen()[..]
+    else {
+        panic!("expected one page start");
+    };
+    assert_eq!(session, &SessionId("s-1".into()));
+}
+
+#[tokio::test]
+async fn a_form_step_renders_escaped_fields_with_secrets_as_passwords() {
+    let stub = Stub::showing(Screen::Step(Step::Form(vec![
+        field("shop", "Shop <b>name</b>", false, Some("e.g. acme & co")),
+        field(
+            "api_key\"><script>alert(1)</script>",
+            "<script>alert('label')</script>",
+            true,
+            Some("<img src=x onerror=alert(1)>"),
+        ),
+    ])));
+    let response = send(
+        public_router(edge(&stub)),
+        Request::get("/connect/s-1").body(Body::empty()).unwrap(),
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()[header::CONTENT_TYPE],
+        "text/html; charset=utf-8"
+    );
+    assert_security_headers(&response);
+    let html = text(response).await;
+
+    assert!(!html.contains("<script"), "{html}");
+    assert!(!html.contains("<img"), "{html}");
+    assert!(!html.contains("<b>"), "{html}");
+    assert!(
+        html.contains("Shop &#60;b&#62;name&#60;/b&#62;")
+            || html.contains("Shop &lt;b&gt;name&lt;/b&gt;"),
+        "{html}"
+    );
+    assert!(
+        html.contains("acme &#38; co") || html.contains("acme &amp; co"),
+        "{html}"
+    );
+    assert!(html.contains("name=\"shop\" type=\"text\""), "{html}");
+    assert!(html.contains("type=\"password\""), "{html}");
+    assert_eq!(html.matches("type=\"password\"").count(), 1);
+    assert!(html.contains("<form method=\"post\">"), "{html}");
+}
+
+#[tokio::test]
+async fn the_inline_style_matches_the_csp_hash() {
+    let stub = Stub::showing(Screen::Step(Step::Form(vec![field(
+        "key", "Key", true, None,
+    )])));
+    let response = send(
+        public_router(edge(&stub)),
+        Request::get("/connect/s-1").body(Body::empty()).unwrap(),
+    )
+    .await;
+    let csp = response.headers()[header::CONTENT_SECURITY_POLICY]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let html = text(response).await;
+
+    let style = html
+        .split("<style>")
+        .nth(1)
+        .and_then(|rest| rest.split("</style>").next())
+        .unwrap();
+    let hash = STANDARD.encode(Sha256::digest(style.as_bytes()));
+    assert!(csp.contains(&format!("style-src 'sha256-{hash}'")), "{csp}");
+}
+
+#[tokio::test]
+async fn submitting_the_form_passes_every_value_as_a_secret() {
+    let stub = Stub::showing(Screen::Step(Step::Form(vec![field(
+        "api_key",
+        "API key",
+        true,
+        Some("That key was refused"),
+    )])));
+    let response = send(
+        public_router(edge(&stub)),
+        Request::post("/connect/s-1")
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Body::from("api_key=sk%2Dlive%26x&shop=acme"))
+            .unwrap(),
+    )
+    .await;
+
+    // The step came back with a note: the form again.
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_security_headers(&response);
+    assert!(text(response).await.contains("That key was refused"));
+
+    let [
+        Seen::Page {
+            session,
+            input: Input::Form(values),
+        },
+    ] = &stub.seen()[..]
+    else {
+        panic!("expected one form submission");
+    };
+    assert_eq!(session, &SessionId("s-1".into()));
+    assert_eq!(values["api_key"], Secret("sk-live&x".into()));
+    assert_eq!(values["shop"], Secret("acme".into()));
+}
+
+#[tokio::test]
+async fn a_redirect_after_a_form_post_is_a_page_that_navigates() {
+    let screens = [
+        redirect_to("https://acme.myshopify.com/admin/oauth/authorize?a=1&b=2"),
+        Screen::Done {
+            redirect: "https://acme.myshopify.com/admin/oauth/authorize?a=1&b=2"
+                .parse()
+                .unwrap(),
+        },
+    ];
+    for screen in screens {
+        let stub = Stub::showing(screen);
+        let response = send(
+            public_router(edge(&stub)),
+            Request::post("/connect/s-1")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from("shop=acme"))
+                .unwrap(),
+        )
+        .await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(!response.headers().contains_key(header::LOCATION));
+        assert_security_headers(&response);
+        let html = text(response).await;
+        let escaped = "https://acme.myshopify.com/admin/oauth/authorize?a=1&#38;b=2";
+        let escaped_named = "https://acme.myshopify.com/admin/oauth/authorize?a=1&amp;b=2";
+        assert!(
+            html.contains(&format!("content=\"0;url={escaped}\""))
+                || html.contains(&format!("content=\"0;url={escaped_named}\"")),
+            "{html}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_form_post_that_is_not_urlencoded_is_invalid() {
+    let stub = Arc::new(Stub::default());
+    let response = send(
+        public_router(edge(&stub)),
+        Request::post("/connect/s-1")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from("{}"))
+            .unwrap(),
+    )
+    .await;
+
+    assert_security_headers(&response);
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(stub.seen().is_empty());
+}
+
+#[tokio::test]
+async fn done_redirects_to_macro_with_303() {
+    let stub = Arc::new(Stub::default());
+    let response = send(
+        public_router(edge(&stub)),
+        Request::get("/connect/s-1").body(Body::empty()).unwrap(),
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        response.headers()[header::LOCATION],
+        "https://macro.example/connected"
+    );
+}
+
+#[tokio::test]
+async fn the_callback_passes_its_query_and_redirects() {
+    let stub = Arc::new(Stub::default());
+    let response = send(
+        public_router(edge(&stub)),
+        Request::get("/v1/oauth/callback?code=abc%2B1&state=s-1.nonce")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        response.headers()[header::LOCATION],
+        "https://macro.example/connected"
+    );
+    assert_security_headers(&response);
+    let [Seen::Callback { query }] = &stub.seen()[..] else {
+        panic!("expected one callback");
+    };
+    assert_eq!(query["code"], "abc+1");
+    assert_eq!(query["state"], "s-1.nonce");
+    assert_eq!(query.len(), 2);
+}
+
+#[tokio::test]
+async fn a_callback_cannot_show_a_form() {
+    let stub = Stub::showing(Screen::Step(Step::Form(vec![field(
+        "key", "Key", true, None,
+    )])));
+    let response = send(
+        public_router(edge(&stub)),
+        Request::get("/v1/oauth/callback?state=s-1")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+
+    assert_security_headers(&response);
+    assert_service_error(
+        response,
+        StatusCode::SERVICE_UNAVAILABLE,
+        &Error::Unavailable,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_redirect_that_is_not_http_is_refused() {
+    let stub = Stub::showing(redirect_to("javascript:alert(1)"));
+    let response = send(
+        public_router(edge(&stub)),
+        Request::get("/connect/s-1").body(Body::empty()).unwrap(),
+    )
+    .await;
+
+    assert!(!response.headers().contains_key(header::LOCATION));
+    assert_service_error(
+        response,
+        StatusCode::SERVICE_UNAVAILABLE,
+        &Error::Unavailable,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn hosted_errors_carry_the_security_headers_and_the_error() {
+    let stub = Stub::failing(Error::NotFound);
+    let router = public_router(edge(&stub));
+
+    let page = send(
+        router.clone(),
+        Request::get("/connect/expired")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_security_headers(&page);
+    assert_service_error(page, StatusCode::NOT_FOUND, &Error::NotFound).await;
+
+    let callback = send(
+        router,
+        Request::get("/v1/oauth/callback?state=gone")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_security_headers(&callback);
+    assert_service_error(callback, StatusCode::NOT_FOUND, &Error::NotFound).await;
+}
+
+#[tokio::test]
+async fn the_client_metadata_document_is_served_by_host_byte_for_byte() {
+    let stub = Arc::new(Stub::default());
+    let router = public_router(edge(&stub));
+
+    for host in ["connect.example", "connect-legacy.example"] {
+        let response = send(
+            router.clone(),
+            Request::get("/v1/oauth/client-metadata.json")
+                .header(header::HOST, host)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
+        assert!(!response.headers().contains_key(ERROR_HEADER));
+        let expected = format!(
+            "{{\"client_id\":\"https://{host}/v1/oauth/client-metadata.json\",\n  \"redirect_uris\":[\"https://{host}/v1/oauth/callback\"]}}"
+        );
+        assert_eq!(body_bytes(response).await, expected.as_bytes());
+    }
+
+    // HTTP/2 carries the host as the URI's authority.
+    let response = send(
+        router.clone(),
+        Request::get("https://connect.example/v1/oauth/client-metadata.json")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(
+        body_bytes(response)
+            .await
+            .starts_with(b"{\"client_id\":\"https://connect.example/")
+    );
+
+    let unknown = send(
+        router.clone(),
+        Request::get("/v1/oauth/client-metadata.json")
+            .header(header::HOST, "evil.example")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_service_error(unknown, StatusCode::NOT_FOUND, &Error::NotFound).await;
+
+    let hostless = send(
+        router,
+        Request::get("/v1/oauth/client-metadata.json")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(hostless.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn a_partitioned_client_metadata_document_is_served_byte_for_byte() {
+    let stub = Arc::new(Stub::default());
+    let router = public_router(edge(&stub));
+
+    let response = send(
+        router.clone(),
+        Request::get(format!(
+            "/v1/oauth/clients/{PARTITION}/client-metadata.json"
+        ))
+        .header(header::HOST, "connect.example")
+        .body(Body::empty())
+        .unwrap(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
+    let expected = format!(
+        "{{\"client_id\":\"https://connect.example/v1/oauth/clients/{PARTITION}/client-metadata.json\"}}"
+    );
+    assert_eq!(body_bytes(response).await, expected.as_bytes());
+
+    for (host, partition) in [
+        ("connect.example", "ffffffffffffffffffffffffffffffff"),
+        ("connect-legacy.example", PARTITION),
+    ] {
+        let response = send(
+            router.clone(),
+            Request::get(format!(
+                "/v1/oauth/clients/{partition}/client-metadata.json"
+            ))
+            .header(header::HOST, host)
+            .body(Body::empty())
+            .unwrap(),
+        )
+        .await;
+        assert_service_error(response, StatusCode::NOT_FOUND, &Error::NotFound).await;
+    }
+}
+
+#[tokio::test]
+async fn the_public_router_serves_none_of_the_private_api() {
+    let stub = Arc::new(Stub::default());
+    let router = public_router(edge(&stub));
+    for path in ["/providers", "/connections", "/connections/c-1/proxy/v1"] {
+        let response = send(
+            router.clone(),
+            Request::get(path)
+                .header(header::AUTHORIZATION, "Bearer alice-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+    }
+    assert!(stub.seen().is_empty());
+}

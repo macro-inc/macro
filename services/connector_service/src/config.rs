@@ -1,0 +1,303 @@
+//! The binary's configuration: loaded once at startup with `macro_config`,
+//! then checked into [`Settings`], so a missing or unusable value stops the
+//! boot with an error naming it.
+//!
+//! Stable URLs are not here: they are typed in `service_urls`
+//! (`ConnectorPublicUrl`, `ConnectorLegacyPublicUrl`, `ConnectorEventsUrl`,
+//! `AppServiceUrl`). Macro token verification reads `macro_auth`'s own
+//! variables (`AUDIENCE`, `ISSUER`, `MACRO_API_TOKEN_ISSUER`,
+//! `JWT_SECRET_KEY`, `MACRO_API_TOKEN_PUBLIC_KEY`), and `macro_aws_config`
+//! reads `LOCAL_AWS_URL`.
+
+#[cfg(test)]
+mod test;
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+pub use macro_env::Environment;
+use macro_env_var::env_vars;
+use serde::Deserialize;
+
+env_vars! {
+    /// The connector's own Postgres (not macrodb). A secret.
+    pub struct ConnectorDatabaseUrl;
+    /// The KMS key the vault generates data keys under: an ID, ARN or alias
+    /// made by infrastructure.
+    pub struct ConnectorKmsKeyId;
+}
+
+/// What `macro_config` loads. Every field without a default is required.
+#[derive(macro_config::MacroConfig)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub struct Config {
+    /// `local`, `dev` or `prod`. Unset is production, as in every Macro service.
+    #[macro_config_default(Environment::new_or_prod())]
+    pub environment: Environment,
+    /// The private API's port (Macro's network only).
+    #[macro_config_default(8080)]
+    pub port: u16,
+    /// The public port: hosted connect pages, OAuth callback, CIMD documents.
+    #[macro_config_default(18080)]
+    pub public_port: u16,
+    /// The connector database.
+    pub connector_database_url: ConnectorDatabaseUrl,
+    /// Connections in the repositories' pool.
+    #[macro_config_default(10)]
+    pub database_max_connections: u32,
+    /// Connections in the refresh lock's own pool: each held or awaited
+    /// refresh lock keeps one.
+    #[macro_config_default(5)]
+    pub refresh_lock_max_connections: u32,
+    /// The vault's KMS key.
+    pub connector_kms_key_id: ConnectorKmsKeyId,
+    /// Secrets Manager secret names or ARNs holding the secrets JSON
+    /// (`connector_outbound::secrets`), as a JSON array; merged. Required
+    /// unless `CONNECTOR_LOCAL_SECRETS_FILE` is set.
+    pub connector_secret_ids: Option<Vec<String>>,
+    /// Local development only: read the secrets JSON from this file instead
+    /// of Secrets Manager. Refused unless `ENVIRONMENT=local`.
+    pub connector_local_secrets_file: Option<PathBuf>,
+    /// The per-customer CIMD partitions this deployment serves at
+    /// `/v1/oauth/clients/{partition}/client-metadata.json`, as a JSON array
+    /// of 32-hex strings. Unset is none.
+    #[macro_config_default(Vec::new())]
+    pub connector_cimd_partitions: Vec<CimdPartition>,
+    /// `macro_aws_config`'s LocalStack endpoint. Read here only to refuse it
+    /// unless `ENVIRONMENT=local`.
+    pub local_aws_url: Option<String>,
+    /// How long a connect session stays usable.
+    #[macro_config_default(600)]
+    pub session_ttl_secs: u64,
+    /// A token expiring within this is refreshed before a call.
+    #[macro_config_default(120)]
+    pub refresh_early_secs: u64,
+    /// Seconds between `Housekeeping::refresh_due` rounds.
+    #[macro_config_default(60)]
+    pub refresh_interval_secs: u64,
+    /// TEMPORARY, local only: skip `DefinitionCatalog::check` and the core's
+    /// housekeeping while `connector_core` is still a `todo!()` stub. The
+    /// health route then answers 503. Refused unless `ENVIRONMENT=local`.
+    /// Delete once the core lands.
+    #[macro_config_default(false)]
+    pub connector_temporary_skip_core_check: bool,
+    /// `refresh_due`'s horizon: refresh tokens expiring within this.
+    #[macro_config_default(900)]
+    pub refresh_horizon_secs: u64,
+    /// Connections `refresh_due` takes per round.
+    #[macro_config_default(100)]
+    pub refresh_batch: usize,
+    /// Seconds between `Housekeeping::expire_sessions` rounds.
+    #[macro_config_default(60)]
+    pub expire_interval_secs: u64,
+    /// Seconds between webhook delivery rounds.
+    #[macro_config_default(5)]
+    pub deliver_interval_secs: u64,
+    /// Outbox rows a delivery round takes.
+    #[macro_config_default(100)]
+    pub deliver_batch: usize,
+}
+
+impl Config {
+    /// Loads from `APP_SECRETS_JSON` or the environment; a missing required
+    /// value is an error naming it.
+    pub fn from_env() -> Result<Self, macro_config::MacroConfigError> {
+        macro_config::ConfigLoader::load::<Config>()
+    }
+}
+
+/// Where provider and service secrets come from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SecretsSource {
+    /// AWS Secrets Manager, these secret IDs merged.
+    Aws(Vec<String>),
+    /// A local file: `ENVIRONMENT=local` only.
+    LocalFile(PathBuf),
+}
+
+/// A per-customer CIMD partition: 32 lowercase hex characters (Macro
+/// Connect's hash of the customer ID).
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub struct CimdPartition(String);
+
+impl CimdPartition {
+    /// The partition as it appears in the URL path.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "read once connector-core adds ServiceConfig::cimd_partitions"
+        )
+    )]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for CimdPartition {
+    type Error = ConfigError;
+
+    fn try_from(text: String) -> Result<Self, ConfigError> {
+        let is_hex = text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+        if text.len() != CIMD_PARTITION_LENGTH || !is_hex {
+            return Err(ConfigError::CimdPartition(text));
+        }
+        Ok(CimdPartition(text))
+    }
+}
+
+const CIMD_PARTITION_LENGTH: usize = 32;
+
+/// One scheduled job's cadence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Every {
+    /// Time between the starts of two rounds (a slow round delays the next).
+    pub interval: Duration,
+    /// Items a round takes.
+    pub batch: usize,
+}
+
+/// The configuration, checked.
+#[derive(Clone, Debug)]
+pub struct Settings {
+    pub environment: Environment,
+    pub private_port: u16,
+    pub public_port: u16,
+    pub database_url: String,
+    pub database_max_connections: u32,
+    pub refresh_lock_max_connections: u32,
+    pub kms_key_id: String,
+    pub secrets: SecretsSource,
+    pub cimd_partitions: Vec<CimdPartition>,
+    pub session_ttl_secs: u64,
+    pub refresh_early_secs: u64,
+    pub refresh_horizon_secs: u64,
+    /// TEMPORARY: see `Config::connector_temporary_skip_core_check`.
+    pub skip_core_check: bool,
+    pub refresh: Every,
+    pub expire: Every,
+    pub deliver: Every,
+}
+
+/// A configuration that loads but can't be used. Never quotes a secret.
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error(
+        "CONNECTOR_LOCAL_SECRETS_FILE is for local development only and is refused when \
+         ENVIRONMENT is {0:?}; hosted deployments read Secrets Manager (CONNECTOR_SECRET_IDS)"
+    )]
+    LocalSecretsInHostedEnvironment(Environment),
+    #[error("LOCAL_AWS_URL (LocalStack) is refused when ENVIRONMENT is {0:?}")]
+    LocalAwsInHostedEnvironment(Environment),
+    #[error("CONNECTOR_TEMPORARY_SKIP_CORE_CHECK is refused when ENVIRONMENT is {0:?}")]
+    SkipCoreCheckInHostedEnvironment(Environment),
+    #[error("set both CONNECTOR_LOCAL_SECRETS_FILE and CONNECTOR_SECRET_IDS: pick one")]
+    TwoSecretsSources,
+    #[error(
+        "missing required value: CONNECTOR_SECRET_IDS (or, with ENVIRONMENT=local only, \
+         CONNECTOR_LOCAL_SECRETS_FILE)"
+    )]
+    NoSecretsSource,
+    #[error("CONNECTOR_CIMD_PARTITIONS: {0:?} is not 32 lowercase hex characters")]
+    CimdPartition(String),
+    #[error("{0} must be greater than zero")]
+    Zero(&'static str),
+    #[error("PORT and PUBLIC_PORT must differ: the private API never shares the public listener")]
+    SamePort,
+}
+
+impl Config {
+    /// Checks the loaded values. Run once at startup; the error stops the boot.
+    pub fn settings(&self) -> Result<Settings, ConfigError> {
+        let hosted = is_hosted(self.environment);
+        if hosted && self.local_aws_url.is_some() {
+            return Err(ConfigError::LocalAwsInHostedEnvironment(self.environment));
+        }
+        if hosted && self.connector_temporary_skip_core_check {
+            return Err(ConfigError::SkipCoreCheckInHostedEnvironment(
+                self.environment,
+            ));
+        }
+        if self.port == self.public_port {
+            return Err(ConfigError::SamePort);
+        }
+
+        let secrets = self.secrets_source()?;
+
+        let every = |interval_secs: u64, batch: usize, names: (&'static str, &'static str)| {
+            if interval_secs == 0 {
+                return Err(ConfigError::Zero(names.0));
+            }
+            if batch == 0 {
+                return Err(ConfigError::Zero(names.1));
+            }
+            Ok(Every {
+                interval: Duration::from_secs(interval_secs),
+                batch,
+            })
+        };
+        let refresh = every(
+            self.refresh_interval_secs,
+            self.refresh_batch,
+            ("REFRESH_INTERVAL_SECS", "REFRESH_BATCH"),
+        )?;
+        // expire_sessions takes no batch; the core bounds its own.
+        let expire = every(
+            self.expire_interval_secs,
+            1,
+            ("EXPIRE_INTERVAL_SECS", "EXPIRE_INTERVAL_SECS"),
+        )?;
+        let deliver = every(
+            self.deliver_interval_secs,
+            self.deliver_batch,
+            ("DELIVER_INTERVAL_SECS", "DELIVER_BATCH"),
+        )?;
+
+        Ok(Settings {
+            environment: self.environment,
+            private_port: self.port,
+            public_port: self.public_port,
+            database_url: self.connector_database_url.as_ref().to_owned(),
+            database_max_connections: self.database_max_connections,
+            refresh_lock_max_connections: self.refresh_lock_max_connections,
+            kms_key_id: self.connector_kms_key_id.as_ref().to_owned(),
+            secrets,
+            cimd_partitions: self.connector_cimd_partitions.clone(),
+            session_ttl_secs: self.session_ttl_secs,
+            refresh_early_secs: self.refresh_early_secs,
+            refresh_horizon_secs: self.refresh_horizon_secs,
+            skip_core_check: self.connector_temporary_skip_core_check,
+            refresh,
+            expire,
+            deliver,
+        })
+    }
+
+    /// The local file only when asked for explicitly and only locally; never
+    /// a fallback for Secrets Manager.
+    fn secrets_source(&self) -> Result<SecretsSource, ConfigError> {
+        let local_file = self.connector_local_secrets_file.as_ref();
+        let secret_ids = self
+            .connector_secret_ids
+            .as_ref()
+            .filter(|ids| !ids.is_empty());
+
+        match (local_file, secret_ids) {
+            (Some(_), _) if is_hosted(self.environment) => Err(
+                ConfigError::LocalSecretsInHostedEnvironment(self.environment),
+            ),
+            (Some(_), Some(_)) => Err(ConfigError::TwoSecretsSources),
+            (Some(path), None) => Ok(SecretsSource::LocalFile(path.clone())),
+            (None, Some(ids)) => Ok(SecretsSource::Aws(ids.clone())),
+            (None, None) => Err(ConfigError::NoSecretsSource),
+        }
+    }
+}
+
+/// Anything but a local run.
+fn is_hosted(environment: Environment) -> bool {
+    !matches!(environment, Environment::Local)
+}

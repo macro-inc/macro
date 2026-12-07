@@ -9,5 +9,32 @@ name = "connector_service"
 path = "src/main.rs"
 
 [dependencies]
+aws-sdk-secretsmanager = { workspace = true }
+aws-types = { workspace = true }
+axum = { workspace = true }
 connector_core = { workspace = true }
+connector_defs = { workspace = true }
+connector_inbound = { workspace = true }
+connector_outbound = { workspace = true }
+macro_auth = { workspace = true }
+macro_aws_config = { workspace = true }
+macro_config = { workspace = true }
+macro_entrypoint = { workspace = true }
+macro_env = { workspace = true }
+macro_env_var = { workspace = true }
+macro_kms = { workspace = true }
+rootcause = { workspace = true }
+secretsmanager_client = { workspace = true }
+serde = { workspace = true }
+service_urls = { workspace = true }
+sqlx = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
+
+[dev-dependencies]
+http-body-util = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+tower = { workspace = true, features = ["util"] }
