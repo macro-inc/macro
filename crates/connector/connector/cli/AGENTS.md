@@ -4,6 +4,10 @@
 service's store. Run book, refusals and mapping: [README](README.md). Family
 guide: [`connector`](../AGENTS.md).
 
+**On hold (2026-12-06):** whether Macro Connect's grants migrate at all is
+undecided, so this job is frozen as it is: don't extend it, or anything that
+only serves it (per-customer partition URLs), until that is decided.
+
 ## Gotchas
 
 - Dry run by default (reads, decrypts, writes nothing); `--apply` writes.
