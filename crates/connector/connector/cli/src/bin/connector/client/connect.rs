@@ -70,7 +70,9 @@ pub(crate) struct ConnectArgs {
 pub(crate) struct ConfirmArgs {
     /// The session ID the landing carried.
     session: String,
-    /// The one-time `confirm` code the landing carried.
+    /// The one-time `confirm` code the landing carried (it may start with
+    /// `-`).
+    #[arg(allow_hyphen_values = true)]
     code: String,
 }
 

@@ -267,3 +267,14 @@ fn a_base_url_override_makes_the_uri_absolute() {
         "https://meet.googleapis.com/v2/conferenceRecords"
     );
 }
+
+#[test]
+fn confirm_takes_a_code_that_starts_with_a_hyphen() {
+    #[derive(clap::Parser)]
+    struct Cli {
+        #[command(flatten)]
+        args: super::connect::ConfirmArgs,
+    }
+    let parsed = <Cli as clap::Parser>::try_parse_from(["confirm", "fwd.x.1.sess_a", "-Lcode"]);
+    assert!(parsed.is_ok(), "{:?}", parsed.err());
+}
