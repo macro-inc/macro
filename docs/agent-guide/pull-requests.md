@@ -13,10 +13,12 @@ Label** on phones.
 
 A PR mention (in messages, documents and agent replies), a PR shared on a
 channel message, and an agent session's PR chip open this view once Macro has
-synced the pull request: in a new split beside the conversation on desktop
-(Shift-click too), in place on a phone. The hover card keeps **Open on GitHub**
-one click away. A PR Macro has not synced, or the viewer cannot read, opens on
-GitHub. A channel Magic Chip's PR row still opens GitHub.
+synced the pull request: beside the conversation on desktop (a new split, or
+the pane that already shows that PR), in place on a phone. The hover card keeps
+**Open on GitHub** one click away. A PR Macro has not synced, or the viewer
+cannot read, opens on GitHub; while the viewer's GitHub account is not linked,
+a mention is a plain GitHub link. A channel Magic Chip's PR row still opens
+GitHub.
 
 Macro-linked GitHub pull requests open inside the Reviews shell. In Home's
 preview, PR title/actions contribute to the existing PreviewFrame header;

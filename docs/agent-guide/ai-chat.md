@@ -2048,9 +2048,10 @@ When the session has opened a pull request, a compact `#N` status chip
 appears in the header (top right) and in the side-panel Details. Until
 GitHub has synced the PR, clicking it opens the pull request on GitHub; once
 synced, the chip previews it on hover (with **Open on GitHub**) and a click
-opens the PR view in a new split beside the session (in place on a phone). The icon and status word follow open / merged /
-closed. Merging happens from the PR entity's top bar or from a channel
-Magic Chip's PR row, not from this header chip.
+opens the PR view in a new split beside the session (in place on a phone).
+The icon and status word follow open / merged / closed. Merging happens from
+the PR entity's top bar or from a channel Magic Chip's PR row, not from this
+header chip.
 
 Agent prose sets the documents, sessions, pull requests, and contacts it
 mentions in the accent color, as people mentions already are.
