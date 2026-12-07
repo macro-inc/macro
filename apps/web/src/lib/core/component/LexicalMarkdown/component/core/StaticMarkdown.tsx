@@ -7,6 +7,7 @@ import {
   isEntityMessageCard,
   messageCardRoute,
 } from '@app/features/agent-cards/core/message-card-route';
+import { displayImageUrl } from '@core/util/imageProxy';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import type { CodeNode } from '@lexical/code';
 import { PrismTokenizer } from '@lexical/code';
@@ -720,22 +721,36 @@ const Image: TypedRenderableEntity<ImageNode> = {
     const image = props.node.exportComponentProps();
     const imageSource = useContext(MarkdownImageSourceContext);
     if (!imageSource || image.srcType !== 'url') return ImageDecorator(image);
-    // The surface's own source loads it; if that fails, the image stays the
-    // link a reader can still follow.
+    // If the surface's own source cannot serve it, the image proxy tries
+    // next, then the image stays the link a reader can still follow. Each is
+    // built only when needed.
+    const link = isAllowedLinkUrl(image.url)
+      ? () => (
+          <p class={props.theme.paragraph}>
+            <LinkWithPreview
+              url={image.url}
+              class={props.theme.link}
+              title={image.url}
+            >
+              {image.alt || image.url}
+            </LinkWithPreview>
+          </p>
+        )
+      : undefined;
+    const displayUrl = imageSource(image.url);
+    const proxyUrl = displayImageUrl(image.url);
     return ImageDecorator({
       ...image,
-      displayUrl: imageSource(image.url),
-      errorFallback: isAllowedLinkUrl(image.url) ? (
-        <p class={props.theme.paragraph}>
-          <LinkWithPreview
-            url={image.url}
-            class={props.theme.link}
-            title={image.url}
-          >
-            {image.alt || image.url}
-          </LinkWithPreview>
-        </p>
-      ) : undefined,
+      displayUrl,
+      errorFallback:
+        displayUrl === proxyUrl
+          ? link
+          : () =>
+              ImageDecorator({
+                ...image,
+                displayUrl: proxyUrl,
+                errorFallback: link,
+              }),
     });
   },
 };

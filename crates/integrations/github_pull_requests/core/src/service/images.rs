@@ -44,11 +44,31 @@ where
     Reader: GithubPullRequestImageReader,
 {
     #[tracing::instrument(
-        err,
         skip_all,
-        fields(attachment_id = tracing::field::Empty, body = tracing::field::Empty)
+        fields(
+            attachment_id = tracing::field::Empty,
+            body = tracing::field::Empty,
+            outcome = tracing::field::Empty
+        )
     )]
     async fn image(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        url: &str,
+    ) -> Result<GithubPullRequestImage, GithubPullRequestImageError> {
+        // Expected misses are outcomes, not errors; the route logs Macro's own failures.
+        self.read_image(receipt, url).await.inspect_err(|error| {
+            tracing::Span::current().record("outcome", error.kind());
+        })
+    }
+}
+
+impl<PullRequests, Reader> GithubPullRequestImagesServiceImpl<PullRequests, Reader>
+where
+    PullRequests: GithubPullRequestService,
+    Reader: GithubPullRequestImageReader,
+{
+    async fn read_image(
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         url: &str,
@@ -62,7 +82,7 @@ where
             .get_authenticated_user()
             .cloned()
             .map_err(|_| GithubPullRequestImageError::Unauthorized)?;
-        let stored = self.pull_requests.get_pull_request(receipt).await?;
+        let stored = self.pull_requests.get_pull_request_content(receipt).await?;
         let body = PullRequestBody::holding(&stored, attachment)
             .ok_or(GithubPullRequestImageError::NotFound)?;
         span.record("body", body.kind());

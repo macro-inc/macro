@@ -67,8 +67,8 @@ export function MarkdownImage(
   props: ImageDecoratorProps & {
     /** The URL to load a `url` image from instead of {@link displayImageUrl}. */
     displayUrl?: string;
-    /** Shown in place of the image when it fails to load. */
-    errorFallback?: JSX.Element;
+    /** Builds what is shown in place of the image when it fails to load. */
+    errorFallback?: () => JSX.Element;
   }
 ) {
   let imageRef!: HTMLImageElement;
@@ -452,7 +452,7 @@ export function MarkdownImage(
   return (
     <Show
       when={!(props.errorFallback && state() === 'error')}
-      fallback={props.errorFallback}
+      fallback={props.errorFallback?.()}
     >
       {image()}
     </Show>

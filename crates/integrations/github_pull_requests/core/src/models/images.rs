@@ -192,3 +192,19 @@ pub enum GithubPullRequestImageError {
     #[error(transparent)]
     Other(anyhow::Error),
 }
+
+impl GithubPullRequestImageError {
+    /// A fixed name for the error, for span fields. Expected outcomes (a missing attachment, no
+    /// repository access, an unsupported type) are not failures of Macro's.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::NotFound => "not_found",
+            Self::Unauthorized => "unauthorized",
+            Self::Unavailable => "unavailable",
+            Self::Unsupported => "unsupported",
+            Self::Upstream(_) => "upstream",
+            Self::PullRequest(_) => "pull_request",
+            Self::Other(_) => "other",
+        }
+    }
+}

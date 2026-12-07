@@ -38,7 +38,8 @@ pub const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 /// GitHub REST adapter for a pull request's attachment images.
 pub struct GithubPullRequestImageClient<Installations, Client> {
     tokens: InstallationTokenService<Installations, Client>,
-    http: reqwest::Client,
+    api: reqwest::Client,
+    signed: reqwest::Client,
     api_base_url: String,
     signed_origin: String,
 }
@@ -63,13 +64,18 @@ impl<Installations: GithubSyncRepo, Client: GithubSyncClient>
     ) -> Self {
         Self {
             tokens,
+            // The API redirects a renamed or transferred repository to its new name.
+            api: reqwest::Client::builder()
+                .timeout(REQUEST_TIMEOUT)
+                .build()
+                .expect("GitHub API HTTP client"),
             // A signed URL answers with the image itself; a redirect would lead somewhere the
             // URL check never saw.
-            http: reqwest::Client::builder()
+            signed: reqwest::Client::builder()
                 .timeout(REQUEST_TIMEOUT)
                 .redirect(Policy::none())
                 .build()
-                .expect("GitHub HTTP client"),
+                .expect("GitHub attachment HTTP client"),
             api_base_url,
             signed_origin,
         }
@@ -102,11 +108,11 @@ impl<Installations: GithubSyncRepo, Client: GithubSyncClient>
         let mut headers = reqwest::header::HeaderMap::new();
         macro_tower_layers::inject_trace_headers(&mut headers);
         let response = self
-            .http
+            .api
             .get(url)
             .headers(headers)
             .bearer_auth(token)
-            .header("Accept", "application/vnd.github.html+json")
+            .header("Accept", html_media_type(body))
             .header("User-Agent", USER_AGENT)
             .header("X-GitHub-Api-Version", "2022-11-28")
             .send()
@@ -144,7 +150,7 @@ impl<Installations: GithubSyncRepo, Client: GithubSyncClient>
         signed_url: &str,
     ) -> Result<GithubPullRequestImage, GithubPullRequestImageError> {
         let mut response = self
-            .http
+            .signed
             .get(signed_url)
             .header("User-Agent", USER_AGENT)
             .send()
@@ -198,7 +204,6 @@ impl<Installations: GithubSyncRepo, Client: GithubSyncClient> GithubPullRequestI
     #[tracing::instrument(
         name = "github.pull_request_image.read",
         skip_all,
-        err,
         fields(
             repository = %pull_request.repository,
             number = %pull_request.number,
@@ -247,6 +252,17 @@ impl<Installations, Client> GithubPullRequestImageClient<Installations, Client> 
     }
 }
 
+/// The media type that asks for `body`'s rendered HTML: review comments are commit comments to
+/// the API.
+fn html_media_type(body: PullRequestBody) -> &'static str {
+    match body {
+        PullRequestBody::ReviewComment(_) => "application/vnd.github-commitcomment.html+json",
+        PullRequestBody::Description
+        | PullRequestBody::IssueComment(_)
+        | PullRequestBody::Review(_) => "application/vnd.github.html+json",
+    }
+}
+
 /// The least a body's HTML needs: conversation comments are issue comments; the description,
 /// review comments and reviews belong to the pull request.
 fn read_permissions(body: PullRequestBody) -> &'static [(&'static str, &'static str)] {
@@ -266,6 +282,8 @@ fn upstream(failure: UpstreamFailure) -> GithubPullRequestImageError {
 }
 
 fn transport_error(error: reqwest::Error) -> GithubPullRequestImageError {
+    // The URL can be a signed attachment URL, which must not reach the logs.
+    let error = error.without_url();
     tracing::error!(error = ?error, "request to github failed");
     upstream(UpstreamFailure::from_transport(&error))
 }

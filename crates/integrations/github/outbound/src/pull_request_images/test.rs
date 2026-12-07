@@ -164,6 +164,54 @@ async fn reads_an_issue_comment_image_with_an_issues_read_token() {
 }
 
 #[tokio::test]
+async fn reads_a_review_comment_image_through_a_renamed_repository() {
+    let server = MockServer::start().await;
+    let reader = client(&server, serde_json::json!({ "pull_requests": "read" })).await;
+    Mock::given(method("GET"))
+        .and(path("/repos/owner/repo/pulls/comments/9"))
+        .respond_with(ResponseTemplate::new(301).insert_header(
+            "location",
+            format!("{}/repos/owner/renamed/pulls/comments/9", server.uri()),
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/owner/renamed/pulls/comments/9"))
+        .and(header("Authorization", "Bearer repository-read-token"))
+        .and(header(
+            "Accept",
+            "application/vnd.github-commitcomment.html+json",
+        ))
+        .respond_with(rendered(signed_image_html()))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(SIGNED_PATH))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "image/png")
+                .set_body_bytes(b"\x89PNG".to_vec()),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let image = reader
+        .read(
+            &user(),
+            &pull_request(),
+            PullRequestBody::ReviewComment(9),
+            attachment(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(image.bytes, b"\x89PNG");
+}
+
+#[tokio::test]
 async fn an_attachment_github_renders_no_image_for_is_not_found() {
     let server = MockServer::start().await;
     let reader = client(&server, serde_json::json!({ "pull_requests": "read" })).await;

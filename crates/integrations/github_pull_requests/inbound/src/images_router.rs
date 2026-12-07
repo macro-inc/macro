@@ -145,7 +145,9 @@ pub struct ImageQuery {
         (status = 503, body = ErrorResponse),
     )
 )]
-#[tracing::instrument(err, skip_all)]
+// No `err`: a missing attachment or no repository access is an expected answer, and the
+// response logs Macro's own failures.
+#[tracing::instrument(skip_all)]
 pub async fn get_github_pull_request_image_handler<S, AccessSvc, Auth>(
     State(state): State<GithubPullRequestImagesRouterState<S, AccessSvc, Auth>>,
     access: ForeignEntityAccessLevelExtractor<ViewAccessLevel, AccessSvc, Auth>,

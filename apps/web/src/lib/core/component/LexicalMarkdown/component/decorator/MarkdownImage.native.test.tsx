@@ -119,6 +119,7 @@ describe('markdown images in the native apps', () => {
     const attachment =
       'https://github.com/user-attachments/assets/e219d3e6-d2cd-4222-8f04-9838f84db1a3';
     const displayUrl = pullRequestImageUrl('pr-1', attachment);
+    const errorFallback = vi.fn(() => <a href={attachment}>Shot</a>);
     const view = render(() => (
       <MarkdownImage
         {...unsetMedia}
@@ -126,6 +127,7 @@ describe('markdown images in the native apps', () => {
         url={attachment}
         alt="Shot"
         displayUrl={displayUrl}
+        errorFallback={errorFallback}
       />
     ));
     const image = view.container.querySelector('img')!;
@@ -135,6 +137,10 @@ describe('markdown images in the native apps', () => {
       displayUrl,
       expect.objectContaining({ signal: expect.any(AbortSignal) })
     );
+    expect(image.getAttribute('alt')).toBe('Shot');
+    // The fallback link (and its preview request) is never built for an image
+    // that loads.
+    expect(errorFallback).not.toHaveBeenCalled();
   });
 
   it('shows its fallback instead of the broken-image state when it has one', async () => {
@@ -145,7 +151,7 @@ describe('markdown images in the native apps', () => {
         key="shot"
         url={SCREENSHOT}
         alt="Before"
-        errorFallback={<a href={SCREENSHOT}>Before</a>}
+        errorFallback={() => <a href={SCREENSHOT}>Before</a>}
       />
     ));
 
