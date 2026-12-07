@@ -848,3 +848,19 @@ document thread, on the user's quoted approval:
   (`PUT /email/drafts/scheduled/{id}`), which admits a program only with a
   non-blank `user_confirmation`. `send` schedules a few seconds ahead, so the
   scheduled sender delivers the saved draft within about a minute.
+
+### Checklist export
+
+The composer and lexical service apply `packages/lexical-core/email-checklists.ts`
+to email HTML after Lexical export. Each check item carries a visible ☑ or ☐
+inside a `span[data-email-checkbox]`; check lists suppress their ordinary bullets.
+The authored sanitizer preserves this marker and the lowercased checklist-type attribute, and `setEditorStateFromHtml`
+restores `aria-checked` from it and removes the span before node import. This
+keeps draft reopen and review-card reload idempotent without changing clipboard
+or editor rendering.
+
+Both paths include the same glyphs in their plain-text output. The web composer
+includes every top-level body block: checklists after introductory or empty
+paragraphs, and paragraph runs after headings, are no longer omitted. The lexical
+service adds glyphs to its disposable editor only after HTML export, then reads
+its text content.

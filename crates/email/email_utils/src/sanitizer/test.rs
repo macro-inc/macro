@@ -334,7 +334,8 @@ fn authored_html_keeps_editor_round_trip_markers() {
     let authored = r#"<p style="padding-inline-start:40px" data-lexical-indent="1">indented</p>
         <a href="https://app.macro.com/app/doc/1" data-document-mention="true" data-document-id="1" data-document-name="Spec" data-block-name="doc">Spec</a>
         <div class="macro_quote"><p>quoted</p></div>
-        <ol><li value="3">three</li></ol>"#;
+        <ol><li value="3">three</li></ol>
+        <ul __lexicalListType="check" style="list-style-type:none"><li aria-checked="true" onclick="steal()"><span data-email-checkbox="checked">☑ </span>done</li><li aria-checked="false"><span data-email-checkbox="unchecked">☐ </span>todo</li></ul>"#;
 
     let sanitized = sanitize_authored_html(authored);
 
@@ -344,18 +345,59 @@ fn authored_html_keeps_editor_round_trip_markers() {
     assert!(sanitized.contains(r#"data-document-id="1""#));
     assert!(sanitized.contains(r#"class="macro_quote""#));
     assert!(sanitized.contains(r#"value="3""#));
+    let parsed = scraper::Html::parse_fragment(&sanitized);
+    let list = parsed
+        .select(&scraper::Selector::parse("ul").unwrap())
+        .next()
+        .unwrap();
+    assert_eq!(list.value().attr("__lexicallisttype"), Some("check"));
+    assert!(
+        parsed
+            .select(&scraper::Selector::parse("[onclick]").unwrap())
+            .next()
+            .is_none()
+    );
+    assert!(
+        list.value()
+            .attr("style")
+            .unwrap()
+            .contains("list-style-type:none")
+    );
+    let markers: Vec<_> = parsed
+        .select(&scraper::Selector::parse("span[data-email-checkbox]").unwrap())
+        .map(|marker| {
+            (
+                marker.value().attr("data-email-checkbox").unwrap(),
+                marker.text().collect::<String>(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        markers,
+        [("checked", "☑ ".into()), ("unchecked", "☐ ".into())]
+    );
 }
 
 #[test]
 fn provider_fetched_html_does_not_gain_data_attributes() {
     // Only the authored path opts into `data-*`; inbound mail must not be able
     // to forge the editor's round-trip markers.
-    let inbound = r#"<body><a href="https://evil.test" data-document-mention="true" data-document-id="1">x</a></body>"#;
+    let inbound = r#"<body><a href="https://evil.test" data-document-mention="true" data-document-id="1">x</a><ul __lexicalListType="check"><li><span data-email-checkbox="checked">☑ </span>done</li></ul></body>"#;
 
     let sanitized = sanitize_email_html(inbound);
 
     assert!(!sanitized.contains("data-document-mention"));
     assert!(!sanitized.contains("data-document-id"));
+    assert!(!sanitized.contains("data-email-checkbox"));
+    assert!(!sanitized.contains("__lexicallisttype"));
+    let parsed = scraper::Html::parse_fragment(&sanitized);
+    assert!(
+        parsed
+            .root_element()
+            .text()
+            .collect::<String>()
+            .contains("☑ done")
+    );
 }
 
 /// Element and attribute names in `html`, as a browser would parse it.

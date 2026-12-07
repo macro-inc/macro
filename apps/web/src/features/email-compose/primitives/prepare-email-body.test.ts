@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 
+import { setEditorStateFromHtml } from '@core/component/LexicalMarkdown/utils/setEditorStateFromHtml';
 import {
   EMAIL_SERVICE_EMBEDDED_HOSTS,
   staticFileReferenceEndpoint,
 } from '@core/constant/servers';
 import { $generateNodesFromDOM } from '@lexical/html';
+import { ListItemNode } from '@lexical/list';
 import { DocumentMentionNode, HtmlRenderNode } from '@macro-inc/lexical-core';
 import { $getRoot, $nodesOfType, createEditor } from 'lexical';
 import { describe, expect, it } from 'vitest';
@@ -52,6 +54,62 @@ function quotedImageSources(html: string) {
 }
 
 describe('prepareEmailBodyFromHtml', () => {
+  it('preserves checked state through email export, sanitized draft import, and re-export', () => {
+    const editor = createEmailEditor();
+    setEditorStateFromHtml(
+      editor,
+      '<p>Agenda</p><ul __lexicalListType="check"><li aria-checked="true"><b>Done</b></li><li aria-checked="false">Todo</li></ul>'
+    );
+    const first = prepareEmailBody(editor)!;
+    const saved = new DOMParser().parseFromString(
+      decodeBase64Utf8(first.bodyHtml),
+      'text/html'
+    );
+    expect(
+      Array.from(saved.querySelectorAll('li')).map((item) => item.textContent)
+    ).toEqual(['☑ Done', '☐ Todo']);
+    expect(first.bodyText).toContain('☑ Done');
+    expect(first.bodyText).toContain('☐ Todo');
+
+    // The authored sanitizer strips ARIA but preserves data-* export markers.
+    for (const item of saved.querySelectorAll('li')) {
+      item.removeAttribute('aria-checked');
+      item.removeAttribute('role');
+    }
+    setEditorStateFromHtml(editor, saved.body.innerHTML);
+    editor.read(() => {
+      expect(
+        $nodesOfType(ListItemNode).map((item) => [
+          item.getChecked(),
+          item.getTextContent(),
+        ])
+      ).toEqual([
+        [true, 'Done'],
+        [false, 'Todo'],
+      ]);
+    });
+    const second = prepareEmailBody(editor)!;
+    const reopened = new DOMParser().parseFromString(
+      decodeBase64Utf8(second.bodyHtml),
+      'text/html'
+    );
+    expect(
+      Array.from(reopened.querySelectorAll('li')).map(
+        (item) => item.textContent
+      )
+    ).toEqual(['☑ Done', '☐ Todo']);
+    expect(reopened.querySelectorAll('[data-email-checkbox]')).toHaveLength(2);
+    expect(second.bodyText).toBe(first.bodyText);
+  });
+
+  it('does not count an export marker as authored content', () => {
+    const prepared = prepareEmailBodyFromHtml(
+      '<ul __lexicalListType="check"><li aria-checked="false"></li></ul>'
+    );
+    expect(prepared.hasWrittenContent).toBe(false);
+    expect(prepared.bodyText).toBe('☐ ');
+  });
+
   it.each([
     { body: '<p><br></p><h1>Agenda</h1>', written: true },
     { body: '<p><br></p><ul><li>First point</li></ul>', written: true },

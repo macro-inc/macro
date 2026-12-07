@@ -2351,6 +2351,16 @@ still works. Tags are available in the filter controls, not the sidebar.
 Rows have trailing selection checkmarks; Close filters dismisses the sheet
 without resetting its selections.
 
+## Checklist email bodies
+
+Send a body containing both checked and unchecked items, including a checklist
+after an introductory paragraph and a nested checklist. Recipients should see
+☑ and ☐ in the HTML and plain-text parts. Check both a confirmed agent send and
+an email review card. Reopen a saved draft and reload a review card: the editor
+should keep the original checked states and text, and sending it again should
+produce one marker per item. Copying a checklist from the editor keeps the
+ordinary clipboard export.
+
 ## Email reminders
 
 Email's **Reminders** tab contains original conversations with active snoozes,

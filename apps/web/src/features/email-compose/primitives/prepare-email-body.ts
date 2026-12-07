@@ -25,6 +25,7 @@ import {
   $isClassedBlockNode,
   type ClassedBlockNode,
 } from '@macro-inc/lexical-core';
+import { addChecklistMarkers } from '@macro-inc/lexical-core/email-checklists';
 import {
   $addUpdateTag,
   $createLineBreakNode,
@@ -513,10 +514,15 @@ export function prepareEmailBodyFromHtml(
     parsed.body.appendChild(appendedReplyElement);
   }
 
+  const hasWrittenContent = bodyHasWrittenContent(parsed.body);
+  addChecklistMarkers(parsed.body);
+
   const html = encodeBase64UrlUtf8(parsed.body.outerHTML);
   const bodyHtml = html;
-  const bodyText = parsed.body.firstChild?.textContent ?? '';
-  const hasWrittenContent = bodyHasWrittenContent(parsed.body);
+  // A checklist can follow an introductory block; include every body block.
+  const bodyText = Array.from(parsed.body.childNodes)
+    .map((node) => node.textContent ?? '')
+    .join('\n');
 
   return { bodyHtml, bodyText, hasWrittenContent, mentions };
 }
