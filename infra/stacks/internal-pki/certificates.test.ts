@@ -16,7 +16,7 @@ test('the KMS root and leaf have the required signatures and extensions', async 
   const root = new X509Certificate(caCertPem);
   const leafCert = new X509Certificate(leaf.certPem);
   expect(root.verify(root.publicKey)).toBe(true);
-  expect(leafCert.checkIssued(root)).toBe(true);
+  expect(leafCert.issuer).toBe(root.subject);
   expect(leafCert.verify(root.publicKey)).toBe(true);
   expect(leafCert.checkPrivateKey(createPrivateKey(leaf.privateKeyPem))).toBe(
     true
