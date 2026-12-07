@@ -1,5 +1,5 @@
 import type { DateValue } from '@core/util/date';
-import { type Accessor, createMemo, createSignal } from 'solid-js';
+import { type Accessor, batch, createMemo, createSignal, on } from 'solid-js';
 import {
   isNewMessage as isNewMessagePure,
   type NewMessageCheckable,
@@ -10,6 +10,11 @@ export type ActivityTracker = {
   newMessagesDismissed: Accessor<boolean>;
   dismissNewMessages: () => void;
   isNewMessage: (message: NewMessageCheckable) => boolean;
+  /**
+   * Starts a new visit, as when a background tab shows again: what's new is
+   * counted from the view recorded when it was left.
+   */
+  resume: () => void;
 };
 
 type ActivityTrackerOptions = {
@@ -23,19 +28,27 @@ export function createActivityTracker(
   const [newMessagesDismissed, setNewMessagesDismissed] =
     createSignal<boolean>(false);
 
-  const openedChannelAt = createMemo<Date>((prev) => prev ?? new Date());
+  // Each visit (the open, then each return to a background tab) freezes its
+  // own start and last view.
+  const [visit, setVisit] = createSignal(0);
+  const openedChannelAt = createMemo(on(visit, () => new Date()));
 
-  // Freeze lastViewedAt at the value present when the channel was first opened.
+  // Freeze lastViewedAt at the value present when the visit started.
   // This prevents the entry view write, which updates the activity cache, from
   // resetting viewed_at to "now" and hiding all the new-message indicators.
-  const frozenLastViewedAt = createMemo<DateValue | undefined | null>((prev) =>
-    prev !== undefined ? prev : props.lastViewedAt()
-  );
+  const frozenLastViewedAt = createMemo<{
+    visit: number;
+    value: DateValue | undefined | null;
+  }>((prev) => {
+    const current = visit();
+    if (prev?.visit === current && prev.value !== undefined) return prev;
+    return { visit: current, value: props.lastViewedAt() };
+  });
 
   const isNewMessage = (message: NewMessageCheckable) =>
     isNewMessagePure(message, {
       dismissed: newMessagesDismissed(),
-      lastViewedAt: frozenLastViewedAt(),
+      lastViewedAt: frozenLastViewedAt().value,
       openedAt: openedChannelAt(),
       userId: props.userId(),
     });
@@ -44,8 +57,16 @@ export function createActivityTracker(
     setNewMessagesDismissed(true);
   };
 
+  const resume = () => {
+    batch(() => {
+      setNewMessagesDismissed(false);
+      setVisit((count) => count + 1);
+    });
+  };
+
   return {
     openedAt: openedChannelAt,
+    resume,
     isNewMessage,
     newMessagesDismissed,
     dismissNewMessages,

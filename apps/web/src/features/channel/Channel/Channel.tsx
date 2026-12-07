@@ -19,6 +19,7 @@ import { startUiOperation } from '@app/observability/ui-operation';
 import { createActivityTracker } from '@channel/activity-tracker';
 import { CallChatEmptyState } from '@channel/Call/chat/components/CallChatEmptyState';
 import { useStartChannelCall } from '@channel/Call/use-start-channel-call';
+import { createChannelViewRecords } from '@channel/channel-view-records';
 import { groupChatName, isNamedForPeople } from '@channel/group-chat-name';
 import {
   ChannelInput,
@@ -42,6 +43,11 @@ import { FloatRegions } from '@components/app/mobile/float-regions/float-region-
 import { SwipableRowProvider } from '@components/app/mobile/SwipableRow';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
+import {
+  holdWhileParked,
+  usePaneLive,
+  usePaneShown,
+} from '@components/app/split-layout/pane-activity';
 import {
   EntityLoadGate,
   toEntityLoadError,
@@ -311,9 +317,14 @@ export function Channel(props: ChannelProps) {
   const [channelInputHandle, setChannelInputHandle] =
     createSignal<InputHandle>();
 
+  // In a background tab, message events mark the timeline stale instead of
+  // refetching it; it refetches once when the tab shows again.
+  const paneLive = usePaneLive();
+  const paneShown = usePaneShown();
   const messagesQuery = useMessageTimelineQuery(
     () => ({ type: 'channel', id: (() => props.channelId)() }),
-    targetMessageController.loadAroundMessageId
+    targetMessageController.loadAroundMessageId,
+    paneLive
   );
   usePending('channel.messages', () => messagesQuery.isLoading);
   const isTargetMessageMissing = () =>
@@ -354,11 +365,15 @@ export function Channel(props: ChannelProps) {
   );
 
   // The index reads immediately, before EntityLoadGate's boundary exists.
+  // Held in a background tab, so no rows mount or get measured there.
   const messageIndex = createMessageIndex(
-    () =>
-      queryReadyGate(messagesQuery)
-        ? (messagesQuery.data as MessageTimelineData)
-        : undefined,
+    holdWhileParked(
+      () =>
+        queryReadyGate(messagesQuery)
+          ? (messagesQuery.data as MessageTimelineData)
+          : undefined,
+      paneLive
+    ),
     mergesSystemActivity
   );
 
@@ -409,24 +424,20 @@ export function Channel(props: ChannelProps) {
   const lastViewed = useChannelLastViewed(props.channelId);
 
   // One view on entry, after the first page and away from the open's own
-  // requests, and one on leaving. The entry view also waits for the view
-  // before it, so what's new is marked from that one. The channel remounts per
-  // id, so cleanup covers every way out of it.
-  let entryViewRecorded = false;
-  createEffect(
-    on(
-      () => queryReadyGate(messagesQuery) && lastViewed().status !== 'pending',
-      (loaded) => {
-        // The panel hides what's new in the channel, so it hasn't been seen.
-        if (callPanel || !loaded || entryViewRecorded) return;
-        entryViewRecorded = true;
-        recordChannelViewWhenIdle(props.channelId, directory);
-      }
-    )
-  );
-  onCleanup(() => {
-    if (!callPanel) recordChannelViewWhenIdle(props.channelId, directory);
-  });
+  // requests, and one on leaving (or parking in a background tab). The entry
+  // view also waits for the view before it, so what's new is marked from that
+  // one. The channel remounts per id, so cleanup covers every way out of it.
+  // The call panel hides what's new in the channel, so it records nothing.
+  if (!callPanel) {
+    createChannelViewRecords({
+      ready: () =>
+        queryReadyGate(messagesQuery) && lastViewed().status !== 'pending',
+      shown: paneShown,
+      record: () => recordChannelViewWhenIdle(props.channelId, directory),
+      // "New" on return means new since the tab was left.
+      onReturn: () => activityTracker.resume(),
+    });
+  }
 
   // Rows newer than the call are the channel's, not the call's.
   const rowKeys = createMemo(() => {
