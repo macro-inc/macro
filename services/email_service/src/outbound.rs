@@ -44,8 +44,6 @@ pub mod recent_inbox;
 pub mod message_labels;
 /// Stored facts for the legacy message and thread read use cases.
 pub mod message_reads;
-/// Thread reads through a share, channel, team or project grant.
-pub mod shared_thread_reads;
 
 /// Calendar-domain removal of an authorized inbox's calendar.
 pub mod calendar_disconnect;

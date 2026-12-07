@@ -5,20 +5,21 @@ date: 2026-12-07
 area: "email"
 crates:
   - "email_core"
+  - "email_outbound"
   - "email_service"
 paths:
   - "crates/email/email/core/src/message_reads.rs"
   - "crates/email/email/core/src/message_reads/test.rs"
   - "services/email_service/src/api/email/threads/get.rs"
-  - "services/email_service/src/outbound.rs"
-  - "services/email_service/src/outbound/shared_thread_reads.rs"
+  - "crates/email/email/core/src/message_reads/granted.rs"
+  - "crates/email/email/outbound/src/email_pg_repo/test/shared_thread_reply.rs"
 severity: user-facing
 source: written
 ---
 
 # fix(email): read thread messages shared through a channel or share
 
-[#14602](https://github.com/macro-inc/macro/pull/14602), merged 2026-12-07.
+[#14602](https://github.com/macro-inc/macro/pull/14602), not yet merged.
 
 ## Symptom
 
@@ -37,10 +38,11 @@ the route the app uses, checks.
 ## Fix
 
 When a page has none of the caller's inbox messages, `thread_messages` asks a
-`SharedThreadReads` port. The email service's adapter looks up the caller's
-view access on the thread the same way the thread route does and reads the page
-through `EmailService::get_thread_parsed`, which hides the owner's drafts from
-anyone but the owner.
+`SharedThreadReads` port. `GrantedThreadReads` mints the caller's view receipt
+for the thread the way the thread route does and reads the page through
+`EmailService::get_thread_parsed`, which hides the owner's drafts from anyone
+but the owner. `GET /email/messages/{id}` (a single message by id) still allows
+only the caller's own inboxes; reading a thread no longer needs it.
 
 ## How it was found
 
@@ -50,7 +52,10 @@ loaded with `comment` access, `messages()` returned 401.
 ## Prevention
 
 Unit tests in `message_reads/test.rs` cover the grant fallback, a failing
-grant lookup, and that own-inbox reads never consult the grant.
+grant lookup, and that own-inbox reads never consult the grant. A database test
+(`granted_thread_reads_return_shared_pages_without_drafts`) runs the real grant
+check and read: a viewer the thread is shared with gets its message without the
+owner's drafts, and a stranger gets nothing.
 
 ## Prior art
 

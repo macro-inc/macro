@@ -1,12 +1,12 @@
 //! Thread reads through a share, channel, team or project grant, checked the
 //! way the app's thread view checks them.
 
-use email_core::message_reads::SharedThreadReads;
-use email_core::models::{ContactInfo as CoreContact, ParsedMessage as CoreMessage};
-use email_core::ports::EmailService;
+use super::SharedThreadReads;
+use crate::models::{ContactInfo as CoreContact, ParsedMessage as CoreMessage};
+use crate::ports::EmailService;
 use email_types::service::{address::ContactInfo, label::LabelInfo, message::ParsedMessage};
 use entity_access_core::{
-    models::{Entity, EntityAccessReceipt, EntityPermission, EntityType, ViewAccessLevel},
+    models::{AccessError, EntityType, ViewAccessLevel},
     ports::EntityAccessService,
 };
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
@@ -15,14 +15,20 @@ use uuid::Uuid;
 /// Reads a thread the caller holds a view grant on, without the owner's drafts
 /// (the email service drops them for anyone but the owner).
 pub struct GrantedThreadReads<'a, Access, Email> {
+    /// Resolves the caller's grant on the thread.
     pub access: &'a Access,
+    /// Reads the thread page under that grant.
     pub email: &'a Email,
 }
 
 impl<Access: EntityAccessService, Email: EmailService> SharedThreadReads
     for GrantedThreadReads<'_, Access, Email>
 {
-    #[tracing::instrument(err, skip(self, caller), fields(thread_id = %thread_id))]
+    #[tracing::instrument(
+        err,
+        skip(self, caller),
+        fields(thread_id = %thread_id, granted = tracing::field::Empty, messages = tracing::field::Empty)
+    )]
     async fn shared_thread_messages(
         &self,
         caller: &str,
@@ -30,28 +36,40 @@ impl<Access: EntityAccessService, Email: EmailService> SharedThreadReads
         offset: i64,
         limit: i64,
     ) -> anyhow::Result<Option<Vec<ParsedMessage>>> {
+        let span = tracing::Span::current();
         let Ok(user) = MacroUserIdStr::parse_from_str(caller) else {
+            span.record("granted", false);
             return Ok(None);
         };
-        let user = user.into_owned();
-        let entity_id = thread_id.to_string();
-        let Some(access_level) = self
+        let receipt = match self
             .access
-            .get_access_level(Some(&user), &entity_id, EntityType::EmailThread)
-            .await?
-        else {
-            return Ok(None);
+            .generate_entity_access_receipt::<ViewAccessLevel>(
+                &user.into_owned(),
+                None,
+                &thread_id.to_string(),
+                EntityType::EmailThread,
+            )
+            .await
+        {
+            Ok(receipt) => receipt,
+            Err(
+                AccessError::Unauthorized
+                | AccessError::UnauthorizedWithMessage(_)
+                | AccessError::NotFound(_),
+            ) => {
+                span.record("granted", false);
+                return Ok(None);
+            }
+            Err(error) => return Err(error.into()),
         };
-        let receipt = EntityAccessReceipt::<ViewAccessLevel>::try_new_authenticated_user(
-            user,
-            Entity {
-                entity_id,
-                entity_type: EntityType::EmailThread,
-            },
-            EntityPermission::AccessLevel { access_level },
-        )?;
-        let thread = self.email.get_thread_parsed(receipt, offset, limit).await?;
-        Ok(thread.map(|thread| thread.messages.into_iter().map(api_message).collect()))
+        span.record("granted", true);
+        let messages: Option<Vec<ParsedMessage>> = self
+            .email
+            .get_thread_parsed(receipt, offset, limit)
+            .await?
+            .map(|thread| thread.messages.into_iter().map(api_message).collect());
+        span.record("messages", messages.as_ref().map_or(0, Vec::len));
+        Ok(messages)
     }
 }
 

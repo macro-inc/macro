@@ -312,3 +312,103 @@ async fn revoked_share_keeps_the_reply_draft_when_switching_inboxes(
     assert_eq!(kept, Some(recipient_inbox));
     Ok(())
 }
+
+/// The public thread-messages route's fallback: a viewer the thread was shared
+/// with reads its page without the owner's drafts; anyone else reads nothing.
+#[cfg(feature = "mailbox")]
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("email_draft"))
+)]
+async fn granted_thread_reads_return_shared_pages_without_drafts(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use email_core::message_reads::{GrantedThreadReads, SharedThreadReads};
+
+    let thread_id = uuid::uuid!("11111111-1111-1111-1111-111111111111");
+    let parent = uuid::uuid!("ee000001-0000-0000-0000-000000000001");
+    insert_recipient_inbox(&pool).await?;
+    let viewer = recipient();
+    sqlx::query!(
+        "INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level) VALUES ($1, 'email_thread', $2, 'user', 'view')",
+        thread_id,
+        viewer.as_ref()
+    )
+    .execute(&pool)
+    .await?;
+    let access = entity_access_core::service::EntityAccessServiceImpl::new(
+        entity_access_outbound::PgAccessRepository::new(pool.clone()),
+    );
+    let email = EmailServiceImpl::from(email_core::service::EmailServiceParts {
+        sender_provider: Arc::new(email_core::senders::UnavailableEmailSenderProvider),
+        shared_thread_replies: Arc::new(NoSharedThreadReplies),
+        email_repo: EmailPgRepo::new(
+            pool.clone(),
+            Arc::new(entity_access_outbound::PgAccessRepository::new(
+                pool.clone(),
+            )),
+        ),
+        frecency_service: FrecencyQueryServiceImpl::new(FrecencyPgStorage::new(pool)),
+        enqueuer: NoOpEnqueuer,
+        crm_service: NoOpCrmService,
+        entity_access_management_service: NoProjectMoves,
+        macro_event_broker: NoopMacroEventBroker,
+        sent_undo_delay_secs: 5,
+    });
+    let reads = GrantedThreadReads {
+        access: &access,
+        email: &email,
+    };
+
+    let shared = reads
+        .shared_thread_messages(viewer.as_ref(), thread_id, 0, 20)
+        .await?
+        .expect("the share grants view access");
+    assert_eq!(
+        shared.iter().map(|m| m.db_id).collect::<Vec<_>>(),
+        vec![parent]
+    );
+
+    assert!(
+        reads
+            .shared_thread_messages("macro|stranger@example.com", thread_id, 0, 20)
+            .await?
+            .is_none()
+    );
+    Ok(())
+}
+
+/// Reading a thread never moves it between projects.
+#[cfg(feature = "mailbox")]
+#[derive(Clone)]
+struct NoProjectMoves;
+
+#[cfg(feature = "mailbox")]
+impl entity_access_management_core::ports::EntityAccessManagementService for NoProjectMoves {
+    async fn add_entity_to_project(
+        &self,
+        _: &Uuid,
+        _: entity_kind::EntityType,
+        _: &Uuid,
+    ) -> Result<(), entity_access_management_core::models::EntityAccessManagementError> {
+        unreachable!("reads never add a thread to a project")
+    }
+
+    async fn remove_entity_from_project(
+        &self,
+        _: &Uuid,
+        _: entity_kind::EntityType,
+        _: &Uuid,
+    ) -> Result<(), entity_access_management_core::models::EntityAccessManagementError> {
+        unreachable!("reads never remove a thread from a project")
+    }
+
+    async fn move_project(
+        &self,
+        _: &Uuid,
+        _: Option<&Uuid>,
+        _: Option<&Uuid>,
+    ) -> Result<(), entity_access_management_core::models::EntityAccessManagementError> {
+        unreachable!("reads never move a project")
+    }
+}

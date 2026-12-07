@@ -1,5 +1,4 @@
 use crate::api::context::{ApiContext, AuthorizationService};
-use crate::outbound::shared_thread_reads::GrantedThreadReads;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -10,6 +9,7 @@ use strum_macros::AsRefStr;
 use thiserror::Error;
 use utoipa::ToSchema;
 use {
+    email_core::message_reads::GrantedThreadReads,
     email_core::message_reads::ThreadMessagesRequest, email_core::message_reads::ThreadReadError,
 };
 use {

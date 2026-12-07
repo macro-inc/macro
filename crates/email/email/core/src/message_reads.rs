@@ -11,8 +11,11 @@ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
+mod granted;
 #[cfg(test)]
 mod test;
+
+pub use granted::GrantedThreadReads;
 
 const DEFAULT_MESSAGE_LIMIT: i64 = 5;
 const MESSAGE_MAX: i64 = 100;
