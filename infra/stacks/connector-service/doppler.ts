@@ -5,11 +5,9 @@ import * as aws from '@pulumi/aws';
 import * as pulumi from '@pulumi/pulumi';
 import * as doppler from '@pulumiverse/doppler';
 import { stack } from '../../packages/shared';
+import { PRIVATE_PORT, PUBLIC_PORT } from './constants';
 
 export const DOPPLER_PROJECT = 'connector-service';
-/** The private API (behind the NLB) and the public pages (behind the ALB). */
-export const PRIVATE_PORT = 8080;
-export const PUBLIC_PORT = 8081;
 
 /** Doppler's config slug for a stack. */
 export function dopplerConfig(stackName: string): string {

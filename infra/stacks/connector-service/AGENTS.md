@@ -25,7 +25,9 @@ the internet sees only the hosted pages, through an ALB behind WAF.
 - The migration (`migrate/run-migration.sh`) runs before every service update; keep it
   the service's `dependsOn`. It needs only `ENVIRONMENT` and `CONNECTOR_DATABASE_URL`.
 - Audit events (`target` `connector.audit`) reach the audit group through the log
-  router's config in `service.ts`; renaming the service container breaks its `Match`.
+  router's config in `service.ts`; renaming the service container breaks its `Match`. A
+  `RUST_LOG` in Doppler must keep `connector.audit=info` (plain `info` does), or the audit
+  group silently stops receiving records.
 - Vault and token key policies carry explicit denies (`keys.ts`, pinned by `keys.test.ts`);
   the vault's required context keys are read from the Rust vault's test. Admins are
   `connector-service:deployPrincipalArn` and the `ConnectorBreakGlass` permission set.

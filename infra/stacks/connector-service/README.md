@@ -56,7 +56,7 @@ console step.
 ## Public edge
 
 Internet-facing ALB: HTTP redirects to HTTPS; the HTTPS listener answers 404 to
-everything except `/connect/*`, `/v1/oauth/*` and `/health`, which go to the tasks on
+everything except `/connect/*`, `/v1/oauth/*`, `/installed` (a marketplace install's landing page) and `/health`, which go to the tasks on
 8081. WAF: AWS IP reputation, Bot Control (common; non-browser, HTTP-library and
 data-center signals only counted, since authorization servers fetch the client metadata
 document), known bad inputs, SQLi, and a rate limit of 300 requests per IP per 5 minutes
@@ -90,7 +90,10 @@ Every deploy runs `connector_service migrate` before it updates the service:
 2. A `@pulumi/command` step (`migrate/run-migration.sh`) starts it with `aws ecs run-task`
    and waits up to 30 minutes for it to stop. It runs whenever the image digest (and so
    the task definition) changes, and on the first deploy after the database and its
-   Doppler config exist.
+   Doppler config exist. A failed run is retried twice, a minute apart: the task reads
+   `APP_SECRETS_JSON`, which Doppler's sync updates a little after this deploy writes
+   `CONNECTOR_DATABASE_URL` (the first deploy, or after the database is replaced), so a
+   first run can miss it. The migrator is idempotent; a real failure fails all three.
 3. The service `dependsOn` that step: an exit code other than 0, or a task that never
    starts, fails `pulumi up` before the service is touched, and the old tasks keep
    serving. The migration's output is in the `/connector/<stack>/migrate` log group.
@@ -112,7 +115,10 @@ releases skip it until then.
    `prod`; it manages every project's `dev` and `prd` configs):
    `gh workflow run deploy-pulumi-stack.yml -f environment=prod -f pulumi-service-name=doppler-projects`.
    It creates the `connector-service` project and the `/doppler-sync/connector-service/<env>`
-   secret the task reads.
+   secret the task reads. Before step 3, `aws secretsmanager describe-secret --secret-id
+   /doppler-sync/connector-service/<env>/doppler` must succeed (the program reads it at
+   start); if it doesn't, set one value in the Doppler config (e.g. `RUST_LOG=info`) to
+   trigger the sync.
 2. **Access the key policies name.** Confirm `connector-service:deployPrincipalArn`
    is the IAM principal behind the deploy workflows' `AWS_ACCESS_KEY` secret, and
    that the IAM Identity Center permission set `ConnectorBreakGlass` exists. That

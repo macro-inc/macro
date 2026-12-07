@@ -63,17 +63,18 @@ export function createDatabase(args: {
     egress: [],
     tags,
   });
-  args.clientSecurityGroupIds.forEach((clientId, index) => {
-    new aws.vpc.SecurityGroupIngressRule(`connector-db-ingress-${index}`, {
-      securityGroupId: securityGroup.id,
-      description: 'Postgres from a connector client',
-      ipProtocol: 'tcp',
-      fromPort: POSTGRES_PORT,
-      toPort: POSTGRES_PORT,
-      referencedSecurityGroupId: clientId,
-      tags,
-    });
-  });
+  const ingressRules = args.clientSecurityGroupIds.map(
+    (clientId, index) =>
+      new aws.vpc.SecurityGroupIngressRule(`connector-db-ingress-${index}`, {
+        securityGroupId: securityGroup.id,
+        description: 'Postgres from a connector client',
+        ipProtocol: 'tcp',
+        fromPort: POSTGRES_PORT,
+        toPort: POSTGRES_PORT,
+        referencedSecurityGroupId: clientId,
+        tags,
+      })
+  );
 
   const subnetGroup = new aws.rds.SubnetGroup('connector-db-subnets', {
     name: `${identifier}-db`,
@@ -147,6 +148,7 @@ export function createDatabase(args: {
       address: instance.address,
       port: instance.port,
     }),
-    ready: [instance],
+    // The migration needs its ingress rule as well as the instance.
+    ready: [instance, ...ingressRules],
   };
 }
