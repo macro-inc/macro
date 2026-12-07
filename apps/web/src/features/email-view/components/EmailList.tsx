@@ -420,10 +420,13 @@ export function EmailList(props: EmailListProps) {
     onEmailTrash: paneThread.trashed,
     restoreRowFocus: (rowId) => {
       paneThread.restoreRowFocus(rowId);
-      const restored = list.focus.result();
-      if (restored?.key === rowId) {
-        virtualizer()?.scrollToIndex(restored.index, { align: 'nearest' });
-      }
+      // Restored rows and scroll anchoring settle before focus is revealed.
+      requestAnimationFrame(() => {
+        const handle = virtualizer();
+        if (!disposed && list.focus.key() === rowId && handle) {
+          revealFocusedRow(handle);
+        }
+      });
     },
     openEntity: paneThread.openEntity,
     restoreFocus: restoreListFocus,

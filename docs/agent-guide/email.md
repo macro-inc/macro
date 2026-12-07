@@ -725,7 +725,7 @@ When the open thread's row is trashed, the desktop reading pane follows the
 list cursor to the next surviving thread, including when the row disappears
 optimistically before the cursor moves. Trashing a different row leaves the
 open thread in place. With no surviving row, Trash clears the reader as header
-Delete does. Undo restores and focuses the row without reopening it in the pane,
+Delete does. Undo restores, focuses, and reveals the row without reopening it in the pane,
 also matching header Delete. Check row-menu, selected-row, and keyboard Trash
 with the reading pane enabled, then Undo.
 

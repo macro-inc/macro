@@ -39,7 +39,8 @@ Give the Mail follow primitive the trashed identities and surviving row after
 the action moves focus. It follows the survivor when the shown thread was
 trashed, or closes the reader when none survives. Other shown threads stay
 open. Undo restores row focus without reopening the thread, matching header
-Delete. Other list consumers retain their existing focus behavior.
+Delete. Revealing the restored row waits for row layout and scroll anchoring
+to settle. Other list consumers retain their existing focus behavior.
 
 ## How it was found
 
