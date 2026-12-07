@@ -224,6 +224,8 @@ export function createChannelFindBar(
         // otherwise wrapping would jump to a "last" result that isn't truly
         // the global oldest hit.
         wrapPrevious: () => !searchQuery.hasNextPage,
+        wrapNext: () => !searchQuery.hasNextPage,
+        loadNextPage: () => searchQuery.fetchNextPage({ cancelRefetch: false }),
         navigate: (result) => {
           if (result.threadId) {
             options.goToMessage(result.threadId, result.messageId);

@@ -6,6 +6,7 @@ import {
   on,
   onCleanup,
 } from 'solid-js';
+import { fireAndForget } from '../util/fireAndForget';
 
 type FindBarSourceContext = {
   isOpen: Accessor<boolean>;
@@ -23,8 +24,10 @@ type FindBarSource<T> = {
   totalCount?: Accessor<number | undefined>;
   /** When false, `previous()` stops at index 1. Defaults to true. */
   wrapPrevious?: Accessor<boolean>;
-  /** When false, `next()` stops at the last result. Defaults to true. */
+  /** When false, `next()` loads more or stops at the last result. Defaults to true. */
   wrapNext?: Accessor<boolean>;
+  /** Resolves after the next page is reflected in `results`. */
+  loadNextPage?: () => Promise<unknown>;
 };
 
 /** The find bar, whose own controls are never where the focus returns to. */
@@ -164,7 +167,12 @@ export function createFindBarController<T>(
 
   // The match find last moved to, in the search it moved in.
   let current: { query: string; key: string; index: number } | undefined;
+  let pendingNext: { query: string; key: string } | undefined;
+  onCleanup(() => {
+    pendingNext = undefined;
+  });
   const moveTo = (rs: T[], index: number) => {
+    pendingNext = undefined;
     const result = rs[index - 1];
     setActiveIndex(index);
     current = { query: submittedQuery(), key: source.key(result), index };
@@ -197,14 +205,40 @@ export function createFindBarController<T>(
   const wrapNext = () => source.wrapNext?.() ?? true;
   const wrapPrevious = () => source.wrapPrevious?.() ?? true;
 
+  const loadAndAdvance = async () => {
+    if (pendingNext || !current || !source.loadNextPage) return;
+    const request = { query: current.query, key: current.key };
+    pendingNext = request;
+    try {
+      await source.loadNextPage();
+      if (pendingNext !== request || !isOpen()) return;
+      if (submittedQuery() !== request.query || current?.key !== request.key)
+        return;
+      const rs = source.results();
+      const index = rs.findIndex(
+        (result) => source.key(result) === request.key
+      );
+      if (index < 0) return;
+      if (index + 1 < rs.length) moveTo(rs, index + 2);
+      else if (wrapNext()) moveTo(rs, 1);
+    } finally {
+      if (pendingNext === request) pendingNext = undefined;
+    }
+  };
+
   const next = () => {
+    if (pendingNext) return;
     const rs = source.results();
     if (rs.length === 0) return;
-    if (activeIndex() >= rs.length && !wrapNext()) return;
+    if (activeIndex() >= rs.length && !wrapNext()) {
+      fireAndForget(loadAndAdvance(), 'find-bar');
+      return;
+    }
     moveTo(rs, activeIndex() >= rs.length ? 1 : activeIndex() + 1);
   };
 
   const previous = () => {
+    pendingNext = undefined;
     const rs = source.results();
     if (rs.length === 0) return;
     if (activeIndex() <= 1 && !wrapPrevious()) return;
@@ -212,6 +246,7 @@ export function createFindBarController<T>(
   };
 
   const submit = () => {
+    pendingNext = undefined;
     const trimmed = query().trim();
     options.onBeforeSubmit?.();
     setSubmittedQuery(validateText(trimmed) ? trimmed : '');
@@ -225,6 +260,7 @@ export function createFindBarController<T>(
     }
     const el = inputEl();
     if (el && el.contains(document.activeElement)) {
+      pendingNext = undefined;
       setIsOpen(false);
       focus.giveBack();
       return;
@@ -234,6 +270,7 @@ export function createFindBarController<T>(
   };
 
   const close = () => {
+    pendingNext = undefined;
     current = undefined;
     setIsOpen(false);
     setSubmittedQuery('');
@@ -244,7 +281,10 @@ export function createFindBarController<T>(
   return {
     isOpen,
     query,
-    setQuery: (value) => setQuery(value),
+    setQuery: (value) => {
+      pendingNext = undefined;
+      setQuery(value);
+    },
     submittedQuery,
     activeIndex,
     hasUnsubmittedChanges: () => query().trim() !== submittedQuery(),
@@ -253,7 +293,7 @@ export function createFindBarController<T>(
     canNext: () => {
       const len = source.results().length;
       if (len === 0) return false;
-      return wrapNext() || activeIndex() < len;
+      return wrapNext() || activeIndex() < len || !!source.loadNextPage;
     },
     canPrevious: () => {
       const len = source.results().length;
