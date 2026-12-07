@@ -61,17 +61,19 @@ function TextFieldTextArea<T extends ValidComponent = 'textarea'>(
     'ref',
   ]);
   // Kobalte sizes an auto-resizing textarea only when its value changes, so
-  // one measured before its container had a width stays too tall.
+  // one measured before its container had a width stays too tall. Where
+  // there is nothing to observe with (a DOM test), it keeps Kobalte's sizing.
   let textarea: HTMLTextAreaElement | undefined;
   let measuredWidth = 0;
-  createResizeObserver(
-    () => (rest.autoResize ? textarea : undefined),
-    ({ width }) => {
-      if (!textarea || width === measuredWidth) return;
-      measuredWidth = width;
-      fitTextAreaHeight(textarea);
-    }
-  );
+  if (typeof ResizeObserver !== 'undefined')
+    createResizeObserver(
+      () => (rest.autoResize ? textarea : undefined),
+      ({ width }) => {
+        if (!textarea || width === measuredWidth) return;
+        measuredWidth = width;
+        fitTextAreaHeight(textarea);
+      }
+    );
 
   const treatment = () => {
     if (local.variant === 'title')
