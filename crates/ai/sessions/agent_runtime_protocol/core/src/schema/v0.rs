@@ -137,18 +137,6 @@ pub const ACCEPTS_AGENTS_CHANGED: &str = "agents-changed";
 /// a runtime that doesn't list it can't run an agent teammate.
 pub const ACCEPTS_APPLY_AGENT: &str = "apply-agent";
 
-/// The [`RUNTIME_ACCEPTS_HEADER`] entry of a computer whose image keeps the
-/// browser network's key from its agent (installs
-/// [`BROWSER_NETWORK_KEY_VARIABLE`] apart from the agent's environment). Only such a runtime's [`ToRuntimeMessage::ApplyAgent`]
-/// carries the variable: an older image would hand it to the agent.
-pub const ACCEPTS_BROWSER_NETWORK_KEY: &str = "browser-network-key";
-
-/// The variable of an agent's environment sent only to a runtime that
-/// lists [`ACCEPTS_BROWSER_NETWORK_KEY`]: the agent harness adds it from the
-/// enrollment's own `browser_network_key` field (`hosted_runtimes`'
-/// `AgentEnrollment`), which never travels in the environment.
-pub const BROWSER_NETWORK_KEY_VARIABLE: &str = "MACRO_BROWSER_NETWORK_KEY";
-
 /// Agent Service to Agent Runtime traffic on the logical protocol stream.
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(tag = "type", rename_all = "camelCase")]

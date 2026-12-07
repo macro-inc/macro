@@ -29,6 +29,11 @@ export function createUrl(options: {
   const { routes, history, panes } = options;
   let lastKnown: ExternalLocation = history.read();
   let removals: ((entry: Entry) => boolean)[] = [];
+  // A released removal forgets and passes over nothing, also if it runs or commits later.
+  const released = new WeakSet<(entry: Entry) => boolean>();
+  // What stops passing over the entry ids each removal dropped, outside the
+  // capped removals so a release clears them after its removal was dropped.
+  const remembers = new WeakMap<(entry: Entry) => boolean, (() => void)[]>();
 
   /** Entry ids in some pane's history, open or parked. */
   const heldIds = () =>
@@ -76,22 +81,38 @@ export function createUrl(options: {
       lastKnown = next;
     },
 
-    /** Entries dropped from the panes' histories, which Back and Forward pass over. */
-    forget(entryIds: readonly string[]) {
-      if (entryIds.length === 0) return;
+    /** Entries `showed`'s removal dropped from the panes' histories, which Back and Forward pass over. */
+    forget(entryIds: readonly string[], showed: (entry: Entry) => boolean) {
+      if (entryIds.length === 0 || released.has(showed)) return;
 
-      history.forget?.(entryIds);
+      const remember = history.forget?.(entryIds);
+      if (!remember) return;
+
+      remembers.set(showed, [...(remembers.get(showed) ?? []), remember]);
     },
 
     /**
-     * For the rest of the session, Back and Forward also pass over a host entry
-     * showing what `showed` matches under an id no pane holds: one the
-     * router's own Back rewrote, one from before a reload, or one of a closed pane.
+     * Until `release`, for the rest of the session, Back and Forward also pass
+     * over a host entry showing what `showed` matches under an id no pane
+     * holds: one the router's own Back rewrote, one from before a reload, or
+     * one of a closed pane.
      */
     passOverShowing(showed: (entry: Entry) => boolean) {
-      if (removals.includes(showed)) return;
+      if (released.has(showed) || removals.includes(showed)) return;
 
       removals = [...removals, showed].slice(-REMOVALS_LIMIT);
+    },
+
+    /**
+     * What `showed`'s removal hid is back (an Undo, or a failed write): Back
+     * and Forward stop passing over the entries it dropped and the host
+     * entries showing it.
+     */
+    release(showed: (entry: Entry) => boolean) {
+      released.add(showed);
+      removals = removals.filter((each) => each !== showed);
+      for (const remember of remembers.get(showed) ?? []) remember();
+      remembers.delete(showed);
     },
 
     /** Whether `location` shows something removed under an id no pane holds. */

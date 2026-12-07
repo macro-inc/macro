@@ -73,7 +73,7 @@ fn videos_are_embedded_outlined_and_round_trip() {
     let outline = pres.slide_outline(0).unwrap();
     let shape = outline.shapes.iter().find(|s| s.id == id).unwrap();
     let media = shape.media.clone().expect("a media outline");
-    assert_eq!(media.kind, "video");
+    assert_eq!(media.kind.name(), "video");
     assert_eq!(media.url, None);
     let part = media.part.clone().unwrap();
     assert!(
@@ -117,7 +117,7 @@ fn audio_takes_audio_types_only() {
         .find(|s| s.id == id)
         .and_then(|s| s.media.clone())
         .unwrap();
-    assert_eq!(media.kind, "audio");
+    assert_eq!(media.kind.name(), "audio");
     assert!(media.part.unwrap().ends_with(".mp3"));
     assert_eq!(media_nodes(&mut pres), vec![format!("audio:{id}")]);
 }

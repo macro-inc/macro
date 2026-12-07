@@ -683,29 +683,6 @@ async fn record_release(
 impl BrowserProxyStore for PgBrowserProxyStore {
     type Err = PgBrowserProxiesError;
 
-    #[tracing::instrument(skip_all, fields(found = tracing::field::Empty), err)]
-    async fn computer_for_key(
-        &self,
-        key_hash: team_agents_core::browser_network::key::BrowserNetworkKeyHash,
-    ) -> Result<Option<team_agents_core::browser_proxies::ComputerCaller>, Self::Err> {
-        // The agent's seat: a removed agent's row is gone, so its key with it.
-        let found = sqlx::query!(
-            r#"SELECT user_id, team_id FROM team_agents WHERE browser_network_key_hash = $1"#,
-            key_hash.as_slice(),
-        )
-        .fetch_optional(&self.pool)
-        .await?;
-        tracing::Span::current().record("found", found.is_some());
-        found
-            .map(|row| {
-                Ok(team_agents_core::browser_proxies::ComputerCaller {
-                    agent: user_id(row.user_id)?,
-                    team: row.team_id,
-                })
-            })
-            .transpose()
-    }
-
     #[tracing::instrument(skip_all, fields(kept = tracing::field::Empty), err)]
     async fn renew_kept(&self, agent: &MacroUserIdStr<'_>) -> Result<Option<HeldLease>, Self::Err> {
         let kept = self.renew_fresh(agent).await?;

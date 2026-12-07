@@ -11,6 +11,7 @@ import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authKeys } from '../../auth/keys';
 import {
+  CalendarMutationError,
   createdCalendarEventId,
   isCalendarEventCreating,
 } from '../graphql/mutations';
@@ -21,6 +22,7 @@ import {
 import { invalidateInvitationScheduling } from '../invitations';
 import { calendarKeys } from '../keys';
 import {
+  isCalendarEventGone,
   isGuestInviteRefused,
   useCreateCalendarEventMutation,
   useDeleteCalendarEventMutation,
@@ -849,6 +851,41 @@ describe('useUpdateCalendarEventMutation', () => {
     expect(descriptionAt(keys[1])).toBe('shared notes');
     expect(descriptionAt(keys[2])).toBe('shared notes');
   });
+
+  it('reads a save refused for an event or occurrence removed elsewhere as gone', async () => {
+    const update = renderHook(() => useUpdateCalendarEventMutation());
+    const refusal = async (answer: unknown) => {
+      updateCalendarEventMock.mockResolvedValueOnce(answer);
+      try {
+        await update.mutateAsync({
+          eventId: 'event-1',
+          patch: { title: 'Renamed' },
+        });
+      } catch (caught) {
+        return caught;
+      }
+      return undefined;
+    };
+
+    for (const code of ['not_found', 'occurrence_not_found'] as const) {
+      const error = await refusal(
+        err([{ code, message: 'the event is gone' }])
+      );
+      expect(isCalendarEventGone(error)).toBe(true);
+    }
+    expect(isCalendarEventGone(await refusal(failure()))).toBe(false);
+    // The cache's GraphQL path refuses with the same codes.
+    expect(
+      isCalendarEventGone(
+        new CalendarMutationError('gone', 'occurrence_not_found', false)
+      )
+    ).toBe(true);
+    expect(
+      isCalendarEventGone(
+        new CalendarMutationError('no', 'guests_cannot_modify', false)
+      )
+    ).toBe(false);
+  });
 });
 
 describe('useCreateCalendarEventMutation before the local cache answers', () => {
@@ -975,6 +1012,37 @@ describe('useCreateCalendarEventMutation before the local cache answers', () => 
     expect(standupIds(viewportB)).toEqual([]);
     expect(isCalendarEventCreating(localId!)).toBe(false);
     expect(accepted).not.toHaveBeenCalled();
+  });
+
+  it('refuses an edit of the new event before the provider answers without calling it gone', async () => {
+    const answer = deferredResult();
+    createCalendarEventMock.mockReturnValue(answer.promise);
+    const actions = renderHook(() => ({
+      create: useCreateCalendarEventMutation(),
+      update: useUpdateCalendarEventMutation(),
+    }));
+
+    const saved = actions.create.mutateAsync(standup());
+    await vi.waitFor(() => expect(standupIds(viewportA)).toHaveLength(1));
+    const [localId] = standupIds(viewportA);
+
+    let refusal: unknown;
+    try {
+      await actions.update.mutateAsync({
+        eventId: localId!,
+        patch: { title: 'Standup notes' },
+      });
+    } catch (caught) {
+      refusal = caught;
+    }
+    expect(refusal).toMatchObject({
+      message: expect.stringContaining('still being created'),
+    });
+    expect(isCalendarEventGone(refusal)).toBe(false);
+    expect(updateCalendarEventMock).not.toHaveBeenCalled();
+
+    answer.resolve(ok({ id: 'server-1' }));
+    await saved;
   });
 
   it('sends a write on the new event to the provider’s id once it has one, and none before', async () => {

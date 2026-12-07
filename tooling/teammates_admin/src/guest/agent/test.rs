@@ -31,7 +31,6 @@ pub(in crate::guest) fn agent_environment(directory: &Path, unit: FakeUnit) -> A
         AgentConfig {
             agent_unit: "macro-agent.service".to_owned(),
             environment: directory.join("agent.env"),
-            browser_network: directory.join("browser-network.env"),
             user: owner.uid(),
             group: owner.gid(),
             setup_traceparent: directory.join("run/agent-traceparent"),
@@ -40,18 +39,14 @@ pub(in crate::guest) fn agent_environment(directory: &Path, unit: FakeUnit) -> A
     )
 }
 
-fn deliver(environment: &[(&str, &str)], browser_network: &[(&str, &str)]) -> AgentCommand {
-    let pairs = |pairs: &[(&str, &str)]| {
-        Environment(
-            pairs
+fn deliver(environment: &[(&str, &str)]) -> AgentCommand {
+    AgentCommand::Deliver {
+        environment: Environment(
+            environment
                 .iter()
                 .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
                 .collect::<BTreeMap<_, _>>(),
-        )
-    };
-    AgentCommand::Deliver {
-        environment: pairs(environment),
-        browser_network: pairs(browser_network),
+        ),
     }
 }
 
@@ -64,41 +59,28 @@ fn mode(path: &Path) -> u32 {
 }
 
 #[test]
-fn deliver_installs_both_files_whole_private_and_escaped() {
+fn deliver_installs_the_file_whole_private_and_escaped() {
     let directory = tempfile::tempdir().unwrap();
     let agent = agent_environment(directory.path(), FakeUnit::default());
 
-    let outcome = agent.run(&deliver(
-        &[
-            ("MACRO_API_KEY", "mak_secret"),
-            ("MACRO_AGENT_NAME", r#"Ada "the" \ agent"#),
-        ],
-        &[
-            ("MACRO_BROWSER_NETWORK_KEY", "mbn_secret"),
-            ("MACRO_API_KEY", "mak_secret"),
-        ],
-    ));
+    let outcome = agent.run(&deliver(&[
+        ("MACRO_API_KEY", "mak_secret"),
+        ("MACRO_AGENT_NAME", r#"Ada "the" \ agent"#),
+    ]));
 
     assert_eq!(outcome, AgentOutcome::Delivered {});
     let agent_env = directory.path().join("agent.env");
-    let browser_network = directory.path().join("browser-network.env");
     assert_eq!(
         std::fs::read_to_string(&agent_env).unwrap(),
         "MACRO_AGENT_NAME=\"Ada \\\"the\\\" \\\\ agent\"\nMACRO_API_KEY=\"mak_secret\"\n"
     );
-    assert_eq!(
-        std::fs::read_to_string(&browser_network).unwrap(),
-        "MACRO_API_KEY=\"mak_secret\"\nMACRO_BROWSER_NETWORK_KEY=\"mbn_secret\"\n"
-    );
     assert_eq!(mode(&agent_env), 0o600);
-    assert_eq!(mode(&browser_network), 0o600);
-    // No staged file is left beside them.
-    let mut names: Vec<_> = std::fs::read_dir(directory.path())
+    // No staged file is left beside it.
+    let names: Vec<_> = std::fs::read_dir(directory.path())
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .collect();
-    names.sort();
-    assert_eq!(names, ["agent.env", "browser-network.env"]);
+    assert_eq!(names, ["agent.env"]);
 }
 
 #[test]
@@ -106,109 +88,38 @@ fn an_unchanged_file_is_not_rewritten_and_a_changed_one_is() {
     let directory = tempfile::tempdir().unwrap();
     let agent = agent_environment(directory.path(), FakeUnit::default());
     let agent_env = directory.path().join("agent.env");
-    let browser_network = directory.path().join("browser-network.env");
-    let first = deliver(
-        &[("MACRO_API_KEY", "mak_one")],
-        &[("MACRO_BROWSER_NETWORK_KEY", "mbn_one")],
-    );
+    let first = deliver(&[("MACRO_API_KEY", "mak_one")]);
     assert_eq!(agent.run(&first), AgentOutcome::Delivered {});
     let agent_inode = std::fs::metadata(&agent_env).unwrap().ino();
 
-    // The same environment with a rotated browser network key: only the
-    // browser network's file is replaced, so the agent isn't restarted.
-    let browser_inode = std::fs::metadata(&browser_network).unwrap().ino();
-    let rotated = deliver(
-        &[("MACRO_API_KEY", "mak_one")],
-        &[("MACRO_BROWSER_NETWORK_KEY", "mbn_two")],
-    );
-    assert_eq!(agent.run(&rotated), AgentOutcome::Delivered {});
+    // The same environment again: the agent isn't restarted.
+    assert_eq!(agent.run(&first), AgentOutcome::Delivered {});
     assert_eq!(std::fs::metadata(&agent_env).unwrap().ino(), agent_inode);
-    assert_ne!(
-        std::fs::metadata(&browser_network).unwrap().ino(),
-        browser_inode
-    );
 
     // A file whose mode drifted is written again.
     std::fs::set_permissions(&agent_env, std::fs::Permissions::from_mode(0o644)).unwrap();
-    assert_eq!(agent.run(&rotated), AgentOutcome::Delivered {});
+    assert_eq!(agent.run(&first), AgentOutcome::Delivered {});
     assert_eq!(mode(&agent_env), 0o600);
     assert_ne!(std::fs::metadata(&agent_env).unwrap().ino(), agent_inode);
-}
-
-#[test]
-fn deliver_without_a_browser_network_removes_its_file() {
-    let directory = tempfile::tempdir().unwrap();
-    let agent = agent_environment(directory.path(), FakeUnit::default());
-    let browser_network = directory.path().join("browser-network.env");
-    agent.run(&deliver(
-        &[("MACRO_API_KEY", "mak_one")],
-        &[("MACRO_BROWSER_NETWORK_KEY", "mbn_one")],
-    ));
-    assert!(browser_network.exists());
-
-    let outcome = agent.run(&deliver(&[("MACRO_API_KEY", "mak_one")], &[]));
-
-    assert_eq!(outcome, AgentOutcome::Delivered {});
-    assert!(!browser_network.exists());
-    assert!(directory.path().join("agent.env").exists());
 }
 
 #[test]
 fn a_refused_environment_changes_nothing() {
     let directory = tempfile::tempdir().unwrap();
     let agent = agent_environment(directory.path(), FakeUnit::default());
-    let installed = deliver(
-        &[("MACRO_API_KEY", "mak_one")],
-        &[("MACRO_BROWSER_NETWORK_KEY", "mbn_one")],
-    );
-    agent.run(&installed);
+    agent.run(&deliver(&[("MACRO_API_KEY", "mak_one")]));
     let agent_env = std::fs::read(directory.path().join("agent.env")).unwrap();
-    let browser_network = std::fs::read(directory.path().join("browser-network.env")).unwrap();
     let large = "x".repeat(64 * 1024);
 
     for (command, reason) in [
-        (deliver(&[], &[]), AgentRefusal::Malformed),
+        (deliver(&[]), AgentRefusal::Malformed),
+        (deliver(&[("lower_case", "value")]), AgentRefusal::Malformed),
         (
-            deliver(&[("lower_case", "value")], &[]),
+            deliver(&[("MACRO_API_KEY", "one\nMACRO_OTHER=two")]),
             AgentRefusal::Malformed,
         ),
         (
-            deliver(&[("MACRO_API_KEY", "one\nMACRO_OTHER=two")], &[]),
-            AgentRefusal::Malformed,
-        ),
-        (
-            deliver(
-                &[("MACRO_API_KEY", "mak_one")],
-                &[("MACRO_BROWSER_NETWORK_KEY", "mbn\rtwo")],
-            ),
-            AgentRefusal::Malformed,
-        ),
-        (
-            deliver(
-                &[
-                    ("MACRO_API_KEY", "mak_one"),
-                    ("MACRO_BROWSER_NETWORK_KEY", "mbn_one"),
-                ],
-                &[],
-            ),
-            AgentRefusal::BrowserNetworkKeyInEnvironment,
-        ),
-        (
-            deliver(
-                &[("MACRO_API_KEY", "mak_one")],
-                &[("MACRO_API_KEY", "mak_one")],
-            ),
-            AgentRefusal::BrowserNetworkWithoutKey,
-        ),
-        (
-            deliver(&[("MACRO_API_KEY", large.as_str())], &[]),
-            AgentRefusal::TooLarge,
-        ),
-        (
-            deliver(
-                &[("MACRO_API_KEY", "mak_one")],
-                &[("MACRO_BROWSER_NETWORK_KEY", large.as_str())],
-            ),
+            deliver(&[("MACRO_API_KEY", large.as_str())]),
             AgentRefusal::TooLarge,
         ),
     ] {
@@ -217,22 +128,15 @@ fn a_refused_environment_changes_nothing() {
             std::fs::read(directory.path().join("agent.env")).unwrap(),
             agent_env
         );
-        assert_eq!(
-            std::fs::read(directory.path().join("browser-network.env")).unwrap(),
-            browser_network
-        );
     }
 }
 
 #[test]
-fn remove_deletes_both_files_and_stops_the_agent_and_is_safe_to_repeat() {
+fn remove_deletes_the_file_and_stops_the_agent_and_is_safe_to_repeat() {
     let directory = tempfile::tempdir().unwrap();
     let unit = FakeUnit::default();
     let agent = agent_environment(directory.path(), unit.clone());
-    agent.run(&deliver(
-        &[("MACRO_API_KEY", "mak_one")],
-        &[("MACRO_BROWSER_NETWORK_KEY", "mbn_one")],
-    ));
+    agent.run(&deliver(&[("MACRO_API_KEY", "mak_one")]));
     assert_eq!(unit.stops.load(Ordering::SeqCst), 0);
 
     assert_eq!(
@@ -240,7 +144,6 @@ fn remove_deletes_both_files_and_stops_the_agent_and_is_safe_to_repeat() {
         AgentOutcome::Removed {}
     );
     assert!(!directory.path().join("agent.env").exists());
-    assert!(!directory.path().join("browser-network.env").exists());
     assert_eq!(unit.stops.load(Ordering::SeqCst), 1);
 
     // Again, with nothing left: removed, and stopped again.
@@ -256,11 +159,11 @@ fn a_stop_that_fails_is_reported_and_a_retry_finishes() {
     let directory = tempfile::tempdir().unwrap();
     let unit = FakeUnit::default();
     let agent = agent_environment(directory.path(), unit.clone());
-    agent.run(&deliver(&[("MACRO_API_KEY", "mak_one")], &[]));
+    agent.run(&deliver(&[("MACRO_API_KEY", "mak_one")]));
     unit.failing.store(true, Ordering::SeqCst);
 
     assert_eq!(agent.run(&AgentCommand::Remove {}), AgentOutcome::Failed {});
-    // The files went first, so nothing starts the agent again meanwhile.
+    // The file went first, so nothing starts the agent again meanwhile.
     assert!(!directory.path().join("agent.env").exists());
 
     unit.failing.store(false, Ordering::SeqCst);
@@ -278,14 +181,13 @@ fn a_file_that_cannot_be_written_fails_and_leaves_nothing_staged() {
         AgentConfig {
             agent_unit: "macro-agent.service".to_owned(),
             environment: absent.join("agent.env"),
-            browser_network: absent.join("browser-network.env"),
             user: 0,
             group: 0,
             setup_traceparent: absent.join("agent-traceparent"),
         },
         Box::new(FakeUnit::default()),
     );
-    let outcome = agent.run(&deliver(&[("MACRO_API_KEY", "mak_one")], &[]));
+    let outcome = agent.run(&deliver(&[("MACRO_API_KEY", "mak_one")]));
     assert_eq!(outcome, AgentOutcome::Failed {});
     assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 0);
 }

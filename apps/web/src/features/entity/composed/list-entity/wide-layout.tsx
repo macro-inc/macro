@@ -139,6 +139,7 @@ export function WideLayout(props: LayoutProps) {
         placement="content"
         class={cn(
           'ph-no-capture font-medium truncate items-center gap-2 flex',
+          isTaskEntity(props.entity) && 'overflow-visible',
           isGithubPrEntity(props.entity) && 'min-w-[min(26rem,50cqw)]'
         )}
       >
