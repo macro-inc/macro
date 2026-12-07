@@ -139,6 +139,13 @@ function requestedNames(
 
 const EMPTY: UserNameState = { loading: false, updatedAt: 0, retryAt: 0 };
 
+/** The cache outlives every view that reads it, so its signals belong to no
+ * reader: a signal made under a reader's owner keeps that owner reachable
+ * (Solid's dev graph) for as long as the cache keeps the signal. */
+function cacheSignal(value: number) {
+  return createRoot(() => createSignal(value), null);
+}
+
 /** QueryClient owns the only name values. This controller owns bounded idle
  * metadata, active-reader leases and one physical batch, not a second name store.
  * Active labels scale with live readers, never directory size. */
@@ -153,8 +160,8 @@ export function createUserNameCache(options: {
   const idle = new Map<Entry, number>();
   const pending = new Set<Entry>();
   const leases = new WeakMap<Owner, Set<Entry>>();
-  const [scopeRevision, notifyScope] = createSignal(0);
-  const [authRevision, notifyAuth] = createSignal(0);
+  const [scopeRevision, notifyScope] = cacheSignal(0);
+  const [authRevision, notifyAuth] = cacheSignal(0);
   const authQueryHash = hashKey(authKeys.userInfo.queryKey);
   let account: QueryAccount | undefined;
   let generation = 0;
@@ -474,7 +481,7 @@ export function createUserNameCache(options: {
         queryFn: skipToken,
         gcTime: Infinity,
       });
-      const [revision, setRevision] = createSignal(0);
+      const [revision, setRevision] = cacheSignal(0);
       entry = {
         id,
         query,
