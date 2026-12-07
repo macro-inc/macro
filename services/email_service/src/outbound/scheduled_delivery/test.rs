@@ -1,8 +1,11 @@
-use email::domain::scheduled_delivery::{PreparationError, SubmissionError};
-use email_api_client::domain::models::{EmailApiError, RateLimitOrigin, SentIds};
+use email_api_client_core::models::{EmailApiError, RateLimitOrigin, SentIds};
+use email_types::service::message::MessageToSend;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use models_email::service::message::MessageToSend;
 use uuid::Uuid;
+use {
+    email_core::scheduled_delivery::PreparationError,
+    email_core::scheduled_delivery::SubmissionError,
+};
 
 use super::{apply_sent_ids, classify_preparation_error, classify_submission_error};
 
@@ -44,7 +47,7 @@ fn explicit_provider_refusal_is_safe_to_restore() {
         EmailApiError::NotFound,
         EmailApiError::Conflict,
         EmailApiError::SendRejected {
-            reason: email_api_client::domain::models::SendRejectionReason::ProviderRejected,
+            reason: email_api_client_core::models::SendRejectionReason::ProviderRejected,
             refusal: None,
             message: "message exceeded the provider size limit".into(),
         },
@@ -103,7 +106,7 @@ fn message_to_send() -> MessageToSend {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_db_client/fixtures",
         scripts("mark_message_as_sent")
     )
 )]
@@ -119,10 +122,22 @@ async fn recovered_completion_publishes_canonical_thread_and_keeps_message_ident
         "INSERT INTO email_scheduled_messages (link_id, message_id, send_time) VALUES ($1, $2, NOW() - INTERVAL '1 second')",
         link, original_message,
     ).execute(&pool).await?;
-    let claim = super::delivery::claim_delivery(&pool, link, original_message, 300)
+    let claim = super::delivery::claim_delivery(
+        &email_outbound::scheduled_delivery_pg::PgDeliveryStore(&pool),
+        link,
+        original_message,
+        300,
+    )
+    .await?
+    .unwrap();
+    assert!(
+        super::delivery::begin_submission(
+            &email_outbound::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            &claim,
+            300
+        )
         .await?
-        .unwrap();
-    assert!(super::delivery::begin_submission(&pool, &claim, 300).await?);
+    );
     sqlx::query!(
         "UPDATE email_threads SET provider_id = 'confirmed-thread' WHERE id = $1",
         canonical_thread,
@@ -151,8 +166,18 @@ async fn recovered_completion_publishes_canonical_thread_and_keeps_message_ident
         "confirmed-thread",
     )
     .await?;
-    assert!(super::delivery::complete_delivery(&mut *tx, &claim).await?);
-    super::process_sent_message(&mut *tx, &mut sent).await?;
+    assert!(
+        super::delivery::complete_delivery(
+            &mut email_outbound::scheduled_delivery_pg::PgDeliveryTx(&mut *tx),
+            &claim
+        )
+        .await?
+    );
+    super::process_sent_message(
+        &mut email_outbound::scheduled_delivery_pg::PgDeliveryTx(&mut *tx),
+        &mut sent,
+    )
+    .await?;
     tx.commit().await?;
 
     // The worker publishes its message_sent event from this updated value.
@@ -178,7 +203,7 @@ async fn recovered_completion_publishes_canonical_thread_and_keeps_message_ident
 
 #[test]
 fn missing_forwarded_sources_fail_before_provider_submission() {
-    use email::domain::forwarded_attachments::ForwardedAttachmentError;
+    use email_core::forwarded_attachments::ForwardedAttachmentError;
     for error in [
         ForwardedAttachmentError::DraftNotFound,
         ForwardedAttachmentError::AttachmentNotFound,

@@ -306,11 +306,16 @@ export function useItemRawName(
   return () => identity()?.rawName;
 }
 
+/** Read lightweight identity data while retaining explicit denial/deletion results. */
+export function useItemIdentityQuery(item: Accessor<ItemEntity>) {
+  return useItemPreviewQuery(item, RAW_NAME_STALE_TIME, false);
+}
+
 /** Reads lightweight identity fields without fetching document properties. */
 export function useItemIdentity(
   item: Accessor<ItemEntity>
 ): Accessor<AccessiblePreviewItem | undefined> {
-  const query = useItemPreviewQuery(item, RAW_NAME_STALE_TIME, false);
+  const query = useItemIdentityQuery(item);
   return () => {
     const data = query.data();
     return data && isAccessiblePreviewItem(data) ? data : undefined;

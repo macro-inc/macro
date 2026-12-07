@@ -145,7 +145,8 @@ export const postMessage = async (
   await clearContact(
     context.contact,
     await chatOutsiders(context.contact, channelId),
-    approval
+    approval,
+    `post: ${channelId}`
   );
   const posted = await answerOnce(context.receipts, channelId, undefined, () =>
     withScreenshots(context, 'post', screenshots, (pictures) =>
@@ -291,7 +292,8 @@ export const dmPerson = async (
     await clearContact(
       context.contact,
       posted.has(person) ? [] : [person],
-      approval
+      approval,
+      `dm: ${person}`
     );
   }
   return dmOnce(context, person, body, screenshots);

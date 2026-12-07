@@ -31,13 +31,16 @@ pub use computer_wake_client::WakeCause;
 use computer_wake_client::{AgentWakeOutcome, WakeRequest, WakeResponse};
 use futures::FutureExt as _;
 use futures::future::{BoxFuture, Shared};
-use hosted_runtimes::domain::operator::AgentWake;
-use hosted_runtimes::domain::service::ComputerError;
-use macro_authorization::{
-    InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
-};
+use hosted_runtimes_core::operator::AgentWake;
+use hosted_runtimes_core::service::ComputerError;
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument as _;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use super::Operator;
 
