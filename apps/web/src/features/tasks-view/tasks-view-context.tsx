@@ -212,6 +212,7 @@ export type TasksViewContext = {
   filterByTag: (optionId: string) => void;
   /** Filters by one assignee the same way, from an assignee's hover card. */
   filterByAssignee: (userId: string) => void;
+  filterByProject: (projectId: string) => void;
   setPrimarySort: (id: TaskSortId, reversed?: boolean) => void;
   isSidebarSectionOpen: (id: string) => boolean;
   setSidebarSectionOpen: (id: string, open: boolean) => void;
@@ -818,6 +819,14 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     );
   };
 
+  const filterByProject = (projectId: string) => {
+    closeTask();
+    setState(
+      'facets',
+      reconcile(normalizeFacetSelection({ project: [projectId] }))
+    );
+  };
+
   const isSidebarSectionOpen = (id: string) =>
     !state.collapsedSidebarSectionIds.includes(id);
 
@@ -870,6 +879,7 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     setFacets,
     filterByTag,
     filterByAssignee,
+    filterByProject,
     setPrimarySort,
     isSidebarSectionOpen,
     setSidebarSectionOpen,

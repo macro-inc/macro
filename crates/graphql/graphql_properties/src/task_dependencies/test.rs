@@ -75,6 +75,10 @@ fn wrapped_dependency_refusals_have_stable_codes() {
             PropertiesErr::DependencyAccessDenied,
             "DEPENDENCY_FORBIDDEN",
         ),
+        (
+            PropertiesErr::DependencyOptionDeltaUnsupported,
+            "DEPENDENCY_OPTION_DELTA_UNSUPPORTED",
+        ),
     ] {
         let report = rootcause::report!(reason).context("task property write failed");
         let error = task_property_error(report.into(), None);
