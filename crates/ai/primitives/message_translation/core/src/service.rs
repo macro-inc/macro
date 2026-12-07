@@ -317,10 +317,11 @@ impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
             )),
             ContentFormat::Html => {
                 let protected = self.regions.protect(&stored.content).await?;
-                Prepared::Html(
-                    html::prepare(&protected.html, &protected.regions, MAX_PART_CHARACTERS)
-                        .ok_or(TranslationError::TooLong)?,
-                )
+                Prepared::Html(html::prepare(
+                    &protected.html,
+                    &protected.regions,
+                    MAX_PART_CHARACTERS,
+                )?)
             }
         };
         let parts = prepared.parts();
@@ -343,9 +344,9 @@ impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
         );
         // A block over the budget goes alone, up to a hard cap per call.
         if parts.len() > MAX_PARTS
-            || parts
-                .iter()
-                .any(|(payload, _)| payload.chars().count() > MAX_PART_CHARACTERS * 2)
+            || parts.iter().any(|(payload, letters)| {
+                *letters && payload.chars().count() > MAX_PART_CHARACTERS * 2
+            })
         {
             span.record("outcome", "too_long");
             return Err(TranslationError::TooLong);

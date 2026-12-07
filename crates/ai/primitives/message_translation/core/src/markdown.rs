@@ -17,7 +17,7 @@ use nom::{
 };
 use pulldown_cmark::{CodeBlockKind, Event, LinkType, Options, Parser as Markdown, Tag, TagEnd};
 
-use super::text::{has_letters, url_split};
+use super::text::{has_letters, slice, url_split};
 
 /// The extensions the app's Markdown import renders.
 fn options() -> Options {
@@ -73,8 +73,8 @@ fn protected_ranges(source: &str, email: bool) -> Vec<Range<usize>> {
                 // `[label](destination "title")`: the destination and title
                 // become one placeholder, the label stays.
                 if let Some((outer, inner)) = link.take()
-                    && source[..outer.end].ends_with(')')
-                    && let Some(open) = source[inner..outer.end].find("](")
+                    && slice(source, ..outer.end).ends_with(')')
+                    && let Some(open) = slice(source, inner..outer.end).find("](")
                 {
                     let start = inner + open + 2;
                     if start < outer.end - 1 {
@@ -101,7 +101,7 @@ fn protected_ranges(source: &str, email: bool) -> Vec<Range<usize>> {
                 }
             }
             Event::Text(_) if mention.is_none() => {
-                let text = &source[range.clone()];
+                let text = slice(source, range.clone());
                 let mut offset = range.start;
                 for (url, part) in url_split(text) {
                     if url {
@@ -111,6 +111,13 @@ fn protected_ranges(source: &str, email: bool) -> Vec<Range<usize>> {
                 }
             }
             _ => {}
+        }
+    }
+    // A trailing line break stays in the text, so the blank line after a
+    // protected block still separates it from what follows.
+    for range in &mut ranges {
+        while range.end > range.start && slice(source, ..range.end).ends_with(['\n', '\r']) {
+            range.end -= 1;
         }
     }
     ranges.sort_by_key(|range| (range.start, std::cmp::Reverse(range.end)));
@@ -129,7 +136,7 @@ fn literal_placeholders(source: &str) -> Vec<Range<usize>> {
     source
         .match_indices("<x")
         .filter_map(|(start, _)| {
-            let rest = &source[start..];
+            let rest = slice(source, start..);
             placeholder(rest)
                 .ok()
                 .map(|(after, _)| start..start + rest.len() - after.len())
@@ -181,8 +188,8 @@ fn scan(
             rest = next;
         } else {
             let length = rest.chars().next().map_or(1, char::len_utf8);
-            output.push_str(&rest[..length]);
-            rest = &rest[length..];
+            output.push_str(slice(rest, ..length));
+            rest = slice(rest, length..);
         }
     }
     Some((found, output))
@@ -250,7 +257,9 @@ fn shape(text: &str) -> Vec<String> {
                 shape.push(format!("/{}", tokens.join("\u{1f}")));
             }
             Event::InlineHtml(html) | Event::Html(html) => {
-                push(&mut inline, format!("html:{}", html.trim()));
+                for token in html_tokens(&html) {
+                    push(&mut inline, token);
+                }
             }
             Event::Code(code) => push(&mut inline, format!("code:{code}")),
             Event::Text(text) => {
@@ -269,6 +278,33 @@ fn shape(text: &str) -> Vec<String> {
     tokens.sort_unstable();
     shape.push(tokens.join("\u{1f}"));
     shape
+}
+
+/// The tags in an HTML event, placeholders normalized; the text between them
+/// (an HTML block runs on over the following lines) is translatable.
+fn html_tokens(html: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut rest = html;
+    while let Some(open) = rest.find('<') {
+        let tail = slice(rest, open..);
+        if let Ok((after, index)) = placeholder(tail) {
+            tokens.push(format!("x:{index}"));
+            rest = after;
+            continue;
+        }
+        let tag = tail
+            .chars()
+            .nth(1)
+            .is_some_and(|next| next.is_ascii_alphabetic() || matches!(next, '/' | '!' | '?'));
+        match tail.find('>') {
+            Some(close) if tag => {
+                tokens.push(format!("tag:{}", slice(tail, ..=close)));
+                rest = slice(tail, close + 1..);
+            }
+            _ => rest = slice(tail, 1..),
+        }
+    }
+    tokens
 }
 
 /// Top-level block ranges of `text`.
@@ -298,18 +334,18 @@ pub(crate) fn prepare(source: &str, budget: usize, email: bool) -> Prepared {
     let mut originals = Vec::new();
     let mut position = 0;
     for range in protected_ranges(source, email) {
-        payload.push_str(&source[position..range.start]);
+        payload.push_str(slice(source, position..range.start));
         payload.push_str(&format!("<x{}/>", originals.len()));
-        originals.push(source[range.clone()].to_owned());
+        originals.push(slice(source, range.clone()).to_owned());
         position = range.end;
     }
-    payload.push_str(&source[position..]);
+    payload.push_str(slice(source, position..));
 
     let mut groups: Vec<Range<usize>> = Vec::new();
     for block in top_level_blocks(&payload) {
         match groups.last_mut() {
             Some(group)
-                if payload[group.start..block.end].chars().count() <= budget
+                if slice(&payload, group.start..block.end).chars().count() <= budget
                     && block.start >= group.end =>
             {
                 group.end = block.end;
@@ -321,8 +357,8 @@ pub(crate) fn prepare(source: &str, budget: usize, email: bool) -> Prepared {
     let mut parts = Vec::with_capacity(groups.len());
     let mut position = 0;
     for group in &groups {
-        gaps.push(payload[position..group.start].to_owned());
-        let text = payload[group.clone()].to_owned();
+        gaps.push(slice(&payload, position..group.start).to_owned());
+        let text = slice(&payload, group.clone()).to_owned();
         let placeholders = scan(&text, |_| Some(String::new()))
             .map(|(found, _)| found)
             .unwrap_or_default();
@@ -336,7 +372,7 @@ pub(crate) fn prepare(source: &str, budget: usize, email: bool) -> Prepared {
         });
         position = group.end;
     }
-    gaps.push(payload[position..].to_owned());
+    gaps.push(slice(&payload, position..).to_owned());
     Prepared {
         parts,
         gaps,

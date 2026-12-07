@@ -265,7 +265,10 @@ fn table_part_regions_stay_in_their_table() {
         "<p>Hi</p><x p=\"1\"></x>",
     ] {
         assert!(
-            html::prepare(broken, &regions, BUDGET).is_none(),
+            matches!(
+                html::prepare(broken, &regions, BUDGET),
+                Err(TranslationError::Preparation)
+            ),
             "{broken}"
         );
     }
@@ -293,6 +296,39 @@ fn markdown_replies_cannot_add_links_images_mentions_or_urls() {
     ] {
         assert!(prepared.check(0, &reply).is_none(), "{reply}");
     }
+}
+
+#[test]
+fn placeholders_running_into_text_lines_round_trip() {
+    for (source, email) in [
+        ("https://github.com/a/b\nCan you check this?", false),
+        ("`cmd`\nthen run it", false),
+        ("```\ncode\n```\nThat is it", false),
+        ("> quote\n\nMy reply", true),
+        (
+            "Look <https://example.com>\n<m-user-mention data-id=\"u\"/>\nthanks",
+            false,
+        ),
+    ] {
+        let prepared = markdown::prepare(source, BUDGET, email);
+        let checked: Vec<_> = prepared
+            .parts
+            .iter()
+            .enumerate()
+            .map(|(index, part)| prepared.check(index, &upper(&part.payload)))
+            .collect();
+        assert!(checked.iter().all(Option::is_some), "{source:?}");
+        let output = prepared.rebuild(&checked).unwrap();
+        assert_ne!(output, source, "{source:?}");
+        assert_eq!(
+            output.to_ascii_lowercase(),
+            source.to_ascii_lowercase(),
+            "{source:?}"
+        );
+    }
+    // A spaced placeholder is the same placeholder.
+    let prepared = markdown::prepare("See https://example.com today", BUDGET, false);
+    assert!(prepared.check(0, "VOIR <x0 /> AUJOURD'HUI").is_some());
 }
 
 #[test]

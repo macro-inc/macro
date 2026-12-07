@@ -37,6 +37,11 @@ const TABLE_PARTS = new Set([
   'thead',
   'tr',
 ]);
+/**
+ * Form controls whose children a parser drops or rewrites; translation keeps
+ * them whole, so nothing inside becomes a region.
+ */
+const OPAQUE_CONTROLS = new Set(['select', 'datalist', 'optgroup']);
 /** Parents whose text and comments a parser moves out of the table. */
 const TABLE_PARENTS = new Set([
   'colgroup',
@@ -145,7 +150,10 @@ export function protectTranslationRegions(html: string): TranslationRegions {
         const placeholder = document.createElement('x');
         placeholder.setAttribute('p', region);
         parent.replaceChild(placeholder, child);
-      } else if (child.nodeType === ELEMENT_NODE) {
+      } else if (
+        child.nodeType === ELEMENT_NODE &&
+        !OPAQUE_CONTROLS.has(tree.tag(child) ?? '')
+      ) {
         visit(child);
       }
     });

@@ -17,6 +17,7 @@ use html5ever::{LocalName, QualName, driver::ParseOpts, namespace_url, ns, tendr
 use nom::Parser;
 use scraper::{Html, Node};
 
+use super::service::TranslationError;
 use super::text::{collapse_whitespace, escape_attribute, escape_text, has_letters, url_split};
 
 /// Elements that start a block; everything else is inline.
@@ -226,11 +227,16 @@ pub(crate) struct Prepared {
 pub(crate) struct Checked(Vec<Item>);
 
 /// Prepare `html` whose protected regions are `<x p="N"></x>` with originals in
-/// `regions`. `None` when the parse is clipped or a region is unknown.
-pub(crate) fn prepare(html: &str, regions: &[String], budget: usize) -> Option<Prepared> {
+/// `regions`. `TooLong` when the parse is clipped; `Preparation` when a region
+/// is unknown, lost or doubled.
+pub(crate) fn prepare(
+    html: &str,
+    regions: &[String],
+    budget: usize,
+) -> Result<Prepared, TranslationError> {
     let fragment = email_utils::bounded_html::parse_fragment(html);
     if fragment.clipped {
-        return None;
+        return Err(TranslationError::TooLong);
     }
     let mut prepared = Prepared {
         parts: Vec::new(),
@@ -245,25 +251,33 @@ pub(crate) fn prepare(html: &str, regions: &[String], budget: usize) -> Option<P
         if let Node::Element(element) = node.value()
             && let Some(region) = region(element)
         {
-            let count = seen.get_mut(region.parse::<usize>().ok()?)?;
+            let count = region
+                .parse::<usize>()
+                .ok()
+                .and_then(|index| seen.get_mut(index))
+                .ok_or(TranslationError::Preparation)?;
             *count = count.saturating_add(1);
         }
     }
     if seen.iter().any(|count| *count != 1) {
-        return None;
+        return Err(TranslationError::Preparation);
     }
     let mut letters = HashMap::new();
     count_letters(*fragment.html.root_element(), &mut letters);
     let mut root = Vec::new();
     for child in fragment.html.root_element().children() {
-        root.extend(prepared.convert(child, regions, &letters, false, false)?);
+        root.extend(
+            prepared
+                .convert(child, regions, &letters, false, false)
+                .ok_or(TranslationError::Preparation)?,
+        );
     }
     prepared.root = root;
     let mut parts = Vec::new();
     let mut path = Vec::new();
     prepared.partition(&prepared.root, &mut path, None, budget, &mut parts);
     prepared.parts = parts;
-    Some(prepared)
+    Ok(prepared)
 }
 
 impl Prepared {

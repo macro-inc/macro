@@ -2,6 +2,12 @@
 use nom::{IResult, Parser, branch::alt, bytes::complete::tag_no_case};
 
 /// Escape text for HTML element content.
+/// `text[range]`, or empty for a range that is out of bounds or splits a
+/// character; ranges here come from parsers, so that never happens.
+pub(crate) fn slice<R: std::slice::SliceIndex<str, Output = str>>(text: &str, range: R) -> &str {
+    text.get(range).unwrap_or_default()
+}
+
 pub(crate) fn escape_text(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -60,34 +66,35 @@ pub(crate) fn url_split(text: &str) -> Vec<(bool, &str)> {
     let mut plain = 0;
     let mut position = 0;
     while position < text.len() {
-        let word_end = text[position..]
+        let word_end = slice(text, position..)
             .find(|value: char| value.is_ascii_whitespace())
             .map_or(text.len(), |offset| position + offset);
-        let start = text[position..word_end]
+        let start = slice(text, position..word_end)
             .find(|value: char| !matches!(value, '(' | '[' | '<' | '"' | '\''))
             .map_or(word_end, |offset| position + offset);
-        let run = text[start..word_end]
+        let run = slice(text, start..word_end)
             .find(|value: char| {
                 !value.is_ascii_graphic() || matches!(value, '<' | '>' | '"' | '\'' | '`')
             })
             .map_or(word_end, |offset| start + offset);
-        let end = text[start..run]
+        let end = slice(text, start..run)
             .trim_end_matches(|value: char| ".,;:!?)]>\"'".contains(value))
             .len()
             + start;
-        if start < end && url_start(&text[start..end]).is_ok_and(|(rest, _)| !rest.is_empty()) {
+        if start < end && url_start(slice(text, start..end)).is_ok_and(|(rest, _)| !rest.is_empty())
+        {
             if plain < start {
-                parts.push((false, &text[plain..start]));
+                parts.push((false, slice(text, plain..start)));
             }
-            parts.push((true, &text[start..end]));
+            parts.push((true, slice(text, start..end)));
             plain = end;
         }
-        position = text[word_end..]
+        position = slice(text, word_end..)
             .find(|value: char| !value.is_ascii_whitespace())
             .map_or(text.len(), |offset| word_end + offset);
     }
     if plain < text.len() {
-        parts.push((false, &text[plain..]));
+        parts.push((false, slice(text, plain..)));
     }
     parts
 }
