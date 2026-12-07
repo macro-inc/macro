@@ -2,6 +2,7 @@ const mocks = vi.hoisted(() => ({
   writeText: vi.fn<(text: string) => Promise<void>>(),
   success: vi.fn(),
   failure: vi.fn(),
+  channelParams: vi.fn<() => { params?: Record<string, string> }>(() => ({})),
 }));
 
 vi.mock('@app/features/calendar-view/copy-event-mention', () => ({
@@ -27,7 +28,7 @@ vi.mock('@core/util/webOrigin', () => ({
   getWebOrigin: () => 'https://macro.com',
 }));
 vi.mock('@notifications', () => ({
-  getChannelNotificationParams: () => ({}),
+  getChannelNotificationParams: mocks.channelParams,
 }));
 
 import {
@@ -43,6 +44,7 @@ import {
   legacyContentRoute,
   notFoundRoute,
 } from '@app/routes/routes';
+import type { EntityData } from '@entity/types/entity';
 import type { UnifiedNotification } from '@notifications';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
@@ -73,6 +75,7 @@ const openedRoute = (link: string) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.channelParams.mockReturnValue({});
   vi.stubGlobal('navigator', { clipboard: { writeText: mocks.writeText } });
 });
 
@@ -206,4 +209,164 @@ it('links a password request to Passwords', async () => {
   expect(mocks.writeText).toHaveBeenCalledWith(
     'https://macro.com/app/passwords'
   );
+});
+
+const copied = () => mocks.writeText.mock.calls[0]![0];
+
+const commentMention = (fileType?: string, subType?: 'task') =>
+  ({
+    entity_id: 'doc-1',
+    entity_type: 'document',
+    notification_metadata: {
+      tag: 'mentioned_in_document_comment',
+      content: {
+        commentId: 1,
+        threadId: 1,
+        documentName: 'Plan',
+        mentionId: 'mention-1',
+        owner: 'macro|owner@example.com',
+        text: 'Have a look',
+        fileType,
+        subType: subType && { type: subType },
+      },
+    },
+  }) as UnifiedNotification;
+
+it.each([
+  ['a markdown document', { fileType: 'md' }, 'md'],
+  ['a task', { fileType: 'md', subType: { type: 'task' } }, 'task'],
+  ['a PDF', { fileType: 'pdf' }, 'pdf'],
+])(
+  "copies Home's link for %s, which opens it",
+  async (_kind, document, type) => {
+    const entity = {
+      type: 'document',
+      id: 'doc-1',
+      name: 'Plan',
+      ...document,
+    } as EntityData;
+
+    mocks.writeText.mockResolvedValue(undefined);
+    expect(await copyNotificationLink(commentMention(), entity)).toBe(true);
+
+    expect(openedRoute(copied())).toEqual({
+      id: legacyContentRoute.id,
+      params: { type, id: 'doc-1' },
+    });
+  }
+);
+
+it("copies Home's link for an email thread, which opens it", async () => {
+  const notification = {
+    entity_id: 'thread-1',
+    entity_type: 'email_thread',
+    notification_metadata: {
+      tag: 'new_email',
+      content: {
+        subject: 'Hi',
+        snippet: 'Hello',
+        threadId: 'thread-1',
+        toEmail: 'reader@example.com',
+      },
+    },
+  } as UnifiedNotification;
+  const entity = { type: 'email', id: 'thread-1', name: 'Hi' } as EntityData;
+
+  mocks.writeText.mockResolvedValue(undefined);
+  expect(await copyNotificationLink(notification, entity)).toBe(true);
+
+  expect(openedRoute(copied())).toEqual({
+    id: emailThreadRoute.id,
+    params: { threadId: 'thread-1' },
+  });
+});
+
+it('links a channel notification at its message, not at the channel', async () => {
+  mocks.channelParams.mockReturnValue({
+    params: { channel_message_id: 'message-1' },
+  });
+  const notification = {
+    entity_id: 'channel-1',
+    entity_type: 'channel',
+    notification_metadata: {
+      tag: 'channel_mention',
+      content: {
+        channelType: 'public',
+        messageContent: 'Look',
+        messageId: 'message-1',
+      },
+    },
+  } as UnifiedNotification;
+  const entity = {
+    type: 'channel',
+    id: 'channel-1',
+    name: 'Ops',
+  } as EntityData;
+
+  mocks.writeText.mockResolvedValue(undefined);
+  expect(await copyNotificationLink(notification, entity)).toBe(true);
+
+  const link = new URL(copied());
+  expect(link.searchParams.get('channel_message_id')).toBe('message-1');
+  expect(openedRoute(copied())).toEqual({
+    id: legacyContentRoute.id,
+    params: { type: 'channel', id: 'channel-1' },
+  });
+});
+
+it.each([
+  ['the file type it names', commentMention('pdf'), 'pdf'],
+  ['the task it names', commentMention('md', 'task'), 'task'],
+  [
+    'a task assignment',
+    {
+      entity_id: 'doc-1',
+      entity_type: 'document',
+      notification_metadata: {
+        tag: 'task_assigned',
+        content: {
+          assignedBy: 'macro|owner@example.com',
+          taskId: 'doc-1',
+          subType: { type: 'task' },
+        },
+      },
+    } as UnifiedNotification,
+    'task',
+  ],
+  ['markdown when it names no kind', commentMention(), 'md'],
+])(
+  "without the row's item, opens a document as %s",
+  async (_kind, notification, type) => {
+    mocks.writeText.mockResolvedValue(undefined);
+    expect(await copyNotificationLink(notification)).toBe(true);
+
+    expect(openedRoute(copied())).toEqual({
+      id: legacyContentRoute.id,
+      params: { type, id: 'doc-1' },
+    });
+  }
+);
+
+it("without the row's item, opens an email notification's thread", async () => {
+  const notification = {
+    entity_id: 'thread-1',
+    entity_type: 'email_thread',
+    notification_metadata: {
+      tag: 'new_email',
+      content: {
+        subject: 'Hi',
+        snippet: 'Hello',
+        threadId: 'thread-1',
+        toEmail: 'reader@example.com',
+      },
+    },
+  } as UnifiedNotification;
+
+  mocks.writeText.mockResolvedValue(undefined);
+  expect(await copyNotificationLink(notification)).toBe(true);
+
+  expect(openedRoute(copied())).toEqual({
+    id: emailThreadRoute.id,
+    params: { threadId: 'thread-1' },
+  });
 });
