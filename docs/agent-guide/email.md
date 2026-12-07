@@ -119,7 +119,7 @@ never starts a provider automatically. Calendar connections never offer IMAP.
 On phones the chooser is the standard drawer with **Cancel** pinned in its
 footer. Choose a provider or Cancel; closing the owning view ends the dialog.
 
-Selecting **Other email (IMAP / SMTP)** replaces the chooser with the IMAP form
+Selecting **Other** replaces the chooser with the IMAP form
 once the form is ready. The form shows the signed-in address and discovers its
 servers. For Google- and Microsoft-hosted mailboxes it offers consent first
 when available, passing that address as the sign-in hint; **Use an app password
@@ -128,21 +128,26 @@ domains use domain-only MX hints, unknown hosts keep the chooser, and hints
 never bypass the enrollment availability policy. Fastmail opens the password
 form directly.
 
-The default form is the address and one **Password or app password** field. A
-line under it names the servers Macro will sign in to; choosing **Connect
-inbox** with those servers shown confirms them (there is no separate trust
-step). **Server settings** expands the incoming and outgoing server name, port
-(SSL/TLS or STARTTLS, named in the value and the menu) and username, and **Use
-a separate outgoing password**. Changing a server setting clears typed
-passwords. **Create an app password** opens the provider's page through the
-app's external-link opener. Passwords use the shared masked input with
-autocomplete off, the form excludes analytics capture, and passwords clear after
-every attempt while the server settings stay.
+The default form is the address, a card naming the provider and the
+**Incoming** and **Outgoing** servers Macro will sign in to, one **Password or
+app password** field, and **Your name** (prefilled from the profile, shown to
+recipients, absent on a reconnect). Choosing **Connect inbox** with those
+servers shown confirms them (there is no separate trust step). The card's caret
+button, named **Server settings**, expands the incoming and outgoing server
+name, port (SSL/TLS or STARTTLS, named in the value and the menu) and username,
+and **Use a separate outgoing password**; with no servers found the card is
+titled **Mail servers** and starts open. Changing a server setting clears typed
+passwords. **Create an app password** under the password field opens the
+provider's page through the app's external-link opener. Passwords use the
+shared masked input with autocomplete off, the form excludes analytics capture,
+and passwords clear after every attempt while the server settings stay.
 
 During verification **Connect inbox** keeps its place and width with a loading
-indicator. A rejected sign-in shows **Sign-in was rejected. Check your username
-and app password.**; DNS, TCP, TLS and timeout failures show their own guidance
-instead of blaming the password. A retry after an ambiguous failure reuses the
+indicator, as **Continue** does while servers are looked up. A rejected sign-in
+marks the password field and shows **Sign-in was rejected. Check your username
+and app password.** under it; a failed lookup shows under the address with
+**Try again**; DNS, TCP, TLS and timeout failures show their own guidance in a
+box at the end of the form instead of blaming the password. A retry after an ambiguous failure reuses the
 original request id: an in-progress promotion stays retryable, and a completed
 one returns the same inbox without probing credentials again. Check idle,
 checking, refusal and retry on desktop and phone: error copy wraps without
