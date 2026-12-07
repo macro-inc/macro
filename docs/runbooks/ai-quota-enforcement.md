@@ -122,13 +122,14 @@ automatic reload changes, credit purchases, and the sweep. Enable them
 together. Settlement without `ENABLE_AI_USAGE_ENFORCEMENT` finds nothing to
 settle, because only counted rows are chargeable.
 
-A requesting host presents the authentication service's own internal key,
-`AUTHENTICATION_SERVICE_SECRET_KEY`. In deployed Doppler configs this value is
-the Secrets Manager name; services resolve it at startup. Locally it is the
-key itself. The harness, scheduling, and cognition configs require the key
-regardless of `ENABLE_AI_USAGE_BILLING`; a missing key fails configuration
-loading even when billing is disabled. The billing flag controls settlement
-requests, not whether the authentication client is available. Hosts without
+A requesting host calls the authentication service's internal gRPC API
+(`authentication_service_rpc`) with its internal-CA certificate
+(`INTERNAL_RPC_CERTIFICATE`, `INTERNAL_RPC_PRIVATE_KEY`,
+`INTERNAL_RPC_CA_BUNDLE`); only the agent harness may settle. The harness and
+scheduling configs require the certificate regardless of
+`ENABLE_AI_USAGE_BILLING`; a missing one fails startup even when billing is
+disabled. The billing flag controls settlement requests, not whether the
+authentication client is available. Hosts without
 the recorder (document storage, the standalone trigger service, memory) are
 covered by the sweep alone; memory's usage is exempt and never chargeable.
 
@@ -421,11 +422,10 @@ procedure. Operators must approve and record each release gate.
    participating config, and check its effective value there (each service's
    Doppler validation binary, such as `authentication_service_doppler_config`),
    before deploying the release that reads it.
-   Before starting the agent harness, MCP, or scheduled action service,
-   register `AUTHENTICATION_SERVICE_SECRET_KEY` (the authentication service's
-   Secrets Manager name in deployed configs)
-   in that service's Doppler config; those hosts refuse to start with the key
-   absent, regardless of billing flags.
+   Before starting the agent harness, register its internal-CA certificate
+   (`INTERNAL_RPC_CERTIFICATE`, `INTERNAL_RPC_PRIVATE_KEY`,
+   `INTERNAL_RPC_CA_BUNDLE`) in its Doppler config; it refuses to start
+   without them, regardless of billing flags.
    Verify the effective startup value for every replica/worker. Registration and
    hosted access require operator approval; code defaults are not proof of it.
 4. **Validate locally, then in an approved staging environment.** Use the checklist
