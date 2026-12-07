@@ -114,6 +114,13 @@ export default {
   // Search & filters
   searchDrivePlaceholder: 'Search Drive',
   searchFolders: 'Search folders',
+  folderSearchResults: 'Folders found',
+  folderSearchEmptyTitle: 'No matching folders',
+  folderSearchEmptyDescription: 'No folders match “{{query}}”',
+  folderSearchRowTooltip: '{{name}} · {{location}}',
+  folderSearchNoFoldersTitle: 'No folders yet',
+  folderSearchNoFoldersDescription:
+    'Folders you create or that are shared with you appear here.',
   searchFolderPlaceholder: 'Search in {{name}}',
   searchTrashPlaceholder: 'Search Trash',
   searchStarredPlaceholder: 'Search Starred',

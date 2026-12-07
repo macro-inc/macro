@@ -1,6 +1,7 @@
 import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
 import type { BlockOrchestrator } from '@core/orchestrator';
 import type { NotificationSource } from '@notifications';
+import { authKeys } from '@queries/auth/user-info';
 import { MutationUndoProvider } from '@queries/undo';
 import '@fontsource-variable/inter';
 import '@app/index.css';
@@ -97,7 +98,7 @@ import { DriveRedesignMobileWorkspace } from '../views/mobile/drive-redesign-mob
 import { DriveRedesignGrid } from '../views/redesign/drive-redesign-grid';
 import { DriveRedesignHeader } from '../views/redesign/drive-redesign-header';
 import { DriveRedesignList } from '../views/redesign/drive-redesign-list';
-import { DriveRedesignSidebarContent } from '../views/redesign/drive-redesign-sidebar';
+import { DriveRedesignSidebar } from '../views/redesign/drive-redesign-sidebar';
 import { DriveRedesignStarred } from '../views/redesign/drive-redesign-starred';
 import { DriveRedesignTrash } from '../views/redesign/drive-redesign-trash';
 import { folderToProjectEntity } from '../views/shared/use-drive-display-items';
@@ -241,6 +242,23 @@ const SEEDED_FOLDERS: DriveFolderMetadata[] = [
     userId: BOB_ID,
     createdAt: minsAgo(120),
     updatedAt: minsAgo(25),
+  },
+  // Shared folders below a shared parent, one named like an owned folder.
+  {
+    id: 'folder-partner-specs',
+    name: 'Specs',
+    parentId: 'folder-partner',
+    userId: BOB_ID,
+    createdAt: minsAgo(110),
+    updatedAt: minsAgo(24),
+  },
+  {
+    id: 'folder-partner-briefs',
+    name: 'Partner Briefs',
+    parentId: 'folder-partner-specs',
+    userId: BOB_ID,
+    createdAt: minsAgo(100),
+    updatedAt: minsAgo(23),
   },
 ];
 
@@ -440,6 +458,14 @@ function DriveRedesignFixture() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, enabled: false } },
   });
+  // The real sidebar's folder menus offer Rename and New subfolder only to
+  // the folder's owner, whom they read from the signed-in user.
+  if (realSidebar)
+    queryClient.setQueryData(authKeys.userInfo.queryKey, {
+      authenticated: true,
+      id: ALICE_ID,
+      permissions: [],
+    });
   const router = createSplitRouter({
     routes: {
       definitions: [
@@ -1172,6 +1198,8 @@ function DriveRedesignFixture() {
                                 undo,
                                 trash: trashSource,
                                 host,
+                                userName: (userId) =>
+                                  userId === BOB_ID ? 'Bob Rivera' : '',
                                 today: startOfDay(new Date()),
                                 agents: {
                                   myAgents: () => [
@@ -1336,9 +1364,11 @@ function DriveRedesignFixture() {
                                           <Show
                                             when={!realSidebar}
                                             fallback={
-                                              <div class="h-full overflow-y-auto border-r border-edge-muted bg-panel p-2">
-                                                <DriveRedesignSidebarContent />
-                                              </div>
+                                              <DriveRedesignSidebar
+                                                onStartInlineFolder={
+                                                  startInlineFolder
+                                                }
+                                              />
                                             }
                                           >
                                             <nav
