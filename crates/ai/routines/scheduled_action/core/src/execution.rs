@@ -53,6 +53,11 @@ pub struct ExecutionHandle {
     pub run: Option<RunInfo>,
     /// What fired the routine, for the session this run opens.
     pub firing: Option<trigger_context::origin::RoutineCause>,
+    /// The run's cascade: the chain it is part of, fixed at its claim. Its
+    /// code and its Ask AI session sign it, so what they trigger knows this
+    /// run started it. `None` until the claim says; [`Self::cascade_of`]
+    /// then makes the run a chain of its own.
+    pub cascade: Option<agent_attribution::Cascade>,
     // Cancellation during admission must not contact a runner that never started.
     preparation_started: bool,
     // Started was published, so Stopped must follow even without a transcript.
@@ -70,6 +75,7 @@ impl Default for ExecutionHandle {
             history: RunHistory::default(),
             run: None,
             firing: None,
+            cascade: None,
             preparation_started: false,
             announced: false,
         }
@@ -83,6 +89,13 @@ impl ExecutionHandle {
             session_id: token.as_uuid(),
             ..Self::default()
         }
+    }
+
+    /// The cascade this run of `routine` signs: the one its claim fixed,
+    /// else a chain of its own.
+    pub fn cascade_of(&self, routine: Uuid) -> agent_attribution::Cascade {
+        self.cascade
+            .unwrap_or_else(|| agent_attribution::Cascade::root(self.session_id, routine))
     }
 }
 

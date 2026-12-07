@@ -74,7 +74,8 @@ const REWRITE_INSTRUCTIONS: &str = "You maintain TypeScript that a Macro routine
 pub trait RoutineCredentials: Send + Sync + 'static {
     /// A token for `owner` that outlives one step's deadline, its writes
     /// attributed as `acts_as` says, for a run of `routine_id`, signing
-    /// `run` so the AI the step spends is the run's. A dry run's token can
+    /// `run` so the AI the step spends is the run's, and `cascade` so what
+    /// its writes trigger knows which run started it. A dry run's token can
     /// only read: every service that accepts it refuses a write.
     fn mint(
         &self,
@@ -83,6 +84,7 @@ pub trait RoutineCredentials: Send + Sync + 'static {
         routine_id: Uuid,
         dry_run: bool,
         run: Option<ai_usage_core::RoutineUsage>,
+        cascade: Option<agent_attribution::Cascade>,
     ) -> impl std::future::Future<Output = anyhow::Result<String>> + Send;
 }
 
@@ -94,6 +96,7 @@ impl RoutineCredentials for MacroApiTokenSigner {
         routine_id: Uuid,
         dry_run: bool,
         run: Option<ai_usage_core::RoutineUsage>,
+        cascade: Option<agent_attribution::Cascade>,
     ) -> anyhow::Result<String> {
         let (agent_id, scope) = routine_claims(acts_as, dry_run);
         let run = run.and_then(|usage| {
@@ -111,6 +114,7 @@ impl RoutineCredentials for MacroApiTokenSigner {
                 agent_id,
                 routine_id,
                 run,
+                cascade,
                 scope,
             )
             .await?)
@@ -340,7 +344,14 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
         };
         let token = match self
             .credentials
-            .mint(owner, run.acts_as, run.routine_id, run.dry_run, run.run)
+            .mint(
+                owner,
+                run.acts_as,
+                run.routine_id,
+                run.dry_run,
+                run.run,
+                run.cascade,
+            )
             .await
         {
             Ok(token) => token,

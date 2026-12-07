@@ -216,6 +216,7 @@ impl RoutineCredentials for RecordedTokens {
         routine_id: Uuid,
         _: bool,
         _: Option<ai_usage_core::RoutineUsage>,
+        _: Option<agent_attribution::Cascade>,
     ) -> anyhow::Result<String> {
         self.0.lock().unwrap().push((acts_as, routine_id));
         Ok("fixture-routine-token".into())
@@ -261,6 +262,7 @@ async fn a_step_waits_for_a_free_slot_before_its_credential_and_gives_up_after_f
                     acts_as: CodeIdentity::Owner,
                     routine_id,
                     run: None,
+                    cascade: None,
                 },
             )
             .await
@@ -317,6 +319,7 @@ impl RoutineCredentials for SignedTokens {
         routine_id: Uuid,
         dry_run: bool,
         _: Option<ai_usage_core::RoutineUsage>,
+        cascade: Option<agent_attribution::Cascade>,
     ) -> anyhow::Result<String> {
         let (agent_id, scope) = routine_claims(acts_as, dry_run);
         macro_auth::macro_api_token::encode_macro_api_token(
@@ -333,6 +336,13 @@ impl RoutineCredentials for SignedTokens {
                 agent_session_id: None,
                 routine_id: Some(routine_id),
                 routine_run: None,
+                routine_cascade: cascade.map(|cascade| {
+                    macro_auth::macro_api_token::RoutineCascade {
+                        id: cascade.id,
+                        run_id: cascade.run_id,
+                        path: cascade.path.as_slice().to_vec(),
+                    }
+                }),
                 agent_scope: scope.map(|scope| scope.as_str().to_owned()),
             },
         )
@@ -406,6 +416,7 @@ async fn a_dry_run_token_is_refused_every_write() {
                     acts_as,
                     routine_id: Uuid::from_u128(7),
                     run: None,
+                    cascade: None,
                 },
             )
             .await;
@@ -506,6 +517,7 @@ mod real_deno {
             _: Uuid,
             _: bool,
             _: Option<ai_usage_core::RoutineUsage>,
+            _: Option<agent_attribution::Cascade>,
         ) -> anyhow::Result<String> {
             Ok("fixture-routine-token".into())
         }
@@ -882,6 +894,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                     acts_as: CodeIdentity::Agent,
                     routine_id: Uuid::from_u128(1),
                     run: None,
+                    cascade: None,
                 },
             )
             .await;
@@ -951,6 +964,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                     acts_as: CodeIdentity::Agent,
                     routine_id: Uuid::from_u128(1),
                     run: None,
+                    cascade: None,
                 },
             )
             .await;
@@ -1021,6 +1035,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                     acts_as: CodeIdentity::Agent,
                     routine_id: Uuid::from_u128(1),
                     run: None,
+                    cascade: None,
                 },
             )
             .await;
@@ -1045,6 +1060,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                     acts_as: CodeIdentity::Agent,
                     routine_id: Uuid::from_u128(1),
                     run: None,
+                    cascade: None,
                 },
             )
             .await
@@ -1166,6 +1182,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                         acts_as: CodeIdentity::Agent,
                         routine_id: Uuid::from_u128(1),
                         run: None,
+                        cascade: None,
                     },
                 )
                 .await;
@@ -1211,6 +1228,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                     acts_as: CodeIdentity::Agent,
                     routine_id: Uuid::from_u128(1),
                     run: None,
+                    cascade: None,
                 },
             )
             .await;
@@ -1417,4 +1435,110 @@ fn an_import_line_gives_the_generated_names_it_takes() {
     // Only the generated clients' types: the SDK's own come with its areas.
     assert!(generated_imports("import type { Macro } from '../../macro';").is_empty());
     assert!(generated_imports("import * as all from '../generated/x';").is_empty());
+}
+
+/// A run's code step signs the run's cascade on its credential, so a service
+/// that accepts it puts the cascade in scope and the events the step's writes
+/// produce carry it.
+#[tokio::test]
+async fn a_code_step_signs_its_runs_cascade() {
+    use tower::ServiceExt;
+
+    let tokens = Arc::new(RunTokens::default());
+    let code = SdkRoutineCode::new(
+        Arc::clone(&tokens) as Arc<dyn ProgramExecutor>,
+        Arc::new(NoChecks),
+        SignedTokens,
+        code_execution_core::SdkEndpoints::default(),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
+        None,
+        Arc::new(NoTimeZones),
+    );
+    let owner = MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap();
+    let step = routine_program::CodeStep {
+        id: None,
+        title: "Post".into(),
+        summary: String::new(),
+        source: "export async function main() {}".into(),
+        knobs: Vec::new(),
+        sentence: None,
+    };
+    let routine = Uuid::from_u128(7);
+    let cascade = agent_attribution::Cascade::root(Uuid::from_u128(1), Uuid::from_u128(6))
+        .child(Uuid::from_u128(2), routine)
+        .unwrap();
+    let ran = code
+        .run(
+            &owner,
+            CodeRun {
+                step: &step,
+                context: &json!({ "run": {} }),
+                steps: &json!({}),
+                dry_run: false,
+                acts_as: CodeIdentity::Owner,
+                routine_id: routine,
+                run: None,
+                cascade: Some(cascade),
+            },
+        )
+        .await;
+    assert_eq!(ran.result, Ok(json!({})));
+    let token = tokens.0.lock().unwrap().pop().unwrap();
+    let state = agent_correlation_inbound::CorrelationState {
+        jwt: macro_auth::middleware::decode_jwt::JwtValidationArgs::testing_macro_token(
+            "fixture", PUBLIC,
+        ),
+        repository: Arc::new(NoCorrelations),
+    };
+    let api = axum::Router::new()
+        .route(
+            "/",
+            axum::routing::post(|| async {
+                axum::Json(json!(agent_attribution::context::current_cascade()))
+            }),
+        )
+        .layer(axum::middleware::from_fn_with_state(
+            state,
+            agent_correlation_inbound::propagate,
+        ));
+    let response = api
+        .oneshot(
+            axum::http::Request::builder()
+                .method("POST")
+                .uri("/")
+                .header("authorization", format!("Bearer {token}"))
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+        json!(cascade)
+    );
+}
+
+struct NoCorrelations;
+
+#[async_trait::async_trait]
+impl agent_correlation_core::CorrelationRepository for NoCorrelations {
+    async fn create(
+        &self,
+        _: uuid::Uuid,
+        _: uuid::Uuid,
+        _: Option<agent_attribution::scope::SessionScope>,
+    ) -> Result<uuid::Uuid, agent_correlation_core::CorrelationError> {
+        Err(agent_correlation_core::CorrelationError::NotFound)
+    }
+    async fn find(
+        &self,
+        _: uuid::Uuid,
+    ) -> Result<Option<agent_correlation_core::Correlation>, agent_correlation_core::CorrelationError>
+    {
+        Ok(None)
+    }
 }

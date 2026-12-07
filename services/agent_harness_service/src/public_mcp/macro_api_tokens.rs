@@ -56,6 +56,7 @@ impl MacroApiTokenMinter for SignedMacroApiTokens {
                     caller.via().map(str::to_owned),
                     None,
                     None,
+                    None,
                 )
                 .await?;
             Ok(MintedAccessToken {

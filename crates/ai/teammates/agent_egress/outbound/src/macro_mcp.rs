@@ -19,7 +19,9 @@ use bot_id::BotId;
 use chrono::{DateTime, Duration as ChronoDuration, TimeZone, Utc};
 use connectors_core::models::Selection;
 use lru::LruCache;
-use macro_auth::macro_api_token::{EncodeMacroApiTokenArgs, RoutineRun, encode_macro_api_token};
+use macro_auth::macro_api_token::{
+    EncodeMacroApiTokenArgs, RoutineCascade, RoutineRun, encode_macro_api_token,
+};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::num::NonZeroUsize;
 use std::sync::Mutex;
@@ -299,14 +301,20 @@ impl MacroApiTokenSigner {
         owner: &MacroUserIdStr<'static>,
         lifetime_seconds: usize,
     ) -> Result<String, EgressError> {
-        self.mint_for_agent(owner, lifetime_seconds, None, None, None, None)
+        self.mint_for_agent(owner, lifetime_seconds, None, None, None, None, None)
             .await
     }
 
     /// Mint an owner credential with signed agent attribution for SDK messages,
     /// the client label (`agent_via`) the agent's posts are shown under, and
-    /// the code-mode correlation it acts for with that session's scope.
-    #[tracing::instrument(skip_all, err, fields(?agent_id, ?agent_via))]
+    /// the code-mode correlation it acts for with that session's scope, and
+    /// the routine run's cascade the session is part of, if a run opened it
+    /// (never its routine: the session's spend stays the session's).
+    #[tracing::instrument(skip_all, err, fields(
+        ?agent_id,
+        ?agent_via,
+        routine_cascade_id = ?cascade.map(|cascade| cascade.id),
+    ))]
     pub async fn mint_for_agent(
         &self,
         owner: &MacroUserIdStr<'static>,
@@ -315,6 +323,7 @@ impl MacroApiTokenSigner {
         agent_via: Option<String>,
         agent_session_id: Option<uuid::Uuid>,
         correlation: Option<SignedCorrelation>,
+        cascade: Option<agent_attribution::Cascade>,
     ) -> Result<String, EgressError> {
         let claims = SignedClaims {
             agent_id,
@@ -324,6 +333,7 @@ impl MacroApiTokenSigner {
             agent_scope: correlation.and_then(|correlation| correlation.scope),
             routine_id: None,
             routine_run: None,
+            routine_cascade: cascade,
         };
         self.sign(owner, lifetime_seconds, claims).await
     }
@@ -334,11 +344,13 @@ impl MacroApiTokenSigner {
     /// has none. `agent_id` attributes writes to an agent; `None` writes as
     /// the owner. `scope` narrows it, as for a dry run
     /// (`SessionScope::DryRun`), which every service that accepts it then
-    /// enforces.
+    /// enforces. `cascade` is the run's chain, so what its writes trigger
+    /// knows which run started it; a dry run has none.
     #[tracing::instrument(skip_all, err, fields(
         ?agent_id,
         %routine_id,
         routine_run_id = ?run.map(|run| run.run_id),
+        routine_cascade_id = ?cascade.map(|cascade| cascade.id),
         ?scope,
     ))]
     pub async fn mint_for_routine(
@@ -348,9 +360,10 @@ impl MacroApiTokenSigner {
         agent_id: Option<macro_uuid::Uuid>,
         routine_id: macro_uuid::Uuid,
         run: Option<RoutineRun>,
+        cascade: Option<agent_attribution::Cascade>,
         scope: Option<agent_attribution::scope::SessionScope>,
     ) -> Result<String, EgressError> {
-        let claims = SignedClaims::routine(agent_id, routine_id, run, scope);
+        let claims = SignedClaims::routine(agent_id, routine_id, run, cascade, scope);
         self.sign(owner, lifetime_seconds, claims).await
     }
 
@@ -428,15 +441,17 @@ struct SignedClaims {
     agent_scope: Option<agent_attribution::scope::SessionScope>,
     routine_id: Option<macro_uuid::Uuid>,
     routine_run: Option<RoutineRun>,
+    routine_cascade: Option<agent_attribution::Cascade>,
 }
 
 impl SignedClaims {
-    /// What a routine run's token signs: its routine and run, its agent if
-    /// any, and its scope if narrower.
+    /// What a routine run's token signs: its routine, run and cascade, its
+    /// agent if any, and its scope if narrower.
     fn routine(
         agent_id: Option<macro_uuid::Uuid>,
         routine_id: macro_uuid::Uuid,
         run: Option<RoutineRun>,
+        cascade: Option<agent_attribution::Cascade>,
         scope: Option<agent_attribution::scope::SessionScope>,
     ) -> Self {
         Self {
@@ -447,6 +462,7 @@ impl SignedClaims {
             agent_scope: scope,
             routine_id: Some(routine_id),
             routine_run: run,
+            routine_cascade: cascade,
         }
     }
 
@@ -474,6 +490,11 @@ impl SignedClaims {
             agent_session_id: self.agent_session_id,
             routine_id: self.routine_id,
             routine_run: self.routine_run,
+            routine_cascade: self.routine_cascade.map(|cascade| RoutineCascade {
+                id: cascade.id,
+                run_id: cascade.run_id,
+                path: cascade.path.as_slice().to_vec(),
+            }),
             agent_scope: self.agent_scope.map(|scope| scope.as_str().to_owned()),
         }
     }
@@ -492,6 +513,7 @@ impl MacroApiTokens for MacroApiTokenSigner {
             Some(agent.as_uuid()),
             None,
             Some(session),
+            None,
             None,
         )
         .await

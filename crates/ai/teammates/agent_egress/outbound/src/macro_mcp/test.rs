@@ -303,6 +303,7 @@ fn a_routine_token_signs_its_routine_and_scope() {
             None,
             routine,
             None,
+            None,
             Some(agent_attribution::scope::SessionScope::DryRun)
         ),
         SignedClaims {
@@ -313,6 +314,7 @@ fn a_routine_token_signs_its_routine_and_scope() {
             agent_scope: Some(agent_attribution::scope::SessionScope::DryRun),
             routine_id: Some(routine),
             routine_run: None,
+            routine_cascade: None,
         }
     );
 }
@@ -329,8 +331,9 @@ fn a_routine_run_token_signs_its_run() {
         root_id: macro_uuid::Uuid::from_u128(9),
         step: Some(2),
     };
+    let cascade = agent_attribution::Cascade::root(macro_uuid::Uuid::from_u128(10), routine);
     let token = encode_macro_api_token(
-        SignedClaims::routine(None, routine, Some(run), None).token_args(
+        SignedClaims::routine(None, routine, Some(run), Some(cascade), None).token_args(
             "fusion".into(),
             "macro|owner@example.com".into(),
             None,
@@ -354,6 +357,14 @@ fn a_routine_run_token_signs_its_run() {
     assert_eq!(claims["routine_run_id"], run.run_id.to_string());
     assert_eq!(claims["routine_root_id"], run.root_id.to_string());
     assert_eq!(claims["routine_step"], 2);
+    assert_eq!(
+        claims["routine_cascade"],
+        serde_json::json!({
+            "id": cascade.id,
+            "run_id": cascade.run_id,
+            "path": [routine],
+        })
+    );
 }
 
 #[tokio::test]

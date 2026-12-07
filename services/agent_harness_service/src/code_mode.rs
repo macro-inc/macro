@@ -263,6 +263,7 @@ impl ExecutionCredentials for RunCredentials {
                     id: correlation,
                     scope,
                 }),
+                None,
             )
             .await
             .map_err(|error| {
@@ -337,6 +338,7 @@ impl UserExecutionCredentials for UserRunCredentials {
                 caller.via().map(str::to_owned),
                 None,
                 correlation,
+                None,
             )
             .await
             .map_err(|error| {

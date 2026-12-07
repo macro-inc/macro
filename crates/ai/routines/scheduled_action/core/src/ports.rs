@@ -1185,6 +1185,9 @@ pub struct CodeRun<'a> {
     /// The run and step it is part of, stamped on its credential so the AI
     /// it spends is the run's. `None` for a dry run, which is no run.
     pub run: Option<ai_usage_core::RoutineUsage>,
+    /// The run's cascade, signed on its credential so what its writes
+    /// trigger knows which run started it. `None` for a dry run.
+    pub cascade: Option<agent_attribution::Cascade>,
 }
 
 /// What one code step did.

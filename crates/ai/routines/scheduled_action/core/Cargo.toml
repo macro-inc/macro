@@ -11,6 +11,7 @@ test-utils = ["dep:opentelemetry_sdk", "dep:tracing-subscriber"]
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 activity_core = { workspace = true  }
+agent_attribution = { workspace = true }
 agent_runtime_protocol_core = { workspace = true }
 agent_session_core = { workspace = true, features = ["admission"] }
 ai_billing_core = { workspace = true }

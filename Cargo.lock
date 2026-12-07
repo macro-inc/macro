@@ -457,6 +457,7 @@ version = "0.1.0"
 dependencies = [
  "lazy-regex",
  "serde",
+ "serde_json",
  "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
@@ -10928,6 +10929,7 @@ dependencies = [
 name = "email_db_client"
 version = "0.1.0"
 dependencies = [
+ "agent_attribution",
  "anyhow",
  "chrono",
  "doppleganger",
@@ -23953,6 +23955,7 @@ name = "scheduled_action_core"
 version = "0.1.0"
 dependencies = [
  "activity_core",
+ "agent_attribution",
  "agent_runtime_protocol_core",
  "agent_session_core",
  "ai_billing_core",

@@ -13025,6 +13025,7 @@
       "crates/types/ids/bot_id",
       "crates/types/ids/macro_user_id",
       "crates/types/ids/macro_uuid",
+      "crates/types/models/agent_attribution",
       "crates/types/models/document_sub_type",
       "crates/types/models/email_types",
       "crates/types/models/model_file_type",

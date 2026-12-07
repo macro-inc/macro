@@ -302,6 +302,7 @@ async fn rewrite(
                     acts_as: program.code_identity(),
                     routine_id,
                     run: None,
+                    cascade: None,
                 },
             )
             .await;

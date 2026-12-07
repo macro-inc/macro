@@ -167,6 +167,7 @@ where
                             step: u16::try_from(index).ok(),
                             ..usage
                         }),
+                        cascade: Some(handle.cascade_of(routine_id)),
                     };
                     let outcome = match self.unusable_item(owner, step, &mut known_items).await {
                         Some(failure) => CodeOutcome {
