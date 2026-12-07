@@ -69,7 +69,7 @@ struct FakeFleet {
     lose_during_create: std::sync::atomic::AtomicBool,
     calls: Mutex<Vec<String>>,
     enrollments: Mutex<Vec<(Enrollment, bool)>>,
-    created: Mutex<HashMap<ComputerId, (EnrollmentGeneration, PairingId)>>,
+    created: Mutex<HashMap<ComputerId, (EnrollmentGeneration, Option<PairingId>)>>,
     /// Each guest's data disk, named by the generation that created it.
     volumes: Mutex<HashMap<ComputerId, String>>,
     instances: Mutex<Vec<FleetInstance>>,
@@ -82,6 +82,9 @@ struct FakeFleet {
     /// What `golden` and `build_golden` answer, first to last; the last
     /// repeats, and every golden is ready when it is empty.
     goldens: Mutex<Vec<crate::image_upgrade::GoldenState>>,
+    /// The goldens the host lists; like the host, `delete_golden` keeps one
+    /// with clones or computers and drops the rest.
+    host_goldens: Mutex<Vec<crate::image_upgrade::HostGolden>>,
     /// Images `build_golden` refuses: the host lacks their files.
     missing_images: Mutex<Vec<String>>,
     /// Images whose system disk does not boot.
@@ -192,7 +195,7 @@ impl Fleet for FakeFleet {
         self.created
             .lock()
             .unwrap()
-            .insert(computer.id, (generation, enrollment.pairing_id));
+            .insert(computer.id, (generation, enrollment.pairing_id()));
         self.enrollments.lock().unwrap().push((enrollment, start));
         if existing.is_some() {
             self.restart(computer.id).await?;
@@ -381,6 +384,8 @@ struct FakeHarnesses {
     claimed: std::sync::atomic::AtomicBool,
     lose_response: std::sync::atomic::AtomicBool,
     enrollments: Mutex<Vec<Option<HarnessId>>>,
+    /// Agent computers' harnesses created, which have no pairing.
+    hosted_harnesses: Mutex<Vec<ComputerId>>,
     fail_default_agent: std::sync::atomic::AtomicBool,
     default_agents: Mutex<Vec<(ComputerId, HarnessId)>>,
     delivered_agents: Mutex<Vec<(ComputerId, EnrollmentGeneration)>>,
@@ -412,6 +417,11 @@ impl Harnesses for FakeHarnesses {
                 format!("secret-{generation}")
             }),
         })
+    }
+
+    async fn create_hosted_harness(&self, computer: &Computer) -> Result<(), FakeError> {
+        self.hosted_harnesses.lock().unwrap().push(computer.id);
+        Ok(())
     }
 
     async fn pairing_claimed(&self, _pairing_id: PairingId) -> Result<bool, FakeError> {
@@ -542,15 +552,15 @@ async fn create_enrolls_the_computer_and_connection_makes_it_ready() {
             Enrollment {
                 computer_id: id,
                 generation: EnrollmentGeneration::new(1),
-                pairing_id: PairingId::new_from_uuid(Uuid::from_u128(
-                    0x0000_0000_0000_7000_8000_0000_0000_0909
-                )),
-                device_secret: DeviceSecret::new("secret".to_owned()),
+                claim: crate::enrollment::EnrollmentClaim::Person {
+                    pairing_id: PairingId::new_from_uuid(Uuid::from_u128(
+                        0x0000_0000_0000_7000_8000_0000_0000_0909
+                    )),
+                    device_secret: DeviceSecret::new("secret".to_owned()),
+                },
                 name: ComputerName::try_new("Ada").unwrap(),
                 deployment: crate::fakes::deployment(),
                 traceparent: None,
-                role: crate::enrollment::ComputerRole::Person,
-                guest_secret: None,
             },
             true,
         )]
@@ -912,11 +922,8 @@ async fn retry_of_a_lost_guest_reprovisions_the_same_computer_and_harness() {
     {
         let enrollments = operator.fleet.enrollments.lock().unwrap();
         assert_eq!(enrollments.len(), 2);
-        assert_ne!(enrollments[0].0.pairing_id, enrollments[1].0.pairing_id);
-        assert_ne!(
-            enrollments[0].0.device_secret,
-            enrollments[1].0.device_secret
-        );
+        assert_ne!(enrollments[0].0.pairing_id(), enrollments[1].0.pairing_id());
+        assert_ne!(enrollments[0].0.claim, enrollments[1].0.claim);
         assert_eq!(
             *operator.harnesses.enrollments.lock().unwrap(),
             vec![None, Some(HARNESS)]
@@ -1088,8 +1095,8 @@ async fn a_lost_guest_is_recreated_with_a_fresh_pairing() {
     let replacement = &enrollments[1].0;
     assert_eq!(replacement.computer_id, id);
     assert_eq!(replacement.generation, EnrollmentGeneration::new(2));
-    assert_ne!(replacement.pairing_id, first.pairing_id);
-    assert_ne!(replacement.device_secret, first.device_secret);
+    assert_ne!(replacement.pairing_id(), first.pairing_id());
+    assert_ne!(replacement.claim, first.claim);
     assert_eq!(
         *operator.harnesses.enrollments.lock().unwrap(),
         vec![None, Some(HARNESS)]

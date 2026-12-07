@@ -8,6 +8,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use teammate_guest_protocol::browser::BrowserCommand;
 use teammate_guest_protocol::command::{
     AgentCommand, AgentOutcome, Capability, ClipboardCommand, ClipboardOutcome, GuestArea,
     GuestCommand, GuestOutcome, HomeCommand, HomeOutcome, RuntimeCommand, RuntimeOutcome,
@@ -23,6 +24,7 @@ use uuid::Uuid;
 
 use super::agent::AgentEnvironment;
 use super::agent_home::AgentHome;
+use super::browser::{BrowserNetwork, Events};
 use super::runtime::RuntimeTransaction;
 use super::state::StateDirectory;
 use super::telemetry::adopt_remote_parent;
@@ -31,7 +33,7 @@ use super::telemetry::adopt_remote_parent;
 pub(super) mod test;
 
 /// The commands this guest serves, as its hello lists them.
-pub(crate) const CAPABILITIES: [Capability; 10] = [
+pub(crate) const CAPABILITIES: [Capability; 12] = [
     Capability::AgentDeliver,
     Capability::AgentRemove,
     Capability::RuntimeInstall,
@@ -42,6 +44,8 @@ pub(crate) const CAPABILITIES: [Capability; 10] = [
     Capability::ScreenRelease,
     Capability::ScreenIdentify,
     Capability::ClipboardCheck,
+    Capability::BrowserLease,
+    Capability::BrowserNone,
 ];
 
 /// A connection's handle on [`Commands`], from [`Commands::attach`].
@@ -52,6 +56,9 @@ pub(crate) struct Commands<Transaction> {
     transaction: Transaction,
     agent: Arc<AgentEnvironment>,
     home: Arc<AgentHome>,
+    browser: BrowserNetwork,
+    /// What the guest reports unasked, on whichever connection is up.
+    events: Arc<Events>,
     state: StateDirectory,
     inner: Mutex<Inner>,
     tracker: TaskTracker,
@@ -87,10 +94,13 @@ impl Inner {
 
 impl<Transaction: RuntimeTransaction> Commands<Transaction> {
     /// Commands over `state`, with the outcomes an earlier run left unacked.
+    /// `events` is the queue `browser` reports into.
     pub fn new(
         transaction: Transaction,
         agent: AgentEnvironment,
         home: AgentHome,
+        browser: BrowserNetwork,
+        events: Arc<Events>,
         state: StateDirectory,
     ) -> Self {
         let commands = state
@@ -104,6 +114,8 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
             transaction,
             agent: Arc::new(agent),
             home: Arc::new(home),
+            browser,
+            events,
             state,
             inner: Mutex::new(Inner {
                 commands,
@@ -156,6 +168,7 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
         for frame in frames {
             let _ = connection.send(frame);
         }
+        self.events.attach(attachment.0, connection.clone());
         inner.connection = Some((attachment, connection));
         attachment
     }
@@ -171,6 +184,7 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
         {
             inner.connection = None;
         }
+        self.events.detach(attachment.0);
     }
 
     /// The harness recorded `id`'s outcome: stop replaying it.
@@ -313,17 +327,12 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
             }
             GuestCommand::Agent(command) => {
                 let span = match &command {
-                    AgentCommand::Deliver {
-                        environment,
-                        browser_network,
-                    } => tracing::info_span!(
+                    AgentCommand::Deliver { environment } => tracing::info_span!(
                         "teammates.guest.agent.deliver",
                         command_id = %id,
                         deadline_ms = envelope.deadline_ms,
                         variables = environment.0.len(),
-                        browser_network_variables = browser_network.0.len(),
                         environment_change = tracing::field::Empty,
-                        browser_network_change = tracing::field::Empty,
                         outcome = tracing::field::Empty,
                         deadline_passed = tracing::field::Empty,
                     ),
@@ -337,6 +346,7 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
                 };
                 adopt_remote_parent(&span, traceparent);
                 let agent = Arc::clone(&self.agent);
+                let browser = self.browser.clone();
                 let setup_trace = envelope.traceparent.clone();
                 let run = async move {
                     // Files and `systemctl stop` block: off the runtime, in
@@ -356,6 +366,11 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
                         tracing::error!(error = %error, "the agent command panicked");
                         AgentOutcome::Failed {}
                     });
+                    // No agent, no browser network: gost stops and nothing
+                    // is published, so the browser runs plain.
+                    if outcome == (AgentOutcome::Removed {}) {
+                        browser.drop_lease().await;
+                    }
                     commands.finish(id, GuestOutcome::Agent(outcome), received, deadline);
                 };
                 self.tracker.spawn(run.instrument(span));
@@ -416,6 +431,37 @@ impl<Transaction: RuntimeTransaction> Commands<Transaction> {
                     let outcome =
                         blocking(move || home.screen(&command), ScreenOutcome::Failed {}).await;
                     commands.finish(id, GuestOutcome::Screen(outcome), received, deadline);
+                };
+                self.tracker.spawn(run.instrument(span));
+            }
+            GuestCommand::Browser(command) => {
+                let span = match &command {
+                    BrowserCommand::Lease { .. } => tracing::info_span!(
+                        "teammates.guest.browser.lease",
+                        command_id = %id,
+                        deadline_ms = envelope.deadline_ms,
+                        proxy_id = tracing::field::Empty,
+                        generation = tracing::field::Empty,
+                        valid_for_ms = tracing::field::Empty,
+                        renewal = tracing::field::Empty,
+                        reason = tracing::field::Empty,
+                        failure = tracing::field::Empty,
+                        outcome = tracing::field::Empty,
+                        deadline_passed = tracing::field::Empty,
+                    ),
+                    BrowserCommand::None {} => tracing::info_span!(
+                        "teammates.guest.browser.none",
+                        command_id = %id,
+                        deadline_ms = envelope.deadline_ms,
+                        outcome = tracing::field::Empty,
+                        deadline_passed = tracing::field::Empty,
+                    ),
+                };
+                adopt_remote_parent(&span, traceparent);
+                let browser = self.browser.clone();
+                let run = async move {
+                    let outcome = browser.run(command).await;
+                    commands.finish(id, GuestOutcome::Browser(outcome), received, deadline);
                 };
                 self.tracker.spawn(run.instrument(span));
             }

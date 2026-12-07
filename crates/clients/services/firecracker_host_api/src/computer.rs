@@ -58,8 +58,10 @@ pub struct CreateComputer {
     pub control_plane_id: ControlPlaneId,
     /// Enrollment generation this guest is created for.
     pub generation: EnrollmentGeneration,
-    /// The pairing `enrollment` claims.
-    pub pairing_id: PairingId,
+    /// The harness pairing `enrollment` claims: a person's computer's. An
+    /// agent's guest daemon claims its own credential, with no pairing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pairing_id: Option<PairingId>,
     /// Image name, e.g. `macro-box/2026-11-17`.
     pub image: GuestImage,
     /// Whom the computer is for, served in MMDS at `macro.identity.role`.
@@ -77,9 +79,9 @@ pub struct CreateComputer {
     pub return_when_resumed: bool,
 }
 
-/// `PUT /v1/computers/{computer_id}/enrollment`: a fresh enrollment for a guest whose
-/// pairing was never claimed. The agent records `pairing_id`, serves the
-/// document, and restarts the guest's enrollment when it is running.
+/// `PUT /v1/computers/{computer_id}/enrollment`: a fresh enrollment for a guest
+/// that never claimed its credential. The agent records `pairing_id`, serves
+/// the document, and restarts the guest's enrollment when it is running.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
@@ -87,8 +89,9 @@ pub struct SetEnrollment {
     /// Must equal the computer's; otherwise
     /// [`crate::ErrorCode::GenerationMismatch`].
     pub generation: EnrollmentGeneration,
-    /// The pairing `enrollment` claims.
-    pub pairing_id: PairingId,
+    /// The harness pairing `enrollment` claims; none on an agent's computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pairing_id: Option<PairingId>,
     /// The new document.
     pub enrollment: EnrollmentDocument,
 }
@@ -204,8 +207,10 @@ pub struct Computer {
     pub control_plane_id: ControlPlaneId,
     /// Enrollment generation from the create.
     pub generation: EnrollmentGeneration,
-    /// The pairing the current enrollment claims.
-    pub pairing_id: PairingId,
+    /// The harness pairing the current enrollment claims; none on an
+    /// agent's computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pairing_id: Option<PairingId>,
     /// Image of the system disk the VM boots: the one it was created from,
     /// or the one [`ReplaceSystemDisk`] last put in place.
     pub image: GuestImage,
