@@ -126,196 +126,234 @@ export type Symbolicate = (
   column: number
 ) => string | undefined;
 
+function addTo(map: Map<string, number>, key: string, ms: number) {
+  map.set(key, (map.get(key) ?? 0) + ms);
+}
+
+function largest<T>(entries: T[], value: (entry: T) => number, count: number) {
+  return entries.sort((a, b) => value(b) - value(a)).slice(0, count);
+}
+
+/** A called function's name, through the source maps when they know it. */
+function calleeName(event: TraceEvent, symbolicate: Symbolicate): string {
+  const data = event.args?.data;
+  const original =
+    data?.url &&
+    symbolicate(
+      data.url,
+      (data.lineNumber ?? 1) - 1,
+      (data.columnNumber ?? 1) - 1
+    );
+  if (original) return original;
+  return `${data?.functionName || '(anonymous)'} ${data?.url?.split('/').at(-1) ?? ''}`;
+}
+
+/**
+ * Task CPU, self time by event name, FunctionCall time by callee and
+ * top-level microtask time of one thread's complete events. Self time is an
+ * event's duration minus its direct children's, found by nesting on start
+ * and end times.
+ */
+function summarizeThreadEvents(
+  entry: ThreadTrace,
+  list: TraceEvent[],
+  symbolicate: Symbolicate
+) {
+  list.sort((a, b) => a.ts - b.ts || (b.dur ?? 0) - (a.dur ?? 0));
+  const calls = new Map<string, { totalMs: number; count: number }>();
+  const self = new Map<string, { selfMs: number; count: number }>();
+  const stack: { end: number; name: string; childUs: number; us: number }[] =
+    [];
+  const close = (until: number) => {
+    while (stack.length > 0 && stack[stack.length - 1].end <= until) {
+      const done = stack.pop();
+      if (!done) break;
+      const total = self.get(done.name) ?? { selfMs: 0, count: 0 };
+      total.selfMs += Math.max(0, done.us - done.childUs) / 1000;
+      total.count += 1;
+      self.set(done.name, total);
+    }
+  };
+
+  for (const event of list) {
+    close(event.ts);
+    const us = event.dur ?? 0;
+    const inCall = stack.some((open) => open.name === 'FunctionCall');
+    if (stack.length === 0 && event.cat.includes('toplevel')) {
+      entry.taskCpuSeconds += (event.tdur ?? us) / 1e6;
+    }
+    if (event.name === 'FunctionCall' && !inCall) {
+      const name = calleeName(event, symbolicate);
+      const call = calls.get(name) ?? { totalMs: 0, count: 0 };
+      call.totalMs += us / 1000;
+      call.count += 1;
+      calls.set(name, call);
+    }
+    if (event.name === 'RunMicrotasks' && !inCall) {
+      entry.topLevelMicrotasksMs += us / 1000;
+    }
+    const parent = stack[stack.length - 1];
+    if (parent) parent.childUs += us;
+    stack.push({ end: event.ts + us, name: event.name, childUs: 0, us });
+  }
+  close(Number.POSITIVE_INFINITY);
+
+  entry.functionCalls = largest(
+    [...calls].map(([name, call]) => ({ name, ...call })),
+    (call) => call.totalMs,
+    TOP
+  );
+  entry.events = largest(
+    [...self].map(([name, total]) => ({ name, ...total })),
+    (event) => event.selfMs,
+    TOP
+  );
+}
+
+type ProfileTotals = {
+  /** Self time by function. */
+  self: Map<string, number>;
+  /** Time with each app frame anywhere on the stack. */
+  app: Map<string, number>;
+};
+
+/**
+ * CPU profiler samples by thread: a Profile event names the thread, its
+ * chunks carry nodes, sampled node ids and the time since the previous
+ * sample.
+ */
+function summarizeProfiles(
+  events: TraceEvent[],
+  symbolicate: Symbolicate
+): Map<string, ProfileTotals> {
+  const profileThread = new Map<string, string>();
+  for (const event of events) {
+    if (event.name === 'Profile' && event.id) {
+      profileThread.set(
+        `${event.pid}:${event.id}`,
+        `${event.pid}:${event.tid}`
+      );
+    }
+  }
+  const nodeNames = new Map<string, string>();
+  const nodeParents = new Map<string, number>();
+  const byThread = new Map<string, ProfileTotals>();
+
+  for (const event of events) {
+    if (event.name !== 'ProfileChunk' || !event.id) continue;
+    const threadKey =
+      profileThread.get(`${event.pid}:${event.id}`) ??
+      `${event.pid}:${event.tid}`;
+    const prefix = `${threadKey}:${event.id}`;
+    const profile = event.args?.data?.cpuProfile;
+    for (const node of profile?.nodes ?? []) {
+      const frame = node.callFrame;
+      const where = frame.url
+        ? ` ${frame.url.split('/').at(-1)}:${frame.lineNumber + 1}`
+        : '';
+      const original = frame.url
+        ? symbolicate(frame.url, frame.lineNumber, frame.columnNumber)
+        : undefined;
+      nodeNames.set(
+        `${prefix}:${node.id}`,
+        original ?? `${frame.functionName || '(anonymous)'}${where}`
+      );
+      if (node.parent !== undefined) {
+        nodeParents.set(`${prefix}:${node.id}`, node.parent);
+      }
+    }
+
+    const totals = byThread.get(threadKey) ?? {
+      self: new Map(),
+      app: new Map(),
+    };
+    const deltas = event.args?.data?.timeDeltas ?? [];
+    (profile?.samples ?? []).forEach((nodeId, index) => {
+      const ms = (deltas[index] ?? 0) / 1000;
+      addTo(
+        totals.self,
+        nodeNames.get(`${prefix}:${nodeId}`) ?? `node ${nodeId}`,
+        ms
+      );
+
+      // Each app frame on the sampled stack, once per sample.
+      const onStack = new Set<string>();
+      let current: number | undefined = nodeId;
+      while (current !== undefined) {
+        const frame = nodeNames.get(`${prefix}:${current}`);
+        if (frame?.includes(' src/')) onStack.add(frame);
+        current = nodeParents.get(`${prefix}:${current}`);
+      }
+      for (const frame of onStack) addTo(totals.app, frame, ms);
+    });
+    byThread.set(threadKey, totals);
+  }
+  return byThread;
+}
+
 export function summarizeTrace(
   events: TraceEvent[],
   symbolicate: Symbolicate = () => undefined
 ): ThreadTrace[] {
   const processNames = new Map<number, string>();
   const threadNames = new Map<string, string>();
-  for (const event of events) {
-    if (event.ph !== 'M') continue;
-    if (event.name === 'process_name') {
-      processNames.set(event.pid, event.args?.name ?? '');
-    }
-    if (event.name === 'thread_name') {
-      threadNames.set(`${event.pid}:${event.tid}`, event.args?.name ?? '');
-    }
-  }
-
-  // Complete events per thread, for task time and self time by name.
   const complete = new Map<string, TraceEvent[]>();
   for (const event of events) {
-    if (event.ph !== 'X' || event.dur === undefined) continue;
     const key = `${event.pid}:${event.tid}`;
-    const list = complete.get(key) ?? [];
-    list.push(event);
-    complete.set(key, list);
+    if (event.ph === 'M' && event.name === 'process_name') {
+      processNames.set(event.pid, event.args?.name ?? '');
+    }
+    if (event.ph === 'M' && event.name === 'thread_name') {
+      threadNames.set(key, event.args?.name ?? '');
+    }
+    if (event.ph === 'X' && event.dur !== undefined) {
+      const list = complete.get(key) ?? [];
+      list.push(event);
+      complete.set(key, list);
+    }
   }
 
   const threads = new Map<string, ThreadTrace>();
-  const threadFor = (pid: number, tid: number) => {
-    const key = `${pid}:${tid}`;
-    let entry = threads.get(key);
-    if (!entry) {
-      entry = {
-        pid,
-        tid,
-        process: processNames.get(pid) ?? '',
-        thread: threadNames.get(key) ?? '',
-        taskCpuSeconds: 0,
-        events: [],
-        functions: [],
-        appFunctions: [],
-        functionCalls: [],
-        topLevelMicrotasksMs: 0,
-        profiledMs: 0,
-      };
-      threads.set(key, entry);
-    }
+  const threadFor = (key: string): ThreadTrace => {
+    const existing = threads.get(key);
+    if (existing) return existing;
+    const [pid, tid] = key.split(':').map(Number);
+    const entry: ThreadTrace = {
+      pid,
+      tid,
+      process: processNames.get(pid) ?? '',
+      thread: threadNames.get(key) ?? '',
+      taskCpuSeconds: 0,
+      events: [],
+      functions: [],
+      appFunctions: [],
+      functionCalls: [],
+      topLevelMicrotasksMs: 0,
+      profiledMs: 0,
+    };
+    threads.set(key, entry);
     return entry;
   };
 
   for (const [key, list] of complete) {
-    const [pid, tid] = key.split(':').map(Number);
-    const entry = threadFor(pid, tid);
-    list.sort((a, b) => a.ts - b.ts || (b.dur ?? 0) - (a.dur ?? 0));
-
-    // Self time: an event's duration minus its direct children's, found
-    // by nesting on start and end times.
-    const calls = new Map<string, { totalMs: number; count: number }>();
-    const self = new Map<string, { selfMs: number; count: number }>();
-    const stack: { end: number; name: string; childUs: number; us: number }[] =
-      [];
-    const close = (until: number) => {
-      while (stack.length > 0 && stack[stack.length - 1].end <= until) {
-        const done = stack.pop();
-        if (!done) break;
-        const total = self.get(done.name) ?? { selfMs: 0, count: 0 };
-        total.selfMs += Math.max(0, done.us - done.childUs) / 1000;
-        total.count += 1;
-        self.set(done.name, total);
-      }
-    };
-    for (const event of list) {
-      close(event.ts);
-      const us = event.dur ?? 0;
-      if (stack.length === 0 && event.cat.includes('toplevel')) {
-        entry.taskCpuSeconds += (event.tdur ?? us) / 1e6;
-      }
-      if (
-        event.name === 'FunctionCall' &&
-        !stack.some((open) => open.name === 'FunctionCall')
-      ) {
-        const data = event.args?.data;
-        const name =
-          (data?.url &&
-            symbolicate(
-              data.url,
-              (data.lineNumber ?? 1) - 1,
-              (data.columnNumber ?? 1) - 1
-            )) ||
-          `${data?.functionName || '(anonymous)'} ${data?.url?.split('/').at(-1) ?? ''}`;
-        const call = calls.get(name) ?? { totalMs: 0, count: 0 };
-        call.totalMs += us / 1000;
-        call.count += 1;
-        calls.set(name, call);
-      }
-      if (
-        event.name === 'RunMicrotasks' &&
-        !stack.some((open) => open.name === 'FunctionCall')
-      ) {
-        entry.topLevelMicrotasksMs += us / 1000;
-      }
-      const parent = stack[stack.length - 1];
-      if (parent) parent.childUs += us;
-      stack.push({ end: event.ts + us, name: event.name, childUs: 0, us });
-    }
-    close(Number.POSITIVE_INFINITY);
-    entry.functionCalls = [...calls]
-      .map(([name, call]) => ({ name, ...call }))
-      .sort((a, b) => b.totalMs - a.totalMs)
-      .slice(0, TOP);
-    entry.events = [...self]
-      .map(([name, total]) => ({ name, ...total }))
-      .sort((a, b) => b.selfMs - a.selfMs)
-      .slice(0, TOP);
+    summarizeThreadEvents(threadFor(key), list, symbolicate);
   }
-
-  // CPU profiler samples: a Profile event names the thread, its chunks
-  // carry nodes, sampled node ids and the time since the previous sample.
-  const profileThread = new Map<string, { pid: number; tid: number }>();
-  for (const event of events) {
-    if (event.name === 'Profile' && event.id) {
-      profileThread.set(`${event.pid}:${event.id}`, {
-        pid: event.pid,
-        tid: event.tid,
-      });
-    }
-  }
-  const nodeNames = new Map<string, string>();
-  const nodeParents = new Map<string, number>();
-  const functionMs = new Map<string, Map<string, number>>();
-  const appMs = new Map<string, Map<string, number>>();
-  for (const event of events) {
-    if (event.name !== 'ProfileChunk' || !event.id) continue;
-    const owner = profileThread.get(`${event.pid}:${event.id}`) ?? {
-      pid: event.pid,
-      tid: event.tid,
-    };
-    const threadKey = `${owner.pid}:${owner.tid}`;
-    const profile = event.args?.data?.cpuProfile;
-    for (const node of profile?.nodes ?? []) {
-      const frame = node.callFrame;
-      const original = frame.url
-        ? symbolicate(frame.url, frame.lineNumber, frame.columnNumber)
-        : undefined;
-      const where = frame.url
-        ? ` ${frame.url.split('/').at(-1)}:${frame.lineNumber + 1}`
-        : '';
-      nodeNames.set(
-        `${threadKey}:${event.id}:${node.id}`,
-        original ?? `${frame.functionName || '(anonymous)'}${where}`
-      );
-      if (node.parent !== undefined) {
-        nodeParents.set(`${threadKey}:${event.id}:${node.id}`, node.parent);
-      }
-    }
-    const samples = profile?.samples ?? [];
-    const deltas = event.args?.data?.timeDeltas ?? [];
-    const totals = functionMs.get(threadKey) ?? new Map<string, number>();
-    const app = appMs.get(threadKey) ?? new Map<string, number>();
-    samples.forEach((nodeId, index) => {
-      const ms = (deltas[index] ?? 0) / 1000;
-      const name =
-        nodeNames.get(`${threadKey}:${event.id}:${nodeId}`) ?? `node ${nodeId}`;
-      totals.set(name, (totals.get(name) ?? 0) + ms);
-
-      // Each app frame on the sampled stack, once per sample.
-      const onStack = new Set<string>();
-      let current: number | undefined = nodeId;
-      while (current !== undefined) {
-        const key = `${threadKey}:${event.id}:${current}`;
-        const frame = nodeNames.get(key);
-        if (frame?.includes(' src/')) onStack.add(frame);
-        current = nodeParents.get(key);
-      }
-      for (const frame of onStack) app.set(frame, (app.get(frame) ?? 0) + ms);
-    });
-    functionMs.set(threadKey, totals);
-    appMs.set(threadKey, app);
-  }
-  for (const [key, totals] of functionMs) {
-    const [pid, tid] = key.split(':').map(Number);
-    const entry = threadFor(pid, tid);
-    entry.profiledMs = [...totals.values()].reduce((sum, ms) => sum + ms, 0);
-    entry.functions = [...totals]
-      .map(([name, selfMs]) => ({ name, selfMs }))
-      .sort((a, b) => b.selfMs - a.selfMs)
-      .slice(0, TOP);
-    entry.appFunctions = [...(appMs.get(key) ?? [])]
-      .map(([name, totalMs]) => ({ name, totalMs }))
-      .sort((a, b) => b.totalMs - a.totalMs)
-      .slice(0, TOP * 2);
+  for (const [key, totals] of summarizeProfiles(events, symbolicate)) {
+    const entry = threadFor(key);
+    entry.profiledMs = [...totals.self.values()].reduce(
+      (sum, ms) => sum + ms,
+      0
+    );
+    entry.functions = largest(
+      [...totals.self].map(([name, selfMs]) => ({ name, selfMs })),
+      (fn) => fn.selfMs,
+      TOP
+    );
+    entry.appFunctions = largest(
+      [...totals.app].map(([name, totalMs]) => ({ name, totalMs })),
+      (fn) => fn.totalMs,
+      TOP * 2
+    );
   }
 
   return [...threads.values()]
