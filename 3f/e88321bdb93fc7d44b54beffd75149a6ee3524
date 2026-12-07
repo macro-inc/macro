@@ -1,0 +1,27 @@
+crates/integrations/connectors/outbound/src/composition.rs
+  s_7b204123dc5663::t_0455499513068e 150-151
+apps/web/src/lib/service-clients/service-cognition/connectors.test.ts
+  s_7b204123dc5663::t_aa7a92533f621a 87-102
+apps/web/src/lib/service-clients/service-cognition/client.ts
+  s_7b204123dc5663::t_4981100a51b647 180-181,187
+apps/web/src/features/onboarding/primitives/tools.test.ts
+  s_7b204123dc5663::t_a4646a375cc0c9 13,29
+apps/web/src/features/onboarding/core/tools.ts
+  s_7b204123dc5663::t_a4646a375cc0c9 18-19,47-51,75-76,78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3fe88321bdb93fc7d44b54beffd75149a6ee3524",
+  "prompts": {},
+  "sessions": {
+    "s_7b204123dc5663": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6f78a29-564f-41da-a541-a42eda33f1a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
