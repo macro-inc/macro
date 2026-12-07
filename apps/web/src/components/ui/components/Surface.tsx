@@ -1,6 +1,6 @@
 import { type JSX, splitProps } from 'solid-js';
 import { cn } from '../utils/classname';
-import { Layer, MenuLayer, useLayerRootDepth } from './Layer';
+import { Layer, MenuLayer } from './Layer';
 
 export type SurfaceProps = Omit<JSX.HTMLAttributes<HTMLDivElement>, 'style'> & {
   depth?: 0 | 1 | 2 | 3 | 4;
@@ -57,9 +57,8 @@ function SurfaceContent(props: SurfaceProps) {
 }
 
 export function Surface(props: SurfaceProps) {
-  const rootDepth = useLayerRootDepth();
   return (
-    <Layer depth={props.depth ?? rootDepth ?? 0}>
+    <Layer depth={props.depth ?? 0}>
       <SurfaceContent {...props} />
     </Layer>
   );

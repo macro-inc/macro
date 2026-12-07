@@ -106,7 +106,7 @@ export default defineDoc({
       id: 'depths',
       title: 'The depth scale',
       description:
-        'Depth 0 sits furthest back and 4 closest to the viewer. `Panel` and `Surface` take a `depth` prop (without one, 0, or a dialog root’s depth when no Layer sits between); `Layer` marks a subtree without rendering a box.',
+        'Depth 0 sits furthest back and 4 closest to the viewer. `Panel` and `Surface` take a `depth` prop; `Layer` marks a subtree without rendering a box.',
       render: DepthsDemo,
       fill: true,
       depth: 0,

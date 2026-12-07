@@ -23,7 +23,6 @@ import {
   useContext,
 } from 'solid-js';
 import { cn } from '../utils/classname';
-import { LayerRoot } from './Layer';
 import { Panel } from './Panel';
 
 const DIALOG_HANDOFF_WINDOW_MS = 180;
@@ -248,8 +247,7 @@ function DesktopDialog(props: DialogProps) {
             onEscapeKeyDown={props.onEscapeKeyDown}
             onOpenAutoFocus={props.onOpenAutoFocus}
           >
-            {/* A split panel's depth, so the dialog's menus match the app's. */}
-            <LayerRoot depth={1}>{props.children}</LayerRoot>
+            {props.children}
           </KobalteDialog.Content>
         </div>
       </KobalteDialog.Portal>

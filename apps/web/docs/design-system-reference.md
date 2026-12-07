@@ -118,11 +118,9 @@ mock; prefer not mocking `@ui`.
   submenu advances again, clamped at depth 4. An explicit `depth` overrides the
   offset; without any enclosing Layer, preserve the normal depth-2 menu fallback.
   The menu's glass and raised controls derive from the resulting surface.
-  Desktop `Dialog` content starts a `LayerRoot` at a split panel's depth (1),
-  so the opener's depth never follows it: a depthless `Panel` or `Surface`
-  takes that depth until the first Layer inside, and the dialog's menus sit at
-  the standard depth 2 whatever opened it. Phone drawers keep `MobileDrawer`'s
-  depth 0.
+  A host whose depth varies by where it opens pins its own Layer, as the
+  calendar composer does (3); `EntityComposer.Properties` pins the pill row
+  at 1, so pill menus are depth 2 in a split, popover split, or dialog.
 - Use shared `createMenuStack`/`MenuStack` for portaled submenus: inherit the
   parent's portal host outside its painted content and stack above its effective
   z-index, independently of surface depth; never patch z-order per caller.

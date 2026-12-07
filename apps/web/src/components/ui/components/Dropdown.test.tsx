@@ -6,10 +6,11 @@ import {
   screen,
   waitFor,
 } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
+import { createSignal, type JSX } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Dialog } from './Dialog';
 import { Dropdown } from './Dropdown';
+import { EntityComposer } from './EntityComposer';
 import { Layer } from './Layer';
 import { Panel } from './Panel';
 
@@ -252,40 +253,99 @@ it('keeps portaled menus one layer above a changing opener and honors overrides'
   expect(menuDepth('More layered actions')).toBe('3');
 });
 
-// The opener's depth must not follow a dialog through its portal: menus in a
-// dialog, directly or in its own depthless Panel, sit at the standard menu
-// depth (2), as in a split panel, wherever the dialog was opened from.
-it('gives menus inside a dialog the standard depth, whatever opened it', async () => {
-  const menu = (name: string) => (
-    <Dropdown open modal={false}>
-      <Dropdown.Trigger>{name}</Dropdown.Trigger>
-      <Dropdown.Content aria-label={name}>
-        <Dropdown.Sub open>
-          <Dropdown.SubTrigger>More {name}</Dropdown.SubTrigger>
-          <Dropdown.SubContent aria-label={`More ${name}`}>
-            <Dropdown.Item>Blocked</Dropdown.Item>
-          </Dropdown.SubContent>
-        </Dropdown.Sub>
-      </Dropdown.Content>
-    </Dropdown>
-  );
-  render(() => (
-    <Layer depth={3}>
-      <Dialog open aria-label="Composer">
-        {menu('Status')}
+// Each composer's pill row is hosted at a different depth: a split panel (1),
+// the popover split's depthless Panel in a dialog (0), a project composer
+// dialog opened from a pill menu (2), and the template editor dialog inside
+// the popover split. Their pill menus must all be the standard menu (depth 2),
+// without changing the depth of the surface around the row.
+const COMPOSER_HOSTS: {
+  name: string;
+  surfaceDepth: string;
+  host: (row: () => JSX.Element) => JSX.Element;
+}[] = [
+  {
+    name: 'split panel',
+    surfaceDepth: '1',
+    host: (row) => (
+      <Panel depth={1}>
+        <span data-surface-probe />
+        {row()}
+      </Panel>
+    ),
+  },
+  {
+    name: 'task composer popover',
+    surfaceDepth: '0',
+    host: (row) => (
+      <Dialog open aria-label="New task">
         <Panel>
-          <Panel.Body>{menu('Assignee')}</Panel.Body>
+          <span data-surface-probe />
+          {row()}
         </Panel>
       </Dialog>
-    </Layer>
-  ));
-  const menuDepth = (name: string) =>
-    screen
-      .getByRole('menu', { name, hidden: true })
-      .closest('[data-layer]')
-      ?.getAttribute('data-depth');
-  await waitFor(() => expect(menuDepth('Status')).toBe('2'));
-  expect(menuDepth('More Status')).toBe('3');
-  await waitFor(() => expect(menuDepth('Assignee')).toBe('2'));
-  expect(menuDepth('More Assignee')).toBe('3');
-});
+    ),
+  },
+  {
+    name: 'project composer opened from a pill menu',
+    // Portaled out of the opener's DOM Layer, the dialog paints at depth 0.
+    surfaceDepth: '0',
+    host: (row) => (
+      <Layer depth={2}>
+        <Dialog open aria-label="New project">
+          <span data-surface-probe />
+          {row()}
+        </Dialog>
+      </Layer>
+    ),
+  },
+  {
+    name: 'template composer',
+    surfaceDepth: '0',
+    // The popover split's Panel around the template editor dialog; the outer
+    // popover dialog adds no Layer context, and jsdom can't nest modal dialogs.
+    host: (row) => (
+      <Panel>
+        <Dialog open aria-label="New task template">
+          <span data-surface-probe />
+          {row()}
+        </Dialog>
+      </Panel>
+    ),
+  },
+];
+
+for (const { name, surfaceDepth, host } of COMPOSER_HOSTS) {
+  it(`opens composer pill menus at the standard depth in a ${name}`, async () => {
+    // A thunk, so the row is created inside the host's Layer context.
+    render(() =>
+      host(() => (
+        <EntityComposer.Properties>
+          <Dropdown open modal={false}>
+            <Dropdown.Trigger>Status</Dropdown.Trigger>
+            <Dropdown.Content aria-label="Status">
+              <Dropdown.Sub open>
+                <Dropdown.SubTrigger>More statuses</Dropdown.SubTrigger>
+                <Dropdown.SubContent aria-label="More statuses">
+                  <Dropdown.Item>Blocked</Dropdown.Item>
+                </Dropdown.SubContent>
+              </Dropdown.Sub>
+            </Dropdown.Content>
+          </Dropdown>
+        </EntityComposer.Properties>
+      ))
+    );
+    const menuDepth = (label: string) =>
+      screen
+        .getByRole('menu', { name: label, hidden: true })
+        .closest('[data-layer]')
+        ?.getAttribute('data-depth');
+    await waitFor(() => expect(menuDepth('Status'), name).toBe('2'));
+    expect(menuDepth('More statuses'), name).toBe('3');
+
+    // The host around the row keeps its own depth.
+    const around = document
+      .querySelector('[data-surface-probe]')
+      ?.closest('[data-layer]');
+    expect(around?.getAttribute('data-depth') ?? '0', name).toBe(surfaceDepth);
+  });
+}

@@ -10,9 +10,6 @@ type LayerProps = {
 
 const LayerContext = createContext<Accessor<LayerDepth>>();
 
-/** A `LayerRoot`'s depth, seen only until the first Layer inside it. */
-const LayerRootContext = createContext<LayerDepth>();
-
 function clampDepth(depth: number): LayerDepth {
   return Math.min(4, Math.max(0, depth)) as LayerDepth;
 }
@@ -25,37 +22,11 @@ export function Layer(props: LayerProps) {
 
   return (
     <LayerContext.Provider value={depth}>
-      <LayerRootContext.Provider value={undefined}>
-        <div data-layer data-depth={depth()} style={{ display: 'contents' }}>
-          {props.children}
-        </div>
-      </LayerRootContext.Provider>
-    </LayerContext.Provider>
-  );
-}
-
-/**
- * Starts a portaled root, such as a dialog, at `depth`. Without it the
- * opener's Solid context survives the portal, so menus inside would stack on
- * whatever opened the root. A depthless Surface or Panel takes the root's
- * depth until the first Layer inside it; below that Layer, Surfaces keep
- * their usual default of 0.
- */
-export function LayerRoot(
-  props: Pick<LayerProps, 'children'> & { depth: LayerDepth }
-) {
-  return (
-    <LayerContext.Provider value={() => props.depth}>
-      <LayerRootContext.Provider value={props.depth}>
+      <div data-layer data-depth={depth()} style={{ display: 'contents' }}>
         {props.children}
-      </LayerRootContext.Provider>
+      </div>
     </LayerContext.Provider>
   );
-}
-
-/** The enclosing `LayerRoot`'s depth when no Layer sits in between. */
-export function useLayerRootDepth() {
-  return useContext(LayerRootContext);
 }
 
 /** Float above the logical opener, retaining the normal menu fallback without a Layer. */

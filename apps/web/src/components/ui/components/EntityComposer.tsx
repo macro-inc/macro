@@ -3,6 +3,7 @@ import XIcon from '@icon/system/regular/x.svg';
 import { type JSX, splitProps } from 'solid-js';
 import { cn } from '../utils/classname';
 import { Button, type ButtonProps } from './Button';
+import { Layer } from './Layer';
 
 type SlotProps = JSX.HTMLAttributes<HTMLDivElement>;
 
@@ -95,8 +96,14 @@ function Body(props: SlotProps) {
   );
 }
 
+/**
+ * The property pill row. Its pills open menus one Layer above the row (Layer
+ * contract), so the row sits at a split panel's depth wherever the composer
+ * is hosted (split, popover split, or a dialog opened from a menu): its menus
+ * are the standard depth 2. Pill faces don't read the layer surface.
+ */
 function Properties(props: SlotProps) {
-  const [local, rest] = splitProps(props, ['class']);
+  const [local, rest] = splitProps(props, ['class', 'children']);
   return (
     <div
       {...rest}
@@ -104,7 +111,9 @@ function Properties(props: SlotProps) {
         'flex min-h-7 flex-row flex-wrap items-center gap-2 text-sm m-px',
         local.class
       )}
-    />
+    >
+      <Layer depth={1}>{local.children}</Layer>
+    </div>
   );
 }
 
