@@ -38,6 +38,8 @@ export default {
   bulletList: 'Bullet list',
   numberedList: 'Numbered list',
   checklist: 'Checklist',
+  toggleList: 'Toggle list',
   quote: 'Quote',
   code: 'Code',
+  callout: 'Callout',
 };

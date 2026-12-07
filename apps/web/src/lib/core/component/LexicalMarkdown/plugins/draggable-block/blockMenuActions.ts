@@ -4,6 +4,7 @@ import { $isHeadingNode, $isQuoteNode } from '@lexical/rich-text';
 import {
   $invalidateId,
   $isCommentNode,
+  $wrapInCallout,
   localState,
   peerIdState,
   sharedPeersState,
@@ -29,9 +30,10 @@ import {
   type PointType,
 } from 'lexical';
 import {
+  type BlockTransformType,
   NODE_TRANSFORM,
-  type NodeTransformType,
 } from '../node-transform/nodeTransformPlugin';
+import { $wrapInToggle } from '../toggle/toggleSelection';
 
 export function $isListNestingWrapper(node: LexicalNode): node is ListItemNode {
   return (
@@ -250,7 +252,7 @@ export function $deleteMenuBlocks(blocks: LexicalNode[]) {
   }
 }
 
-function isListMenuTransform(transform: NodeTransformType) {
+function isListMenuTransform(transform: BlockTransformType) {
   return (
     transform === 'list-bullet' ||
     transform === 'list-number' ||
@@ -258,11 +260,23 @@ function isListMenuTransform(transform: NodeTransformType) {
   );
 }
 
+/** Callout and toggle wrap the blocks instead of retyping each one. */
+function isWrapMenuTransform(
+  transform: BlockTransformType
+): transform is 'callout' | 'toggle' {
+  return transform === 'callout' || transform === 'toggle';
+}
+
 export function $canTransformMenuBlock(
   block: LexicalNode,
-  transform: NodeTransformType
+  transform: BlockTransformType
 ) {
   if (!$isTextMenuBlock(block)) return false;
+  if (isWrapMenuTransform(transform)) {
+    // Only whole page blocks: a list item would take its list along, and a
+    // code block can neither title a toggle nor sit in a callout.
+    return $isRootNode(block.getParent()) && !$isCodeNode(block);
+  }
   if (!$isListItemNode(block)) return true;
   // A non-list block has nowhere to put an item's indented children.
   return (
@@ -299,10 +313,21 @@ function $isolateListItem(item: ListItemNode) {
 export function $transformMenuBlocks(
   editor: LexicalEditor,
   blocks: LexicalNode[],
-  transform: NodeTransformType
+  transform: BlockTransformType
 ) {
   if (!blocks.every((block) => $canTransformMenuBlock(block, transform)))
     return;
+
+  // Several blocks go into one callout or toggle, as from a text selection.
+  if (transform === 'toggle') {
+    $wrapInToggle(blocks);
+    return;
+  }
+  if (transform === 'callout') {
+    const last = $wrapInCallout(blocks)?.getLastChild();
+    if ($isElementNode(last)) last.selectEnd();
+    return;
+  }
 
   for (const block of blocks) {
     if ($isListItemNode(block) && isListMenuTransform(transform)) {

@@ -390,6 +390,9 @@ scroll, closes once the block leaves view or a collaborator changes the
 selected blocks, and does nothing in a read-only editor. Code:
 `component/misc/DraggableBlockMenu.tsx` and `plugins/draggable-block`.
 
+Turn into also offers Toggle list and Callout for page-level text blocks other
+than code; several selected blocks go into one toggle or one callout.
+
 ## Collapsible sections
 
 Any top-level heading with content under it folds that content away, up to the

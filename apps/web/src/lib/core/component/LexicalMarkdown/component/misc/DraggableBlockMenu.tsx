@@ -11,6 +11,7 @@ import { getScrollParentElement } from '@core/util/scrollParent';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import CodeBlock from '@icon/system/regular/code-block.svg';
 import Dots from '@icon/system/regular/dots-six-vertical.svg';
+import Info from '@icon/system/regular/info.svg';
 import ListBullets from '@icon/system/regular/list-bullets.svg';
 import ListChecks from '@icon/system/regular/list-checks.svg';
 import ListNumbers from '@icon/system/regular/list-numbers.svg';
@@ -22,7 +23,12 @@ import TextT from '@icon/system/regular/text-t.svg';
 import { CodeNode } from '@lexical/code';
 import { $isListItemNode, $isListNode, ListNode } from '@lexical/list';
 import { HeadingNode, QuoteNode } from '@lexical/rich-text';
-import { $getId, CommentNode } from '@macro-inc/lexical-core';
+import {
+  $getId,
+  CalloutNode,
+  CommentNode,
+  DetailsNode,
+} from '@macro-inc/lexical-core';
 import { Button, Dropdown } from '@ui';
 import {
   $getNearestNodeFromDOMNode,
@@ -116,6 +122,12 @@ const TRANSFORMS = [
     dependencies: [ListNode],
   },
   {
+    labelKey: 'markdownEditor.toggleList',
+    icon: CaretRight,
+    key: 'toggle',
+    dependencies: [DetailsNode],
+  },
+  {
     labelKey: 'markdownEditor.quote',
     icon: Quote,
     key: 'quote',
@@ -126,6 +138,12 @@ const TRANSFORMS = [
     icon: CodeBlock,
     key: 'code',
     dependencies: [CodeNode],
+  },
+  {
+    labelKey: 'markdownEditor.callout',
+    icon: Info,
+    key: 'callout',
+    dependencies: [CalloutNode],
   },
 ] as const;
 
