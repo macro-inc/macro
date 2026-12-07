@@ -4,8 +4,8 @@ import { databasesKeys } from '@queries/storage/keys';
 import type { DatabaseDetail } from '@service-storage/generated/schemas/databaseDetail';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { afterEach, expect, it, vi } from 'vitest';
-import { RENAME_DETAIL } from '../browser-test/rename-data';
 import { createMacroDatabaseApi } from './editor-api';
+import { RENAME_DETAIL } from './rename-data';
 
 const service = vi.hoisted(() => ({ applyOps: vi.fn(), get: vi.fn() }));
 vi.mock('@service-storage/client', () => ({

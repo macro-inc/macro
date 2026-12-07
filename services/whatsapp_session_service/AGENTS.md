@@ -4,7 +4,7 @@ One whatsmeow client per linked personal WhatsApp account, run by whichever
 replica holds the account's Postgres advisory lock. No HTTP API besides
 `GET /health`: DSS talks to it only through rows and `NOTIFY`
 (`src/outbound/signals.rs`). Domain and storage rules live in
-`crates/whatsapp_linked`, the device store in `crates/whatsapp_store_pg`.
+`crates/comms/whatsapp/whatsapp_linked`, the device store in `crates/comms/whatsapp/whatsapp_store_pg`.
 
 ## Gotchas
 

@@ -2,8 +2,11 @@
 //! the consumer's metrics, derived from the decoded event or its topic, never
 //! from an id.
 
-use macro_event_broker::{MacroEvent, Topic as _, TopicEvent};
 use strum::IntoEnumIterator as _;
+use {
+    macro_event_broker_core::MacroEvent, macro_event_broker_core::Topic as _,
+    macro_event_broker_core::TopicEvent,
+};
 
 use super::DeclaredMacroEvent;
 
@@ -50,16 +53,16 @@ impl EntityType {
     }
 
     fn topic(self) -> &'static str {
-        use ::agent_session::domain::events::AgentSessionLifecycleMacroEvent;
-        use ::call::domain::events::CallMacroEvent;
-        use ::chat::domain::events::ChatMacroEvent;
-        use ::email::domain::events::EmailMacroEvent;
-        use calendar_events::domain::events::CalendarMacroEvent;
-        use channels::domain::broker_events::ChannelMacroEvent;
-        use documents::domain::events::DocumentMacroEvent;
-        use messages::outbound::broker::MessageMacroEvent;
-        use projects::domain::events::ProjectMacroEvent;
-        use properties::domain::events::PropertyMacroEvent;
+        use ::agent_session_core::events::AgentSessionLifecycleMacroEvent;
+        use ::ai_chat_core::events::ChatMacroEvent;
+        use ::call_core::events::CallMacroEvent;
+        use ::email_core::events::EmailMacroEvent;
+        use calendar_events_core::events::CalendarMacroEvent;
+        use channels_core::broker_events::ChannelMacroEvent;
+        use documents_core::events::DocumentMacroEvent;
+        use folder_core::events::ProjectMacroEvent;
+        use messages_core::events::MessageMacroEvent;
+        use properties_core::events::PropertyMacroEvent;
 
         match self {
             Self::AgentSession => topic_of::<AgentSessionLifecycleMacroEvent>(),

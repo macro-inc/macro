@@ -164,14 +164,15 @@ mod with_the_database {
     //! rollout who has been away gets nothing from any path, and everything
     //! once they are seen again.
 
-    use activity::{SeenLog, outbound::pg_activity_repo::PgActivityRepo};
-    use email::{
-        domain::focus::{ClassifyOutcome, DueDates, FocusInboxOwner, FocusService},
-        outbound::FocusPgRepository,
-    };
     use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
     use uuid::Uuid;
+    use {activity_core::SeenLog, activity_outbound::pg_activity_repo::PgActivityRepo};
+    use {
+        email_core::focus::ClassifyOutcome, email_core::focus::DueDates,
+        email_core::focus::FocusInboxOwner, email_core::focus::FocusService,
+        email_core::focus::SweepReport, email_outbound::FocusPgRepository,
+    };
 
     use super::*;
     use crate::test_support::{
@@ -248,23 +249,28 @@ mod with_the_database {
 
     #[sqlx::test(
         migrator = "MACRO_DB_MIGRATIONS",
-        fixtures(path = "../../../../../crates/email/fixtures", scripts("email_focus"))
+        fixtures(
+            path = "../../../../../crates/email/email/fixtures",
+            scripts("email_focus")
+        )
     )]
     async fn an_owner_away_for_a_week_gets_no_focus_work_until_seen(pool: Pool<Postgres>) {
         insert_person(&pool, OWNER).await;
         seen(&pool, OWNER, chrono::Duration::days(8)).await;
-        // Within a month the owner was around, so their inbox holds Focus.
+        // Within a month the owner was around, so their inbox was filled.
         let earlier = RecordingClassifier::new(Duration::ZERO);
+        let earlier = service(&pool, Enrolled::owner(OWNER), MONTH, &earlier);
         assert!(matches!(
-            service(&pool, Enrolled::owner(OWNER), MONTH, &earlier)
-                .classify_thread(OWNERS_THREAD)
-                .await
-                .unwrap(),
+            earlier.classify_thread(OWNERS_THREAD).await.unwrap(),
             ClassifyOutcome::Classified(_)
         ));
+        earlier
+            .filled(OWNERS_LINK, chrono::Utc::now(), &SweepReport::default())
+            .await
+            .unwrap();
 
         // Not within the week: live mail, the look, a backfill and the sweep
-        // all leave the inbox alone, though it holds Focus.
+        // all leave the inbox alone, though it is filled.
         let classifier = RecordingClassifier::new(Duration::ZERO);
         let service = service(&pool, Enrolled::owner(OWNER), WEEK, &classifier);
         assert_eq!(
@@ -318,7 +324,7 @@ mod with_the_database {
     #[sqlx::test(
         migrator = "MACRO_DB_MIGRATIONS",
         fixtures(
-            path = "../../../../../crates/email/fixtures",
+            path = "../../../../../crates/email/email/fixtures",
             scripts("email_focus", "email_focus_linked")
         )
     )]

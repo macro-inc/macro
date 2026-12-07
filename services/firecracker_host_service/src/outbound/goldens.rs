@@ -12,7 +12,7 @@ use firecracker_host_api::{
 use tokio_util::task::TaskTracker;
 use tracing::Instrument;
 
-use crate::domain::ports::{Disks, GoldenAvailability, Goldens};
+use crate::domain::ports::{Disks, GoldenAvailability, GoldenDeletion, Goldens};
 use crate::domain::service::image_name_is_safe;
 use crate::outbound::image_staging::ImageStaging;
 use crate::outbound::jails::{JailError, Jails};
@@ -120,6 +120,8 @@ impl<D: Disks + Clone> GoldenBuilds<D> {
 }
 
 impl<D: Disks + Clone> Goldens for GoldenBuilds<D> {
+    type Err = D::Err;
+
     fn availability(&self, key: &GoldenKey) -> GoldenAvailability {
         if !self.image_installed(&key.image) {
             return GoldenAvailability::ImageMissing;
@@ -201,6 +203,30 @@ impl<D: Disks + Clone> Goldens for GoldenBuilds<D> {
             ))
         });
         goldens
+    }
+
+    async fn delete(&self, key: &GoldenKey) -> Result<GoldenDeletion, D::Err> {
+        // Held through the delete: no build starts its files meanwhile. A
+        // build under way holds it; one queued is marked building first.
+        let Ok(_turn) = self.one_at_a_time.try_lock() else {
+            return Ok(GoldenDeletion::BuildUnderWay);
+        };
+        if self
+            .builds()
+            .values()
+            .any(|state| matches!(state, GoldenState::Building))
+        {
+            return Ok(GoldenDeletion::BuildUnderWay);
+        }
+        let deletion = self.disks.delete_golden(key).await?;
+        // A build asked for meanwhile waits for the slot; its state stays.
+        if deletion == GoldenDeletion::Deleted {
+            let mut builds = self.builds();
+            if !matches!(builds.get(key), Some(GoldenState::Building)) {
+                builds.remove(key);
+            }
+        }
+        Ok(deletion)
     }
 
     fn images(&self) -> Vec<GuestImage> {

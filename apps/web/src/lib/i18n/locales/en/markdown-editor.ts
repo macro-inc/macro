@@ -9,6 +9,9 @@ export default {
   calloutToneInfo: 'Info',
   calloutToneWarning: 'Warning',
   calloutToneSuccess: 'Success',
+  // The link button on the formatting bar over selected text.
+  insertLink: 'Insert Link',
+  removeLink: 'Remove Link',
   // A placeholder for an item someone has to pick, by the item's kind.
   missingItem: 'Missing item',
   missingDocument: 'Missing document',

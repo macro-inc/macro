@@ -6,8 +6,8 @@ area: "hosted_runtimes"
 crates:
   - "hosted_runtimes"
 paths:
-  - "crates/hosted_runtimes/src/domain/operator.rs"
-  - "crates/hosted_runtimes/src/domain/operator/test/redeploy.rs"
+  - "crates/ai/teammates/hosted_runtimes/core/src/operator.rs"
+  - "crates/ai/teammates/hosted_runtimes/core/src/operator/test/redeploy.rs"
   - "postmortems/2026/2026-12-04-pr13853-keep-a-timer-due-when-its-computer-can-t-be-read.md"
 severity: user-facing
 source: written

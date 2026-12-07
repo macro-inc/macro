@@ -1,23 +1,27 @@
 use super::*;
 use crate::computers::HostedHarnesses;
-use bots::domain::models::BotOwner;
-use bots::domain::ports::{BotRepo, HarnessRemoved};
-use bots::domain::service::BotServiceImpl;
-use bots::outbound::pg_bots_repo::PgBotsRepo;
-use harnesses::domain::models::CreateHostedPairing;
-use harnesses::domain::ports::HarnessService;
-use hosted_runtimes::domain::ids::{ComputerId, HostId};
-use hosted_runtimes::domain::lifecycle::ComputerState;
-use hosted_runtimes::domain::models::{Computer, ComputerName};
-use hosted_runtimes::domain::ports::ComputerRepo;
-use hosted_runtimes::domain::ports::Harnesses;
-use hosted_runtimes::domain::spec::{CatalogEntryId, ComputerResources, DiskGib, MemoryGib, Vcpus};
-use hosted_runtimes::outbound::pg::PgComputerRepo;
+use bots_core::models::BotOwner;
+use bots_core::service::BotServiceImpl;
+use bots_outbound::pg_bots_repo::PgBotsRepo;
+use harnesses_core::models::CreateHostedHarness;
+use harnesses_core::ports::HarnessService;
+use hosted_runtimes_core::lifecycle::ComputerState;
+use hosted_runtimes_core::ports::ComputerRepo;
+use hosted_runtimes_core::ports::Harnesses;
+use hosted_runtimes_outbound::pg::PgComputerRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use macro_event_broker::NoopMacroEventBroker;
+use macro_event_broker_core::NoopMacroEventBroker;
 use sqlx::PgPool;
 use std::collections::HashMap;
 use std::sync::Arc;
+use {bots_core::ports::BotRepo, bots_core::ports::HarnessRemoved};
+use {hosted_runtimes_core::ids::ComputerId, hosted_runtimes_core::ids::HostId};
+use {hosted_runtimes_core::models::Computer, hosted_runtimes_core::models::ComputerName};
+use {
+    hosted_runtimes_core::spec::CatalogEntryId, hosted_runtimes_core::spec::ComputerResources,
+    hosted_runtimes_core::spec::DiskGib, hosted_runtimes_core::spec::MemoryGib,
+    hosted_runtimes_core::spec::Vcpus,
+};
 
 const BUYER: &str = "macro|buyer@example.com";
 const TEAMMATE: &str = "macro|teammate@example.com";
@@ -76,7 +80,7 @@ async fn team_computer(pool: &PgPool, team_id: Uuid) -> (ComputerId, HarnessId) 
 
     let computer_id = ComputerId::new_from_uuid(Uuid::new_v4());
     crate::computers::harness_service(pool)
-        .create_hosted_pairing(CreateHostedPairing {
+        .create_hosted_pairing(CreateHostedHarness {
             team_id,
             name: "Ada".to_owned(),
             created_by: MacroUserIdStr::try_from(BUYER.to_owned()).unwrap(),
@@ -278,8 +282,8 @@ async fn revoking_a_computer_deletes_its_agents(pool: PgPool) {
         state: ComputerState {
             provision_traceparent: None,
             setup: None,
-            phase: hosted_runtimes::domain::lifecycle::Phase::Running,
-            power: hosted_runtimes::domain::lifecycle::Power::On,
+            phase: hosted_runtimes_core::lifecycle::Phase::Running,
+            power: hosted_runtimes_core::lifecycle::Power::On,
             daemon_connected: true,
             daemon_misses: 0,
             recent_crashes: vec![],

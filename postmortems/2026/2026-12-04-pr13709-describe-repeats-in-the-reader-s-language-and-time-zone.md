@@ -46,7 +46,7 @@ source: written
 
 # fix(calendar): describe repeats in the reader's language and time zone
 
-[#13709](https://github.com/macro-inc/macro/pull/13709), merged YYYY-MM-DD.
+[#13709](https://github.com/macro-inc/macro/pull/13709), merged 2026-12-04.
 
 ## Symptom
 

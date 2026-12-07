@@ -26,8 +26,9 @@ gates**:
    in a particular sequence or that specific internal JSX/classes/copy rendered.
 3. **Right layer for Vitest:** Node or jsdom can actually falsify the bug.
    Anything depending on layout, CSS, overflow, focus/scroll anchoring,
-   pointer/touch gestures, or multi-provider app composition belongs in a
-   backend-free Playwright `browser-test/`, not a jsdom unit test.
+   pointer/touch gestures, or multi-provider app composition needs a real
+   browser. Use a CI-wired Playwright suite in `apps/web/tests/` or verify the
+   running app with `just run_local` or the `local-preview` skill.
 
 ## Choose the right file and layer
 
@@ -38,7 +39,7 @@ gates**:
 | Security, permission, and tenant/account isolation gates | `*.test.ts` | Node, minimal boundary fakes |
 | Headless reactive controllers (`createRoot`) | `*.test.ts` | Node/jsdom, explicit DI |
 | Reusable `@ui` primitive or stateful control whose DOM-event logic cannot be pure TS | `*.test.tsx` | jsdom, **0 `vi.mock()`** |
-| Feature views, routes, sidebars, rails, dialogs, overlays, responsive layout, focus/scroll | Playwright `browser-test/*.browser.e2e.ts` | Real Chromium against backend-free fixture |
+| Feature views, routes, sidebars, rails, dialogs, overlays, responsive layout, focus/scroll | CI-wired Playwright suite in `apps/web/tests/`, or local-app verification | Real browser |
 | Cross-file static convention ("never import X from Y") | `rules/ast-grep/` (see `.agents/rules/checks.md`) | `ast-grep` (`just check` + CI) |
 
 ## What to write (high-ROI patterns)
@@ -62,7 +63,12 @@ gates**:
   `vi.doMock()` in a `.test.tsx` file (enforced by `tsx-test-no-module-mocking`).
   If mounting a component requires mocking contexts, routers, hooks, or sibling
   components, extract the decision logic into a pure module under `core/` and
-  test that in `.test.ts`, and cover the real UI interaction in `browser-test/`.
+  test that in `.test.ts`. Verify the real UI interaction in a browser.
+- **Feature-local browser harnesses:** Keep `*browser-test*/` directories and
+  `*.browser.e2e.*` / `*.app.e2e.*` files out of `apps/web/src/` (FE-81).
+  Use the shared Vite config for browser suites and pass dependencies
+  explicitly. Keep module substitutions through `resolve.alias` or
+  `resolveId` out of test Vite configs.
 - **Mocking internal UI/app modules in `.test.ts`:** Never `vi.mock()`
   components, views, contexts, hooks, or routers (enforced by
   `ts-test-no-internal-ui-mock`). Pass narrow collaborator functions/ports as
@@ -112,7 +118,8 @@ it('focuses search on click', () => {
 });
 ```
 
-Good — test the pure decision contract in `.test.ts` with explicit inputs (0 mocks), and verify real UI behavior in `browser-test/` when layout/focus matters:
+Test the decision in `.test.ts` with explicit inputs. Verify layout and focus
+in the running app or a CI-wired Playwright suite.
 
 ```ts
 // core/search-navigation.ts -> core/search-navigation.test.ts
