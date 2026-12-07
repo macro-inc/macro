@@ -3911,6 +3911,7 @@ export * from './textDirection';
 export * from './textOperator';
 export * from './textPos';
 export * from './themeColor';
+export * from './themeColorStructure';
 export * from './themeStructure';
 export * from './themeStructureBodyFont';
 export * from './themeStructureHeadingFont';

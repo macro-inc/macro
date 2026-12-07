@@ -27,7 +27,9 @@ export type PresentationRead = PresentationStructure;
 export interface PresentationEditOptions {
   /**
    * The `version` the batch was planned on. Given, the batch applies only
-   * while it is still the latest version, else `PresentationChangedError`.
+   * while it is still the latest version: an older one throws
+   * `PresentationChangedError`, one that does not exist yet `MacroApiError`
+   * (400).
    */
   expectedVersion?: number;
 }
@@ -53,8 +55,9 @@ export interface PresentationCopied {
 }
 
 /**
- * The deck changed since the `expectedVersion` a batch was planned on (HTTP
- * 409). Nothing was saved: read again and rebuild the batch.
+ * The deck was saved after the `expectedVersion` a batch was planned on, or
+ * while the batch was being saved (HTTP 409). Nothing was saved: read again
+ * and rebuild the batch.
  */
 export class PresentationChangedError extends MacroApiError {
   constructor(data: unknown) {
@@ -151,7 +154,10 @@ export class Presentation extends Document {
    * ```js
    * const deck = macro.documents.presentation(document);
    * const { version, slides } = await deck.read({ slides: [1] });
-   * const title = slides[0].shapes.find((shape) => shape.placeholder?.kind === 'title');
+   * const title = slides[0].shapes.find((shape) =>
+   *   ['title', 'ctrTitle'].includes(shape.placeholder?.kind ?? ''),
+   * );
+   * if (!title) return { data: { error: 'slide 1 has no title placeholder' } };
    * const edited = await deck.applyEdits(
    *   [
    *     { op: 'setText', slide: slides[0].id, shape: title.id, text: 'Q4 results' },
@@ -168,14 +174,12 @@ export class Presentation extends Document {
     operations: PresentationEditOperation[],
     options: PresentationEditOptions = {},
   ): Promise<PresentationEdited> {
+    const { expectedVersion } = options;
     const result = await this.client.storage.editPresentation({
       path: { document_id: this.id },
-      body: { operations, expectedVersion: options.expectedVersion },
+      body: { operations, expectedVersion },
     });
-    if (
-      result.response?.status === 409 &&
-      options.expectedVersion !== undefined
-    )
+    if (result.response?.status === 409 && expectedVersion !== undefined)
       throw new PresentationChangedError(result.error);
 
     const { version, created, structureChanged }: PresentationEditedResponse =

@@ -5,7 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
-import type { ThemeColor } from './themeColor';
+import type { ThemeColorStructure } from './themeColorStructure';
 import type { ThemeStructureBodyFont } from './themeStructureBodyFont';
 import type { ThemeStructureHeadingFont } from './themeStructureHeadingFont';
 
@@ -16,7 +16,7 @@ export interface ThemeStructure {
   /** Body typeface. */
   bodyFont?: ThemeStructureBodyFont;
   /** Color slots (`dk1`, `lt1`, `accent1`...) and their `#RRGGBB` values. */
-  colors: ThemeColor[];
+  colors: ThemeColorStructure[];
   /** Heading typeface. */
   headingFont?: ThemeStructureHeadingFont;
 }
