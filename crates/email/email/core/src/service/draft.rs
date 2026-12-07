@@ -513,6 +513,10 @@ where
             }
             result => result?,
         };
+        // A save that switches inboxes deletes the stored draft below, so a
+        // body that cannot be rendered or decoded is refused before that.
+        render_markdown_body(self.markdown_renderer.as_ref(), &mut input).await?;
+        decode_and_sanitize_html_body(&mut input)?;
         let source_inbox = self
             .validate_existing_message(link_id, accessible_inboxes, &mut input, defer_inbox_move)
             .await?;
@@ -527,9 +531,6 @@ where
         }
 
         self.validate_thread_hint(link_id, &mut input).await?;
-
-        render_markdown_body(self.markdown_renderer.as_ref(), &mut input).await?;
-        decode_and_sanitize_html_body(&mut input)?;
 
         // On send (not drafts), inject the inbox's signature into the body per
         // the user's settings + per-message override. Best-effort: never blocks

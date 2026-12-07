@@ -21,6 +21,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-email/generated/schemas/apiDraftInputBodyText.ts"
   - "apps/web/src/lib/service-clients/service-email/generated/schemas/index.ts"
   - "apps/web/src/lib/service-clients/service-email/openapi.json"
+  - "crates/email/email/core/AGENTS.md"
   - "crates/email/email/core/src/event_forward.rs"
   - "crates/email/email/core/src/lib.rs"
   - "crates/email/email/core/src/markdown_body.rs"
@@ -49,6 +50,7 @@ paths:
   - "crates/email/email/outbound/src/email_pg_repo/test/sending_inbox.rs"
   - "crates/email/email/outbound/src/email_pg_repo/test/shared_thread_reply.rs"
   - "crates/email/email/outbound/src/lexical_markdown_renderer.rs"
+  - "crates/email/email/outbound/src/lexical_markdown_renderer/test.rs"
   - "crates/email/email/outbound/src/lib.rs"
   - "crates/graphql/graphql_email/src/mutation.rs"
   - "docs/architecture/email.md"
@@ -94,8 +96,9 @@ message is stored, the email domain renders it into `body_html` and
 client, making the same call `render_body` makes, wired in `email_service`.
 A draft and a confirmed send of the same Markdown therefore produce the same
 email. The send route shares the input type and renders the field the same
-way. The `bodyText` docs now say it is sent verbatim and point to
-`bodyMarkdown`.
+way. The render runs before a save that switches inboxes deletes the stored
+draft, so a body that fails to render leaves the draft where it was. The
+`bodyText` docs now say it is sent verbatim and point to `bodyMarkdown`.
 
 ## How it was found
 
@@ -111,7 +114,11 @@ render step. Unit tests in `crates/email/email/core/src/service/draft/test.rs`
 refuse a Markdown body mixed with another body, and refuse it on a host with
 no renderer. `crates/email/email/inbound/src/axum/send_router/test.rs` checks that
 both routes carry `body_markdown` to the domain and answer a failed render
-with 502. The SDK test sends `body_markdown` unrendered.
+with 502. `sending_inbox.rs` moves a draft to another inbox with a body that
+cannot render and checks the draft is still in its first inbox.
+`lexical_markdown_renderer/test.rs` checks that the adapter returns the
+service's HTML and text, and maps a failed call to the 502 error. The SDK
+test sends `body_markdown` unrendered.
 
 ## Prior art
 
