@@ -979,6 +979,12 @@ async fn run_server() -> anyhow::Result<()> {
         stripe_inbox_stop.clone(),
     ));
     stripe_inbox_tasks.close();
+    let deleted_account_connections =
+        crate::outbound::agent_connections::CognitionDeletedAccountConnections::new(
+            &service_urls::DocumentCognitionServiceUrl::new()?,
+            internal_key.clone(),
+        )
+        .map_err(|error| anyhow::anyhow!("{error:?}"))?;
     let user_deletion = Arc::new(
         crate::outbound::user_deletion::UserDeletionAdapter::new(
             db.clone(),
@@ -991,6 +997,7 @@ async fn run_server() -> anyhow::Result<()> {
             harness_url,
             scheduled_action_url,
             agent_mailboxes,
+            deleted_account_connections,
         )
         .map_err(|error| anyhow::anyhow!("{error:?}"))?,
     );

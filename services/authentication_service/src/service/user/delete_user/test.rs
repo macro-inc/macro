@@ -25,6 +25,9 @@ impl UserDeletionGateway for FakeGateway {
     async fn delete_agent_sessions(&self, user: &MacroUserIdStr<'static>) -> Result<(), Report> {
         self.call("sessions", user.as_ref())
     }
+    async fn delete_connections(&self, user: &MacroUserIdStr<'static>) -> Result<(), Report> {
+        self.call("connections", user.as_ref())
+    }
     async fn delete_agent_mailbox(&self, user: &MacroUserIdStr<'static>) -> Result<(), Report> {
         self.call("mailbox", user.as_ref())
     }
@@ -64,6 +67,7 @@ fn expected_calls() -> Vec<String> {
         for step in [
             "actions",
             "sessions",
+            "connections",
             "mailbox",
             "teams",
             "items",
@@ -130,6 +134,7 @@ async fn profiles_sharing_a_canonical_id_are_deleted_once() {
         [
             "actions:macro|e@example.com",
             "sessions:macro|e@example.com",
+            "connections:macro|e@example.com",
             "mailbox:macro|e@example.com",
             "teams:macro|e@example.com",
             "items:macro|e@example.com",

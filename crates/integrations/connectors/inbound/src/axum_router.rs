@@ -21,7 +21,7 @@ use axum::{
 };
 use connectors_core::discovery::ConnectorCatalogService;
 use connectors_core::models::{
-    AddedBy, AgentAccount, ConnectCompletion, ConnectingFor, ConnectorKey, ConnectorsError,
+    AddedBy, ClosingAccount, ConnectCompletion, ConnectingFor, ConnectorKey, ConnectorsError,
     ServerUrl, is_agent_account,
 };
 use connectors_core::service::ConnectionManagementService;
@@ -211,6 +211,10 @@ where
         .route(
             "/internal/connectors/user/{user}",
             axum::routing::delete(remove_account_connectors::<S, C, Auth>),
+        )
+        .route(
+            DELETED_ACCOUNT_ROUTE,
+            axum::routing::delete(remove_deleted_account_connectors::<S, C, Auth>),
         )
         .with_state(state)
 }
@@ -748,8 +752,48 @@ where
     let user = MacroUserIdStr::parse_from_str(&user)
         .map_err(|_| ConnectorsHttpError::InvalidRequest("not a user id".to_owned()))?
         .into_owned();
-    let account = AgentAccount::new(user).ok_or(ConnectorsHttpError::NotAnAgent)?;
-    let closed = state.connectors.remove_all(&account).await;
+    let account = ClosingAccount::agent(user).ok_or(ConnectorsHttpError::NotAnAgent)?;
+    close_account(&state, &account).await
+}
+
+/// Where the authentication service removes a deleted account's
+/// connections: `/internal/{resource}/user/{id}` with resource
+/// `connectors/deleted`.
+pub const DELETED_ACCOUNT_ROUTE: &str = "/internal/connectors/deleted/user/{user}";
+
+/// Remove every connection an account being deleted holds, person or agent,
+/// revoking each where its provider can (the connector service's grants
+/// among them, which would otherwise stay alive there once the account's
+/// rows cascade away). For account deletion: internal callers only. As
+/// [`remove_account_connectors`], one that would not go fails the call, so
+/// the deletion stops before the profile goes and its retry finishes the
+/// job.
+#[tracing::instrument(skip_all, err)]
+pub async fn remove_deleted_account_connectors<S, C, Auth>(
+    State(state): State<ConnectorsRouterState<S, C, Auth>>,
+    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    Path(user): Path<String>,
+) -> Result<StatusCode, ConnectorsHttpError>
+where
+    S: ConnectionManagementService,
+    C: ConnectorCatalogService,
+    Auth: MacroAuthorizationService,
+{
+    let user = MacroUserIdStr::parse_from_str(&user)
+        .map_err(|_| ConnectorsHttpError::InvalidRequest("not a user id".to_owned()))?
+        .into_owned();
+    close_account(&state, &ClosingAccount::deleted(user)).await
+}
+
+/// Remove everything `account` holds and announce what went.
+async fn close_account<S, C, Auth>(
+    state: &ConnectorsRouterState<S, C, Auth>,
+    account: &ClosingAccount,
+) -> Result<StatusCode, ConnectorsHttpError>
+where
+    S: ConnectionManagementService,
+{
+    let closed = state.connectors.remove_all(account).await;
     fire(state.on_removed.as_ref(), account.user(), &closed.removed).await;
 
     closed

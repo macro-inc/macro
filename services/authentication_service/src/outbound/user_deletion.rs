@@ -35,6 +35,7 @@ pub struct UserDeletionAdapter<
     harness_url: String,
     scheduled_action_url: String,
     agent_mailboxes: crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes,
+    connections: crate::outbound::agent_connections::CognitionDeletedAccountConnections,
 }
 
 impl<T: TeamService<stripe_sdk_types::StripeSdk>, O: OnboardingRepo, C: ContactListIngress>
@@ -61,6 +62,7 @@ impl<T: TeamService<stripe_sdk_types::StripeSdk>, O: OnboardingRepo, C: ContactL
         harness_url: String,
         scheduled_action_url: String,
         agent_mailboxes: crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes,
+        connections: crate::outbound::agent_connections::CognitionDeletedAccountConnections,
     ) -> Result<Self, Report> {
         Ok(Self {
             db,
@@ -77,6 +79,7 @@ impl<T: TeamService<stripe_sdk_types::StripeSdk>, O: OnboardingRepo, C: ContactL
             harness_url,
             scheduled_action_url,
             agent_mailboxes,
+            connections,
         })
     }
 
@@ -120,6 +123,14 @@ impl<T: TeamService<stripe_sdk_types::StripeSdk>, O: OnboardingRepo, C: ContactL
     async fn delete_agent_sessions(&self, user: &MacroUserIdStr<'static>) -> Result<(), Report> {
         self.delete_owned(&self.harness_url, "agent-sessions", user)
             .await
+    }
+
+    async fn delete_connections(&self, user: &MacroUserIdStr<'static>) -> Result<(), Report> {
+        self.connections
+            .revoke_all(user)
+            .await
+            .context("failed to remove the user's connections")?;
+        Ok(())
     }
 
     async fn delete_agent_mailbox(&self, user: &MacroUserIdStr<'static>) -> Result<(), Report> {

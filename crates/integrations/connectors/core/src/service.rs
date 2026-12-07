@@ -5,10 +5,10 @@
 
 use crate::catalog::{Overlays, ServiceSupport};
 use crate::models::{
-    AddedBy, AgentAccount, ApiBytesResponse, ApiHandle, ApiRequest, ApiResponse, ClosedConnections,
-    Completed, ConnectCompletion, ConnectStep, ConnectSurface, ConnectingFor, Connector,
-    ConnectorId, ConnectorKey, ConnectorsError, McpConnections, McpHandle, Permitted, Result,
-    Revocation, ServerUrl, Sought, Status, Surfaces, Upstream,
+    AddedBy, ApiBytesResponse, ApiHandle, ApiRequest, ApiResponse, ClosedConnections,
+    ClosingAccount, Completed, ConnectCompletion, ConnectStep, ConnectSurface, ConnectingFor,
+    Connector, ConnectorId, ConnectorKey, ConnectorsError, McpConnections, McpHandle, Permitted,
+    Result, Revocation, ServerUrl, Sought, Status, Surfaces, Upstream,
 };
 use crate::ports::{
     ConnectorServiceFlagReader, DialedServer, McpRuntime, OverlayCatalog, ServerDirectory, Source,
@@ -179,12 +179,15 @@ pub trait ConnectionManagementService: Send + Sync + 'static {
         key: &ConnectorKey,
     ) -> impl Future<Output = Result<Revocation>> + Send;
 
-    /// Remove every connection an agent account holds in every source,
+    /// Remove every connection a closing account holds in every source,
     /// revoking each where its source can, and answer what was removed.
     /// Holding none is not a failure. One that fails to go does not stop the
     /// rest: the answer carries both what went and the failure, and calling
     /// again finishes the job.
-    fn remove_all(&self, account: &AgentAccount) -> impl Future<Output = ClosedConnections> + Send;
+    fn remove_all(
+        &self,
+        account: &ClosingAccount,
+    ) -> impl Future<Output = ClosedConnections> + Send;
 }
 
 /// How many users [`ApiConnectionsService::holders`] resolves at once.
@@ -1024,7 +1027,7 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
         skip_all,
         fields(removed = tracing::field::Empty, failed = tracing::field::Empty)
     )]
-    async fn remove_all(&self, account: &AgentAccount) -> ClosedConnections {
+    async fn remove_all(&self, account: &ClosingAccount) -> ClosedConnections {
         let user = account.user();
         // Each source on its own: one that can't list or revoke leaves the
         // rest to be removed, and fails the call at the end.

@@ -8,8 +8,8 @@ fn agent() -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str("macro|teammate@agents.macro.invalid").unwrap()
 }
 
-fn account() -> AgentAccount {
-    AgentAccount::new(agent()).unwrap()
+fn account() -> ClosingAccount {
+    ClosingAccount::agent(agent()).unwrap()
 }
 
 fn agent_row(source: SourceKind, key: ConnectorKey) -> FakeRow {
@@ -78,11 +78,30 @@ async fn a_source_that_cannot_list_fails_the_call_after_the_others_are_removed()
     assert_eq!(rows[0].source, SourceKind::ConnectorService);
 }
 
+#[tokio::test]
+async fn a_deleted_persons_account_is_closed_at_once() {
+    let world = World::new()
+        .holding(row(SourceKind::ConnectorService, app_key("notion")))
+        .holding(row(SourceKind::Native, server_key(STRIPE_SERVER)))
+        .holding(agent_row(SourceKind::ConnectorService, app_key("linear")));
+
+    let closed = world
+        .connectors()
+        .remove_all(&ClosingAccount::deleted(user()))
+        .await;
+
+    assert_eq!(closed.removed.len(), 2);
+    assert!(closed.failure.is_none());
+    let rows = world.rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].user, agent());
+}
+
 #[test]
-fn only_an_agent_teammates_account_is_closed_at_once() {
-    assert!(AgentAccount::new(user()).is_none());
+fn only_an_agent_teammates_account_is_closed_as_an_agent() {
+    assert!(ClosingAccount::agent(user()).is_none());
     assert!(
-        AgentAccount::new(
+        ClosingAccount::agent(
             MacroUserIdStr::parse_from_str("macro|teammate@Agents.Macro.Invalid").unwrap()
         )
         .is_some()

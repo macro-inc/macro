@@ -643,6 +643,47 @@ async fn an_internal_service_removes_every_connection_of_an_agent_account() {
     );
 }
 
+/// Deleting an account removes (and revokes) everything it holds, a
+/// person's included, and no one else's; internal callers only.
+#[tokio::test]
+async fn deleting_an_account_removes_its_connections() {
+    let person = user("owner");
+    let fake = FakeConnectors::new()
+        .with_connection(&person, FakeConnection::app("linear"))
+        .with_connection(&person, FakeConnection::app("notion"))
+        .with_connection(&user("other"), FakeConnection::app("linear"));
+    let harness = harness(&fake);
+    let path = "/internal/connectors/deleted/user/macro%7Cowner%40example.com";
+    let delete = |key: &'static str| {
+        harness.router.clone().oneshot(
+            Request::builder()
+                .method("DELETE")
+                .uri(path)
+                .header(macro_authorization_inbound::INTERNAL_API_KEY_HEADER, key)
+                .body(Body::empty())
+                .unwrap(),
+        )
+    };
+
+    assert!(delete("wrong").await.unwrap().status().is_client_error());
+    let (as_owner, _) = harness.send("DELETE", path, "owner", None).await;
+    assert!(as_owner.is_client_error());
+    assert_eq!(harness.list("owner").await.len(), 2);
+
+    assert_eq!(
+        delete(INTERNAL_KEY).await.unwrap().status(),
+        StatusCode::NO_CONTENT
+    );
+    assert!(harness.list("owner").await.is_empty());
+    assert_eq!(harness.list("other").await.len(), 1);
+    assert_eq!(harness.removed.lock().unwrap().len(), 2);
+    // Again, holding nothing: done.
+    assert_eq!(
+        delete(INTERNAL_KEY).await.unwrap().status(),
+        StatusCode::NO_CONTENT
+    );
+}
+
 #[tokio::test]
 async fn a_persons_account_is_not_closed_at_once() {
     let person = user("owner");

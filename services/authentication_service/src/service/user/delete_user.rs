@@ -21,6 +21,14 @@ pub trait UserDeletionGateway: Send + Sync {
         &self,
         user: &MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<(), Report>> + Send;
+    /// Remove and revoke every app and server the user connected, through
+    /// the connectors: their rows would cascade with the profile, but the
+    /// grants behind them would stay alive with the connector service and
+    /// the apps.
+    fn delete_connections(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<(), Report>> + Send;
     /// Delete an agent teammate's email mailbox and its mail through
     /// email_service; anyone without one is done.
     fn delete_agent_mailbox(
@@ -93,6 +101,8 @@ pub async fn delete_user_data(
         tracing::info!(%user, "deleted scheduled actions");
         gateway.delete_agent_sessions(user).await?;
         tracing::info!(%user, "deleted agent sessions");
+        gateway.delete_connections(user).await?;
+        tracing::info!(%user, "removed connections");
         gateway.delete_agent_mailbox(user).await?;
         tracing::info!("deleted agent mailbox");
         gateway.leave_teams(user).await?;

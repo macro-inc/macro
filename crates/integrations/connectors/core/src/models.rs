@@ -893,16 +893,22 @@ fn retry_after(
     Some(at.duration_since(now).unwrap_or_default())
 }
 
-/// An agent teammate's account: the only kind whose connections are all
-/// removed at once, when the teammate is removed. A person's account is never
-/// one, so a person's connections are only removed one at a time.
+/// An account being closed, the only kind whose connections are all removed
+/// at once: an agent teammate being removed, or an account being deleted.
+/// Otherwise a person's connections are only removed one at a time.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AgentAccount(MacroUserIdStr<'static>);
+pub struct ClosingAccount(MacroUserIdStr<'static>);
 
-impl AgentAccount {
-    /// `user`, when it is an agent teammate's account.
-    pub fn new(user: MacroUserIdStr<'static>) -> Option<Self> {
+impl ClosingAccount {
+    /// `user` as an agent teammate being removed, when it is an agent
+    /// teammate's account.
+    pub fn agent(user: MacroUserIdStr<'static>) -> Option<Self> {
         is_agent_account(&user).then_some(Self(user))
+    }
+
+    /// `user`, whose account is being deleted: anyone's.
+    pub fn deleted(user: MacroUserIdStr<'static>) -> Self {
+        Self(user)
     }
 
     /// The account's user id.
