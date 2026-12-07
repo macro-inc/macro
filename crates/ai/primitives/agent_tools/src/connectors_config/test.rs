@@ -141,11 +141,27 @@ fn a_local_stack_takes_a_deployed_connectors_audience() {
 
 #[test]
 fn the_audience_override_is_refused_outside_a_local_stack() {
-    for environment in [Environment::Develop, Environment::Production] {
-        let error = connector_token_audience(environment, Some("connector-service-dev"))
+    for (environment, other) in [
+        (Environment::Develop, "connector-service-prod"),
+        (Environment::Production, "connector-service-dev"),
+    ] {
+        let error = connector_token_audience(environment, Some(other))
             .unwrap_err()
             .to_string();
         assert!(error.contains("CONNECTOR_TOKEN_AUDIENCE"), "{error}");
+    }
+}
+
+#[test]
+fn a_hosted_process_accepts_its_own_audience_set_explicitly() {
+    // As the connectors composition does: a value copied from the connector
+    // service's own Doppler config doesn't fail the boot.
+    for environment in [Environment::Develop, Environment::Production] {
+        let derived = connectors_outbound::composition::connector_token_audience(environment);
+        assert_eq!(
+            connector_token_audience(environment, Some(derived)).unwrap(),
+            derived
+        );
     }
 }
 
