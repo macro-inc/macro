@@ -3,6 +3,7 @@ import { type Accessor, createMemo } from 'solid-js';
 import { parseGithubPrUrl, toGithubKey } from '../../block-pr/util/prKey';
 import {
   type PullRequestState,
+  type PullRequestStateReading,
   parsePullRequestState,
 } from '../core/pull-request';
 
@@ -19,11 +20,12 @@ export function storedPullRequestState(
 /**
  * The state Macro last synced for a PR (GitHub App webhooks and viewer
  * refreshes), shared with the session header's PR chip. It covers viewers
- * whose own GitHub link cannot read the PR; never suspends.
+ * whose own GitHub link cannot read the PR. Never suspends, and a failed
+ * refetch keeps the cached record.
  */
 export function createStoredPullRequestStateSource(
   url: Accessor<string | undefined>
-): Accessor<PullRequestState | undefined> {
+): Accessor<PullRequestStateReading | undefined> {
   const githubKey = createMemo(() => {
     const value = url();
     const reference = value ? parseGithubPrUrl(value) : null;
@@ -31,5 +33,10 @@ export function createStoredPullRequestStateSource(
   });
   const query = usePullRequestByGithubKeyQuery(githubKey);
   return () =>
-    query.isSuccess ? storedPullRequestState(query.data) : undefined;
+    query.isPending
+      ? undefined
+      : {
+          state: storedPullRequestState(query.data),
+          readAt: query.dataUpdatedAt,
+        };
 }

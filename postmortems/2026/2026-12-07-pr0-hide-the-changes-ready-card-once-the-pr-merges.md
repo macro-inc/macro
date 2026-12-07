@@ -9,6 +9,7 @@ paths:
   - "apps/web/src/features/changes/agent-session-changes.tsx"
   - "apps/web/src/features/changes/context/changes-context.ts"
   - "apps/web/src/features/changes/core/pull-request.ts"
+  - "apps/web/src/features/changes/core/pull-request.test.ts"
   - "apps/web/src/features/changes/primitives/create-changes.test.ts"
   - "apps/web/src/features/changes/primitives/create-changes.ts"
   - "apps/web/src/features/changes/queries/pull-request-state.test.ts"
@@ -44,8 +45,8 @@ and the synced `github_pull_request` record's status reached only the header chi
 
 `ChangesHost` gains an optional `pullRequestState`, and the controller's
 `handoffVisible` withholds the card while it is `merged` or `closed`. The session
-adapter supplies GitHub's live state through the viewer's linked account, falling
-back to the synced record the chip reads. Both are keyed by PR URL, so every agent
+adapter supplies the newer of GitHub's live state, read through the viewer's linked
+account, and the synced record the chip reads. Both are keyed by PR URL, so every agent
 kind is covered, and both already refresh on the PR's realtime update.
 
 ## How it was found
@@ -56,7 +57,8 @@ User report with a screenshot of a merged session still showing the card.
 
 `primitives/create-changes.test.ts` fails if a merged or closed PR leaves the
 card offered; `pull-request-stats.test.ts` and `pull-request-state.test.ts` cover
-reading the state from both sources.
+reading the state from both sources, and `core/pull-request.test.ts` picking the
+newer one.
 
 ## Prior art
 

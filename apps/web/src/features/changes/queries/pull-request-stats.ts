@@ -8,7 +8,10 @@ import {
   prHtmlUrl,
   toGithubKey,
 } from '../../block-pr/util/prKey';
-import { parsePullRequestState } from '../core/pull-request';
+import {
+  type PullRequestStateReading,
+  parsePullRequestState,
+} from '../core/pull-request';
 import { changesKeys } from './keys';
 
 export function pullRequestStatsQueryOptions(
@@ -66,5 +69,13 @@ export function createPullRequestStatsSource(
   const query = useQuery(() =>
     pullRequestStatsQueryOptions(url(), captureId())
   );
-  return () => (query.isSuccess ? (query.data ?? undefined) : undefined);
+  const stats = () => (query.isSuccess ? (query.data ?? undefined) : undefined);
+  // The live state, stamped so the synced record can supersede it when newer.
+  const state = (): PullRequestStateReading | undefined => {
+    const data = stats();
+    return data
+      ? { state: data.state, readAt: query.dataUpdatedAt }
+      : undefined;
+  };
+  return { stats, state };
 }
