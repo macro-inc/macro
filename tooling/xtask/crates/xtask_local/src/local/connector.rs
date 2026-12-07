@@ -96,10 +96,7 @@ fn expand_home(path: &str) -> PathBuf {
     }
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a developer's `~` in the checkout path is their shell's home"
-)]
+/// A developer's `~` in the checkout path is their shell's home.
 fn dirs_home() -> Option<PathBuf> {
     std::env::var_os("HOME").map(PathBuf::from)
 }

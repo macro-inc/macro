@@ -537,6 +537,10 @@ the shimmer.
   lists the connected apps with **Add connections** and **Manage connections**.
   Home’s **Connect your tools** and agent replies’ **Connect app** chips open this
   Integrations page. It shows installed tools above the app catalog, with personal Gmail/GitHub account links in a separate section above.
+  For a user on the `macro-connect` flag, an app the connector service lists
+  connects through it: **Connect** opens the connector's consent page, which
+  returns to `/app/connectors/callback`; that page finishes the connection,
+  says **Connected**, and closes itself when a script opened it.
 - Ask the agent to connect an MCP server by URL (for example "connect the MCP
   server at https://mcp.example.com/mcp"). It calls **ConnectMcpServer**, which
   adds a public `https` server to Connections and renders a **Connected MCP
