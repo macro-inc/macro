@@ -32,7 +32,7 @@ function setup(url: string) {
 
 /** Runs the g then d link the way its hotkey does. */
 function goToDocuments(manager: ReturnType<typeof setup>['manager']): void {
-  const link = buildSidebarLinks(false, false, false, false, false, true).find(
+  const link = buildSidebarLinks(false, false, false, false, true).find(
     (item) => [item.hotkey].flat().includes('d')
   );
   if (!link) throw new Error('No go-to link on d');

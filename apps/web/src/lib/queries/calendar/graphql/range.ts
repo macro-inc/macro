@@ -219,12 +219,14 @@ export const CALENDAR_CACHE_CHANGES = { includeHydration: false } as const;
 /**
  * Fetches every page of one window and commits its coverage with the lowest
  * watermark any page captured, so later deltas replay what a page predates.
+ * Each page request runs in `parent`, whose context an `await` would lose.
  */
 export async function fetchCalendarWindow(
   host: Pick<CacheHost, 'calendarCommit'>,
   window: CalendarFetchWindow,
   fetchPage: FetchCalendarOccurrencePage,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  parent?: Pick<Span, 'run'>
 ): Promise<void> {
   const generation = cacheSessionGeneration.capture();
   const watermarks: CalendarLinkWatermarkWire[][] = [];
@@ -234,14 +236,13 @@ export async function fetchCalendarWindow(
   const seenCursors = new Set<string>();
   for (;;) {
     signal?.throwIfAborted();
-    const page = await fetchPage(
-      {
-        ...window.input,
-        first: OCCURRENCE_PAGE_SIZE,
-        ...(after ? { after } : {}),
-      },
-      signal
-    );
+    const input = {
+      ...window.input,
+      first: OCCURRENCE_PAGE_SIZE,
+      ...(after ? { after } : {}),
+    };
+    const request = () => fetchPage(input, signal);
+    const page = await (parent ? parent.run(request) : request());
     watermarks.push(page.watermark);
     if (mapCalendarSyncStatus(page.syncStatus) === CalendarSyncStatus.syncing) {
       syncStatus = CalendarSyncStatus.syncing;

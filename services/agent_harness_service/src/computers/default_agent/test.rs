@@ -3,7 +3,7 @@ use crate::computers::HostedHarnesses;
 use bots_core::models::BotOwner;
 use bots_core::service::BotServiceImpl;
 use bots_outbound::pg_bots_repo::PgBotsRepo;
-use harnesses_core::models::CreateHostedPairing;
+use harnesses_core::models::CreateHostedHarness;
 use harnesses_core::ports::HarnessService;
 use hosted_runtimes_core::lifecycle::ComputerState;
 use hosted_runtimes_core::ports::ComputerRepo;
@@ -80,7 +80,7 @@ async fn team_computer(pool: &PgPool, team_id: Uuid) -> (ComputerId, HarnessId) 
 
     let computer_id = ComputerId::new_from_uuid(Uuid::new_v4());
     crate::computers::harness_service(pool)
-        .create_hosted_pairing(CreateHostedPairing {
+        .create_hosted_pairing(CreateHostedHarness {
             team_id,
             name: "Ada".to_owned(),
             created_by: MacroUserIdStr::try_from(BUYER.to_owned()).unwrap(),

@@ -30,6 +30,7 @@ fn mail_accounts(links: &[u128]) -> Value {
                 "isPrimary": n == 1000,
                 "needsReauth": false,
                 "draftIsSignal": true,
+                "senderName": null,
                 "settings": {"signature": null, "signatureOnRepliesForwards": false},
                 "sendAs": [],
             })

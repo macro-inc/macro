@@ -18,6 +18,7 @@ feature_flags_core = { workspace = true }
 futures = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
+mention_utils = { workspace = true }
 model_owner = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
