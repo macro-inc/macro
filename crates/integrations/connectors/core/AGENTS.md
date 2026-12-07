@@ -10,6 +10,7 @@ The domain: models, ports, the connection rules, the services and the tool reque
 - `ports`: What the domain needs from each source, from the flag and from the overlay table.
 - `resolve`: The rules: which connection counts for each app, and what it may be used for.
 - `service`: The three services other crates use, and `Connectors`, the one implementation of all three.
+- `service_events`: The connector service's events: what changed at the service, applied to Macro's index of a user's hosted connections.
 - `sign_in`: Finishing a sign-in to a server by URL, when its authorization server redirects the browser back to Macro.
 - `tokens`: The connector token: what Macro presents to the connector service to act for one user.
 - `tools`: The connector tools' request and response types, which agents and Code Mode exchange.

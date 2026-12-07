@@ -9,8 +9,6 @@ default = ["providers"]
 providers = ["macro_env_var"]
 test-fakes = ["rmcp/server", "tokio/io-util"]
 macro_env_var = ["dep:macro_env_var"]
-# The KMS signer for connector tokens: a placeholder until phase 3.
-connector-token-kms = []
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
@@ -22,7 +20,12 @@ authentication_service_client = { workspace = true }
 base64 = { workspace = true }
 chrono = { workspace = true }
 connect_client = { workspace = true }
+bytes = { workspace = true }
+connector_client = { workspace = true }
+connector_core = { workspace = true }
 connector_token = { workspace = true }
+http-body-util = { workspace = true }
+sse-stream = { workspace = true }
 connectors_core = { workspace = true, default-features = false }
 futures = { workspace = true }
 http = { workspace = true }

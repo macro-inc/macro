@@ -19,6 +19,12 @@ pub mod composition;
     )
 )]
 pub(crate) mod connector_connections;
+/// The connector service as a source: Macro's hosted connections.
+#[expect(
+    dead_code,
+    reason = "composition builds it once the source port takes the confirm code; it lands next"
+)]
+pub(crate) mod connector_service;
 /// Minting connector tokens, cached per subject.
 #[expect(
     dead_code,

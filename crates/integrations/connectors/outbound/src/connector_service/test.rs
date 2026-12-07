@@ -1,0 +1,606 @@
+use super::*;
+use async_trait::async_trait;
+use connector_core::model::{
+    Account, AccountId, ConnectSession, MacroUserId, ProviderId, ProviderKind,
+    Result as ServiceResult, SessionOutcome,
+};
+use connectors_core::tokens::ConnectorToken;
+use http_body_util::Full;
+
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use macro_user_id::cowlike::CowLike;
+use sqlx::PgPool;
+use std::sync::Mutex;
+
+const OWNER: &str = "macro|owner@example.com";
+const SERVICE_URL: &str = "http://connector.internal.example:18081";
+const APP_ORIGIN: &str = "https://app.example.com";
+
+fn owner() -> MacroUserIdStr<'static> {
+    MacroUserIdStr::parse_from_str(OWNER).unwrap().into_owned()
+}
+
+fn app(slug: &str) -> ConnectorId {
+    ConnectorId::parse(slug).unwrap()
+}
+
+fn provider(id: &str, kind: ProviderKind) -> Provider {
+    Provider {
+        id: ProviderId(id.to_owned()),
+        name: format!("{id} name"),
+        kind,
+        icon_url: None,
+        scopes: Vec::new(),
+    }
+}
+
+fn catalog() -> Vec<Provider> {
+    vec![
+        provider("notion-mcp", ProviderKind::Mcp),
+        provider("notion", ProviderKind::Api),
+        provider("linear", ProviderKind::Api),
+        provider("granola-mcp", ProviderKind::Mcp),
+        provider("granola", ProviderKind::Api),
+        provider("google-mail-mcp", ProviderKind::Mcp),
+    ]
+}
+
+fn connection(id: &str, provider: &str) -> Connection {
+    Connection {
+        id: ConnectionId(id.to_owned()),
+        user: owner(),
+        provider: ProviderId(provider.to_owned()),
+        account: Account {
+            id: AccountId(format!("{id}-account")),
+            label: format!("{id}@example.com"),
+        },
+        scopes: Vec::new(),
+        status: Status::Active,
+    }
+}
+
+/// What a test told the fake service to answer, and what it was asked.
+#[derive(Default)]
+struct FakeState {
+    providers: Vec<Provider>,
+    /// `(session, code)` → the connection confirming it makes.
+    confirmable: Vec<(String, String, Connection)>,
+    begun: Vec<(ConnectTarget, Url)>,
+    disconnected: Vec<String>,
+    failing_disconnects: bool,
+    proxied: Vec<(String, http::Request<Bytes>)>,
+    answer: Option<Result<(u16, Vec<u8>), ServiceError>>,
+}
+
+#[derive(Clone, Default)]
+struct FakeService(Arc<Mutex<FakeState>>);
+
+impl FakeService {
+    fn with_catalog() -> Self {
+        let service = Self::default();
+        service.state().providers = catalog();
+        service
+    }
+
+    fn state(&self) -> std::sync::MutexGuard<'_, FakeState> {
+        self.0.lock().unwrap()
+    }
+}
+
+#[async_trait]
+impl Connect for FakeService {
+    async fn providers(&self) -> ServiceResult<Vec<Provider>> {
+        Ok(self.state().providers.clone())
+    }
+
+    async fn begin(
+        &self,
+        _user: &MacroUserId,
+        target: ConnectTarget,
+        opts: ConnectOptions,
+    ) -> ServiceResult<ConnectSession> {
+        self.state().begun.push((target, opts.callback_url));
+        Ok(ConnectSession {
+            id: SessionId("session".to_owned()),
+            url: Url::parse("https://connect.example.com/connect/session").unwrap(),
+            expires_at: 0,
+        })
+    }
+
+    async fn session(&self, _user: &MacroUserId, _id: &SessionId) -> ServiceResult<SessionOutcome> {
+        Ok(SessionOutcome::Pending)
+    }
+
+    async fn confirm(
+        &self,
+        _user: &MacroUserId,
+        id: &SessionId,
+        code: &str,
+    ) -> ServiceResult<Connection> {
+        let mut state = self.state();
+        let position = state
+            .confirmable
+            .iter()
+            .position(|(session, expected, _)| *session == id.0 && expected == code)
+            .ok_or(ServiceError::NotFound)?;
+        Ok(state.confirmable.remove(position).2)
+    }
+}
+
+#[async_trait]
+impl Connections for FakeService {
+    async fn list(&self, _user: &MacroUserId) -> ServiceResult<Vec<Connection>> {
+        Ok(Vec::new())
+    }
+
+    async fn get(&self, _user: &MacroUserId, _id: &ConnectionId) -> ServiceResult<Connection> {
+        Err(ServiceError::NotFound)
+    }
+
+    async fn disconnect(&self, _user: &MacroUserId, id: &ConnectionId) -> ServiceResult<()> {
+        let mut state = self.state();
+        if state.failing_disconnects {
+            return Err(ServiceError::Unavailable);
+        }
+        state.disconnected.push(id.0.clone());
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl Proxy for FakeService {
+    async fn call(
+        &self,
+        _user: &MacroUserId,
+        id: &ConnectionId,
+        req: http::Request<Bytes>,
+    ) -> ServiceResult<http::Response<Body>> {
+        let mut state = self.state();
+        state.proxied.push((id.0.clone(), req));
+        let (status, body) = state.answer.clone().unwrap_or(Ok((200, b"{}".to_vec())))?;
+        Ok(http::Response::builder()
+            .status(status)
+            .header("x-app", "yes")
+            .body(
+                Full::new(Bytes::from(body))
+                    .map_err(|never| match never {})
+                    .boxed_unsync(),
+            )
+            .unwrap())
+    }
+}
+
+/// Hands out `token-<n>`, counting mints.
+#[derive(Default)]
+struct CountingTokens(Mutex<u32>);
+
+#[async_trait]
+impl ConnectorTokens for CountingTokens {
+    async fn token(&self, _subject: &TokenSubject) -> Result<ConnectorToken, Report> {
+        let mut minted = self.0.lock().unwrap();
+        *minted += 1;
+        Ok(ConnectorToken::new(format!("token-{minted}")))
+    }
+}
+
+fn source(pool: &PgPool, service: &FakeService) -> ConnectorServiceSource {
+    ConnectorServiceSource::new(
+        Arc::new(service.clone()),
+        Arc::new(CountingTokens::default()),
+        ConnectorConnectionsRepo::new(pool.clone()),
+        ConnectorServiceSettings {
+            service_url: Url::parse(SERVICE_URL).unwrap(),
+            app_origin: Url::parse(APP_ORIGIN).unwrap(),
+        },
+        reqwest::Client::new(),
+    )
+}
+
+async fn store(pool: &PgPool, id: &str, provider: &str, slug: &str) {
+    ConnectorConnectionsRepo::new(pool.clone())
+        .upsert(
+            &row_of(
+                &owner(),
+                &app(slug),
+                &connection(id, provider),
+                format!("{slug} name"),
+            ),
+            OnExisting::TurnOn,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+fn api_request(url: &str) -> ApiRequest {
+    let mut headers = http::HeaderMap::new();
+    headers.insert(http::header::AUTHORIZATION, "Bearer leaked".parse().unwrap());
+    headers.insert("notion-version", "2022-06-28".parse().unwrap());
+    ApiRequest {
+        method: http::Method::POST,
+        url: url.to_owned(),
+        headers,
+        body: Some(serde_json::json!({ "query": "x" })),
+    }
+}
+
+fn refusal_of(error: &Report) -> Option<&SourceRefusal> {
+    error.downcast_current_context::<SourceRefusal>()
+}
+
+/// An app served by an MCP and a REST provider is one connection with both
+/// surfaces, and the same rows always give the same answer.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn one_app_two_providers_is_one_connection_with_both_surfaces(pool: PgPool) {
+    let service = FakeService::with_catalog();
+    store(&pool, "conn_rest", "notion", "notion").await;
+    store(&pool, "conn_mcp_b", "notion-mcp", "notion").await;
+    store(&pool, "conn_mcp_a", "notion-mcp", "notion").await;
+    store(&pool, "conn_linear", "linear", "linear").await;
+    let source = source(&pool, &service);
+
+    let connections = source.connections(&owner()).await.unwrap();
+    let keys: Vec<_> = connections.iter().map(|c| c.key.clone()).collect();
+    assert_eq!(
+        keys,
+        [
+            ConnectorKey::App(app("linear")),
+            ConnectorKey::App(app("notion"))
+        ]
+    );
+    let notion = &connections[1];
+    assert_eq!(notion.source, SourceKind::ConnectorService);
+    assert!(notion.mcp.is_some() && notion.api.is_some());
+    // The MCP connection with the lowest id leads.
+    assert_eq!(notion.source_id, "conn_mcp_a");
+    assert_eq!(
+        notion.api.as_ref().unwrap().credential_identity(),
+        Some("conn_rest")
+    );
+    let linear = &connections[0];
+    assert!(linear.mcp.is_none() && linear.api.is_some());
+
+    // A turned-off or broken account loses to a working one.
+    sqlx::query!(
+        "UPDATE connector_connections SET status = 'needs_reauth' WHERE connection_id = 'conn_mcp_a'"
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let again = source.connections(&owner()).await.unwrap();
+    assert_eq!(again[1].source_id, "conn_mcp_b");
+    assert_eq!(again[1].grant, GrantState::Working);
+}
+
+/// A user with no rows needs no catalog read; one whose catalog read fails
+/// still gets their connections, surfaces read from provider ids.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn connections_survive_a_catalog_outage(pool: PgPool) {
+    let service = FakeService::default();
+    store(&pool, "conn_mcp", "notion-mcp", "notion").await;
+    let connections = source(&pool, &service).connections(&owner()).await.unwrap();
+    assert_eq!(connections.len(), 1);
+    assert!(connections[0].mcp.is_some() && connections[0].api.is_none());
+}
+
+/// What the service serves comes from its catalog: both surfaces where
+/// both kinds of provider serve the app.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn supports_reads_the_catalog(pool: PgPool) {
+    let source = source(&pool, &FakeService::with_catalog());
+    assert_eq!(
+        source.supports(&app("notion")).await.unwrap(),
+        Some(Surfaces::new(true, true))
+    );
+    assert_eq!(
+        source.supports(&app("linear")).await.unwrap(),
+        Some(Surfaces::new(false, true))
+    );
+    assert_eq!(
+        source.supports(&app("gmail")).await.unwrap(),
+        Some(Surfaces::new(true, false))
+    );
+    assert_eq!(source.supports(&app("asana")).await.unwrap(), None);
+}
+
+/// Connecting starts the app's provider at the service and sends the
+/// browser back to the web app's callback for the key.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn start_connect_begins_at_the_apps_provider(pool: PgPool) {
+    let service = FakeService::with_catalog();
+    let source = source(&pool, &service);
+
+    let step = source
+        .start_connect(&owner(), &ConnectorKey::App(app("notion")))
+        .await
+        .unwrap();
+    let ConnectStep::OpenUrl(url) = step else {
+        panic!("a hosted page");
+    };
+    assert_eq!(url.as_str(), "https://connect.example.com/connect/session");
+    source
+        .start_connect(&owner(), &ConnectorKey::App(app("granola")))
+        .await
+        .unwrap();
+
+    let begun = service.state().begun.clone();
+    assert_eq!(
+        begun,
+        [
+            (
+                ConnectTarget::Provider(ProviderId("notion-mcp".to_owned())),
+                Url::parse("https://app.example.com/app/connectors/callback/app/notion").unwrap()
+            ),
+            (
+                ConnectTarget::Provider(ProviderId("granola".to_owned())),
+                Url::parse("https://app.example.com/app/connectors/callback/app/granola").unwrap()
+            ),
+        ]
+    );
+
+    let missing = source
+        .start_connect(&owner(), &ConnectorKey::App(app("asana")))
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        refusal_of(&missing),
+        Some(SourceRefusal::Unsupported(_))
+    ));
+}
+
+/// A managed account's callback names the account as one path segment.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn managed_callback_names_the_account(pool: PgPool) {
+    let source = source(&pool, &FakeService::default());
+    assert_eq!(
+        source
+            .callback_url(&app("notion"), Some(&owner()))
+            .unwrap()
+            .as_str(),
+        "https://app.example.com/app/connectors/callback/app/notion/macro%7Cowner%40example.com"
+    );
+}
+
+/// Confirming stores the connection, turned on, and answers it; a wrong
+/// code or another app's connection stores nothing.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn confirm_stores_the_connection(pool: PgPool) {
+    let service = FakeService::with_catalog();
+    service.state().confirmable.extend([
+        (
+            "session".to_owned(),
+            "code".to_owned(),
+            connection("conn_new", "notion-mcp"),
+        ),
+        (
+            "other".to_owned(),
+            "code".to_owned(),
+            connection("conn_linear", "linear"),
+        ),
+    ]);
+    let source = source(&pool, &service);
+
+    let wrong = source
+        .confirm(&owner(), &app("notion"), "session", "wrong")
+        .await
+        .unwrap_err();
+    assert!(matches!(refusal_of(&wrong), Some(SourceRefusal::NotFound(_))));
+
+    let connected = source
+        .confirm(&owner(), &app("notion"), "session", "code")
+        .await
+        .unwrap();
+    assert_eq!(connected.source_id, "conn_new");
+    assert!(connected.enabled && connected.mcp.is_some());
+    let stored = ConnectorConnectionsRepo::new(pool.clone())
+        .list(&owner())
+        .await
+        .unwrap();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].name, "notion-mcp name");
+    assert_eq!(stored[0].account_label, "conn_new@example.com");
+
+    assert!(
+        source
+            .confirm(&owner(), &app("notion"), "other", "code")
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        ConnectorConnectionsRepo::new(pool)
+            .list(&owner())
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+/// A REST call goes through the service's proxy with the app's absolute
+/// URL, its headers but never an `Authorization`, and its JSON body.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn calls_go_through_the_proxy(pool: PgPool) {
+    let service = FakeService::with_catalog();
+    store(&pool, "conn_rest", "notion", "notion").await;
+    let source = source(&pool, &service);
+    let api = source.connections(&owner()).await.unwrap()[0]
+        .api
+        .clone()
+        .unwrap();
+    assert!(api.downloads_bytes());
+
+    let response = api
+        .call(api_request("https://api.notion.com/v1/search?x=1"))
+        .await
+        .unwrap();
+    assert_eq!(response.status, http::StatusCode::OK);
+    assert_eq!(response.body, "{}");
+    assert_eq!(response.headers["x-app"], "yes");
+
+    let (connection_id, sent) = service.state().proxied.remove(0);
+    assert_eq!(connection_id, "conn_rest");
+    assert_eq!(sent.method(), http::Method::POST);
+    assert_eq!(
+        sent.uri().to_string(),
+        "https://api.notion.com/v1/search?x=1"
+    );
+    assert!(sent.headers().get(http::header::AUTHORIZATION).is_none());
+    assert_eq!(sent.headers()["notion-version"], "2022-06-28");
+    assert_eq!(sent.headers()[http::header::CONTENT_TYPE], "application/json");
+    assert_eq!(sent.body().as_ref(), br#"{"query":"x"}"#);
+}
+
+/// The service's refusals become the source's; its pacing a 429.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn service_errors_map_to_refusals(pool: PgPool) {
+    let service = FakeService::with_catalog();
+    store(&pool, "conn_rest", "notion", "notion").await;
+    let source = source(&pool, &service);
+    let api = source.connections(&owner()).await.unwrap()[0]
+        .api
+        .clone()
+        .unwrap();
+    let url = "https://api.notion.com/v1/users/me";
+
+    service.state().answer = Some(Err(ServiceError::NeedsReauth(ConnectionId(
+        "conn_rest".to_owned(),
+    ))));
+    let error = api.call(api_request(url)).await.unwrap_err();
+    assert!(matches!(
+        refusal_of(&error),
+        Some(SourceRefusal::NeedsReauth(_))
+    ));
+
+    service.state().answer = Some(Err(ServiceError::RateLimited {
+        retry_after_secs: 7,
+    }));
+    let paced = api.call(api_request(url)).await.unwrap();
+    assert_eq!(paced.status, http::StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(paced.retry_after(), Some(std::time::Duration::from_secs(7)));
+
+    service.state().answer = Some(Err(ServiceError::Unavailable));
+    assert!(api.call(api_request(url)).await.is_err());
+}
+
+/// Downloads keep the body's bytes, and stop reading past the limit.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn downloads_are_bounded(pool: PgPool) {
+    let service = FakeService::with_catalog();
+    store(&pool, "conn_rest", "notion", "notion").await;
+    let source = source(&pool, &service);
+    let api = source.connections(&owner()).await.unwrap()[0]
+        .api
+        .clone()
+        .unwrap();
+    let url = "https://api.notion.com/v1/files/1";
+
+    service.state().answer = Some(Ok((200, vec![0, 159, 146, 150])));
+    let read = api.call_bytes(api_request(url), 4).await.unwrap();
+    assert_eq!(read.body, [0, 159, 146, 150]);
+    assert!(!read.over_limit);
+
+    let over = api.call_bytes(api_request(url), 3).await.unwrap();
+    assert!(over.over_limit);
+    assert!(over.body.is_empty());
+}
+
+/// The egress proxy is given the connection's proxy root and a fresh token.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn upstream_is_the_proxy_root_with_a_token(pool: PgPool) {
+    store(&pool, "conn_mcp", "notion-mcp", "notion").await;
+    let source = source(&pool, &FakeService::with_catalog());
+    let mcp = source.connections(&owner()).await.unwrap()[0]
+        .mcp
+        .clone()
+        .unwrap();
+
+    let upstream = mcp.upstream().await.unwrap();
+    assert_eq!(
+        upstream.url().as_str(),
+        "http://connector.internal.example:18081/connections/conn_mcp/proxy/"
+    );
+    assert_eq!(upstream.bearer(), Some("token-1"));
+    assert_eq!(mcp.upstream().await.unwrap().bearer(), Some("token-2"));
+}
+
+/// Removing disconnects each of the app's connections at the service, then
+/// deletes the rows; a failed disconnect still removes, but fails closing.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn remove_disconnects_then_deletes(pool: PgPool) {
+    let service = FakeService::with_catalog();
+    store(&pool, "conn_mcp", "notion-mcp", "notion").await;
+    store(&pool, "conn_rest", "notion", "notion").await;
+    store(&pool, "conn_linear", "linear", "linear").await;
+    let source = source(&pool, &service);
+    let repo = ConnectorConnectionsRepo::new(pool.clone());
+
+    source
+        .remove(&owner(), &ConnectorKey::App(app("notion")))
+        .await
+        .unwrap();
+    assert_eq!(service.state().disconnected, ["conn_mcp", "conn_rest"]);
+    assert_eq!(repo.list(&owner()).await.unwrap().len(), 1);
+
+    service.state().failing_disconnects = true;
+    let linear = ConnectorKey::App(app("linear"));
+    assert!(source.close(&owner(), &linear).await.is_err());
+    assert_eq!(repo.list(&owner()).await.unwrap().len(), 1);
+    source.remove(&owner(), &linear).await.unwrap();
+    assert!(repo.list(&owner()).await.unwrap().is_empty());
+
+    let gone = source.remove(&owner(), &linear).await.unwrap_err();
+    assert!(matches!(refusal_of(&gone), Some(SourceRefusal::NotFound(_))));
+}
+
+/// Toggles and names apply to every connection of the app; holders are the
+/// users with one turned on.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn toggles_names_and_holders(pool: PgPool) {
+    let service = FakeService::with_catalog();
+    store(&pool, "conn_mcp", "notion-mcp", "notion").await;
+    store(&pool, "conn_rest", "notion", "notion").await;
+    let source = source(&pool, &service);
+    let notion = ConnectorKey::App(app("notion"));
+
+    assert_eq!(source.holders(&app("notion")).await.unwrap(), [owner()]);
+    source.rename(&owner(), &notion, "Work").await.unwrap();
+    source.set_enabled(&owner(), &notion, false).await.unwrap();
+    let connection = &source.connections(&owner()).await.unwrap()[0];
+    assert_eq!(connection.name, "Work");
+    assert!(!connection.enabled);
+    assert!(source.holders(&app("notion")).await.unwrap().is_empty());
+
+    let linear = ConnectorKey::App(app("linear"));
+    let missing = source.set_enabled(&owner(), &linear, true).await.unwrap_err();
+    assert!(matches!(
+        refusal_of(&missing),
+        Some(SourceRefusal::NotFound(_))
+    ));
+}

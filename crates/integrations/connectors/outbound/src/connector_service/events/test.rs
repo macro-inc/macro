@@ -1,0 +1,172 @@
+use super::*;
+use async_trait::async_trait;
+use connector_core::model::{
+    ConnectOptions, ConnectSession, ConnectTarget, Error as ServiceError, MacroUserId, Provider,
+    ProviderKind, Result as ServiceResult, SessionId, SessionOutcome,
+};
+use connector_core::ports::inbound::Connect;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use macro_user_id::cowlike::CowLike;
+use macro_user_id::user_id::MacroUserIdStr;
+use sqlx::PgPool;
+
+const OWNER: &str = "macro|owner@example.com";
+
+fn owner() -> MacroUserIdStr<'static> {
+    MacroUserIdStr::parse_from_str(OWNER).unwrap().into_owned()
+}
+
+/// A catalog listing Notion's MCP server.
+struct Catalog;
+
+#[async_trait]
+impl Connect for Catalog {
+    async fn providers(&self) -> ServiceResult<Vec<Provider>> {
+        Ok(vec![Provider {
+            id: ProviderId("notion-mcp".to_owned()),
+            name: "Notion".to_owned(),
+            kind: ProviderKind::Mcp,
+            icon_url: None,
+            scopes: Vec::new(),
+        }])
+    }
+
+    async fn begin(
+        &self,
+        _user: &MacroUserId,
+        _target: ConnectTarget,
+        _opts: ConnectOptions,
+    ) -> ServiceResult<ConnectSession> {
+        Err(ServiceError::Unavailable)
+    }
+
+    async fn session(&self, _user: &MacroUserId, _id: &SessionId) -> ServiceResult<SessionOutcome> {
+        Err(ServiceError::Unavailable)
+    }
+}
+
+fn events(pool: &PgPool) -> RepoServiceEvents {
+    RepoServiceEvents::new(
+        ConnectorConnectionsRepo::new(pool.clone()),
+        Arc::new(ProviderCatalog::new(Arc::new(Catalog))),
+    )
+}
+
+fn connected(connection_id: &str) -> ServiceEvent {
+    ServiceEvent::Connected {
+        user: owner(),
+        connection_id: connection_id.to_owned(),
+        provider_id: "notion-mcp".to_owned(),
+        account_label: "owner@example.com".to_owned(),
+        working: true,
+    }
+}
+
+fn disconnected(connection_id: &str) -> ServiceEvent {
+    ServiceEvent::Disconnected {
+        user: owner(),
+        connection_id: connection_id.to_owned(),
+    }
+}
+
+fn notion() -> ConnectorKey {
+    ConnectorKey::App(ConnectorId::parse("notion").unwrap())
+}
+
+async fn stored(pool: &PgPool) -> Vec<ConnectorConnectionRow> {
+    ConnectorConnectionsRepo::new(pool.clone())
+        .list(&owner())
+        .await
+        .unwrap()
+}
+
+/// `Connected` stores the connection under its app with the provider's
+/// name; delivered twice, the second changes nothing and fires nothing.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn connected_twice_applies_once(pool: PgPool) {
+    let events = events(&pool);
+    assert_eq!(
+        events.apply("event_1", connected("conn")).await.unwrap(),
+        EventEffect::Connected {
+            user: owner(),
+            key: notion()
+        }
+    );
+    assert_eq!(
+        events.apply("event_1", connected("conn")).await.unwrap(),
+        EventEffect::Repeated
+    );
+    let rows = stored(&pool).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].app_slug, "notion");
+    assert_eq!(rows[0].name, "Notion");
+    assert_eq!(rows[0].status, ConnectionStatus::Active);
+}
+
+/// A status change sets the status quietly; `Disconnected` removes the
+/// app only with its last connection, and once.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn status_and_disconnects(pool: PgPool) {
+    let events = events(&pool);
+    events.apply("event_a", connected("conn_a")).await.unwrap();
+    events.apply("event_b", connected("conn_b")).await.unwrap();
+
+    let status = ServiceEvent::StatusChanged {
+        user: owner(),
+        connection_id: "conn_a".to_owned(),
+        working: false,
+    };
+    assert_eq!(
+        events.apply("event_status", status).await.unwrap(),
+        EventEffect::Quiet
+    );
+    assert_eq!(stored(&pool).await[0].status, ConnectionStatus::NeedsReauth);
+
+    assert_eq!(
+        events.apply("event_gone_a", disconnected("conn_a")).await.unwrap(),
+        EventEffect::Quiet
+    );
+    assert_eq!(
+        events.apply("event_gone_b", disconnected("conn_b")).await.unwrap(),
+        EventEffect::Removed {
+            user: owner(),
+            key: notion()
+        }
+    );
+    assert_eq!(
+        events.apply("event_gone_b", disconnected("conn_b")).await.unwrap(),
+        EventEffect::Repeated
+    );
+    // A late copy of the first `Connected` doesn't bring it back.
+    assert_eq!(
+        events.apply("event_a", connected("conn_a")).await.unwrap(),
+        EventEffect::Repeated
+    );
+    assert!(stored(&pool).await.is_empty());
+}
+
+/// An event about a provider that is no app is applied as nothing.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn unknown_provider_is_quiet(pool: PgPool) {
+    let event = ServiceEvent::Connected {
+        user: owner(),
+        connection_id: "conn".to_owned(),
+        provider_id: "Not A Slug".to_owned(),
+        account_label: "x".to_owned(),
+        working: true,
+    };
+    assert_eq!(
+        events(&pool).apply("event", event).await.unwrap(),
+        EventEffect::Quiet
+    );
+    assert!(stored(&pool).await.is_empty());
+}

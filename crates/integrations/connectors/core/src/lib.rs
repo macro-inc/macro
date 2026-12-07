@@ -20,6 +20,7 @@ pub mod models;
 pub mod ports;
 pub mod resolve;
 pub mod service;
+pub mod service_events;
 pub mod sign_in;
 pub mod tokens;
 pub mod tools;

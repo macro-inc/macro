@@ -4,8 +4,7 @@
 //!
 //! The signer is a local P-256 key from a PKCS#8 PEM ([`PemSigner`]) in
 //! local runs and tests. Hosted environments sign with a KMS key (phase 3):
-//! [`kms::KmsSigner`], behind the `connector-token-kms` feature, is its
-//! placeholder and refuses to sign until then.
+//! [`kms::KmsSigner`] is its placeholder and refuses to sign until then.
 
 use connector_token::{Claims, Issue, MAX_LIFETIME_SECS, PemSigner, Signer, mint};
 use connectors_core::tokens::{ConnectorToken, ConnectorTokens, TokenSubject};
@@ -169,7 +168,6 @@ pub(crate) fn local_connector_tokens(
 }
 
 /// The KMS signer hosted environments will mint with (phase 3).
-#[cfg(feature = "connector-token-kms")]
 pub(crate) mod kms {
     use connector_token::{SignError, Signer};
 
