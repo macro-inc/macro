@@ -30,6 +30,9 @@ maybe_env_var! {
         ConnectorTokenSigningKey,
         /// The issuer stamped into minted tokens.
         MacroApiTokenIssuer,
+        /// `true` turns the connector service's rollout on for everyone on
+        /// a local stack, which has no PostHog project to read it from.
+        ConnectorServiceLocalRollout,
     }
 }
 
@@ -82,7 +85,22 @@ pub async fn connectors_config_from_env(
             value!(connector_token_signing_key),
             value!(macro_api_token_issuer),
         )?,
+        connector_service_local_rollout: connector_service_local_rollout(
+            value!(connector_service_local_rollout).as_deref(),
+        )?,
     }))
+}
+
+/// `CONNECTOR_SERVICE_LOCAL_ROLLOUT`: `true` turns the connector service's
+/// rollout on for everyone, unset or `false` leaves it to the flag. The
+/// composition refuses `true` outside `ENVIRONMENT=local`.
+pub fn connector_service_local_rollout(value: Option<&str>) -> anyhow::Result<bool> {
+    value.map_or(Ok(false), |value| {
+        value
+            .trim()
+            .parse()
+            .context("CONNECTOR_SERVICE_LOCAL_ROLLOUT must be `true` or `false`")
+    })
 }
 
 /// The connector service, when the process holds a connector token signing

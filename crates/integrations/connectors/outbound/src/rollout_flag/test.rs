@@ -75,3 +75,19 @@ async fn without_a_flag_provider_nobody_is_flagged() {
 
     assert!(!service_flag.read(&user()).await.unwrap());
 }
+
+#[tokio::test]
+async fn a_local_rollout_is_on_for_everyone_without_reading_the_flag() {
+    let flags = CachedConnectorServiceFlag::new(Some(CountingFlags::new(Ok(false))))
+        .with_local_rollout(true);
+
+    assert!(flags.read(&user()).await.unwrap());
+    assert_eq!(loads(&flags), 0);
+    assert!(
+        CachedConnectorServiceFlag::<CountingFlags>::new(None)
+            .with_local_rollout(true)
+            .read(&user())
+            .await
+            .unwrap()
+    );
+}

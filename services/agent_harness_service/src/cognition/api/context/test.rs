@@ -879,6 +879,7 @@ fn test_connectors(pool: sqlx::PgPool) -> connectors_outbound::composition::Comp
             mcp_pre_registered: connectors_outbound::composition::PreRegisteredProviders::empty(),
             feature_flags: None,
             connector_service: None,
+            connector_service_local_rollout: false,
         },
         pool,
         Arc::new(redis::Client::open("redis://127.0.0.1:6379/").expect("valid redis url")),

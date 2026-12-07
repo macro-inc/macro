@@ -92,6 +92,11 @@ pub struct ConnectorsConfig {
     /// The connector service, when this process can mint connector tokens.
     /// Without it, nobody has hosted connections.
     pub connector_service: Option<ConnectorServiceConfig>,
+    /// Turn the connector service's rollout on for everyone without reading
+    /// the flag provider (`CONNECTOR_SERVICE_LOCAL_ROLLOUT`): a local stack
+    /// has no PostHog project to read it from. Refused outside
+    /// `ENVIRONMENT=local`.
+    pub connector_service_local_rollout: bool,
 }
 
 /// How this process mints connector tokens for the connector service
@@ -210,7 +215,16 @@ pub fn compose(
         })
         .transpose()?;
 
-    let flag = SharedFlag(Arc::new(CachedConnectorServiceFlag::new(flags)));
+    if config.connector_service_local_rollout && !matches!(config.environment, Environment::Local) {
+        return Err(rootcause::report!(
+            "CONNECTOR_SERVICE_LOCAL_ROLLOUT is for local stacks only, not {}",
+            config.environment
+        ));
+    }
+    let flag = SharedFlag(Arc::new(
+        CachedConnectorServiceFlag::new(flags)
+            .with_local_rollout(config.connector_service_local_rollout),
+    ));
     let overlays = SharedOverlays(Arc::new(PgOverlayCatalog::new(pool.clone())));
 
     let (directory, service_events): (Arc<dyn AppDirectory>, Option<Arc<dyn ServiceEvents>>) =

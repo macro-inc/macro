@@ -45,6 +45,10 @@ maybe_env_vars!(
     /// The secret the connector service signs its events with. Unset, the
     /// events route is not mounted.
     pub struct ConnectorEventsSigningSecret;
+    /// `true` turns the connector service's rollout on for everyone on a
+    /// local stack, which has no PostHog project to read it from. Refused
+    /// outside `ENVIRONMENT=local`.
+    pub struct ConnectorServiceLocalRollout;
 );
 
 /// The configuration parameters for the application.
@@ -120,6 +124,8 @@ pub struct Config {
     pub connector_token_signing_key: ConnectorTokenSigningKey,
     /// The secret the connector service's events are signed with.
     pub connector_events_signing_secret: ConnectorEventsSigningSecret,
+    /// The connector service's rollout on for everyone, locally.
+    pub connector_service_local_rollout: ConnectorServiceLocalRollout,
     /// The internal api key
     pub internal_api_key: InternalApiKey,
     /// AI editing worker URL
@@ -189,6 +195,10 @@ impl Config {
                 self.connector_token_signing_key.value().map(str::to_owned),
                 Some(token_issuer.to_owned()),
             )?,
+            connector_service_local_rollout:
+                agent_tools::connectors_config::connector_service_local_rollout(
+                    self.connector_service_local_rollout.value(),
+                )?,
         })
     }
 
@@ -255,6 +265,7 @@ impl Config {
             connector_token_signing_kid: ConnectorTokenSigningKid::Unset,
             connector_token_signing_key: ConnectorTokenSigningKey::Unset,
             connector_events_signing_secret: ConnectorEventsSigningSecret::Unset,
+            connector_service_local_rollout: ConnectorServiceLocalRollout::Unset,
             internal_api_key: InternalApiKey::Comptime(""),
             ai_editing_worker_url: AiEditingWorkerUrl::unwrap_new().to_string(),
             document_permission_jwt: DocumentPermissionJwt::Comptime("DOCUMENT_PERMISSION_JWT"),

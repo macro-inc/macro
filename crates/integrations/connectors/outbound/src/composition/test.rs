@@ -30,6 +30,7 @@ fn setup() -> (ConnectorsConfig, Arc<redis::Client>, AuthServiceClient) {
         mcp_pre_registered: PreRegisteredProviders::empty(),
         feature_flags: None,
         connector_service: None,
+        connector_service_local_rollout: false,
     };
     let redis = Arc::new(redis::Client::open("redis://127.0.0.1:9").unwrap());
     let auth_service = AuthServiceClient::new("internal-key".to_owned(), NOWHERE.to_owned());
@@ -110,4 +111,16 @@ async fn the_routes_get_a_catalog_and_sign_ins_over_the_same_services(pool: PgPo
         )
         .await
         .unwrap();
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_local_rollout_is_refused_outside_a_local_stack(pool: PgPool) {
+    let (config, redis, auth_service) = setup();
+    let deployed = ConnectorsConfig {
+        environment: Environment::Develop,
+        connector_service_local_rollout: true,
+        ..config
+    };
+
+    assert!(compose(deployed, pool, redis, auth_service).is_err());
 }
