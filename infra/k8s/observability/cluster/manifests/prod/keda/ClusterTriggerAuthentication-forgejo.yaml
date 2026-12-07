@@ -1,0 +1,12 @@
+apiVersion: keda.sh/v1alpha1
+kind: ClusterTriggerAuthentication
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-wave: "1"
+  name: forgejo
+spec:
+  secretTargetRef:
+    - key: token
+      name: keda-forgejo-token
+      parameter: token

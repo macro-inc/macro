@@ -14,5 +14,7 @@
     ./cloudwatch-metrics
     ./sampler
     ./edge.nix
+    # Forgejo Actions runners: KEDA, the cluster autoscaler and the runners.
+    ./forgejo-runners
   ];
 }
