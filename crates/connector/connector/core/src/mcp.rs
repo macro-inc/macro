@@ -17,6 +17,7 @@
 //! - `discovery`: the probe, both metadata documents, and their cache.
 //! - `client`: choosing or registering the client at an issuer.
 //! - `oauth`: PKCE and token-endpoint requests.
+//! - `handshake`: the MCP handshake identify proves a token with.
 //! - `connect`: the connect method.
 //! - `parts`: identify, endpoints, signer, classify, refresher, revoker.
 
@@ -24,12 +25,13 @@ pub(crate) mod challenge;
 mod client;
 mod connect;
 mod discovery;
+mod handshake;
 mod oauth;
 mod parts;
 mod server_url;
 
 /// The catalog proves a token for an own-client MCP server (`oauth2_code`
-/// with `api.mcp_endpoint`) with the same `server/discover` call.
+/// with `api.mcp_endpoint`) with the same handshake.
 pub(crate) use parts::McpIdentify;
 
 #[cfg(test)]

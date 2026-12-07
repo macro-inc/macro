@@ -123,6 +123,7 @@ macro_rules! flows_suite {
             #[tokio::test] async providers_lists_every_installed_catalog_app_and_nothing_else,
             #[tokio::test] async providers_reports_a_catalog_mcp_server_with_kind_mcp,
             #[tokio::test] async an_mcp_providers_root_path_is_its_mcp_endpoint,
+            #[tokio::test] async a_stateful_mcp_server_connects_and_its_session_id_passes_through_the_proxy,
             #[tokio::test] async an_alias_connects_with_its_parents_oauth_app_and_is_its_own_provider,
             #[tokio::test] async an_alias_calls_go_under_its_own_base_url,
             #[tokio::test] async declined_consent_fails_the_session_and_lands_with_only_the_session_id,
@@ -287,6 +288,7 @@ macro_rules! live_definitions_suite {
     ($imp:expr) => {
         $crate::__suite_cases! { $imp; live_definitions;
             #[tokio::test] async every_definition_passes_the_journey_against_its_own_vendor,
+            #[tokio::test] async every_mcp_definition_connects_to_a_stateful_server,
         }
     };
 }

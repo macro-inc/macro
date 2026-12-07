@@ -300,9 +300,9 @@ async fn identify_proves_the_token_and_names_the_server() {
         (id.account.id.0.as_str(), id.account.label.as_str()),
         (SERVER, "mcp.example.com")
     );
-    let probe = world.last();
-    assert_eq!(probe.url, SERVER, "/ is the server URL");
-    assert!(probe.body.contains("server/discover"));
+    let first = &world.seen()[0];
+    assert_eq!(first.url, SERVER, "/ is the server URL");
+    assert!(first.body.contains("\"initialize\""));
 
     let refused = spec
         .identify

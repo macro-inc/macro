@@ -267,6 +267,72 @@ pub async fn an_mcp_providers_root_path_is_its_mcp_endpoint(imp: &dyn Implementa
     world.assert_no_canary_leaked();
 }
 
+/// A stateful MCP server (Streamable HTTP sessions, as Pipedrive's is:
+/// 400 for anything but `initialize` without a session) connects: identify
+/// opens a session with `initialize`, finishes the handshake and ends it.
+/// A caller's own session then runs through the proxy, the server's
+/// `mcp-session-id` reaching the caller and the caller's reaching the
+/// server untouched, for a catalog server and one named by URL.
+pub async fn a_stateful_mcp_server_connects_and_its_session_id_passes_through_the_proxy(
+    imp: &dyn Implementation,
+) {
+    for mode in [modes::mcp_catalog(), modes::mcp_cimd()] {
+        let mut mode = mode;
+        mode.profile = mode.profile.mcp_sessions(true);
+        let world = world(imp, vec![mode.clone()]).await;
+        let ada = World::user("ada");
+        let conn = world.connect_ok(&ada, &mode, "alice").await;
+        let vendor = mode.profile.name.as_str();
+        let stats = world.vendor.stats(vendor);
+        assert_eq!(
+            (stats.mcp_sessions_opened, stats.mcp_sessions_ended),
+            (1, 1),
+            "{}: identify opens one session and ends it",
+            mode.name
+        );
+
+        let sent = world.vendor.requests().len();
+        let session = world
+            .mcp_session(&ada, &conn.id, &mode)
+            .await
+            .unwrap_or_else(|e| panic!("{}: {e}", mode.name));
+        let id = session
+            .id
+            .clone()
+            .unwrap_or_else(|| panic!("{}: the server's session ID reaches the caller", mode.name));
+        let rpc = sse_or_json(&session.tools.body);
+        assert!(rpc["result"]["tools"].is_array(), "{}: {rpc}", mode.name);
+        assert_eq!(session.ended.as_ref().map(|r| r.status.as_u16()), Some(204));
+        let seen = &world.vendor.requests()[sent..];
+        assert_eq!(seen.len(), 4, "{}: {seen:?}", mode.name);
+        for s in &seen[1..] {
+            assert_eq!(
+                s.headers
+                    .get(crate::vendor::MCP_SESSION_HEADER)
+                    .and_then(|v| v.to_str().ok()),
+                Some(id.as_str()),
+                "{}: {} carries the session ID untouched",
+                mode.name,
+                s.method
+            );
+        }
+        assert_eq!(world.vendor.stats(vendor).mcp_sessions_ended, 2);
+        assert!(world.vendor.strays().is_empty());
+        world.assert_no_canary_leaked();
+    }
+}
+
+/// A JSON-RPC answer read from a JSON body, or from the first `data:` line
+/// of an SSE one.
+fn sse_or_json(body: &[u8]) -> serde_json::Value {
+    let text = String::from_utf8_lossy(body);
+    let json = text
+        .lines()
+        .find_map(|l| l.strip_prefix("data:"))
+        .unwrap_or(&text);
+    serde_json::from_str(json.trim()).unwrap_or_else(|e| panic!("not JSON-RPC ({e}): {text}"))
+}
+
 /// The parent and its alias: the alias's vendor is the parent's.
 async fn alias_world(imp: &dyn Implementation) -> (World, Mode, Mode) {
     let world = world(

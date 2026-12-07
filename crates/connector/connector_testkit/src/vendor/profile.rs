@@ -313,6 +313,7 @@ impl Profile {
             accounts: default_accounts(),
             dead: DeadStyle::Status401,
             fixed: Vec::new(),
+            mcp_sessions: false,
         }
     }
 

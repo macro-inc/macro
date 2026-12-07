@@ -28,6 +28,26 @@ pub struct Reply {
 /// The JSON-RPC request an MCP call sends.
 pub const MCP_TOOLS_LIST: &str = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
 
+/// The `initialize` an MCP client opens a session with.
+pub const MCP_INITIALIZE: &str = r#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"testkit","version":"1.0.0"}}}"#;
+
+/// The notification that ends an MCP client's handshake.
+pub const MCP_INITIALIZED: &str = r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#;
+
+/// The header naming an MCP session.
+const MCP_SESSION: &str = "mcp-session-id";
+
+/// An MCP session run through the proxy ([`World::mcp_session`]).
+#[derive(Debug, Clone)]
+pub struct McpSession {
+    /// The session ID the server named on `initialize`, if it keeps sessions.
+    pub id: Option<String>,
+    /// The `tools/list` answer.
+    pub tools: Reply,
+    /// The `DELETE` that ended the session, when there was one.
+    pub ended: Option<Reply>,
+}
+
 impl World {
     /// `Proxy::call`, returning the response with its body still streaming.
     /// The head (or the error) is noted for canary scans.
@@ -73,6 +93,76 @@ impl World {
         mode: &Mode,
     ) -> Result<Reply> {
         self.call(user, id, api_request(mode)).await
+    }
+
+    /// An MCP client's session with `mode`'s server through `Proxy::call`,
+    /// as the Streamable HTTP transport runs one: `initialize`, then
+    /// `notifications/initialized` and `tools/list` carrying the session ID
+    /// the server named (if it named one), then a `DELETE` ending that
+    /// session. `Err` names the first step that failed.
+    pub async fn mcp_session(
+        &self,
+        user: &MacroUserId,
+        id: &ConnectionId,
+        mode: &Mode,
+    ) -> std::result::Result<McpSession, String> {
+        let path = mcp_path(mode).ok_or_else(|| format!("{} is not MCP", mode.name))?;
+        let post = |body: &'static str, session: Option<&str>| {
+            let mut req = http::Request::post(path.as_str())
+                .header(http::header::CONTENT_TYPE, "application/json")
+                .header(http::header::ACCEPT, "application/json, text/event-stream");
+            if let Some(s) = session {
+                req = req.header(MCP_SESSION, s);
+            }
+            req.body(Bytes::from_static(body.as_bytes()))
+                .map_err(|e| format!("bad MCP request: {e}"))
+        };
+        let step = |what: &str, r: Result<Reply>, ok: fn(u16) -> bool| match r {
+            Ok(reply) if ok(reply.status.as_u16()) => Ok(reply),
+            Ok(reply) => Err(format!(
+                "MCP {what}: {} {}",
+                reply.status,
+                String::from_utf8_lossy(&reply.body)
+            )),
+            Err(e) => Err(format!("MCP {what}: {e:?}")),
+        };
+        let success = |s: u16| (200..300).contains(&s);
+        let init = step(
+            "initialize",
+            self.call(user, id, post(MCP_INITIALIZE, None)?).await,
+            success,
+        )?;
+        let session = init
+            .headers
+            .get(MCP_SESSION)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        let s = session.as_deref();
+        step(
+            "notifications/initialized",
+            self.call(user, id, post(MCP_INITIALIZED, s)?).await,
+            success,
+        )?;
+        let tools = step(
+            "tools/list",
+            self.call(user, id, post(MCP_TOOLS_LIST, s)?).await,
+            success,
+        )?;
+        let ended = match s {
+            Some(s) => {
+                let req = http::Request::delete(path.as_str())
+                    .header(MCP_SESSION, s)
+                    .body(Bytes::new())
+                    .map_err(|e| format!("bad MCP request: {e}"))?;
+                Some(step("DELETE", self.call(user, id, req).await, success)?)
+            }
+            None => None,
+        };
+        Ok(McpSession {
+            id: session,
+            tools,
+            ended,
+        })
     }
 }
 

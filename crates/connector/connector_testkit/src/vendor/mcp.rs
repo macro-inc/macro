@@ -13,7 +13,7 @@ use super::api::misbehaving;
 use super::profile::{Kind, Mcp};
 use super::state::{Client, Dead, GrantKind, State, not_found};
 use super::template::Vars;
-use super::{McpRegistration, MetadataFetch, Refusal, Seen, wire};
+use super::{MCP_SESSION_HEADER, McpRegistration, MetadataFetch, Refusal, Seen, wire};
 
 /// The protocol version the server reports.
 const PROTOCOL_VERSION: &str = "2026-07-28";
@@ -50,7 +50,7 @@ impl State {
                 );
             }
             if path == server.path() {
-                return if post {
+                return if post || seen.method == http::Method::DELETE {
                     self.rpc(v, m, &server, seen)
                 } else {
                     wire::json_with(
@@ -204,7 +204,67 @@ impl State {
         if let Some(bad) = &self.vendors[v].misbehave {
             return misbehaving(bad, Some(&metadata));
         }
-        rpc_answer(server.host_str().unwrap_or_default(), seen)
+        self.mcp_endpoint(v, server.host_str().unwrap_or_default(), seen)
+    }
+
+    /// An authorized request at the MCP endpoint of vendor `v` (on host
+    /// `host`): JSON-RPC, through the vendor's sessions when it keeps them
+    /// ([`super::Profile::mcp_sessions`]).
+    pub(super) fn mcp_endpoint(&mut self, v: usize, host: &str, seen: &Seen) -> Response<Bytes> {
+        let not_allowed = || {
+            wire::json_with(
+                405,
+                &[("allow", "POST".into())],
+                &json!({ "error": "method_not_allowed" }),
+            )
+        };
+        let vendor = &mut self.vendors[v];
+        if !vendor.profile.mcp_sessions {
+            return if seen.method == http::Method::POST {
+                rpc_answer(host, seen)
+            } else {
+                not_allowed()
+            };
+        }
+        let session = wire::header(seen, MCP_SESSION_HEADER).map(str::to_owned);
+        if seen.method == http::Method::DELETE {
+            return match session {
+                Some(id) if vendor.mcp_sessions.remove(&id).is_some() => {
+                    vendor.stats.mcp_sessions_ended += 1;
+                    wire::answer(204, &[], wire::JSON, Bytes::new())
+                }
+                Some(_) => session_refused(404, "Session not found"),
+                None => session_refused(400, "Bad Request: No valid session ID provided"),
+            };
+        }
+        if seen.method != http::Method::POST {
+            return not_allowed();
+        }
+        let method = serde_json::from_slice::<Value>(&seen.body)
+            .ok()
+            .and_then(|r| r.get("method").and_then(Value::as_str).map(str::to_owned));
+        let Some(id) = session else {
+            if method.as_deref() != Some("initialize") {
+                return session_refused(400, "Bad Request: No valid session ID provided");
+            }
+            vendor.stats.mcp_sessions_opened += 1;
+            let id = format!("mcp-session-{}", vendor.stats.mcp_sessions_opened);
+            vendor.mcp_sessions.insert(id.clone(), false);
+            let answer = rpc_answer(host, seen);
+            return with_session(answer, &id, wants_sse(seen));
+        };
+        let Some(ready) = vendor.mcp_sessions.get_mut(&id) else {
+            return session_refused(404, "Session not found");
+        };
+        match method.as_deref() {
+            Some("notifications/initialized") => *ready = true,
+            Some("initialize") => {
+                return session_refused(400, "Bad Request: Server already initialized");
+            }
+            _ if !*ready => return session_refused(400, "Bad Request: Session not initialized"),
+            _ => {}
+        }
+        rpc_answer(host, seen)
     }
 
     /// The document an authorize request at a CIMD server names by its
@@ -286,6 +346,35 @@ impl State {
         });
         Ok(())
     }
+}
+
+/// A stateful server's refusal of a request outside a live session, as the
+/// MCP TypeScript SDK words it.
+fn session_refused(status: u16, message: &str) -> Response<Bytes> {
+    wire::json(
+        status,
+        &json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32000, "message": message } }),
+    )
+}
+
+/// Whether the request takes an SSE answer.
+fn wants_sse(seen: &Seen) -> bool {
+    wire::header(seen, http::header::ACCEPT.as_str())
+        .is_some_and(|a| a.contains("text/event-stream"))
+}
+
+/// `answer` naming session `id`, its JSON body sent as one SSE event when
+/// `sse`.
+fn with_session(answer: Response<Bytes>, id: &str, sse: bool) -> Response<Bytes> {
+    let status = answer.status().as_u16();
+    let headers = [(MCP_SESSION_HEADER, id.to_owned())];
+    if !sse {
+        let body = answer.into_body();
+        return wire::answer(status, &headers, wire::JSON, body);
+    }
+    let json = String::from_utf8_lossy(answer.body()).into_owned();
+    let event = format!("event: message\ndata: {json}\n\n");
+    wire::answer(status, &headers, "text/event-stream", Bytes::from(event))
 }
 
 /// The JSON-RPC answer of an MCP server named `host` to an authorized

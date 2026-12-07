@@ -509,7 +509,7 @@ fn api_parts(
     let mut identify = identify(def, provided, kinds, e);
     if let Some(endpoint) = &api.mcp_endpoint {
         // An MCP server has no "who am I": the account is the server, proven
-        // with one `server/discover` call, as MCP connections are.
+        // with the MCP handshake, as MCP connections are.
         let server = UrlTemplate::parse_base(&api.base_url)
             .ok()
             .filter(|t| t.vars().next().is_none())

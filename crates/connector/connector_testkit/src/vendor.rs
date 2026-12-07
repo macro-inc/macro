@@ -134,7 +134,8 @@
 //! [`FakeVendor::set_client_metadata`]; its document must name itself as
 //! `client_id`, list the `redirect_uri` in `redirect_uris`, and say
 //! `token_endpoint_auth_method: "none"`. Calls are POSTed JSON-RPC 2.0 with
-//! a live token for this resource.
+//! a live token for this resource; with [`Profile::mcp_sessions`] (also for
+//! an own-client app's `mcp_endpoint`), inside a session `initialize` opened.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -157,6 +158,10 @@ mod template;
 mod wire;
 
 use state::{Handled, State};
+
+/// The header a stateful MCP server names its session in
+/// ([`Profile::mcp_sessions`]).
+pub const MCP_SESSION_HEADER: &str = "mcp-session-id";
 
 /// `ProviderSecrets::keys` entry holding a GitHub App's ID.
 pub const APP_ID_KEY: &str = "app_id";
@@ -359,6 +364,10 @@ pub struct Stats {
     pub registrations: usize,
     /// Client ID Metadata Documents fetched.
     pub metadata_fetches: usize,
+    /// MCP sessions opened ([`Profile::mcp_sessions`]).
+    pub mcp_sessions_opened: usize,
+    /// MCP sessions ended by `DELETE`.
+    pub mcp_sessions_ended: usize,
     /// Grants still live (at least one usable token).
     pub live_grants: usize,
 }
@@ -447,6 +456,8 @@ pub struct Profile {
     accounts: Vec<profile::AccountSpec>,
     dead: profile::DeadStyle,
     fixed: Vec<profile::Fixed>,
+    /// Whether its MCP endpoint keeps sessions ([`Profile::mcp_sessions`]).
+    mcp_sessions: bool,
 }
 
 /// How an MCP authorization server lets clients in.
@@ -488,6 +499,21 @@ impl Profile {
     /// Also registers `n` retired clients whose grants still refresh.
     pub fn retired_clients(mut self, n: usize) -> Self {
         self.retired = n;
+        self
+    }
+
+    /// Makes its MCP endpoint (an MCP server, or an own-client app's
+    /// `api.mcp_endpoint`) a stateful Streamable HTTP server, as Pipedrive's
+    /// is: a POSTed `initialize` without a session opens one, named in the
+    /// answer's [`MCP_SESSION_HEADER`] (an SSE answer when the request
+    /// accepts `text/event-stream`); every other request must carry that
+    /// header (400 without it, 404 for a session it doesn't know), and the
+    /// session takes nothing but `notifications/initialized` until it has
+    /// had it (400). `DELETE` with the header ends the session (204). The
+    /// token is checked first, as without sessions. No effect on other
+    /// vendors.
+    pub fn mcp_sessions(mut self, on: bool) -> Self {
+        self.mcp_sessions = on;
         self
     }
 

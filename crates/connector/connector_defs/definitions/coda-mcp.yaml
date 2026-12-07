@@ -9,8 +9,8 @@ api:
   base_url: https://docs.superhuman.com
   mcp_endpoint: /apis/mcp
   auth: { kind: bearer }
-# MCP has no "who am I": the account is the server itself, proven by one
-# server/discover call at the endpoint.
+# MCP has no "who am I": the account is the server itself, proven by the MCP
+# handshake (initialize) at the endpoint.
 identify:
   request: POST /
   account_id: /result/serverInfo/name

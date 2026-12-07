@@ -1,7 +1,7 @@
 //! The parts of an MCP provider spec besides the connect method.
 //!
-//! - `McpIdentify`: proves a new token with one `server/discover` call; the
-//!   account is the server itself (MCP has no standard "who am I").
+//! - `McpIdentify`: proves a new token with the MCP handshake (`handshake`);
+//!   the account is the server itself (MCP has no standard "who am I").
 //! - `McpEndpoints`: the host lock. `/` is the server URL; any other path
 //!   stays on the server's origin, so the token goes nowhere else.
 //! - `McpSigner`: `Authorization: Bearer`.
@@ -16,7 +16,7 @@ use url::Url;
 
 use super::challenge::bearer;
 use super::client::issuing_client;
-use super::discovery::discover_request;
+use super::handshake::{prove_token, retry_after};
 use super::oauth::{TokenOutcome, form_request, sensitive, token_request};
 use super::server_url::{canonical_server_url, text};
 use super::{ISSUER, McpDeps, RESOURCE, SERVER_URL};
@@ -28,8 +28,6 @@ use crate::provider::{
     Verdict,
 };
 
-/// Seconds a 429 without `Retry-After` waits.
-const DEFAULT_RETRY_AFTER_SECS: u64 = 60;
 const INSUFFICIENT_SCOPE: &str = "insufficient_scope";
 /// The one refusal that means the grant is gone for good. A refused client
 /// (`invalid_client`, `unauthorized_client`) is the service's problem, not
@@ -75,20 +73,14 @@ impl Identify for McpIdentify {
         config: &ConnectionConfig,
     ) -> Result<Identity> {
         let server = server_of(self.fixed.as_ref(), config)?;
-        let res = upstream.send(discover_request("/")?).await?;
-        match res.status().as_u16() {
-            200..=299 => Ok(Identity {
-                account: Account {
-                    id: AccountId(text(&server)),
-                    label: server.host_str().unwrap_or_default().to_owned(),
-                },
-                config: ConnectionConfig::default(),
-            }),
-            429 | 500..=599 => Err(Error::Unavailable),
-            status => Err(Error::Invalid(format!(
-                "the MCP server rejected the new token ({status})"
-            ))),
-        }
+        prove_token(upstream).await?;
+        Ok(Identity {
+            account: Account {
+                id: AccountId(text(&server)),
+                label: server.host_str().unwrap_or_default().to_owned(),
+            },
+            config: ConnectionConfig::default(),
+        })
     }
 }
 
@@ -158,11 +150,7 @@ impl Classify for McpClassify {
                 _ => Verdict::Fine,
             },
             429 => Verdict::RateLimited {
-                retry_after_secs: head
-                    .headers
-                    .get(http::header::RETRY_AFTER)
-                    .and_then(|v| v.to_str().ok()?.trim().parse().ok())
-                    .unwrap_or(DEFAULT_RETRY_AFTER_SECS),
+                retry_after_secs: retry_after(&head.headers),
             },
             _ => Verdict::Fine,
         }

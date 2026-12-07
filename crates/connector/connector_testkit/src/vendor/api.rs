@@ -54,10 +54,7 @@ impl State {
         if let Some(endpoint) = &api.mcp_endpoint
             && rest == endpoint.as_str()
         {
-            if seen.method != http::Method::POST {
-                return wire::json(405, &json!({ "error": "method_not_allowed" }));
-            }
-            return super::mcp::rpc_answer(seen.url.host_str().unwrap_or_default(), seen);
+            return self.mcp_endpoint(v, seen.url.host_str().unwrap_or_default(), seen);
         }
         let acct = &self.vendors[v].accounts[account];
         if let Some(id) = &api.identify

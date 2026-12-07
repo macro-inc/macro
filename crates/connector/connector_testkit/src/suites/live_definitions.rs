@@ -8,8 +8,12 @@
 
 use crate::world::Implementation;
 
+use crate::vendor::Consent;
+use crate::world::call::is_mcp;
+use crate::world::journey::FIRST_ACCOUNT;
 use crate::world::{PROD_ORIGIN, journey};
 use crate::{World, modes};
+use connector_core::model::SessionOutcome;
 use connector_core::provider_def::ProviderDef;
 
 const SEED: u64 = 0xdef5;
@@ -49,6 +53,51 @@ pub async fn every_definition_passes_the_journey_against_its_own_vendor(imp: &dy
         "{} of {} definitions fail:\n{}",
         failures.len(),
         defs.len(),
+        failures.join("\n")
+    );
+}
+
+/// Every MCP definition (connect `mcp_oauth`, or an own-client app with an
+/// `mcp_endpoint`) against a stateful server (`Profile::mcp_sessions`, as
+/// Pipedrive's, Calendly's and Coda's are): it connects, and a caller's
+/// session runs through the proxy with the server's session ID.
+pub async fn every_mcp_definition_connects_to_a_stateful_server(imp: &dyn Implementation) {
+    let defs = all();
+    let mut failures = Vec::new();
+    let mut tried = 0;
+    for def in &defs {
+        let file = format!("definitions/{}.yaml", def.id.0);
+        let name: &'static str = Box::leak(def.id.0.clone().into_boxed_str());
+        let Ok(mut mode) = modes::of_def(name, def.clone(), &defs) else {
+            // The journey case reports a definition no vendor can play.
+            continue;
+        };
+        if !is_mcp(&mode) {
+            continue;
+        }
+        tried += 1;
+        mode.profile = mode.profile.mcp_sessions(true);
+        let world = World::new(imp, SEED, PROD_ORIGIN, vec![mode.clone()]).await;
+        let user = World::user(&format!("stateful.{name}"));
+        let run = world
+            .connect(&user, &mode, &Consent::approve(FIRST_ACCOUNT))
+            .await;
+        let Ok(SessionOutcome::Connected(conn)) = &run.outcome else {
+            failures.push(format!("{file}: connect: {:?}", run.outcome));
+            continue;
+        };
+        match world.mcp_session(&user, &conn.id, &mode).await {
+            Ok(session) if session.id.is_some() => {}
+            Ok(_) => failures.push(format!("{file}: no session ID reached the caller")),
+            Err(e) => failures.push(format!("{file}: {e}")),
+        }
+        world.assert_no_canary_leaked();
+    }
+    assert!(tried > 0, "no MCP definitions");
+    assert!(
+        failures.is_empty(),
+        "{} of {tried} MCP definitions fail on a stateful server:\n{}",
+        failures.len(),
         failures.join("\n")
     );
 }

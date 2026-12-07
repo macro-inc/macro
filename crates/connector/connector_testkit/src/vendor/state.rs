@@ -53,6 +53,9 @@ pub(super) struct Vendor {
     pub(super) rotating: bool,
     pub(super) stats: Stats,
     pub(super) app_key: Option<RsaPublicKey>,
+    /// Open MCP sessions by ID, and whether each has had
+    /// `notifications/initialized`.
+    pub(super) mcp_sessions: BTreeMap<String, bool>,
 }
 
 /// A registered OAuth client.
@@ -291,6 +294,7 @@ impl State {
             rotating,
             stats: Stats::default(),
             app_key,
+            mcp_sessions: BTreeMap::new(),
         });
         secrets
     }
