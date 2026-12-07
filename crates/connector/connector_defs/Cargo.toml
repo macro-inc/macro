@@ -13,7 +13,5 @@ workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 
 [dev-dependencies]
 connector_testkit = { workspace = true }
-serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time", "test-util"] }
 url = { workspace = true }
-regex = { workspace = true }
