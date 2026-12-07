@@ -122,7 +122,9 @@ async fn a_system_disk_is_cloned_beside_the_others_and_leftovers_go() {
     let request = firecracker_host_api::CreateComputer {
         control_plane_id: firecracker_host_api::ControlPlaneId::try_new("dev").unwrap(),
         generation: firecracker_host_api::EnrollmentGeneration::new(1),
-        pairing_id: firecracker_host_api::PairingId::new_from_uuid(uuid::Uuid::from_u128(9)),
+        pairing_id: Some(firecracker_host_api::PairingId::new_from_uuid(
+            uuid::Uuid::from_u128(9),
+        )),
         image: GuestImage::try_new("macro-box/old").unwrap(),
         role: firecracker_host_api::ComputerRole::Person,
         resources: ComputerResources {
