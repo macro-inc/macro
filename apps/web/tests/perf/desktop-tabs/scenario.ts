@@ -323,11 +323,12 @@ async function promptChat(
 export class BackgroundLoad {
   private timers: ReturnType<typeof setInterval>[] = [];
   private delays: ReturnType<typeof setTimeout>[] = [];
-  private inFlight = new Set<Promise<unknown>>();
+  private inFlight = new Set<Promise<void>>();
   readonly counts = { posts: 0, prompts: 0, docEdits: 0, failures: 0 };
   private postIndex = SCENARIO.historyMessagesPerChannel;
   private turn = 1;
   private edit = 1;
+  private editing = false;
 
   constructor(
     private readonly stack: Stack,
@@ -338,17 +339,20 @@ export class BackgroundLoad {
     kind: 'posts' | 'prompts' | 'docEdits',
     work: Promise<unknown>
   ) {
-    const tracked: Promise<void> = work
-      .then(
-        () => {
-          this.counts[kind] += 1;
-        },
-        () => {
-          this.counts.failures += 1;
-        }
-      )
-      .finally(() => this.inFlight.delete(tracked));
+    const tracked = this.settle(kind, work);
     this.inFlight.add(tracked);
+  }
+
+  private async settle(
+    kind: 'posts' | 'prompts' | 'docEdits',
+    work: Promise<unknown>
+  ) {
+    try {
+      await work;
+      this.counts[kind] += 1;
+    } catch {
+      this.counts.failures += 1;
+    }
   }
 
   start() {
@@ -394,15 +398,11 @@ export class BackgroundLoad {
     });
 
     if (largeDoc) {
-      let editing = false;
       this.timers.push(
         setInterval(() => {
-          if (editing) return;
-          editing = true;
-          const work = this.editLargeDoc(largeDoc.id).finally(() => {
-            editing = false;
-          });
-          this.track('docEdits', work);
+          // One edit at a time: each reads the revision the last one wrote.
+          if (this.editing) return;
+          this.track('docEdits', this.editLargeDoc(largeDoc.id));
         }, SCENARIO.collaboratorEditEveryMs)
       );
     }
@@ -410,6 +410,15 @@ export class BackgroundLoad {
 
   /** Rewrites the doc's second paragraph as the collaborator. */
   private async editLargeDoc(id: string) {
+    this.editing = true;
+    try {
+      await this.writeLiveEdit(id);
+    } finally {
+      this.editing = false;
+    }
+  }
+
+  private async writeLiveEdit(id: string) {
     const path = `/dss/documents/${id}/markdown`;
     const token = this.seeded.collaborator.token;
     const current = await this.stack.call<{
