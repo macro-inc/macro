@@ -1,12 +1,12 @@
 ---
 name: pattern-rpc
-description: How one Rust service calls another here: a proto-defined service in its own `<name>_rpc` crate, generated tonic/prost code kept private, a hand-written SDK in domain types used by both sides, and the shared plumbing in `macro_rpc`. Load before adding or changing an internal service-to-service call or stream, an `/internal/*` route, or a `*_service_client` crate.
+description: How one Rust service calls another here: a proto-defined service in its own `<name>_rpc` crate, generated tonic/prost code kept private, a hand-written SDK in domain types used by both sides, and the shared plumbing in `macro_rpc`. Load before adding or changing an internal service-to-service call or stream, or choosing how two services talk.
 ---
 
 # RPC pattern
 
-An internal call between two Rust services is an RPC, not a hand-written HTTP
-route. Each service has its own `<name>_rpc` crate with two layers:
+Internal request/response and streaming between Rust services is an RPC. Each
+service has its own `<name>_rpc` crate with two layers:
 1. A `.proto`, which is the wire contract, and the tonic/prost code generated from it. Both stay private to the crate.
 2. A small hand-written SDK over them that speaks only the domain's own types.
 
@@ -31,27 +31,14 @@ shape for a real service:
 - a bidirectional stream (Exec);
 - a contract test that exercises the real service over gRPC.
 
-It replaced the host's REST API in one cutover, with no REST fallback.
+## Which transport
 
-## Today vs. new calls
-
-- **Today:**
-  - About 25 hand-written `reqwest` clients call `/internal/*` routes with
-    `x-internal-auth-key`, through the `*_service_client` crates.
-  - Each one repeats the route, the auth header and the status mapping.
-  - Some duplicate their structs, and utoipa doesn't cover them.
-  - Ad hoc request/reply also runs over Redis pub/sub and line protocols on
-    unix sockets.
-- **New Rust-to-Rust request/response or stream:** use an `<name>_rpc` crate
-  on `macro_rpc`. Don't add a new `/internal/*` route or `reqwest` client.
-  When you touch an existing `/internal/*` caller, migrate it the way the
-  host agent did: replace the route with gRPC in one change and delete the
-  old client. The server must be deployed before its callers.
-- **Not RPC:**
-  - Fire-and-forget work and commands go on a queue (`sqs_worker`,
-    `crates/platform/events/macro_queues`).
-  - Facts other services react to are Kafka events.
-  - Anything the browser, SDK or MCP calls stays HTTP.
+- **Request/response or a stream between Rust services:** an `<name>_rpc`
+  crate on `macro_rpc`.
+- **Asynchronous commands and work:** SQS (`sqs_worker`,
+  `crates/platform/events/macro_queues`).
+- **Events other services react to:** Kafka.
+- **APIs the browser, the SDK or MCP call:** HTTP.
 
 ## How we do it
 
@@ -93,7 +80,8 @@ It replaced the host's REST API in one cutover, with no REST fallback.
     SAN), then `traced` for `traceparent` and the `rpc.client` span.
   - Mark each method's `Idempotency`; only idempotent calls are retried.
   - Every call carries a deadline.
-- **Evolution.** Servers and callers deploy separately:
+- **Deployment and versions.** Servers and callers deploy separately:
+  - Deploy a server before the callers that use its new RPCs or fields.
   - Only add fields, each under a new number.
   - Never reuse or renumber a field.
   - Bump to `v2` only for a real break, and serve both until callers move.
@@ -108,7 +96,7 @@ It replaced the host's REST API in one cutover, with no REST fallback.
 - The domain and adapter split is hexagonal: the RPC server is an inbound
   adapter, and the client is an outbound adapter that implements a domain
   port.
-- No silent fallback to the old transport. A failing RPC fails.
+- A failing RPC fails: its caller handles the error.
 
 ## Gotchas
 
