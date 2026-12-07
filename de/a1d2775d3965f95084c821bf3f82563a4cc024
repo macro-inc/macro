@@ -1,0 +1,28 @@
+apps/web/src/lib/core/util/oauth-popup.ts
+  s_35afbdf3ac3aaf::t_db8d87baae78cd 3-10,19
+apps/web/src/lib/queries/connectors/connect.test.ts
+  s_35afbdf3ac3aaf::t_81932589657d2c 53
+apps/web/src/lib/core/connectors/connect-channel.ts
+  s_35afbdf3ac3aaf::t_81932589657d2c 71-75
+apps/web/src/lib/core/util/oauth-popup.test.ts
+  s_35afbdf3ac3aaf::t_db8d87baae78cd 5,7,13-14,18,21
+apps/web/src/lib/queries/connectors/connect.ts
+  s_35afbdf3ac3aaf::t_81932589657d2c 207-211
+  s_35afbdf3ac3aaf::t_894fbcbb9ae3c3 42-46,50,165,203
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dea1d2775d3965f95084c821bf3f82563a4cc024",
+  "prompts": {},
+  "sessions": {
+    "s_35afbdf3ac3aaf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8f3d4ff8-da4e-4e2d-831d-f239a5a385cf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
