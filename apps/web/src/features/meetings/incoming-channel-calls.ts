@@ -49,6 +49,20 @@ async function joinIncomingCall(channelId: string, callId: string) {
   }
 }
 
+function openIncomingCallChannel(channelId: string) {
+  const manager = globalSplitManager();
+  if (!manager) return;
+  const existing = manager.getSplitByContent('channel', channelId);
+  if (existing) {
+    existing.activate();
+    return;
+  }
+  manager.openWithSplit(
+    { type: 'channel', id: channelId },
+    { activate: true, referredFrom: 'sidebar' }
+  );
+}
+
 /**
  * Ringing channel and DM calls for the top-of-window stack, answered with the
  * same actions as the Chat sidebar's inline Join and Decline, except calls in
@@ -100,6 +114,10 @@ export function createIncomingChannelCalls() {
         joinIncomingCall(call.channelId, call.callId),
         'incoming-call'
       ),
+    // Once open on screen the call leaves this stack and rings in the
+    // conversation's own call bar, still unanswered.
+    open: (call: IncomingChannelCall) =>
+      openIncomingCallChannel(call.channelId),
     decline: (call: IncomingChannelCall) =>
       dismissIncomingCallEverywhere(call.callId, userId()),
   };
