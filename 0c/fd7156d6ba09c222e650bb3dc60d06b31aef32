@@ -1,0 +1,65 @@
+apps/web/src/features/agents-view/core/conversation-defaults.test.ts
+  s_5a651592933767::t_272f2379f9223c 5,148-160
+  s_5a651592933767::t_f3817601655b4c 161-162
+apps/web/src/features/agents-view/queries/conversation-defaults.ts
+  s_5a651592933767::t_272f2379f9223c 8-11,19
+apps/web/src/features/agents-view/components/unified-model-selector/root.tsx
+  s_5a651592933767::t_391a32ddf1360a 46-50
+apps/web/src/features/settings/Settings.tsx
+  s_5a651592933767::t_272f2379f9223c 21,126,146
+apps/web/src/features/agents-view/views/model-selector/desktop-model-selector.tsx
+  s_5a651592933767::t_391a32ddf1360a 30-31
+  s_5a651592933767::t_a1dbb9e1ae6b5a 136-139
+apps/web/src/features/agents-view/core/conversation-defaults.ts
+  s_5a651592933767::t_272f2379f9223c 1,13-22
+  s_5a651592933767::t_e4c206d17695de 23
+apps/web/src/features/agents-view/browser-test/conversation-defaults.browser.e2e.ts
+  s_5a651592933767::t_272f2379f9223c 39
+apps/web/src/features/settings/MobileSettings.tsx
+  s_5a651592933767::t_272f2379f9223c 11,31,64
+apps/web/src/features/settings/MobileSettingsSheet.tsx
+  s_5a651592933767::t_272f2379f9223c 51-52,75
+apps/web/src/features/agents-view/views/mobile/model-selector.tsx
+  s_5a651592933767::t_391a32ddf1360a 30-31
+apps/web/src/features/agents-view/primitives/model-selector-navigation.ts
+  s_5a651592933767::t_391a32ddf1360a 15-16,27-31
+apps/web/src/features/agents-view/primitives/model-selector-navigation.test.ts
+  s_5a651592933767::t_42f3c2d6cc61ba 1-24
+apps/web/src/features/settings/core/settings-search.test.ts
+  s_5a651592933767::t_272f2379f9223c 71-79
+docs/agent-guide/settings.md
+  s_5a651592933767::t_272f2379f9223c 968
+apps/web/src/lib/i18n/locales/en/agent-controls.ts
+  s_5a651592933767::t_272f2379f9223c 46,62,64,73-74
+crates/ai/sessions/agent_session/inbound/src/axum_router/test/agent_defaults.rs
+  s_5a651592933767::t_08dfd68d0bfc04 24,31
+apps/web/src/features/settings/core/settings-search.ts
+  s_5a651592933767::t_272f2379f9223c 27-28,156-161,508-509,539-542
+  s_5a651592933767::t_401d9a397703bd 155
+  s_5a651592933767::t_2955ebf299a120 154
+docs/agent-guide/ai-chat.md
+  s_5a651592933767::t_272f2379f9223c 713-717,725
+apps/web/src/features/settings/components/conversation-defaults-setting.tsx
+  s_5a651592933767::t_272f2379f9223c 34-38,47
+  s_5a651592933767::t_391a32ddf1360a 173
+apps/web/src/features/agents-view/views/NewChatPage.test.tsx
+  s_5a651592933767::t_272f2379f9223c 2925
+apps/web/src/features/agents-view/views/agent-model-picker.tsx
+  s_5a651592933767::t_391a32ddf1360a 13-14,45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0cfd7156d6ba09c222e650bb3dc60d06b31aef32",
+  "prompts": {},
+  "sessions": {
+    "s_5a651592933767": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c8a8b846-2494-41f0-a8c3-9df6a23aa743",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
