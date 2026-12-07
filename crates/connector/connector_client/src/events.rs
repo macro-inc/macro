@@ -10,10 +10,6 @@
 //! captured delivery replayed under another ID or sequence doesn't verify.
 //! [`verify_delivery`] checks one delivery in constant time and refuses a
 //! timestamp more than [`MAX_SKEW_SECS`] from now.
-//!
-//! [`verify_event`] and [`sign`] are the old `v1` scheme (timestamp and body
-//! only), kept only until Macro's receiver uses [`verify_delivery`]; the
-//! service no longer sends `v1`.
 
 use connector_core::model::{Event, Secret};
 use hmac::{Hmac, Mac};
@@ -133,40 +129,4 @@ pub fn sign_delivery(
     mac.update(b".");
     mac.update(body);
     Some(format!("v2={}", hex::encode(mac.finalize().into_bytes())))
-}
-
-/// The old `v1` check (timestamp and body only; the event ID unsigned).
-/// Kept only until Macro's receiver uses [`verify_delivery`].
-///
-/// Checks one webhook delivery and returns its event: `timestamp` and
-/// `signature` are the `connector-timestamp` and `connector-signature`
-/// header values, `body` the raw request body, `now` the receiver's Unix
-/// time in seconds. The signature is compared in constant time.
-pub fn verify_event(
-    secret: &Secret,
-    timestamp: &str,
-    body: &[u8],
-    signature: &str,
-    now: u64,
-) -> Result<Event, VerifyError> {
-    let sent: u64 = timestamp.parse().map_err(|_| VerifyError::Timestamp)?;
-    if sent.abs_diff(now) > MAX_SKEW_SECS {
-        return Err(VerifyError::Stale);
-    }
-    let expected = sign(secret, sent, body).ok_or(VerifyError::Signature)?;
-    if !bool::from(expected.as_bytes().ct_eq(signature.as_bytes())) {
-        return Err(VerifyError::Signature);
-    }
-    serde_json::from_slice(body).map_err(|_| VerifyError::Body)
-}
-
-/// `v1=` + hex(HMAC-SHA256(secret, "{timestamp}.{body}")): the old scheme,
-/// kept only until Macro's receiver uses [`verify_delivery`]. (`None` only if HMAC refused the
-/// key, which it never does: it takes a key of any length.)
-pub fn sign(secret: &Secret, timestamp: u64, body: &[u8]) -> Option<String> {
-    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(secret.0.as_bytes()).ok()?;
-    mac.update(timestamp.to_string().as_bytes());
-    mac.update(b".");
-    mac.update(body);
-    Some(format!("v1={}", hex::encode(mac.finalize().into_bytes())))
 }

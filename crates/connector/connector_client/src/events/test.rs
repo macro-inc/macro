@@ -1,10 +1,7 @@
 use connector_core::model::{ConnectionId, Event, Secret};
 use macro_user_id::user_id::MacroUserIdStr;
 
-use super::{
-    Delivery, MAX_SKEW_SECS, Verified, VerifyError, sign, sign_delivery, verify_delivery,
-    verify_event,
-};
+use super::{Delivery, MAX_SKEW_SECS, Verified, VerifyError, sign_delivery, verify_delivery};
 
 const NOW: u64 = 1_800_000_000;
 const ID: &str = "0190a000-0000-7000-8000-000000000001";
@@ -123,7 +120,6 @@ fn a_changed_body_timestamp_secret_or_signature_is_refused() {
         NOW,
     );
     assert_eq!(other_secret, Err(VerifyError::Signature));
-    let v1 = sign(&secret(), NOW, &body).expect("signs");
     for bad in [
         String::new(),
         "v2=".into(),
@@ -131,7 +127,6 @@ fn a_changed_body_timestamp_secret_or_signature_is_refused() {
         good.sig.to_uppercase(),
         good.sig.replace("v2=", "v1="),
         format!("{}0", good.sig),
-        v1,
     ] {
         let h = Headers {
             sig: bad.clone(),
@@ -178,17 +173,5 @@ fn a_signed_body_that_is_not_an_event_is_refused() {
     assert_eq!(
         check(&signed(ID, SEQ, NOW, body), body, NOW),
         Err(VerifyError::Body)
-    );
-}
-
-/// The old scheme, until Macro's receiver switches: still checks what it
-/// checked.
-#[test]
-fn the_v1_check_still_verifies_v1() {
-    let body = body();
-    let v1 = sign(&secret(), NOW, &body).expect("signs");
-    assert_eq!(
-        verify_event(&secret(), &NOW.to_string(), &body, &v1, NOW),
-        Ok(event())
     );
 }

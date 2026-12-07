@@ -82,13 +82,16 @@ The connector tells Macro about connection changes (`Connected`,
 `StatusChanged`, `Disconnected`) by `POST`ing to Macro's events receiver
 (`ConnectorEventsUrl`: document-cognition-service's public `/connectors/events`),
 over the NAT, from an outbox that retries in order per connection. Each
-request is signed HMAC-SHA256 over `"{timestamp}.{body}"` with a shared key
-(`webhook_signing_key` in `connector/<stack>/service`), with an event ID to
-dedupe on (`crates/connector/connector/outbound/src/events.rs:1-24`). The receiver
-isn't built yet: it must verify the signature in constant time, refuse stale
-timestamps, and treat an event as a hint (re-read the connection through the
-private API) rather than as authority. Until then every delivery fails and the
-outbox holds the events.
+request is signed (`v2`) HMAC-SHA256 over
+`"{event_id}.{sequence}.{timestamp}.{body}"` with a shared key
+(`webhook_signing_key` in `connector/<stack>/service`): the event ID Macro
+dedupes on and the per-connection sequence it orders by are signed, so a
+captured delivery can't be replayed under a fresh ID or a later sequence
+inside the timestamp window (`crates/connector/connector/outbound/src/events.rs`).
+The receiver (`crates/integrations/connectors/inbound/src/connector_events.rs`)
+checks it with `connector_client::events::verify_delivery` in constant time,
+refuses timestamps more than five minutes off, dedupes on the event ID, and
+drops an event no newer than the last applied for its connection.
 
 ## What the same-account choice leaves open
 
