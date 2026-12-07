@@ -41,10 +41,7 @@ export function useMarkdownDocument(): MarkdownDocumentContextValue {
   return context;
 }
 
-/**
- * The document context, or undefined outside a markdown document: editor
- * pieces shared with other hosts (notes, descriptions) render without it.
- */
+/** The open document, or undefined outside one (a channel, a preview). */
 export function useMaybeMarkdownDocument():
   | MarkdownDocumentContextValue
   | undefined {

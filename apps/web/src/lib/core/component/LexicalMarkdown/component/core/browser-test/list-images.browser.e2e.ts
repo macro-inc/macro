@@ -55,6 +55,10 @@ test('images join list items without breaking the list or its numbering', async 
   const text = await items.nth(0).locator('span').first().boundingBox();
   expect(image && text && image.y).toBeGreaterThan(text?.y ?? 0);
   expect(Math.abs((image?.x ?? 0) - (text?.x ?? 0))).toBeLessThan(2);
+  // 8px under the item text, not the room a top-level image keeps.
+  const gap = (image?.y ?? 0) - ((text?.y ?? 0) + (text?.height ?? 0));
+  expect(gap).toBeGreaterThanOrEqual(4);
+  expect(gap).toBeLessThanOrEqual(16);
 
   // Enter after the item's text starts the next item below the image.
   await placeCaretAtEnd(page, 0);

@@ -353,7 +353,11 @@ function ImageOverflowMenu(props: {
   );
 }
 
-/** A one-line alt text field beside the toolbar: Enter saves, Escape cancels. */
+/**
+ * A one-line alt text field above the toolbar, on the side away from the
+ * picture so the picture stays in view while it's described: Enter saves,
+ * Escape cancels.
+ */
 function ImageAltPopover(props: {
   anchor: HTMLElement;
   alt: string;
@@ -365,7 +369,7 @@ function ImageAltPopover(props: {
   return (
     <PopupPositioner
       anchor={props.anchor}
-      placement="bottom-start"
+      placement="top-start"
       offset={8}
       layerDepth={3}
     >

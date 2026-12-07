@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 
-async function openFixture(page: Page) {
+async function openFixture(page: Page, search = '') {
   await page.context().route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (
@@ -14,7 +14,7 @@ async function openFixture(page: Page) {
   });
   await page.routeWebSocket('**/*', (socket) => socket.close());
   await page.goto(
-    '/src/lib/core/component/LexicalMarkdown/component/core/browser-test/image-toolbar.html'
+    `/src/lib/core/component/LexicalMarkdown/component/core/browser-test/image-toolbar.html${search}`
   );
   const editor = page.getByRole('textbox', { name: 'Document' });
   await expect(editor).toBeVisible({ timeout: 60_000 });
@@ -22,6 +22,17 @@ async function openFixture(page: Page) {
   const image = editor.getByRole('img', { name: 'Chart' });
   await expect(image).toBeVisible();
   return { editor, image };
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+
+function overlaps(a: Box, b: Box) {
+  return (
+    a.y < b.y + b.height &&
+    b.y < a.y + a.height &&
+    a.x < b.x + b.width &&
+    b.x < a.x + a.width
+  );
 }
 
 async function savedMarkdown(page: Page) {
@@ -38,7 +49,7 @@ test('the image toolbar aligns, crops, edits alt text and sizes an image', async
   );
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  const { image } = await openFixture(page);
+  const { editor, image } = await openFixture(page);
 
   const toolbar = page.getByRole('toolbar', { name: 'Image' });
   await image.click();
@@ -46,7 +57,7 @@ test('the image toolbar aligns, crops, edits alt text and sizes an image', async
   await page.screenshot({ path: testInfo.outputPath('toolbar.png') });
 
   // Alignment is a pressed state on the toolbar and is saved on the image.
-  const frame = page.locator('[data-image-frame]');
+  const frame = editor.locator('[data-image-frame]');
   const center = await frame.boundingBox();
   await toolbar.getByRole('button', { name: 'Right' }).click();
   await expect(toolbar.getByRole('button', { name: 'Right' })).toHaveAttribute(
@@ -66,11 +77,11 @@ test('the image toolbar aligns, crops, edits alt text and sizes an image', async
   await page.screenshot({ path: testInfo.outputPath('alt-text.png') });
   await altField.press('Enter');
   await expect(
-    page.getByRole('img', { name: 'Quarterly revenue chart' })
+    editor.getByRole('img', { name: 'Quarterly revenue chart' })
   ).toBeVisible();
 
   // Crop: shrink from the bottom right with the keyboard, then apply.
-  await page.getByRole('img', { name: 'Quarterly revenue chart' }).click();
+  await editor.getByRole('img', { name: 'Quarterly revenue chart' }).click();
   await toolbar.getByRole('button', { name: 'Crop' }).click();
   const area = page.getByRole('group', { name: 'Crop area' });
   await expect(area).toBeFocused();
@@ -83,7 +94,7 @@ test('the image toolbar aligns, crops, edits alt text and sizes an image', async
   );
 
   // Overflow menu: set the size, then reset the crop.
-  await page.getByRole('img', { name: 'Quarterly revenue chart' }).click();
+  await editor.getByRole('img', { name: 'Quarterly revenue chart' }).click();
   await toolbar.getByRole('button', { name: 'More image actions' }).click();
   await page.getByRole('menuitem', { name: 'Set size' }).click();
   await page.getByRole('menuitem', { name: /Medium/ }).click();
@@ -93,18 +104,117 @@ test('the image toolbar aligns, crops, edits alt text and sizes an image', async
   await expect
     .poll(async () => (await frame.boundingBox())?.width ?? 0)
     .toBeLessThan((column?.width ?? 0) * 0.55);
-  await page.getByRole('img', { name: 'Quarterly revenue chart' }).click();
+  await editor.getByRole('img', { name: 'Quarterly revenue chart' }).click();
   await toolbar.getByRole('button', { name: 'More image actions' }).click();
   await page.screenshot({ path: testInfo.outputPath('overflow.png') });
   await page.getByRole('menuitem', { name: 'Reset crop' }).click();
   expect(await savedMarkdown(page)).not.toMatch(/"crop"/);
 
   // Delete from the menu.
-  await page.getByRole('img', { name: 'Quarterly revenue chart' }).click();
+  await editor.getByRole('img', { name: 'Quarterly revenue chart' }).click();
   await toolbar.getByRole('button', { name: 'More image actions' }).click();
   await page.getByRole('menuitem', { name: /Delete image/ }).click();
-  await expect(page.locator('[data-image-frame]')).toHaveCount(0);
+  await expect(editor.locator('[data-image-frame]')).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+// Each kind of document opens on its own route.
+for (const [kind, route] of [
+  ['document', 'md'],
+  ['task', 'task'],
+] as const) {
+  test(`the More menu copies a link to the image in an opened ${kind}`, async ({
+    page,
+  }) => {
+    await page
+      .context()
+      .grantPermissions(['clipboard-read', 'clipboard-write']);
+    const { image } = await openFixture(page, `?kind=${kind}`);
+    const toolbar = page.getByRole('toolbar', { name: 'Image' });
+    await image.click();
+    await toolbar.getByRole('button', { name: 'More image actions' }).click();
+    await page.getByRole('menuitem', { name: 'Copy link' }).click();
+    // The id the editor keeps for the image node, from its serialized state.
+    const imageNodeId = await page
+      .getByRole('textbox', { name: 'Document' })
+      .evaluate((root) => {
+        type Serialized = {
+          type: string;
+          $?: { id?: string };
+          children?: Serialized[];
+        };
+        const editor = Reflect.get(root, '__lexicalEditor');
+        const state: { root: Serialized } = editor.getEditorState().toJSON();
+        const find = (node: Serialized): string | undefined =>
+          node.type === 'image'
+            ? node.$?.id
+            : node.children?.map(find).find(Boolean);
+        return find(state.root);
+      });
+    expect(imageNodeId).toBeTruthy();
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toMatch(
+        new RegExp(`/app/${route}/image-toolbar-doc\\?node_id=${imageNodeId}$`)
+      );
+  });
+}
+
+test('an excerpt under the editor keeps its images plain', async ({ page }) => {
+  const { image } = await openFixture(page);
+  await page.getByRole('button', { name: 'Save' }).click();
+  const excerpt = page
+    .getByTestId('excerpt')
+    .getByRole('img', { name: 'Chart' });
+  await expect(excerpt).toBeVisible();
+  // The editor's image keeps room for its toolbar; the excerpt's doesn't.
+  const marginTop = (img: typeof image) =>
+    img.evaluate(
+      (el) =>
+        getComputedStyle(el.closest('[data-lexical-interactive]') ?? el)
+          .marginTop
+    );
+  expect(await marginTop(image)).toBe('48px');
+  expect(await marginTop(excerpt)).toBe('16px');
+});
+
+test('the alt text popover leaves the picture visible', async ({
+  page,
+}, testInfo) => {
+  const { editor, image } = await openFixture(page);
+  const toolbar = page.getByRole('toolbar', { name: 'Image' });
+  // Inserting scrolls the picture into view; back at the top, the two
+  // paragraphs above it leave the toolbar room there.
+  await page.locator('main').evaluate((main) => main.scrollTo(0, 0));
+  await image.click();
+  const toolbarBox = await toolbar.boundingBox();
+  const frameBox = await editor.locator('[data-image-frame]').boundingBox();
+  expect((toolbarBox?.y ?? 0) + (toolbarBox?.height ?? 0)).toBeLessThanOrEqual(
+    frameBox?.y ?? 0
+  );
+  await toolbar.getByRole('button', { name: 'Edit alt text' }).click();
+  await expect(page.getByRole('textbox', { name: 'Alt text' })).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath('alt-popover.png') });
+  const popover = await page.locator('[data-image-alt]').boundingBox();
+  const picture = await editor.locator('[data-image-frame]').boundingBox();
+  if (!popover || !picture) throw new Error('popover or picture not laid out');
+  expect(overlaps(popover, picture)).toBe(false);
+});
+
+test('the image toolbar leaves the paragraph above the image readable', async ({
+  page,
+}) => {
+  const { editor, image } = await openFixture(page);
+  await page.locator('main').evaluate((main) => main.scrollTo(0, 0));
+  await image.click();
+  const toolbar = await page
+    .getByRole('toolbar', { name: 'Image' })
+    .boundingBox();
+  const paragraph = await editor
+    .getByText('Text above the image.')
+    .boundingBox();
+  if (!toolbar || !paragraph) throw new Error('toolbar or text not laid out');
+  expect(overlaps(toolbar, paragraph)).toBe(false);
 });
 
 test('the image toolbar is reachable from the keyboard', async ({

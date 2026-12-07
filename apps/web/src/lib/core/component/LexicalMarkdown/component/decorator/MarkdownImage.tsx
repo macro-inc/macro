@@ -5,8 +5,8 @@ import { internalDrag } from '@core/directive/internalDragState';
 false && internalDrag;
 
 import { URL_PARAMS } from '@block-md/constants';
+import { useMaybeMarkdownDocument } from '@block-md/context/markdown-document-context';
 import { copyLink } from '@block-md/util/copyLink';
-import { useMaybeBlockId, useMaybeBlockName } from '@core/block';
 import { Lightbox } from '@core/component/Lightbox';
 import { ScopedPortal } from '@core/component/ScopedPortal';
 import { toast } from '@core/component/Toast/Toast';
@@ -55,7 +55,10 @@ import {
   useContext,
 } from 'solid-js';
 import { match } from 'ts-pattern';
-import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
+import {
+  isWrapperWithIds,
+  LexicalWrapperContext,
+} from '../../context/LexicalWrapperContext';
 import { DRAG_DATA_FORMAT } from '../../plugins/draggable-block/draggableBlockPlugin';
 import {
   $upgradeDSSMediaUrl,
@@ -104,8 +107,9 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   // Lexical's editability isn't reactive; the listener below keeps this in step.
   const [editable, setEditable] = createSignal(editor()?.isEditable() ?? false);
   const canEdit = () => interactable() && editable();
-  const blockId = useMaybeBlockId();
-  const blockName = useMaybeBlockName();
+  // The opened document, which both the document view and the legacy block
+  // provide.
+  const markdownDocument = useMaybeMarkdownDocument();
 
   const [viewerOpen, setViewerOpen] = createSignal(false);
   const [imageHover, setImageHover] = createSignal(false);
@@ -129,6 +133,9 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   const [scale, setScale] = createSignal(props.scale);
   const [anchor, setAnchor] = createSignal<HTMLDivElement>();
   const [inListItem, setInListItem] = createSignal(false);
+  // Whether this image is the editor's own node, rather than one in a
+  // rendered excerpt (a mention preview) that inherits the editor's context.
+  const [editorNode, setEditorNode] = createSignal(false);
   // How the editor's selection holds this image: picked on its own, or inside
   // a text selection. Read from the editor state, so it holds while blurred.
   const [selectedAs, setSelectedAs] = createSignal<'none' | 'node' | 'range'>(
@@ -341,18 +348,32 @@ export function MarkdownImage(props: ImageDecoratorProps) {
     return response.blob();
   };
 
-  const nodeLink = () => {
-    const id = blockId;
-    if (!id || blockName !== 'md') return undefined;
+  // A node of the opened document's own editor: only that editor keeps node
+  // ids the document resolves. A version in history, a comment, a channel or
+  // an excerpt has none.
+  const inDocumentEditor = () =>
+    markdownDocument !== undefined &&
+    isWrapperWithIds(lexicalWrapper) &&
+    editorNode();
+
+  const linkedDocument = () => {
+    if (!markdownDocument || !inDocumentEditor()) return;
+    const kind = markdownDocument.kind();
+    return {
+      // Tasks, snippets and skills open on their own routes.
+      type: kind === 'document' ? 'md' : kind,
+      id: markdownDocument.documentId(),
+    };
+  };
+
+  // Read when copying, so the link carries the node's id as it is then.
+  const nodeLink = (target: { type: string; id: string }) => {
     const nodeId = editor()?.read(() => {
       const node = $getNodeByKey(props.key);
       return node ? $getId(node) : null;
     });
     if (!nodeId) return undefined;
-    return buildSimpleEntityUrl(
-      { type: 'md', id },
-      { [URL_PARAMS.nodeId]: nodeId }
-    );
+    return buildSimpleEntityUrl(target, { [URL_PARAMS.nodeId]: nodeId });
   };
 
   // The decorator's mount is `display: contents`, so the column is the first
@@ -372,7 +393,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   const toolbarActions = (): ImageToolbarActions => {
     const loaded = state() === 'ok';
     const editable = canEdit();
-    const link = nodeLink();
+    const linked = linkedDocument();
     return {
       align:
         editable && !inListItem()
@@ -392,7 +413,13 @@ export function MarkdownImage(props: ImageDecoratorProps) {
       download: loaded
         ? () => downloadImage(getBlob, props.id || 'image')
         : undefined,
-      copyLink: link ? async () => (await copyLink(link)).isOk() : undefined,
+      copyLink: linked
+        ? async () => {
+            const link = nodeLink(linked);
+            if (!link) return false;
+            return (await copyLink(link)).isOk();
+          }
+        : undefined,
       openOriginal: loaded ? () => openExternalUrl(imageUrl()) : undefined,
       setSize:
         editable && loaded
@@ -447,6 +474,9 @@ export function MarkdownImage(props: ImageDecoratorProps) {
 
   onMount(() => {
     setInListItem(!!containerRef.closest('li'));
+    setEditorNode(
+      !!editor()?.getElementByKey(props.key)?.contains(containerRef)
+    );
     imageRef.addEventListener('load', loadImage);
     imageRef.addEventListener('error', onImageError);
     const e = editor();
@@ -623,6 +653,10 @@ export function MarkdownImage(props: ImageDecoratorProps) {
         data-lexical-interactive
         class={cn(
           'relative max-w-full my-4 in-[li]:mt-2 in-[li]:mb-1',
+          // Room for the toolbar above the picture, so it doesn't cover the
+          // text before it. A list item keeps its image close to its text,
+          // and a table cell keeps its row height.
+          inDocumentEditor() && 'mt-12 in-[td]:mt-4 in-[th]:mt-4',
           match(placement())
             .with('left', () => 'mr-auto')
             .with('center', () => 'mx-auto')
