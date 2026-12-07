@@ -42,6 +42,13 @@ full checks live in the detailed runbooks; this page only orders them:
 | A3 | Host configuration PR: `controlPlaneSources` in `Pulumi.prod.yaml`, `nix/hosts/_nixos/firecracker-prod-1.nix`, its `nixosConfigurations` entry, the production client certificate (public half) | Driver | ATP §1.1–1.3 | `nix eval .#nixosConfigurations.firecracker-prod-1.config.networking.hostName` prints `"firecracker-prod-1"`; CI green | revert the PR | No (making the certificate is local; its key goes to Doppler in C1) |
 | A4 | Production release containing #13270, #13273 (in `v2026.12.3.2`) and #13418 | Approver | the normal release; `git merge-base --is-ancestor <commit> <tag>` | ATP §0.1 prints `contained` for each | redeploy the previous tag | Yes |
 | A5 | Control plane (#13858 and its area PRs) | Control plane workers | — | merged | revert | No |
+| A6 | **Blocking.** The first production release containing #12888 (the host API becomes gRPC only) is a coordinated cutover: deploy `agent-harness-service`, then at once `nixos-rebuild` `firecracker-prod-1` to the gRPC host agent built from the same commit. Between the two the harness cannot reach the host | Driver | release as in A4; then, over an IAP tunnel (`gcloud compute start-iap-tunnel firecracker-prod-1 22 --local-host-port=localhost:22222 --zone us-east4-a`): `NIX_SSHOPTS="-p 22222" nixos-rebuild switch --flake .#firecracker-prod-1 --target-host <OS Login user>@localhost --sudo`, from the release's commit | on the host, `firecracker-host client --endpoint <endpoint file> health` answers over gRPC; the harness logs no `computer host unavailable` for the host, and its row's capacity report is under 2 minutes old (ATP §2) | roll back both together: the harness to the previous tag (per-service workflow) and the host with `nixos-rebuild` from that tag's commit; never one without the other | Yes (release and host) |
+
+A6 blocks the release that first carries #12888: an old harness cannot reach
+a gRPC host and a new harness cannot reach an old one, so the host is
+rebuilt from the release's commit right after the harness deploys. Plan the
+window: computers on the host can't be created, woken or reached until both
+are done.
 
 #13974 is ordered at C9b, not here: deployed before production has a staged,
 desired image for each family, every create fails.
