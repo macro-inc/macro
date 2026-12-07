@@ -64,3 +64,31 @@ not json
         }
     );
 }
+
+#[test]
+fn parses_just_declarations() {
+    let justfile = "set shell := ['bash']\nimport 'tooling/just/vars.just'\n[private]\nmod rust 'tooling/just/rust.just'\nmod? web \"apps/web\" # app\nmod seed\n  mod indented\nmodule := 'x'\nmod arg:\nalias clippy := rust::clippy\nimport? \"x.just\"\n";
+    let declarations = parsers::just_declarations(justfile);
+    assert_eq!(
+        declarations.modules,
+        vec![
+            parsers::JustModule {
+                name: "rust",
+                path: Some("tooling/just/rust.just")
+            },
+            parsers::JustModule {
+                name: "web",
+                path: Some("apps/web")
+            },
+            parsers::JustModule {
+                name: "seed",
+                path: None
+            },
+        ]
+    );
+    assert_eq!(
+        declarations.imports,
+        vec!["tooling/just/vars.just", "x.just"]
+    );
+    assert_eq!(declarations.aliases, vec![("clippy", "rust::clippy")]);
+}

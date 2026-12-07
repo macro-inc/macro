@@ -10,7 +10,7 @@ use nom::bytes::complete::{tag, take_till1, take_until, take_while1};
 use nom::character::complete::{char, digit1, line_ending, not_line_ending, space0, space1, u64};
 use nom::combinator::{all_consuming, opt, rest};
 use nom::multi::{many0, separated_list0};
-use nom::sequence::{preceded, separated_pair, terminated};
+use nom::sequence::{delimited, preceded, separated_pair, terminated};
 use serde::Deserialize;
 
 use crate::core::report::CacheCounts;
@@ -142,6 +142,86 @@ pub fn parent_pid_from_stat(text: &str) -> Option<u32> {
     );
     let (_, (_, _state, _, parent)) = parser.parse(after_name).ok()?;
     parent.parse().ok()
+}
+
+/// A `mod` declaration of a justfile: the module's name and its explicit
+/// path, if any (`mod rust 'tooling/just/rust.just'`, `mod? web`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JustModule<'a> {
+    pub name: &'a str,
+    pub path: Option<&'a str>,
+}
+
+/// The declarations of a justfile that name recipes: its modules, the files
+/// it imports and its aliases (`alias clippy := rust::clippy`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct JustDeclarations<'a> {
+    pub modules: Vec<JustModule<'a>>,
+    pub imports: Vec<&'a str>,
+    pub aliases: Vec<(&'a str, &'a str)>,
+}
+
+enum JustDeclaration<'a> {
+    Module(JustModule<'a>),
+    Import(&'a str),
+    Alias(&'a str, &'a str),
+}
+
+/// The `mod`, `import` and `alias` declarations of a justfile, in order.
+/// Declarations start a line; anything else is skipped.
+pub fn just_declarations(text: &str) -> JustDeclarations<'_> {
+    fn name(input: &str) -> IResult<&str, &str> {
+        take_while1(|character: char| {
+            character.is_ascii_alphanumeric() || character == '_' || character == '-'
+        })(input)
+    }
+    fn quoted(input: &str) -> IResult<&str, &str> {
+        alt((
+            delimited(char('\''), take_until("'"), char('\'')),
+            delimited(char('"'), take_until("\""), char('"')),
+        ))
+        .parse(input)
+    }
+    let module = (
+        tag("mod"),
+        opt(char('?')),
+        space1,
+        name,
+        opt(preceded(space1, quoted)),
+    )
+        .map(|(_, _, _, name, path)| JustDeclaration::Module(JustModule { name, path }));
+    let import = (tag("import"), opt(char('?')), space1, quoted)
+        .map(|(_, _, _, path)| JustDeclaration::Import(path));
+    let target = take_while1(|character: char| {
+        character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | ':')
+    });
+    let alias = (
+        tag("alias"),
+        space1,
+        name,
+        space0,
+        tag(":="),
+        space0,
+        target,
+    )
+        .map(|(_, _, name, _, _, _, target)| JustDeclaration::Alias(name, target));
+    let mut declaration = all_consuming(terminated(
+        alt((module, import, alias)),
+        (space0, opt(preceded(char('#'), rest))),
+    ));
+
+    let mut declarations = JustDeclarations::default();
+    for line in text.lines() {
+        match declaration.parse(line) {
+            Ok((_, JustDeclaration::Module(module))) => declarations.modules.push(module),
+            Ok((_, JustDeclaration::Import(path))) => declarations.imports.push(path),
+            Ok((_, JustDeclaration::Alias(name, target))) => {
+                declarations.aliases.push((name, target));
+            }
+            Err(_) => {}
+        }
+    }
+    declarations
 }
 
 /// The `local_store = "<path>"` setting of kache's `config.toml`.

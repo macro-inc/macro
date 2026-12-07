@@ -1,18 +1,37 @@
 use std::ffi::OsString;
 
-use crate::core::identity::{self, Agent, UserIdentity};
+use crate::core::identity::{Agent, Declarations, JustInvocation, UserIdentity};
 
 fn os(arguments: &[&str]) -> Vec<OsString> {
     arguments.iter().map(OsString::from).collect()
 }
+fn recipe(arguments: &[&str]) -> Option<String> {
+    let strings = |values: &[&str]| values.iter().map(|value| value.to_string()).collect();
+    JustInvocation::parse(&os(arguments)).recipe(|path| {
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        match path.as_slice() {
+            [] => Declarations {
+                modules: strings(&["rust", "web"]),
+                aliases: vec![
+                    ("clippy".to_string(), "rust::clippy".to_string()),
+                    ("lint".to_string(), "clippy".to_string()),
+                    ("loop".to_string(), "loop".to_string()),
+                ],
+            },
+            ["web"] => Declarations {
+                modules: strings(&["sqlx", "web"]),
+                aliases: vec![],
+            },
+            _ => Declarations::default(),
+        }
+    })
+}
+
 #[test]
-fn recipe_is_the_first_plain_argument_of_just() {
+fn recipe_is_the_module_path_and_recipe_of_just() {
+    assert_eq!(recipe(&["just", "check", "full"]).as_deref(), Some("check"));
     assert_eq!(
-        identity::recipe_from_just_args(&os(&["just", "check", "full"])),
-        Some("check".to_string())
-    );
-    assert_eq!(
-        identity::recipe_from_just_args(&os(&[
+        recipe(&[
             "just",
             "-f",
             "justfile",
@@ -21,17 +40,57 @@ fn recipe_is_the_first_plain_argument_of_just() {
             "1",
             "X=2",
             "rust-check"
-        ])),
-        Some("rust-check".to_string())
+        ])
+        .as_deref(),
+        Some("rust-check")
     );
     assert_eq!(
-        identity::recipe_from_just_args(&os(&["just", "apps/web/build-wasm"])),
-        Some("apps/web/build-wasm".to_string())
+        recipe(&["just", "rust", "clippy", "-p", "x"]).as_deref(),
+        Some("rust::clippy")
     );
     assert_eq!(
-        identity::recipe_from_just_args(&os(&["just", "--list"])),
-        None
+        recipe(&["just", "web", "sqlx", "prepare"]).as_deref(),
+        Some("web::sqlx::prepare")
     );
+    assert_eq!(recipe(&["just", "web"]).as_deref(), Some("web"));
+    assert_eq!(
+        recipe(&["just", "rust::clippy"]).as_deref(),
+        Some("rust::clippy")
+    );
+    assert_eq!(recipe(&["just", "test", "rust"]).as_deref(), Some("test"));
+    assert_eq!(
+        recipe(&["just", "web::sqlx", "prepare"]).as_deref(),
+        Some("web::sqlx::prepare")
+    );
+    assert_eq!(
+        recipe(&["just", "web", "test", "web"]).as_deref(),
+        Some("web::test")
+    );
+    assert_eq!(
+        recipe(&["just", "clippy", "-p", "x"]).as_deref(),
+        Some("rust::clippy")
+    );
+    assert_eq!(recipe(&["just", "lint"]).as_deref(), Some("rust::clippy"));
+    assert_eq!(recipe(&["just", "loop"]), None);
+    assert_eq!(
+        recipe(&["just", "apps/web/build-wasm"]).as_deref(),
+        Some("apps/web/build-wasm")
+    );
+    assert_eq!(recipe(&["just", "--list"]), None);
+    assert_eq!(recipe(&["just", "Has Space"]), None);
+}
+
+#[test]
+fn just_invocation_keeps_the_justfile_option() {
+    for arguments in [
+        &["just", "--justfile", "x/justfile", "a"][..],
+        &["just", "--justfile=x/justfile", "a"][..],
+        &["just", "-fx/justfile", "a"][..],
+    ] {
+        let invocation = JustInvocation::parse(&os(arguments));
+        assert_eq!(invocation.justfile, Some(OsString::from("x/justfile")));
+        assert_eq!(invocation.words, vec!["a".to_string()]);
+    }
 }
 
 #[test]

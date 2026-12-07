@@ -4,12 +4,12 @@
 use std::ffi::OsString;
 use std::io::Read;
 use std::os::unix::process::ExitStatusExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::{Instant, SystemTime};
 
-use crate::core::identity;
+use crate::core::identity::{Declarations, JustInvocation};
 use crate::core::measurement::{ChildUsage, Ending, Executor, Finished, Job};
 use crate::core::parsers;
 use crate::core::trace::{self, RandomIds};
@@ -191,13 +191,128 @@ pub fn recipe() -> Option<String> {
             .and_then(|program| Path::new(program).file_name())
             .is_some_and(|name| name == "just");
         if is_just {
-            return identity::recipe_from_just_args(&arguments);
+            let invocation = JustInvocation::parse(&arguments);
+            let directory = std::fs::read_link(format!("/proc/{pid}/cwd")).ok();
+            let root = match (&directory, &invocation.justfile) {
+                (Some(directory), Some(justfile)) => Some(directory.join(justfile)),
+                (Some(directory), None) => find_justfile(directory),
+                (None, _) => None,
+            };
+            return invocation.recipe(|path| match &root {
+                Some(root) => declarations(root, path),
+                None => Declarations::default(),
+            });
         }
 
         pid = parent_of(pid)?;
     }
 
     None
+}
+
+const JUSTFILE_NAMES: [&str; 3] = ["justfile", "Justfile", ".justfile"];
+
+/// The justfile `just` finds from `directory`: the nearest one up the tree.
+fn find_justfile(directory: &Path) -> Option<PathBuf> {
+    directory.ancestors().find_map(justfile_in)
+}
+
+fn justfile_in(directory: &Path) -> Option<PathBuf> {
+    JUSTFILE_NAMES
+        .iter()
+        .map(|name| directory.join(name))
+        .find(|candidate| candidate.is_file())
+}
+
+/// The modules (name, absolute explicit path) and aliases a justfile declares.
+#[derive(Default)]
+struct FileDeclarations {
+    modules: Vec<(String, Option<PathBuf>)>,
+    aliases: Vec<(String, String)>,
+}
+
+/// The `mod`, `import` and `alias` declarations of `file` and of the files it
+/// imports (one level), with module paths made absolute.
+fn file_declarations(file: &Path) -> FileDeclarations {
+    let mut modules = Vec::new();
+    let mut aliases = Vec::new();
+    let mut files = vec![file.to_path_buf()];
+    let mut index = 0;
+
+    while let Some(current) = files.get(index).cloned() {
+        index += 1;
+        let Ok(text) = std::fs::read_to_string(&current) else {
+            continue;
+        };
+        let directory = current.parent().unwrap_or(Path::new("/"));
+        let declared = parsers::just_declarations(&text);
+        for module in declared.modules {
+            let path = module.path.map(|path| directory.join(path));
+            modules.push((module.name.to_string(), path));
+        }
+        aliases.extend(
+            declared
+                .aliases
+                .into_iter()
+                .map(|(name, target)| (name.to_string(), target.to_string())),
+        );
+        if index == 1 {
+            files.extend(
+                declared
+                    .imports
+                    .into_iter()
+                    .map(|import| directory.join(import))
+                    .filter(|import| import.is_file()),
+            );
+        }
+    }
+    FileDeclarations { modules, aliases }
+}
+
+/// What the module at `path` below the `root` justfile declares.
+fn declarations(root: &Path, path: &[String]) -> Declarations {
+    let mut file = root.to_path_buf();
+    for name in path {
+        let Some(module) = module_file(&file, name) else {
+            return Declarations::default();
+        };
+        file = module;
+    }
+    let declared = file_declarations(&file);
+    Declarations {
+        modules: declared.modules.into_iter().map(|(name, _)| name).collect(),
+        aliases: declared.aliases,
+    }
+}
+
+/// The file of module `name` declared in `file`, where `just` looks for it.
+fn module_file(file: &Path, name: &str) -> Option<PathBuf> {
+    let directory = file.parent()?;
+    let (_, path) = file_declarations(file)
+        .modules
+        .into_iter()
+        .find(|(module, _)| module == name)?;
+
+    let in_directory = |directory: &Path| {
+        let module = directory.join("mod.just");
+        if module.is_file() {
+            Some(module)
+        } else {
+            justfile_in(directory)
+        }
+    };
+    match path {
+        Some(path) if path.is_dir() => in_directory(&path),
+        Some(path) => path.is_file().then_some(path),
+        None => {
+            let file = directory.join(format!("{name}.just"));
+            if file.is_file() {
+                Some(file)
+            } else {
+                in_directory(&directory.join(name))
+            }
+        }
+    }
 }
 
 /// Just runs a recipe line through `sh -c`, so its process is the
