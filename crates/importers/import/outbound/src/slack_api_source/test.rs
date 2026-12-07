@@ -164,13 +164,16 @@ async fn without_a_usable_slack_api_connection_slack_is_not_connected() {
     assert!(open(&fake).await.is_ok());
 }
 
+/// Whether an error is the one a case expects.
+type Expected = fn(&SlackSourceError) -> bool;
+
 #[tokio::test]
 async fn slack_refusals_become_typed_errors_and_never_empty_pages() {
     let mut limited = answer(StatusCode::TOO_MANY_REQUESTS, "");
     limited
         .headers
         .insert(http::header::RETRY_AFTER, "7".parse().unwrap());
-    let cases: Vec<(ApiResponse, fn(&SlackSourceError) -> bool)> = vec![
+    let cases: Vec<(ApiResponse, Expected)> = vec![
         (
             limited,
             |error| matches!(error, SlackSourceError::RateLimited { retry_after } if *retry_after == Some(Duration::from_secs(7))),
