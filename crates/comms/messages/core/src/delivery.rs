@@ -201,8 +201,12 @@ impl<
             .filter(|m| m.entity_type == "user")
             .map(|m| m.entity_id.clone())
             .collect();
+        // A silent post only has to grant a mention's link access, which only
+        // a document confers.
         let silent = policy == PostMessageNotificationPolicy::Silent;
-        if silent && mentioned.is_empty() {
+        let may_grant_access =
+            matches!(event.parent, MessageParent::Document(_)) && !mentioned.is_empty();
+        if silent && !may_grant_access {
             return realtime;
         }
         let mut context = self
@@ -212,10 +216,7 @@ impl<
         // Only document link sharing confers explicit visibility on mention.
         // A silent post still confers it: the policy narrows who hears about
         // a message, never who can open what it mentions them in.
-        if let MessageParent::Document(_) = &event.parent
-            && let Some(level) = context.link_share_access
-            && !mentioned.is_empty()
-        {
+        if may_grant_access && let Some(level) = context.link_share_access {
             match uuid::Uuid::parse_str(&event.parent.entity_id()) {
                 Ok(document) => {
                     self.sharing
