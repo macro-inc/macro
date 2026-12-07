@@ -7687,6 +7687,7 @@ dependencies = [
 name = "connector_outbound"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "connector_core",
  "workspace-hack",
 ]
