@@ -1,3 +1,5 @@
+import { RibbonSkeleton } from '@core/component/OfficeRibbon/skeleton';
+import { isMobile } from '@core/mobile/isMobile';
 import { Skeleton } from '@ui/components/Skeleton';
 import { For, type JSX, Show } from 'solid-js';
 
@@ -26,24 +28,18 @@ function placeholder(row: number, column: number) {
 
 /**
  * What the skeleton stands in for: the grid alone (inside the editor, under
- * its real toolbar) or the editor (toolbar, formula bar, grid).
+ * its real ribbon) or the editor (ribbon, formula bar, grid).
  */
 export type SpreadsheetSkeletonFrame = 'grid' | 'editor';
 
-/** The formatting toolbar and the formula bar, at their real heights. */
+/** The ribbon and the formula bar, at their real heights. */
 function EditorBarsSkeleton() {
   return (
     <>
-      <div class="shrink-0 border-b border-edge-muted">
-        <div class="flex h-10 items-center gap-3 px-3 touch:h-[48px] touch:px-1">
-          <Skeleton.Box radius="sm" class="h-5 w-16" />
-          <Skeleton.Box radius="sm" class="h-5 w-12" />
-          <Skeleton.Box radius="sm" class="h-5 w-28" />
-          <Skeleton.Box radius="sm" class="h-5 w-24" />
-          <Skeleton.Box radius="sm" class="h-5 w-36" />
-          <Skeleton.Box radius="sm" class="h-5 w-20" />
-        </div>
-      </div>
+      {/* A phone has no ribbon: its commands are in a bar at the bottom. */}
+      <Show when={!isMobile()}>
+        <RibbonSkeleton tabs={4} />
+      </Show>
       <div class="flex h-7 shrink-0 items-center border-b border-edge-muted touch:h-[44px]">
         <div class="flex h-full w-24 shrink-0 items-center border-r border-edge-muted px-3 touch:w-18 touch:px-2">
           <Skeleton.Line size="xs" width={16} />

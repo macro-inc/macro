@@ -133,13 +133,8 @@ test('a chart inserted as a waterfall becomes a funnel and downloads as chartEx'
 }) => {
   await sheet(page, 'Cash');
   await page.locator('[data-address="A3"]').click();
-  await page
-    .getByRole('button', {
-      name: 'Insert chart, image or checkbox',
-      exact: true,
-    })
-    .click();
-  await page.getByRole('menuitem', { name: 'More charts' }).click();
+  await page.getByTestId('spreadsheet-tab-insert').click();
+  await page.getByRole('button', { name: 'More charts', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Waterfall', exact: true }).click();
   const chart = page.getByRole('figure', { name: 'Chart: Amount' });
   await expect(chart).toBeFocused();

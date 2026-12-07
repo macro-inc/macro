@@ -20,8 +20,8 @@ import {
   createGridController,
   type GridController,
 } from '../primitives/create-grid-controller';
+import { FormulaBar } from './FormulaBar';
 import { SpreadsheetGrid } from './SpreadsheetGrid';
-import { FormulaBar } from './SpreadsheetToolbar';
 
 // The formula bar shares a module with toolbar buttons; their app hotkey
 // infrastructure is not mounted by this editor interaction fixture.

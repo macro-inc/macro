@@ -7,20 +7,28 @@ formatting, named tables with typed columns, filters, group by views and totals,
 Excel workbook import/export,
 CSV import/value export, find and replace, range sorting, local undo/redo, and
 live collaboration. Existing uploaded `.xlsx` files are not
-automatically converted; open **Import and export** at the bottom right of a native
-spreadsheet, then choose **Import…**.
+automatically converted; use **Import** at the bottom right of a native
+spreadsheet.
 
-The document title sits above a compact formatting ribbon. **Paste special** offers
-paste and values-only paste; **View options** toggles gridlines, the formula bar,
+The document title sits above an Excel-style ribbon
+(`components/SpreadsheetRibbon.tsx`, on the shared
+`@core/component/OfficeRibbon`) with Home, Insert, Data, Review (when comments
+are on) and View tabs. Home holds the clipboard (**Paste**, whose menu
+**Paste special** offers paste and values-only paste), font, alignment and
+number groups, and Editing: **AutoSum** (the **Functions** menu), **Fill**,
+**Clear** and **Find and replace**. Insert holds tables, charts, images,
+checkboxes and comments; Data holds sorting, whitespace trimming, **Dropdown…**
+and **Goal Seek…**. View sets the zoom and toggles gridlines, the formula bar,
 and formula display. Gridlines are saved with each sheet (`metadata.gridlines`,
 Excel's `showGridLines`), so only editors change them; the formula bar and
 formula display are local. Gridlines are the app's ink at 12% over the cell
 background (Google Sheets' `#e2e3e3` on white), in every theme. A fill hides the
 gridlines around its cell, and a border replaces the gridline it lies on.
-**Functions** inserts formulas, while **Format and data**
-contains sorting, whitespace trimming, Goal Seek, fill, and clear actions. **Find and replace**
-is a direct ribbon button. The footer's **Import and export** button also contains
-Excel and CSV downloads and stays visible beside horizontally scrolling sheet tabs.
+On a phone (`isMobile()`) the ribbon gives way to a bottom bar
+(`SpreadsheetPhoneBar`): Undo, Redo, Format, Insert, Comment and More commands,
+which open the ribbon's tabs as a sheet of tiles. The footer's **Import** button
+and **Download** menu (Excel and CSV) stay visible beside horizontally
+scrolling sheet tabs.
 
 ## Ownership and integration
 
@@ -39,7 +47,7 @@ frontend feature layers:
 | `context/spreadsheet-source.ts` | Narrow document, connection, and presence source contract. |
 | `queries/spreadsheet-session.ts` | Connect the shared collaboration engine, snapshots, WAL, and transport. |
 | `primitives/` | Reactive document state, local history, and grid interaction. |
-| `components/` | Presentational grid, formula bar, toolbar, and the cell-grid loading skeleton. |
+| `components/` | Presentational grid, formula bar, ribbon and phone command bar, and the cell-grid loading skeleton. |
 | `views/SpreadsheetEditor.tsx` | Compose the editor and load the calculation engine. |
 
 The editor fills its split beneath the shared document title bar. Saved documents
@@ -226,7 +234,7 @@ while the grid stays responsive.
 
 A table is a named range with a header row, data rows and an optional total
 (footer) row, with Google Sheets' table features and Excel's file format.
-**Format and data → Convert to table**, the cell menu or ⌘/Ctrl+Alt+T converts
+**Insert → Table**, the cell menu or ⌘/Ctrl+Alt+T converts
 at once, as Google Sheets does: a single cell converts the block of filled cells
 around it (`currentRegion`), an empty cell becomes a blank four-column table,
 and each column takes the type its values suggest. `primitives/create-table-actions.ts`
@@ -451,7 +459,7 @@ compare formula, error, and formatting behavior before replacing it.
   show in parentheses and zero as a dash. It exports as Excel's built-in accounting
   format, and imported dollar formats with a repeated fill (`*`) open as accounting.
   Date/time displays are deterministic UTC.
-  **Number format → Date formats** offers date presets (`mmm yyyy`, `mmm dd, yyyy`,
+  The **Number format** menu's **Date formats** offer presets (`mmm yyyy`, `mmm dd, yyyy`,
   `mm/dd/yyyy`, `dd/mm/yyyy`, `yyyy-mm-dd`, `d mmm yyyy`, `dddd, mmmm d, yyyy`) and
   **Custom date and time…** (`components/DateFormatDialog.tsx`), which takes any
   Excel date or time code with a live preview. Both store the code as the cell's
@@ -504,10 +512,10 @@ compare formula, error, and formatting behavior before replacing it.
   toggles the selection (all checked unless all already are); formulas keep
   their result. Shift/Ctrl/Cmd clicks on a box select instead. Delete unchecks
   boxes, then removes them on the next press, as Excel does.
-- The toolbar's Insert menu adds a chart of the selection (from one cell, of
+- The Insert tab's **Chart** menu adds a chart of the selection (from one cell, of
   the block of filled cells around it, read as Excel reads it:
-  `core/chart-builder.ts`), an image file, or checkboxes, as one undoable change. Its More
-  charts submenu holds radar, filled radar, bubble (x values, then pairs of
+  `core/chart-builder.ts`); **Image** and **Checkbox** beside it add an image
+  file or checkboxes, each as one undoable change. **More charts** holds radar, filled radar, bubble (x values, then pairs of
   values and sizes), stock (three or four series: high, low and close, with
   open first for up-down bars), contour, histogram, waterfall, funnel, box and
   whisker, treemap and sunburst charts; Edit chart also offers pareto, pie of
@@ -517,7 +525,7 @@ compare formula, error, and formatting behavior before replacing it.
   dialog changes a chart's type, title, legend and data. Edited charts are
   exported as Macro writes them, without the part Excel saved. Ctrl+Alt+5
   selects a drawing from the grid and Tab moves between them.
-- **Format and data → Goal Seek…** finds the number that makes a formula cell
+- **Data → Goal Seek…** finds the number that makes a formula cell
   reach a typed value, then writes it when confirmed. The search runs on a copy
   of the calculated workbook, so cancel leaves every cell as it was.
 - Filters outside tables, editing named ranges, and automatic spill expansion
@@ -579,7 +587,7 @@ Import keeps what Excel calculates and shows:
   `components/CellListMenu.tsx` anchors the non-modal list to the cell: below it,
   or above or beside it when there is no room, never over it. While a list is
   open, pressing another dropdown cell opens that cell's list instead.
-  `components/DropdownDialog.tsx` (Format and data → Dropdown…, or the cell menu)
+  `components/DropdownDialog.tsx` (Data → Dropdown…, or the cell menu)
   adds, edits and removes list rules on the selection through
   `packages/spreadsheet/src/data-validation.ts`, which the AI `set_dropdown` and
   `clear_validation` operations share: a new rule takes its range out of the rules

@@ -2,10 +2,34 @@ import { fileURLToPath } from 'node:url';
 import { expect, type Page, test } from '@playwright/test';
 import ExcelJS from 'exceljs';
 
-async function menu(page: Page, name: string, item: string | RegExp) {
-  await page.getByRole('button', { name, exact: true }).click();
-  await page.getByRole('menuitem', { name: item, exact: true }).click();
+type RibbonTab = 'home' | 'insert' | 'data' | 'view';
+
+/** Opens a ribbon tab, whose commands then show in the ribbon. */
+async function ribbonTab(page: Page, tab: RibbonTab) {
+  await page.getByTestId(`spreadsheet-tab-${tab}`).click();
 }
+
+/** A row of an open menu: a command, a choice or a setting. */
+function menuItem(page: Page, name: string) {
+  return page
+    .getByRole('menuitem', { name, exact: true })
+    .or(page.getByRole('menuitemradio', { name, exact: true }))
+    .or(page.getByRole('menuitemcheckbox', { name, exact: true }));
+}
+
+async function menu(page: Page, name: string, item: string) {
+  await page.getByRole('button', { name, exact: true }).click();
+  await menuItem(page, item).click();
+}
+
+/** Runs a ribbon command, opening its tab first. */
+async function ribbon(page: Page, tab: RibbonTab, name: string) {
+  await ribbonTab(page, tab);
+  await page.getByRole('button', { name, exact: true }).click();
+}
+
+const sheetTabs = (page: Page) =>
+  page.getByRole('tablist', { name: 'Workbook sheets' }).getByRole('tab');
 
 async function edit(page: Page, address: string, text: string) {
   await page.locator(`[data-address="${address}"]`).dblclick();
@@ -146,7 +170,7 @@ test('menu dismissal preserves the outside input while actions and Escape return
     exact: true,
   });
 
-  for (const name of ['Number format', 'Format and data']) {
+  for (const name of ['Number format', 'Clear']) {
     await page.getByRole('button', { name, exact: true }).click();
     await address.click();
     await expect(page.getByRole('menu')).toBeHidden();
@@ -156,7 +180,10 @@ test('menu dismissal preserves the outside input while actions and Escape return
     await expect(address).toHaveValue('C2');
 
     await page.getByRole('button', { name, exact: true }).click();
-    await formula.click();
+    // The open menu may hang over the bar's start: click its far end.
+    const bar = await formula.boundingBox();
+    if (!bar) throw new Error('Formula bar is not visible.');
+    await formula.click({ position: { x: bar.width - 8, y: bar.height / 2 } });
     await expect(page.getByRole('menu')).toBeHidden();
     await expect(formula).toBeFocused();
     await formula.fill('42');
@@ -172,7 +199,7 @@ test('menu dismissal preserves the outside input while actions and Escape return
   await menu(page, 'Number format', 'Currency $1,234.00');
   await expect(grid).toBeFocused();
   await expect(page.locator('[data-address="C2"]')).toHaveText('$42.00');
-  await menu(page, 'Format and data', 'Clear formatting');
+  await menu(page, 'Clear', 'Clear formatting');
   await expect(grid).toBeFocused();
   await expect(page.locator('[data-address="C2"]')).toHaveText('42');
   await menu(page, 'Functions', 'SUM Add values');
@@ -190,18 +217,19 @@ test('view options toggle display directly and return focus to the selected cell
   const total = page.locator('[data-address="B4"]');
   await total.click();
 
+  await ribbonTab(page, 'view');
+  await expect(grid).toBeFocused();
   for (const name of ['Gridlines', 'Formula bar', 'Formulas']) {
-    await page
-      .getByRole('button', { name: 'View options', exact: true })
-      .click();
-    const option = page.getByRole('menuitemcheckbox', { name, exact: true });
+    const option = page.getByRole('button', { name, exact: true });
     await expect(option).toHaveAttribute(
-      'aria-checked',
+      'aria-pressed',
       name === 'Formulas' ? 'false' : 'true'
     );
     await option.click();
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('menu')).toBeHidden();
+    await expect(option).toHaveAttribute(
+      'aria-pressed',
+      name === 'Formulas' ? 'true' : 'false'
+    );
     await expect(grid).toBeFocused();
     await expect(total).toHaveAttribute('aria-selected', 'true');
   }
@@ -212,11 +240,7 @@ test('view options toggle display directly and return focus to the selected cell
   await expect(formulaBar).toBeHidden();
   await expect(total).toHaveText('=SUM(B2:B3)');
 
-  await page.getByRole('button', { name: 'View options', exact: true }).click();
-  await page
-    .getByRole('menuitemcheckbox', { name: 'Formula bar', exact: true })
-    .click();
-  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Formula bar', exact: true }).click();
   await expect(formulaBar).toBeVisible();
   await expect(formulaBar).toHaveValue('=SUM(B2:B3)');
   await expect(grid).toBeFocused();
@@ -225,16 +249,10 @@ test('view options toggle display directly and return focus to the selected cell
 test('saves gridlines with each sheet and keeps them through Excel', async ({
   page,
 }) => {
-  const option = page.getByRole('menuitemcheckbox', {
-    name: 'Gridlines',
-    exact: true,
-  });
+  const option = page.getByRole('button', { name: 'Gridlines', exact: true });
   async function toggleGridlines() {
-    await page
-      .getByRole('button', { name: 'View options', exact: true })
-      .click();
+    await ribbonTab(page, 'view');
     await option.click();
-    await page.keyboard.press('Escape');
   }
   const cell = page.locator('[data-address="C3"]');
   const hidden = 'rgba(0, 0, 0, 0)';
@@ -268,7 +286,7 @@ test('saves gridlines with each sheet and keeps them through Excel', async ({
   await expect(cell).toHaveCSS('border-bottom-color', hidden);
 
   const downloaded = page.waitForEvent('download');
-  await menu(page, 'Import and export', 'Download as Excel (.xlsx)');
+  await menu(page, 'Download', 'Download as Excel (.xlsx)');
   const path = await (await downloaded).path();
   if (!path) throw new Error('Workbook download missing');
   const exported = new ExcelJS.Workbook();
@@ -295,10 +313,9 @@ test('saves gridlines with each sheet and keeps them through Excel', async ({
   await expect(cell).toHaveCSS('border-bottom-color', hidden);
 
   await page.evaluate(() => window.spreadsheetFixture.setReadonly(true));
-  await page.getByRole('button', { name: 'View options', exact: true }).click();
-  await expect(option).toHaveAttribute('aria-checked', 'false');
+  await ribbonTab(page, 'view');
+  await expect(option).toHaveAttribute('aria-pressed', 'false');
   await expect(option).toBeDisabled();
-  await page.keyboard.press('Escape');
 });
 
 test('creates and renames sheets, recalculates cross-sheet formulas, and protects viewer edits', async ({
@@ -333,14 +350,16 @@ test('creates and renames sheets, recalculates cross-sheet formulas, and protect
     page.getByRole('button', { name: 'Paste special', exact: true })
   ).toBeDisabled();
   await expect(
-    page.getByRole('button', { name: 'Format and data', exact: true })
+    page.getByRole('button', { name: 'Clear', exact: true })
   ).toBeDisabled();
-  await page
-    .getByRole('button', { name: 'Import and export', exact: true })
-    .click();
+  await ribbonTab(page, 'data');
   await expect(
-    page.getByRole('menuitem', { name: 'Import…', exact: true })
+    page.getByRole('button', { name: 'Sort selected range A → Z', exact: true })
   ).toBeDisabled();
+  await expect(
+    page.getByRole('button', { name: 'Import', exact: true })
+  ).toBeDisabled();
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
   await expect(
     page.getByRole('menuitem', {
       name: 'Download as Excel (.xlsx)',
@@ -408,7 +427,7 @@ test('imports independent XLSX through the file picker and exports real formulas
   page,
 }) => {
   const chooser = page.waitForEvent('filechooser');
-  await menu(page, 'Import and export', 'Import…');
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles(
     fileURLToPath(
       new URL('../core/xlsx-fixtures/openpyxl-reference.xlsx', import.meta.url)
@@ -421,14 +440,14 @@ test('imports independent XLSX through the file picker and exports real formulas
     page.getByRole('radio', { name: /Insert new sheets/ })
   ).toBeChecked();
   await page.getByRole('button', { name: 'Import workbook' }).click();
-  await expect(page.getByRole('tab')).toHaveCount(3);
+  await expect(sheetTabs(page)).toHaveCount(3);
   await expect(
     page.getByRole('tab', { name: 'Overview', exact: true })
   ).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('[data-address="A1"]')).toHaveText('25');
 
   const downloaded = page.waitForEvent('download');
-  await menu(page, 'Import and export', 'Download as Excel (.xlsx)');
+  await menu(page, 'Download', 'Download as Excel (.xlsx)');
   const download = await downloaded;
   expect(download.suggestedFilename()).toBe('Spreadsheet fixture.xlsx');
   const path = await download.path();
@@ -454,7 +473,7 @@ test('imports a macro-enabled .xlsm without its macros and exports a macro-free 
   page,
 }) => {
   const chooser = page.waitForEvent('filechooser');
-  await menu(page, 'Import and export', 'Import…');
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles(
     fileURLToPath(
       new URL('../core/xlsx-fixtures/poi-simple-macro.xlsm', import.meta.url)
@@ -465,13 +484,13 @@ test('imports a macro-enabled .xlsm without its macros and exports a macro-free 
   await expect(dialog).toContainText('VBA macros are not imported.');
   await page.getByRole('radio', { name: /Replace workbook/ }).check();
   await page.getByRole('button', { name: 'Import workbook' }).click();
-  await expect(page.getByRole('tab')).toHaveCount(3);
+  await expect(sheetTabs(page)).toHaveCount(3);
   await expect(page.locator('[data-address="A1"]')).toHaveText(
     'This is a macro workbook'
   );
 
   const downloaded = page.waitForEvent('download');
-  await menu(page, 'Import and export', 'Download as Excel (.xlsx)');
+  await menu(page, 'Download', 'Download as Excel (.xlsx)');
   const download = await downloaded;
   expect(download.suggestedFilename()).toBe('Spreadsheet fixture.xlsx');
   const path = await download.path();
@@ -499,7 +518,7 @@ test('explains that legacy .xls workbooks convert when uploaded', async ({
   page,
 }) => {
   const chooser = page.waitForEvent('filechooser');
-  await menu(page, 'Import and export', 'Import…');
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles({
     name: 'budget.xls',
     mimeType: 'application/vnd.ms-excel',
@@ -520,7 +539,7 @@ test('undo restores the original workbook after replacing it with an Excel impor
 }) => {
   await edit(page, 'C2', 'Keep this work');
   const chooser = page.waitForEvent('filechooser');
-  await menu(page, 'Import and export', 'Import…');
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles(
     fileURLToPath(
       new URL('../core/xlsx-fixtures/openpyxl-reference.xlsx', import.meta.url)
@@ -528,10 +547,10 @@ test('undo restores the original workbook after replacing it with an Excel impor
   );
   await page.getByRole('radio', { name: /Replace workbook/ }).check();
   await page.getByRole('button', { name: 'Import workbook' }).click();
-  await expect(page.getByRole('tab')).toHaveCount(2);
+  await expect(sheetTabs(page)).toHaveCount(2);
   await expect(page.locator('[data-address="A1"]')).toHaveText('25');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.getByRole('tab')).toHaveCount(1);
+  await expect(sheetTabs(page)).toHaveCount(1);
   await expect(
     page.getByRole('tab', { name: 'Sheet1', exact: true })
   ).toHaveAttribute('aria-selected', 'true');
@@ -540,7 +559,7 @@ test('undo restores the original workbook after replacing it with an Excel impor
   );
   await expect(page.locator('[data-address="B4"]')).toHaveText('30');
   await page.getByRole('button', { name: 'Redo', exact: true }).click();
-  await expect(page.getByRole('tab')).toHaveCount(2);
+  await expect(sheetTabs(page)).toHaveCount(2);
   await expect(page.locator('[data-address="A1"]')).toHaveText('25');
 });
 
@@ -602,7 +621,7 @@ test('a full workbook keeps sheet navigation and footer controls within a narrow
       .addWorksheet(`Quarter ${index} detailed forecast`)
       .getCell('A1').value = index;
   const chooser = page.waitForEvent('filechooser');
-  await menu(page, 'Import and export', 'Import…');
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles({
     name: 'Forecast.xlsx',
     mimeType:
@@ -611,7 +630,7 @@ test('a full workbook keeps sheet navigation and footer controls within a narrow
   });
   await page.getByRole('radio', { name: /Replace workbook/ }).check();
   await page.getByRole('button', { name: 'Import workbook' }).click();
-  await expect(page.getByRole('tab')).toHaveCount(10);
+  await expect(sheetTabs(page)).toHaveCount(10);
   const first = page.getByRole('tab', {
     name: 'Quarter 1 detailed forecast',
     exact: true,
@@ -647,12 +666,12 @@ test('a full workbook keeps sheet navigation and footer controls within a narrow
       ).toBeInViewport({ ratio: 0.95 });
     }
     const fileMenu = page.getByRole('button', {
-      name: 'Import and export',
+      name: 'Download',
       exact: true,
     });
     await expect(fileMenu).toBeInViewport({ ratio: 0.95 });
     const bounds = await fileMenu.boundingBox();
-    if (!bounds) throw new Error('Import and export button is not visible.');
+    if (!bounds) throw new Error('Download button is not visible.');
     expect(bounds.width).toBeLessThanOrEqual(36);
     expect(bounds.height).toBeLessThanOrEqual(36);
     expect(bounds.x + bounds.width).toBeGreaterThanOrEqual(width - 16);
@@ -697,7 +716,7 @@ test('ribbon formatting and data actions preserve the range, formulas, focus, an
     'normal'
   );
 
-  await menu(page, 'Format and data', 'Sort selected range Z → A');
+  await ribbon(page, 'data', 'Sort selected range Z → A');
   await expect(page.getByRole('grid', { name: 'Spreadsheet' })).toBeFocused();
   await expect(address).toHaveValue('A2:B3');
   await expect(page.locator('[data-address="A2"]')).toHaveText('Engineering');
@@ -717,7 +736,8 @@ test('ribbon formatting and data actions preserve the range, formulas, focus, an
     'font-style',
     'italic'
   );
-  await menu(page, 'Format and data', 'Clear formatting');
+  await ribbonTab(page, 'home');
+  await menu(page, 'Clear', 'Clear formatting');
   await expect(page.getByRole('grid', { name: 'Spreadsheet' })).toBeFocused();
   await expect(address).toHaveValue('A2:B3');
   await expect(page.locator('[data-address="A2"]')).toHaveCSS(
@@ -749,9 +769,11 @@ test('double-click renames tabs and right-click actions target the clicked sheet
 
   const second = page.getByRole('tab', { name: 'Sheet2', exact: true });
   await second.click({ button: 'right' });
-  await expect(page.locator('[role=tab][aria-selected=true]')).toHaveText(
-    'Sheet2'
-  );
+  await expect(
+    page.locator(
+      '[aria-label="Workbook sheets"] [role=tab][aria-selected=true]'
+    )
+  ).toHaveText('Sheet2');
   await page.getByRole('menuitem', { name: 'Rename', exact: true }).click();
   await expect(name).toBeFocused();
   await expect(name).toHaveValue('Sheet2');
@@ -765,7 +787,7 @@ test('double-click renames tabs and right-click actions target the clicked sheet
     .getByRole('tab', { name: 'Budget', exact: true })
     .click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Duplicate', exact: true }).click();
-  await expect(page.getByRole('tab')).toHaveCount(3);
+  await expect(sheetTabs(page)).toHaveCount(3);
   await expect(page.locator('[data-address="B4"]')).toHaveText('30');
   await page.evaluate(() => window.spreadsheetFixture.setReadonly(true));
   const budget = page.getByRole('tab', { name: 'Budget', exact: true });
@@ -785,7 +807,7 @@ test('dragging a tab reorders sheets, keeps formulas, and undoes', async ({
   await add.click();
   await edit(page, 'A1', '=Sheet1!B4*2');
   await add.click();
-  const tabs = page.getByRole('tab');
+  const tabs = sheetTabs(page);
   await expect(tabs).toHaveText(['Sheet1', 'Sheet2', 'Sheet3']);
 
   const tab = (name: string) => page.getByRole('tab', { name, exact: true });
@@ -825,7 +847,7 @@ test('imports, edits and exports an independent financial workbook using real wo
   page,
 }) => {
   const chooser = page.waitForEvent('filechooser');
-  await menu(page, 'Import and export', 'Import…');
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles(
     fileURLToPath(
       new URL('../core/xlsx-fixtures/financial-model.xlsx', import.meta.url)
@@ -837,11 +859,7 @@ test('imports, edits and exports an independent financial workbook using real wo
     '(1,250,000.13)'
   );
   await expect(page.locator('[data-address="B14"]')).toHaveText('25');
-  await page.getByRole('button', { name: 'View options', exact: true }).click();
-  await page
-    .getByRole('menuitemcheckbox', { name: 'Gridlines', exact: true })
-    .click();
-  await page.keyboard.press('Escape');
+  await ribbon(page, 'view', 'Gridlines');
   await expect(page.locator('[data-address="B18"]')).toHaveCSS(
     'border-bottom-style',
     'double'
@@ -859,7 +877,7 @@ test('imports, edits and exports an independent financial workbook using real wo
     '(2,500,000.13)'
   );
   const downloaded = page.waitForEvent('download');
-  await menu(page, 'Import and export', 'Download as Excel (.xlsx)');
+  await menu(page, 'Download', 'Download as Excel (.xlsx)');
   const path = await (await downloaded).path();
   if (!path) throw new Error('Workbook download missing');
   const workbook = new ExcelJS.Workbook();
@@ -1052,7 +1070,7 @@ test('@ dates enter date values that formulas and Excel read as dates', async ({
   await expect(page.locator('[data-address="C6"]')).toHaveText('30');
 
   const downloaded = page.waitForEvent('download');
-  await menu(page, 'Import and export', 'Download as Excel (.xlsx)');
+  await menu(page, 'Download', 'Download as Excel (.xlsx)');
   const path = await (await downloaded).path();
   if (!path) throw new Error('Workbook download missing');
   const workbook = new ExcelJS.Workbook();

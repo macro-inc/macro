@@ -13,12 +13,8 @@ const drawings = async (page: Page) =>
     ?.drawings ?? [];
 
 async function insertChart(page: Page, type: string) {
-  await page
-    .getByRole('button', {
-      name: 'Insert chart, image or checkbox',
-      exact: true,
-    })
-    .click();
+  await page.getByTestId('spreadsheet-tab-insert').click();
+  await page.getByRole('button', { name: 'Insert chart', exact: true }).click();
   await page.getByRole('menuitem', { name: type, exact: true }).click();
 }
 
@@ -92,9 +88,7 @@ test('a chart of the table around a cell is inserted beside it and edited', asyn
   await expect(chart).toBeVisible();
 
   const downloaded = page.waitForEvent('download');
-  await page
-    .getByRole('button', { name: 'Import and export', exact: true })
-    .click();
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
   await page
     .getByRole('menuitem', { name: 'Download as Excel (.xlsx)', exact: true })
     .click();

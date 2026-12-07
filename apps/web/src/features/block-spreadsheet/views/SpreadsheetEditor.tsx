@@ -1,3 +1,4 @@
+import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { cellPlainText } from '@macro-inc/spreadsheet/cell-mentions';
@@ -31,6 +32,7 @@ import {
   DropdownDialog,
   type DropdownDialogState,
 } from '../components/DropdownDialog';
+import { FormulaBar } from '../components/FormulaBar';
 import {
   SpreadsheetFileMenu,
   SpreadsheetImportButton,
@@ -46,12 +48,12 @@ import {
   SpreadsheetGrid,
 } from '../components/SpreadsheetGrid';
 import type { HeaderAction } from '../components/SpreadsheetHeaderMenu';
+import {
+  SpreadsheetPhoneBar,
+  SpreadsheetRibbon,
+} from '../components/SpreadsheetRibbon';
 import { SpreadsheetSheetTabs } from '../components/SpreadsheetSheetTabs';
 import { SpreadsheetSkeleton } from '../components/SpreadsheetSkeleton';
-import {
-  FormulaBar,
-  SpreadsheetToolbar,
-} from '../components/SpreadsheetToolbar';
 import {
   SpreadsheetImportDialog,
   SpreadsheetSheetDialog,
@@ -86,7 +88,10 @@ import {
   type SpreadsheetCellStyle,
 } from '../core/spreadsheet-document';
 import { spreadsheetCursors } from '../core/spreadsheet-presence';
-import type { SpreadsheetCommand } from '../core/toolbar-types';
+import type {
+  SpreadsheetCommand,
+  SpreadsheetToolbarProps,
+} from '../core/toolbar-types';
 import { SPREADSHEET_MAX_SHEETS } from '../core/workbook-document';
 import { CSV_MAX_BYTES } from '../core/workbook-file-types';
 import { cellNumberFormat } from '../core/xlsx-styles';
@@ -900,6 +905,72 @@ export function SpreadsheetEditor(props: {
     );
   });
 
+  /** What the ribbon and the phone's command bar show and do (getters, so
+   * they stay reactive when spread). */
+  const ribbonProps: SpreadsheetToolbarProps = {
+    get onComment() {
+      return props.comments ? addComment : undefined;
+    },
+    get canComment() {
+      return props.comments?.canComment();
+    },
+    get readonly() {
+      return !editable() || actions.pending() || !!workbookActions.busy();
+    },
+    get canUndo() {
+      return props.store.canUndo();
+    },
+    get canRedo() {
+      return props.store.canRedo();
+    },
+    get cell() {
+      return {
+        ...activeCell(),
+        ...selectionToggleStyles(props.store.cells(), grid.selection()),
+      };
+    },
+    get inTable() {
+      return !!tableActions.activeTable();
+    },
+    get zoom() {
+      return zoom();
+    },
+    get showGridlines() {
+      return showGridlines();
+    },
+    get showFormulaBar() {
+      return showFormulaBar();
+    },
+    get showFormulas() {
+      return showFormulas();
+    },
+    onZoom: setZoom,
+    onCommand: menuCommand,
+    onRestoreFocus: restoreEditorFocus,
+    onStyle: (style) => {
+      grid.format(style);
+      focusGrid();
+    },
+    onInsertChart: (type) => {
+      grid.commit();
+      actions.clearNotice();
+      drawingActions.insertChart(type);
+    },
+    onInsertImage: () => imageInput.click(),
+    get onSelectDrawings() {
+      return props.store.activeSheet().metadata?.drawings?.length
+        ? () => {
+            const [first] = [
+              ...(props.store.activeSheet().metadata?.drawings ?? []),
+            ].sort(
+              (a, b) => a.from.row - b.from.row || a.from.column - b.from.column
+            );
+            if (first) showDrawing(first.id);
+          }
+        : undefined;
+    },
+  };
+
   return (
     <section
       ref={editorElement}
@@ -985,48 +1056,9 @@ export function SpreadsheetEditor(props: {
           </div>
         )}
       </Show>
-      <SpreadsheetToolbar
-        onComment={props.comments ? addComment : undefined}
-        canComment={props.comments?.canComment()}
-        readonly={!editable() || actions.pending() || !!workbookActions.busy()}
-        canUndo={props.store.canUndo()}
-        canRedo={props.store.canRedo()}
-        cell={{
-          ...activeCell(),
-          ...selectionToggleStyles(props.store.cells(), grid.selection()),
-        }}
-        inTable={!!tableActions.activeTable()}
-        zoom={zoom()}
-        showGridlines={showGridlines()}
-        showFormulaBar={showFormulaBar()}
-        showFormulas={showFormulas()}
-        onZoom={setZoom}
-        onCommand={menuCommand}
-        onRestoreFocus={restoreEditorFocus}
-        onStyle={(style) => {
-          grid.format(style);
-          focusGrid();
-        }}
-        onInsertChart={(type) => {
-          grid.commit();
-          actions.clearNotice();
-          drawingActions.insertChart(type);
-        }}
-        onInsertImage={() => imageInput.click()}
-        onSelectDrawings={
-          props.store.activeSheet().metadata?.drawings?.length
-            ? () => {
-                const [first] = [
-                  ...(props.store.activeSheet().metadata?.drawings ?? []),
-                ].sort(
-                  (a, b) =>
-                    a.from.row - b.from.row || a.from.column - b.from.column
-                );
-                if (first) showDrawing(first.id);
-              }
-            : undefined
-        }
-      />
+      <Show when={!isMobile()}>
+        <SpreadsheetRibbon {...ribbonProps} />
+      </Show>
       <input
         ref={imageInput}
         type="file"
@@ -1477,6 +1509,9 @@ export function SpreadsheetEditor(props: {
           />
         </div>
       </div>
+      <Show when={isMobile()}>
+        <SpreadsheetPhoneBar {...ribbonProps} />
+      </Show>
       <ChartDialog
         settings={(() => {
           const id = drawingActions.editing();

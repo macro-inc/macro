@@ -16,8 +16,8 @@ test('a dropdown added from the menu shows arrows, offers its choices and reject
   const grid = page.getByRole('grid', { name: 'Spreadsheet' });
   await cell(page, 'C2').click();
   await cell(page, 'C5').click({ modifiers: ['Shift'] });
-  await page.getByRole('button', { name: 'Format and data' }).click();
-  await page.getByRole('menuitem', { name: 'Dropdown…' }).click();
+  await page.getByTestId('spreadsheet-tab-data').click();
+  await page.getByRole('button', { name: 'Dropdown…', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Dropdown' });
   await expect(dialog).toContainText('Cells C2:C5');
   const choice = (number: number) =>
@@ -91,8 +91,8 @@ test('dropdown choices show their colors in cells and in the open list', async (
     cell(page, address).locator('[data-choice-chip]');
   await cell(page, 'E2').click();
   await cell(page, 'E4').click({ modifiers: ['Shift'] });
-  await page.getByRole('button', { name: 'Format and data' }).click();
-  await page.getByRole('menuitem', { name: 'Dropdown…' }).click();
+  await page.getByTestId('spreadsheet-tab-data').click();
+  await page.getByRole('button', { name: 'Dropdown…', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Dropdown' });
   await dialog
     .getByRole('textbox', { name: 'Choice 1', exact: true })
@@ -142,8 +142,8 @@ test('an open list stays beside its cell and moves to another dropdown cell in o
   const grid = page.getByRole('grid', { name: 'Spreadsheet' });
   await cell(page, 'C2').click();
   await cell(page, 'E12').click({ modifiers: ['Shift'] });
-  await page.getByRole('button', { name: 'Format and data' }).click();
-  await page.getByRole('menuitem', { name: 'Dropdown…' }).click();
+  await page.getByTestId('spreadsheet-tab-data').click();
+  await page.getByRole('button', { name: 'Dropdown…', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Dropdown' });
   const choice = (number: number) =>
     dialog.getByRole('textbox', { name: `Choice ${number}`, exact: true });
@@ -180,8 +180,9 @@ test('an open list stays beside its cell and moves to another dropdown cell in o
   await expect(cell(page, 'C2')).toHaveText('');
   await expect(grid).toBeFocused();
 
-  // Without room below, the list opens above the cell instead of over it.
-  await page.setViewportSize({ width: 1440, height: 420 });
+  // Without room below, the list opens above the cell instead of over it
+  // (D12 near the grid's bottom edge, under the 133px ribbon).
+  await page.setViewportSize({ width: 1440, height: 513 });
   await cell(page, 'D12').click();
   await page.keyboard.press('Alt+ArrowDown');
   await expect(list).toBeVisible();
@@ -198,8 +199,8 @@ test('a dropdown can list the values of a range and accept other entries', async
   page,
 }) => {
   await cell(page, 'D2').click();
-  await page.getByRole('button', { name: 'Format and data' }).click();
-  await page.getByRole('menuitem', { name: 'Dropdown…' }).click();
+  await page.getByTestId('spreadsheet-tab-data').click();
+  await page.getByRole('button', { name: 'Dropdown…', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Dropdown' });
   await dialog.getByLabel('Use the values of a range').check();
   const range = dialog.getByRole('textbox', { name: 'Range of choices' });

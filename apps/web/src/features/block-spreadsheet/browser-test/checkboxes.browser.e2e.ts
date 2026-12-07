@@ -30,13 +30,8 @@ test('checkboxes inserted from the menu toggle by click and Space and feed formu
   const grid = page.getByRole('grid', { name: 'Spreadsheet' });
   await cell(page, 'C2').click(edge);
   await cell(page, 'C4').click({ modifiers: ['Shift'], ...edge });
-  await page
-    .getByRole('button', {
-      name: 'Insert chart, image or checkbox',
-      exact: true,
-    })
-    .click();
-  await page.getByRole('menuitem', { name: 'Checkbox' }).click();
+  await page.getByTestId('spreadsheet-tab-insert').click();
+  await page.getByRole('button', { name: 'Checkbox', exact: true }).click();
   await expect(grid).toBeFocused();
   for (const address of ['C2', 'C3', 'C4'])
     await expect(box(page, address)).toHaveAttribute('aria-checked', 'false');
@@ -87,7 +82,7 @@ test('checkboxes inserted from the menu toggle by click and Space and feed formu
 
   // Excel opens the download with its own checkbox format over booleans.
   const downloaded = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Import and export' }).click();
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
   await page
     .getByRole('menuitem', { name: 'Download as Excel (.xlsx)' })
     .click();

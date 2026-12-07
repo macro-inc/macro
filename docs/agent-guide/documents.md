@@ -494,8 +494,8 @@ Imported Excel workbooks keep conditional formatting, data validation and notes.
 Conditional formats recolor cells and draw data bars and icons, and they update as
 values change.
 
-To add an in-cell dropdown, select the cells and choose **Format and data →
-Dropdown…** in the toolbar (sliders icon), or **Dropdown…** in the cell context
+To add an in-cell dropdown, select the cells and choose **Data → Dropdown…** on the
+ribbon, or **Dropdown…** in the cell context
 menu. The **Dropdown** dialog takes **Type the choices** (one per row, **Choice 1**,
 **Choice 2**, …: Enter on a filled choice adds the next one and Enter on an empty
 one saves, **Add choice** appends a row, and pasting several lines adds a row for
@@ -526,7 +526,7 @@ A red corner marks a cell with a note; selecting the cell shows the note, and an
 input message, beside it.
 
 To make a table, select a cell in the records (or the records with their header
-row) and choose **Format and data → Convert to table** (or **Convert to table**
+row) and choose **Insert → Table** on the ribbon (or **Convert to table**
 in the cell menu, or ⌘/Ctrl+Alt+T). It converts at once, with no dialog: one cell
 converts the block of filled cells around it, an empty cell becomes a blank table
 headed **Column1**–**Column4**, and the table is named `Table1`, `Table2`….
@@ -579,8 +579,8 @@ tables with a header row import with their names, styles, totals and value or
 condition filters and download as Excel tables; a table without a header row
 imports as ordinary cells, with its references converted to cell ranges.
 
-To add checkboxes, select the cells and choose **Checkbox** in the toolbar's
-**Insert chart, image or checkbox** menu (chart icon), or **Insert checkbox** in
+To add checkboxes, select the cells and choose **Insert → Checkbox** on the
+ribbon, or **Insert checkbox** in
 the cell context menu. Blank cells become unchecked boxes backed by `FALSE`;
 cells holding `TRUE` or `FALSE` keep their value, and other values stay visible as
 text. Each box is a `checkbox` named after its cell (`B2`) and sits centered in
@@ -618,10 +618,9 @@ category to 100% of its positive values and to 100% of its negative values.
 Scatter charts plot markers without connecting lines. A combo chart draws
 every series but the last as columns and the last series as a line on a second
 axis. Each is a `figure` named after the chart title ("Chart: Revenue") or the
-image description. The toolbar's **Insert chart, image or checkbox** menu (chart icon)
-adds a chart of the selected cells — or, from one cell, of the table around
+image description. The ribbon's **Insert** tab adds a chart (**Insert chart**) of the selected cells — or, from one cell, of the table around
 it, placed beside it — or an image file (PNG, JPEG, GIF, WebP or BMP up to
-2 MB) at the active cell. Its **More charts** submenu holds Radar, Filled
+2 MB) at the active cell. (**Image…**); its **More charts** menu holds Radar, Filled
 radar, Bubble, Stock, Contour, Histogram, Waterfall, Funnel, Box and whisker,
 Treemap and Sunburst. Edit chart's type list also offers 100% stacked bar,
 stacked line, 100% stacked line, 100% stacked area, Combo, Pareto, Pie of pie
@@ -723,7 +722,7 @@ off-screen cells; verify the target is visible below the sticky column header.
 Copy within Macro and paste elsewhere to translate relative references: copying
 `=B4-C4` down becomes `=B5-C5`, while `$B$4` stays fixed. Drag the small handle
 at the selection's bottom-right corner to fill down/up or right/left. Select a
-range and use **Format and data → Fill down / Fill right** or **Cmd/Ctrl+D** /
+range and use **Home → Fill → Fill down / Fill right** or **Cmd/Ctrl+D** /
 **Cmd/Ctrl+R**. Drag fill continues arithmetic number sequences and daily,
 weekly, monthly, or quarterly date sequences (including month ends). Text and
 irregular patterns repeat; relative formula references translate. Keyboard/menu
@@ -752,11 +751,22 @@ The resize separator also supports Left/Right arrows and Enter for auto-fit.
 Use **Add rows** in the footer to append 100 rows (up to 1,000 total). Resizing
 and row additions save collaboratively and can be undone.
 
-The document title and Share button sit above a compact formatting ribbon:
-undo/redo, paste, zoom and view options, currency/percent/decimals/number format,
-font and size, text styles, text/fill color, borders, alignment, **Decrease
-indent**/**Increase indent**, wrapping, functions, format/data actions, and find.
-Icon controls expose accessible button names and tooltips. The indent buttons move
+The document title and Share button sit above the office ribbon shared with
+presentations and Word files (`@core/component/OfficeRibbon`): **Undo** and
+**Redo**, then the **Home**, **Insert**, **Data**, **Review** (with comments) and
+**View** tabs (`[data-testid="spreadsheet-tab-<id>"]`) over the open tab's
+commands in named groups, and **Show tabs only** (Ctrl+F1, kept per person).
+**Home** has Clipboard (**Paste** with **Paste special**), Font (font, size, text
+styles, borders, fill and text color), Alignment (alignment, indent, **Wrap
+Text**), Number (**Number format**, currency, percent, decimals) and Editing
+(**Functions**, **Fill**, **Clear**, **Find**). **Insert** has Table, charts,
+**Image…** and **Checkbox**; **Data** sorting, **Trim whitespace**,
+**Dropdown…** and **Goal Seek…**; **View** zoom, **Gridlines**, **Formula bar**
+and **Formulas**. Narrow panes shrink groups to icons, then fold each into one
+button. Viewers see the commands disabled and **View only**. On a phone there is
+no ribbon: a bar at the bottom (`spreadsheet-phone-toolbar`: **Undo**, **Redo**,
+**Format**, **Insert**, **Comment**, **More commands**) opens a tab's commands as
+tiles in a sheet (`spreadsheet-phone-ribbon`). The indent buttons move
 each selected cell one level (three spaces) from its own level, from the cell's
 right edge when it is right-aligned and its left edge otherwise; indenting a
 centered cell aligns it left. **Number format → Accounting** shows Excel's accounting layout:
@@ -774,7 +784,8 @@ Excel black text and borders on unfilled cells follow the app's foreground color
 so imported sheets remain readable in dark mode. Explicit text/fill color pairs
 remain unchanged; theme changes never alter saved or exported workbook colors.
 
-**View options** directly toggles gridlines, the formula bar, and formula display.
+The **View** tab's **Gridlines**, **Formula bar** and **Formulas** toggle
+gridlines, the formula bar, and formula display.
 Gridlines are saved with the active sheet, undo like an edit, export as Excel's
 `showGridLines`, and are disabled for viewers; the formula bar, formula display,
 and zoom are local to the editor. **Go to cell** accepts ranges such
@@ -793,9 +804,9 @@ Press the replace toggle to expand replace-with, Replace / All, and match option
 (case, entire cell, formulas). Next/previous select each result. Formula results
 can be searched, but replacements preserve the formulas unless **Formulas** is
 checked.
-**Format and data** sorts the selected rectangle by its active column, keeping each
+The **Data** tab sorts the selected rectangle by its active column, keeping each
 row's values, styles, and relative formulas together, or trims whitespace in text
-cells. **Goal Seek…** in that menu finds the number to put in one cell so a formula
+cells. **Goal Seek…** there finds the number to put in one cell so a formula
 cell reaches a value you type: set the formula cell, the goal, and the number cell
 to change, then confirm to write that number. Cancel leaves the sheet unchanged.
 The same menu offers fill down/right, clear formatting, and clear values.
@@ -3468,25 +3479,29 @@ updates live and shows each collaborator's caret with their name
   (labelled `Document text`); it must have focus, which a click on a page
   gives it. Read text back from another tab or after a download, not from
   the page.
-- Editors get a toolbar labelled `Document formatting`, docked full width
-  under the header (like the spreadsheet toolbar; on touch below the floating
-  header, as are the open error and the `.docx` PDF preview): `Undo`, `Redo`,
-  the `Paragraph style`, `Font` and `Font size` selects, `Bold`, `Italic`,
-  `Underline`, `Strikethrough`, `Superscript`, `Subscript`, the `Text color`
-  and `Highlight` menus (`[data-docx-menu="color"]`,
-  `[data-docx-menu="highlight"]`), `Clear formatting`, `Bulleted list`,
-  `Numbered list`, the alignment buttons, `Decrease indent`, `Increase
-  indent`, the `Line spacing` menu, `Insert table` (inside a table also the
-  `Table rows and columns` menu, `[data-docx-menu="table"]`, to insert or
-  delete rows and columns or the table), the `Insert footnote or endnote`
-  menu (`[data-docx-menu="notes"]`, in the body), `Track changes`, `Hide tracked
-  changes` / `Show tracked changes`, `Comment on selection`, `Find and
-  replace` (viewers get `Find and replace`). The header's three-dot file menu
+- The editor has the office ribbon shared with presentations and
+  spreadsheets (`@core/component/OfficeRibbon`), docked full width under the
+  header: `Undo` and `Redo`, then tabs (`[data-testid="docx-tab-<id>"]`), the
+  open tab's commands in named groups, and `Show tabs only` (Ctrl+F1, kept per
+  person). **Home**: the `Font` and `Font size` fields, `Bold`, `Italic`,
+  `Underline`, `Strikethrough`, `Superscript`, `Subscript`, the `Highlight`
+  and `Text color` menus (`docx-menu-highlight`, `docx-menu-color`), `Clear
+  formatting`; `Bulleted list`, `Numbered list`, `Decrease indent`, `Increase
+  indent`, the alignment buttons and `Line spacing` (`docx-menu-line-spacing`);
+  the `Paragraph style` field; `Find and replace`. **Insert**: `Insert table`,
+  `Footnote`, `Endnote` (in the body), `Comment on selection`. **Review**:
+  `Comment on selection`, `Track changes`, `Show tracked changes` / `Hide
+  tracked changes`, and the `Accept changes` / `Reject changes` menus (`Accept
+  change` at the caret, `Accept all changes`, and the same for reject).
+  Inside a table a contextual **Table** tab inserts rows and columns and its
+  `Delete rows, columns or the table` menu deletes them. Viewers see the
+  commands disabled. Narrow panes shrink groups to icons, then fold them into
+  one button per group. On a phone there is no ribbon: a bar at the bottom
+  (`docx-phone-toolbar`: `Undo`, `Redo`, `Format`, `Insert`, `Comment on
+  selection`, `Find and replace`, `More commands`) opens a tab's commands as
+  tiles in a sheet (`docx-phone-ribbon`). The header's three-dot file menu
   has **Download** on desktop and mobile, which saves the live `.docx`, or the
   server's export before the editor has loaded.
-  While tracking is on (or the caret is on a tracked change) it also shows
-  `Accept change`, `Reject change`, `Accept all changes` and `Reject all
-  changes`.
 - The browser's own find cannot see canvas text, so Mod+F in the document
   (or `Find and replace`) opens the editor's find bar (`[data-docx-find]`) in
   the top right; Ctrl+H (Cmd+Shift+H on a Mac) opens it with the replace

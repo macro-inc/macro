@@ -72,10 +72,7 @@ async function trackerWorkbook() {
 
 async function importTracker(page: Page) {
   const chooser = page.waitForEvent('filechooser');
-  await page
-    .getByRole('button', { name: 'Import and export', exact: true })
-    .click();
-  await page.getByRole('menuitem', { name: 'Import…', exact: true }).click();
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles({
     name: 'tracker.xlsx',
     mimeType:

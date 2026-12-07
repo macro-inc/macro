@@ -87,9 +87,42 @@ async function dragHandle(
   else await webkitPointerHandleDrag(page, handle, to);
 }
 
+/** A row of an open menu: a command, a choice or a setting. */
+function menuItem(page: Page, name: string) {
+  return page
+    .getByRole('menuitem', { name, exact: true })
+    .or(page.getByRole('menuitemradio', { name, exact: true }))
+    .or(page.getByRole('menuitemcheckbox', { name, exact: true }));
+}
+
 async function tapMenu(page: Page, name: string, item: string) {
   await button(page, name).tap();
-  await page.getByRole('menuitem', { name: item, exact: true }).tap();
+  await menuItem(page, item).tap();
+}
+
+/** The sheet of ribbon commands the phone's bottom bar opens. */
+const commandSheet = (page: Page) =>
+  page.getByTestId('spreadsheet-phone-ribbon');
+
+/** Opens the command sheet on a ribbon tab (Format opens Home). */
+async function openCommands(page: Page, tab: string) {
+  await page.getByTestId('spreadsheet-phone-more').tap();
+  const sheet = commandSheet(page);
+  await expect(sheet).toBeVisible();
+  // The sheet's tabs are pills (radios).
+  const pill = sheet.getByRole('radio', { name: tab, exact: true });
+  await sheet
+    .getByRole('radiogroup', { name: 'Ribbon' })
+    .getByText(tab, { exact: true })
+    .tap();
+  await expect(pill).toBeChecked();
+  return sheet;
+}
+
+/** A tap above the sheet closes it; the rest of that tap goes nowhere. */
+async function closeCommands(page: Page) {
+  await page.touchscreen.tap(8, 8);
+  await expect(commandSheet(page)).toBeHidden();
 }
 
 async function expectInsideViewport(page: Page, locator: Locator) {
@@ -131,24 +164,20 @@ test('native Android swipes scroll the grid without selecting a range', async ({
   const before = await page.evaluate(() =>
     window.spreadsheetFixture.snapshot()
   );
-  const ribbon = page.getByRole('toolbar', { name: 'Spreadsheet formatting' });
-  const ribbonBox = await ribbon.boundingBox();
-  if (!ribbonBox) throw new Error('Formatting ribbon is missing.');
+  // A swipe across the command bar must not run or open its commands.
+  const bar = page.getByTestId('spreadsheet-phone-toolbar');
+  const barBox = await bar.boundingBox();
+  if (!barBox) throw new Error('Phone command bar is missing.');
   await androidDrag(
     page,
-    {
-      x: ribbonBox.x + ribbonBox.width - 35,
-      y: ribbonBox.y + ribbonBox.height / 2,
-    },
-    { x: ribbonBox.x + 35, y: ribbonBox.y + ribbonBox.height / 2 }
+    { x: barBox.x + barBox.width - 35, y: barBox.y + barBox.height / 2 },
+    { x: barBox.x + 35, y: barBox.y + barBox.height / 2 }
   );
-  await expect
-    .poll(() => ribbon.evaluate((el) => el.scrollLeft))
-    .toBeGreaterThan(80);
   expect(
     await page.evaluate(() => window.spreadsheetFixture.snapshot())
   ).toEqual(before);
   await expect(page.getByRole('menu')).toBeHidden();
+  await expect(commandSheet(page)).toBeHidden();
   const grid = page.getByRole('grid', { name: 'Spreadsheet' });
   const box = await grid.boundingBox();
   if (!box) throw new Error('Grid is missing.');
@@ -319,10 +348,14 @@ test('touch formatting and sheet navigation preserve workbook state', async ({
   page,
 }) => {
   await cell(page, 'B2').tap();
-  await button(page, 'Bold').tap();
+  await page.getByTestId('spreadsheet-phone-format').tap();
+  const commands = commandSheet(page);
+  await expect(commands).toBeVisible();
+  await commands.getByRole('button', { name: 'Bold', exact: true }).tap();
   await expect(cell(page, 'B2')).toHaveCSS('font-weight', '600');
   await tapMenu(page, 'Number format', 'Currency $1,234.00');
   await expect(cell(page, 'B2')).toHaveText('$10.00');
+  await closeCommands(page);
   await button(page, 'Add sheet').tap();
   await expect(
     page.getByRole('tab', { name: 'Sheet2', exact: true })
@@ -337,7 +370,9 @@ test('touch formatting and sheet navigation preserve workbook state', async ({
   ).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('tab', { name: 'Sheet1', exact: true }).tap();
   await expect(cell(page, 'B2')).toHaveText('$10.00');
-  await button(page, 'Find and replace').tap();
+  await page.getByTestId('spreadsheet-phone-format').tap();
+  await commands.getByRole('button', { name: 'Find and replace' }).tap();
+  await expect(commands).toBeHidden();
   const findBar = page.getByRole('search', { name: 'Find and replace' });
   await expectInsideViewport(page, findBar);
   await page.getByRole('textbox', { name: 'Find in sheet' }).fill('Design');
@@ -379,7 +414,9 @@ test('tapping another dropdown cell moves the open list there, and other cells c
 }) => {
   for (const address of ['C4', 'C2']) {
     await cell(page, address).tap();
-    await tapMenu(page, 'Format and data', 'Dropdown…');
+    const commands = await openCommands(page, 'Data');
+    await commands.getByRole('button', { name: 'Dropdown…' }).tap();
+    await expect(commandSheet(page)).toBeHidden();
     const dialog = page.getByRole('dialog', { name: 'Dropdown' });
     const choice = (number: number) =>
       dialog.getByRole('textbox', { name: `Choice ${number}`, exact: true });
@@ -423,12 +460,17 @@ test('viewer touch controls keep editing disabled while allowing selection and d
   await cell(page, 'B2').tap();
   await expect(page.getByRole('textbox', { name: 'Edit B2' })).toBeHidden();
   await expect(formulaBar(page)).toHaveAttribute('readonly', '');
-  for (const name of ['Bold', 'Add sheet', 'Paste special', 'Format and data'])
+  for (const name of ['Add sheet', 'Import', 'Undo', 'Redo'])
     await expect(button(page, name)).toBeDisabled();
-  await button(page, 'Import and export').tap();
-  await expect(
-    page.getByRole('menuitem', { name: 'Import…', exact: true })
-  ).toBeDisabled();
+  // The command sheet still opens, with its commands disabled.
+  await page.getByTestId('spreadsheet-phone-format').tap();
+  const commands = commandSheet(page);
+  for (const name of ['Bold', 'Paste', 'Number format', 'Clear'])
+    await expect(
+      commands.getByRole('button', { name, exact: true })
+    ).toBeDisabled();
+  await closeCommands(page);
+  await button(page, 'Download').tap();
   await expect(
     page.getByRole('menuitem', {
       name: 'Download as Excel (.xlsx)',
@@ -448,14 +490,23 @@ test('phone footer and edit actions stay reachable in landscape and a reduced ke
     { width: 390, height: 430 },
   ]) {
     await page.setViewportSize(viewport);
-    const files = button(page, 'Import and export');
+    const files = button(page, 'Download');
     await expectInsideViewport(page, files);
     const box = await files.boundingBox();
     expect(box?.width).toBeGreaterThanOrEqual(44);
     expect(box?.height).toBeGreaterThanOrEqual(44);
     if (!box) throw new Error('Footer button is missing.');
     expect(viewport.width - box.x - box.width).toBeLessThanOrEqual(16);
-    expect(viewport.height - box.y - box.height).toBeLessThanOrEqual(12);
+    // On a phone the command bar sits under the footer.
+    const bar = page.getByTestId('spreadsheet-phone-toolbar');
+    let bottom = viewport.height;
+    if (await bar.isVisible()) {
+      await expectInsideViewport(page, bar);
+      const barBox = await bar.boundingBox();
+      if (!barBox) throw new Error('Phone command bar is missing.');
+      bottom = barBox.y;
+    }
+    expect(bottom - box.y - box.height).toBeLessThanOrEqual(12);
     await expectInsideViewport(page, button(page, 'Add sheet'));
     await files.tap();
     await expectInsideViewport(page, page.getByRole('menu'));

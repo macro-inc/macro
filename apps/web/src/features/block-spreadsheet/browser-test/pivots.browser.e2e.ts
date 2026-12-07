@@ -14,7 +14,7 @@ test('GETPIVOTDATA reads an imported pivot table and follows its cells', async (
   await page.goto('/');
   await expect(page.locator('[data-address="B4"]')).toHaveText('30');
   const chooser = page.waitForEvent('filechooser');
-  await menu(page, 'Import and export', 'Import…');
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles(
     fileURLToPath(
       new URL(
@@ -37,7 +37,7 @@ test('GETPIVOTDATA reads an imported pivot table and follows its cells', async (
 
   // The download keeps the formula for Excel.
   const downloaded = page.waitForEvent('download');
-  await menu(page, 'Import and export', 'Download as Excel (.xlsx)');
+  await menu(page, 'Download', 'Download as Excel (.xlsx)');
   const path = await (await downloaded).path();
   if (!path) throw new Error('Workbook download missing');
   const files = unzipSync(new Uint8Array(readFileSync(path)));
@@ -59,7 +59,7 @@ test('pivot tables over another workbook download with the data Excel saved', as
   await page.goto('/');
   await expect(page.locator('[data-address="B4"]')).toHaveText('30');
   const chooser = page.waitForEvent('filechooser');
-  await menu(page, 'Import and export', 'Import…');
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles(
     fileURLToPath(
       new URL(
@@ -80,7 +80,7 @@ test('pivot tables over another workbook download with the data Excel saved', as
   await expect(page.locator('[data-address="A10"]')).toHaveText('Grand Total');
 
   const downloaded = page.waitForEvent('download');
-  await menu(page, 'Import and export', 'Download as Excel (.xlsx)');
+  await menu(page, 'Download', 'Download as Excel (.xlsx)');
   const path = await (await downloaded).path();
   if (!path) throw new Error('Workbook download missing');
   const files = unzipSync(new Uint8Array(readFileSync(path)));

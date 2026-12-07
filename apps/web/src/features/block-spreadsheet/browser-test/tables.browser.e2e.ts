@@ -43,8 +43,10 @@ test('a block converts to a table with Google Sheets features', async ({
 
   // One cell converts the block of filled cells around it, with no dialog.
   await cell(page, 'A2').click();
-  await page.getByRole('button', { name: 'Format and data' }).click();
-  await page.getByRole('menuitem', { name: 'Convert to table' }).click();
+  await page.getByTestId('spreadsheet-tab-insert').click();
+  await page
+    .getByRole('button', { name: 'Convert to table', exact: true })
+    .click();
   await expect(tableMenu(page, 'Table1')).toBeVisible();
   await expect(grid).toBeFocused();
 
