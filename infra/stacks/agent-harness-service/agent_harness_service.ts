@@ -736,6 +736,7 @@ export class AgentHarnessService extends pulumi.ComponentResource {
           ...args.configurationSecrets,
           ...mcpOauthKms,
           gatewayTargetGroup.listener_rule,
+          rpc.listener,
           ...publicHostRules,
           ...sharedApiRules,
           egress.listener_rule,
