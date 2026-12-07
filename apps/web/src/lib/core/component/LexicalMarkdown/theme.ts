@@ -72,6 +72,9 @@ export const theme: EditorThemeClasses = {
   link: 'text-link hover:text-link-hover visited:text-link-visited underline decoration-current/20 decoration-[max(1px,0.1em)] underline-offset-[0.15em] hover:decoration-current cursor-default',
   quote:
     'md-quote border-l-2 border-edge pl-4 py-2 italic text-ink-muted my-4 first:mt-1.5',
+  // Tone tints come from data-tone; styles.css places the icon and spaces children.
+  callout: `md-callout relative rounded-lg py-3 pr-3.5 pl-11 data-[tone=info]:bg-accent-bg data-[tone=warning]:bg-warning-bg data-[tone=success]:bg-success-bg ${VERTICAL_GAP}`,
+  details: 'md-toggle my-2',
   code: 'bg-code-buffer font-mono p-3 rounded block md-code-box before:text-ink-extra-muted/70 whitespace-pre mb-4',
   static: {
     'code-container': 'bg-code-buffer rounded',

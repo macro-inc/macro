@@ -5,18 +5,35 @@ import {
   $convertToMarkdownString,
 } from '@lexical/markdown';
 import {
+  $createLineBreakNode,
+  $createParagraphNode,
+  $createTextNode,
   $getRoot,
+  $getSelection,
   $isElementNode,
+  $isRangeSelection,
   $isTextNode,
   createEditor,
   type LexicalNode,
 } from 'lexical';
 import { describe, expect, it } from 'vitest';
-import { StaticRenderNodeTypes, SupportedNodeTypes } from '../node-list';
 import {
+  RegisteredNodesByType,
+  StaticRenderNodeTypes,
+  SupportedNodeTypes,
+  type ValidNode,
+} from '../node-list';
+import {
+  $createDetailsNode,
+  $createDetailsSummaryNode,
+  $insertAfterDetailsSummary,
   $isDetailsNode,
   $isDetailsSummaryNode,
-  type DetailsNode,
+  $normalizeDetailsChildren,
+  $normalizeDetailsSummary,
+  $unwrapDetailsOnBackspace,
+  DetailsNode,
+  DetailsSummaryNode,
 } from '../nodes/DetailsNode';
 import { ALL_TRANSFORMERS } from '../transformers';
 import { normalizeGithubMarkdown } from '../utils/github-markdown';
@@ -69,7 +86,10 @@ Nested body.
 
 <!-- This is an auto-generated comment by CodeRabbit -->`;
 
-function importMarkdown(markdown: string, nodes = StaticRenderNodeTypes) {
+function importMarkdown(
+  markdown: string,
+  nodes: readonly ValidNode[] = StaticRenderNodeTypes
+) {
   const editor = createEditor({
     nodes,
     onError: (error) => {
@@ -156,7 +176,8 @@ describe('normalizeGithubMarkdown', () => {
 describe('GitHub details sections', () => {
   it('import as collapsible nodes, nested, with code kept literal', () => {
     const { editor } = importMarkdown(
-      normalizeGithubMarkdown(CODERABBIT_COMMENT)
+      normalizeGithubMarkdown(CODERABBIT_COMMENT),
+      RegisteredNodesByType.markdown
     );
     editor.read(() => {
       const root = $getRoot();
@@ -217,20 +238,232 @@ describe('GitHub details sections', () => {
     });
   });
 
-  it('round-trips through Markdown export', () => {
-    const source =
-      '<details>\n<summary>**Summary**</summary>\n\nBody text\n\n</details>';
-    const { editor, transformers } = importMarkdown(source);
-    let exported = '';
-    editor.read(() => {
-      exported = $convertToMarkdownString(transformers);
+  it.each([
+    '<details>\n<summary>**Summary**</summary>\n\nBody text\n\n</details>',
+    '<details open>\n<summary></summary>\n\nBody text\n\n</details>',
+  ])(
+    'preserves the title and open state through Markdown and JSON',
+    (source) => {
+      const { editor, transformers } = importMarkdown(
+        source,
+        SupportedNodeTypes
+      );
+      const restored = editor.parseEditorState(
+        editor.getEditorState().toJSON()
+      );
+      const exported = restored.read(
+        () => $convertToMarkdownString(transformers),
+        { editor }
+      );
+      expect(exported).toBe(source);
+    }
+  );
+
+  it('applies a changed open state through the JSON update used by collaboration', () => {
+    const { editor } = importMarkdown(
+      '<details>\n<summary>Title</summary>\n</details>'
+    );
+    editor.update(
+      () => {
+        const details = $getRoot().getFirstChild();
+        if (!$isDetailsNode(details)) throw new Error('Expected a toggle');
+        details.updateFromJSON({ ...details.exportJSON(), open: true });
+      },
+      { discrete: true }
+    );
+    expect(
+      editor.read(() => collect($getRoot(), $isDetailsNode)[0]?.isOpen())
+    ).toBe(true);
+  });
+
+  it('round trips heading-like multiline titles and literal delimiter text', () => {
+    const { editor, transformers } = importMarkdown(
+      '<details open>\n<summary>Title</summary>\n\nBody\n\n</details>'
+    );
+    editor.update(
+      () => {
+        const [details] = collect($getRoot(), $isDetailsNode);
+        const summary = details?.getFirstChild();
+        if (!$isDetailsSummaryNode(summary))
+          throw new Error('Expected a title');
+        summary
+          .clear()
+          .append(
+            $createTextNode('# Quarter plans'),
+            $createLineBreakNode(),
+            $createTextNode('Second line').toggleFormat('bold')
+          );
+        details.append(
+          $createParagraphNode().append(
+            $createTextNode('Literal </details> mark').toggleFormat('italic')
+          )
+        );
+        details.append(
+          $createParagraphNode().append(
+            $createTextNode('</details>').toggleFormat('code')
+          )
+        );
+        details.append(
+          $createParagraphNode().append($createTextNode('Last body line'))
+        );
+      },
+      { discrete: true }
+    );
+
+    const markdown = editor
+      .getEditorState()
+      .read(() => $convertToMarkdownString(transformers));
+    const restored = importMarkdown(markdown).editor;
+    restored.read(() => {
+      const [details] = collect($getRoot(), $isDetailsNode);
+      expect(
+        details?.getChildren().map((node) => node.getTextContent())
+      ).toEqual([
+        '# Quarter plans\nSecond line',
+        'Body',
+        'Literal </details> mark',
+        '</details>',
+        'Last body line',
+      ]);
+      expect(
+        collect(details!, $isTextNode).map((text) => [
+          text.getTextContent(),
+          text.hasFormat('bold'),
+          text.hasFormat('italic'),
+          text.hasFormat('code'),
+        ])
+      ).toContainEqual(['Literal </details> mark', false, true, false]);
     });
-    expect(exported).toBe(source);
+    expect(
+      restored
+        .getEditorState()
+        .read(() => $convertToMarkdownString(transformers))
+    ).toBe(markdown);
+  });
+
+  it('normalizes missing and stray summaries and lifts blocks out of titles', () => {
+    const editor = createEditor({ nodes: SupportedNodeTypes });
+    editor.registerNodeTransform(DetailsNode, $normalizeDetailsChildren);
+    editor.registerNodeTransform(DetailsSummaryNode, $normalizeDetailsSummary);
+    editor.update(
+      () => {
+        const details = $createDetailsNode();
+        const body = $createParagraphNode().append(
+          $createTextNode('Original body')
+        );
+        const stray = $createDetailsSummaryNode().append(
+          $createTextNode('Stray')
+        );
+        const loose = $createDetailsSummaryNode().append(
+          $createTextNode('Loose')
+        );
+        details.append(body, stray);
+        $getRoot().append(details, loose);
+      },
+      { discrete: true }
+    );
+    editor.update(
+      () => {
+        const details = $getRoot().getFirstChild();
+        if (!$isDetailsNode(details)) throw new Error('Expected a toggle');
+        const summary = details.getFirstChild();
+        if (!$isDetailsSummaryNode(summary))
+          throw new Error('Expected a title');
+        summary.append(
+          $createTextNode('Title'),
+          $createParagraphNode().append($createTextNode('Lifted first')),
+          $createParagraphNode().append($createTextNode('Lifted second'))
+        );
+      },
+      { discrete: true }
+    );
+    editor.read(() => {
+      const details = $getRoot().getFirstChild();
+      if (!$isDetailsNode(details)) throw new Error('Expected a toggle');
+      expect(
+        details
+          .getChildren()
+          .map((node) => [node.getType(), node.getTextContent()])
+      ).toEqual([
+        ['details-summary', 'Title'],
+        ['paragraph', 'Lifted first'],
+        ['paragraph', 'Lifted second'],
+        ['paragraph', 'Original body'],
+        ['paragraph', 'Stray'],
+      ]);
+      expect($getRoot().getLastChild()?.getType()).toBe('paragraph');
+    });
+  });
+
+  it.each([
+    {
+      open: true,
+      blocks: [{ open: true, children: ['Title ', 'body', 'Existing body'] }],
+    },
+    {
+      open: false,
+      blocks: [
+        { open: false, children: ['Title ', 'Existing body'] },
+        { open: true, children: ['body'] },
+      ],
+    },
+  ])('splits the title on Enter with open=$open', ({ open, blocks }) => {
+    const { editor } = importMarkdown(
+      `<details${open ? ' open' : ''}>\n<summary>Title body</summary>\n\nExisting body\n\n</details>`
+    );
+    editor.update(
+      () => {
+        const [details] = collect($getRoot(), $isDetailsNode);
+        const [text] = collect(details, $isTextNode);
+        text.select(6, 6);
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection)) throw new Error('Expected a caret');
+        expect($insertAfterDetailsSummary(selection)).toBe(true);
+      },
+      { discrete: true }
+    );
+    editor.read(() => {
+      expect(
+        collect($getRoot(), $isDetailsNode).map((details) => ({
+          open: details.isOpen(),
+          children: details.getChildren().map((node) => node.getTextContent()),
+        }))
+      ).toEqual(blocks);
+    });
+  });
+
+  it('unwraps the title and body in place when deleting backward at the start', () => {
+    const { editor } = importMarkdown(
+      'Before\n\n<details>\n<summary>Title</summary>\n\nBody\n\n</details>\n\nAfter'
+    );
+    editor.update(
+      () => {
+        const [details] = collect($getRoot(), $isDetailsNode);
+        const [title] = collect(details, $isTextNode);
+        title.selectStart();
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection)) throw new Error('Expected a caret');
+        expect($unwrapDetailsOnBackspace(selection)).toBe(true);
+      },
+      { discrete: true }
+    );
+    expect(
+      editor.read(() =>
+        $getRoot()
+          .getChildren()
+          .map((node) => [node.getType(), node.getTextContent()])
+      )
+    ).toEqual([
+      ['paragraph', 'Before'],
+      ['paragraph', 'Title'],
+      ['paragraph', 'Body'],
+      ['paragraph', 'After'],
+    ]);
   });
 
   it('stay text when an unfiltered set runs in an editor without them', () => {
     const editor = createEditor({
-      nodes: SupportedNodeTypes,
+      nodes: RegisteredNodesByType.chat,
       onError: (error) => {
         throw error;
       },
@@ -252,7 +485,7 @@ describe('GitHub details sections', () => {
   it('stay text in editors that do not register the details nodes', () => {
     const { editor } = importMarkdown(
       '<details>\n<summary>Hi</summary>\n\nBody\n\n</details>',
-      SupportedNodeTypes
+      RegisteredNodesByType.calendar
     );
     editor.read(() => {
       expect(collect($getRoot(), $isDetailsNode)).toHaveLength(0);

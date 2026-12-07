@@ -22,7 +22,11 @@ import {
   $setBlocksType,
 } from '@lexical/selection';
 import type { ElementName } from '@macro-inc/lexical-core';
-import { CustomCodeNode } from '@macro-inc/lexical-core';
+import {
+  CalloutNode,
+  CustomCodeNode,
+  DetailsNode,
+} from '@macro-inc/lexical-core';
 import type {
   ElementNode,
   Klass,
@@ -38,6 +42,11 @@ import {
   createCommand,
   ParagraphNode,
 } from 'lexical';
+import {
+  $liftSelectionOutOfCallouts,
+  $turnSelectionIntoCallout,
+} from '../callout/calloutSelection';
+import { INSERT_TOGGLE_COMMAND } from '../toggle/togglePlugin';
 
 createCommand();
 
@@ -57,7 +66,13 @@ export const NodeTransforms: Record<ElementName, () => ElementNode> = {
 
 export type NodeTransformType = keyof typeof NodeTransforms;
 
-const dependencies: Record<ElementName, Klass<LexicalNode>> = {
+/**
+ * Callout and toggle wrap the selected blocks. They have no entry in
+ * NodeTransforms or in the selection's element types.
+ */
+export type BlockTransformType = NodeTransformType | 'callout' | 'toggle';
+
+const dependencies: Record<BlockTransformType, Klass<LexicalNode>> = {
   paragraph: ParagraphNode,
   heading1: HeadingNode,
   heading2: HeadingNode,
@@ -69,22 +84,24 @@ const dependencies: Record<ElementName, Klass<LexicalNode>> = {
   'list-bullet': ListNode,
   'list-number': ListNode,
   'list-check': ListNode,
+  callout: CalloutNode,
+  toggle: DetailsNode,
 } as const;
 
-export const NODE_TRANSFORM: LexicalCommand<NodeTransformType> =
+export const NODE_TRANSFORM: LexicalCommand<BlockTransformType> =
   createCommand();
 
 function registerNodeTransform(editor: LexicalEditor) {
-  const validTransforms = new Set<ElementName>();
+  const validTransforms = new Set<BlockTransformType>();
   for (const [transform, klass] of Object.entries(dependencies)) {
     if (editor.hasNode(klass)) {
-      validTransforms.add(transform as ElementName);
+      validTransforms.add(transform as BlockTransformType);
     }
   }
 
   return editor.registerCommand(
     NODE_TRANSFORM,
-    (transform: NodeTransformType): boolean => {
+    (transform: BlockTransformType): boolean => {
       if (!validTransforms.has(transform)) {
         console.error(
           `Tried to format ${transform} on an editor without its dependent nodes`
@@ -96,6 +113,10 @@ function registerNodeTransform(editor: LexicalEditor) {
 
       if (!$isRangeSelection(selection)) {
         return false;
+      }
+
+      if (transform === 'toggle') {
+        return editor.dispatchCommand(INSERT_TOGGLE_COMMAND, undefined);
       }
 
       if (transform.includes('list')) {
@@ -118,6 +139,15 @@ function registerNodeTransform(editor: LexicalEditor) {
       // editor's actual selection keeps its direction.
       const forwardSelection = selection.clone();
       $ensureForwardRangeSelection(forwardSelection);
+      if (transform === 'callout') {
+        return $turnSelectionIntoCallout(forwardSelection);
+      }
+      // Normal text inside a callout leaves it; other block types a callout
+      // can't hold move out through its normalization. Lift first: retyping
+      // replaces the blocks the selection points into.
+      if (transform === 'paragraph') {
+        $liftSelectionOutOfCallouts(forwardSelection);
+      }
       $setBlocksType(forwardSelection, NodeTransforms[transform]);
       return true;
     },

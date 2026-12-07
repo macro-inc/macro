@@ -80,14 +80,14 @@ export function isConversionOnlyTransformer<T extends LexicalTransformer>(
  * line survives a markdown round trip. Internal markdown keeps this form; see
  * https://github.com/facebook/lexical/issues/4271/ for the reasoning.
  */
-const EMPTY_PARAGRAPH_LINE = ' ';
+export const EMPTY_PARAGRAPH_LINE = ' ';
 
 /**
  * The form `protectEmptyParagraphLines` rewrites `EMPTY_PARAGRAPH_LINE` to
  * before handing markdown to Lexical. A zero-width space is not whitespace to
  * `String.prototype.trimEnd`, so Lexical's normalizer leaves it intact.
  */
-const EMPTY_PARAGRAPH_SENTINEL = '\u200b';
+export const EMPTY_PARAGRAPH_SENTINEL = '\u200b';
 
 // Lexical's CODE import opens a fence on any line starting with three or more
 // backticks and closes it at the first later line of at least as many

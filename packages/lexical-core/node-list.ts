@@ -19,6 +19,7 @@ import { AgentContextNode } from './nodes/AgentContextNode';
 import { AgentSessionMentionNode } from './nodes/AgentSessionMentionNode';
 import { AwaitNode } from './nodes/AwaitNode';
 import { BookingLinkMentionNode } from './nodes/BookingLinkMentionNode';
+import { CalloutNode } from './nodes/CalloutNode';
 import { ClassedBlockNode } from './nodes/ClassedBlockNode';
 import { CommentNode } from './nodes/CommentNode';
 import { CompletionNode } from './nodes/CompletionNode';
@@ -131,18 +132,13 @@ export const SupportedNodeTypes = [
   AgentActivityNode,
   AgentContextNode,
   CursorSystemNotificationNode,
-] as const;
-
-/**
- * Nodes for read-only rendering (messages, PR comments): every supported node
- * plus the ones only a renderer needs, such as GitHub's collapsible
- * `<details>` sections. Keep editor-only behavior out of these.
- */
-export const StaticRenderNodeTypes = [
-  ...SupportedNodeTypes,
+  CalloutNode,
   DetailsNode,
   DetailsSummaryNode,
 ] as const;
+
+/** Nodes for read-only rendering, including messages and PR comments. */
+export const StaticRenderNodeTypes = SupportedNodeTypes;
 
 export const NodeReplacements: LexicalNodeReplacement[] = [
   {
@@ -173,9 +169,16 @@ export const RegisteredNodesByType: { [K in EditorType]: ValidNode[] } = {
   'markdown-sync': [...SupportedNodeTypes],
   // Chat carries URL images (GIFs); uploaded media still goes as attachments,
   // and the Image/Video slash actions need VideoNode, so they stay hidden.
-  chat: exclude([VideoNode]),
+  chat: exclude([VideoNode, CalloutNode, DetailsNode, DetailsSummaryNode]),
   // Calendar descriptions are provider-supplied HTML from anyone who can write
   // the event, so the editor must not carry a node that renders raw markup.
-  calendar: exclude([HtmlRenderNode, ImageNode, VideoNode]),
+  calendar: exclude([
+    HtmlRenderNode,
+    ImageNode,
+    VideoNode,
+    CalloutNode,
+    DetailsNode,
+    DetailsSummaryNode,
+  ]),
   title: [ParagraphNode, TextNode, InlineSearchNode],
 } as const;
