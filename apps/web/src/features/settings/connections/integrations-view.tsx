@@ -53,7 +53,6 @@ import {
   type Leftover,
   type ProviderId,
 } from './model';
-import { ConnectorsOutageBanner } from './outage-banner';
 import { CATALOG_HIDDEN_SLUGS, OWN_ROW_APPS } from './provider-meta';
 import { SlackChannelImportFlow } from './slack-channel-import/SlackChannelImportFlow';
 import { useConnectionsModel } from './use-connections-model';
@@ -155,7 +154,6 @@ function ConnectionsContent(props: IntegrationsViewProps) {
               bodyClass="mt-6 gap-4"
               contentClass="max-w-none px-8"
             >
-              <ConnectorsOutageBanner />
               <Show when={error()}>
                 <div
                   role="status"
