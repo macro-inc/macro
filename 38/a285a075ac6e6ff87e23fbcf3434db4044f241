@@ -1,0 +1,35 @@
+apps/web/src/features/settings/Agents.test.tsx
+  s_c5796d62a9eb3d::t_caf58fa4a6e17e 2182,2197,2201-2202,2212-2216
+crates/ai/cloud_agents/bots/core/src/service/test.rs
+  s_c5796d62a9eb3d::t_c204be4b64423c 64-85
+  s_c5796d62a9eb3d::t_d01703ad4b30f1 63
+crates/ai/cloud_agents/bots/core/src/service.rs
+  s_c5796d62a9eb3d::t_c204be4b64423c 595-596,1114-1121
+  s_c5796d62a9eb3d::t_bdcfbec51c496d 1122-1123
+apps/web/src/features/settings/Agents.tsx
+  s_c5796d62a9eb3d::t_32ecc9b43c65d9 927-929,933,935,1252-1253
+apps/docs/AI/bring-your-own.mdx
+  s_c5796d62a9eb3d::t_4af6b15125fe17 65,68,70
+crates/ai/teammates/macrod/README.md
+  s_c5796d62a9eb3d::t_4af6b15125fe17 181-182
+bun.lock
+  s_c5796d62a9eb3d::t_1dfc65c0f196cd 462
+postmortems/2026/2026-12-07-pr0-start-agents-on-bypass-when-their-machine-allows-it.md
+  s_c5796d62a9eb3d::t_51ff36653ea4b5 1-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "38a285a075ac6e6ff87e23fbcf3434db4044f241",
+  "prompts": {},
+  "sessions": {
+    "s_c5796d62a9eb3d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4ff137e0-d75b-4d46-b5bd-45dea3a632ad",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
