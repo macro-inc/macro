@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-07-pr14602-read-thread-messages-shared-through-a-channel-or-share.md
+  s_684e40739c835c::t_3f8447f6469bb5 1-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d564cf74b521771a18b2471115d2f808534059d3",
+  "prompts": {},
+  "sessions": {
+    "s_684e40739c835c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a30e034b-b6a0-4709-8872-309ee532be68",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
