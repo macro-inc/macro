@@ -11,6 +11,7 @@
  * can carry it: `channel:<id>` follows the channel, anything else is a
  * concrete model id (a pin). Only concrete ids leave the browser; resolve a
  * selection against the catalog with {@link resolveSelection} before sending.
+ * A channel row shows its newest model's name and logo with no channel tag.
  */
 
 import { modelIdTokens, modelLabel } from './model-label';

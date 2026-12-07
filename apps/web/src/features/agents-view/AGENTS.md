@@ -38,14 +38,6 @@ model selector. Transcripts and runtime live in `features/block-agent`.
   `FloatRegion`; mark drawer destinations `referredFrom: 'agents'`.
 - Omit `SplitHeaderScope.TopBar.leading` when a mobile Routines header owns
   navigation: a hidden placeholder still renders an empty island.
-- Model selector Suggested rows are release channels (`channel:<id>`, from
-  `@core/component/AI/constant/model-channels`), one per line in the live
-  catalog, named after its newest model with no channel tag; All models pins a
-  release. Resolve a channel to a concrete id only where a model leaves the
-  browser (create, `setModel`, capability lookups); `startPendingSession` and
-  `configureSessionModel` refuse `channel:` values, an unresolvable channel never
-  sends, and routine targets save the resolved id. Checkmarks follow
-  `selection`; `model` is what the trigger names.
 
 ## Checks
 
