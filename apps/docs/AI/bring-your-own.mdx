@@ -62,12 +62,12 @@ For a machine you paired from a terminal, open **Settings → Agents → Add age
 
 ### Let an agent act without asking
 
-An agent on your machine asks for permission before some actions, such as running a command or editing a file. An editor of the session approves or rejects each request. Agents you create for your machine start on **Always prompt**. To let an agent act without asking, turn on two settings:
+An agent on your machine asks for permission before some actions, such as running a command or editing a file. An editor of the session approves or rejects each request. To let an agent act without asking, turn on two settings:
 
 1. **Allow it on the machine.** In **Settings → Machines**, click the machine's **Options** and turn on **Don't ask before acting**. Click **Turn on** to confirm. Only the machine's owner can change this.
-2. **Choose it for the agent.** In **Settings → Agents**, click the pencil icon next to the agent. Under **Advanced**, click **Show**. Set **Permission requests** to **Always bypass**, then click **Save changes**. **Always bypass** appears once the machine allows it. Repeat this step for each agent that should act without asking.
+2. **Choose it for the agent.** In **Settings → Agents**, click the pencil icon next to the agent. Under **Advanced**, click **Show**. Set **Permission requests** to **Always bypass**, then click **Save changes**. **Always bypass** appears once the machine allows it. Agents you create on a machine that allows it start on **Always bypass**; agents created before the machine allowed it keep their own setting.
 
-The machine setting alone doesn't stop the requests: agents set to **Always prompt** keep asking. A change applies from each session's next message.
+Agents set to **Always prompt** keep asking, even on a machine that allows bypass. A change applies from each session's next message.
 
 ## More help with MacroD
 

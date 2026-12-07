@@ -592,13 +592,8 @@ where
             .ensure_harness_usable(&owner, req.harness_id, req.auto_accept_permissions)
             .await?;
         let mut req = req;
-        // A Macro computer is a sandbox the team bought for its agents, so an
-        // agent on one runs without asking unless the request says otherwise.
-        if req.auto_accept_permissions.is_none()
-            && harness.is_some_and(|facts| facts.on_computer && facts.allow_permission_bypass)
-        {
-            req.auto_accept_permissions = Some(true);
-        }
+        req.auto_accept_permissions =
+            default_auto_accept(req.auto_accept_permissions, harness.as_ref());
         let created_by_user_id = caller.clone();
         let agent = self
             .repo
@@ -1114,6 +1109,16 @@ fn validate_permission_bypass(allowed: bool, requested: Option<bool>) -> Result<
         ));
     }
     Ok(())
+}
+
+/// A new agent's permission choice. A machine whose operator allowed bypass
+/// (a Macro computer always does) runs its agents without asking unless the
+/// request says otherwise: allowing it at pairing is the operator saying so.
+fn default_auto_accept(requested: Option<bool>, harness: Option<&HarnessFacts>) -> Option<bool> {
+    match (requested, harness) {
+        (None, Some(facts)) if facts.allow_permission_bypass => Some(true),
+        _ => requested,
+    }
 }
 
 #[cfg(test)]

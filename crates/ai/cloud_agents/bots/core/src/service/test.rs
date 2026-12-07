@@ -61,6 +61,29 @@ async fn a_directory_that_cannot_answer_refuses_the_write() {
 }
 
 #[test]
+fn new_agent_bypasses_on_any_machine_that_allows_it_unless_it_chose() {
+    let facts = |allow_permission_bypass, on_computer| HarnessFacts {
+        allow_permission_bypass,
+        on_computer,
+    };
+    for on_computer in [false, true] {
+        assert_eq!(
+            default_auto_accept(None, Some(&facts(true, on_computer))),
+            Some(true)
+        );
+        assert_eq!(
+            default_auto_accept(Some(false), Some(&facts(true, on_computer))),
+            Some(false)
+        );
+        assert_eq!(
+            default_auto_accept(None, Some(&facts(false, on_computer))),
+            None
+        );
+    }
+    assert_eq!(default_auto_accept(None, None), None);
+}
+
+#[test]
 fn persona_cannot_bypass_a_harness_that_requires_prompts() {
     assert!(validate_permission_bypass(false, Some(true)).is_err());
     for choice in [None, Some(false)] {

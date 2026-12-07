@@ -2179,7 +2179,7 @@ it('requires prompts unless the harness operator permits bypass', async () => {
   expect(within(dialog).queryByLabelText('Always bypass')).toBeNull();
 });
 
-it('offers bypass only after harness consent and resets the choice on harness change', async () => {
+it('defaults to bypass on a machine that allows it and follows each picked machine', async () => {
   harnessMocks.query.data = [
     { ...MACROD_HARNESS, allow_permission_bypass: true },
     { ...MACROD_HARNESS, id: 'prompt-only', name: 'Prompt only' },
@@ -2194,12 +2194,12 @@ it('offers bypass only after harness consent and resets the choice on harness ch
     within(dialog).getByRole('radio', { name: 'On your machine' })
   );
   fireEvent.click(within(dialog).getByRole('button', { name: 'Show' }));
-  expect(within(dialog).getByLabelText('Always prompt')).toHaveProperty(
+  expect(within(dialog).getByLabelText('Always bypass')).toHaveProperty(
     'checked',
     true
   );
-  fireEvent.click(within(dialog).getByLabelText('Always bypass'));
-  expect(within(dialog).getByLabelText('Always bypass')).toHaveProperty(
+  fireEvent.click(within(dialog).getByLabelText('Always prompt'));
+  expect(within(dialog).getByLabelText('Always prompt')).toHaveProperty(
     'checked',
     true
   );
@@ -2209,6 +2209,11 @@ it('offers bypass only after harness consent and resets the choice on harness ch
     true
   );
   expect(within(dialog).queryByLabelText('Always bypass')).toBeNull();
+  chooseSelectOption(within(dialog).getByLabelText('Machine'), 'Dev box');
+  expect(within(dialog).getByLabelText('Always bypass')).toHaveProperty(
+    'checked',
+    true
+  );
 });
 
 it.each(['in-memory', 'cursor'])(
