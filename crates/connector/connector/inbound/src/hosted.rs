@@ -87,6 +87,22 @@ enum Arrival {
     Callback,
 }
 
+/// `Strict-Transport-Security` on every public response: a year, this host
+/// only. No `includeSubDomains`: the connector's hosts sit under a shared
+/// parent domain, and the repo's other edges send it without (the website and
+/// link-sharing CloudFront policies, the observability proxy).
+pub(crate) const STRICT_TRANSPORT_SECURITY: &str = "max-age=31536000";
+
+/// Adds [`STRICT_TRANSPORT_SECURITY`] to every public response: the hosted
+/// pages, the CIMD documents and the router's own 404s.
+pub(crate) async fn strict_transport_security(mut response: Response) -> Response {
+    response.headers_mut().insert(
+        header::STRICT_TRANSPORT_SECURITY,
+        HeaderValue::from_static(STRICT_TRANSPORT_SECURITY),
+    );
+    response
+}
+
 /// Adds the hosted pages' security headers to every response from them,
 /// errors included.
 pub(crate) async fn security_headers(mut response: Response) -> Response {
@@ -122,12 +138,19 @@ pub(crate) async fn open(State(state): State<EdgeState>, Path(session): Path<Str
 }
 
 /// `POST /connect/{session}`: a form on the page was submitted. Every value
-/// is a `Secret` from here on; none is logged.
+/// is a `Secret` from here on; none is logged. A cross-site post is refused
+/// before the port is called (see [`cross_site`]).
 pub(crate) async fn submit(
     State(state): State<EdgeState>,
     Path(session): Path<String>,
+    headers: HeaderMap,
+    uri: Uri,
     form: Result<Form<BTreeMap<String, String>>, FormRejection>,
 ) -> Response {
+    if cross_site(&headers, &uri) {
+        tracing::info!("a cross-site form post was refused");
+        return hosted_error(&Error::Invalid("cross-site form post".into()));
+    }
     let Ok(Form(values)) = form else {
         return hosted_error(&Error::Invalid("send the form as a urlencoded body".into()));
     };
@@ -144,6 +167,50 @@ pub(crate) async fn submit(
     let session = SessionId(session);
     let screen = traced(span, state.hosted.page(&session, Input::Form(values))).await;
     screen_response(screen, Arrival::Submitted)
+}
+
+/// Whether a form post came from another site. The form only ever posts to
+/// its own URL, so:
+///
+/// - `Sec-Fetch-Site` (every current browser sends it) must be `same-origin`
+///   or `none`; anything else (`same-site`, `cross-site`) is refused.
+/// - Without it, an `Origin` naming a real origin must have the request's
+///   own host (`Host`, or the HTTP/2 authority), port included. `Origin:
+///   null` passes: the pages' `Referrer-Policy: no-referrer` makes browsers
+///   send `null` on their own form posts.
+/// - Neither header (not a browser, or a very old one) passes: the connector
+///   sets no cookies, so a forged post carries no ambient authority, and a
+///   client that knows the session can post directly anyway.
+///
+/// This is defense in depth; the session in the path is the capability.
+fn cross_site(headers: &HeaderMap, uri: &Uri) -> bool {
+    if let Some(site) = headers.get("sec-fetch-site") {
+        return !matches!(site.as_bytes(), b"same-origin" | b"none");
+    }
+    let Some(origin) = headers.get(header::ORIGIN) else {
+        return false;
+    };
+    let Ok(origin) = origin.to_str() else {
+        return true;
+    };
+    if origin == "null" {
+        return false;
+    }
+    let Ok(origin) = Url::parse(origin) else {
+        return true;
+    };
+    let host = match headers.get(header::HOST) {
+        Some(host) => host.to_str().ok(),
+        None => uri.authority().map(|authority| authority.as_str()),
+    };
+    let (Some(host), Some(origin_host)) = (host, origin.host_str()) else {
+        return true;
+    };
+    let origin_authority = match origin.port() {
+        Some(port) => format!("{origin_host}:{port}"),
+        None => origin_host.to_owned(),
+    };
+    !origin_authority.eq_ignore_ascii_case(host)
 }
 
 /// `GET /v1/oauth/callback`: the provider sent the browser back. The query

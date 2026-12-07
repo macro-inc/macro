@@ -59,7 +59,11 @@
 //! `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`,
 //! `X-Content-Type-Options: nosniff` and a CSP of `default-src 'none'`,
 //! `form-action 'self'`, `frame-ancestors 'none'`, `base-uri 'none'`, with the
-//! one stylesheet allowed by its sha256.
+//! one stylesheet allowed by its sha256. Every public response (CIMD and the
+//! router's 404s too) carries `Strict-Transport-Security: max-age=31536000`.
+//! A form post from another site (`Sec-Fetch-Site` other than `same-origin`
+//! or `none`, or without it an `Origin` whose host isn't the request's) is
+//! refused as `Invalid` before the port is called.
 //!
 //! # Errors
 //!
@@ -222,6 +226,9 @@ pub fn public_router(state: EdgeState) -> Router {
             get(hosted::partition_client_metadata),
         )
         .with_state(state)
+        .layer(axum::middleware::map_response(
+            hosted::strict_transport_security,
+        ))
         .layer(axum::middleware::map_request(surface::public))
         .layer(
             tower_http::trace::TraceLayer::new_for_http()

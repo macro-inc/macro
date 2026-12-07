@@ -40,6 +40,14 @@ fn assert_security_headers(response: &axum::response::Response) {
         assert!(csp.contains(directive), "{csp} lacks {directive}");
     }
     assert!(!csp.contains("unsafe-inline"));
+    assert_hsts(response);
+}
+
+fn assert_hsts(response: &axum::response::Response) {
+    assert_eq!(
+        response.headers()[header::STRICT_TRANSPORT_SECURITY],
+        "max-age=31536000"
+    );
 }
 
 /// Asserts `response` is a hosted error page: the service's status and
@@ -530,4 +538,83 @@ async fn a_rate_limited_hosted_error_keeps_retry_after() {
 
     assert_eq!(response.headers()[header::RETRY_AFTER], "30");
     assert_hosted_error(response, StatusCode::TOO_MANY_REQUESTS, "rate_limited").await;
+}
+
+#[tokio::test]
+async fn every_public_response_carries_hsts() {
+    let stub = Arc::new(Stub::default());
+    let router = public_router(edge(&stub));
+    for path in [
+        "/v1/oauth/client-metadata.json",
+        &format!("/v1/oauth/clients/{PARTITION}/client-metadata.json"),
+        "/v1/oauth/clients/nope/client-metadata.json",
+        "/no-such-route",
+    ] {
+        let response = send(
+            router.clone(),
+            Request::get(path)
+                .header(header::HOST, "connect.example.com")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_hsts(&response);
+    }
+}
+
+fn form_post(headers: &[(&str, &str)]) -> Request<Body> {
+    let mut request = Request::post("/connect/s-1")
+        .header(header::HOST, "connector.example.com")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+    for (name, value) in headers {
+        request = request.header(*name, *value);
+    }
+    request.body(Body::from("api_key=k")).unwrap()
+}
+
+/// A form post from another site is refused before the port sees it: by
+/// `Sec-Fetch-Site`, or without it by an `Origin` naming another host.
+#[tokio::test]
+async fn a_cross_site_form_post_is_refused() {
+    let refused: &[&[(&str, &str)]] = &[
+        &[("sec-fetch-site", "cross-site")],
+        &[("sec-fetch-site", "same-site")],
+        // Sec-Fetch-Site wins over a matching Origin.
+        &[
+            ("sec-fetch-site", "cross-site"),
+            ("origin", "https://connector.example.com"),
+        ],
+        &[("origin", "https://evil.example.com")],
+        &[("origin", "https://connector.example.com.evil.example.com")],
+        &[("origin", "https://connector.example.com:8443")],
+        &[("origin", "not a url")],
+    ];
+    for headers in refused {
+        let stub = Stub::showing(Screen::Step(Step::Form(vec![])));
+        let response = send(public_router(edge(&stub)), form_post(headers)).await;
+        assert_security_headers(&response);
+        assert_hosted_error(response, StatusCode::BAD_REQUEST, "invalid").await;
+        assert!(stub.seen().is_empty(), "{headers:?} reached the port");
+    }
+}
+
+/// The page's own posts pass: `Sec-Fetch-Site: same-origin` (or `none`), or
+/// without it a same-host `Origin`, `Origin: null` (what browsers send under
+/// `Referrer-Policy: no-referrer`) or no `Origin` at all (not a browser).
+#[tokio::test]
+async fn a_same_origin_form_post_is_taken() {
+    let allowed: &[&[(&str, &str)]] = &[
+        &[("sec-fetch-site", "same-origin"), ("origin", "null")],
+        &[("sec-fetch-site", "none")],
+        &[("origin", "https://connector.example.com")],
+        &[("origin", "https://CONNECTOR.example.com")],
+        &[("origin", "null")],
+        &[],
+    ];
+    for headers in allowed {
+        let stub = Stub::showing(Screen::Step(Step::Form(vec![])));
+        let response = send(public_router(edge(&stub)), form_post(headers)).await;
+        assert_eq!(response.status(), StatusCode::OK, "{headers:?}");
+        assert_eq!(stub.seen().len(), 1, "{headers:?}");
+    }
 }
