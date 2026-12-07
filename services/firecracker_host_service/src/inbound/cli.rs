@@ -217,7 +217,7 @@ pub enum ClientCommand {
 }
 
 /// Why a client command failed: the agent's answer, shown by its Display
-/// (`goldenNotReady: ...`) so scripts can match the wire code, or anything
+/// (`GOLDEN_NOT_READY: ...`) so scripts can match the wire code, or anything
 /// local.
 #[derive(Debug, thiserror::Error)]
 enum CommandError {

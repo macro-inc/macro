@@ -360,7 +360,7 @@ attempt, so a busy database never fails a computer or abandons an effect.
   behind a destroyed computer: a retried Create reuses the volume an earlier
   attempt made.
 - **Goldens**: a Firecracker host restores a new computer from the golden of
-  its image and shape, built on first use (~75 s, answered `goldenNotReady`
+  its image and shape, built on first use (~75 s, answered `GOLDEN_NOT_READY`
   meanwhile). The control plane builds them ahead, through `HostImages`
   (`golden`, `build_golden`) for the shapes in
   `image_upgrade::new_computer_shapes` (the computer spec's) and, for an

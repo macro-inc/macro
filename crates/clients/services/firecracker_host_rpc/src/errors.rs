@@ -5,8 +5,12 @@ use firecracker_host_api::{ErrorCode, ErrorResponse};
 use macro_rpc::error::{ErrorCodes, RpcError};
 use tonic::Code;
 
+#[cfg(test)]
+mod test;
+
 /// The host API's [`ErrorCodes`]: each [`ErrorCode`] as a gRPC code and an
-/// `ErrorInfo` reason in the `firecracker-host.macro.com` domain.
+/// `ErrorInfo` reason (its string form) in the `firecracker-host.macro.com`
+/// domain.
 #[derive(Debug)]
 pub struct HostErrors;
 
@@ -27,39 +31,6 @@ impl ErrorCodes for HostErrors {
             ErrorCode::NoNetworkSlot => Code::ResourceExhausted,
             ErrorCode::Internal => Code::Internal,
         }
-    }
-
-    fn reason(code: ErrorCode) -> &'static str {
-        match code {
-            ErrorCode::NotFound => "NOT_FOUND",
-            ErrorCode::GenerationMismatch => "GENERATION_MISMATCH",
-            ErrorCode::InvalidRequest => "INVALID_REQUEST",
-            ErrorCode::ImageMissing => "IMAGE_MISSING",
-            ErrorCode::GoldenNotReady => "GOLDEN_NOT_READY",
-            ErrorCode::NoNetworkSlot => "NO_NETWORK_SLOT",
-            ErrorCode::InvalidState => "INVALID_STATE",
-            ErrorCode::GuestUnreachable => "GUEST_UNREACHABLE",
-            ErrorCode::ImageConflict => "IMAGE_CONFLICT",
-            ErrorCode::GoldenInUse => "GOLDEN_IN_USE",
-            ErrorCode::Internal => "INTERNAL",
-        }
-    }
-
-    fn from_reason(reason: &str) -> Option<ErrorCode> {
-        Some(match reason {
-            "NOT_FOUND" => ErrorCode::NotFound,
-            "GENERATION_MISMATCH" => ErrorCode::GenerationMismatch,
-            "INVALID_REQUEST" => ErrorCode::InvalidRequest,
-            "IMAGE_MISSING" => ErrorCode::ImageMissing,
-            "GOLDEN_NOT_READY" => ErrorCode::GoldenNotReady,
-            "NO_NETWORK_SLOT" => ErrorCode::NoNetworkSlot,
-            "INVALID_STATE" => ErrorCode::InvalidState,
-            "GUEST_UNREACHABLE" => ErrorCode::GuestUnreachable,
-            "IMAGE_CONFLICT" => ErrorCode::ImageConflict,
-            "GOLDEN_IN_USE" => ErrorCode::GoldenInUse,
-            "INTERNAL" => ErrorCode::Internal,
-            _ => return None,
-        })
     }
 
     fn invalid_argument() -> ErrorCode {

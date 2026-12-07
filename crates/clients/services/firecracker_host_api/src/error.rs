@@ -3,7 +3,11 @@
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(test)]
+mod test;
+
 /// Why a request failed. The client decides retries from the code alone.
+/// Its string form (`GOLDEN_NOT_READY`) is its gRPC `ErrorInfo` reason.
 #[derive(
     Debug,
     Clone,
@@ -15,9 +19,11 @@ use serde::{Deserialize, Serialize};
     Deserialize,
     strum::Display,
     strum::IntoStaticStr,
+    strum::EnumString,
+    strum::EnumIter,
 )]
 #[serde(rename_all = "camelCase")]
-#[strum(serialize_all = "camelCase")]
+#[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
 pub enum ErrorCode {
     /// The computer does not exist on this host.
     NotFound,

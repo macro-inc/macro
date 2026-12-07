@@ -97,7 +97,7 @@ persistence are checked again after hibernation.
 computer IDs from the e2e worker's UUID namespace, persists mappings under
 `FIRECRACKER_STATE_DIR`, and removes them
 only after destroy succeeds. Do not delete the counter while computers exist.
-`goldenNotReady` and post-restore `guestUnreachable` responses are retried for up to 300 seconds while the host
+`GOLDEN_NOT_READY` and post-restore `GUEST_UNREACHABLE` responses are retried for up to 300 seconds while the host
 builds a golden for the requested image/CPU/RAM shape and applies guest identity; this preparation is
 included in create latency, not in guest workload timing. The pairing ID stays fixed across create retries. The CI Ubuntu image
 lacks the agent user and desktop and cannot pass this suite.

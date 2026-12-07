@@ -34,7 +34,7 @@ up)
       --memory-mib "$(( ${MEM_GIB:-16} * 1024 ))" \
       --root-disk-gib "${FIRECRACKER_ROOT_GIB:-32}" --home-disk-gib "${FIRECRACKER_HOME_GIB:-32}" 2>&1); then break; fi
     printf '%s\n' "$response" >&2
-    if [[ ${response,,} != *goldennotready* && ${response,,} != *guestunreachable* ]] || [ "$(date +%s)" -gt "$deadline" ]; then exit 1; fi
+    if [[ $response != *GOLDEN_NOT_READY* && $response != *GUEST_UNREACHABLE* ]] || [ "$(date +%s)" -gt "$deadline" ]; then exit 1; fi
     sleep 2
   done
   printf '{"t_start":%s,"t_running":%s,"computer_id":"%s"}\n' "$start" "$(now)" "$id"

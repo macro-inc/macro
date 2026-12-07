@@ -12,7 +12,7 @@
 //!   --computer-id 01937a00-0000-7000-8000-0000000f0801
 //! ```
 //!
-//! A create the host answers `goldenNotReady` (its golden is still being
+//! A create the host answers `GOLDEN_NOT_READY` (its golden is still being
 //! built) is retried every `--golden-retry-secs` up to `--golden-retries`
 //! times. `--exec-user root` runs the exec step as root (images without the
 //! `macro` user).

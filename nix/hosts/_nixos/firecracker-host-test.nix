@@ -305,7 +305,7 @@ pkgs.testers.runNixOSTest {
         output = controlPlane.fail(
             "firecracker-host client --endpoint ${endpoint} create 01937a00-0000-7000-8000-000000000001 --image missing 2>&1"
         )
-        assert "imageMissing" in output, output
+        assert "IMAGE_MISSING" in output, output
 
     with subtest("another client certificate is refused"):
         controlPlane.fail("firecracker-host client --endpoint ${strangerEndpoint} host")
