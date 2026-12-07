@@ -43,8 +43,5 @@ the on-device cache (`lib/graphql-cache`), Projects (`features/projects`).
 From `apps/web`:
 
 - `bun run test --maxWorkers=2 src/features/drive-view/`
-- `bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`
-  (the `phone-webkit` project needs `bunx playwright install webkit` or
-  `PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH`; `--project chromium` skips it)
 
 Docs: `docs/agent-guide/files.md`.
