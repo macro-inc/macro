@@ -75,12 +75,6 @@ pub struct Config {
     /// Seconds between `Housekeeping::refresh_due` rounds.
     #[macro_config_default(60)]
     pub refresh_interval_secs: u64,
-    /// TEMPORARY, local only: skip `DefinitionCatalog::check` and the core's
-    /// housekeeping while `connector_core` is still a `todo!()` stub. The
-    /// health route then answers 503. Refused unless `ENVIRONMENT=local`.
-    /// Delete once the core lands.
-    #[macro_config_default(false)]
-    pub connector_temporary_skip_core_check: bool,
     /// `refresh_due`'s horizon: refresh tokens expiring within this.
     #[macro_config_default(900)]
     pub refresh_horizon_secs: u64,
@@ -123,13 +117,6 @@ pub struct CimdPartition(String);
 
 impl CimdPartition {
     /// The partition as it appears in the URL path.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "read once connector-core adds ServiceConfig::cimd_partitions"
-        )
-    )]
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -175,8 +162,6 @@ pub struct Settings {
     pub session_ttl_secs: u64,
     pub refresh_early_secs: u64,
     pub refresh_horizon_secs: u64,
-    /// TEMPORARY: see `Config::connector_temporary_skip_core_check`.
-    pub skip_core_check: bool,
     pub refresh: Every,
     pub expire: Every,
     pub deliver: Every,
@@ -192,8 +177,6 @@ pub enum ConfigError {
     LocalSecretsInHostedEnvironment(Environment),
     #[error("LOCAL_AWS_URL (LocalStack) is refused when ENVIRONMENT is {0:?}")]
     LocalAwsInHostedEnvironment(Environment),
-    #[error("CONNECTOR_TEMPORARY_SKIP_CORE_CHECK is refused when ENVIRONMENT is {0:?}")]
-    SkipCoreCheckInHostedEnvironment(Environment),
     #[error("set both CONNECTOR_LOCAL_SECRETS_FILE and CONNECTOR_SECRET_IDS: pick one")]
     TwoSecretsSources,
     #[error(
@@ -215,11 +198,6 @@ impl Config {
         let hosted = is_hosted(self.environment);
         if hosted && self.local_aws_url.is_some() {
             return Err(ConfigError::LocalAwsInHostedEnvironment(self.environment));
-        }
-        if hosted && self.connector_temporary_skip_core_check {
-            return Err(ConfigError::SkipCoreCheckInHostedEnvironment(
-                self.environment,
-            ));
         }
         if self.port == self.public_port {
             return Err(ConfigError::SamePort);
@@ -269,7 +247,6 @@ impl Config {
             session_ttl_secs: self.session_ttl_secs,
             refresh_early_secs: self.refresh_early_secs,
             refresh_horizon_secs: self.refresh_horizon_secs,
-            skip_core_check: self.connector_temporary_skip_core_check,
             refresh,
             expire,
             deliver,

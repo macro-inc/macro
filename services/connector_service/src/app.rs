@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use axum::Router;
 use connector_core::catalog::{CatalogEnv, DefinitionCatalog};
-use connector_core::model::ProviderId;
+use connector_core::model::{Error, ProviderId};
 use connector_core::ports::outbound::{Clock, Ids, MacroTokens, Secrets};
 use connector_core::service::{AliasOrigin, ConnectorService, Ports, ServiceConfig};
 use connector_inbound::{EdgeState, private_router, public_router};
@@ -37,7 +37,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::config::{SecretsSource, Settings};
-use crate::health::{self, Health};
+use crate::health;
 use crate::scheduler::{self, DeliverEvents, ExpireSessions, RefreshDue};
 
 /// Providers whose registered OAuth callback is on the legacy public host
@@ -108,7 +108,7 @@ pub(crate) async fn run(settings: Settings) -> Result<(), Report> {
             public_origin: config.public_origin.clone(),
         },
     ));
-    let health = check_catalog(&settings, &catalog).await?;
+    check_catalog(&catalog).await?;
     let service = Arc::new(ConnectorService::new(ports, catalog, config));
 
     let cancel = CancellationToken::new();
@@ -116,8 +116,8 @@ pub(crate) async fn run(settings: Settings) -> Result<(), Report> {
     start_jobs(&settings, &jobs, &cancel, &service, delivery);
 
     let state = EdgeState::new(service, tokens);
-    let private = private_router(state.clone()).merge(health::router(health));
-    let public = public_router(state).merge(health::router(health));
+    let private = private_router(state.clone()).merge(health::router());
+    let public = public_router(state).merge(health::router());
     let served = serve(&settings, private, public, cancel.clone()).await;
 
     cancel.cancel();
@@ -204,44 +204,39 @@ fn service_config(settings: &Settings) -> Result<ServiceConfig, Report> {
         }]
     };
 
-    // CIMD-PARTITIONS: pass `settings.cimd_partitions` as
-    // `ServiceConfig::cimd_partitions` once connector-core adds the field.
-    // Until then partitioned documents are `NotFound` at the edge.
-    tracing::info!(
-        cimd_partitions = settings.cimd_partitions.len(),
-        "CIMD partitions configured (not served until the core takes them)"
-    );
-
     Ok(ServiceConfig {
         public_origin,
         alias_origins,
         callback_origins,
         session_ttl_secs: settings.session_ttl_secs,
         refresh_early_secs: settings.refresh_early_secs,
+        cimd_partitions: settings
+            .cimd_partitions
+            .iter()
+            .map(|partition| partition.as_str().to_owned())
+            .collect(),
     })
 }
 
 /// Every definition checked with its secrets and hooks; a failure stops the
-/// boot.
-async fn check_catalog(settings: &Settings, catalog: &DefinitionCatalog) -> Result<Health, Report> {
-    // TEMPORARY: `DefinitionCatalog::check` is still `todo!()` in
-    // connector-core and would panic here. Local runs may skip it with
-    // CONNECTOR_TEMPORARY_SKIP_CORE_CHECK, and then never report healthy.
-    // Delete this branch, the flag and `Health::CoreUnchecked` once the core
-    // lands.
-    if settings.skip_core_check {
-        tracing::warn!(
-            "CONNECTOR_TEMPORARY_SKIP_CORE_CHECK: catalog not checked and core housekeeping \
-             not scheduled; /health answers 503"
-        );
-        return Ok(Health::CoreUnchecked);
-    }
-
-    catalog.check().await.map_err(|e| {
-        report!("the provider catalog failed its startup check").attach(e.to_string())
-    })?;
+/// boot with one `provider: where: problem` line per problem.
+async fn check_catalog(catalog: &DefinitionCatalog) -> Result<(), Report> {
+    catalog.check().await.map_err(catalog_report)?;
     tracing::info!("provider catalog checked");
-    Ok(Health::Ready)
+    Ok(())
+}
+
+/// The failed check as a report with one attachment per problem, so each
+/// prints on its own line.
+fn catalog_report(error: Error) -> Report {
+    const FAILED: &str = "the provider catalog failed its startup check";
+    match error {
+        Error::Invalid(problems) => problems.lines().fold(
+            report!("{FAILED} ({} problems)", problems.lines().count()),
+            |report, problem| report.attach(problem.to_owned()),
+        ),
+        other => report!("{FAILED}").attach(other.to_string()),
+    }
 }
 
 fn start_jobs(
@@ -260,11 +255,6 @@ fn start_jobs(
             limit: settings.deliver.batch,
         },
     );
-
-    // TEMPORARY: see `check_catalog`; the core's housekeeping is `todo!()`.
-    if settings.skip_core_check {
-        return;
-    }
 
     scheduler::spawn(
         jobs,

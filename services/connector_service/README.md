@@ -9,8 +9,9 @@ Stable URLs are typed in `service_urls`, never env vars:
 callback registered for local development), `ConnectorLegacyPublicUrl` (an
 alias origin when it differs: dev's `connect-dev.macro.com`, holding the
 callback for `slack`), `AppServiceUrl` (the only callback origin) and
-`ConnectorEventsUrl` (Macro's events receiver, not built yet). Override one
-with `OVERRIDE_<NAME>` in the process environment.
+`ConnectorEventsUrl` (a placeholder for Macro's events receiver, which isn't
+built yet; see [AGENTS.md](AGENTS.md)). Override one with `OVERRIDE_<NAME>`
+in the process environment.
 
 | Variable | Required | Meaning |
 | --- | --- | --- |
@@ -21,7 +22,6 @@ with `OVERRIDE_<NAME>` in the process environment.
 | `CONNECTOR_SECRET_IDS` | hosted | JSON array of Secrets Manager IDs (`connector_outbound::secrets`) |
 | `CONNECTOR_LOCAL_SECRETS_FILE` | local only | the same JSON from a file; refused unless `ENVIRONMENT=local`, never a fallback |
 | `CONNECTOR_CIMD_PARTITIONS` | no | JSON array of 32-hex per-customer CIMD partitions |
-| `CONNECTOR_TEMPORARY_SKIP_CORE_CHECK` | no | see Gotchas; refused unless local |
 | `AUDIENCE`, `ISSUER`, `MACRO_API_TOKEN_ISSUER`, `JWT_SECRET_KEY`, `MACRO_API_TOKEN_PUBLIC_KEY` | yes | Macro token verification (`macro_auth`); locally the values, hosted the secret names |
 | `LOCAL_AWS_URL` | local only | LocalStack (`macro_aws_config`); refused unless local |
 
@@ -54,17 +54,32 @@ export CONNECTOR_LOCAL_SECRETS_FILE=services/connector_service/secrets.example.j
 export AUDIENCE=fake-local-audience ISSUER=fake-local-issuer \
   MACRO_API_TOKEN_ISSUER=fake-local-api-token-issuer \
   JWT_SECRET_KEY=fake-local-jwt-secret MACRO_API_TOKEN_PUBLIC_KEY=fake-local-public-key
-export CONNECTOR_TEMPORARY_SKIP_CORE_CHECK=true   # while the core is a stub
 ./target/debug/connector_service
 ```
 
-`secrets.example.json` holds obviously fake values in the documented shape
-(an all-zero sealer key, a fake webhook key and one fake provider client).
-The log shows `connector database migrated`, the local-secrets warning, the
-`CONNECTOR_TEMPORARY_SKIP_CORE_CHECK` warning, `scheduled job started`
-(`deliver_events`) and `connector service listening, private_port: 18081,
-public_port: 18080`. `curl -i localhost:18081/health` (and `:18080`) answers
-503 with the skip explained; without the flag it is 200 once the core lands.
+`secrets.example.json` holds obviously fake values in the documented shape:
+an all-zero sealer key, a fake webhook key, and a fake OAuth client
+(`fake-<provider>-client-id`) for every definition the catalog check says
+needs one. No definition needs a GitHub App key yet. When a definition is
+added, a boot that stops at the check lists what's missing, one
+`provider: where: problem` line each; add a fake entry for it.
+
+The log shows `connector database migrated`, the local-secrets warning,
+`provider catalog checked`, `scheduled job started` for `deliver_events`,
+`refresh_due` and `expire_sessions`, and `connector service listening,
+private_port: 18081, public_port: 18080`. A round that fails logs `scheduled
+round failed`; a good one logs nothing (it is a span). Then:
+
+- `curl -i localhost:18081/health` and `localhost:18080/health`: 200
+  `healthy`.
+- `curl -i localhost:18081/providers` (no token): 401.
+- `curl -i localhost:18080/v1/oauth/client-metadata.json`: the shared Client
+  ID Metadata Document. The route answers only on the configured public
+  origin's host (`localhost:18080` locally), so with another `PUBLIC_PORT`
+  send `-H 'Host: localhost:18080'`. With `CONNECTOR_CIMD_PARTITIONS` set,
+  `/v1/oauth/clients/{partition}/client-metadata.json` serves each
+  partition's; any other partition is 404.
+
 Ctrl-C logs `shutdown signal received` and `connector service stopped`.
 Remove the containers afterwards (`docker rm -f connector-pg
 connector-localstack`).

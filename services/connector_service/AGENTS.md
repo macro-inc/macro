@@ -20,17 +20,17 @@ Configuration (every variable, the typed URLs) and the exact local run
 
 ## Gotchas
 
-- TEMPORARY, until connector-core lands its pipelines: `DefinitionCatalog::check`
-  and `Housekeeping` are `todo!()`, so a normal boot panics at the catalog
-  check (and exits). `CONNECTOR_TEMPORARY_SKIP_CORE_CHECK=true` (local only)
-  skips the check and the refresh/expiry jobs; `/health` then answers 503 so
-  the process never claims to be healthy. Delete the flag,
-  `Health::CoreUnchecked` and the two `TEMPORARY` branches in `app.rs` when
-  the core lands.
-- `CIMD-PARTITIONS` in `app.rs`: the partitions are parsed and kept; pass
-  them as `ServiceConfig::cimd_partitions` once the core adds that field.
-- Once the catalog check is real, it reads every definition's secrets, so the
-  local secrets file needs fake entries for the providers that require them.
+- Boot runs `DefinitionCatalog::check`, which reads every definition's
+  secrets; any problem stops the boot, one `provider: where: problem` line
+  each. A new definition needs its secrets in every deployment's secrets and
+  a fake entry in `secrets.example.json`, or the service won't start.
+- `/health` is always 200: it is served only after every startup check.
+- `ConnectorEventsUrl` is a PLACEHOLDER: Macro's events receiver doesn't
+  exist yet (out of scope here), and its path is fixed only once Macro builds
+  and names it. Until then every delivery fails and the outbox holds events
+  undelivered, retried with backoff and bounded: after `MAX_ATTEMPTS` a row
+  gets `gave_up_at` and `last_error` and is logged at error, never deleted,
+  so nothing is dropped silently (`connector_outbound::events`).
 - The private router never faces the internet: only `PORT` goes on the
   internal load balancer.
 - A round is never cancelled mid-way; shutdown waits up to 20 s for rounds.
@@ -39,4 +39,5 @@ Configuration (every variable, the typed URLs) and the exact local run
 
 - `cargo test -p connector_service` (config, health, scheduler; no database)
 - `cargo clippy -p connector_service --all-targets`
-- The local run in [README.md](README.md), then `curl` both `/health` routes.
+- The local run in [README.md](README.md) and its `curl`s (health 200 on both
+  ports, `/providers` 401, the CIMD document).

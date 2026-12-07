@@ -23,7 +23,6 @@ const KEYS: &[&str] = &[
     "SESSION_TTL_SECS",
     "REFRESH_EARLY_SECS",
     "REFRESH_INTERVAL_SECS",
-    "CONNECTOR_TEMPORARY_SKIP_CORE_CHECK",
     "REFRESH_HORIZON_SECS",
     "REFRESH_BATCH",
     "EXPIRE_INTERVAL_SECS",
@@ -128,7 +127,6 @@ fn the_hosted_minimum_loads_with_defaults() {
         SecretsSource::Aws(vec!["connector/dev/service".to_owned()])
     );
     assert!(settings.cimd_partitions.is_empty());
-    assert!(!settings.skip_core_check);
     assert_eq!(
         settings.refresh,
         Every {
@@ -211,7 +209,6 @@ fn local_config() -> Config {
         session_ttl_secs: 600,
         refresh_early_secs: 120,
         refresh_interval_secs: 60,
-        connector_temporary_skip_core_check: false,
         refresh_horizon_secs: 900,
         refresh_batch: 100,
         expire_interval_secs: 60,
@@ -277,7 +274,7 @@ fn exactly_one_secrets_source() {
 }
 
 #[test]
-fn localstack_and_the_core_check_skip_are_refused_in_a_hosted_environment() {
+fn localstack_is_refused_in_a_hosted_environment() {
     let hosted = || Config {
         environment: Environment::Production,
         connector_local_secrets_file: None,
@@ -297,24 +294,12 @@ fn localstack_and_the_core_check_skip_are_refused_in_a_hosted_environment() {
         ))
     ));
 
-    let skip = Config {
-        connector_temporary_skip_core_check: true,
-        ..hosted()
-    };
-    assert!(matches!(
-        skip.settings().err(),
-        Some(ConfigError::SkipCoreCheckInHostedEnvironment(
-            Environment::Production
-        ))
-    ));
-
-    // Locally both are allowed.
+    // Locally it is allowed.
     let local = Config {
         local_aws_url: Some("http://localhost:4566".to_owned()),
-        connector_temporary_skip_core_check: true,
         ..local_config()
     };
-    assert!(local.settings().is_ok_and(|s| s.skip_core_check));
+    assert!(local.settings().is_ok());
 }
 
 #[test]

@@ -5,8 +5,8 @@ use tower::ServiceExt;
 
 use super::*;
 
-async fn get_health(health: Health) -> (StatusCode, String) {
-    let response = router(health)
+async fn get_health() -> (StatusCode, String) {
+    let response = router()
         .oneshot(
             Request::get("/health")
                 .body(Body::empty())
@@ -25,27 +25,14 @@ async fn get_health(health: Health) -> (StatusCode, String) {
 }
 
 #[tokio::test]
-async fn ready_is_200() {
-    assert_eq!(
-        get_health(Health::Ready).await,
-        (StatusCode::OK, READY_BODY.to_owned())
-    );
-}
-
-#[tokio::test]
-async fn an_unchecked_core_is_never_healthy() {
-    let (status, body) = get_health(Health::CoreUnchecked).await;
-    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
-    assert!(
-        body.contains("CONNECTOR_TEMPORARY_SKIP_CORE_CHECK"),
-        "{body}"
-    );
+async fn health_is_200() {
+    assert_eq!(get_health().await, (StatusCode::OK, READY_BODY.to_owned()));
 }
 
 /// The route stands alone: answering it needs no service, port or state.
 #[tokio::test]
 async fn other_paths_are_not_found() {
-    let response = router(Health::Ready)
+    let response = router()
         .oneshot(
             Request::get("/healthz")
                 .body(Body::empty())
