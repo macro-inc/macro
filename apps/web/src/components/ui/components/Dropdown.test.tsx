@@ -8,6 +8,7 @@ import {
 } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
+import { Dialog } from './Dialog';
 import { Dropdown } from './Dropdown';
 import { Layer } from './Layer';
 
@@ -248,4 +249,34 @@ it('keeps portaled menus one layer above a changing opener and honors overrides'
   setOverride(2);
   await waitFor(() => expect(menuDepth('Layered actions')).toBe('2'));
   expect(menuDepth('More layered actions')).toBe('3');
+});
+
+// A dialog paints outside every DOM Layer, so the opener's depth must not
+// follow it: menus inside take the standard menu depth (2), as on a page with
+// no Layer, wherever the dialog was opened from.
+it('gives menus inside a dialog the standard depth, whatever opened it', async () => {
+  render(() => (
+    <Layer depth={3}>
+      <Dialog open aria-label="Composer">
+        <Dropdown open modal={false}>
+          <Dropdown.Trigger>Status</Dropdown.Trigger>
+          <Dropdown.Content aria-label="Status">
+            <Dropdown.Sub open>
+              <Dropdown.SubTrigger>More statuses</Dropdown.SubTrigger>
+              <Dropdown.SubContent aria-label="More statuses">
+                <Dropdown.Item>Blocked</Dropdown.Item>
+              </Dropdown.SubContent>
+            </Dropdown.Sub>
+          </Dropdown.Content>
+        </Dropdown>
+      </Dialog>
+    </Layer>
+  ));
+  const menuDepth = (name: string) =>
+    screen
+      .getByRole('menu', { name, hidden: true })
+      .closest('[data-layer]')
+      ?.getAttribute('data-depth');
+  await waitFor(() => expect(menuDepth('Status')).toBe('2'));
+  expect(menuDepth('More statuses')).toBe('3');
 });

@@ -29,6 +29,20 @@ export function Layer(props: LayerProps) {
   );
 }
 
+/**
+ * Starts a portaled root, such as a dialog, that paints outside every DOM
+ * Layer. Without it the opener's Solid context survives the portal, so menus
+ * inside would stack on whatever opened the root instead of taking the normal
+ * menu fallback.
+ */
+export function LayerRoot(props: Pick<LayerProps, 'children'>) {
+  return (
+    <LayerContext.Provider value={undefined}>
+      {props.children}
+    </LayerContext.Provider>
+  );
+}
+
 /** Float above the logical opener, retaining the normal menu fallback without a Layer. */
 export function MenuLayer(props: Pick<LayerProps, 'children' | 'depth'>) {
   const parentDepth = useContext(LayerContext);
