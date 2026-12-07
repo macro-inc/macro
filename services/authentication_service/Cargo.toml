@@ -244,6 +244,8 @@ macro_kms = { workspace = true, features = ["fake"] }
 aes-gcm = { workspace = true }
 feature_flags_core = { workspace = true, features = ["test-utils"] }
 cool_asserts = "2"
+hyper-util = { workspace = true }
+tonic = { workspace = true }
 macro_auth = { workspace = true, features = ["testing"] }
 macro_db_migrator = { workspace = true }
 serde_urlencoded = { workspace = true }

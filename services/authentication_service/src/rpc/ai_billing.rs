@@ -16,13 +16,6 @@ mod test;
 /// `Conflict`, 500 → `Internal`). A free plan (402 over REST) is refused as
 /// `Forbidden`. Provider and storage failures are logged and answered without
 /// their detail.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "served once the listener can build its TLS configuration"
-    )
-)]
 fn billing_error(error: BillingError) -> ErrorResponse {
     let code = match &error {
         BillingError::NotPayer | BillingError::FreePlan => ErrorCode::Forbidden,

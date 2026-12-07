@@ -30,16 +30,11 @@ pub(crate) mod provider_tokens;
 mod fakes;
 #[cfg(test)]
 pub(crate) mod fusionauth_fixture;
+#[cfg(test)]
+mod test;
 
 /// The internal API over this service's FusionAuth client, Microsoft grants,
 /// GitHub links and AI billing. One value implements all three services.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "served once the listener can build its TLS configuration"
-    )
-)]
 pub(crate) struct AuthRpc<Github, Billing, Payments> {
     /// FusionAuth, which holds the Google grants.
     pub(crate) auth_client: Arc<FusionAuthClient>,
@@ -54,13 +49,6 @@ pub(crate) struct AuthRpc<Github, Billing, Payments> {
 }
 
 /// What the internal API needs of GitHub account links.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "served once the listener can build its TLS configuration"
-    )
-)]
 pub(crate) trait GithubAccounts: Send + Sync + 'static {
     /// The user's GitHub token, checked against GitHub.
     fn user_access_token(
@@ -93,13 +81,6 @@ impl<Service: GithubLinkService> GithubAccounts for Service {
 }
 
 /// What the internal API needs of AI billing.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "served once the listener can build its TLS configuration"
-    )
-)]
 pub(crate) trait Settlement: Send + Sync + 'static {
     /// Settle the AI usage of `user`'s payer.
     fn settle_payer(
@@ -118,13 +99,6 @@ impl<Service: BillingService> Settlement for Service {
 }
 
 /// What the internal API needs of the payment provider.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "served once the listener can build its TLS configuration"
-    )
-)]
 pub(crate) trait SubscriptionPeriods: Send + Sync + 'static {
     /// The current period of `customer_id`'s subscription in `scope`.
     fn current_period(

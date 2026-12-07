@@ -29,6 +29,9 @@ fn config_values() -> serde_json::Value {
         "INTERNAL_API_KEY",
         "KAFKA_BROKERS",
         "AGENT_BROWSER_PROXY_KMS_KEY_ID",
+        "INTERNAL_RPC_CERTIFICATE",
+        "INTERNAL_RPC_PRIVATE_KEY",
+        "INTERNAL_RPC_CA_BUNDLE",
     ] {
         values[key] = serde_json::json!("test");
     }

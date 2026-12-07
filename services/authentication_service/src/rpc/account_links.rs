@@ -299,13 +299,6 @@ impl From<RemoveIdentityLinkError> for ErrorResponse {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "served once the listener can build its TLS configuration"
-    )
-)]
 fn microsoft_not_configured(code: ErrorCode) -> ErrorResponse {
     ErrorResponse::new(code, "Microsoft OAuth is not configured")
 }

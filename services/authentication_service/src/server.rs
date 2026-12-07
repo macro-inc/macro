@@ -1055,6 +1055,23 @@ async fn run_server() -> anyhow::Result<()> {
         ),
     ));
 
+    let github_link_service = Arc::new(github_link_service_impl);
+    let ai_payment_gateway = Arc::new(ai_payment_gateway);
+    // The internal API other services call over mTLS gRPC.
+    let internal_rpc = Arc::new(crate::rpc::AuthRpc {
+        auth_client: auth_client.clone(),
+        microsoft_auth: microsoft_auth.clone(),
+        github: github_link_service.clone(),
+        billing: ai_billing_service.clone(),
+        payments: ai_payment_gateway.clone(),
+    });
+    let internal_rpc_server = InternalRpcServer::start(
+        &config.internal_rpc_credentials(),
+        internal_rpc,
+        INTERNAL_RPC_PORT,
+    )
+    .await?;
+
     let server_result = api::setup_and_serve(
         ApiContext {
             inbox_connections: Arc::new(email_core::inbox_entitlement::InboxConnectionService(
@@ -1066,7 +1083,7 @@ async fn run_server() -> anyhow::Result<()> {
                 ),
             )),
             db,
-            github_link_service: Arc::new(github_link_service_impl),
+            github_link_service,
             auth_client,
             microsoft_auth,
             cursor_api_key_cipher,
@@ -1142,7 +1159,7 @@ async fn run_server() -> anyhow::Result<()> {
             analytics_client,
             stripe_prices,
             ai_billing_service,
-            ai_payment_gateway: Arc::new(ai_payment_gateway),
+            ai_payment_gateway,
         },
         config.port,
     )
@@ -1157,6 +1174,9 @@ async fn run_server() -> anyhow::Result<()> {
     if let Some(sweep) = settlement_sweep {
         sweep.abort();
     }
+
+    // Lets internal calls in flight finish; connections take no new calls.
+    internal_rpc_server.stop().await;
 
     // Lets an inbox pass finish its applies; an interrupted one is only
     // retried, since cursors advance after each apply.
@@ -1210,6 +1230,94 @@ async fn run_server() -> anyhow::Result<()> {
     }
 
     server_result
+}
+
+/// The internal gRPC API's port, beside the HTTP API's.
+const INTERNAL_RPC_PORT: u16 = 8445;
+/// How long internal calls in flight may run on at shutdown.
+const INTERNAL_RPC_DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a caller's connection lives before the server asks it to
+/// reconnect. Callers reach this service through a layer-4 NLB, which
+/// balances connections, not calls: a caller multiplexes every call on one
+/// long-lived HTTP/2 connection, so without an age it stays pinned to one
+/// task through scale-outs and deploys. Half an hour re-spreads callers
+/// across tasks and makes them present re-issued certificates, at the cost
+/// of one reconnect per caller per half hour.
+const INTERNAL_RPC_MAX_CONNECTION_AGE: Duration = Duration::from_secs(30 * 60);
+
+/// The internal gRPC API, served on its own port until [`Self::stop`].
+struct InternalRpcServer {
+    tasks: TaskTracker,
+    stop: CancellationToken,
+    /// Keeps the certificate expiry gauge reporting for the process's life.
+    _certificate_expiry: macro_rpc::tls::CertificateExpiry,
+}
+
+impl InternalRpcServer {
+    /// Serve `rpc` on `port` with mTLS under the internal CA. A certificate,
+    /// key or CA bundle that does not parse, or a port already taken, fails
+    /// startup.
+    async fn start<Github, Billing, Payments>(
+        credentials: &authentication_service_rpc::client::InternalRpcCredentials,
+        rpc: Arc<crate::rpc::AuthRpc<Github, Billing, Payments>>,
+        port: u16,
+    ) -> anyhow::Result<Self>
+    where
+        Github: crate::rpc::GithubAccounts,
+        Billing: crate::rpc::Settlement,
+        Payments: crate::rpc::SubscriptionPeriods,
+    {
+        let certificate_expiry =
+            macro_rpc::tls::report_certificate_expiry(&credentials.certificate_pem)
+                .context("INTERNAL_RPC_CERTIFICATE is not a readable certificate")?;
+        let tls = macro_rpc::tls::server_config(
+            &credentials.ca_bundle_pem,
+            &credentials.certificate_pem,
+            &credentials.private_key_pem,
+        )
+        .context("INTERNAL_RPC_CERTIFICATE, INTERNAL_RPC_PRIVATE_KEY and INTERNAL_RPC_CA_BUNDLE do not make a TLS configuration")?;
+        let settings = macro_rpc::server::ServerSettings {
+            max_connection_age: Some(INTERNAL_RPC_MAX_CONNECTION_AGE),
+            ..Default::default()
+        };
+        let server = authentication_service_rpc::server::add_services(
+            macro_rpc::server::ServerBuilder::new(settings),
+            rpc.clone(),
+            rpc.clone(),
+            rpc,
+        )
+        .build()
+        .await
+        .context("failed to build the internal gRPC server")?;
+        let listener = tokio::net::TcpListener::bind(("0.0.0.0", port))
+            .await
+            .with_context(|| format!("failed to bind the internal gRPC port {port}"))?;
+        tracing::info!(port, "internal gRPC API listening");
+
+        let tasks = TaskTracker::new();
+        let stop = CancellationToken::new();
+        tasks.spawn(server.serve_tls(listener, Arc::new(tls), tasks.clone(), stop.clone()));
+        tasks.close();
+        Ok(Self {
+            tasks,
+            stop,
+            _certificate_expiry: certificate_expiry,
+        })
+    }
+
+    /// Stop accepting, and wait (bounded) for the calls in flight.
+    async fn stop(self) {
+        self.stop.cancel();
+        if tokio::time::timeout(INTERNAL_RPC_DRAIN_TIMEOUT, self.tasks.wait())
+            .await
+            .is_err()
+        {
+            tracing::warn!(
+                timeout_seconds = INTERNAL_RPC_DRAIN_TIMEOUT.as_secs(),
+                "timed out waiting for internal gRPC calls to finish"
+            );
+        }
+    }
 }
 
 const EVENT_BROKER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);

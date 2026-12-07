@@ -171,13 +171,6 @@ pub(crate) fn refresh_error(
 /// The answer to a Microsoft token request that failed: a grant that is gone
 /// or lacks permissions needs the user to authorize again; anything else is
 /// worth a retry.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "served once the listener can build its TLS configuration"
-    )
-)]
 fn microsoft_token_error(error: MicrosoftAuthError) -> ErrorResponse {
     let code = match error {
         MicrosoftAuthError::ReauthorizationRequired | MicrosoftAuthError::MissingPermissions => {
@@ -188,24 +181,10 @@ fn microsoft_token_error(error: MicrosoftAuthError) -> ErrorResponse {
     ErrorResponse::new(code, error.to_string())
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "served once the listener can build its TLS configuration"
-    )
-)]
 fn microsoft_not_configured() -> ErrorResponse {
     ErrorResponse::new(ErrorCode::NotFound, "Microsoft OAuth is not configured")
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "served once the listener can build its TLS configuration"
-    )
-)]
 fn microsoft_token(grant: MicrosoftAccessGrant, cached: Option<bool>) -> MicrosoftAccessToken {
     MicrosoftAccessToken {
         access_token: grant.as_str().to_owned(),
