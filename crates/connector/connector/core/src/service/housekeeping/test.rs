@@ -1,7 +1,7 @@
 use crate::model::{Event, SessionOutcome, Status};
 use crate::ports::inbound::{Connect, Housekeeping, Proxy};
 use crate::service::testing::{
-    Harness, RefreshPlan, Setup, T0, TTL, WEB_CALLBACK, get, provider, user,
+    Harness, RefreshPlan, Setup, T0, TTL, WEB_CALLBACK, capture, captured, get, provider, user,
 };
 
 /// Makes the refresher answer `plan` for one account's tokens.
@@ -348,4 +348,48 @@ async fn a_vault_outage_during_the_sweep_marks_nothing_and_backs_off() {
     assert_eq!(h.service.refresh_due(600, 10).await, Ok(0), "backed off");
     h.set_now(T0 + 60);
     assert_eq!(h.service.refresh_due(600, 10).await, Ok(1));
+}
+
+#[test]
+fn a_token_has_been_due_since_its_expiry_less_the_horizon() {
+    assert_eq!(super::due_age(T0 + 100, T0, 900), 800);
+    assert_eq!(super::due_age(T0 + 900, T0, 900), 0);
+    // Expired 100 s ago: due for the whole horizon and then some.
+    assert_eq!(super::due_age(T0 - 100, T0, 900), 1_000);
+}
+
+#[tokio::test]
+async fn refresh_due_records_the_oldest_due_age_on_its_span() {
+    let h = Harness::new();
+    let ada = user("ada");
+    capture();
+    h.service.refresh_due(900, 10).await.unwrap();
+    let empty = captured();
+    assert!(empty.contains("oldest_due_age_seconds=0"), "{empty}");
+
+    // The oldest of two due rows counts; this one stays stuck.
+    let id = h.stored(&ada, "c1", "alice-1", Some(T0 + 300)).await;
+    h.stored(&ada, "c2", "bob-1", Some(T0 + 500)).await;
+    plan_for(&h, "alice", RefreshPlan::Unavailable);
+    capture();
+    h.service.refresh_due(900, 10).await.unwrap();
+    let first = captured();
+    assert!(first.contains("oldest_due_age_seconds=600"), "{first}");
+
+    // Waiting out its backoff, it isn't read, yet it still counts.
+    h.set_now(T0 + 30);
+    let reads = h.repo.gets.load(std::sync::atomic::Ordering::SeqCst);
+    capture();
+    h.service.refresh_due(900, 10).await.unwrap();
+    let waiting = captured();
+    assert!(waiting.contains("oldest_due_age_seconds=630"), "{waiting}");
+    assert_eq!(h.repo.gets.load(std::sync::atomic::Ordering::SeqCst), reads);
+
+    // Still stuck long after: the age grows with the clock.
+    h.set_now(T0 + 3_600);
+    capture();
+    h.service.refresh_due(900, 10).await.unwrap();
+    let later = captured();
+    assert!(later.contains("oldest_due_age_seconds=4200"), "{later}");
+    assert_eq!(h.repo.row(&id).version, 1);
 }
