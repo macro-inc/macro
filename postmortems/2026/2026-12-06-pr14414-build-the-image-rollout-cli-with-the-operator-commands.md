@@ -6,9 +6,9 @@ area: "ci"
 crates:
   - xtask_workflows
 paths:
-  - .github/workflows/firecracker-image-rollout.yml
-  - tooling/xtask/crates/xtask_workflows/src/workflows/firecracker_image_rollout.rs
-  - tooling/xtask/crates/xtask_workflows/src/workflows/firecracker_image_rollout/test.rs
+  - ".github/workflows/firecracker-image-rollout.yml"
+  - "tooling/xtask/crates/xtask_workflows/src/workflows/firecracker_image_rollout.rs"
+  - "tooling/xtask/crates/xtask_workflows/src/workflows/firecracker_image_rollout/test.rs"
 severity: ci
 source: written
 ---
