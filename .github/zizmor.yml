@@ -19,6 +19,9 @@ rules:
       - release-sdk.yml
   dangerous-triggers:
     ignore:
+      # checks/checks/python/pull_request_target_safety.py keeps every
+      # pull_request_target workflow below from checking out PR code or
+      # building it.
       # workflow_run after Build Desktop on Tag: reads the run's conclusion and
       # alerts; checks out nothing.
       - alert-native-build-failures.yml
