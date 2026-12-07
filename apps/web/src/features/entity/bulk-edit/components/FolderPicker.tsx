@@ -1,5 +1,4 @@
 import { ViewSidebar } from '@app/components/view-shell';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { InlineNameInput } from '@app/features/drive-view/components/redesign/inline-name-input';
 import { t } from '@app/lib/i18n';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
@@ -9,7 +8,7 @@ import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
 import FolderSimpleUserIcon from '@icon/system/regular/folder-simple-user.svg';
 import HardDrivesIcon from '@icon/system/regular/hard-drives.svg';
 import { Key } from '@solid-primitives/keyed';
-import { Badge, cn, Tooltip } from '@ui';
+import { Badge, cn, Skeleton, Tooltip } from '@ui';
 import { For, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
@@ -329,19 +328,11 @@ export function FolderPickerTree(props: FolderPickerTreeProps) {
     >
       <TreeRow folder={props.picker.root} level={1} tree={props} />
       <Show when={props.loading}>
-        <ListSkeleton.Root
+        <Skeleton.List
           label={t('entityActions.movePickerLoading')}
+          count={3}
           class="pl-(--sidebar-icon-slot)"
-        >
-          <For each={[0, 1, 2]}>
-            {() => (
-              <ListSkeleton.Row>
-                <ListSkeleton.Bar class="size-4 rounded-sm" />
-                <ListSkeleton.Bar class="w-32" />
-              </ListSkeleton.Row>
-            )}
-          </For>
-        </ListSkeleton.Root>
+        />
       </Show>
       <Show when={props.picker.shared.length > 0}>
         <div
