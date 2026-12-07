@@ -15,6 +15,10 @@ paths:
   - "apps/web/src/features/meetings/views/incoming-channel-call-notification.tsx"
   - "apps/web/src/index.css"
   - "apps/web/src/lib/i18n/locales/en/calls.ts"
+  - "apps/web/src/features/channel/Call/focus-channel-split.ts"
+  - "apps/web/src/features/channel/Call/join-channel-call.ts"
+  - "apps/web/src/features/channel/Call/open-channel-call-tab.ts"
+  - "apps/web/src/features/meetings/components/incoming-call-stack.test.tsx"
 severity: user-facing
 source: written
 ---
@@ -40,8 +44,9 @@ also always on, repeating visible text.
 
 A `z-toast-tooltip` token (260) lifts the card's tooltips above the region;
 the name and detail tooltips show only when truncated. The caller details are
-now a button that opens the conversation without answering; once on screen,
-the call leaves the stack and rings in the conversation's own call bar.
+now a button that opens the conversation without answering, and the card of
+a call opened that way stays in the stack so it can still be joined or
+declined.
 
 ## How it was found
 
@@ -54,4 +59,7 @@ toast region must use `z-toast-tooltip`, noted beside the token in `index.css`.
 
 ## Prior art
 
-None found; the stack came from https://github.com/macro-inc/macro/pull/11392.
+- https://github.com/macro-inc/macro/pull/11392 introduced the stack, with only Join and Decline.
+- https://github.com/macro-inc/macro/pull/4359 set the toast region to 250, above tooltips.
+- https://github.com/macro-inc/macro/pull/3399 and https://github.com/macro-inc/macro/pull/13463:
+  a floating surface needs its own explicit layer above the surface it must clear.
