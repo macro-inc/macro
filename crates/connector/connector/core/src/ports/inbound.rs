@@ -23,6 +23,23 @@ pub trait Connect: Send + Sync {
     ) -> Result<ConnectSession>;
     /// How a flow ended. The only trustworthy result of a flow.
     async fn session(&self, user: &MacroUserId, id: &SessionId) -> Result<SessionOutcome>;
+    /// Finish a flow from the browser that completed it (RFC 9700 §4.7: the
+    /// authorization response is bound to the user who started the flow).
+    /// The callback stores nothing: it parks the grant on the session and
+    /// sends the browser to Macro's callback with `session` and a one-time
+    /// `confirm` code. Macro's web app, signed in as `user` in that browser,
+    /// passes the code here; only then is the connection stored and
+    /// `Connected` recorded. `NotFound` unless the session is `user`'s and
+    /// waiting for confirmation; `Invalid` for a wrong or reused code.
+    /// Fails closed by default.
+    async fn confirm(
+        &self,
+        _user: &MacroUserId,
+        _id: &SessionId,
+        _code: &str,
+    ) -> Result<Connection> {
+        Err(crate::model::Error::Unavailable)
+    }
 }
 
 /// Seeing and removing connections.

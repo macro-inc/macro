@@ -32,3 +32,10 @@ with why. Only the project manager makes them.
   per-app scopes (Airtable, Trello, Typeform, Coda, Exa, Float…) and fixed
   parameters (Granola's `prompt=login`) on MCP authorizations, and the URL
   goldens require the same authorize URLs.
+- 2026-12-06: `Connect::confirm(user, session, code) -> Connection`
+  (default: `Unavailable`, fail closed). Why: review #1 finding A, login
+  CSRF: hosted flows weren't bound to the Macro user who started them, so a
+  forwarded connect link stored the victim's grant under the attacker's
+  account. Per RFC 6749 §10.12 and RFC 9700 §4.7 the callback now parks the
+  grant and Macro's signed-in web app confirms it with a one-time code.
+  Eric approved this change.
