@@ -64,6 +64,17 @@ pub enum ClientCommand {
         #[arg(long)]
         memory_mib: u32,
     },
+    /// Every golden and what depends on it (clones, computers).
+    GoldenUsage,
+    /// Delete a golden nothing depends on; the host refuses one in use.
+    DeleteGolden {
+        #[arg(long)]
+        image: String,
+        #[arg(long)]
+        vcpus: u8,
+        #[arg(long)]
+        memory_mib: u32,
+    },
     /// Every image and where its staging stands.
     Images,
     /// Stage an image from a JSON `StageImage` request (image, files with
@@ -260,6 +271,21 @@ async fn run_command(endpoint: PathBuf, command: ClientCommand) -> Result<i32, C
                 })
                 .await?,
         )?,
+        ClientCommand::GoldenUsage => json(&client.golden_usage().await?)?,
+        ClientCommand::DeleteGolden {
+            image,
+            vcpus,
+            memory_mib,
+        } => {
+            client
+                .delete_golden(&GoldenKey {
+                    image: image_name(&image)?,
+                    vcpus,
+                    memory_mib,
+                })
+                .await?;
+            String::new()
+        }
         ClientCommand::List => json(&client.computers().await?)?,
         ClientCommand::Get { computer_id } => json(&client.computer(computer_id).await?)?,
         ClientCommand::Create {

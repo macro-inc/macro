@@ -85,6 +85,7 @@ model_owner = { workspace = true }
 model_user = { workspace = true }
 pagination_types = { workspace = true }
 permissions_types = { workspace = true }
+properties_core = { workspace = true, default-features = false }
 soup_types = { workspace = true }
 serde = { workspace = true }
 uuid = { workspace = true }

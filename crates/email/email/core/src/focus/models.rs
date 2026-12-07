@@ -3,7 +3,7 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
-use strum::{Display, EnumString};
+use strum::{Display, EnumString, IntoStaticStr};
 use uuid::Uuid;
 
 use super::questions::FocusQuestion;
@@ -289,6 +289,11 @@ pub struct FocusInbox {
     pub is_signal: bool,
     /// Whether the thread is still in the inbox.
     pub inbox_visible: bool,
+    /// The thread's latest mail either way, as the thread row records it, or
+    /// `None` when it has none.
+    pub latest_at: Option<DateTime<Utc>>,
+    /// When the row was read, by the database's clock.
+    pub read_at: DateTime<Utc>,
     /// The stored classification, when one exists.
     pub classified: Option<StoredClassification>,
 }
@@ -354,6 +359,23 @@ pub struct FocusInboxOwner {
     pub delegates: Vec<MacroUserIdStr<'static>>,
 }
 
+/// What the worker has done for an inbox in the rollout, kept across restarts
+/// so a restart picks up where it left off.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FocusInboxProgress {
+    /// The inbox, with the people whose Focus tab shows it now.
+    pub inbox: FocusInboxOwner,
+    /// When the backfill finished the top of its Focus tab.
+    pub top_filled_at: Option<DateTime<Utc>>,
+    /// When the backfill finished its whole window; the sweep covers it from
+    /// then on.
+    pub filled_at: Option<DateTime<Utc>>,
+    /// When its stale threads were last all read, or counted as read.
+    pub full_read_at: Option<DateTime<Utc>>,
+    /// When the last read of its stale threads that got through began.
+    pub read_at: Option<DateTime<Utc>>,
+}
+
 /// An inbox thread whose stored classification may be out of date.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StaleThread {
@@ -361,6 +383,139 @@ pub struct StaleThread {
     pub thread_id: Uuid,
     /// The thread's latest mail activity, as the thread row records it.
     pub latest_at: DateTime<Utc>,
+}
+
+/// A thread a stale read found to check, with its place in its phase's order:
+/// what a walk merges the phases by, since a page's cursor bounds the rest of
+/// its phase in that order and not by latest mail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PagedThread {
+    /// The thread.
+    pub thread: StaleThread,
+    /// Its time in the phase's order: [`StaleCursor::at`] were the page to
+    /// end on it.
+    pub at: DateTime<Utc>,
+}
+
+/// Which of an inbox's threads a stale read pages through, each by its own
+/// index and newest first. A walk reads them in this order, and each phase
+/// leaves out the threads an earlier one covered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StalePhase {
+    /// Inbox threads by their latest received mail.
+    Received,
+    /// Threads by the owner's latest sent mail, when that is newer than the
+    /// thread's latest received mail.
+    Sent,
+    /// Signal threads with older mail than a walk limited to recent mail
+    /// reads: a thread can turn signal without new mail.
+    Signal,
+}
+
+impl StalePhase {
+    /// The phases a walk reads, in order: all three for a walk limited to
+    /// recent mail, the first two for one that reads the whole window.
+    pub fn walk(recent_only: bool) -> &'static [Self] {
+        if recent_only {
+            &[Self::Received, Self::Sent, Self::Signal]
+        } else {
+            &[Self::Received, Self::Sent]
+        }
+    }
+}
+
+/// Where a stale read stopped: the last thread of its page in the phase's
+/// order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StaleCursor {
+    /// The thread's time in the phase's order.
+    pub at: DateTime<Utc>,
+    /// Thread row id, breaking ties.
+    pub thread_id: Uuid,
+}
+
+/// One page of an inbox's stale read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StaleQuery {
+    /// The inbox.
+    pub link_id: Uuid,
+    /// Which threads the page reads.
+    pub phase: StalePhase,
+    /// Start of the window.
+    pub since: DateTime<Utc>,
+    /// Read only threads with mail since then, plus signal threads in the
+    /// [`StalePhase::Signal`] phase; the whole window when `None`.
+    pub mail_since: Option<DateTime<Utc>>,
+    /// The previous page's cursor in this phase.
+    pub after: Option<StaleCursor>,
+    /// Threads the page reads, fresh or stale.
+    pub limit: i64,
+    /// The owner's recent recipients, as an earlier page of the same walk
+    /// returned them, so this page doesn't read the owner's sent mail again.
+    pub recipients: Option<OwnerRecipients>,
+}
+
+/// The contacts the owner wrote to lately, as one page of a walk read them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnerRecipients {
+    /// The contacts.
+    pub contact_ids: Vec<Uuid>,
+    /// When they were read, by the database's clock: a check made due after
+    /// then may be for a write they don't hold, so a page using them leaves
+    /// it due.
+    pub read_at: DateTime<Utc>,
+}
+
+/// What one page of a stale read found.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StalePage {
+    /// Threads that need the service's check, in the phase's order.
+    pub threads: Vec<PagedThread>,
+    /// Threads the page read, stale or not.
+    pub scanned: usize,
+    /// Threads the read ruled out and recorded as checked.
+    pub ruled_out: usize,
+    /// Where the next page starts, or `None` when this was the phase's last.
+    pub next: Option<StaleCursor>,
+    /// The owner's recent recipients, when this page read them; later pages
+    /// of the walk pass them back in [`StaleQuery::recipients`].
+    pub recipients: Option<OwnerRecipients>,
+}
+
+/// How a check of a thread ended without storing a classification.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum CheckOutcome {
+    /// The stale read found nothing that could put it in Focus.
+    RuledOut,
+    /// Neither in the signal inbox nor key mail.
+    NotSignal,
+    /// No message from anyone but the owner.
+    Missing,
+    /// A classification of its latest message was already stored.
+    UpToDate,
+    /// The classifier refused it.
+    Rejected,
+}
+
+/// A thread checked at its latest mail without storing a classification, so
+/// stale reads skip it until its mail, signal or inbox state, or the rule
+/// changes, or the check comes due again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FocusCheck {
+    /// Thread row id.
+    pub thread_id: Uuid,
+    /// The thread's latest mail either way when checked.
+    pub latest_at: DateTime<Utc>,
+    /// Whether it was in the signal inbox.
+    pub is_signal: bool,
+    /// Whether it was in the inbox.
+    pub inbox_visible: bool,
+    /// When the thread was read for the check, by the database's clock: a
+    /// check recorded or made due after then stands.
+    pub read_at: DateTime<Utc>,
+    /// How the check ended.
+    pub outcome: CheckOutcome,
 }
 
 /// A classification to store.

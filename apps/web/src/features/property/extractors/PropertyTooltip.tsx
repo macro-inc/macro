@@ -1,14 +1,22 @@
 import { PropertyTooltip as CorePropertyTooltip } from '@property/component/propertyValue/PropertyTooltip';
-import { HoverCard } from '@ui';
+import { cn, HoverCard } from '@ui';
 import { children, type JSX, Show, useContext } from 'solid-js';
 import { PropertyRootContext } from '../core/context';
+import type { DependencyMember } from '../core/task-dependencies';
 import type { Property } from '../types';
 
 type Props = {
-  property: Property;
+  property: Property | undefined;
   children: JSX.Element;
   trailingAction?: JSX.Element;
   actions?: JSX.Element;
+  valueText?: string;
+  icon?: JSX.Element;
+  triggerClass?: string;
+  taskMembers?: readonly DependencyMember[];
+  disabled?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 };
 
 /**
@@ -35,14 +43,21 @@ export function PropertyTooltip(props: Props) {
   const isEditable = () => ctx?.canEdit() && !ctx.property().isMetadata;
   return (
     <HoverCard
-      triggerClass="min-w-0 max-w-full"
+      triggerClass={cn('min-w-0 max-w-full', props.triggerClass)}
       triggerTabIndex={isEditable() ? -1 : undefined}
       content={
         <div class="min-w-0">
-          <CorePropertyTooltip
-            property={props.property}
-            trailingAction={trailingAction()}
-          />
+          <Show when={props.property}>
+            {(property) => (
+              <CorePropertyTooltip
+                property={property()}
+                trailingAction={trailingAction()}
+                valueText={props.valueText}
+                icon={props.icon}
+                taskMembers={props.taskMembers}
+              />
+            )}
+          </Show>
           <Show when={actions.toArray().length > 0}>
             <div class="mt-2 border-t border-edge-muted pt-1.5">
               {actions()}
@@ -50,7 +65,10 @@ export function PropertyTooltip(props: Props) {
           </Show>
         </div>
       }
-      disabled={ctx?.editorOpen() ?? false}
+      disabled={props.disabled || (ctx?.editorOpen() ?? false)}
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      isolateClicks={props.property?.specificEntityType === 'TASK'}
       placement={hasActions() ? 'bottom-start' : 'bottom'}
       contentClass={hasActions() ? undefined : 'menu-surface p-1.5 px-3'}
     >

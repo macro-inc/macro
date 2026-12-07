@@ -17,6 +17,8 @@ use axum::{
 use entity_access_core::ports::EntityAccessService;
 use macro_user_id::user_id::MacroUserIdStr;
 use properties_types::api::PropertyTargetEntityType;
+use system_properties_core::model::SystemPropertyKey;
+use uuid::Uuid;
 use {
     entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope,
     entity_access_core::models::EditAccessLevel, entity_access_core::models::Entity,
@@ -246,40 +248,115 @@ where
         parts: &mut Parts,
         state: &PropertiesRouterState<S, A, Auth>,
     ) -> Result<Self, Self::Rejection> {
-        let params = entity_path_params(parts).await?;
-
-        let authorization = parts
-            .extract_with_state::<MacroAuthorizationExtractor<Auth, UserOrInternal>, _>(state)
+        authenticated_write_receipt::<EditAccessLevel, S, A, Auth>(parts, state)
             .await
-            .map_err(ReceiptRejection::from)?;
+            .map(Self)
+    }
+}
 
-        let user = authorization.authorization.user;
-        let entity_id = current_entity_id(state.entity_access_service.as_ref(), &params).await?;
-        let entity_type = target_entity_type(params.entity_type);
-        // A token signed for an agent writes as that agent on its user's
-        // behalf, the way the agent's MCP tools do.
-        let receipt = match user.agent_id {
-            Some(agent) => state
-                .entity_access_service
-                .generate_bot_entity_access_receipt::<EditAccessLevel>(
-                    agent,
-                    BotAccessScope::user(user.macro_user_id),
-                    &entity_id,
-                    entity_type,
-                )
-                .await
-                .map_err(|_| PropertiesErr::PermissionDenied)?,
-            None => {
-                mint_authenticated_receipt::<EditAccessLevel, A>(
-                    state.entity_access_service.as_ref(),
-                    &user.macro_user_id,
-                    &entity_id,
-                    entity_type,
-                )
-                .await?
-            }
+/// Mint an authenticated write capability without changing bot attribution.
+async fn authenticated_write_receipt<T, S, A, Auth>(
+    parts: &mut Parts,
+    state: &PropertiesRouterState<S, A, Auth>,
+) -> Result<EntityAccessReceipt<T>, ReceiptRejection>
+where
+    T: RequiredPermission,
+    S: PropertiesService,
+    A: EntityAccessService,
+    Auth: MacroAuthorizationService,
+{
+    let params = entity_path_params(parts).await?;
+
+    let authorization = parts
+        .extract_with_state::<MacroAuthorizationExtractor<Auth, UserOrInternal>, _>(state)
+        .await
+        .map_err(ReceiptRejection::from)?;
+
+    let user = authorization.authorization.user;
+    let entity_id = current_entity_id(state.entity_access_service.as_ref(), &params).await?;
+    let entity_type = target_entity_type(params.entity_type);
+    // A token signed for an agent writes as that agent on its user's
+    // behalf, the way the agent's MCP tools do.
+    let receipt = match user.agent_id {
+        Some(agent) => state
+            .entity_access_service
+            .generate_bot_entity_access_receipt::<T>(
+                agent,
+                BotAccessScope::user(user.macro_user_id),
+                &entity_id,
+                entity_type,
+            )
+            .await
+            .map_err(|_| PropertiesErr::PermissionDenied)?,
+        None => {
+            mint_authenticated_receipt::<T, A>(
+                state.entity_access_service.as_ref(),
+                &user.macro_user_id,
+                &entity_id,
+                entity_type,
+            )
+            .await?
+        }
+    };
+
+    Ok(receipt)
+}
+
+/// The primary capability selected for a property write.
+pub enum SetPropertyReceipt {
+    /// Blocking modifies editable dependents through a viewable blocker.
+    Blocking(ViewReceipt),
+    /// Ordinary property writes require Edit on their primary entity.
+    Edit(EditReceipt),
+}
+
+impl SetPropertyReceipt {
+    /// The primary entity ID, for tracing only.
+    pub fn entity_id(&self) -> &str {
+        match self {
+            Self::Blocking(access) => &access.entity().entity_id,
+            Self::Edit(access) => &access.entity().entity_id,
+        }
+    }
+
+    /// The primary entity type, for tracing only.
+    pub fn entity_type(&self) -> AccessEntityType {
+        match self {
+            Self::Blocking(access) => access.entity().entity_type,
+            Self::Edit(access) => access.entity().entity_type,
+        }
+    }
+}
+
+/// Mint the property-specific primary capability without allowing anonymous writes.
+pub struct SetPropertyReceiptExtractor(pub SetPropertyReceipt);
+
+impl<S, A, Auth> FromRequestParts<PropertiesRouterState<S, A, Auth>> for SetPropertyReceiptExtractor
+where
+    S: PropertiesService,
+    A: EntityAccessService,
+    Auth: MacroAuthorizationService,
+{
+    type Rejection = ReceiptRejection;
+
+    #[tracing::instrument(err, skip(parts, state))]
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &PropertiesRouterState<S, A, Auth>,
+    ) -> Result<Self, Self::Rejection> {
+        let Path((_, _, property_id)): Path<(PropertyTargetEntityType, String, Uuid)> = parts
+            .extract()
+            .await
+            .map_err(|_| ReceiptRejection::BadRequest("Missing or invalid property write path"))?;
+        let receipt = if property_id == SystemPropertyKey::BLOCKING_UUID {
+            SetPropertyReceipt::Blocking(
+                authenticated_write_receipt::<ViewAccessLevel, S, A, Auth>(parts, state).await?,
+            )
+        } else {
+            SetPropertyReceipt::Edit(
+                authenticated_write_receipt::<EditAccessLevel, S, A, Auth>(parts, state).await?,
+            )
         };
-
         Ok(Self(receipt))
     }
 }
