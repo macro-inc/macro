@@ -12,9 +12,6 @@ and their HTTP, AI-tool and GraphQL surfaces. Features `lookup`, `search` and
 
 ## Gotchas
 
-- Email population requests are coalesced by mailbox, address and `live_mail`
-  before reaching the dedicated population queue; keep the no-op hint check
-  before the history scan, which still runs once per admitted population.
 - Lock order: privacy lock, then domain advisory locks, then entity rows. Never
   wait on a domain or privacy lock after locking rows, nor scan mailbox history
   under a domain lock. Population sets a 5 s `lock_timeout` and returns

@@ -389,3 +389,25 @@ retained messages. The provider's `syncEnabled` admission flag is persisted in
 `email_mailbox_folders.sync_enabled`; catalog commits create streams only for
 enabled folders and retire paused streams without queuing message rechecks.
 Re-enabling a folder creates a new stream while retaining its known messages.
+
+## CRM population
+
+- `pubsub::crm_population` consumes `EmailCrmPopulationQueue` separately from
+  backfill, using its own pool (one connection per worker,
+  `application_name=email-crm-population`). `CRM_POPULATION_QUEUE_WORKERS`
+  defaults to 2 per task. Six fleet slots bound active population work; each
+  team's four slots are tried once, never waited for.
+- FIFO groups serialize a mailbox while visibility holds. Team refusal hides
+  the message for 5 s doubling to 1 h. Storage failures back off from 30 s to
+  15 min and stop after six attempts; history pages and missing pending entries
+  use 30 deliveries. The durable outbox republishes unfinished history pages.
+- `util::redis::crm_population` merges hints per mailbox, address and
+  `live_mail`. Requests during a run hand off to one new claim; failed sends
+  restore the current claim. Claims idle for an hour can be reclaimed.
+- Backfill forwards old contact and policy messages without database reads or
+  slots. Thread imports request before the write and again after commit; the
+  latter failure is logged, never retried as a thread import.
+- `pubsub::util::keep_invisible` renews visibility every 20 s alongside work,
+  bounding each request to 10 s. Do not cancel population on heartbeat failure:
+  cancellation between Redis claim handoff and SQS send can strand requests
+  for an hour. Redelivery may duplicate work; claim checks keep settlement safe.

@@ -1,6 +1,6 @@
 # email_e2e
 
-End-to-end suite for Email and Calendar: real `email_service` and
+Email and Calendar: real `email_service` and
 `pubsub_workers` (plus, on request, calendar, document storage, the search
 indexer and `email_focus_worker`) run as processes against `gmail_emulator`
 and `outlook_emulator`, each scenario with its own Postgres database, Redis
@@ -9,9 +9,7 @@ database and SQS queues. `src/stack_server.rs` serves stacks to the
 
 ## Gotchas
 
-- `email_policy` exercises history through the outbox and population queue on
-  both providers; legacy messages sent to backfill are forwarded. The `crm`
-  scenario also verifies forwarding a legacy contact population.
+- CRM population and legacy forwarding: `tests/crm.rs` and `tests/email_policy.rs`.
 - A new route, resolver, message type or provider method gets, in the same
   change, a scenario that reaches it or a reasoned `coverage/waivers.toml`
   entry; regenerate `coverage/entrypoints.tsv` with

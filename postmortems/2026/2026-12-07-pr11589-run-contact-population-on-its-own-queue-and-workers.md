@@ -14,7 +14,6 @@ crates:
 paths:
   - "crates/aws/sqs_client/src/email.rs"
   - "crates/aws/sqs_client/src/lib.rs"
-  - "crates/databases/crm/AGENTS.md"
   - "crates/email/email/core/AGENTS.md"
   - "crates/email/email/core/src/backfill_jobs/outbox.rs"
   - "crates/email/email/core/src/backfill_jobs/outbox/test.rs"
