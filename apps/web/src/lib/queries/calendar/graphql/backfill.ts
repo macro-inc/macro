@@ -101,7 +101,13 @@ async function backfillWindow(
         return;
       }
       try {
-        await fetchCalendarWindow(host, window, options.fetchPage, signal);
+        await fetchCalendarWindow(
+          host,
+          window,
+          options.fetchPage,
+          signal,
+          span
+        );
         span.setAttr('calendar.backfill.outcome', 'fetched');
         return;
       } catch (error) {

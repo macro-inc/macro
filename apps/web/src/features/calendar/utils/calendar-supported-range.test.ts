@@ -26,6 +26,18 @@ describe('getCalendarSupportedRange', () => {
     expect(localDate(start)).toBe('2025-11-03');
   });
 
+  it('starts at midnight after a day that had no local midnight', () => {
+    // Clocks went from 00:00 to 01:00 here on 2025-09-07.
+    process.env.TZ = 'America/Santiago';
+    const { start } = getCalendarSupportedRange(new Date(2026, 8, 7, 12));
+    const hours = start.getHours();
+    const date = localDate(start);
+    process.env.TZ = 'America/New_York';
+
+    expect(date).toBe('2025-09-08');
+    expect(hours).toBe(0);
+  });
+
   it('gives up the oldest day in the last minutes before midnight', () => {
     expect(
       localDate(getCalendarSupportedRange(new Date(2026, 11, 4, 23, 40)).start)

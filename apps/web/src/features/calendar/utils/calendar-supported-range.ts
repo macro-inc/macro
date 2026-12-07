@@ -22,7 +22,11 @@ export function getCalendarSupportedRange(
   );
   const start = new Date(earliest);
   start.setHours(0, 0, 0, 0);
-  if (start < earliest) start.setDate(start.getDate() + 1);
+  if (start < earliest) {
+    start.setDate(start.getDate() + 1);
+    // A day without a local midnight starts at 01:00; the next one has one.
+    start.setHours(0, 0, 0, 0);
+  }
 
   const end = new Date(now);
   end.setDate(end.getDate() + CALENDAR_FUTURE_DAYS);
