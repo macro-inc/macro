@@ -24,10 +24,13 @@ The cut needs the approver's go-ahead in prod. The on-call engineer runs it.
   every other principal, and the key has no statement delegating to IAM, so the
   task role's own IAM policy (`SealAndOpenCredentials`) grants nothing without
   it. Removing it stops every `kms:Decrypt` and `kms:GenerateDataKey`.
-- Proxied calls answer `needs_reauth` (409): a credential that doesn't open
-  reads as unusable (`crates/connector/connector/core/src/service/refresh.rs:146-164`).
-  The rows are **not** marked and Macro isn't told, so after the restore every
-  connection works again without a reconnect.
+- Proxied calls answer `unavailable` (503): KMS refusing the key or the
+  caller (access denied, key disabled or gone) reads as KMS being down, not
+  as a credential that can never open (`open_error` in
+  `crates/connector/connector/outbound/src/vault.rs`). The rows are **not**
+  marked `needs_reauth` and Macro isn't told, so after the restore every
+  connection works again without a reconnect. Only a value KMS refuses as a
+  ciphertext (damaged, or sealed for another connection) marks its row.
 - New connects fail with `unavailable` (503): a new grant can't be sealed.
   Token refreshes stop, so access tokens expire meanwhile; they refresh again
   after the restore. A vendor whose refresh tokens lapse unused may need those
@@ -96,7 +99,7 @@ aws cloudtrail lookup-events --max-results 50 \
 
 In Datadog, the "Vault KMS errors by retryable" graph on the Connector service
 dashboard shows `retryable:false`, and `connector.call` spans end with
-`outcome:needs_reauth`.
+`outcome:unavailable`; no connection's status changes.
 
 ## Restore
 

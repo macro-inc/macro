@@ -175,7 +175,9 @@ impl Kms for FakeKms {
         let (nonce, wrapped) = ciphertext
             .as_bytes()
             .split_first_chunk::<NONCE_LENGTH>()
-            .ok_or(KmsError::refused())?;
+            .ok_or(KmsError::bad_ciphertext())?;
+        // As KMS: a tampered ciphertext, or another key or context, is
+        // `InvalidCiphertextException`.
         let plaintext = self
             .wrapping_key
             .decrypt(
@@ -185,7 +187,7 @@ impl Kms for FakeKms {
                     aad: &Self::associated_data(key, context),
                 },
             )
-            .map_err(|_| KmsError::refused())?;
+            .map_err(|_| KmsError::bad_ciphertext())?;
         Ok(Plaintext::new(plaintext))
     }
 

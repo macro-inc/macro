@@ -104,7 +104,7 @@ async fn stores_the_documented_layout_and_json() {
 }
 
 #[tokio::test]
-async fn a_kms_outage_is_unavailable_and_a_refusal_needs_reauth() {
+async fn an_outage_or_a_key_refusal_is_unavailable_and_a_bad_ciphertext_needs_reauth() {
     let kms = Arc::new(FakeKms::new());
     let vault = KmsVault::new(kms.clone(), key());
     let id = ConnectionId("conn_outage".into());
@@ -116,10 +116,24 @@ async fn a_kms_outage_is_unavailable_and_a_refusal_needs_reauth() {
         Some(Error::Unavailable)
     );
 
+    // Access denied, key disabled or gone: the KMS cut, or a policy slip.
     kms.fail_next(KmsError::refused());
     assert_eq!(
         vault.open(&alice(), &id, &sealed).await.err(),
+        Some(Error::Unavailable)
+    );
+
+    kms.fail_next(KmsError::bad_ciphertext());
+    assert_eq!(
+        vault.open(&alice(), &id, &sealed).await.err(),
         Some(Error::NeedsReauth(id.clone()))
+    );
+
+    // Sealed for another connection: KMS refuses the context.
+    let other = ConnectionId("conn_other".into());
+    assert_eq!(
+        vault.open(&alice(), &other, &sealed).await.err(),
+        Some(Error::NeedsReauth(other.clone()))
     );
 
     kms.fail_next(KmsError::unavailable());

@@ -151,7 +151,10 @@ impl Kms for AwsKms {
 }
 
 /// Classifies an AWS SDK failure: throttling, KMS-side outages and transport
-/// failures are retryable; every other service error is a refusal.
+/// failures are retryable; a refused ciphertext (including a wrong
+/// encryption context) is `bad_ciphertext`; every other service error
+/// (access denied, key disabled, pending deletion or not found) is a
+/// refusal.
 fn from_sdk<Error, Response>(error: &SdkError<Error, Response>) -> KmsError
 where
     Error: ProvideErrorMetadata,
@@ -164,6 +167,9 @@ where
                 | "DependencyTimeoutException"
                 | "KeyUnavailableException",
             ) => KmsError::unavailable(),
+            Some("InvalidCiphertextException" | "IncorrectKeyException") => {
+                KmsError::bad_ciphertext()
+            }
             _ => KmsError::refused(),
         },
         _ => KmsError::unavailable(),

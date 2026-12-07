@@ -117,19 +117,24 @@ impl<K: Kms> Vault for KmsVault<K> {
     }
 }
 
-/// A KMS outage or throttle can succeed later; anything else means this value
-/// will never open.
+/// Only a value that can never open is `NeedsReauth` (its connection is then
+/// marked and the user reconnects): a malformed envelope, an unknown version,
+/// or KMS refusing the ciphertext (a wrong context included). A refusal about
+/// the key or the caller (access denied, key disabled or gone, as in the
+/// KMS-cut runbook or a key-policy slip) is `Unavailable`, like an outage:
+/// fixing the policy brings every connection back, so nothing is marked.
 fn open_error(id: &ConnectionId, e: &CipherError) -> Error {
     tracing::warn!(
         connection_id = %id.0,
         error = %e,
         retryable = e.is_retryable(),
+        unopenable = e.is_unopenable(),
         "a sealed credential didn't open"
     );
-    if e.is_retryable() {
-        Error::Unavailable
-    } else {
+    if e.is_unopenable() {
         Error::NeedsReauth(id.clone())
+    } else {
+        Error::Unavailable
     }
 }
 
