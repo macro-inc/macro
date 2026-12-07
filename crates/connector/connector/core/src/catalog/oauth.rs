@@ -11,6 +11,7 @@ use bytes::Bytes;
 use http::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE};
 use serde_json::Value;
 
+use super::call::sensitive;
 use super::invalid;
 use super::template::UrlTemplate;
 use crate::conventions::issuing_client;
@@ -116,7 +117,10 @@ impl TokenEndpoint {
             TokenStyle::Form => {
                 match (client.auth, secret) {
                     (ClientAuth::Basic, Some(secret)) => {
-                        req = req.header(AUTHORIZATION, basic_header(&client.id.0, secret, true));
+                        req = req.header(
+                            AUTHORIZATION,
+                            sensitive(&basic_header(&client.id.0, secret, true))?,
+                        );
                     }
                     (ClientAuth::Post, Some(secret)) => {
                         params.extend([
@@ -135,7 +139,10 @@ impl TokenEndpoint {
             TokenStyle::JsonBasic | TokenStyle::JsonPost => {
                 let secret = secret.ok_or(Error::Unavailable)?;
                 if self.style == TokenStyle::JsonBasic {
-                    req = req.header(AUTHORIZATION, basic_header(&client.id.0, secret, false));
+                    req = req.header(
+                        AUTHORIZATION,
+                        sensitive(&basic_header(&client.id.0, secret, false))?,
+                    );
                 } else {
                     params.extend([
                         ("client_id", client.id.0.as_str()),

@@ -10,7 +10,7 @@ use bytes::Bytes;
 use connector_core::model::{Body, BoxError};
 use futures::stream;
 use http::Response;
-use http::header::{CONTENT_TYPE, HeaderName, HeaderValue};
+use http::header::{CONTENT_LENGTH, CONTENT_TYPE, HeaderName, HeaderValue};
 use http_body::Frame;
 use http_body_util::{BodyExt, Full, StreamBody};
 use serde_json::Value;
@@ -32,8 +32,13 @@ pub(super) fn answer(
     content_type: &str,
     body: Bytes,
 ) -> Response<Bytes> {
+    // Like a real server, a whole answer says how long it is: the service
+    // reads a small body for a classify hook (Slack's `ok: false`, Google's
+    // 403 rate limit) only when `Content-Length` says it fits.
+    let length = HeaderValue::from(body.len());
     let mut res = Response::new(body);
     *res.status_mut() = http::StatusCode::from_u16(status).unwrap_or(http::StatusCode::OK);
+    res.headers_mut().insert(CONTENT_LENGTH, length);
     if let Ok(v) = HeaderValue::from_str(content_type) {
         res.headers_mut().insert(CONTENT_TYPE, v);
     }

@@ -126,7 +126,7 @@ fn token_of(c: &Credential) -> Result<&str> {
     }
 }
 
-fn sensitive(v: &str) -> Result<HeaderValue> {
+pub(crate) fn sensitive(v: &str) -> Result<HeaderValue> {
     let mut v = HeaderValue::from_str(v).map_err(|_| Error::Unavailable)?;
     v.set_sensitive(true);
     Ok(v)

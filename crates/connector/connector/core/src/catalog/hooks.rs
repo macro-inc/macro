@@ -14,6 +14,7 @@ use bytes::Bytes;
 use http::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE};
 use serde_json::{Value, json};
 
+use super::call::sensitive;
 use super::call::{StandardClassify, retry_after};
 use super::connect::ScopeJoin;
 use super::identify::PointerIdentify;
@@ -441,7 +442,7 @@ impl Revoker for BearerRevoke {
         let req = http::Request::builder()
             .method(self.method.clone())
             .uri(self.url.fill(&config.0)?.as_str())
-            .header(AUTHORIZATION, format!("Bearer {access}"))
+            .header(AUTHORIZATION, sensitive(&format!("Bearer {access}"))?)
             .body(Bytes::new())
             .map_err(|_| Error::Unavailable)?;
         send_revoke(http, req).await
@@ -469,7 +470,10 @@ impl Revoker for JsonBasicRevoke {
         let client = issuing(&self.clients, config)?;
         let secret = client.secret.as_ref().ok_or(Error::Unavailable)?;
         let req = http::Request::post(self.url.fill(&config.0)?.as_str())
-            .header(AUTHORIZATION, basic_header(&client.id.0, &secret.0, false))
+            .header(
+                AUTHORIZATION,
+                sensitive(&basic_header(&client.id.0, &secret.0, false))?,
+            )
             .header(CONTENT_TYPE, "application/json")
             .header(ACCEPT, "application/json")
             .body(Bytes::from(json!({ "token": access }).to_string()))
@@ -504,7 +508,10 @@ impl Revoker for GithubRevoke {
             .checked("client_id", &client.id.0)
             .map_err(|_| Error::Unavailable)?;
         let req = http::Request::delete(format!("{GITHUB_API}/applications/{}/token", client.id.0))
-            .header(AUTHORIZATION, basic_header(&client.id.0, &secret.0, false))
+            .header(
+                AUTHORIZATION,
+                sensitive(&basic_header(&client.id.0, &secret.0, false))?,
+            )
             .header(ACCEPT, "application/vnd.github+json")
             .header(CONTENT_TYPE, "application/json")
             .header(http::header::USER_AGENT, "macro-connector")

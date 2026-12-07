@@ -28,6 +28,7 @@ use serde_json::{Value, json};
 use sha2::Sha256;
 use url::Url;
 
+use super::call::sensitive;
 use super::connect::INSTALLATION_ID;
 use super::oauth::{TokenAnswer, TokenEndpoint};
 use super::template::{UrlTemplate, ValueKind};
@@ -104,7 +105,7 @@ impl Minter {
         let req = http::Request::post(self.token_url.fill(config)?.as_str())
             .header(
                 AUTHORIZATION,
-                format!("Bearer {}", self.key.jwt(&self.app_id, now)),
+                sensitive(&format!("Bearer {}", self.key.jwt(&self.app_id, now)))?,
             )
             .header(ACCEPT, GITHUB_JSON)
             .header(USER_AGENT, UA)
@@ -184,7 +185,7 @@ impl OwnerCheck {
         let mut url = self.installations.clone();
         url.query_pairs_mut().append_pair("per_page", "100");
         let req = http::Request::get(url.as_str())
-            .header(AUTHORIZATION, format!("Bearer {}", token.0))
+            .header(AUTHORIZATION, sensitive(&format!("Bearer {}", token.0))?)
             .header(ACCEPT, GITHUB_JSON)
             .header(USER_AGENT, UA)
             .body(Bytes::new())
