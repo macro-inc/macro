@@ -377,6 +377,7 @@ export async function explore(
 export type ScriptStep =
   | Fault
   | { waitMs: number }
+  | { draft: string }
   | { send: string; serverMs?: number; settle?: Settle };
 
 /**
@@ -418,6 +419,7 @@ async function runSteps(world: World, script: ScriptStep[]): Promise<boolean> {
   for (const step of script) {
     if ('waitMs' in step)
       settled = (await quiesce(world, step.waitMs)) && settled;
+    else if ('draft' in step) await world.draft(step.draft);
     else if ('send' in step)
       await world.send(step.send, step.serverMs, step.settle);
     else await world.apply(step);

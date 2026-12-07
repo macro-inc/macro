@@ -7,8 +7,8 @@
 //! runs only the Vitest files its change can break (`test_changed`).
 
 use gh_workflow::expr::typed::{
-    Expr, Flag, JobHandle, JobOutput, Num, StepHandle, StepOutput, Str, always, failure, github,
-    matrix,
+    Bool, Expr, Flag, JobHandle, JobOutput, Num, StepHandle, StepOutput, Str, always, cancelled,
+    failure, github, matrix,
 };
 use gh_workflow::{Event, Job, Run, Step, Strategy, Use, Workflow, WorkflowCall, ZizmorRule};
 
@@ -531,7 +531,7 @@ pub(crate) fn browser() -> Job {
         .add_step(steps::setup_nix())
         .add_step(steps::setup_reqs_web("Setup", true))
         .add_step(main_web_sccache())
-        .add_step(build_agent_fold_for_tests())
+        .add_step(build_agent_fold_for_tests().id(BROWSER_SETUP.id()))
         .add_step(run_signup_browser_tests())
         .add_step(run_i18n_browser_tests())
         .add_step(run_database_browser_tests())
@@ -734,8 +734,9 @@ fn generate_api_types() -> Step<Run> {
 }
 
 /// `gen-api` covers the OpenAPI clients; the types specta writes from the
-/// wire types of the two browser wasm crates, the dynamic-UI view and the agent
-/// review types are regenerated here, so a Rust change cannot leave them behind.
+/// wire types of the three browser wasm crates, the dynamic-UI view and the
+/// agent review types are regenerated here, so a Rust change cannot leave them
+/// behind.
 fn check_specta_types() -> Step<Run> {
     Step::new("Check Specta Types")
         .run(indoc::indoc! {r#"
@@ -743,17 +744,18 @@ fn check_specta_types() -> Step<Run> {
             just gen-database-sql-types
             just gen-dynamic-ui-types
             just gen-agent-review-types
-            if ! git diff --exit-code -- src/lib/service-clients/service-agent-fold/generated src/lib/core/database-sql/generated src/features/dynamic-ui/generated ../../packages/lexical-core/generated src/lib/service-clients/service-agent-reviews/generated ../../packages/sdk/generated/agent-reviews; then
-              echo "Generated specta types are stale. Run 'just gen-agent-fold-types', 'just gen-database-sql-types', 'just gen-dynamic-ui-types' and 'just gen-agent-review-types' in apps/web and commit the result."
+            just gen-pptx-engine-types
+            changes=$(git status --porcelain -- src/lib/service-clients/service-agent-fold/generated src/lib/core/database-sql/generated src/features/dynamic-ui/generated ../../packages/lexical-core/generated src/lib/service-clients/service-agent-reviews/generated ../../packages/sdk/generated/agent-reviews src/lib/core/pptx-engine/generated)
+            if [ -n "$changes" ]; then
+              printf '%s\n' "$changes"
+              echo "Generated specta types are stale. Run 'just gen-agent-fold-types', 'just gen-database-sql-types', 'just gen-dynamic-ui-types', 'just gen-agent-review-types' and 'just gen-pptx-engine-types' in apps/web and commit the result."
               exit 1
             fi
         "#})
         .working_directory(xtask_paths::repo_dir!("apps/web"))
-        // Two of the four exporters come from the build step, built with the same
-        // feature resolution as the schema binaries. `cargo run -p` resolves the
-        // features of one package's dependencies, which recompiled 101 and 131
-        // crates for them. The other two need a `cli` feature that would change
-        // the libraries every schema binary links, so they keep `cargo run -p`.
+        // The agent fold and review exporters come from the schema build step
+        // and reuse its feature resolution. The other exporters build separately
+        // with their CLI or TypeScript features.
         .add_env((
             "SPECTA_BIN_DIR",
             format!("{}/target/debug", github().workspace()),
@@ -916,6 +918,17 @@ fn run_functional_tests() -> Step<Run> {
         .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
 
+/// The last step of the setup every browser suite needs.
+const BROWSER_SETUP: StepHandle<()> = StepHandle::new("browser_setup", ());
+
+/// A suite after the first runs whenever their shared setup succeeded, even
+/// when an earlier suite failed, so one failure doesn't hide the others.
+fn after_the_browser_setup(selected: Expr<Bool>) -> Expr<Bool> {
+    (!cancelled())
+        .and(BROWSER_SETUP.outcome().eq("success"))
+        .and(selected)
+}
+
 /// Sign-in, sign-up, and onboarding against their fake backends: real views in
 /// Chromium, no network, so they run on every web PR.
 fn run_signup_browser_tests() -> Step<Run> {
@@ -931,7 +944,9 @@ fn run_signup_browser_tests() -> Step<Run> {
 fn run_i18n_browser_tests() -> Step<Run> {
     Step::new("Interface Language Browser Tests")
         .run("bunx playwright install-deps chromium\njust test-i18n-browser")
-        .if_condition(PATH_CHECK.outputs.i18n_changed.read().is_set())
+        .if_condition(after_the_browser_setup(
+            PATH_CHECK.outputs.i18n_changed.read().is_set(),
+        ))
         .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
 
@@ -940,7 +955,9 @@ fn run_i18n_browser_tests() -> Step<Run> {
 fn run_database_browser_tests() -> Step<Run> {
     Step::new("Database Grid Browser Tests")
         .run("bunx playwright install-deps chromium\njust test-database-browser")
-        .if_condition(PATH_CHECK.outputs.database_grid_changed.read().is_set())
+        .if_condition(after_the_browser_setup(
+            PATH_CHECK.outputs.database_grid_changed.read().is_set(),
+        ))
         .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
 
@@ -950,7 +967,9 @@ fn run_database_browser_tests() -> Step<Run> {
 fn run_calendar_details_browser_tests() -> Step<Run> {
     Step::new("Calendar Event Details Browser Tests")
         .run("bunx playwright install-deps chromium\njust test-calendar-details-browser")
-        .if_condition(PATH_CHECK.outputs.calendar_details_changed.read().is_set())
+        .if_condition(after_the_browser_setup(
+            PATH_CHECK.outputs.calendar_details_changed.read().is_set(),
+        ))
         .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
 
@@ -960,7 +979,9 @@ fn run_calendar_details_browser_tests() -> Step<Run> {
 fn run_agent_screen_browser_tests() -> Step<Run> {
     Step::new("Agent Screen Browser Tests")
         .run("bunx playwright install-deps chromium\njust test-agent-screen-browser")
-        .if_condition(PATH_CHECK.outputs.agent_screen_changed.read().is_set())
+        .if_condition(after_the_browser_setup(
+            PATH_CHECK.outputs.agent_screen_changed.read().is_set(),
+        ))
         .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
 

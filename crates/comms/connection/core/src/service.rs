@@ -81,7 +81,7 @@ impl<E: EntityAccessService, Cgw: ConnectionGateway> ConnectionService
         Ok(())
     }
 
-    #[tracing::instrument(skip(self, message), err)]
+    #[tracing::instrument(skip(self, users, message), fields(recipient_count = users.len()), err)]
     async fn send_channel_message<'a>(
         &self,
         users: &[MacroUserIdStr<'a>],

@@ -46,7 +46,7 @@ export type SessionOrigin =
   | { kind: 'conversation'; by: User; message?: Message }
   /** The agent was added to a task's assignees. */
   | { kind: 'task_assigned'; by: SessionOriginCaller; task: Task }
-  /** The task joined a project, and inherited the project's agents. */
+  /** The task joined a project without an agent of its own, and inherited the project's agent. */
   | {
       kind: 'project_inherited';
       by: SessionOriginCaller;

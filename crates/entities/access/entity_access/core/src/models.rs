@@ -135,6 +135,13 @@ impl From<&BotAccessScope> for BotReceiptScope {
 pub struct MergedCrmIds(HashMap<(EntityType, Uuid), Uuid>);
 
 impl MergedCrmIds {
+    /// Consume the recorded source-to-current mappings without resolving again.
+    pub fn into_entries(self) -> impl Iterator<Item = (EntityType, Uuid, Uuid)> {
+        self.0
+            .into_iter()
+            .map(|((kind, source), current)| (kind, source, current))
+    }
+
     /// Records that the `kind` id `retired` names `current` now.
     pub fn insert(&mut self, kind: EntityType, retired: Uuid, current: Uuid) {
         self.0.insert((kind, retired), current);

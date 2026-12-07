@@ -65,10 +65,6 @@ let
       MACRO_AGENT_USER_ID="macro|ada@example.com"
       MACRO_AGENT_NAME="Ada"
     '';
-  # What the service would send an agent's computer, sent to a person's.
-  refusedAgentEnvironment = pkgs.writeText "agent-environment.json" (
-    builtins.toJSON { MACRO_AGENT_NAME = "Refused"; }
-  );
   goodAgentEnvironment = agentEnvironment "http://127.0.0.1:8080/repo.git";
   credentialedAgentEnvironment = agentEnvironment "http://agent:test-token@127.0.0.1:8080/repo.git";
   # The repo agent_git renders: the starter agent without its packages.
@@ -206,9 +202,7 @@ pkgs.testers.runNixOSTest {
     };
     systemd.services.fake-macro = {
       wantedBy = [ "multi-user.target" ];
-      # It hands this person's computer an agent environment, which macrod
-      # must refuse.
-      serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 ${./files/test-fake-macro.py} 41009 ${refusedAgentEnvironment}";
+      serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 ${./files/test-fake-macro.py} 41009";
     };
     # network-online.target is never reached.
     systemd.services.systemd-networkd-wait-online.serviceConfig = {
@@ -875,11 +869,11 @@ pkgs.testers.runNixOSTest {
               assert "network-online.target" not in ordering, f"{unit}: {ordering}"
           enrolled.succeed("[ \"$(sed -n 2p /var/lib/macrod/enrolled)\" = 1 ]")
 
-      with subtest("a person's computer refuses an agent environment"):
-          enrolled.wait_until_succeeds("journalctl -u fake-macro -o cat | grep -F 'sent applyAgent'")
-          enrolled.wait_until_succeeds("journalctl -u macrod.service -o cat | grep -F '/run/macro-agent-inbox is absent: this computer runs no agent'")
+      with subtest("a person's computer has no agent inbox, environment or runtime bucket"):
           enrolled.fail("test -e /run/macro-agent-inbox")
           enrolled.fail("test -e /var/lib/macrod/agent.env")
+          enrolled.fail("test -e /var/lib/macrod/runtime-bucket-url")
+          enrolled.fail("systemctl cat macro-agent-apply.service macro-agent-apply.path")
           print(enrolled.succeed("journalctl -b -o short-monotonic -u fake-macro"))
     '';
 }

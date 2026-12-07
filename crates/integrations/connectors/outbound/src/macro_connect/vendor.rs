@@ -89,6 +89,8 @@ pub(crate) trait ConnectVendor: RevokeGrant {
 /// [`ConnectVendor`] over Connect's HTTP API.
 pub(crate) struct ConnectVendorClient {
     client: ConnectClient,
+    /// Connect's base URL, which the catalog's icon paths are relative to.
+    api_url: Url,
     callback_url: Url,
     http: reqwest::Client,
     catalog: tokio::sync::Mutex<Option<(Instant, Arc<Vec<wire::CatalogEntry>>)>>,
@@ -99,6 +101,7 @@ impl ConnectVendorClient {
     pub(crate) fn new(config: ConnectConfig) -> Result<Self, Report> {
         let client =
             ConnectClient::new(&config.api_url, config.customer_key).map_err(Report::new)?;
+        let api_url = Url::parse(&config.api_url).map_err(Report::new)?;
         let http = reqwest::Client::builder()
             .timeout(API_TIMEOUT)
             .build()
@@ -106,6 +109,7 @@ impl ConnectVendorClient {
 
         Ok(Self {
             client,
+            api_url,
             callback_url: config.callback_url,
             http,
             catalog: tokio::sync::Mutex::new(None),
@@ -139,7 +143,16 @@ impl ConnectVendor for ConnectVendorClient {
             return Ok(apps.clone());
         }
 
-        let apps = Arc::new(self.client.catalog().await.map_err(Report::new)?);
+        let mut apps = self.client.catalog().await.map_err(Report::new)?;
+        // Connect lists its icons by path; the catalog hands out URLs.
+        for app in &mut apps {
+            app.icon_url = app
+                .icon_url
+                .take()
+                .and_then(|icon| self.api_url.join(&icon).ok())
+                .map(String::from);
+        }
+        let apps = Arc::new(apps);
         *cached = Some((Instant::now(), apps.clone()));
         Ok(apps)
     }

@@ -7,7 +7,9 @@
 //! except by shapes that may start in a word; otherwise the shapes are
 //! tried there, anchored, in the table's order, and
 //! the first that matches is masked, or, when its `holds` check fails, the
-//! scan goes on after its hint. Right after a mask counts as a start, so
+//! scan goes on after its hint. A masked shape's hint is kept, so it is
+//! scanned too, as the masked text is (a token in a URL's scheme, a key in a
+//! private key's label). Right after a mask counts as a start, so
 //! masking the masked text again finds nothing new. The TypeScript copy in
 //! `packages/teammate/behavior/redaction` walks the same way.
 
@@ -157,12 +159,25 @@ pub(crate) struct ShapeMatch {
     pub(crate) secret_start: usize,
 }
 
-/// Every known token shape in `text`, in order, not overlapping.
+/// Every known token shape in `text`, in order of their secrets, which don't
+/// overlap. A shape in another's hint is found too, inside that hint.
 pub(crate) fn scan(text: &str) -> Vec<ShapeMatch> {
+    let mut found_shapes = Vec::new();
+    scan_from(text, 0, None, &mut found_shapes);
+    found_shapes
+}
+
+/// Appends the shapes in `text` from byte `cursor` on to `found_shapes`.
+/// `mask_end` is where a mask ends in the text masked again, which is a
+/// start too.
+fn scan_from(
+    text: &str,
+    mut cursor: usize,
+    mut mask_end: Option<usize>,
+    found_shapes: &mut Vec<ShapeMatch>,
+) {
     let table = &*TABLE;
     let bytes = text.as_bytes();
-    let mut found_shapes: Vec<ShapeMatch> = Vec::new();
-    let mut cursor = 0;
 
     while let Some(candidate) = table.candidates.find_at(text, cursor) {
         let at = candidate.start();
@@ -178,9 +193,7 @@ pub(crate) fn scan(text: &str) -> Vec<ShapeMatch> {
         }
 
         // Right after a mask is a start too, as it is when this text is masked again.
-        let after_mask = found_shapes
-            .last()
-            .is_some_and(|found| found.range.end == at);
+        let after_mask = mask_end == Some(at);
         let starts = after_mask || starts_at(bytes, at, word);
         let window = window(rest, table.longest_match);
         let matched = table
@@ -203,24 +216,64 @@ pub(crate) fn scan(text: &str) -> Vec<ShapeMatch> {
             continue;
         }
 
+        scan_hint(text, at, secret_start..end, after_mask, found_shapes);
         found_shapes.push(ShapeMatch {
             kind: shape.kind,
             range: at..end,
             secret_start,
         });
+        mask_end = Some(end);
         cursor = end;
     }
-    found_shapes
 }
 
-/// `text` with every known token shape in it masked.
+/// Appends the shapes in the hint at `at`, kept before `secret`. They are
+/// found as a scan of the masked text finds them, once the shape's secret is
+/// a mask and the shape no longer matches there: in the hint followed by
+/// that mask, after the bytes `starts_at` reads before it.
+fn scan_hint(
+    text: &str,
+    at: usize,
+    secret: Range<usize>,
+    after_mask: bool,
+    found_shapes: &mut Vec<ShapeMatch>,
+) {
+    let from = text.floor_char_boundary(at.saturating_sub(2));
+    let hint_end = secret.start - from;
+    let masked = format!(
+        "{}{}",
+        &text[from..secret.start],
+        masked_as("", &text[secret])
+    );
+
+    let mut in_hint = Vec::new();
+    scan_from(
+        &masked,
+        at - from,
+        after_mask.then_some(at - from),
+        &mut in_hint,
+    );
+    // No secret holds a mask's start, so none runs on into the mask.
+    found_shapes.extend(
+        in_hint
+            .into_iter()
+            .filter(|found| found.range.end <= hint_end)
+            .map(|found| ShapeMatch {
+                kind: found.kind,
+                range: found.range.start + from..found.range.end + from,
+                secret_start: found.secret_start + from,
+            }),
+    );
+}
+
+/// `text` with every known token shape in it masked: each secret is, and
+/// its hint is kept.
 pub(crate) fn mask(text: &str) -> Masked<'_> {
     let replacements: Vec<(Range<usize>, String)> = scan(text)
         .into_iter()
         .map(|found| {
-            let hint = &text[found.range.start..found.secret_start];
             let secret = &text[found.secret_start..found.range.end];
-            (found.range, masked_as(hint, secret))
+            (found.secret_start..found.range.end, masked_as("", secret))
         })
         .collect();
 
