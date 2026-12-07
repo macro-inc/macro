@@ -876,13 +876,16 @@ fn connector_events_go_to_cognitions_public_route() {
 }
 
 #[test]
-fn connector_hosted_url_is_the_public_url_until_overridden() {
+fn connector_hosted_url_is_the_public_url_except_in_dev() {
     for environment in ENVS {
-        assert_eq!(
-            ConnectorHostedUrl::default_for_environment(environment).as_ref(),
-            ConnectorPublicUrl::default_for_environment(environment).as_ref(),
-            "{environment:?}"
-        );
+        let hosted = ConnectorHostedUrl::default_for_environment(environment);
+        let public = ConnectorPublicUrl::default_for_environment(environment);
+        if matches!(environment, Environment::Develop) {
+            assert_eq!(hosted.as_ref(), "https://connector.dev.macro.com");
+            assert_eq!(public.as_ref(), "https://connect.dev.macro.com");
+        } else {
+            assert_eq!(hosted.as_ref(), public.as_ref(), "{environment:?}");
+        }
     }
 }
 

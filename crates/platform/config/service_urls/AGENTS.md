@@ -25,5 +25,8 @@ copy a new URL needs.
 - `ConnectorPublicUrl` and `ConnectorLegacyPublicUrl` are the connector
   service's registered OAuth identities (vendors hold its callback and CIMD
   URLs); the legacy one equals the public one except in dev.
-  `ConnectorHostedUrl` (the hosted page's origin) equals the public one in
-  every environment; only a local run behind dev's state forward overrides it.
+  `ConnectorHostedUrl` (the origin the deployment is served on) equals the
+  public one except in dev, whose deployment is served on
+  `connector.dev.macro.com` behind dev's callback forward while its OAuth
+  identity stays `connect.dev.macro.com`; a local run behind that forward
+  overrides it.

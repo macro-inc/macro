@@ -234,13 +234,14 @@ async fn secrets(
 fn service_config(settings: &Settings) -> Result<ServiceConfig, Report> {
     let public_origin = ConnectorPublicUrl::new()?.parse_url()?;
     let legacy_origin = ConnectorLegacyPublicUrl::new()?.parse_url()?;
-    // Differs only when overridden, for a local run behind dev's state forward.
+    // Differs behind dev's callback forward: dev's deployment, and a local
+    // run overriding it; never in prod.
     let hosted_origin = ConnectorHostedUrl::new()?.parse_url()?;
     let hosted_origin = (hosted_origin != public_origin).then(|| {
         tracing::warn!(
             hosted_origin = %hosted_origin,
             public_origin = %public_origin,
-            "hosted pages are linked on another origin than the public one (local testing only)"
+            "hosted pages are linked on another origin than the public one (behind dev's callback forward)"
         );
         hosted_origin
     });
