@@ -303,7 +303,7 @@ pub fn form_fields(reply: &Reply) -> Vec<String> {
 
 /// Undoes askama's HTML escaping: named entities and numeric ones
 /// (`&#38;`, `&#x2f;`).
-fn unescape(text: &str) -> String {
+pub(crate) fn unescape(text: &str) -> String {
     let named = BTreeMap::from([
         ("lt", "<"),
         ("gt", ">"),
