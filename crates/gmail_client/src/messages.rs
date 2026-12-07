@@ -101,111 +101,96 @@ pub(crate) async fn list_messages_since(
     decode_json_response(response).await
 }
 
+/// Lists one page of messages sent within minutes of `sent_after` (Unix
+/// seconds), newest first, including messages moved into spam or trash.
+#[tracing::instrument(skip(client, access_token, page_token), err)]
+pub(crate) async fn list_sent_messages(
+    client: &GmailClient,
+    access_token: &str,
+    sent_after: i64,
+    page_token: Option<&str>,
+) -> Result<ListMessagesResponse, GmailApiHttpError> {
+    // The send is dispatched right after `sent_after` and times out within
+    // a minute, so a fixed window with slack for clock skew holds the copy
+    // and keeps the scan small however long reconciliation retries.
+    let mut query_params = vec![
+        (
+            "q",
+            format!(
+                "after:{} before:{}",
+                sent_after.saturating_sub(60),
+                sent_after.saturating_add(600)
+            ),
+        ),
+        ("labelIds", "SENT".to_string()),
+        ("includeSpamTrash", "true".to_string()),
+        ("maxResults", LIST_MESSAGES_BATCH_SIZE.to_string()),
+    ];
+    if let Some(token) = page_token {
+        query_params.push(("pageToken", token.to_string()));
+    }
+    let response = client
+        .inner
+        .get(format!("{}/users/me/messages", client.base_url))
+        .bearer_auth(access_token)
+        .query(&query_params)
+        .send()
+        .await
+        .map_err(GmailApiHttpError::transport)?;
+    if !response.status().is_success() {
+        return Err(unsuccessful_response(response).await);
+    }
+    decode_json_response(response).await
+}
+
+/// Gets a message's identifiers if its delivery identifier header is
+/// `message_id`. Gmail replaces the Message-ID of a message it sends but keeps
+/// this header.
+#[tracing::instrument(skip(client, access_token, message_id), err)]
+pub(crate) async fn match_sent_message(
+    client: &GmailClient,
+    access_token: &str,
+    message_provider_id: &str,
+    message_id: &str,
+) -> Result<Option<SentMessageResource>, GmailApiHttpError> {
+    let response = client
+        .inner
+        .get(format!(
+            "{}/users/me/messages/{}",
+            client.base_url, message_provider_id
+        ))
+        .bearer_auth(access_token)
+        .query(&[
+            ("format", "metadata"),
+            ("metadataHeaders", DELIVERY_ID_HEADER),
+        ])
+        .send()
+        .await
+        .map_err(GmailApiHttpError::transport)?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    if !response.status().is_success() {
+        return Err(unsuccessful_response(response).await);
+    }
+    let metadata: SentMessageMetadata = decode_json_response(response).await?;
+    let matches = metadata.payload.headers.iter().any(|header| {
+        header.name.eq_ignore_ascii_case(DELIVERY_ID_HEADER)
+            && header.value.trim().trim_matches(['<', '>']) == message_id
+    });
+    if !matches || metadata.id.is_empty() || metadata.thread_id.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(SentMessageResource {
+        id: metadata.id,
+        thread_id: metadata.thread_id,
+    }))
+}
+
 /// Finds a unique sent message, including messages moved into spam or trash.
 /// Ambiguous or incomplete search responses must never count as proof of absence.
-/// Gmail replaces the Message-ID of a message it sends, so when `sent_after`
-/// (Unix seconds) is known, mail sent within minutes of then is also matched
-/// by the delivery identifier header Gmail keeps.
 #[tracing::instrument(skip(client, access_token, message_id), err)]
 pub(crate) async fn find_sent_message(
-    client: &GmailClient,
-    access_token: &str,
-    message_id: &str,
-    sent_after: Option<i64>,
-) -> Result<Option<SentMessageResource>, GmailApiHttpError> {
-    if let Some(found) = find_sent_by_message_id(client, access_token, message_id).await? {
-        return Ok(Some(found));
-    }
-    let Some(sent_after) = sent_after else {
-        return Ok(None);
-    };
-    find_sent_by_delivery_header(client, access_token, message_id, sent_after).await
-}
-
-async fn find_sent_by_delivery_header(
-    client: &GmailClient,
-    access_token: &str,
-    message_id: &str,
-    sent_after: i64,
-) -> Result<Option<SentMessageResource>, GmailApiHttpError> {
-    let mut found_last: Option<SentMessageResource> = None;
-    let mut page_token: Option<String> = None;
-    loop {
-        // The send is dispatched right after `sent_after` and times out within
-        // a minute, so a fixed window with slack for clock skew holds the copy
-        // and keeps the scan small however long reconciliation retries.
-        let mut query_params = vec![
-            (
-                "q",
-                format!(
-                    "after:{} before:{}",
-                    sent_after.saturating_sub(60),
-                    sent_after.saturating_add(600)
-                ),
-            ),
-            ("labelIds", "SENT".to_string()),
-            ("includeSpamTrash", "true".to_string()),
-            ("maxResults", LIST_MESSAGES_BATCH_SIZE.to_string()),
-        ];
-        if let Some(token) = &page_token {
-            query_params.push(("pageToken", token.clone()));
-        }
-        let response = client
-            .inner
-            .get(format!("{}/users/me/messages", client.base_url))
-            .bearer_auth(access_token)
-            .query(&query_params)
-            .send()
-            .await
-            .map_err(GmailApiHttpError::transport)?;
-        if !response.status().is_success() {
-            return Err(unsuccessful_response(response).await);
-        }
-        let page: SentMessageMatches = decode_json_response(response).await?;
-        for candidate in page.messages.unwrap_or_default() {
-            let response = client
-                .inner
-                .get(format!(
-                    "{}/users/me/messages/{}",
-                    client.base_url, candidate.id
-                ))
-                .bearer_auth(access_token)
-                .query(&[
-                    ("format", "metadata"),
-                    ("metadataHeaders", DELIVERY_ID_HEADER),
-                ])
-                .send()
-                .await
-                .map_err(GmailApiHttpError::transport)?;
-            if response.status() == reqwest::StatusCode::NOT_FOUND {
-                continue;
-            }
-            if !response.status().is_success() {
-                return Err(unsuccessful_response(response).await);
-            }
-            let metadata: SentMessageMetadata = decode_json_response(response).await?;
-            let matches = metadata.payload.headers.iter().any(|header| {
-                header.name.eq_ignore_ascii_case(DELIVERY_ID_HEADER)
-                    && header.value.trim().trim_matches(['<', '>']) == message_id
-            });
-            if !matches || metadata.id.is_empty() || metadata.thread_id.is_empty() {
-                continue;
-            }
-            // Results are newest first, so the last match is the original send;
-            // a later copy (e.g. a resend that kept the header) is not it.
-            found_last = Some(SentMessageResource {
-                id: metadata.id,
-                thread_id: metadata.thread_id,
-            });
-        }
-        match page.next_page_token {
-            Some(token) => page_token = Some(token),
-            None => return Ok(found_last),
-        }
-    }
-}
-
-async fn find_sent_by_message_id(
     client: &GmailClient,
     access_token: &str,
     message_id: &str,

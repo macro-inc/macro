@@ -355,16 +355,39 @@ impl GmailClient {
         messages::send_message(self, access_token, mime, thread_id).await
     }
 
-    /// Looks for a unique sent message by its RFC 5322 Message-ID, including trash,
-    /// or by its delivery identifier header among messages sent since `sent_after`.
+    /// Looks for a unique sent message by its RFC 5322 Message-ID, including trash.
     #[tracing::instrument(skip(self, access_token, message_id), err)]
     pub async fn find_sent_message(
         &self,
         access_token: &str,
         message_id: &str,
-        sent_after: Option<i64>,
     ) -> Result<Option<models_email::gmail::SentMessageResource>, GmailApiHttpError> {
-        messages::find_sent_message(self, access_token, message_id, sent_after).await
+        messages::find_sent_message(self, access_token, message_id).await
+    }
+
+    /// Lists one page of messages sent within minutes of `sent_after` (Unix
+    /// seconds), newest first, including trash. Pass the previous page's
+    /// `next_page_token` to continue.
+    #[tracing::instrument(skip(self, access_token, page_token), err)]
+    pub async fn list_sent_messages(
+        &self,
+        access_token: &str,
+        sent_after: i64,
+        page_token: Option<&str>,
+    ) -> Result<ListMessagesResponse, GmailApiHttpError> {
+        messages::list_sent_messages(self, access_token, sent_after, page_token).await
+    }
+
+    /// Gets a message's identifiers if its delivery identifier header is
+    /// `message_id`.
+    #[tracing::instrument(skip(self, access_token, message_id), err)]
+    pub async fn match_sent_message(
+        &self,
+        access_token: &str,
+        message_provider_id: &str,
+        message_id: &str,
+    ) -> Result<Option<models_email::gmail::SentMessageResource>, GmailApiHttpError> {
+        messages::match_sent_message(self, access_token, message_provider_id, message_id).await
     }
 
     /// Fetches an attachment from Gmail by its provider ID

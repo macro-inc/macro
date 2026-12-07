@@ -178,7 +178,7 @@ async fn recovery_maps_ids_and_search_errors_without_sending() {
         .mount(&server)
         .await;
     let found = repository(&server)
-        .find_sent_message(&AccessToken::new("token"), "attempt@macro.com", None)
+        .find_sent_message(&AccessToken::new("token"), "attempt@macro.com")
         .await
         .unwrap()
         .unwrap();
@@ -193,7 +193,7 @@ async fn recovery_maps_ids_and_search_errors_without_sending() {
         .await;
     assert!(matches!(
         repository(&server)
-            .find_sent_message(&AccessToken::new("token"), "attempt@macro.com", None)
+            .find_sent_message(&AccessToken::new("token"), "attempt@macro.com")
             .await,
         Err(crate::domain::models::EmailApiError::RateLimited { .. })
     ));

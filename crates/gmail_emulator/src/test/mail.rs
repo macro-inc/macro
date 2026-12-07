@@ -141,14 +141,11 @@ async fn a_sent_message_is_stored_as_sent_and_arrives_in_the_recipients_mailbox(
         .map(|header| header.value.trim_matches(['<', '>']).to_string())
         .unwrap();
     assert_ne!(message_id, "lunch-1@macro.test");
-    let found = client
-        .find_sent_message(&ada, &message_id, None)
-        .await
-        .unwrap();
+    let found = client.find_sent_message(&ada, &message_id).await.unwrap();
     assert_eq!(found.unwrap().id, sent.id);
     assert!(
         client
-            .find_sent_message(&ada, "lunch-1@macro.test", None)
+            .find_sent_message(&ada, "lunch-1@macro.test")
             .await
             .unwrap()
             .is_none()
@@ -249,8 +246,19 @@ async fn a_send_whose_answer_was_lost_is_found_although_gmail_replaced_its_messa
         .await
         .unwrap();
 
+    let message_id = "scheduled-1.attempt@send.macro.com";
+    let by_message_id = repository
+        .find_sent_message(&ada, message_id)
+        .await
+        .unwrap();
+    assert_eq!(by_message_id, None);
+    let page = repository
+        .list_sent_messages(&ada, submitted_at, None)
+        .await
+        .unwrap();
+    assert_eq!(page.ids, vec![sent.provider_message_id.clone()]);
     let found = repository
-        .find_sent_message(&ada, "scheduled-1.attempt@send.macro.com", Some(submitted_at))
+        .match_sent_message(&ada, &page.ids[0], message_id)
         .await
         .unwrap();
     assert_eq!(found, Some(sent));

@@ -159,15 +159,30 @@ pub trait MailboxSendRecoveryClient: Send + Sync + 'static {
         provider_thread_id: Option<&str>,
     ) -> impl Future<Output = Result<SentIds, EmailApiError>> + Send;
 
-    /// Finds one sent message by the stable RFC 5322 Message-ID, or by the same
-    /// identifier in the delivery header among messages sent shortly after
-    /// `sent_after` (Unix seconds). An empty result does not prove that an earlier
-    /// ambiguous request was never delivered.
+    /// Finds one sent message by the stable RFC 5322 Message-ID. An empty result
+    /// does not prove that an earlier ambiguous request was never delivered.
     fn find_sent_message(
         &self,
         access_token: &AccessToken,
         message_id: &str,
-        sent_after: Option<i64>,
+    ) -> impl Future<Output = Result<Option<SentIds>, EmailApiError>> + Send;
+
+    /// Lists one page of messages sent shortly after `sent_after` (Unix
+    /// seconds), newest first; `page_token` continues a previous page.
+    fn list_sent_messages(
+        &self,
+        access_token: &AccessToken,
+        sent_after: i64,
+        page_token: Option<&str>,
+    ) -> impl Future<Output = Result<MessageIdPage, EmailApiError>> + Send;
+
+    /// Returns one message's identifiers if its delivery header carries
+    /// `message_id`.
+    fn match_sent_message(
+        &self,
+        access_token: &AccessToken,
+        provider_message_id: &str,
+        message_id: &str,
     ) -> impl Future<Output = Result<Option<SentIds>, EmailApiError>> + Send;
 }
 
@@ -531,7 +546,24 @@ impl MailboxSendRecoveryClient for NoOpMailboxClient {
         &self,
         _: &AccessToken,
         _: &str,
-        _: Option<i64>,
+    ) -> Result<Option<SentIds>, EmailApiError> {
+        Err(unavailable())
+    }
+
+    async fn list_sent_messages(
+        &self,
+        _: &AccessToken,
+        _: i64,
+        _: Option<&str>,
+    ) -> Result<MessageIdPage, EmailApiError> {
+        Err(unavailable())
+    }
+
+    async fn match_sent_message(
+        &self,
+        _: &AccessToken,
+        _: &str,
+        _: &str,
     ) -> Result<Option<SentIds>, EmailApiError> {
         Err(unavailable())
     }
