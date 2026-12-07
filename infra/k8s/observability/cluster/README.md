@@ -34,6 +34,9 @@ modules/*.nix ──nix run .#render──▶ manifests/prod/ (committed) ──
 | `derived-metrics` | `observability` | Two Alloys that compute the metrics Datadog derives from spans and write them to Mimir ("Derived metrics"). |
 | `cloudwatch-metrics` | `observability` | One Alloy that copies prod CloudWatch metrics the dashboards read into Mimir: today the SLO load balancer counts ("CloudWatch metrics"). |
 | `alloy-sampler` | `observability` | Three Alloys that each see whole traces: count span metrics and service graphs, keep or drop each trace, send the kept ones to Tempo ("Trace sampling" below). |
+| `keda` | `keda` | KEDA, which starts a Forgejo Actions runner Job for each job waiting in Forgejo ("Forgejo runners" below). ScaledJobs only: no metrics API server. |
+| `cluster-autoscaler` | `kube-system` | Grows the `ci` node group from zero for runner pods and removes an idle node after 15 minutes. Touches no other node group. |
+| `forgejo-runners` | `forgejo-runners` | The runners' ScaledJob (one `forgejo-runner one-job` and a privileged Docker daemon per pod, on `ci` nodes) and their shared cache server ("Forgejo runners"). |
 
 Charts are pinned in `charts/<repo>/<chart>/default.nix` (version and hash).
 
@@ -46,7 +49,7 @@ Run from this directory.
 | `nix run .#render` | Renders the modules into `manifests/prod/`, the derived metrics' `MAPPING.md` and the Datadog monitors' `MAPPING.md` (host stack, `grafana-provisioning/datadog/`). Commit the result with the change. |
 | `nix run .#check` | Fails when either differs from a fresh render, then validates. CI runs this (`observability_cluster.yml`). |
 | `nix run .#validate` | Validates the manifests strictly with kubeconform: core kinds against the Kubernetes schemas for the cluster's version, custom resources against the CRDs being installed. |
-| `nix run .#kind-smoke` | Bootstraps the pushed branch onto a throwaway kind cluster and waits for the applications. Every application must sync and be healthy except those that need AWS: `aws-load-balancer-controller` (VPC lookup), `external-secrets` (the ClusterSecretStore), `loki`, `tempo` and `mimir` (gp3 volumes and S3), and `grafana`, `edge`, `alloy-ingest` and `query-gateway` (their secrets); `edge` may also stay unsynced (its TargetGroupBindings need the controller's webhook). Pass `--delete` to remove the cluster afterwards. |
+| `nix run .#kind-smoke` | Bootstraps the pushed branch onto a throwaway kind cluster and waits for the applications. Every application must sync and be healthy except those that need AWS: `aws-load-balancer-controller` (VPC lookup), `external-secrets` (the ClusterSecretStore), `loki`, `tempo` and `mimir` (gp3 volumes and S3), and `grafana`, `edge`, `alloy-ingest` and `query-gateway` (their secrets), `keda` and `forgejo-runners` (their Forgejo secrets; the runner cache's gp3 volume) and `cluster-autoscaler` (AWS credentials); `edge` may also stay unsynced (its TargetGroupBindings need the controller's webhook). Pass `--delete` to remove the cluster afterwards. |
 | `nix run .#bootstrap -- --context <ctx>` | The one-time bootstrap below. |
 | `nix run .#backfill-alb` | Copies past SLO load balancer counts from CloudWatch into Mimir ("CloudWatch metrics"). |
 
@@ -136,6 +139,19 @@ DNS record and certificate from `../aws/` settings `hosts.argocd`) → the edge
   | `observability` | `loki`, `tempo`, `mimir` | read and write their own bucket (below) |
   | `observability` | `grafana` | CloudWatch read, `sns:Publish` on the alerts topic |
   | `observability` | `cloudwatch-metrics` | CloudWatch metrics and resource tags read in us-east-1 |
+  | `kube-system` | `cluster-autoscaler` | describe Auto Scaling groups, instance types and launch templates; change only the `ci` group (by its tag) |
+
+- A managed node group `ci` for the runners (amd64, m7a.2xlarge, min 0,
+  max 4, root volumes of at least 100 GiB: each runner pod's Docker keeps
+  images and containers in an emptyDir and asks for 40 GiB), with the
+  Kubernetes label `macro.com/pool=ci` and the taint `ci=true:NoSchedule`.
+  Its Auto Scaling group carries the tag `macro.com/cluster-autoscaler=ci`,
+  by which the autoscaler finds it, and the node-template tags
+  `k8s.io/cluster-autoscaler/node-template/label/macro.com/pool=ci` and
+  `k8s.io/cluster-autoscaler/node-template/taint/ci=true:NoSchedule`, without
+  which it can't scale up from zero.
+- Secrets Manager secrets `forgejo/runner-secret` and `forgejo/keda-token`
+  (plain text), readable by External Secrets' role.
 
 ## Backends
 
@@ -208,6 +224,82 @@ performance` dashboard (`/d/grafana-performance`) reads both: latency by
 handler, datasource and plugin from the metrics, and by dashboard from the
 request log's `referer`. The edge answers 404 on `/metrics`, which Grafana
 serves without sign-in.
+
+## Forgejo runners
+
+Forgejo Actions jobs of the `macro` organization run on runners that exist
+only while there is work, on their own nodes (`modules/forgejo-runners/`):
+
+```
+Forgejo ◀── waiting jobs (org API, every 15 s) ── KEDA ── one Job per job ──▶ runner pod (ci node)
+                                                                   │
+  cluster-autoscaler ── adds a ci node for a Pending pod, removes it 15 idle minutes later
+```
+
+- **A runner pod** is `forgejo-runner one-job` plus a privileged
+  `docker:dind` native sidecar listening on the pod's loopback. Jobs run in
+  that Docker on its host network, which is the pod's, so a test's
+  `docker run --publish 127.0.0.1::port` is reachable on 127.0.0.1, and
+  `DOCKER_HOST` points the job at the same daemon. Labels: `ubuntu-24.04`, in
+  catthehacker's weekly rebuild of GitHub's Ubuntu 24.04 image with Node,
+  rustup, git and the Docker CLI (`images.job`, pinned by digest; bump the
+  date and digest together). The pod asks for 4 CPUs and 14 GiB, so two fit
+  on a node; at most 8 run at once. It runs one job, or gives up after 10
+  minutes without one (another pod took it, or it was cancelled), and ends.
+  Each pod pulls the job image anew (about 1 GB): a job on a fresh pod spends
+  its first half minute or so pulling, and a new node two to three minutes
+  booting.
+- **KEDA counts** the organization's jobs, waiting and running, whose
+  `runs-on` labels are all ours, and keeps that many runner Jobs. A job with
+  another label waits for ever, and nothing starts for it.
+- **Isolation**: the runner pods are the only pods that tolerate the `ci`
+  taint. They have no AWS role and no service account token; their
+  NetworkPolicy lets them reach DNS, Forgejo, the cache server and the
+  internet, but not the VPC (10.88.0.0/16), the cluster's Services
+  (172.20.0.0/16) or link-local addresses (`privateCidrs` in `env/prod.nix`).
+  Actions checks out from Forgejo's public URL, through the NAT and the ALB.
+- **The cache**: one `forgejo-runner cache-server` (`forgejo-runner-cache`,
+  100 GiB gp3) that every runner's cache proxy uses, so `actions/cache` and
+  `Swatinem/rust-cache` hit whichever pod runs the job. Only runner pods may
+  reach it. Its shared secret is derived from the runner secret by the
+  ExternalSecrets, so the cache server never holds the runner's token.
+- **Metrics**: KEDA's operator serves Prometheus metrics on 8080 (the node
+  Alloy may scrape it). `keda_scaler_metrics_value{namespace="forgejo-runners",
+  scaledObject="forgejo-runner", type="scaledjob"}` is the number of jobs
+  waiting or running; `keda_scaler_errors_total` counts failed polls.
+
+### Bringing the runners up
+
+Once Forgejo runs and the organization `macro` exists, as a cluster admin
+with AWS access to the observability account:
+
+1. **Runner secret**: put 40 random hex characters in `forgejo/runner-secret`:
+   ```sh
+   aws secretsmanager put-secret-value --region us-east-2 --secret-id forgejo/runner-secret \
+     --secret-string "$(openssl rand -hex 20)"
+   ```
+2. **Register it** on the server, once (idempotent: running it again updates
+   the runner; a new secret needs it again):
+   ```sh
+   aws secretsmanager get-secret-value --region us-east-2 --secret-id forgejo/runner-secret \
+     --query SecretString --output text |
+     kubectl --context observability -n forgejo exec -i deploy/forgejo -c forgejo -- \
+       forgejo forgejo-cli actions register --secret-stdin --scope macro --name cluster
+   ```
+   The runner declares its labels when it starts; none are needed here.
+3. **KEDA's token**: as an owner of `macro` (the break-glass admin), create
+   an access token with only `read:organization`, and put it in
+   `forgejo/keda-token`. The org endpoint needs an owner's token; KEDA only
+   reads the job queue with it.
+4. Within an hour the ExternalSecrets pick both up (or `kubectl annotate
+   externalsecret ... force-sync=$(date +%s) --overwrite` in `keda` and
+   `forgejo-runners`). Run a workflow with `runs-on: ubuntu-24.04`: a Job
+   appears in `forgejo-runners`, a `ci` node joins, and the job runs.
+   `kubectl -n keda logs deploy/keda-operator` shows the scaler's errors, if
+   any.
+
+To rotate the runner secret, repeat 1, 2 and 4; running pods keep the old
+one until they end.
 
 ## Adding a component
 
