@@ -1,8 +1,8 @@
 # whatsapp_store_pg
 
 Postgres implementation of every `whatsmeow::store` trait for one linked
-account, with per-account envelope encryption (KMS-wrapped data key, AES-256-GCM
-per value) and lease fencing. The threat model is the crate doc in `src/lib.rs`.
+account, with per-account envelope encryption through `macro_kms` (a `DataKeyWrapper`-wrapped
+data key, AES-256-GCM per value) and lease fencing. The threat model is the crate doc in `src/lib.rs`.
 Account, pairing and lease rows belong to the linked-domain migration; taking
 leases and running clients to `services/whatsapp_session_service`.
 
@@ -17,7 +17,7 @@ leases and running clients to `services/whatsapp_session_service`.
 
 - `cargo test -p whatsapp_store_pg` with `DATABASE_URL` on a database with the
   MacroDB migrations applied.
-- `cargo clippy -p whatsapp_store_pg --all-targets --features fake-kms`.
+- `cargo clippy -p whatsapp_store_pg --all-targets`.
 
 ## Gotchas
 
@@ -33,7 +33,13 @@ leases and running clients to `services/whatsapp_session_service`.
   another purpose or account.
 - whatsmeow errors come back as `StoreError::Internal`; use `is_fenced` to
   detect a lost lease.
-- `fake-kms` exposes `FakeWhatsAppKms` for other crates' tests; never enable it
-  in a binary.
+- Data keys unwrap only with the configured KMS key (`DataKeyWrapper::pinned`),
+  never the row's `kms_key_id`: changing the key means relinking accounts.
+- The context (`whatsapp-session`, `user-id`, `account-id`), the per-value
+  associated data and the column layout are pinned by `src/kms/test.rs` and
+  `src/cipher/test.rs` (old-writes/new-reads); a change there makes every stored
+  device unreadable.
+- Tests use `macro_kms::FakeKms`; a different configured key id stands in for a
+  key KMS lost (the fake binds the key id, not a per-instance secret).
 - Deleting the device row deletes the keys; it does not unlink the device at
   WhatsApp.

@@ -161,11 +161,11 @@ provider webhook (message.received, signed)
        screen in code -> one transaction:
          teammate_event mail.received (ids only) + the computer's wake request
          agent_mailbox_messages (index + dedupe + outbox), one row
-  -> the computer wakes; its event log (teammate_events) holds mail.received
-  -> relay (every 2 s): Kafka macro.agent_mail mail.received, for webhooks,
-       event streams (the agent's own SSE) and the admins' live view
+  -> the agent's computer: GET /computers/agents/me/events (teammate_events)
+       mail.received -> GET /email/agent-mailbox/arrivals?after=<eventId> catches up
   -> teammate mailbox capability: one turn per message, in the mail's trace
-       on (re)connect: GET /email/agent-mailbox/arrivals?after=<eventId> catches up
+  -> relay (every 2 s): Kafka macro.agent_mail mail.received, for webhooks,
+       event streams and the admins' live view
 ```
 
 - **One account-wide webhook.** Registered once per environment (no inbox
@@ -234,17 +234,16 @@ provider webhook (message.received, signed)
   listing per mailbox (which never wakes anyone and never changes a row's
   wake). Rows live until the mailbox is released. Their content is untrusted
   mail, stored for display only and kept out of events, spans and wake text.
-- **Catch-up is exact.** An agent whose stream was down (dropped, restarted,
-  hibernated) reads the arrivals that woke it after its last cursor
+- **Catch-up is exact.** At start and for each `mail.received` server event,
+  the agent reads the arrivals that woke it after its last cursor
   (`GET /email/agent-mailbox/arrivals`): exactly the messages `mail.received`
-  names, never screened mail. It handles each message once, whether it learned
-  of it from the event, from catch-up, or both. (The teammate still reads its
-  SSE stream; reading `mail.received` from its event log instead is the next
-  change.)
+  names, never screened mail. Its event log replays what it didn't ack after a
+  crash, an update or a hibernation, and it handles each message once, however
+  many catch-ups find it.
 - **One trace.** The webhook's span is stored with the row and its teammate
-  event (and the wake request); the relay's span is its child, the Kafka
-  record carries it, and the event's `traceparent` makes the agent's turn its
-  child too.
+  event (and the wake request); the agent's `teammate.event.deliver` and the
+  message's turn are its children, and so is the relay's span, which the Kafka
+  record carries.
 - **Rotation.** No second secret: register a new webhook (or rotate at the
   provider), then update Doppler; deliveries refused in between are redelivered
   by the provider for up to a day.

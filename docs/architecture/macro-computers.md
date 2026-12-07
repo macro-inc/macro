@@ -243,8 +243,7 @@ attempt, so a busy database never fails a computer or abandons an effect.
   `TeammateEvent` in the transaction that changes its own state, and a kind
   that wakes asks for the wake in that same transaction (`hosted_runtimes`'
   `AgentWakeRequests`). Mail emits `mail.received` where `agent_mailbox`
-  records it, which wakes the computer (the teammate still hears of the mail
-  on its SSE stream until it reads the event). DMs and
+  records it, and the teammate catches its mailbox up for each one. DMs and
   mentions still wake through the consumer above, and the internal
   `POST /internal/computers/agents/{user_id}/wake` (`computer_wake_client`)
   stays until they move. The computer pulls the log by cursor with `GET

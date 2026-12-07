@@ -27,8 +27,7 @@ explicit unlinks and canvas text.
 - A user mention needs only `userId`, a document mention only `documentId`
   (`documentName` is a cached label); `parseDateMentionBody` accepts JSON or a
   bare ISO date.
-- GitHub bodies go through `normalizeGithubMarkdown` first. `DetailsNode` is
-  registered only for read-only renderers; editors keep `<details>` as text.
+- GitHub bodies go through `normalizeGithubMarkdown` first. `DetailsNode` is registered only for read-only renderers; editors keep `<details>` as text.
 - Table cell sets keep chip entries matching the paragraph sets (export in
   `EXTERNAL_TRANSFORMERS` order), or tables drop chips.
 - `NodeReplacements` copies `ListNode` start when wrapping as `TaskListNode`, or
