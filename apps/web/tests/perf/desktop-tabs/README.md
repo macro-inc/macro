@@ -78,6 +78,25 @@ replies (`"stream"` pacing).
    - **B scrolling**: wheel-scrolling the active busy channel, 60 s.
    - **C switching**: Ctrl/Cmd+1..6 round the six tabs, 20 cycles.
 
+## Where the CPU goes (`--diagnose`)
+
+`--diagnose full,no-frame-probe,quiet-only,no-load,quiet-no-load` runs phase
+A once per listed variant instead of the benchmark, each on a fresh page:
+`full` (six tabs, load on), `no-frame-probe` (the probe's rAF loop off),
+`quiet-only` (only the quiet doc tab), `no-load` (six tabs, load stopped),
+`quiet-no-load`. For each it records per-thread CPU over `--phase-seconds`
+(`/proc/<pid>/task`, grouped by thread name), CDP script and task time, then
+a `--trace-seconds` (default 20) trace of every process (V8 CPU profiler,
+devtools.timeline, cc, gpu) summarised per thread: task CPU, self time by
+event, `FunctionCall` time by callee, top-level microtask time, and JS time
+by function, named through the bundle's source maps. Output:
+`diagnosis.md`, `diagnosis.json`, and `trace-full.json` (Perfetto). V8's
+sampling adds about 1 s per 20 s on the main thread
+(`V8.InvokeApiInterruptCallbacks`), charged to whatever JS is running: read
+the trace for proportions and `/proc` for totals. CDP `ScriptDuration` counts
+only JS a task calls, not top-level microtask checkpoints, where most of the
+app's reactive work runs.
+
 ## Metrics
 
 Per phase (`results.json` has every repeat; `summary.md` the medians):

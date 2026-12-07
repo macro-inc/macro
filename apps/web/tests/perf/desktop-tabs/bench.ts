@@ -48,16 +48,20 @@ export type BenchConfig = {
   stack: Results['stack'];
   /** A run's seeded.json to reuse instead of seeding (harness debugging only). */
   reuseSeed?: string;
+  /** Run the phase A CPU diagnosis (diagnose.ts) instead of the benchmark. */
+  diagnose?: { variants: string[]; traceSeconds: number };
+  /** The stack's staged frontend (with source maps). */
+  frontendDir: string;
 };
 
-const SETTLE_MS = 5_000;
+export const SETTLE_MS = 5_000;
 const SWITCH_TIMEOUT_MS = 30_000;
 /** Pause after each switch is painted, before the next keydown. */
 const SWITCH_GAP_MS = 300;
 const VIEWPORT = { width: 1512, height: 945 };
 
-const log = (line: string) => console.log(`[desktop-tabs] ${line}`);
-const wait = (ms: number): Promise<void> =>
+export const log = (line: string) => console.log(`[desktop-tabs] ${line}`);
+export const wait = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
 type Probe = {
@@ -79,7 +83,7 @@ declare global {
   }
 }
 
-class Measured {
+export class Measured {
   constructor(
     readonly page: Page,
     readonly cdp: CDPSession,
@@ -176,16 +180,23 @@ async function signIn(page: Page) {
   throw new Error('timed out');
 }
 
-async function openApp(
+export async function openApp(
   browser: Browser,
   config: BenchConfig,
   seeded: Seeded,
-  tabs: TabEntity[]
+  tabs: TabEntity[],
+  options: { frameProbe: boolean } = { frameProbe: true }
 ) {
   const context = await browser.newContext({
     ignoreHTTPSErrors: true,
     viewport: VIEWPORT,
   });
+  if (!options.frameProbe) {
+    // Read by probe.js: no rAF loop, to see what the loop itself costs.
+    await context.addInitScript(() => {
+      Object.assign(window, { __desktopTabsBenchNoFrames: true });
+    });
+  }
   await context.addInitScript({ path: join(import.meta.dir, 'probe.js') });
   const page = await context.newPage();
 
@@ -230,7 +241,11 @@ async function openApp(
  * Switches to every tab once, so all are mounted (and then parked), with a
  * screenshot of each to check the run looked at the right content.
  */
-async function mountAll(measured: Measured, tabs: TabEntity[], outDir: string) {
+export async function mountAll(
+  measured: Measured,
+  tabs: TabEntity[],
+  outDir: string
+) {
   for (let index = 1; index < tabs.length; index += 1) {
     await measured.switchTo(index + 1, tabs[index]);
     await wait(2_000);

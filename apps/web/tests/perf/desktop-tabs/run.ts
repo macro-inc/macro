@@ -23,6 +23,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { type BenchConfig, runBench } from './bench';
+import { runDiagnosis } from './diagnose';
 
 const HERE = import.meta.dir;
 const REPO = resolve(HERE, '../../../../..');
@@ -41,6 +42,8 @@ const { values } = parseArgs({
     chromium: { type: 'string' },
     'skip-build': { type: 'boolean', default: false },
     'reuse-seed': { type: 'string' },
+    diagnose: { type: 'string' },
+    'trace-seconds': { type: 'string', default: '20' },
     inner: { type: 'string' },
     help: { type: 'boolean', default: false },
   },
@@ -233,7 +236,14 @@ async function outer() {
     phaseSeconds: Number(values['phase-seconds']),
     switchCycles: Number(values['switch-cycles']),
     outDir: out,
+    frontendDir: staged,
     reuseSeed: values['reuse-seed'] && resolve(values['reuse-seed']),
+    diagnose: values.diagnose
+      ? {
+          variants: values.diagnose.split(','),
+          traceSeconds: Number(values['trace-seconds']),
+        }
+      : undefined,
     app,
     stack: { instance, origin: status.proxy_url, ...gitInfo(stackRepo) },
   };
@@ -265,13 +275,26 @@ async function outer() {
     { stdio: 'inherit', env }
   );
   if (inner.status !== 0) process.exit(inner.status ?? 1);
+  if (config.diagnose) {
+    console.log(`[desktop-tabs] diagnosis: ${out}/diagnosis.md`);
+    return;
+  }
   console.log(readFileSync(join(out, 'summary.md'), 'utf8'));
   console.log(`[desktop-tabs] results: ${out}/results.json`);
 }
 
 if (values.inner) {
   const config = JSON.parse(readFileSync(values.inner, 'utf8')) as BenchConfig;
-  await runBench(config);
+  if (config.diagnose) {
+    await runDiagnosis(
+      config,
+      config.diagnose.variants,
+      config.phaseSeconds,
+      config.diagnose.traceSeconds
+    );
+  } else {
+    await runBench(config);
+  }
 } else {
   await outer();
 }

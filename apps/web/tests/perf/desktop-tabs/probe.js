@@ -36,7 +36,10 @@
     previous = now;
     requestAnimationFrame(onFrame);
   };
-  requestAnimationFrame(onFrame);
+  // Off in the diagnosis control that measures the loop's own cost.
+  if (window.__desktopTabsBenchNoFrames !== true) {
+    requestAnimationFrame(onFrame);
+  }
 
   // The keydown that starts a switch, timed by the event's own timestamp
   // (when the browser received the input), before any app handler runs.
