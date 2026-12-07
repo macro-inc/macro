@@ -5,12 +5,14 @@ import { createInteractionController } from '@app/features/agent-interactions/pr
 import {
   AgentSession,
   type IssueResult,
+  type UndeliveredPrompt,
 } from '@core/agent-session/AgentSession';
 import { toast } from '@core/component/Toast/Toast';
 import { isCodexBotId } from '@core/constant/codexAgent';
 import { isCursorBotId } from '@core/constant/cursorAgent';
 import { useUserId } from '@core/context/user';
 import { idToDisplayName } from '@core/user/util';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { useAgentSessionExternalUrlQuery } from '@queries/agent-session/session';
 import { useAgentSessionSubscription } from '@queries/agent-session/subscription';
 import { answerAgentSessionToolApproval } from '@queries/agent-session/tool-approvals';
@@ -170,6 +172,14 @@ export function AgentSessionProvider(
     if (!issued || action.type !== 'prompt') return issued;
     return recordRefusal(issued);
   };
+  // Sent again under a new id, as the composer sends a prompt, and a
+  // refusal is said the way the composer says it.
+  const retryUndelivered = async (prompt: UndeliveredPrompt) => {
+    live.dismissUndelivered(prompt.actionId);
+    const result = await issue(prompt.action);
+    if (result?.isErr() && !result.error.some(isNoRuntimeAccessError))
+      toast.failure('The message could not be sent');
+  };
 
   return (
     <>
@@ -214,6 +224,10 @@ export function AgentSessionProvider(
           turn,
           issue,
           runtimeRefusal,
+          undelivered: live.undelivered,
+          retryUndelivered: (prompt) =>
+            fireAndForget(retryUndelivered(prompt), 'agent-session'),
+          dismissUndelivered: live.dismissUndelivered,
           selectModel: live.selectModel,
           steer: steering.steer,
           steerFailed: steering.failed,

@@ -43,8 +43,13 @@ export type PromptOutcome =
   | 'hidden'
   /** Raw text arrived but no visible renderer confirmed it before the deadline. */
   | 'not_rendered'
-  /** Still waiting at {@link STALL_THRESHOLD_MS} — reported, not concluded. */
-  | 'stalled';
+  /** Still waiting at {@link PROMPT_STALL_MS} — reported, not concluded. */
+  | 'stalled'
+  /**
+   * Answered as sent, but the log never confirmed it: a later turn was
+   * confirmed first, or the stall window passed. The tab took it back.
+   */
+  | 'undelivered';
 
 /** A point the prompt reached, named as its attribute and event suffix. */
 export type PromptStage =
@@ -97,11 +102,12 @@ export function frameDelivery(
 }
 
 /**
- * How long a prompt may wait for output before it is reported as stalled.
- * Long because a cold sandbox boot can take minutes, and a span only
- * exports once it ends.
+ * How long a prompt may wait for output before it is reported as stalled,
+ * and how long a sent prompt may wait for the log to confirm it before the
+ * tab gives it up as undelivered. Long because a cold sandbox boot can take
+ * minutes, and a span only exports once it ends.
  */
-const STALL_THRESHOLD_MS = 5 * 60_000;
+export const PROMPT_STALL_MS = 5 * 60_000;
 const RENDER_TIMEOUT_MS = 10_000;
 
 type Attributes = Record<string, string | number | boolean>;
@@ -181,10 +187,7 @@ export class PromptTrace {
     this.#span = start(sessionId, options, this.submitSurface);
     this.#recordInputDelay();
     if (options.newSession) this.#watchResponse('created', CREATE_PATH);
-    this.#stallTimer = setTimeout(
-      () => this.end('stalled'),
-      STALL_THRESHOLD_MS
-    );
+    this.#stallTimer = setTimeout(() => this.end('stalled'), PROMPT_STALL_MS);
   }
 
   get ended(): boolean {
@@ -509,7 +512,8 @@ function documentHidden(): boolean {
   );
 }
 
-function messagesOf(event: FoldedStreamEvent): FoldedMessage[] {
+/** The messages a fold event carries: one changed, or the whole new view. */
+export function messagesOf(event: FoldedStreamEvent): FoldedMessage[] {
   return match(event)
     .with({ kind: 'new' }, { kind: 'update' }, (changed) => [changed.message])
     .with({ kind: 'replace' }, (replaced) => replaced.messages)

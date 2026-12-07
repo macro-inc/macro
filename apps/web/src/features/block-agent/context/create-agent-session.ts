@@ -14,6 +14,7 @@ import {
   AgentSessionAccessDenied,
   type AgentSessionRecord,
   type IssueResult,
+  type UndeliveredPrompt,
 } from '@core/agent-session/AgentSession';
 import {
   forgetRecentlyViewed,
@@ -82,6 +83,13 @@ export type AgentSessionHandle = {
   expect: (actionId: string, action: AgentAction) => void;
   /** Take a speculation back. See {@link AgentSession.retract}. */
   retract: (actionId: string) => void;
+  /**
+   * Prompts sent from this tab that the log never confirmed. See
+   * {@link AgentSession.subscribeUndelivered}.
+   */
+  undelivered: Accessor<readonly UndeliveredPrompt[]>;
+  /** Forget an undelivered prompt, dismissed or sent again. */
+  dismissUndelivered: (actionId: string) => void;
   /**
    * The session's own turn state, read at call time - not reactive. It is
    * ahead of `metadata().turn` by the worker round trip: a prompt just
@@ -166,6 +174,9 @@ export function createAgentSession(
     };
   };
   const [metadata, setMetadata] = createSignal<SessionMetadata>();
+  const [undelivered, setUndelivered] = createSignal<
+    readonly UndeliveredPrompt[]
+  >([]);
 
   // A whole new view of the conversation: what a load reports, and what every
   // rebase reports while something is speculated.
@@ -213,8 +224,11 @@ export function createAgentSession(
     if (!id) return undefined;
     const session = loadSpan.run(() => AgentSession.acquire(id));
     const unsubscribe = session.subscribe(applyEvents);
+    const unsubscribeUndelivered = session.subscribeUndelivered(setUndelivered);
     onCleanup(() => {
       unsubscribe();
+      unsubscribeUndelivered();
+      setUndelivered([]);
       session.release();
     });
     options.onAcquire?.();
@@ -444,6 +458,8 @@ export function createAgentSession(
     expect: (actionId, action) =>
       live()?.expect(actionId, action, { userId: options.userId() }),
     retract: (actionId) => live()?.retract(actionId),
+    undelivered,
+    dismissUndelivered: (actionId) => live()?.dismissUndelivered(actionId),
     currentTurn: () => untrack(live)?.currentTurn() ?? 'idle',
     applySnapshot: (snapshot) => {
       if (sessionId() !== snapshot.id) return;

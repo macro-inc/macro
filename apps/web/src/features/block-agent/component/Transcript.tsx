@@ -19,6 +19,7 @@ import {
 import { match } from 'ts-pattern';
 import { RuntimeRefusalRow } from '../components/runtime-refusal-row';
 import { SessionEventRow } from '../components/session-event-row';
+import { UndeliveredPromptStatus } from '../components/undelivered-prompt-status';
 import { useAgentSession } from '../context/AgentSessionContext';
 import type { AgentMessageTarget } from '../core/search-location';
 import { isLiveTurn, liveTurnMessage } from '../state/live-turn';
@@ -33,6 +34,9 @@ export function Transcript(props: { searchTarget?: AgentMessageTarget }) {
     metadata,
     quoteSelection,
     runtimeRefusal,
+    undelivered,
+    retryUndelivered,
+    dismissUndelivered,
     sessionId,
     turn,
     userId,
@@ -82,6 +86,17 @@ export function Transcript(props: { searchTarget?: AgentMessageTarget }) {
     match(turn())
       .with('starting', () => 'Sending')
       .otherwise(() => 'Working');
+  // Prompts that never reached the agent sit after everything the log holds:
+  // the transcript has moved on without them.
+  const undeliveredById = createMemo(
+    () =>
+      new Map(
+        undelivered().map((prompt) => [
+          `${sessionId() ?? ''}:undelivered:${prompt.actionId}`,
+          prompt,
+        ])
+      )
+  );
   const eventsById = createMemo(
     () =>
       new Map(
@@ -107,6 +122,7 @@ export function Transcript(props: { searchTarget?: AgentMessageTarget }) {
     return [
       ...rows.map((row) => row.key),
       ...(showsWorking() ? [workingKey()] : []),
+      ...undeliveredById().keys(),
       ...(runtimeRefusal() ? [refusalKey()] : []),
     ];
   });
@@ -190,6 +206,24 @@ export function Transcript(props: { searchTarget?: AgentMessageTarget }) {
               {(reason) => (
                 <div class="macro-message-width mx-auto px-4 pb-4 min-w-0">
                   <RuntimeRefusalRow reason={reason()} />
+                </div>
+              )}
+            </Show>
+            <Show when={undeliveredById().get(id)}>
+              {(prompt) => (
+                <div class="macro-message-width mx-auto flex min-w-0 flex-col items-end gap-1 px-4 pb-4">
+                  <Show when={prompt().message}>
+                    {(message) => (
+                      <Message
+                        message={{ ...message(), pending: false }}
+                        inFlight={false}
+                      />
+                    )}
+                  </Show>
+                  <UndeliveredPromptStatus
+                    onRetry={() => retryUndelivered(prompt())}
+                    onDismiss={() => dismissUndelivered(prompt().actionId)}
+                  />
                 </div>
               )}
             </Show>

@@ -6,7 +6,10 @@
  */
 
 import type { FoldInput } from '@core/agent-fold/client';
-import type { FoldedStreamEvent } from '@service-agent-fold/generated/types';
+import type {
+  FoldedMessage,
+  FoldedStreamEvent,
+} from '@service-agent-fold/generated/types';
 import type { AgentSessionLogEntryDto } from '@service-agent-harness/generated/schemas';
 import { err, ok } from 'neverthrow';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -175,7 +178,9 @@ import {
   AgentSession,
   AgentSessionAccessDenied,
   AgentSessionReleased,
+  type UndeliveredPrompt,
 } from './AgentSession';
+import { PROMPT_STALL_MS } from './prompt-telemetry';
 import { forgetSessionCreated, markSessionCreated } from './recently-created';
 import { resetSessionTurns, sessionTurn } from './session-turn';
 import { holdMobile, MOBILE_DEVICES } from './tests/device';
@@ -1421,6 +1426,158 @@ describe('AgentSession', () => {
       expect(
         span.attributes['agent.session.load.loaf_top_script_source']
       ).toHaveLength(200);
+      live.release();
+    });
+  });
+
+  describe('a sent prompt the log never confirms', () => {
+    /** The id the one prompt in a test was posted under. */
+    const sentId = () =>
+      (harness.control.mock.calls[0]?.[1] as { actionId: string } | undefined)
+        ?.actionId ?? '';
+    const prompt = (
+      turn: number,
+      requestId: string,
+      pending: boolean
+    ): FoldedMessage => ({
+      agentSessionId: SESSION,
+      key: `${turn}:user`,
+      turn,
+      author: { kind: 'user', userId: 'macro|wolf@macro.com' },
+      requestId,
+      parts: [{ kind: 'text', text: 'pick up the new task' }],
+      stop: null,
+      pending,
+      segments: [],
+      phase: null,
+      postedAt: null,
+    });
+    const reply = (turn: number): FoldedMessage => ({
+      agentSessionId: SESSION,
+      key: `${turn}:agent`,
+      turn,
+      author: { kind: 'agent' },
+      requestId: null,
+      parts: [{ kind: 'text', text: 'done' }],
+      stop: { kind: 'end_turn' },
+      pending: false,
+      segments: [],
+      phase: null,
+      postedAt: null,
+    });
+    const retractions = () =>
+      inputs().filter((input) => input.kind === 'retracted');
+
+    beforeEach(() => {
+      // The fold as it stands while the prompt waits: one answered turn,
+      // and the prompt speculated after it. Idle at load, so it speculates.
+      fold.readSession.mockImplementation(async () => ({
+        messages: [reply(0), prompt(1, sentId(), true)],
+        metadata: { turn: 'idle' },
+      }));
+      // Retracting the prompt closes the turn it held open.
+      fold.pushSession.mockImplementation(
+        async (_id: string, pushed: FoldInput[]) =>
+          pushed.some((input) => input.kind === 'retracted')
+            ? [{ kind: 'metadata', metadata: { turn: 'idle' } }]
+            : []
+      );
+    });
+
+    it('gives it up once the stall window passes with nothing', async () => {
+      vi.useFakeTimers();
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      const live = AgentSession.acquire(SESSION);
+      await live.load();
+      let undelivered: readonly UndeliveredPrompt[] = [];
+      live.subscribeUndelivered((prompts) => {
+        undelivered = prompts;
+      });
+
+      await live.issue({ type: 'prompt', prompt: 'pick up the new task' });
+      await vi.advanceTimersByTimeAsync(PROMPT_STALL_MS - 1);
+      expect(retractions()).toEqual([]);
+      expect(live.currentTurn()).toBe('starting');
+
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(retractions()).toEqual([
+        { kind: 'retracted', actionId: sentId() },
+      ]);
+      expect(undelivered).toEqual([
+        {
+          actionId: sentId(),
+          action: { type: 'prompt', prompt: 'pick up the new task' },
+          message: prompt(1, sentId(), true),
+        },
+      ]);
+      // The session no longer reads as busy, so Stop has nothing to cancel.
+      expect(live.currentTurn()).toBe('idle');
+      live.release();
+    });
+
+    it('gives it up once a later turn is confirmed, and takes that back if it lands late', async () => {
+      const live = AgentSession.acquire(SESSION);
+      await live.load();
+      let undelivered: readonly UndeliveredPrompt[] = [];
+      live.subscribeUndelivered((prompts) => {
+        undelivered = prompts;
+      });
+      await live.issue({ type: 'prompt', prompt: 'pick up the new task' });
+      await settle();
+
+      // Another prompt is confirmed and answered; this one is rebased after.
+      fold.pushSession.mockResolvedValueOnce([
+        {
+          kind: 'replace',
+          messages: [
+            reply(0),
+            prompt(1, 'someone-else', false),
+            reply(1),
+            prompt(2, sentId(), true),
+          ],
+        },
+      ]);
+      deliver(row(2));
+      await settle();
+
+      expect(retractions()).toEqual([
+        { kind: 'retracted', actionId: sentId() },
+      ]);
+      expect(undelivered.map((lost) => lost.actionId)).toEqual([sentId()]);
+      expect(live.currentTurn()).toBe('idle');
+
+      // A harness that held it after all logs it late: it was delivered.
+      fold.pushSession.mockResolvedValueOnce([
+        { kind: 'new', message: prompt(2, sentId(), false) },
+      ]);
+      deliver(row(3));
+      await settle();
+
+      expect(undelivered).toEqual([]);
+      live.release();
+    });
+
+    it('keeps a prompt the log confirms, however long its turn then runs', async () => {
+      vi.useFakeTimers();
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      const live = AgentSession.acquire(SESSION);
+      await live.load();
+      await live.issue({ type: 'prompt', prompt: 'pick up the new task' });
+      await vi.advanceTimersByTimeAsync(0);
+
+      fold.pushSession.mockResolvedValueOnce([
+        { kind: 'update', message: prompt(1, sentId(), false) },
+        { kind: 'new', message: reply(1) },
+      ]);
+      deliver(row(2));
+      await vi.advanceTimersByTimeAsync(PROMPT_STALL_MS);
+
+      expect(retractions()).toEqual([]);
       live.release();
     });
   });

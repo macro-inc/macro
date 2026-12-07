@@ -1,3 +1,4 @@
+import type { UndeliveredPrompt } from '@core/agent-session/AgentSession';
 import type {
   FoldedMessage,
   SessionMetadata,
@@ -29,6 +30,9 @@ export const session = {
   turn: () => metadata().turn,
   quoteSelection: () => undefined,
   runtimeRefusal: () => undefined,
+  undelivered: (): readonly UndeliveredPrompt[] => [],
+  retryUndelivered: (_prompt: UndeliveredPrompt) => undefined,
+  dismissUndelivered: (_actionId: string) => undefined,
 };
 export const useOptionalAgentSession = () => session;
 export const useAgentSession = () => session;

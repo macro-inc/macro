@@ -1,7 +1,10 @@
 /** Feature-owned session state and its provider/consumer boundary. */
 
 import type { InteractionController } from '@app/features/agent-interactions/context/interaction';
-import type { IssueResult } from '@core/agent-session/AgentSession';
+import type {
+  IssueResult,
+  UndeliveredPrompt,
+} from '@core/agent-session/AgentSession';
 import type {
   FoldedMessage,
   SessionMetadata,
@@ -80,6 +83,16 @@ export type AgentSessionState = {
    * accepted.
    */
   runtimeRefusal: Accessor<string | undefined>;
+  /**
+   * Prompts sent from this tab that never reached the agent: answered as
+   * sent, never confirmed. Shown at the foot of the transcript with Retry
+   * and Dismiss.
+   */
+  undelivered: Accessor<readonly UndeliveredPrompt[]>;
+  /** Send an undelivered prompt again, as a new prompt. */
+  retryUndelivered: (prompt: UndeliveredPrompt) => void;
+  /** Stop showing an undelivered prompt. */
+  dismissUndelivered: (actionId: string) => void;
   /** Resolve only after the runtime confirms the selected model and effort. */
   selectModel: (model: string, effort?: EffortSelection) => Promise<void>;
   /**
