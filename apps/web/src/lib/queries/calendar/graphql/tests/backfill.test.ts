@@ -179,7 +179,7 @@ describe('runCalendarBackfill', () => {
 
   describe('a lane that runs past local midnight', () => {
     const DAY_MS = 86_400_000;
-    const planned = new Date(2026, 11, 4, 23, 59, 59);
+    const planned = new Date(2026, 11, 4, 23, 40);
     const afterMidnight = new Date(2026, 11, 5, 0, 0, 21);
 
     // The server's rule (`OccurrenceRange::is_materialized_at`): no earlier

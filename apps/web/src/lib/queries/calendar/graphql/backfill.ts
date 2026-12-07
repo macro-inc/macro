@@ -4,6 +4,7 @@ import {
   isCalendarRangeSupported,
 } from '@app/features/calendar/utils/calendar-supported-range';
 import type { CacheHost } from '@graphql-cache/index';
+import { Telemetry } from '@macro-inc/observability';
 import type { CalendarOccurrenceQueryRange } from '../keys';
 import { createCalendarOccurrenceQueryRange } from '../occurrences';
 import {
@@ -90,20 +91,34 @@ async function backfillWindow(
   }
 ): Promise<void> {
   const { signal } = options;
-  for (let attempt = 1; ; attempt += 1) {
-    if (!isCalendarRangeSupported(window.input, options.now())) return;
-    try {
-      await fetchCalendarWindow(host, window, options.fetchPage, signal);
-      return;
-    } catch (error) {
-      if (signal.aborted) return;
-      if (attempt >= WINDOW_ATTEMPTS) {
-        console.warn('Calendar backfill skipped a window', error);
+  await Telemetry.span('calendar.backfill_window', async (span) => {
+    span.setAttr('calendar.backfill.start_date', window.input.startDate ?? '');
+    span.setAttr('calendar.backfill.end_date', window.input.endDate ?? '');
+    for (let attempt = 1; ; attempt += 1) {
+      span.setAttr('calendar.backfill.attempts', attempt);
+      if (!isCalendarRangeSupported(window.input, options.now())) {
+        span.setAttr('calendar.backfill.outcome', 'out_of_range');
         return;
       }
-      await sleep(options.delayMs * attempt, signal);
+      try {
+        await fetchCalendarWindow(host, window, options.fetchPage, signal);
+        span.setAttr('calendar.backfill.outcome', 'fetched');
+        return;
+      } catch (error) {
+        if (signal.aborted) {
+          span.setAttr('calendar.backfill.outcome', 'aborted');
+          return;
+        }
+        if (attempt >= WINDOW_ATTEMPTS) {
+          console.warn('Calendar backfill skipped a window', error);
+          span.setAttr('calendar.backfill.outcome', 'failed');
+          span.error(error);
+          return;
+        }
+        await sleep(options.delayMs * attempt, signal);
+      }
     }
-  }
+  });
 }
 
 /**
