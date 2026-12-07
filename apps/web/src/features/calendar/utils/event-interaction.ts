@@ -1,8 +1,10 @@
+import { t } from '@app/lib/i18n';
 import { formatLocalDate } from '@core/util/local-date';
 import type { EventApi } from '@fullcalendar/core';
 import type { EventTime } from '@service-calendar/generated/schemas/eventTime';
+import { match } from 'ts-pattern';
 import type { CalendarEvent } from '../types';
-import { isTimedPointEvent } from './calendar-date';
+import { isTimedPointEvent, multiDayTimedDisplayRange } from './calendar-date';
 import { guestEditsRestricted } from './event-guest-editing';
 
 interface FullCalendarEventRange {
@@ -56,6 +58,76 @@ export function canEditCalendarEventTime(event: CalendarEvent) {
     event.recurrenceLines.length === 0 &&
     event.recurrenceId === undefined
   );
+}
+
+/**
+ * Why an occurrence's time can't be changed from the calendar, shown when
+ * someone tries to drag it: the calendar is read-only, the viewer is a guest
+ * the organizer doesn't let change it, it repeats, or only the event itself
+ * can change it (an instant, or a timed event drawn across days in the all-day
+ * row). A cancelled occurrence gives no reason; it has no time to change.
+ */
+export type CalendarEventTimeLock =
+  | 'read-only'
+  | 'organizer-only'
+  | 'repeating'
+  | 'open-event';
+
+/** The reason the calendar won't move or resize an occurrence, if it won't. */
+export function calendarEventTimeLock(
+  event: CalendarEvent
+): CalendarEventTimeLock | undefined {
+  if (event.isCancelled) return undefined;
+  if (guestEditsRestricted(event)) return 'organizer-only';
+  if (!canEditCalendarEvent(event)) return 'read-only';
+  if (event.recurrenceLines.length > 0 || event.recurrenceId !== undefined)
+    return 'repeating';
+  if (
+    isTimedPointEvent(event) ||
+    (!event.allDay &&
+      multiDayTimedDisplayRange(new Date(event.start), new Date(event.end)) !==
+        undefined)
+  )
+    return 'open-event';
+  return undefined;
+}
+
+/** The one line that says why an occurrence won't move. */
+export function calendarEventTimeLockMessage(lock: CalendarEventTimeLock) {
+  return match(lock)
+    .with('read-only', () => t('calendar.timeLockReadOnly'))
+    .with('organizer-only', () => t('calendar.timeLockOrganizerOnly'))
+    .with('repeating', () => t('calendar.timeLockRepeating'))
+    .with('open-event', () => t('calendar.timeLockOpenEvent'))
+    .exhaustive();
+}
+
+/** How far a press moves before it counts as a drag. */
+export const LOCKED_DRAG_THRESHOLD_PX = 3;
+/** The farthest an event that won't move follows the pointer. */
+export const LOCKED_DRAG_LIMIT_PX = 8;
+/** How quickly the pull past the threshold stiffens toward the limit. */
+const LOCKED_DRAG_RESISTANCE_PX = 18.5;
+
+/**
+ * Where an event that won't move sits while the pointer pulls it `x`, `y`
+ * from where it was pressed: with the pointer up to the drag threshold, then
+ * against growing resistance that never lets it pass the limit, in the
+ * direction of the pull.
+ */
+export function lockedDragOffset(x: number, y: number) {
+  const distance = Math.hypot(x, y);
+  if (distance <= LOCKED_DRAG_THRESHOLD_PX) return { x, y };
+  const slack = LOCKED_DRAG_LIMIT_PX - LOCKED_DRAG_THRESHOLD_PX;
+  const pulled =
+    LOCKED_DRAG_THRESHOLD_PX +
+    slack *
+      (1 -
+        Math.exp(
+          -(distance - LOCKED_DRAG_THRESHOLD_PX) / LOCKED_DRAG_RESISTANCE_PX
+        ));
+  const scale = pulled / distance;
+  return { x: x * scale, y: y * scale };
 }
 
 /** Converts FullCalendar's post-interaction range into the update API shape. */

@@ -10,7 +10,14 @@ import {
   mapCalendarOccurrence,
   NO_VIEWER_CAPABILITIES,
 } from './types';
-import { canEditCalendarEventTime } from './utils/event-interaction';
+import {
+  type CalendarEventTimeLock,
+  calendarEventTimeLock,
+  calendarEventTimeLockMessage,
+  canEditCalendarEventTime,
+  LOCKED_DRAG_LIMIT_PX,
+  lockedDragOffset,
+} from './utils/event-interaction';
 
 const PRIMARY: CalendarSource = {
   id: 'primary',
@@ -432,5 +439,124 @@ describe('mapCalendarEventToFullCalendar', () => {
     expect(rendered.id).toBe('["event","2026-09-10T13:00:00+00:00"]');
     expect(rendered.title).toBe('[teo] OOO');
     expect(rendered.extendedProps?.calendarEventId).toBe(rendered.id);
+  });
+});
+
+describe('calendarEventTimeLock', () => {
+  const event = (
+    change: (source: CalendarOccurrenceItem) => void = () => {}
+  ): CalendarEvent => {
+    const source = item([copy('primary')]);
+    change(source);
+    return mapCalendarOccurrence(source, { sourceById });
+  };
+  const guest = {
+    ...NO_VIEWER_CAPABILITIES,
+    inviteGuests: true,
+    rsvp: true,
+  };
+  const timed = (startsAt: string, endsAt: string) =>
+    event((source) => {
+      source.occurrence.time = { kind: 'timed', startsAt, endsAt };
+    });
+
+  it('gives no reason for an event the calendar moves', () => {
+    const movable = event();
+    expect(calendarEventTimeLock(movable)).toBeUndefined();
+    expect(mapCalendarEventToFullCalendar(movable).startEditable).toBe(true);
+  });
+
+  it('says why each event the calendar keeps in place won’t move', () => {
+    const cases: [CalendarEvent, CalendarEventTimeLock][] = [
+      [
+        event((source) => {
+          source.event.sources = [copy('primary', { isReadOnly: true })];
+        }),
+        'read-only',
+      ],
+      [
+        {
+          ...event(),
+          teamProjection: { ownerId: 'macro|sam@example.com', kind: 'details' },
+        },
+        'read-only',
+      ],
+      [
+        event((source) => {
+          source.event.viewerCan = guest;
+        }),
+        'organizer-only',
+      ],
+      [
+        event((source) => {
+          source.event.isSnapshot = true;
+        }),
+        'organizer-only',
+      ],
+      [
+        event((source) => {
+          source.event.recurrenceLines = ['RRULE:FREQ=WEEKLY'];
+        }),
+        'repeating',
+      ],
+      [timed('2026-09-10T13:00:00Z', '2026-09-10T13:00:00Z'), 'open-event'],
+      [timed('2026-09-10T13:00:00Z', '2026-09-12T13:00:00Z'), 'open-event'],
+    ];
+    for (const [locked, lock] of cases) {
+      expect(calendarEventTimeLock(locked)).toBe(lock);
+      expect(mapCalendarEventToFullCalendar(locked).startEditable).toBe(false);
+    }
+  });
+
+  it('gives a guest’s repeating meeting the guest’s reason', () => {
+    const meeting = event((source) => {
+      source.event.viewerCan = guest;
+      source.event.recurrenceLines = ['RRULE:FREQ=WEEKLY'];
+    });
+    expect(calendarEventTimeLock(meeting)).toBe('organizer-only');
+  });
+
+  it('gives a cancelled occurrence no reason', () => {
+    const cancelled = event((source) => {
+      source.occurrence.isCancelled = true;
+    });
+    expect(calendarEventTimeLock(cancelled)).toBeUndefined();
+  });
+
+  it('says each reason in one line', () => {
+    expect(calendarEventTimeLockMessage('read-only')).toBe(
+      'This calendar is read-only'
+    );
+    expect(calendarEventTimeLockMessage('organizer-only')).toBe(
+      'Only the organizer can reschedule this event'
+    );
+    expect(calendarEventTimeLockMessage('repeating')).toBe(
+      "Repeating events can't be dragged"
+    );
+    expect(calendarEventTimeLockMessage('open-event')).toBe(
+      'Open the event to change its time'
+    );
+  });
+});
+
+describe('lockedDragOffset', () => {
+  it('follows the pointer up to the drag threshold, then resists up to the limit', () => {
+    expect(lockedDragOffset(3, 0)).toEqual({ x: 3, y: 0 });
+    expect(lockedDragOffset(20, 0).x).toBeCloseTo(6, 0);
+    expect(lockedDragOffset(80, 0).x).toBeCloseTo(8, 0);
+    expect(lockedDragOffset(10_000, 0).x).toBeLessThanOrEqual(
+      LOCKED_DRAG_LIMIT_PX
+    );
+  });
+
+  it('keeps the direction of the pull', () => {
+    const up = lockedDragOffset(0, -20);
+    expect(up.x).toBe(0);
+    expect(up.y).toBeCloseTo(-6, 0);
+    const diagonal = lockedDragOffset(-60, 80);
+    expect(Math.hypot(diagonal.x, diagonal.y)).toBeCloseTo(
+      Math.hypot(lockedDragOffset(100, 0).x, 0)
+    );
+    expect(diagonal.x / diagonal.y).toBeCloseTo(-60 / 80);
   });
 });
