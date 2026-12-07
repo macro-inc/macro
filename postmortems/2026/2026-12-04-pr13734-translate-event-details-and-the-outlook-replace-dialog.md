@@ -76,7 +76,7 @@ source: written
 
 # fix(calendar): translate event details and the Outlook Replace dialog
 
-[#13734](https://github.com/macro-inc/macro/pull/13734), merged YYYY-MM-DD.
+[#13734](https://github.com/macro-inc/macro/pull/13734), merged 2026-12-04.
 
 ## Symptom
 

@@ -1,0 +1,1401 @@
+diff --git a/crates/agents/bots/src/inbound/profile_consumer.rs b/crates/agents/bots/src/inbound/profile_consumer.rs
+index 86f3bddf4b1..48c74558720 100644
+--- a/crates/agents/bots/src/inbound/profile_consumer.rs
++++ b/crates/agents/bots/src/inbound/profile_consumer.rs
+@@ -120,7 +120,7 @@ impl<R: BotRepo, P: BotProfilePublisher> BotProfileConsumer<R, P> {
+                             continue;
+                         }
+                     };
+-                    let kafka_message = message.inner();
++                    let kafka_message = &**message.inner();
+                     let span = tracing::info_span!(
+                         "bot_profile_push_event",
+                         topic = kafka_message.topic(),
+diff --git a/crates/agents/scheduled_action/src/inbound/kafka_consumer.rs b/crates/agents/scheduled_action/src/inbound/kafka_consumer.rs
+index c7e6e3e64c6..47aa91f26c2 100644
+--- a/crates/agents/scheduled_action/src/inbound/kafka_consumer.rs
++++ b/crates/agents/scheduled_action/src/inbound/kafka_consumer.rs
+@@ -61,7 +61,10 @@ trait CommittingConsumer: EventConsumer<DeclaredMacroEvent> {
+ }
+ 
+ impl CommittingConsumer for ScheduledActionKafkaAdapter {
+-    fn commit(&self, message: &BorrowedMessage<'_>) -> Result<(), Report> {
++    fn commit(
++        &self,
++        message: &macro_event_broker::KafkaMessage<BorrowedMessage<'_>>,
++    ) -> Result<(), Report> {
+         // Async commits only report enqueueing, not broker acknowledgment. Stop
+         // on a synchronous commit failure and let a fresh consumer redeliver.
+         self.commit_message(message, CommitMode::Sync)
+@@ -233,7 +236,8 @@ async fn consume<C>(
+ ) -> Result<(), Report>
+ where
+     C: CommittingConsumer,
+-    for<'a> C::MessageType<'a>: Message,
++    for<'a> C::MessageType<'a>: std::ops::Deref,
++    for<'a> <C::MessageType<'a> as std::ops::Deref>::Target: Message + Sized,
+ {
+     let consumer = MacroEventConsumerService::new(consumer);
+     let mut shutdown = std::pin::pin!(shutdown);
+@@ -246,7 +250,7 @@ where
+             }
+         };
+         let span = kafka_util::consumer_span(
+-            message.inner(),
++            &**message.inner(),
+             ScheduledActionEventIngestionGroup::GROUP_NAME,
+         );
+         let result = tokio::select! {
+diff --git a/crates/agents/scheduled_action/src/inbound/kafka_consumer/test.rs b/crates/agents/scheduled_action/src/inbound/kafka_consumer/test.rs
+index a1b0e3d0477..17c0f74fa2b 100644
+--- a/crates/agents/scheduled_action/src/inbound/kafka_consumer/test.rs
++++ b/crates/agents/scheduled_action/src/inbound/kafka_consumer/test.rs
+@@ -2,12 +2,14 @@ use super::*;
+ use crate::domain::event_trigger::EventRejection;
+ use macro_event_broker::Event;
+ use macro_uuid::Uuid;
+-use rdkafka::message::{OwnedMessage, Timestamp};
++use rdkafka::message::{OwnedMessage as KafkaOwnedMessage, Timestamp};
+ use serde_json::{Value, json};
+ use std::collections::{HashSet, VecDeque};
+ use std::sync::{Arc, Mutex};
+ use tokio_util::sync::CancellationToken;
+ 
++type OwnedMessage = macro_event_broker::KafkaMessage<KafkaOwnedMessage>;
++
+ const EVENT_ID: &str = "01900000-0000-7000-8000-000000000003";
+ const ENTITY_ID: &str = "01900000-0000-7000-8000-000000000001";
+ 
+@@ -130,7 +132,7 @@ fn message(
+     key: Option<Vec<u8>>,
+     offset: i64,
+ ) -> OwnedMessage {
+-    OwnedMessage::new(
++    macro_event_broker::KafkaMessage::new(KafkaOwnedMessage::new(
+         payload,
+         key,
+         topic.to_owned(),
+@@ -138,7 +140,7 @@ fn message(
+         0,
+         offset,
+         None,
+-    )
++    ))
+ }
+ 
+ fn document(offset: i64) -> OwnedMessage {
+diff --git a/crates/agents/suggestions/src/inbound/kafka_consumer.rs b/crates/agents/suggestions/src/inbound/kafka_consumer.rs
+index e025575e6ee..ee7981008dc 100644
+--- a/crates/agents/suggestions/src/inbound/kafka_consumer.rs
++++ b/crates/agents/suggestions/src/inbound/kafka_consumer.rs
+@@ -64,7 +64,10 @@ trait CommittingConsumer: EventConsumer<SuggestionEvent> {
+ }
+ 
+ impl CommittingConsumer for SuggestionKafkaAdapter {
+-    fn commit(&self, message: &BorrowedMessage<'_>) -> Result<(), Report> {
++    fn commit(
++        &self,
++        message: &macro_event_broker::KafkaMessage<BorrowedMessage<'_>>,
++    ) -> Result<(), Report> {
+         self.commit_message(message, CommitMode::Sync)
+     }
+ }
+@@ -205,7 +208,8 @@ async fn consume<C>(
+ ) -> Result<(), Report>
+ where
+     C: CommittingConsumer,
+-    for<'a> C::MessageType<'a>: Message,
++    for<'a> C::MessageType<'a>: std::ops::Deref,
++    for<'a> <C::MessageType<'a> as std::ops::Deref>::Target: Message + Sized,
+ {
+     let consumer = MacroEventConsumerService::new(consumer);
+     let mut shutdown = std::pin::pin!(shutdown);
+@@ -218,7 +222,7 @@ where
+             }
+         };
+         let span =
+-            kafka_util::consumer_span(message.inner(), SuggestionResolutionGroup::GROUP_NAME);
++            kafka_util::consumer_span(&**message.inner(), SuggestionResolutionGroup::GROUP_NAME);
+         tokio::select! {
+             biased;
+             // Uncommitted: the record is redelivered, and resolving again is
+diff --git a/crates/agents/suggestions/src/inbound/kafka_consumer/test.rs b/crates/agents/suggestions/src/inbound/kafka_consumer/test.rs
+index ca3daa99251..c25c39dd28f 100644
+--- a/crates/agents/suggestions/src/inbound/kafka_consumer/test.rs
++++ b/crates/agents/suggestions/src/inbound/kafka_consumer/test.rs
+@@ -2,13 +2,15 @@ use std::collections::VecDeque;
+ use std::sync::{Arc, Mutex};
+ 
+ use macro_user_id::user_id::MacroUserIdStr;
+-use rdkafka::message::{OwnedMessage, Timestamp};
++use rdkafka::message::{OwnedMessage as KafkaOwnedMessage, Timestamp};
+ use serde_json::{Value, json};
+ 
+ use super::*;
+ use crate::domain::model::SuggestionError;
+ use crate::domain::resolution::Resolved;
+ 
++type OwnedMessage = macro_event_broker::KafkaMessage<KafkaOwnedMessage>;
++
+ const OWNER: &str = "macro|suggestions-consumer@macro.com";
+ const THREAD: &str = "01900000-0000-7000-8000-0000000000a1";
+ const CHANNEL: &str = "01900000-0000-7000-8000-0000000000c1";
+@@ -16,7 +18,7 @@ const MESSAGE: &str = "01900000-0000-7000-8000-0000000000d1";
+ const ROOT: &str = "01900000-0000-7000-8000-0000000000e1";
+ 
+ fn record(topic: &str, offset: i64, payload: &Value) -> OwnedMessage {
+-    OwnedMessage::new(
++    macro_event_broker::KafkaMessage::new(KafkaOwnedMessage::new(
+         Some(serde_json::to_vec(payload).unwrap()),
+         Some(b"key".to_vec()),
+         topic.to_owned(),
+@@ -24,7 +26,7 @@ fn record(topic: &str, offset: i64, payload: &Value) -> OwnedMessage {
+         0,
+         offset,
+         None,
+-    )
++    ))
+ }
+ 
+ fn decoded(topic: &str, payload: &Value) -> Option<ResolutionEvent> {
+diff --git a/crates/agents/suggestions/src/inbound/run_consumer.rs b/crates/agents/suggestions/src/inbound/run_consumer.rs
+index 4aa98ac064c..e72dd597e34 100644
+--- a/crates/agents/suggestions/src/inbound/run_consumer.rs
++++ b/crates/agents/suggestions/src/inbound/run_consumer.rs
+@@ -55,7 +55,10 @@ trait CommittingConsumer: EventConsumer<SessionLifecycle> {
+ }
+ 
+ impl CommittingConsumer for RunsKafkaAdapter {
+-    fn commit(&self, message: &BorrowedMessage<'_>) -> Result<(), Report> {
++    fn commit(
++        &self,
++        message: &macro_event_broker::KafkaMessage<BorrowedMessage<'_>>,
++    ) -> Result<(), Report> {
+         self.commit_message(message, CommitMode::Sync)
+     }
+ }
+@@ -147,7 +150,8 @@ async fn consume<C>(
+ ) -> Result<(), Report>
+ where
+     C: CommittingConsumer,
+-    for<'a> C::MessageType<'a>: Message,
++    for<'a> C::MessageType<'a>: std::ops::Deref,
++    for<'a> <C::MessageType<'a> as std::ops::Deref>::Target: Message + Sized,
+ {
+     let consumer = MacroEventConsumerService::new(consumer);
+     let mut shutdown = std::pin::pin!(shutdown);
+@@ -159,7 +163,7 @@ where
+                 result.map_err(|_| rootcause::report!("suggestion runs consumer receive failed"))?
+             }
+         };
+-        let span = kafka_util::consumer_span(message.inner(), SuggestionRunsGroup::GROUP_NAME);
++        let span = kafka_util::consumer_span(&**message.inner(), SuggestionRunsGroup::GROUP_NAME);
+         tokio::select! {
+             biased;
+             // Uncommitted: the record is redelivered, and applying it again
+diff --git a/crates/agents/suggestions/src/inbound/run_consumer/test.rs b/crates/agents/suggestions/src/inbound/run_consumer/test.rs
+index 1f9b5e051aa..12c0b536573 100644
+--- a/crates/agents/suggestions/src/inbound/run_consumer/test.rs
++++ b/crates/agents/suggestions/src/inbound/run_consumer/test.rs
+@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
+ 
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use macro_uuid::Uuid;
+-use rdkafka::message::{OwnedMessage, Timestamp};
++use rdkafka::message::{OwnedMessage as KafkaOwnedMessage, Timestamp};
+ use serde_json::{Value, json};
+ use sqlx::PgPool;
+ 
+@@ -15,12 +15,14 @@ use crate::domain::service::test::runs::run_harness;
+ use crate::domain::service::test::{Harness, OWNER, user};
+ use crate::outbound::pg_suggestion_repo::PgSuggestionRepo;
+ 
++type OwnedMessage = macro_event_broker::KafkaMessage<KafkaOwnedMessage>;
++
+ const TOPIC: &str = "macro.agent_session_lifecycle";
+ const SESSION: &str = "01900000-0000-7000-8000-0000000000a1";
+ const ACTION: &str = "01900000-0000-7000-8000-0000000000b1";
+ 
+ fn record(offset: i64, payload: &Value) -> OwnedMessage {
+-    OwnedMessage::new(
++    macro_event_broker::KafkaMessage::new(KafkaOwnedMessage::new(
+         Some(serde_json::to_vec(payload).unwrap()),
+         Some(SESSION.as_bytes().to_vec()),
+         TOPIC.to_owned(),
+@@ -28,7 +30,7 @@ fn record(offset: i64, payload: &Value) -> OwnedMessage {
+         0,
+         offset,
+         None,
+-    )
++    ))
+ }
+ 
+ /// A lifecycle event about `session`, as the session service publishes it.
+diff --git a/crates/ai/agent_tools/src/build_context.rs b/crates/ai/agent_tools/src/build_context.rs
+index 7ed0306575e..a8328dbe8c6 100644
+--- a/crates/ai/agent_tools/src/build_context.rs
++++ b/crates/ai/agent_tools/src/build_context.rs
+@@ -404,7 +404,7 @@ pub async fn build_tool_service_context_from_env(
+     let macro_event_broker = macro_event_broker::MacroEventBrokerService::new(
+         macro_event_broker::KafkaEventPublisher::new(env.kafka_brokers.as_ref())
+             .context("failed to create kafka event publisher")?,
+-        event_task_tracker,
++        macro_event_broker::TrackedSpawner::new(event_task_tracker),
+     );
+     let properties_service = crate::tool_context::build_properties_service_with_broker(
+         pool.clone(),
+diff --git a/crates/ai/agent_tools/src/tool_context.rs b/crates/ai/agent_tools/src/tool_context.rs
+index cc74a719532..8109f34f1dd 100644
+--- a/crates/ai/agent_tools/src/tool_context.rs
++++ b/crates/ai/agent_tools/src/tool_context.rs
+@@ -79,7 +79,6 @@ use system_properties::{
+     SystemPropertiesServiceImpl,
+ };
+ use teams::{inbound::toolset::TeamToolContext, outbound::team_repo::TeamRepositoryImpl};
+-use tokio_util::task::TaskTracker;
+ 
+ mod activity_metadata;
+ mod agent_name;
+@@ -143,7 +142,8 @@ pub type ToolEmailService = EmailServiceImpl<
+ 
+ /// Event broker used by AI tools, with spawned publish tasks tracked for
+ /// graceful shutdown by the hosting process.
+-pub type ToolEventBroker = MacroEventBrokerService<KafkaEventPublisher, TaskTracker>;
++pub type ToolEventBroker =
++    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>;
+ 
+ /// Event broker for tool domains (bots, properties, databases) across hosts that either do or do
+ /// not have Kafka lifecycle publishing configured.
+diff --git a/crates/ai/agent_tools/src/tool_context/test/import_link_access/host.rs b/crates/ai/agent_tools/src/tool_context/test/import_link_access/host.rs
+index 2aec9039510..347c3797a95 100644
+--- a/crates/ai/agent_tools/src/tool_context/test/import_link_access/host.rs
++++ b/crates/ai/agent_tools/src/tool_context/test/import_link_access/host.rs
+@@ -45,7 +45,7 @@ pub(super) async fn host(pool: &PgPool) -> Host {
+     // All event delivery is confined to an unavailable loopback endpoint.
+     let broker = macro_event_broker::MacroEventBrokerService::new(
+         macro_event_broker::KafkaEventPublisher::new("127.0.0.1:1").unwrap(),
+-        tokio_util::task::TaskTracker::new(),
++        macro_event_broker::TrackedSpawner::new(tokio_util::task::TaskTracker::new()),
+     );
+     let s3_config = aws_sdk_s3::Config::builder()
+         .behavior_version(aws_sdk_s3::config::BehaviorVersion::latest())
+diff --git a/crates/comms/channels/examples/channels_consumer.rs b/crates/comms/channels/examples/channels_consumer.rs
+index 805c750d20e..0679def74e5 100644
+--- a/crates/comms/channels/examples/channels_consumer.rs
++++ b/crates/comms/channels/examples/channels_consumer.rs
+@@ -144,7 +144,7 @@ async fn main() -> anyhow::Result<()> {
+                     }
+                 };
+ 
+-                let kafka_message = message.inner();
++                let kafka_message = &**message.inner();
+                 match message.decode_payload() {
+                     Ok(DeclaredMacroEvent::ChannelMacroEvent(event)) => {
+                         events_tx
+diff --git a/crates/comms/channels/inbound/src/teammate_dms_consumer.rs b/crates/comms/channels/inbound/src/teammate_dms_consumer.rs
+index 60e9087874e..f1f7cb5530f 100644
+--- a/crates/comms/channels/inbound/src/teammate_dms_consumer.rs
++++ b/crates/comms/channels/inbound/src/teammate_dms_consumer.rs
+@@ -253,7 +253,7 @@ where
+                         continue;
+                     }
+                 };
+-                let kafka_message = message.inner();
++                let kafka_message = &**message.inner();
+                 match message.decode_payload() {
+                     Ok(DeclaredMacroEvent::TeamsMacroEventForDms(event)) => {
+                         agent_correlation::context::scope(event.event().agent_correlation_id, handle_with_retry(
+diff --git a/crates/comms/contacts_inbound/src/user_picture_consumer.rs b/crates/comms/contacts_inbound/src/user_picture_consumer.rs
+index b698089dd21..c14d644183d 100644
+--- a/crates/comms/contacts_inbound/src/user_picture_consumer.rs
++++ b/crates/comms/contacts_inbound/src/user_picture_consumer.rs
+@@ -148,7 +148,7 @@ where
+         // Latest record per user wins: its span parents the fan-out.
+         let mut latest = Vec::new();
+         for message in &messages {
+-            let kafka_message = message.inner();
++            let kafka_message = &**message.inner();
+             let span =
+                 kafka_util::consumer_span(kafka_message, UserPictureConsumerGroup::GROUP_NAME);
+             match message.decode_payload() {
+diff --git a/crates/databases/crm/src/inbound/call_archived.rs b/crates/databases/crm/src/inbound/call_archived.rs
+index ee06d370308..e45761179d1 100644
+--- a/crates/databases/crm/src/inbound/call_archived.rs
++++ b/crates/databases/crm/src/inbound/call_archived.rs
+@@ -140,7 +140,7 @@ impl<Q: CallRecordQueryService, L: CallRecordLinkStore> CallArchivedConsumer<Q,
+                             continue;
+                         }
+                     };
+-                    let kafka_message = message.inner();
++                    let kafka_message = &**message.inner();
+                     let span = tracing::info_span!(
+                         "crm_call_link_event",
+                         topic = kafka_message.topic(),
+diff --git a/crates/documents/documents/examples/documents_consumer.rs b/crates/documents/documents/examples/documents_consumer.rs
+index 4ac3aa08a79..602f504e772 100644
+--- a/crates/documents/documents/examples/documents_consumer.rs
++++ b/crates/documents/documents/examples/documents_consumer.rs
+@@ -147,7 +147,7 @@ async fn main() -> anyhow::Result<()> {
+                     }
+                 };
+ 
+-                let kafka_message = message.inner();
++                let kafka_message = &**message.inner();
+                 match message.decode_payload() {
+                     Ok(DeclaredMacroEvent::DocumentMacroEvent(event)) => {
+                         events_tx
+diff --git a/crates/integrations/webhook/src/inbound/kafka_consumer.rs b/crates/integrations/webhook/src/inbound/kafka_consumer.rs
+index c72d0cb7414..dfb33f944f2 100644
+--- a/crates/integrations/webhook/src/inbound/kafka_consumer.rs
++++ b/crates/integrations/webhook/src/inbound/kafka_consumer.rs
+@@ -230,7 +230,7 @@ where
+                         continue;
+                     }
+                 };
+-                let kafka_message = message.inner();
++                let kafka_message = &**message.inner();
+                 match message.decode_payload() {
+                     Ok(event) => {
+                         tracing::trace!(
+diff --git a/crates/integrations/webhook/src/inbound/kafka_stream_consumer.rs b/crates/integrations/webhook/src/inbound/kafka_stream_consumer.rs
+index df2ab5a9149..1cb802d5ddc 100644
+--- a/crates/integrations/webhook/src/inbound/kafka_stream_consumer.rs
++++ b/crates/integrations/webhook/src/inbound/kafka_stream_consumer.rs
+@@ -52,8 +52,11 @@ pub async fn run_webhook_stream_consumer<R: WebhookWorkspaceResolver>(
+     let (observer, progress) = ProgressCheck::start();
+     let consumer = KafkaEventConsumer::<Ungrouped>::from_env_with_statistics(brokers, observer)
+         .map_err(|error| rootcause::report!(error))?;
+-    let consumer =
+-        WebhookStreamKafkaAdapter::new(consumer, InitialOffset::Latest, METADATA_TIMEOUT)?;
++    let consumer = WebhookStreamKafkaAdapter::new_ungrouped(
++        consumer,
++        InitialOffset::Latest,
++        METADATA_TIMEOUT,
++    )?;
+     let consumer = WebhookStreamKafkaConsumer::new(consumer);
+ 
+     // One task, so heartbeats stop with the consumer; the check, not the
+diff --git a/crates/notifications/notification/outbound/src/notification_consumer.rs b/crates/notifications/notification/outbound/src/notification_consumer.rs
+index 58f1bff4f95..1b162d7975e 100644
+--- a/crates/notifications/notification/outbound/src/notification_consumer.rs
++++ b/crates/notifications/notification/outbound/src/notification_consumer.rs
+@@ -61,9 +61,12 @@ where
+         let (observer, health) = ConsumerHealth::start();
+         let consumer = KafkaEventConsumer::<Ungrouped>::from_env_with_statistics(brokers, observer)
+             .context("failed to create independent notification topic consumer")?;
+-        let consumer =
+-            IndependentKafkaConsumer::new(consumer, InitialOffset::Latest, TOPIC_METADATA_TIMEOUT)
+-                .context("failed to assign notification topic partitions")?;
++        let consumer = IndependentKafkaConsumer::new_ungrouped(
++            consumer,
++            InitialOffset::Latest,
++            TOPIC_METADATA_TIMEOUT,
++        )
++        .context("failed to assign notification topic partitions")?;
+ 
+         tracing::info!(
+             topics = ?DeclaredMacroEvent::topics(),
+@@ -95,7 +98,7 @@ where
+                     expected,
+                     actual,
+                 }) => {
+-                    let kafka_message = message.inner();
++                    let kafka_message = &**message.inner();
+                     tracing::warn!(
+                         topic,
+                         expected,
+diff --git a/crates/platform/macro_event_broker/AGENTS.md b/crates/platform/macro_event_broker/AGENTS.md
+index cc653c75120..cd4d9fb8f27 100644
+--- a/crates/platform/macro_event_broker/AGENTS.md
++++ b/crates/platform/macro_event_broker/AGENTS.md
+@@ -27,6 +27,13 @@ Macro's event topics.
+ 
+ ## Boundaries
+ 
++- `macro_event_broker_core` owns the same envelopes, ports, services and
++  `declare_topics!`; model consumers use it directly without Kafka features.
++- `TrackedSpawner` wraps the composition root's existing `TaskTracker` clone.
++  Keep the original tracker for close/wait; do not create another tracker.
++- `KafkaMessage<M>` owns the original Kafka record and implements the core's
++  `MessageParts` port. Its `Deref` exposes that record to metadata, commit and
++  trace helpers without copying payloads or headers.
+ - Depends on: `macro_event_topics`, `agent_correlation`, `kafka_util` (optional, feature
+   `outbound`).
+ - Used by: crates and services that publish or consume Macro events
+@@ -35,7 +42,10 @@ Macro's event topics.
+ 
+ ## Checks
+ 
+-- `cargo test -p macro_event_broker` (`SQLX_OFFLINE` unset).
++- `cargo test -p macro_event_broker_core` for event, trace and service policy.
++- `cargo test -p macro_event_broker_outbound` for Kafka/runtime adapter tests.
++- Check facade defaults and `--no-default-features`, plus `user_events` and
++  each changed consumer package separately (`SQLX_OFFLINE` unset for tests).
+ 
+ ## Gotchas
+ 
+diff --git a/crates/platform/macro_event_broker/core/src/lib.rs b/crates/platform/macro_event_broker/core/src/lib.rs
+index 90c7e55ca67..c8a5be0906d 100644
+--- a/crates/platform/macro_event_broker/core/src/lib.rs
++++ b/crates/platform/macro_event_broker/core/src/lib.rs
+@@ -1,18 +1,7 @@
+ #![deny(missing_docs)]
+-//! Event broker that publishes events to Kafka via a ports-and-adapters design.
++//! Typed event envelopes, broker ports, and publication/consumer services.
+ //!
+-//! The [`domain`] layer defines typed event envelopes, per-topic
+-//! [`TopicEvent`](domain::models::TopicEvent) enums, the
+-//! [`MacroEvent`](domain::models::MacroEvent) event abstraction, the inbound
+-//! [`MacroEventBroker`](domain::ports::MacroEventBroker) API, the outbound
+-//! [`EventPublisher`](domain::ports::EventPublisher) and
+-//! [`Spawner`](domain::ports::Spawner) ports, the producing
+-//! [`MacroEventBrokerService`](domain::service::MacroEventBrokerService), and the
+-//! typed [`MacroEventConsumerService`](domain::service::MacroEventConsumerService),
+-//! which receives messages through the [`EventConsumer`](domain::ports::EventConsumer) port.
+-//! Kafka topic definitions live in the `macro_event_topics` crate. Shared Kafka
+-//! producer and consumer transports live in `kafka_util`, while the [`outbound`]
+-//! layer provides Kafka and Tokio adapters for the domain ports.
++//! Kafka transports and runtime spawners live in the outbound adapter crate.
+ 
+ /// Domain models: per-topic event traits, [`Event`](models::Event), [`MacroEvent`](models::MacroEvent), and error types.
+ pub mod models;
+@@ -22,3 +11,16 @@ pub mod ports;
+ 
+ /// Service orchestration for producing and consuming typed events.
+ pub mod service;
++
++pub use agent_correlation::AgentVerb;
++pub use macro_event_topics::{
++    MacroChannelsTopic, MacroDocumentsTopic, MacroEmailTopic, MacroExampleTopic,
++    MacroProjectsTopic, Topic,
++};
++pub use models::{Event, EventBrokerError, MacroEvent, MessageWrapper, TopicEvent};
++pub use ports::{
++    EventConsumer, EventPublisher, MacroEventBroker, MacroEventCollection, MessageParts, Spawner,
++};
++pub use service::{MacroEventBrokerService, MacroEventConsumerService, NoopMacroEventBroker};
++#[doc(hidden)]
++pub use uuid::Uuid as EventUuid;
+diff --git a/crates/platform/macro_event_broker/core/src/service/test.rs b/crates/platform/macro_event_broker/core/src/service/test.rs
+index cbac480acdd..e568a80a27d 100644
+--- a/crates/platform/macro_event_broker/core/src/service/test.rs
++++ b/crates/platform/macro_event_broker/core/src/service/test.rs
+@@ -17,7 +17,31 @@ use uuid::Uuid;
+ use super::*;
+ use crate::models::{Event, EventBrokerError, MacroEvent, MessageWrapper, TopicEvent};
+ use crate::ports::{EventConsumer, EventPublisher, MacroEventBroker, MessageParts, Spawner};
+-use macro_event_broker_outbound::spawner::GlobalSpawner;
++
++// Service tests inject runtime-only fakes; real adapters are tested outbound.
++struct GlobalSpawner;
++
++impl Spawner for GlobalSpawner {
++    fn spawn<F>(&self, future: F) -> tokio::task::JoinHandle<F::Output>
++    where
++        F: Future + Send + 'static,
++        F::Output: Send + 'static,
++    {
++        tokio::spawn(future)
++    }
++}
++
++struct TrackedTestSpawner(TaskTracker);
++
++impl Spawner for TrackedTestSpawner {
++    fn spawn<F>(&self, future: F) -> tokio::task::JoinHandle<F::Output>
++    where
++        F: Future + Send + 'static,
++        F::Output: Send + 'static,
++    {
++        self.0.spawn(future)
++    }
++}
+ 
+ /// A captured publish call: topic, key, and raw payload bytes.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+@@ -442,7 +466,7 @@ async fn task_tracker_waits_for_unfinished_publish() {
+             started: Arc::clone(&started),
+             release: Arc::clone(&release),
+         },
+-        tracker.clone(),
++        TrackedTestSpawner(tracker.clone()),
+     );
+ 
+     let handle = service
+@@ -477,7 +501,7 @@ async fn task_tracker_drains_hanging_publish_after_timeout() {
+             started: Arc::clone(&started),
+             dropped: Arc::clone(&dropped),
+         },
+-        tracker.clone(),
++        TrackedTestSpawner(tracker.clone()),
+     );
+ 
+     let handle = service
+diff --git a/crates/platform/macro_event_broker/outbound/AGENTS.md b/crates/platform/macro_event_broker/outbound/AGENTS.md
+index ed3419abb55..a0010b4a5ba 100644
+--- a/crates/platform/macro_event_broker/outbound/AGENTS.md
++++ b/crates/platform/macro_event_broker/outbound/AGENTS.md
+@@ -9,6 +9,9 @@ Part of `macro_event_broker` (see [the family's AGENTS.md](../AGENTS.md)): the o
+ - Depends on: `macro_event_broker_core`.
+ - Used by: the `macro_event_broker` facade and composition roots.
+ 
++`KafkaConsumerAdapter::new` wraps grouped consumers. Use `new_ungrouped` to
++manually assign the declared topics for independent consumers.
++
+ ## Checks
+ 
+ - `cargo check -p macro_event_broker_outbound --all-features --tests`
+diff --git a/crates/platform/macro_event_broker/outbound/src/kafka_event_consumer.rs b/crates/platform/macro_event_broker/outbound/src/kafka_event_consumer.rs
+index b7e3c440489..23edce06a00 100644
+--- a/crates/platform/macro_event_broker/outbound/src/kafka_event_consumer.rs
++++ b/crates/platform/macro_event_broker/outbound/src/kafka_event_consumer.rs
+@@ -10,6 +10,7 @@ use rdkafka::{
+     message::{BorrowedMessage, Message as _},
+ };
+ 
++use crate::message::KafkaMessage;
+ use macro_event_broker_core::models::MessageWrapper;
+ use macro_event_broker_core::ports::EventConsumer;
+ use macro_event_broker_core::ports::MacroEventCollection;
+@@ -30,7 +31,7 @@ impl<M: MacroEventCollection> KafkaConsumerAdapter<Ungrouped, M> {
+     /// Every current partition starts at `initial_offset`. Topic metadata must
+     /// be fetched within `metadata_timeout`; failures are returned to the
+     /// caller.
+-    pub fn new(
++    pub fn new_ungrouped(
+         consumer: KafkaEventConsumer<Ungrouped>,
+         initial_offset: InitialOffset,
+         metadata_timeout: Duration,
+@@ -129,7 +130,7 @@ where
+     T: Send + Sync + 'static,
+     M: MacroEventCollection + 'static,
+ {
+-    type MessageType<'a> = BorrowedMessage<'a>;
++    type MessageType<'a> = KafkaMessage<BorrowedMessage<'a>>;
+ 
+     async fn recv<'a>(
+         &'a self,
+@@ -144,7 +145,7 @@ where
+             "received Kafka event message"
+         );
+ 
+-        Ok(MessageWrapper::new(message))
++        Ok(MessageWrapper::new(KafkaMessage::new(message)))
+     }
+ }
+ 
+diff --git a/crates/platform/macro_event_broker/outbound/src/kafka_event_publisher.rs b/crates/platform/macro_event_broker/outbound/src/kafka_event_publisher.rs
+index c7544cfc710..af15aca49e0 100644
+--- a/crates/platform/macro_event_broker/outbound/src/kafka_event_publisher.rs
++++ b/crates/platform/macro_event_broker/outbound/src/kafka_event_publisher.rs
+@@ -5,11 +5,9 @@
+ 
+ use kafka_util::{KafkaEventProducer, KafkaProducerError};
+ use macro_event_topics::Topic;
+-use rdkafka::Message;
+ 
+ use macro_event_broker_core::models::EventBrokerError;
+ use macro_event_broker_core::ports::EventPublisher;
+-use macro_event_broker_core::ports::MessageParts;
+ 
+ /// Kafka-backed implementation of [`EventPublisher`].
+ #[derive(Clone)]
+@@ -39,17 +37,3 @@ impl EventPublisher for KafkaEventPublisher {
+             .map_err(|error| EventBrokerError::Publish(error.to_string()))
+     }
+ }
+-
+-impl<T: Message> MessageParts for T {
+-    fn key(&self) -> Option<&str> {
+-        Message::key(self).and_then(|key| std::str::from_utf8(key).ok())
+-    }
+-
+-    fn payload(&self) -> Option<&[u8]> {
+-        Message::payload(self)
+-    }
+-
+-    fn topic(&self) -> &str {
+-        Message::topic(self)
+-    }
+-}
+diff --git a/crates/platform/macro_event_broker/outbound/src/lib.rs b/crates/platform/macro_event_broker/outbound/src/lib.rs
+index 548b7946f22..5e6e2f9d1fa 100644
+--- a/crates/platform/macro_event_broker/outbound/src/lib.rs
++++ b/crates/platform/macro_event_broker/outbound/src/lib.rs
+@@ -1,6 +1,9 @@
+ #![deny(missing_docs)]
+ //! Part of `macro_event_broker`: the outbound adapters behind the core's ports: storage, queues and external clients.
+ 
++pub mod message;
++pub use message::KafkaMessage;
++
+ /// Kafka adapter implementing the [`EventConsumer`](macro_event_broker_core::ports::EventConsumer) port.
+ #[cfg(feature = "outbound")]
+ pub mod kafka_event_consumer;
+diff --git a/crates/platform/macro_event_broker/outbound/src/message.rs b/crates/platform/macro_event_broker/outbound/src/message.rs
+new file mode 100644
+index 00000000000..75f69994a9a
+--- /dev/null
++++ b/crates/platform/macro_event_broker/outbound/src/message.rs
+@@ -0,0 +1,41 @@
++//! Kafka record ownership at the domain port boundary.
++
++use std::ops::Deref;
++
++use macro_event_broker_core::ports::MessageParts;
++use rdkafka::Message;
++
++/// Owns a Kafka record while exposing its bytes to the broker's domain ports.
++pub struct KafkaMessage<M>(M);
++
++impl<M> KafkaMessage<M> {
++    /// Wrap the original record without copying its payload or headers.
++    pub fn new(message: M) -> Self {
++        Self(message)
++    }
++}
++
++impl<M> Deref for KafkaMessage<M> {
++    type Target = M;
++
++    fn deref(&self) -> &Self::Target {
++        &self.0
++    }
++}
++
++impl<M: Message> MessageParts for KafkaMessage<M> {
++    fn key(&self) -> Option<&str> {
++        self.0.key().and_then(|key| std::str::from_utf8(key).ok())
++    }
++
++    fn payload(&self) -> Option<&[u8]> {
++        self.0.payload()
++    }
++
++    fn topic(&self) -> &str {
++        self.0.topic()
++    }
++}
++
++#[cfg(test)]
++mod test;
+diff --git a/crates/platform/macro_event_broker/outbound/src/message/test.rs b/crates/platform/macro_event_broker/outbound/src/message/test.rs
+new file mode 100644
+index 00000000000..063912450e3
+--- /dev/null
++++ b/crates/platform/macro_event_broker/outbound/src/message/test.rs
+@@ -0,0 +1,37 @@
++use super::*;
++use rdkafka::message::{Header, Headers, OwnedHeaders, OwnedMessage, Timestamp};
++
++#[test]
++fn kafka_record_keeps_payload_headers_and_commit_position() {
++    let record = OwnedMessage::new(
++        Some(vec![0, 1, 255]),
++        Some(vec![255]),
++        "macro.example".to_owned(),
++        Timestamp::CreateTime(123),
++        5,
++        7,
++        Some(OwnedHeaders::new().insert(Header {
++            key: "traceparent",
++            value: Some("trace-value"),
++        })),
++    );
++    let payload_address = record.payload().unwrap().as_ptr();
++    let wrapped = KafkaMessage::new(record);
++
++    assert_eq!(MessageParts::key(&wrapped), None);
++    assert_eq!(
++        MessageParts::payload(&wrapped),
++        Some([0, 1, 255].as_slice())
++    );
++    assert_eq!(
++        MessageParts::payload(&wrapped).unwrap().as_ptr(),
++        payload_address
++    );
++    assert_eq!(MessageParts::topic(&wrapped), "macro.example");
++    assert_eq!(wrapped.partition(), 5);
++    assert_eq!(wrapped.offset(), 7);
++    assert_eq!(wrapped.timestamp(), Timestamp::CreateTime(123));
++    let header = wrapped.headers().unwrap().get(0);
++    assert_eq!(header.key, "traceparent");
++    assert_eq!(header.value, Some("trace-value".as_bytes()));
++}
+diff --git a/crates/platform/macro_event_broker/outbound/src/spawner.rs b/crates/platform/macro_event_broker/outbound/src/spawner.rs
+index 2e22d747cf2..673e7d9ab9c 100644
+--- a/crates/platform/macro_event_broker/outbound/src/spawner.rs
++++ b/crates/platform/macro_event_broker/outbound/src/spawner.rs
+@@ -5,6 +5,9 @@ use tokio_util::task::TaskTracker;
+ 
+ use macro_event_broker_core::ports::Spawner;
+ 
++#[cfg(test)]
++mod test;
++
+ /// A [`Spawner`] that uses the current Tokio runtime without tracking tasks.
+ #[derive(Debug, Clone, Copy, Default)]
+ pub struct GlobalSpawner;
+@@ -19,12 +22,23 @@ impl Spawner for GlobalSpawner {
+     }
+ }
+ 
+-impl Spawner for TaskTracker {
++/// A [`Spawner`] using the composition root's existing task tracker.
++#[derive(Debug, Clone)]
++pub struct TrackedSpawner(TaskTracker);
++
++impl TrackedSpawner {
++    /// Track publishes on this tracker so its owner can close and drain them.
++    pub fn new(tracker: TaskTracker) -> Self {
++        Self(tracker)
++    }
++}
++
++impl Spawner for TrackedSpawner {
+     fn spawn<F>(&self, future: F) -> JoinHandle<F::Output>
+     where
+         F: Future + Send + 'static,
+         F::Output: Send + 'static,
+     {
+-        TaskTracker::spawn(self, future)
++        self.0.spawn(future)
+     }
+ }
+diff --git a/crates/platform/macro_event_broker/outbound/src/spawner/test.rs b/crates/platform/macro_event_broker/outbound/src/spawner/test.rs
+new file mode 100644
+index 00000000000..70d2a67062c
+--- /dev/null
++++ b/crates/platform/macro_event_broker/outbound/src/spawner/test.rs
+@@ -0,0 +1,16 @@
++use super::*;
++
++#[tokio::test]
++async fn tracked_publish_remains_owned_by_the_original_tracker() {
++    let tracker = TaskTracker::new();
++    let spawner = TrackedSpawner::new(tracker.clone());
++    let handle = spawner.clone().spawn(std::future::pending::<()>());
++
++    tracker.close();
++    assert!(!tracker.is_empty());
++
++    handle.abort();
++    assert!(handle.await.unwrap_err().is_cancelled());
++    tracker.wait().await;
++    assert!(tracker.is_empty());
++}
+diff --git a/crates/platform/macro_event_broker/src/lib.rs b/crates/platform/macro_event_broker/src/lib.rs
+index 1bfa150986e..724f89aacbe 100644
+--- a/crates/platform/macro_event_broker/src/lib.rs
++++ b/crates/platform/macro_event_broker/src/lib.rs
+@@ -1,13 +1,24 @@
+ #![deny(missing_docs)]
+-//! Facade over the split `macro_event_broker` crates, kept so imports such as
+-//! `macro_event_broker::domain::...` keep working. New code should depend on the layer it
+-//! needs:
+-//! - `macro_event_broker_core`: the domain: models, ports and services. No I/O.
+-//! - `macro_event_broker_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
++//! Event broker that publishes events to Kafka via a ports-and-adapters design.
++//!
++//! The [`domain`] layer defines typed event envelopes, per-topic
++//! [`TopicEvent`](domain::models::TopicEvent) enums, the
++//! [`MacroEvent`](domain::models::MacroEvent) event abstraction, the inbound
++//! [`MacroEventBroker`](domain::ports::MacroEventBroker) API, the outbound
++//! [`EventPublisher`](domain::ports::EventPublisher) and
++//! [`Spawner`](domain::ports::Spawner) ports, the producing
++//! [`MacroEventBrokerService`](domain::service::MacroEventBrokerService), and the
++//! typed [`MacroEventConsumerService`](domain::service::MacroEventConsumerService),
++//! which receives messages through the [`EventConsumer`](domain::ports::EventConsumer) port.
++//! Kafka topic definitions live in the `macro_event_topics` crate. Shared Kafka
++//! producer and consumer transports live in `kafka_util`, while the [`outbound`]
++//! layer provides Kafka and Tokio adapters for the domain ports.
+ 
+ /// Domain layer: models, ports, and service.
+ pub use macro_event_broker_core as domain;
+ 
++pub use macro_event_broker_core::declare_topics;
++
+ pub use agent_correlation::AgentVerb;
+ 
+ #[doc(hidden)]
+@@ -30,8 +41,10 @@ pub use domain::service::{
+ 
+ #[cfg(feature = "outbound")]
+ pub use outbound::{
+-    kafka_event_consumer::KafkaConsumerAdapter, kafka_event_publisher::KafkaEventPublisher,
+-    spawner::GlobalSpawner,
++    KafkaMessage,
++    kafka_event_consumer::KafkaConsumerAdapter,
++    kafka_event_publisher::KafkaEventPublisher,
++    spawner::{GlobalSpawner, TrackedSpawner},
+ };
+ 
+ /// Outbound adapters for the macro event broker's required ports.
+diff --git a/crates/platform/user_events/AGENTS.md b/crates/platform/user_events/AGENTS.md
+index e27712fee5a..8a40233a612 100644
+--- a/crates/platform/user_events/AGENTS.md
++++ b/crates/platform/user_events/AGENTS.md
+@@ -13,7 +13,8 @@ profile that other people see, such as a new profile picture.
+ 
+ ## Boundaries
+ 
+-- Depends on: `macro_event_broker`, `macro_event_topics`, `macro_user_id`.
++- Depends on: `macro_event_broker_core`, `macro_event_topics`, `macro_user_id`;
++  profile event models do not activate Kafka adapters.
+ - Used by: `authentication_service`, `contacts`, `webhook`.
+ 
+ ## Checks
+diff --git a/crates/platform/user_events/Cargo.toml b/crates/platform/user_events/Cargo.toml
+index 2a8dd1154a2..cb4ed89361f 100644
+--- a/crates/platform/user_events/Cargo.toml
++++ b/crates/platform/user_events/Cargo.toml
+@@ -8,7 +8,7 @@ version = "0.1.0"
+ schema = ["dep:utoipa", "macro_user_id/schema"]
+ 
+ [dependencies]
+-macro_event_broker = { workspace = true }
++macro_event_broker_core = { workspace = true, default-features = false }
+ macro_event_topics = { workspace = true }
+ macro_user_id = { workspace = true }
+ serde = { workspace = true }
+diff --git a/crates/platform/user_events/src/lib.rs b/crates/platform/user_events/src/lib.rs
+index 5c1c5d957c7..722ae772072 100644
+--- a/crates/platform/user_events/src/lib.rs
++++ b/crates/platform/user_events/src/lib.rs
+@@ -9,7 +9,7 @@
+ #[cfg(test)]
+ mod test;
+ 
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroUsersTopic;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+diff --git a/crates/projects/folder/examples/projects_consumer.rs b/crates/projects/folder/examples/projects_consumer.rs
+index 62dfb313584..3f276938c16 100644
+--- a/crates/projects/folder/examples/projects_consumer.rs
++++ b/crates/projects/folder/examples/projects_consumer.rs
+@@ -143,7 +143,7 @@ async fn main() -> anyhow::Result<()> {
+                     }
+                 };
+ 
+-                let kafka_message = message.inner();
++                let kafka_message = &**message.inner();
+                 match message.decode_payload() {
+                     Ok(DeclaredMacroEvent::ProjectMacroEvent(event)) => {
+                         events_tx
+diff --git a/crates/search/activity/inbound/src/kafka_consumer.rs b/crates/search/activity/inbound/src/kafka_consumer.rs
+index c72f99cac9b..d99f295649d 100644
+--- a/crates/search/activity/inbound/src/kafka_consumer.rs
++++ b/crates/search/activity/inbound/src/kafka_consumer.rs
+@@ -116,7 +116,7 @@ where
+                             continue;
+                         }
+                     };
+-                    let kafka_message = message.inner();
++                    let kafka_message = &**message.inner();
+                     let span = tracing::info_span!(
+                         "activity_source_event",
+                         topic = kafka_message.topic(),
+diff --git a/crates/search/activity/outbound/src/activity_topic_consumer.rs b/crates/search/activity/outbound/src/activity_topic_consumer.rs
+index 03716cd68e5..1c76a4c5b0a 100644
+--- a/crates/search/activity/outbound/src/activity_topic_consumer.rs
++++ b/crates/search/activity/outbound/src/activity_topic_consumer.rs
+@@ -40,9 +40,12 @@ impl ActivityTopicConsumer {
+     pub fn from_env(brokers: &str) -> Result<Self, Report> {
+         let consumer = KafkaEventConsumer::<Ungrouped>::from_env(brokers)
+             .context("failed to create independent activity topic consumer")?;
+-        let consumer =
+-            IndependentKafkaConsumer::new(consumer, InitialOffset::Latest, TOPIC_METADATA_TIMEOUT)
+-                .context("failed to assign activity topic partitions")?;
++        let consumer = IndependentKafkaConsumer::new_ungrouped(
++            consumer,
++            InitialOffset::Latest,
++            TOPIC_METADATA_TIMEOUT,
++        )
++        .context("failed to assign activity topic partitions")?;
+ 
+         tracing::info!(
+             topics = ?DeclaredMacroEvent::topics(),
+@@ -72,7 +75,7 @@ impl ActivityTopicConsumer {
+                     expected,
+                     actual,
+                 }) => {
+-                    let kafka_message = message.inner();
++                    let kafka_message = &**message.inner();
+                     tracing::warn!(
+                         topic,
+                         expected,
+diff --git a/crates/search/soup_realtime_inbound/src/kafka_consumer.rs b/crates/search/soup_realtime_inbound/src/kafka_consumer.rs
+index 5f0dc4949e1..e20983083ba 100644
+--- a/crates/search/soup_realtime_inbound/src/kafka_consumer.rs
++++ b/crates/search/soup_realtime_inbound/src/kafka_consumer.rs
+@@ -816,7 +816,7 @@ pub async fn run_entity_update_consumer(
+             }
+             result = consumer.recv() => {
+                 let Ok(message) = result else { continue; };
+-                let kafka_message = message.inner();
++                let kafka_message = &**message.inner();
+                 // Parent each event on its producer's trace, so a folder's
+                 // fan-out reads in the trace of the request that changed it
+                 // instead of under the consumer's lifetime span.
+diff --git a/crates/search/soup_realtime_outbound/src/soup_consumer.rs b/crates/search/soup_realtime_outbound/src/soup_consumer.rs
+index 1423ba98416..49be43d3a81 100644
+--- a/crates/search/soup_realtime_outbound/src/soup_consumer.rs
++++ b/crates/search/soup_realtime_outbound/src/soup_consumer.rs
+@@ -45,9 +45,12 @@ impl SoupTopicConsumer {
+     pub fn from_env(brokers: &str) -> Result<Self, Report> {
+         let consumer = KafkaEventConsumer::<Ungrouped>::from_env(brokers)
+             .context("failed to create independent realtime Soup consumer")?;
+-        let consumer =
+-            IndependentKafkaConsumer::new(consumer, InitialOffset::Latest, TOPIC_METADATA_TIMEOUT)
+-                .context("failed to assign realtime Soup topic partitions")?;
++        let consumer = IndependentKafkaConsumer::new_ungrouped(
++            consumer,
++            InitialOffset::Latest,
++            TOPIC_METADATA_TIMEOUT,
++        )
++        .context("failed to assign realtime Soup topic partitions")?;
+ 
+         tracing::info!(
+             topics = ?DeclaredMacroEvent::topics(),
+@@ -78,7 +81,7 @@ impl SoupTopicConsumer {
+                     expected,
+                     actual,
+                 }) => {
+-                    let kafka_message = message.inner();
++                    let kafka_message = &**message.inner();
+                     tracing::warn!(
+                         topic,
+                         expected,
+diff --git a/services/agent_harness_service/src/cognition/api/context/test.rs b/services/agent_harness_service/src/cognition/api/context/test.rs
+index a939e6279c4..4faac21ffcd 100644
+--- a/services/agent_harness_service/src/cognition/api/context/test.rs
++++ b/services/agent_harness_service/src/cognition/api/context/test.rs
+@@ -353,7 +353,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
+     let macro_event_broker = macro_event_broker::MacroEventBrokerService::new(
+         macro_event_broker::KafkaEventPublisher::new("localhost:9092")
+             .expect("kafka producer config is valid"),
+-        TaskTracker::new(),
++        macro_event_broker::TrackedSpawner::new(TaskTracker::new()),
+     );
+     let properties_service = agent_tools::build_properties_service_with_broker(
+         pool.clone(),
+diff --git a/services/agent_harness_service/src/cognition/server.rs b/services/agent_harness_service/src/cognition/server.rs
+index 8a644ecc276..316ceb832c2 100644
+--- a/services/agent_harness_service/src/cognition/server.rs
++++ b/services/agent_harness_service/src/cognition/server.rs
+@@ -336,7 +336,7 @@ pub async fn build(
+     let macro_event_broker = macro_event_broker::MacroEventBrokerService::new(
+         macro_event_broker::KafkaEventPublisher::new(config.kafka_brokers.as_ref())
+             .context("failed to create kafka event publisher")?,
+-        event_broker_tracker.clone(),
++        macro_event_broker::TrackedSpawner::new(event_broker_tracker.clone()),
+     );
+     let properties_service = agent_tools::build_properties_service_with_broker(
+         db.clone(),
+diff --git a/services/agent_harness_service/src/lib.rs b/services/agent_harness_service/src/lib.rs
+index e2861dec27e..27d5e6c68d1 100644
+--- a/services/agent_harness_service/src/lib.rs
++++ b/services/agent_harness_service/src/lib.rs
+@@ -2539,9 +2539,9 @@ pub async fn run() -> anyhow::Result<()> {
+                         continue;
+                     }
+                 };
+-                let span = consumer_span(message.inner(), AgentHarnessConsumerGroup::GROUP_NAME);
++                let span = consumer_span(&**message.inner(), AgentHarnessConsumerGroup::GROUP_NAME);
+                 let processing = async {
+-                    let kafka_message = message.inner();
++                    let kafka_message = &**message.inner();
+                     let event = match message.decode_payload() {
+                         Ok(DeclaredMacroEvent::AgentSessionMacroEvent(event)) => event,
+                         Err(error) => {
+diff --git a/services/agent_harness_service/src/pull_request_archive.rs b/services/agent_harness_service/src/pull_request_archive.rs
+index a8556ec02c6..47b4cc63a4f 100644
+--- a/services/agent_harness_service/src/pull_request_archive.rs
++++ b/services/agent_harness_service/src/pull_request_archive.rs
+@@ -68,7 +68,7 @@ pub async fn run(
+                         continue;
+                     }
+                 };
+-                let kafka_message = message.inner();
++                let kafka_message = &**message.inner();
+                 let span = consumer_span(kafka_message, PullRequestArchiveConsumerGroup::GROUP_NAME);
+                 async {
+                     match message.decode_payload() {
+diff --git a/services/agent_harness_service/src/trigger.rs b/services/agent_harness_service/src/trigger.rs
+index adca001f14d..7da521bca31 100644
+--- a/services/agent_harness_service/src/trigger.rs
++++ b/services/agent_harness_service/src/trigger.rs
+@@ -325,9 +325,9 @@ async fn consume<Events: TriggerEvents>(
+                 continue;
+             }
+         };
+-        let span = consumer_span(message.inner(), AgentTriggerConsumerGroup::GROUP_NAME);
++        let span = consumer_span(&**message.inner(), AgentTriggerConsumerGroup::GROUP_NAME);
+         let result = async {
+-            let kafka_message = message.inner();
++            let kafka_message = &**message.inner();
+             let decoded = match message.decode_payload() {
+                 Ok(decoded) => decoded.into_trigger(),
+                 Err(error) => {
+diff --git a/services/agent_trigger_service/src/main.rs b/services/agent_trigger_service/src/main.rs
+index 59de8c9483a..d03f30d1797 100644
+--- a/services/agent_trigger_service/src/main.rs
++++ b/services/agent_trigger_service/src/main.rs
+@@ -344,9 +344,9 @@ async fn consume<Events: TriggerEvents>(
+                         continue;
+                     }
+                 };
+-                let span = consumer_span(message.inner(), AgentTriggerConsumerGroup::GROUP_NAME);
++                let span = consumer_span(&**message.inner(), AgentTriggerConsumerGroup::GROUP_NAME);
+                 let result = async {
+-                    let kafka_message = message.inner();
++                    let kafka_message = &**message.inner();
+                     let decoded = match message.decode_payload() {
+                         Ok(decoded) => decoded.into_trigger(),
+                         Err(error) => {
+diff --git a/services/authentication_service/src/api/context.rs b/services/authentication_service/src/api/context.rs
+index b6d4c2ec8b9..050befc007e 100644
+--- a/services/authentication_service/src/api/context.rs
++++ b/services/authentication_service/src/api/context.rs
+@@ -64,7 +64,6 @@ use system_status::{
+         pg_system_status_repo::PgSystemStatusRepo,
+     },
+ };
+-use tokio_util::task::TaskTracker;
+ use user_language::{
+     domain::service::UserLanguageServiceImpl, outbound::pg_user_language_repo::PgUserLanguageRepo,
+ };
+@@ -76,7 +75,7 @@ use cursor_api_key::cipher::CursorApiKeyCipher;
+ 
+ pub(crate) type NotificationIngressType = SqsNotificationIngress<SqsQueue>;
+ pub(crate) type AuthenticationEventBroker =
+-    MacroEventBrokerService<KafkaEventPublisher, TaskTracker>;
++    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>;
+ 
+ pub(crate) type ChannelServiceType = ChannelServiceImpl<
+     PgChannelsRepo,
+diff --git a/services/authentication_service/src/server.rs b/services/authentication_service/src/server.rs
+index 5b759c7ecbc..86e5a1e508e 100644
+--- a/services/authentication_service/src/server.rs
++++ b/services/authentication_service/src/server.rs
+@@ -461,7 +461,7 @@ async fn run_server() -> anyhow::Result<()> {
+     let macro_event_broker = MacroEventBrokerService::new(
+         KafkaEventPublisher::new(config.kafka_brokers.as_ref())
+             .context("failed to create kafka event publisher")?,
+-        event_broker_tracker.clone(),
++        macro_event_broker::TrackedSpawner::new(event_broker_tracker.clone()),
+     );
+     let entity_access_service_impl = Arc::new(EntityAccessServiceImpl::new(
+         PgAccessRepository::new(db.clone()),
+diff --git a/services/calendar_service/src/calendar_backfill.rs b/services/calendar_service/src/calendar_backfill.rs
+index 83d5bf65e3e..5f85e16a2bb 100644
+--- a/services/calendar_service/src/calendar_backfill.rs
++++ b/services/calendar_service/src/calendar_backfill.rs
+@@ -26,7 +26,6 @@ use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
+ use redis::aio::MultiplexedConnection;
+ use sqlx::PgPool;
+ use tokio_util::sync::CancellationToken;
+-use tokio_util::task::TaskTracker;
+ use uuid::Uuid;
+ 
+ use crate::backfill_queue::CalendarBackfillMessage;
+@@ -37,7 +36,8 @@ use crate::calendar_reauth::LinkManagerReauthNotifier;
+ use calendar_events::outbound::gateway_refresh::GatewayCalendarRefresh;
+ 
+ /// The event broker used by the backfill coordinator.
+-pub type CalendarEventBroker = MacroEventBrokerService<KafkaEventPublisher, TaskTracker>;
++pub type CalendarEventBroker =
++    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>;
+ 
+ /// Concrete Google Calendar backfill coordinator for this service.
+ type GoogleCalendarBackfillService = GoogleCalendarBackfillCoordinator<
+diff --git a/services/calendar_service/src/main.rs b/services/calendar_service/src/main.rs
+index 98cb62aea3f..c7bb1d53406 100644
+--- a/services/calendar_service/src/main.rs
++++ b/services/calendar_service/src/main.rs
+@@ -107,7 +107,7 @@ async fn main() -> anyhow::Result<()> {
+     let macro_event_broker = MacroEventBrokerService::new(
+         KafkaEventPublisher::new(config.kafka_brokers.as_ref())
+             .context("failed to create kafka event publisher")?,
+-        event_broker_tracker.clone(),
++        macro_event_broker::TrackedSpawner::new(event_broker_tracker.clone()),
+     );
+ 
+     // Refreshes follow a committed write, so they share the broker's
+diff --git a/services/document_storage_service/src/api/context.rs b/services/document_storage_service/src/api/context.rs
+index 535b6919371..96c4492c086 100644
+--- a/services/document_storage_service/src/api/context.rs
++++ b/services/document_storage_service/src/api/context.rs
+@@ -169,7 +169,6 @@ use system_properties::{
+     PgSystemPropertiesRepository, StatusOption, SystemPropertiesService as _,
+     SystemPropertiesServiceImpl, SystemPropertyKey,
+ };
+-use tokio_util::task::TaskTracker;
+ use webhook::{
+     domain::service::WebhookServiceImpl,
+     domain::stream::WebhookEventStreamServiceImpl,
+@@ -182,7 +181,8 @@ use webhook::{
+ };
+ 
+ /// Event broker shared by DSS services.
+-pub(crate) type DssEventBroker = MacroEventBrokerService<KafkaEventPublisher, TaskTracker>;
++pub(crate) type DssEventBroker =
++    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>;
+ 
+ /// The notification service behind the GraphQL mutations that change a
+ /// notification's state. Unlike [`agent_tools::ToolNotificationService`], it
+diff --git a/services/document_storage_service/src/server.rs b/services/document_storage_service/src/server.rs
+index bdb73688e99..47a2ceb98df 100644
+--- a/services/document_storage_service/src/server.rs
++++ b/services/document_storage_service/src/server.rs
+@@ -380,7 +380,7 @@ async fn run_server() -> anyhow::Result<()> {
+     let macro_event_broker = MacroEventBrokerService::new(
+         KafkaEventPublisher::new(config.kafka_brokers.as_ref())
+             .context("failed to create kafka event publisher")?,
+-        event_broker_tracker.clone(),
++        macro_event_broker::TrackedSpawner::new(event_broker_tracker.clone()),
+     );
+     let bots_repo = PgBotsRepo::new(db.clone());
+     // This process's one connectors composition: the agent API and the
+diff --git a/services/email_focus_worker/src/inbound/kafka_consumer.rs b/services/email_focus_worker/src/inbound/kafka_consumer.rs
+index 18d79873232..e2c45f24811 100644
+--- a/services/email_focus_worker/src/inbound/kafka_consumer.rs
++++ b/services/email_focus_worker/src/inbound/kafka_consumer.rs
+@@ -222,7 +222,7 @@ where
+                 }
+             },
+         };
+-        let span = kafka_util::consumer_span(message.inner(), EmailFocusGroup::GROUP_NAME);
++        let span = kafka_util::consumer_span(&**message.inner(), EmailFocusGroup::GROUP_NAME);
+         let thread_id = match message.decode_payload() {
+             Ok(FocusEvent::EmailMacroEvent(event)) => thread_to_classify(&event.event().event),
+             Err(_) => {
+diff --git a/services/email_service/src/api/context.rs b/services/email_service/src/api/context.rs
+index f5b185bd007..f89ed6c0f2e 100644
+--- a/services/email_service/src/api/context.rs
++++ b/services/email_service/src/api/context.rs
+@@ -27,7 +27,6 @@ use macro_authorization::{
+ };
+ use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
+ use std::sync::Arc;
+-use tokio_util::task::TaskTracker;
+ 
+ pub(crate) type AuthorizationService = MacroAuthorizationServiceImpl<MacroAuthJwtValidator>;
+ pub(crate) type CalendarGrantService = CalendarService<PgCalendarRepository>;
+@@ -44,7 +43,8 @@ pub(crate) type CalendarMutationSvc = CalendarMutationServiceImpl<
+ pub(crate) type EmailEntityAccessService = EntityAccessServiceImpl<PgAccessRepository>;
+ pub(crate) type EmailEntityAccessManagementService =
+     EntityAccessManagementServiceImpl<entity_access_management::outbound::PgRepository>;
+-pub(crate) type EmailEventBroker = MacroEventBrokerService<KafkaEventPublisher, TaskTracker>;
++pub(crate) type EmailEventBroker =
++    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>;
+ pub(crate) type MailboxInitializer =
+     email::domain::mailbox::initialization::MailboxInitializationService<
+         PgMailboxInitialization,
+diff --git a/services/email_service/src/bin/pubsub_workers/pubsub_workers.rs b/services/email_service/src/bin/pubsub_workers/pubsub_workers.rs
+index 2b66c4e1a40..108f24c14f0 100644
+--- a/services/email_service/src/bin/pubsub_workers/pubsub_workers.rs
++++ b/services/email_service/src/bin/pubsub_workers/pubsub_workers.rs
+@@ -134,7 +134,7 @@ async fn main() -> anyhow::Result<()> {
+     let macro_event_broker = MacroEventBrokerService::new(
+         KafkaEventPublisher::new(config.kafka_brokers.as_ref())
+             .context("failed to create kafka event publisher")?,
+-        event_broker_tracker.clone(),
++        macro_event_broker::TrackedSpawner::new(event_broker_tracker.clone()),
+     );
+ 
+     let contacts_ingress = Arc::new(email_service::composition::contacts_producer(
+diff --git a/services/email_service/src/composition.rs b/services/email_service/src/composition.rs
+index 10d7c3ba1af..8d14d60457b 100644
+--- a/services/email_service/src/composition.rs
++++ b/services/email_service/src/composition.rs
+@@ -20,7 +20,6 @@ use email::{
+ };
+ use feature_flags::outbound::posthog::PostHogFeatureFlags;
+ use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
+-use tokio_util::task::TaskTracker;
+ 
+ /// The contacts queue every email path publishes through: legacy messages
+ /// always, list-aware ones only once `contacts-list-writes` is on.
+@@ -70,7 +69,7 @@ pub type InboxHealth = InboxHealthService<
+     PgInboxHealth,
+     ProviderInboxHealth<
+         MicrosoftTokens,
+-        MacroEventBrokerService<KafkaEventPublisher, TaskTracker>,
++        MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>,
+         ContactsProducer,
+     >,
+ >;
+@@ -81,7 +80,7 @@ pub fn inbox_health(
+     auth: authentication_service_client::AuthServiceClient,
+     redis: crate::util::redis::RedisClient,
+     queue: sqs_client::SQS,
+-    broker: MacroEventBrokerService<KafkaEventPublisher, TaskTracker>,
++    broker: MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>,
+     contacts: std::sync::Arc<ContactsProducer>,
+ ) -> InboxHealth {
+     InboxHealthService::new(
+diff --git a/services/email_service/src/composition/api.rs b/services/email_service/src/composition/api.rs
+index 83ca815a3cc..d6bd0ef25f7 100644
+--- a/services/email_service/src/composition/api.rs
++++ b/services/email_service/src/composition/api.rs
+@@ -53,7 +53,8 @@ pub(crate) struct ApiDependencies {
+     pub dss_client: DocumentStorageServiceClient,
+     pub connection_gateway_client: connection_gateway_client::client::ConnectionGatewayClient,
+     pub jwt_args: JwtValidationArgs,
+-    pub macro_event_broker: MacroEventBrokerService<KafkaEventPublisher, TaskTracker>,
++    pub macro_event_broker:
++        MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>,
+     /// Drained at shutdown with the broker's publishes: calendar refreshes
+     /// follow a committed write, so they go out on it too.
+     pub event_broker_tracker: TaskTracker,
+diff --git a/services/email_service/src/composition/workers.rs b/services/email_service/src/composition/workers.rs
+index 756b63aa5e2..c892e3e3912 100644
+--- a/services/email_service/src/composition/workers.rs
++++ b/services/email_service/src/composition/workers.rs
+@@ -6,10 +6,10 @@ use crm::outbound::unfurl_resolver::UnfurlCompanyMetadataResolver;
+ use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
+ use notification::domain::service::SqsNotificationIngress;
+ use notification_outbound::queue::SqsQueue;
+-use tokio_util::task::TaskTracker;
+ 
+ /// The event broker used by pubsub workers, with publish tasks tracked for graceful shutdown.
+-pub type PubSubEventBroker = MacroEventBrokerService<KafkaEventPublisher, TaskTracker>;
++pub type PubSubEventBroker =
++    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>;
+ 
+ /// The concrete notification ingress service type.
+ pub type NotificationIngressType = SqsNotificationIngress<SqsQueue>;
+diff --git a/services/email_service/src/outbound/backfill_jobs/worker/effects/test.rs b/services/email_service/src/outbound/backfill_jobs/worker/effects/test.rs
+index 194ea6479c0..2f34365f023 100644
+--- a/services/email_service/src/outbound/backfill_jobs/worker/effects/test.rs
++++ b/services/email_service/src/outbound/backfill_jobs/worker/effects/test.rs
+@@ -84,7 +84,7 @@ async fn effects(
+         )),
+         macro_event_broker: macro_event_broker::MacroEventBrokerService::new(
+             macro_event_broker::KafkaEventPublisher::new("127.0.0.1:9").unwrap(),
+-            tokio_util::task::TaskTracker::new(),
++            macro_event_broker::TrackedSpawner::new(tokio_util::task::TaskTracker::new()),
+         ),
+         db,
+     }
+diff --git a/services/email_service/src/outbound/mailbox_projection/test.rs b/services/email_service/src/outbound/mailbox_projection/test.rs
+index f06f81f1d2a..6aba9f608a3 100644
+--- a/services/email_service/src/outbound/mailbox_projection/test.rs
++++ b/services/email_service/src/outbound/mailbox_projection/test.rs
+@@ -82,7 +82,7 @@ fn effects_with_contacts<
+         invitations: email::outbound::invitation_pg::InvitationPgRepository(db.clone()),
+         broker: macro_event_broker::MacroEventBrokerService::new(
+             macro_event_broker::KafkaEventPublisher::new("127.0.0.1:9").unwrap(),
+-            tokio_util::task::TaskTracker::new(),
++            macro_event_broker::TrackedSpawner::new(tokio_util::task::TaskTracker::new()),
+         ),
+         notification: Arc::new(notification::domain::service::SqsNotificationIngress {
+             queue: notification_outbound::queue::SqsQueue::new(sqs.clone(), UNUSED_URL.to_string()),
+diff --git a/services/email_service/src/outbound/scheduled_delivery.rs b/services/email_service/src/outbound/scheduled_delivery.rs
+index 5d1dac3de67..b9adcf9a735 100644
+--- a/services/email_service/src/outbound/scheduled_delivery.rs
++++ b/services/email_service/src/outbound/scheduled_delivery.rs
+@@ -23,7 +23,6 @@ use macro_event_broker::{KafkaEventPublisher, MacroEventBroker, MacroEventBroker
+ use macro_user_id::cowlike::CowLike as _;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use std::time::Instant;
+-use tokio_util::task::TaskTracker;
+ use uuid::Uuid;
+ 
+ use email::domain::scheduled_delivery::identity::process_sent_message;
+@@ -41,7 +40,8 @@ pub struct ScheduledDeliveryAdapter {
+         std::sync::Arc<dyn email::domain::attachment_access::AuthorizedAttachmentBytes>,
+     pub s3_client: s3_client::S3,
+     pub attachment_bucket: String,
+-    pub macro_event_broker: MacroEventBrokerService<KafkaEventPublisher, TaskTracker>,
++    pub macro_event_broker:
++        MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>,
+     pub read_receipts: email::domain::read_receipts::ReadReceiptService<
+         email::outbound::read_receipts_pg::ReadReceiptPgRepository,
+     >,
+diff --git a/services/email_service/src/pubsub/label_write_sim/world.rs b/services/email_service/src/pubsub/label_write_sim/world.rs
+index 8d88adad29c..e70cb33a4ee 100644
+--- a/services/email_service/src/pubsub/label_write_sim/world.rs
++++ b/services/email_service/src/pubsub/label_write_sim/world.rs
+@@ -67,7 +67,7 @@ pub type EmailSvc = EmailServiceImpl<
+     entity_access_management::domain::service::EntityAccessManagementServiceImpl<
+         entity_access_management::outbound::PgRepository,
+     >,
+-    MacroEventBrokerService<KafkaEventPublisher, TaskTracker>,
++    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>,
+ >;
+ 
+ pub struct Queues {
+@@ -251,7 +251,7 @@ impl World {
+         };
+         let broker = MacroEventBrokerService::new(
+             KafkaEventPublisher::new("127.0.0.1:9092").expect("kafka publisher"),
+-            TaskTracker::new(),
++            macro_event_broker::TrackedSpawner::new(TaskTracker::new()),
+         );
+         let crm_service = crm::domain::service::CrmServiceImpl::new(
+             crm::outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
+diff --git a/services/email_service/src/server.rs b/services/email_service/src/server.rs
+index 08b2ed46a2e..e343fe816bc 100644
+--- a/services/email_service/src/server.rs
++++ b/services/email_service/src/server.rs
+@@ -117,7 +117,7 @@ async fn run_server() -> anyhow::Result<()> {
+     let macro_event_broker = MacroEventBrokerService::new(
+         KafkaEventPublisher::new(config.kafka_brokers.as_ref())
+             .context("failed to create kafka event publisher")?,
+-        event_broker_tracker.clone(),
++        macro_event_broker::TrackedSpawner::new(event_broker_tracker.clone()),
+     );
+     let connection_gateway_client = connection_gateway_client::client::ConnectionGatewayClient::new(
+         config.internal_api_key.to_string(),
+diff --git a/services/search_processing_service/src/api/context.rs b/services/search_processing_service/src/api/context.rs
+index 383cfc2559c..0bea21542ec 100644
+--- a/services/search_processing_service/src/api/context.rs
++++ b/services/search_processing_service/src/api/context.rs
+@@ -4,7 +4,6 @@ use macro_authorization::{
+ };
+ use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
+ use std::sync::Arc;
+-use tokio_util::task::TaskTracker;
+ 
+ use crate::BackfillServiceImpl;
+ use crate::config::Config;
+@@ -12,7 +11,8 @@ use crate::domain::jobs::BackfillJobs;
+ use crate::outbound::backfill_control::DynamoBackfillControl;
+ 
+ pub(crate) type AuthorizationService = MacroAuthorizationServiceImpl<NoopMacroAuthJwtValidator>;
+-pub(crate) type SpsEventBroker = MacroEventBrokerService<KafkaEventPublisher, TaskTracker>;
++pub(crate) type SpsEventBroker =
++    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>;
+ 
+ #[derive(Clone, FromRef)]
+ pub(crate) struct ApiContext {
+diff --git a/services/search_processing_service/src/inbound/kafka_consumer.rs b/services/search_processing_service/src/inbound/kafka_consumer.rs
+index 6a3a30cb5cd..14d53adbea4 100644
+--- a/services/search_processing_service/src/inbound/kafka_consumer.rs
++++ b/services/search_processing_service/src/inbound/kafka_consumer.rs
+@@ -1079,7 +1079,7 @@ async fn poll_events<L: Lane>(
+                         }
+                     }
+                 };
+-                let kafka_message = message.inner();
++                let kafka_message = &**message.inner();
+                 let (span, decoded) =
+                     receive_record(kafka_message, || message.decode_payload().map(Into::into));
+                 let position = subscribed_topic(rdkafka::Message::topic(kafka_message)).map(|topic| {
+diff --git a/services/search_processing_service/src/main.rs b/services/search_processing_service/src/main.rs
+index d98034b2224..cf153ae1795 100644
+--- a/services/search_processing_service/src/main.rs
++++ b/services/search_processing_service/src/main.rs
+@@ -332,7 +332,7 @@ async fn main() -> anyhow::Result<()> {
+     let macro_event_broker = MacroEventBrokerService::new(
+         KafkaEventPublisher::new(config.kafka_brokers.as_ref())
+             .context("failed to create kafka event publisher")?,
+-        event_broker_tracker.clone(),
++        macro_event_broker::TrackedSpawner::new(event_broker_tracker.clone()),
+     );
+ 
+     #[cfg(feature = "processing")]

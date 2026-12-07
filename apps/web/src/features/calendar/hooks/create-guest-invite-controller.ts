@@ -21,7 +21,6 @@ import {
   canForwardInvitation,
   type GuestInviteRestriction,
   guestInviteRestrictionMessage,
-  guestInvitesRestrictedReason,
 } from '../utils/event-guest-editing';
 import { useCalendarPreferences } from '../utils/preferences';
 
@@ -193,15 +192,6 @@ export function createGuestInviteController(
         !current.teamProjection &&
         current.viewerCan.inviteGuests
       );
-    },
-    /**
-     * Why the viewer cannot add guests, shown above the guest list, and
-     * what they can do instead when the invitation can be forwarded.
-     */
-    restrictedReason: () => {
-      const reason = refusal() ?? guestInvitesRestrictedReason(event());
-      if (!reason) return undefined;
-      return guestInviteRestrictionMessage(reason, canForward());
     },
     send: (invitation: GuestInvitation) => {
       if (invitation.guests.length === 0) return;

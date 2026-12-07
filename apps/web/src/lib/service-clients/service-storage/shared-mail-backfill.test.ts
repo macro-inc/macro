@@ -45,7 +45,7 @@ type SharedThreadsFixture = {
 };
 const SHARED_THREADS_FIXTURE = resolve(
   dirname(fileURLToPath(import.meta.url)),
-  '../../../../../../crates/soup_filter_cache_adapter/fixtures',
+  '../../../../../../crates/local_cache/soup_filter_cache_adapter/fixtures',
   'web-shared-threads-email-filter.json'
 );
 

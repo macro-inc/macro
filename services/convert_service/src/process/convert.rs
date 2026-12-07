@@ -12,7 +12,7 @@ use std::{
 };
 
 use anyhow::Context;
-use model::convert::ConvertQueueMessage;
+use shared_types::convert::ConvertQueueMessage;
 use tracing::Instrument;
 
 use crate::{

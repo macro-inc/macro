@@ -13,7 +13,7 @@ runs:
       with:
         sparse-checkout: |
           .github/
-          crates/macro_db_client
+          crates/macro_db/macro_db_client
       env:
         GIT_HTTP_LOW_SPEED_LIMIT: '10000'
         GIT_HTTP_LOW_SPEED_TIME: '60'
@@ -58,4 +58,4 @@ runs:
       env:
         DATABASE_URL: ${{ steps.get-db-url.outputs.database_url }}
         MIGRATION_ENVIRONMENT: ${{ inputs.environment }}
-      working-directory: crates/macro_db_client
+      working-directory: crates/macro_db/macro_db_client

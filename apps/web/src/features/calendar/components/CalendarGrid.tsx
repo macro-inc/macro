@@ -51,6 +51,7 @@ import {
   taskDueFlagId,
   taskIdOfDueFlag,
 } from '../core/calendar-task';
+import { CALENDAR_SLOT_MINUTES } from '../core/composer-timing';
 import { DAY_DRAFT_ID, type DayDraftRangeBinding } from '../core/day-draft';
 import {
   type CalendarTaskDrop,
@@ -356,6 +357,8 @@ export interface CalendarGridProps {
   immovableEventIds?: ReadonlySet<string>;
   /** The unsaved phone Day-slot event is not part of persisted occurrence data. */
   dayDraft?: DayDraftRangeBinding;
+  /** The transient edited occurrence or new draft, never a persisted mutation target. */
+  composerPreviewId?: string;
   taskDues?: CalendarGridTaskDues;
   taskSessions?: CalendarGridTaskSessions;
   taskDrops?: CalendarGridTaskDrops;
@@ -428,13 +431,18 @@ export function CalendarGrid(props: CalendarGridProps) {
       const emphasized = occurrenceIds.some((id) =>
         props.emphasizedEventIds?.has(id)
       );
+      const preview =
+        props.composerPreviewId !== undefined &&
+        occurrenceIds.includes(props.composerPreviewId);
       const classNames = [
+        ...(preview ? ['calendar-composer-preview'] : []),
         ...(emphasized ? ['calendar-event-emphasized'] : []),
         ...(event.eventType === 'out_of_office'
           ? ['calendar-event-out-of-office']
           : []),
       ];
       const movable =
+        !preview &&
         props.onEventTimeChange !== undefined &&
         !props.immovableEventIds?.has(event.eventId);
       return {
@@ -603,6 +611,11 @@ export function CalendarGrid(props: CalendarGridProps) {
   ]);
   const handleEventClick = ({ el, event, jsEvent }: EventClickArg) => {
     jsEvent.preventDefault();
+    if (
+      props.composerPreviewId !== undefined &&
+      calendarEventRenderIds(event).includes(props.composerPreviewId)
+    )
+      return;
     if (isSessionBlockId(event.id)) {
       props.taskSessions?.select(event.id, el);
       return;
@@ -733,7 +746,7 @@ export function CalendarGrid(props: CalendarGridProps) {
       // A zero-distance selection lets a click create one snapped time slot,
       // while pointer movement still supports selecting a longer range.
       selectMinDistance={0}
-      snapDuration="00:30:00"
+      snapDuration={{ minutes: CALENDAR_SLOT_MINUTES }}
       select={(selection) => props.selection.onDateSelect?.(selection)}
       dateClick={(selection) => props.selection.onDateClick?.(selection)}
       eventClick={
