@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE email_threads SET project_id = $2, updated_at = NOW() WHERE project_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7d6733678528948b9340fd2bbaf9a75e5e4c117b73fc1b9e9751dfb0a4fb5f4b"
+}
