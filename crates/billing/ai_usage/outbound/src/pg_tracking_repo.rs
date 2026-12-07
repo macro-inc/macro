@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, types::Json};
 
 use super::pg_financial_usage_repo::{StateData, infrastructure_error};
+use ai_usage_core::CallDiagnostics;
 use ai_usage_core::financial::*;
 use ai_usage_core::ports::{AiFeature, FinancialFuture};
 use ai_usage_core::tracking::{
@@ -67,7 +68,11 @@ impl UsageTracking for PgTrackingRepo {
         })
     }
 
-    fn finalize(&self, evidence: FinalizeInvocation) -> FinancialFuture<'_, WriteDisposition> {
+    fn finalize(
+        &self,
+        evidence: FinalizeInvocation,
+        diagnostics: CallDiagnostics,
+    ) -> FinancialFuture<'_, WriteDisposition> {
         Box::pin(async move {
             let id = evidence.invocation_id;
             let state = observation_state(evidence);
@@ -91,11 +96,24 @@ impl UsageTracking for PgTrackingRepo {
                 WriteDisposition::Replayed
             } else {
                 let data = Json(StateData::from_state(&state)?);
+                let cache = diagnostics.prompt_cache.as_ref();
                 sqlx::query!(
-                    r#"UPDATE ai_usage_observation SET finalization = $2, finalized_at = now()
+                    r#"UPDATE ai_usage_observation
+                       SET finalization = $2, finalized_at = now(), service_tier = $3,
+                           prompt_cache_outcome = $4, prompt_cache_provider_reason = $5,
+                           prompt_cache_derived_reason = $6, prompt_cache_changed_section = $7
                        WHERE invocation_id = $1"#,
                     id.as_uuid(),
                     data as _,
+                    diagnostics.service_tier.as_ref().map(ToString::to_string),
+                    cache.map(|cache| cache.outcome.to_string()),
+                    cache
+                        .and_then(|cache| cache.provider_reason.as_ref())
+                        .map(ToString::to_string),
+                    cache
+                        .and_then(|cache| cache.derived_reason)
+                        .map(|reason| reason.to_string()),
+                    cache.and_then(|cache| cache.changed_section),
                 )
                 .execute(&mut *tx)
                 .await
