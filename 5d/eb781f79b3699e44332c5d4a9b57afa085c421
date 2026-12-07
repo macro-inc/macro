@@ -1,0 +1,24 @@
+crates/connector/connector_testkit/tests/contracts.rs
+  s_cc9617d6eeba8e::t_c407fa52a9fbd8 1-2,17-18
+  s_cc9617d6eeba8e::t_310d9104d91782 19
+crates/connector/connector_testkit/tests/contracts/bite.rs
+  s_cc9617d6eeba8e::t_7f1c9c07995206 23
+  s_cc9617d6eeba8e::t_bc3c23fbc5dfa2 1-5,7-13,15-22,24-68,78-101,108-114,120-232,239-375,380-511,515-742
+  s_cc9617d6eeba8e::t_28b5dc110c5cab 6,14,69-77,102-107,115-119,233-238,376-379,512-514
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5deb781f79b3699e44332c5d4a9b57afa085c421",
+  "prompts": {},
+  "sessions": {
+    "s_cc9617d6eeba8e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "af377ed7-1184-44ef-b7c5-7ebc20960d80",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

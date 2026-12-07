@@ -1,0 +1,36 @@
+crates/connector/connector_testkit/src/world/flow.rs
+  s_d88bf6afe73d0b::t_835efa91545bbc 15,200-202,209
+crates/connector/connector_testkit/src/canary.rs
+  s_d88bf6afe73d0b::t_835efa91545bbc 10-11,21-22,37-40,42,48,53-58
+  s_d88bf6afe73d0b::t_e67c1233d785af 59-60
+crates/connector/connector_testkit/Cargo.toml
+  s_d88bf6afe73d0b::t_835efa91545bbc 25-26
+crates/connector/connector_testkit/src/browser.rs
+  s_d88bf6afe73d0b::t_835efa91545bbc 181-183
+crates/connector/connector_testkit/src/canary/logs.rs
+  s_d88bf6afe73d0b::t_835efa91545bbc 1-124
+crates/connector/connector_testkit/src/world/call.rs
+  s_d88bf6afe73d0b::t_fa82c36b3ee666 51-52,60-65
+crates/connector/connector_testkit/src/world/leaks/test.rs
+  s_d88bf6afe73d0b::t_7d1bd456d27266 1-139
+crates/connector/connector_testkit/src/world/leaks.rs
+  s_d88bf6afe73d0b::t_fa82c36b3ee666 7,9,39-48,64-75,77,83-90,115-117
+Cargo.lock
+  s_d88bf6afe73d0b::t_b8bbedd4f958e4 7700-7701
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6004a24dbadc8eb6f07bcce327f8c18c08f12dd5",
+  "prompts": {},
+  "sessions": {
+    "s_d88bf6afe73d0b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "09bf3a6c-41bb-4938-bf34-5a700b900958",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
