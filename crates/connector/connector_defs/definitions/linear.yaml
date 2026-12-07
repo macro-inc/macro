@@ -1,0 +1,29 @@
+# Linear (Connect app `linear`), on Macro's own Linear OAuth app "Macro
+# Connect": its REST/GraphQL token also serves Linear's MCP server
+# (mcp.linear.app, an allowed host), so one consent covers both, as in
+# Connect (`serves_mcp`). Client auth in the form body (ClientAuth::Post).
+# Scopes are comma-joined on the authorize URL (hook `comma_scopes`).
+# Revoke: POST /oauth/revoke with the token as Bearer (hook `bearer_revoke`).
+id: linear
+name: Linear
+connect:
+  kind: oauth2_code
+  authorize_url: https://linear.app/oauth/authorize
+  token_url: https://api.linear.app/oauth/token
+  scopes: [read, write]
+  revoke_url: https://api.linear.app/oauth/revoke
+api:
+  base_url: https://api.linear.app
+  allowed_hosts: [mcp.linear.app]
+  auth: { kind: bearer }
+# Linear's API is GraphQL only: the `viewer` query
+# (linear.app/developers/graphql) is sent by hook `linear_viewer`, which
+# reads these pointers.
+identify:
+  request: POST /graphql
+  account_id: /data/viewer/id
+  label: /data/viewer/email
+hooks:
+  connect: comma_scopes
+  identify: linear_viewer
+  revoker: bearer_revoke

@@ -1,0 +1,16 @@
+# ClickUp's MCP server, https://mcp.clickup.com/mcp (Connect app `clickup`), signed in by MCP
+# authorization; Connect's client was dynamic client registration (DCR).
+id: clickup-mcp
+name: ClickUp
+connect:
+  kind: mcp_oauth
+api:
+  base_url: https://mcp.clickup.com
+  mcp_endpoint: /mcp
+  auth: { kind: bearer }
+# MCP has no "who am I": the account is the server itself, proven by one
+# server/discover call at the endpoint.
+identify:
+  request: POST /
+  account_id: /result/serverInfo/name
+  label: /result/serverInfo/name

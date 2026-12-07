@@ -1,0 +1,33 @@
+# Notion's REST API (Connect's hidden `notion:api` row, a second consent
+# after the MCP one), on Macro's own public Notion integration "Macro
+# Connect". Notion's MCP server is `notion-mcp`, signed in separately.
+# Notion's token endpoint takes JSON with Basic client auth (hook
+# `json_basic_token`, code exchange and refresh); its revoke takes JSON
+# {"token"} with Basic auth (hook `json_basic_revoke`).
+id: notion
+name: Notion
+connect:
+  kind: oauth2_code
+  authorize_url: https://api.notion.com/v1/oauth/authorize
+  token_url: https://api.notion.com/v1/oauth/token
+  params:
+    owner: user
+  token_config:
+    workspace_id: /workspace_id
+  revoke_url: https://api.notion.com/v1/oauth/revoke
+api:
+  base_url: https://api.notion.com
+  auth: { kind: bearer }
+  headers:
+    # The version Macro's Notion importer reads (crates/importers/import_notion).
+    Notion-Version: "2026-03-11"
+# GET /v1/users/me (developers.notion.com/reference/get-self): with an OAuth
+# token, the integration's bot user for that workspace. The bot ID is one
+# per workspace install, so a second workspace is a second account.
+identify:
+  request: GET /v1/users/me
+  account_id: /id
+  label: /bot/workspace_name
+hooks:
+  token_request: json_basic_token
+  revoker: json_basic_revoke

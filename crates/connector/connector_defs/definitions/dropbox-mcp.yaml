@@ -1,0 +1,34 @@
+# Dropbox's MCP server, https://mcp.dropbox.com/mcp (Connect app `dropbox`),
+# on Macro's own Dropbox app (lqfpiw0go1y7rem, development status).
+#
+# Authorize as Connect does (rmcp): PKCE, `resource` = the server URL, and
+# token_access_type=offline for a refresh token; the endpoints are the ones
+# its discovery returns (Connect's recorded metadata,
+# tests/vendor_observations/dropbox). A Dropbox token also reaches the REST
+# API (api.dropboxapi.com, content.dropboxapi.com).
+# Revoke: POST /2/auth/token/revoke with the token as Bearer (hook
+# `bearer_revoke`); it ends that refresh token's chain only.
+id: dropbox-mcp
+name: Dropbox
+connect:
+  kind: oauth2_code
+  authorize_url: https://www.dropbox.com/oauth2/authorize
+  token_url: https://api.dropboxapi.com/oauth2/token
+  pkce: true
+  params:
+    token_access_type: offline
+    resource: https://mcp.dropbox.com/mcp
+  revoke_url: https://api.dropboxapi.com/2/auth/token/revoke
+api:
+  base_url: https://mcp.dropbox.com
+  allowed_hosts: [api.dropboxapi.com, content.dropboxapi.com]
+  mcp_endpoint: /mcp
+  auth: { kind: bearer }
+# MCP has no "who am I": the account is the server itself, proven by one
+# server/discover call at the endpoint.
+identify:
+  request: POST /
+  account_id: /result/serverInfo/name
+  label: /result/serverInfo/name
+hooks:
+  revoker: bearer_revoke
