@@ -435,6 +435,7 @@ export function Channel(props: ChannelProps) {
       shown: paneShown,
       record: () => recordChannelViewWhenIdle(props.channelId, directory),
       // "New" on return means new since the tab was left.
+      onLeave: () => activityTracker.leave(),
       onReturn: () => activityTracker.resume(),
     });
   }

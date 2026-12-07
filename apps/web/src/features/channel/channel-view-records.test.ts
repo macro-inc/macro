@@ -11,6 +11,7 @@ function setup(initial: { ready: boolean; shown: boolean }) {
       ready,
       shown,
       record: () => records.push('view'),
+      onLeave: () => records.push('leave'),
       onReturn: () => records.push('return'),
     });
     return dispose;
@@ -31,9 +32,15 @@ describe('createChannelViewRecords', () => {
   it('records when its tab parks, and on return starts a new visit and records again', () => {
     const channel = setup({ ready: true, shown: true });
     channel.setShown(false);
-    expect(channel.records).toEqual(['view', 'view']);
+    expect(channel.records).toEqual(['view', 'leave', 'view']);
     channel.setShown(true);
-    expect(channel.records).toEqual(['view', 'view', 'return', 'view']);
+    expect(channel.records).toEqual([
+      'view',
+      'leave',
+      'view',
+      'return',
+      'view',
+    ]);
   });
 
   it('records nothing when a parked channel unmounts (its tab is closed or discarded)', () => {

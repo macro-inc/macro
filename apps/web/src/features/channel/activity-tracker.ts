@@ -10,9 +10,11 @@ export type ActivityTracker = {
   newMessagesDismissed: Accessor<boolean>;
   dismissNewMessages: () => void;
   isNewMessage: (message: NewMessageCheckable) => boolean;
+  /** The visit ends, as when its background tab parks. */
+  leave: () => void;
   /**
    * Starts a new visit, as when a background tab shows again: what's new is
-   * counted from the view recorded when it was left.
+   * counted from when the last visit ended (or a later recorded view).
    */
   resume: () => void;
 };
@@ -31,6 +33,8 @@ export function createActivityTracker(
   // Each visit (the open, then each return to a background tab) freezes its
   // own start and last view.
   const [visit, setVisit] = createSignal(0);
+  // When the last visit ended. Its recorded view may still be in flight.
+  let leftAt: Date | undefined;
   const openedChannelAt = createMemo(on(visit, () => new Date()));
 
   // Freeze lastViewedAt at the value present when the visit started.
@@ -42,7 +46,10 @@ export function createActivityTracker(
   }>((prev) => {
     const current = visit();
     if (prev?.visit === current && prev.value !== undefined) return prev;
-    return { visit: current, value: props.lastViewedAt() };
+    const viewed = props.lastViewedAt();
+    const value =
+      leftAt && (!viewed || new Date(viewed) < leftAt) ? leftAt : viewed;
+    return { visit: current, value };
   });
 
   const isNewMessage = (message: NewMessageCheckable) =>
@@ -57,6 +64,10 @@ export function createActivityTracker(
     setNewMessagesDismissed(true);
   };
 
+  const leave = () => {
+    leftAt = new Date();
+  };
+
   const resume = () => {
     batch(() => {
       setNewMessagesDismissed(false);
@@ -66,6 +77,7 @@ export function createActivityTracker(
 
   return {
     openedAt: openedChannelAt,
+    leave,
     resume,
     isNewMessage,
     newMessagesDismissed,

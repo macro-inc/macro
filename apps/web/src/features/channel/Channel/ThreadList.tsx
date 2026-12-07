@@ -669,7 +669,9 @@ export function ThreadList(props: ThreadListProps) {
   };
   createEffect(
     on(live, (isLive) => {
-      if (isLive && pendingRows.size > 0) flushRowMeasurements();
+      // Held markdown catches up in effects of this same flush; measure
+      // after them, as a fresh mount does.
+      if (isLive && pendingRows.size > 0) queueMicrotask(flushRowMeasurements);
     })
   );
 

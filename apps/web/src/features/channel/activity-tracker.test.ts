@@ -42,4 +42,25 @@ describe('createActivityTracker', () => {
     expect(tracker.isNewMessage(beforeOpen)).toBe(false);
     dispose();
   });
+
+  it('counts from when the tab was left while that view is still in flight', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-01T10:00:00Z'));
+    const { tracker, dispose } = createRoot((dispose) => ({
+      tracker: createActivityTracker({
+        lastViewedAt: () => '2026-01-01T09:00:00Z',
+        userId: () => 'me',
+      }),
+      dispose,
+    }));
+    // Seen live during the first visit.
+    const seenLive = message('2026-01-01T10:02:00Z');
+    vi.setSystemTime(new Date('2026-01-01T10:05:00Z'));
+    tracker.leave();
+    vi.setSystemTime(new Date('2026-01-01T10:06:00Z'));
+    tracker.resume();
+    expect(tracker.isNewMessage(seenLive)).toBe(false);
+    expect(tracker.isNewMessage(message('2026-01-01T10:05:30Z'))).toBe(true);
+    dispose();
+  });
 });
