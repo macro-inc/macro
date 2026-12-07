@@ -9,7 +9,7 @@ const contract = JSON.parse(
   readFileSync(
     join(
       import.meta.dir,
-      '../../../../../crates/brain_gateway/contract/refusals.json'
+      '../../../../../crates/ai/teammates/brain_gateway/contract/refusals.json'
     ),
     'utf8'
   )

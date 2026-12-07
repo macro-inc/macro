@@ -1,5 +1,6 @@
-# Shared by the browser network scripts (agent-browser-net, -check,
-# -switch and agent-browser).
+# Shared by the browser's scripts (agent-browser-check and -switch), which
+# read what the guest daemon publishes (`teammates_admin guest`,
+# `guest/browser.rs`).
 
 # `write_json <file> <json> [<umask>]`: atomically, 0600 unless <umask>
 # says otherwise; whatever is where the file is staged is removed first,
@@ -10,41 +11,11 @@ write_json() {
   mv -fT "$1.partial" "$1"
 }
 
-# `curl_failure <curl exit> [<CONNECT status>]`: curl's failure as a fixed
-# category for the journal, never curl's own words (they name hosts):
-# `timeout`; `auth` (the proxy refused the credentials); `tunnel_refused`
-# (the proxy refused the tunnel); `connect` (anything else: no connection,
-# no answer).
-curl_failure() {
-  local connect=${2:-000}
-  if (($1 == 28)); then
-    echo timeout
-  elif [[ $connect == 407 ]]; then
-    echo auth
-  elif [[ $connect != 000 && $connect != 200 ]]; then
-    echo tunnel_refused
-  else
-    echo connect
-  fi
-}
-
-# `known_failure <category>`: <category> if it is one of ours, else
-# `unknown`, so the journal only ever gets fixed words.
-known_failure() {
-  case $1 in
-    connect | timeout | auth | tunnel_refused | forwarder | exited | status | invalid | setting | expired | config)
-      echo "$1"
-      ;;
-    *) echo unknown ;;
-  esac
-}
-
 # jq definitions. The browser part of a setting is what Chromium starts
 # with, never the proxy's credentials:
 # - `browser_valid`: a browser part that can be used as it is.
 # - `browser_part`: the browser part of a setting or of a published one.
 # - `browser_key`: what the running browser must match, or be restarted.
-# - `setting_valid`: a whole residential setting from Macro.
 # shellcheck disable=SC2016
 browser_jq='
 def browser_valid:
@@ -66,15 +37,4 @@ def browser_part:
   else {mode, reason, failure: (.failure // null), fallback: (.fallback // null)} end;
 def browser_key:
   if .mode == "residential" then {mode, timeZone, locale, bypass} else {mode, reason} end;
-def setting_valid:
-  .mode == "residential" and browser_valid
-  and (.proxyId | type == "string" and test("^[A-Za-z0-9-]{1,64}$"))
-  and (.generation | type == "number" and . == floor and . >= 0)
-  and (.validForSeconds == null or (.validForSeconds | type == "number" and . == floor))
-  and (.upstream | type == "object"
-    and (.scheme | IN("http", "https", "socks5"))
-    and (.host | type == "string" and test("^[A-Za-z0-9.:\\[\\]-]+$"))
-    and (.port | type == "number" and . == floor and . >= 1 and . <= 65535)
-    and (.username | type == "string")
-    and (.password | type == "string"));
 '

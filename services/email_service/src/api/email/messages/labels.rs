@@ -3,14 +3,19 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use email::domain::message_labels::{
-    MAX_MESSAGE_LABEL_BATCH, MessageLabelChange, MessageLabelError, StageFailure,
-};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::ErrorResponse;
+use shared_types::response::ErrorResponse;
 use std::borrow::Cow;
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {
+    email_core::message_labels::MAX_MESSAGE_LABEL_BATCH,
+    email_core::message_labels::MessageLabelChange, email_core::message_labels::MessageLabelError,
+    email_core::message_labels::StageFailure,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, ToSchema)]
 pub struct UpdateLabelBatchRequest {
@@ -106,9 +111,7 @@ fn error_response<E>(error: MessageLabelError<E>) -> Response {
         ),
         MessageLabelError::Contended => (
             StatusCode::CONFLICT,
-            email::domain::models::EmailErr::Contended
-                .to_string()
-                .into(),
+            email_core::models::EmailErr::Contended.to_string().into(),
         ),
         MessageLabelError::Unqueued(_) | MessageLabelError::Command(_) => (
             StatusCode::INTERNAL_SERVER_ERROR,

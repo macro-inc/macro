@@ -8,7 +8,10 @@ import { createCopyState } from '../utils/create-copy-state';
 import { Button, type ButtonProps } from './Button';
 
 export type CopyButtonProps<T extends ValidComponent = 'button'> =
-  PolymorphicProps<T, Omit<ButtonProps, 'as'>> & { icon?: JSX.Element };
+  PolymorphicProps<T, Omit<ButtonProps, 'as'>> & {
+    icon?: JSX.Element;
+    copiedTooltip?: ButtonProps['tooltip'];
+  };
 
 /**
  * Button with an explicit icon that blurs and fades to a check on copy success.
@@ -27,6 +30,8 @@ export function CopyButton<T extends ValidComponent = 'button'>(
     'ref',
     'as',
     'icon',
+    'tooltip',
+    'copiedTooltip',
   ]);
   let button!: HTMLButtonElement;
   const { copy, copied } = createCopyState();
@@ -47,6 +52,9 @@ export function CopyButton<T extends ValidComponent = 'button'>(
     <Dynamic
       component={local.as ?? Button}
       {...rest}
+      tooltip={
+        copied() ? (local.copiedTooltip ?? local.tooltip) : local.tooltip
+      }
       ref={mergeRefs((element) => (button = element), local.ref)}
       on:click={onClick}
     >

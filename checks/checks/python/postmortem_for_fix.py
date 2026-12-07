@@ -5,19 +5,31 @@ the same area can find it (postmortems/README.md, the `postmortem` skill). The
 file is `postmortems/<YYYY>/<YYYY-MM-DD>-pr<N>-<slug>.md`, named with this PR's
 number.
 
-Runs in CI's PR Postmortem Check, which sets PR_TITLE and PR_NUMBER and passes
-the PR's added and changed files in PR_FILES, one JSON-encoded path per line,
-so a path with spaces or newlines stays one path. Without PR_TITLE
-(locally, or under `checks/run.py`) there is no pull request to check, so it
-passes.
+CI's repository checks set PR_TITLE, PR_NUMBER and PR_BASE, the commit the
+PR's changes are diffed against; the PR's added and changed files are
+`git diff PR_BASE HEAD`. Without PR_TITLE (locally, or under `checks/run.py`
+outside a pull request) there is no pull request to check, so it passes. To
+check a branch by hand: `PR_TITLE='fix(x): y' PR_NUMBER=123
+PR_BASE=origin/main python3 checks/checks/python/postmortem_for_fix.py`.
 """
 
-import json
 import os
 import re
+import subprocess
 import sys
 
 FIX_TITLE = re.compile(r"^fix\b", re.IGNORECASE)
+
+
+def changed_files(base: str) -> list[str]:
+    """Files added or changed since `base`, NUL-separated so any name stays one path."""
+    diff = subprocess.run(
+        ["git", "diff", "-z", "--name-only", "--no-renames", "--diff-filter=d", base, "HEAD"],
+        check=True,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    return [path for path in diff.stdout.split("\0") if path]
 
 
 def main() -> int:
@@ -27,7 +39,7 @@ def main() -> int:
     if not FIX_TITLE.match(title):
         return 0
     number = os.environ["PR_NUMBER"]
-    files = [json.loads(line) for line in os.environ.get("PR_FILES", "").splitlines() if line.strip()]
+    files = changed_files(os.environ["PR_BASE"])
     name = re.compile(rf"^postmortems/\d{{4}}/\d{{4}}-\d{{2}}-\d{{2}}-pr{number}-[a-z0-9-]+\.md$")
     if any(name.match(path) for path in files):
         return 0

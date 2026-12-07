@@ -30,6 +30,7 @@ export function RoutineAiComposer(props: {
   defaultModel: string;
   decisionsEnabled: boolean;
   disabled?: boolean;
+  inline?: boolean;
 }) {
   const context = useComposerContext({
     defaultModel: () => props.defaultModel,
@@ -58,6 +59,7 @@ export function RoutineAiComposer(props: {
       onDescribe={describe}
       initialValue={props.initialDescription}
       disabled={props.disabled}
+      inline={props.inline}
     />
   );
 }

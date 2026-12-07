@@ -7,8 +7,8 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use hosted_runtimes::domain::host_admin::{HostCommand, HostOutcome, HostSettings, HostState};
-use teammates_control::domain::{AdminCommand, AdminOutcome};
+use hosted_runtimes_core::host_admin::{HostCommand, HostOutcome, HostSettings, HostState};
+use teammates_control_core::{AdminCommand, AdminOutcome};
 
 use crate::cli::{Context, Exit, Failure, Outcome};
 use crate::confirm;

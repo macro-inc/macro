@@ -6,50 +6,70 @@ use crate::util::gmail::send::{
 };
 use anyhow::Context;
 use chrono::Utc;
-use email::domain::events::{
-    EmailEventOrigin, EmailMacroEvent, MessageDeletedMetadata, MessageSentMetadata,
-};
-use email::domain::ports::EmailMessageEnqueuer as _;
-use email::domain::scheduled_delivery::parent::{
-    PARENT_RETRY_SECONDS, ParentSchedule, waits_for_parent,
-};
-use email::domain::scheduled_delivery::state::{
-    self as delivery, DeliveryClaim, ProviderAcceptance,
-};
-use email::domain::scheduled_delivery::{
-    ClaimedDelivery, DELIVERY_LEASE_SECONDS, DeliveryPause, PREPARATION_RETRY_SECONDS,
-    PreparationError, RECONCILIATION_DELAY_SECONDS, ScheduledDeliveryRepo, ScheduledMessageSender,
-    SubmissionError,
-    attachments::{ApprovedAttachments, AttachmentSnapshotMismatch},
-};
-use email::domain::send_attempt::{PreparedSendContentUnavailable, SendSnapshot};
-use email_api_client::domain::models::{EmailApiError, PreparedSendMessage, SendRequest, SentIds};
-use macro_event_broker::{KafkaEventPublisher, MacroEventBroker, MacroEventBrokerService};
+use email_api_client_core::models::{EmailApiError, PreparedSendMessage, SendRequest, SentIds};
+use email_core::ports::EmailMessageEnqueuer as _;
+use email_types::service::{attachment::AttachmentDraft, link::Link, message::MessageToSend};
 use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
-use models_email::service::{attachment::AttachmentDraft, link::Link, message::MessageToSend};
 use std::time::Instant;
-use tokio_util::task::TaskTracker;
 use uuid::Uuid;
+use {
+    email_core::events::EmailEventOrigin, email_core::events::EmailMacroEvent,
+    email_core::events::MessageDeletedMetadata, email_core::events::MessageSentMetadata,
+};
+use {
+    email_core::scheduled_delivery::ClaimedDelivery,
+    email_core::scheduled_delivery::DELIVERY_LEASE_SECONDS,
+    email_core::scheduled_delivery::DeliveryPause,
+    email_core::scheduled_delivery::PREPARATION_RETRY_SECONDS,
+    email_core::scheduled_delivery::PreparationError,
+    email_core::scheduled_delivery::RECONCILIATION_DELAY_SECONDS,
+    email_core::scheduled_delivery::ScheduledDeliveryRepo,
+    email_core::scheduled_delivery::ScheduledMessageSender,
+    email_core::scheduled_delivery::SubmissionError,
+    email_core::scheduled_delivery::attachments::ApprovedAttachments,
+    email_core::scheduled_delivery::attachments::AttachmentSnapshotMismatch,
+};
+use {
+    email_core::scheduled_delivery::parent::PARENT_RETRY_SECONDS,
+    email_core::scheduled_delivery::parent::ParentSchedule,
+    email_core::scheduled_delivery::parent::waits_for_parent,
+};
+use {
+    email_core::scheduled_delivery::state as delivery,
+    email_core::scheduled_delivery::state::DeliveryClaim,
+    email_core::scheduled_delivery::state::ProviderAcceptance,
+};
+use {
+    email_core::send_attempt::PreparedSendContentUnavailable,
+    email_core::send_attempt::SendSnapshot,
+};
+use {
+    macro_event_broker_core::MacroEventBroker, macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+};
 
-use email::domain::scheduled_delivery::identity::process_sent_message;
+use email_core::scheduled_delivery::identity::process_sent_message;
 
 mod content;
 
 /// Concrete worker adapters, wired by the scheduled worker's composition root.
 pub struct ScheduledDeliveryAdapter {
     pub db: sqlx::PgPool,
-    pub forwarded_attachments: email::domain::forwarded_attachments::ForwardedAttachmentService<
+    pub forwarded_attachments: email_core::forwarded_attachments::ForwardedAttachmentService<
         crate::outbound::forwarded_attachments::PgForwardedAttachmentRepo,
     >,
     pub email_api: GmailApi,
     pub attachment_bytes:
-        std::sync::Arc<dyn email::domain::attachment_access::AuthorizedAttachmentBytes>,
+        std::sync::Arc<dyn email_core::attachment_access::AuthorizedAttachmentBytes>,
     pub s3_client: s3_client::S3,
     pub attachment_bucket: String,
-    pub macro_event_broker: MacroEventBrokerService<KafkaEventPublisher, TaskTracker>,
-    pub read_receipts: email::domain::read_receipts::ReadReceiptService<
-        email::outbound::read_receipts_pg::ReadReceiptPgRepository,
+    pub macro_event_broker: MacroEventBrokerService<
+        KafkaEventPublisher,
+        macro_event_broker_outbound::spawner::TrackedSpawner,
+    >,
+    pub read_receipts: email_core::read_receipts::ReadReceiptService<
+        email_outbound::read_receipts_pg::ReadReceiptPgRepository,
     >,
     /// Wakes a reply again once it has waited for the message it answers.
     pub scheduled_queue: sqs_client::SQS,
@@ -78,8 +98,10 @@ impl ScheduledDeliveryRepo for ScheduledDeliveryAdapter {
             return Ok(());
         };
         if let Some(deleted) =
-            email::domain::scheduled_delivery::deletion::reconcile_deferred_deletion(
-                &self.db, link_id, message_id,
+            email_core::scheduled_delivery::deletion::reconcile_deferred_deletion(
+                &email_outbound::scheduled_delivery_pg::PgDeliveryStore(&self.db),
+                link_id,
+                message_id,
             )
             .await?
         {
@@ -129,7 +151,7 @@ impl ScheduledDeliveryRepo for ScheduledDeliveryAdapter {
             return Ok(None);
         }
         Ok(
-            delivery::claim_delivery(&self.db, link_id, message_id, DELIVERY_LEASE_SECONDS)
+            delivery::claim_delivery(&email_outbound::scheduled_delivery_pg::PgDeliveryStore(&self.db), link_id, message_id, DELIVERY_LEASE_SECONDS)
                 .await?
                 .map(|delivery| {
                     let now = Utc::now();
@@ -150,7 +172,12 @@ impl ScheduledDeliveryRepo for ScheduledDeliveryAdapter {
     }
 
     async fn begin_send(&self, claim: &ScheduledClaim) -> anyhow::Result<bool> {
-        delivery::begin_submission(&self.db, &claim.delivery, DELIVERY_LEASE_SECONDS).await
+        delivery::begin_submission(
+            &email_outbound::scheduled_delivery_pg::PgDeliveryStore(&self.db),
+            &claim.delivery,
+            DELIVERY_LEASE_SECONDS,
+        )
+        .await
     }
 
     async fn record_acceptance(
@@ -165,18 +192,32 @@ impl ScheduledDeliveryRepo for ScheduledDeliveryAdapter {
             provider_id,
             provider_thread_id: sent.message.provider_thread_id.clone(),
         };
-        delivery::record_acceptance(&self.db, &claim.delivery, &acceptance).await
+        delivery::record_acceptance(
+            &email_outbound::scheduled_delivery_pg::PgDeliveryStore(&self.db),
+            &claim.delivery,
+            &acceptance,
+        )
+        .await
     }
 
     async fn release(&self, claim: &ScheduledClaim) -> anyhow::Result<()> {
-        delivery::release_preparation(&self.db, &claim.delivery, PREPARATION_RETRY_SECONDS).await
+        delivery::release_preparation(
+            &email_outbound::scheduled_delivery_pg::PgDeliveryStore(&self.db),
+            &claim.delivery,
+            PREPARATION_RETRY_SECONDS,
+        )
+        .await
     }
 
     async fn await_parent(&self, claim: &ScheduledClaim) -> anyhow::Result<()> {
-        delivery::release_preparation(&self.db, &claim.delivery, PARENT_RETRY_SECONDS).await?;
+        delivery::release_preparation(
+            &email_outbound::scheduled_delivery_pg::PgDeliveryStore(&self.db),
+            &claim.delivery,
+            PARENT_RETRY_SECONDS,
+        )
+        .await?;
         // If this is lost, the recovery scan queues the reply once its short lease ends.
-        let _ = self
-            .scheduled_queue
+        let _ = email_outbound::sqs_enqueuer::SqsEmailEnqueuer(self.scheduled_queue.clone())
             .enqueue_scheduled_message(
                 claim.link.id,
                 claim.delivery.schedule.message_id,
@@ -191,7 +232,7 @@ impl ScheduledDeliveryRepo for ScheduledDeliveryAdapter {
 
     async fn pause(&self, claim: &ScheduledClaim, reason: DeliveryPause) -> anyhow::Result<()> {
         delivery::pause_delivery(
-            &self.db,
+            &email_outbound::scheduled_delivery_pg::PgDeliveryStore(&self.db),
             &claim.delivery,
             reason == DeliveryPause::Unconfirmed,
             RECONCILIATION_DELAY_SECONDS,
@@ -227,14 +268,23 @@ impl ScheduledDeliveryRepo for ScheduledDeliveryAdapter {
                 .context("provider accepted send without a thread ID")?,
         )
         .await?;
-        if !delivery::complete_delivery(tx.as_mut(), &claim.delivery).await? {
+        if !delivery::complete_delivery(
+            &mut email_outbound::scheduled_delivery_pg::PgDeliveryTx(tx.as_mut()),
+            &claim.delivery,
+        )
+        .await?
+        {
             tracing::info!(
                 event = "email_send.completion_fenced",
                 "stale claim cannot persist email completion"
             );
             return Ok(());
         }
-        let result = process_sent_message(tx.as_mut(), &mut message_to_send).await;
+        let result = process_sent_message(
+            &mut email_outbound::scheduled_delivery_pg::PgDeliveryTx(tx.as_mut()),
+            &mut message_to_send,
+        )
+        .await;
 
         match result {
             Ok(_) => {
@@ -259,7 +309,7 @@ impl ScheduledDeliveryRepo for ScheduledDeliveryAdapter {
                 if let (Some(message_db_id), Some(thread_db_id)) =
                     (message_to_send.db_id, message_to_send.thread_db_id)
                 {
-                    agent_correlation::context::scope(
+                    agent_attribution::context::scope(
                         scheduled_message.agent_correlation_id,
                         async {
                             let _ = ctx
@@ -626,7 +676,7 @@ impl ScheduledDeliveryAdapter {
 fn classify_preparation_error(error: anyhow::Error) -> PreparationError {
     if error.is::<AttachmentSnapshotMismatch>()
         || error.is::<PreparedSendContentUnavailable>()
-        || error.downcast_ref::<email::domain::forwarded_attachments::ForwardedAttachmentError>().is_some_and(|error| matches!(error, email::domain::forwarded_attachments::ForwardedAttachmentError::DraftNotFound | email::domain::forwarded_attachments::ForwardedAttachmentError::AttachmentNotFound))
+        || error.downcast_ref::<email_core::forwarded_attachments::ForwardedAttachmentError>().is_some_and(|error| matches!(error, email_core::forwarded_attachments::ForwardedAttachmentError::DraftNotFound | email_core::forwarded_attachments::ForwardedAttachmentError::AttachmentNotFound))
         || error.downcast_ref::<EmailApiError>().is_some_and(|error| {
             matches!(
                 error,

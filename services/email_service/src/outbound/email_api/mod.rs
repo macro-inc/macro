@@ -6,7 +6,7 @@ pub mod imap;
 mod microsoft;
 mod token_source;
 
-pub use email_api_client::outbound::microsoft_gate::RedisMicrosoftRequestGate;
+pub use email_api_client_outbound::microsoft_gate::RedisMicrosoftRequestGate;
 pub use gmail::{GmailApi, GmailAttachmentGateway};
 #[cfg(test)]
 pub(crate) use gmail_gate::keys as gmail_gate_keys;
