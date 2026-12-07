@@ -1,0 +1,70 @@
+crates/connector/connector_testkit/fixtures/definitions/notion.yaml
+  s_81355a092ea41a::t_ddf60de1e0e74e 1-19
+crates/connector/connector_testkit/fixtures/urls/connect-dev.macro.com/client-metadata.json
+  s_81355a092ea41a::t_4c9eac6bca3591 1
+crates/connector/connector_testkit/fixtures/urls/connect.dev.macro.com/client-metadata.json
+  s_81355a092ea41a::t_4c9eac6bca3591 1
+crates/connector/connector_testkit/fixtures/urls/README.md
+  s_81355a092ea41a::t_4c9eac6bca3591 1-15
+crates/connector/connector_testkit/fixtures/urls/connect-dev.macro.com/client_id.txt
+  s_81355a092ea41a::t_4c9eac6bca3591 1
+crates/connector/connector_testkit/fixtures/urls/connect.macro.com/callback.txt
+  s_81355a092ea41a::t_4c9eac6bca3591 1
+crates/connector/connector_testkit/tests/flows.rs
+  s_81355a092ea41a::t_e3adda5b0add93 626,853
+  s_81355a092ea41a::t_229de9bfb7a38d 22,112-114,138-141,154-159,166-171,190-192,202-205,231-234,236-239,273-275,359-362,371-379,403-410,425-429,508-513,516-521,539-542,546-549,564-567,584-587,615-619,637-641,666-669,671-674,687-689,738,756-763,776-779,791-793,796-798,804-807,854-857,871-878,890-893
+  s_81355a092ea41a::t_62d4d203accf14 1-21,23-111,115-137,142-153,160-165,172-189,193-201,206-230,235,240-272,276-358,363-370,380-402,411-424,430-507,514-515,522-538,543-545,550-563,568-583,588-614,620-625,627-636,642-665,670,675-686,690-737,739-755,764-775,780-790,794-795,799-803,808-852,858-870,879-889,894-905
+crates/connector/connector_testkit/tests/properties.rs
+  s_81355a092ea41a::t_5b17fc9e4497a2 1-18,20,23-114,116-124,132-229,235-255,261-264,266-288,291-297,302-337,349-397
+  s_81355a092ea41a::t_cb1355cd953f78 21,115
+  s_81355a092ea41a::t_229de9bfb7a38d 19,22,125-131,230-234,256-260,265,289-290,298-301,338-348
+  s_81355a092ea41a::t_827681417ca7f0 398-400
+crates/connector/connector_testkit/tests/housekeeping.rs
+  s_81355a092ea41a::t_6e404bb5a036a7 1-15,17-36,42-84,87-97,103,109-195,200-243,249-293
+  s_81355a092ea41a::t_b81c16b3c7fb77 85-86
+  s_81355a092ea41a::t_229de9bfb7a38d 16,37-41,98-102,104-108,196-199,244-248
+crates/connector/connector_testkit/fixtures/definitions/slack.yaml
+  s_81355a092ea41a::t_ddf60de1e0e74e 1-27
+crates/connector/connector_testkit/fixtures/urls/connect.dev.macro.com/callback.txt
+  s_81355a092ea41a::t_4c9eac6bca3591 1
+crates/connector/connector_testkit/fixtures/urls/connect.dev.macro.com/client_id.txt
+  s_81355a092ea41a::t_4c9eac6bca3591 1
+crates/connector/connector_testkit/tests/security.rs
+  s_81355a092ea41a::t_229de9bfb7a38d 18,89-90,130-133,149-152,155-158,161-165,167-170,198-201
+  s_81355a092ea41a::t_7b758584dd580b 1-17,19-88,91-129,134-148,153-154,159-160,166,171-197,202-384
+crates/connector/connector_testkit/tests/concurrency.rs
+  s_81355a092ea41a::t_7e80e4c60e203e 1-11,13,15-50,55-87,89-96,98-116,118-156,158-198,203-220,225-243,249-251
+  s_81355a092ea41a::t_229de9bfb7a38d 12,14,51-54,199-202,221-224,244-248
+  s_81355a092ea41a::t_66a067a912f603 88,97,117,157
+crates/connector/connector_testkit/fixtures/urls/connect.macro.com/client-metadata.json
+  s_81355a092ea41a::t_4c9eac6bca3591 1
+crates/connector/connector_testkit/tests/urls.rs
+  s_81355a092ea41a::t_f38808ef91832e 1-14,17-38,40-93,98-108,114-212
+  s_81355a092ea41a::t_8d4ee324427d69 15
+  s_81355a092ea41a::t_229de9bfb7a38d 16,39,94-97,109-113
+crates/connector/connector_testkit/tests/definitions.rs
+  s_81355a092ea41a::t_dbcb4037aa7f1c 1-65,70-181,186-196
+  s_81355a092ea41a::t_229de9bfb7a38d 66-69,182-185
+crates/connector/connector_testkit/fixtures/urls/connect-dev.macro.com/callback.txt
+  s_81355a092ea41a::t_4c9eac6bca3591 1
+crates/connector/connector_testkit/fixtures/urls/connect.macro.com/client_id.txt
+  s_81355a092ea41a::t_4c9eac6bca3591 1
+crates/connector/connector_testkit/fixtures/definitions/shopify.yaml
+  s_81355a092ea41a::t_ddf60de1e0e74e 1-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "eb640c92e505979542ddf168c08c0024f61548e0",
+  "prompts": {},
+  "sessions": {
+    "s_81355a092ea41a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f89a210-c92f-4933-8c6e-a404d70a0090",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

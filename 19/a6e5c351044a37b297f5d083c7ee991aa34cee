@@ -1,0 +1,25 @@
+apps/web/scripts/local-dev-server.test.ts
+  s_c1bb567a917597::t_54648f0ed9c41e 61
+apps/web/scripts/local-dev-server.integration.test.ts
+  s_c1bb567a917597::t_1328848fd60019 75-79
+docs/development/running-locally.md
+  s_c1bb567a917597::t_1328848fd60019 672-675
+apps/web/scripts/local-dev-server.ts
+  s_c1bb567a917597::t_54648f0ed9c41e 28-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "19a6e5c351044a37b297f5d083c7ee991aa34cee",
+  "prompts": {},
+  "sessions": {
+    "s_c1bb567a917597": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e3d7e6a-e10c-4763-80ba-7a03db627e38",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

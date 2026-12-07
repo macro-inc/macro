@@ -1,0 +1,57 @@
+crates/agent_language/tests/productions/expressions.rs
+  s_63213cb608e169::t_9c8b44afa29fb8 32,45-49,258-260
+crates/agent_language/tests/productions/types.rs
+  s_63213cb608e169::t_9c8b44afa29fb8 3,45-68,127-128
+crates/agent_language/tests/productions/limits.rs
+  s_63213cb608e169::t_9c8b44afa29fb8 159-175
+crates/agent_language/tests/productions/static_rules.rs
+  s_63213cb608e169::t_9c8b44afa29fb8 47,80
+crates/agent_language/tests/productions/statements.rs
+  s_63213cb608e169::t_9c8b44afa29fb8 19,58-59,65,67-68
+crates/agent_language/tests/productions/program.rs
+  s_63213cb608e169::t_9c8b44afa29fb8 22,67
+crates/agent_language/tests/productions/members_calls.rs
+  s_63213cb608e169::t_9c8b44afa29fb8 26,114-115,157-160
+crates/agent_language/tests/productions/literals.rs
+  s_63213cb608e169::t_9c8b44afa29fb8 60-85,151,193
+crates/agent_language/tests/productions/snapshots/productions__expressions__expressions_and_assignments.snap
+  s_63213cb608e169::t_8ed454dea4851d 3,77-116
+crates/agent_language/tests/productions/snapshots/productions__expressions__object_literals.snap
+  s_63213cb608e169::t_aa428488c41d4d 3,45-68
+crates/agent_language/tests/productions/snapshots/productions__literals__regular_expression_literals.snap
+  s_63213cb608e169::t_49d7d5078047dc 3,53-60
+crates/agent_language/tests/productions/snapshots/productions__members_calls__a_pending_angle_reaches_into_brackets.snap
+  s_63213cb608e169::t_23ed72810c1b05 3,77-108
+crates/agent_language/tests/productions/snapshots/productions__members_calls__angle_brackets_and_type_arguments.snap
+  s_63213cb608e169::t_6c1b4b29f2292d 3,108-123
+crates/agent_language/tests/productions/snapshots/productions__program__main_receives_only_the_context_names.snap
+  s_63213cb608e169::t_d4ded1d8b813c0 3,13-20
+crates/agent_language/tests/productions/snapshots/productions__program__modules_and_items.snap
+  s_63213cb608e169::t_ee8ee989be35c3 3,29-36
+crates/agent_language/tests/productions/snapshots/productions__statements__a_missing_semicolon_list_is_capped.snap
+  s_63213cb608e169::t_047d6eae5b8559 3,12-19
+crates/agent_language/tests/productions/snapshots/productions__statements__expression_statements_and_semicolons.snap
+  s_63213cb608e169::t_42909e5c659025 3,60-75
+crates/agent_language/tests/productions/snapshots/productions__static_rules__built_in_names_only_in_their_forms.snap
+  s_63213cb608e169::t_f119112477512f 3,37-44
+crates/agent_language/tests/productions/snapshots/productions__static_rules__names_resolve_statically-2.snap
+  s_63213cb608e169::t_8b81d9a195ff78 3,20-27
+crates/agent_language/tests/productions/snapshots/productions__types__object_types.snap
+  s_63213cb608e169::t_a0b1ae9e9cbf5b 3,29-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "21e71c1e910226d2ba3fce088ce34bd1989a20f5",
+  "prompts": {},
+  "sessions": {
+    "s_63213cb608e169": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7f64d62d-a443-47dc-b3fc-80782a3cba4f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

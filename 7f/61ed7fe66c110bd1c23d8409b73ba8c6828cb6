@@ -1,0 +1,38 @@
+connect/tooling/import/code/run
+  s_81c9a0ca80709b::t_d65d1f12e7ce47 122,141-161,163-164,166-171,174-185,229
+  s_81c9a0ca80709b::t_b06a02cb1bca92 162
+  s_81c9a0ca80709b::t_cae32236d7d770 165,172-173
+  s_81c9a0ca80709b::t_2d8d699dcc575f 1-121,123-140,186-228,230-291
+connect/tooling/import-from-macro-connect.sh
+  s_81c9a0ca80709b::t_b593b031a75cbb 1-49
+connect/tooling/import/code/overlay/crates/connect_vendor_mock/AGENTS.md.in
+  s_81c9a0ca80709b::t_61b0b89ee74085 1-25
+connect/tooling/import/code/overlay/services/connect_service/AGENTS.md.in
+  s_81c9a0ca80709b::t_01a90f2bc22ee7 1-37
+connect/tooling/import/code/patches/0001-gateway-asks-vendors-for-no-compression.patch
+  s_81c9a0ca80709b::t_9e7e47c624efd9 1-14
+connect/tooling/import/code/patches/0002-compare-recorded-token-errors-as-json.patch
+  s_81c9a0ca80709b::t_1b2f548ad3c3d6 1-27
+connect/tooling/import/code/patches/0003-card-setup-json-in-sorted-key-order.patch
+  s_81c9a0ca80709b::t_2469fcc59e0d77 1-17
+connect/tooling/import/code/patches/0004-connect-integration-drops-unused-serde.patch
+  s_81c9a0ca80709b::t_6e54bc307a0408 1-12
+connect/tooling/import/code/patches/0005-client-agents-md-names-its-monorepo-neighbours.patch
+  s_81c9a0ca80709b::t_443ab12beccadc 1-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7f61ed7fe66c110bd1c23d8409b73ba8c6828cb6",
+  "prompts": {},
+  "sessions": {
+    "s_81c9a0ca80709b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1b98de84-67b1-485b-8c42-4b67ebe0b75e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,48 @@
+apps/web/src/features/channel/Call/CallControls/CallSharingMenu.tsx
+  s_003d465c02c1f5::t_6baea7a586accb 108-125
+  s_003d465c02c1f5::t_a24bda5dcbec41 127
+  s_003d465c02c1f5::t_13fef0a527060a 22,29-31,181,183-186,192,202-207,243,253,328,357-358
+  s_003d465c02c1f5::t_3c0f4c0d97b22e 7,10,15-17,19,23,26,39-47,55-76,101-104,107,128-130,132-180,182,187-191,193,198-201,236-242,244-247,254-261,267-272,274-276,281-282,296-297,307-310,312-324,326-327,329-331,346,348-349,351-353,355-356,360-373,378,389-399,401-444
+  s_003d465c02c1f5::t_9aecc62603e383 48-54,332,345,347,350,354
+  s_003d465c02c1f5::t_7e0b4191a4fdca 105,227,383-387
+  s_003d465c02c1f5::t_cbfa210441a713 262-266,273,279-280,283-291,294,298-306,335-341
+  s_003d465c02c1f5::t_304bf56c7344c6 374,379-382
+  s_003d465c02c1f5::t_71895a6c8e05d0 24-25,248-252,277-278,292-293,295,311,325,333-334,342,359,375-377
+apps/web/src/features/channel/Call/tests/call-overlay-muted.test.tsx
+  s_003d465c02c1f5::t_24c2f5c32ae3de 88-93,244-246,322,325,328,345,419
+apps/web/src/features/channel/Call/CallControls/CallControls.tsx
+  s_003d465c02c1f5::t_95cdf2c348e17d 14-15,32,58
+apps/web/src/features/channel/Call/CallControls/CallControlsDefaultAndPanelRow.tsx
+  s_003d465c02c1f5::t_95cdf2c348e17d 10,37
+apps/web/src/features/channel/Call/CallOverlay.tsx
+  s_003d465c02c1f5::t_b34d4bc144eba0 37,39-40,189-192,758,779-784,786
+  s_003d465c02c1f5::t_e60f427aeaaff8 38,188,480,483-485,489-491,759-775
+  s_003d465c02c1f5::t_cbfa210441a713 106-115,776-778
+  s_003d465c02c1f5::t_e9265798ad8345 481-482,486-488
+apps/web/src/lib/i18n/locales/en/calls.ts
+  s_003d465c02c1f5::t_502a2ed99ee45a 104,106,112
+  s_003d465c02c1f5::t_6baea7a586accb 113
+apps/web/src/features/meetings/meeting-route.tsx
+  s_003d465c02c1f5::t_6ad5754c77c5f5 241
+  s_003d465c02c1f5::t_502a2ed99ee45a 110-114,246
+apps/web/src/features/channel/Call/components/RecordingStatus.tsx
+  s_003d465c02c1f5::t_e9265798ad8345 18-19,30-31
+apps/web/src/features/channel/Call/components/RecordingIndicator.tsx
+  s_003d465c02c1f5::t_71895a6c8e05d0 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6eff4963bba6c8c1cf55fc5ae37596605b7fd5b2",
+  "prompts": {},
+  "sessions": {
+    "s_003d465c02c1f5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97381b8f-2afb-4fd5-b15c-bd8b0bedf8a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

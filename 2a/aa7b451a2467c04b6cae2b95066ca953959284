@@ -1,0 +1,19 @@
+crates/call/src/domain/service/test/recording.rs
+  s_9c5430aad432a2::t_9d5dcf8643f425 1249,1260-1261,1264,1270-1271,1307
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2aaa7b451a2467c04b6cae2b95066ca953959284",
+  "prompts": {},
+  "sessions": {
+    "s_9c5430aad432a2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "982f3b2e-67dc-4bb8-8ad9-98755d12c9b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

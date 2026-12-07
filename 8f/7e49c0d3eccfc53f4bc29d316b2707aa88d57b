@@ -1,0 +1,30 @@
+services/connector_service/src/main.rs
+  s_c887eff7b0a446::t_e5b610382fda4d 12,18-21
+.github/workspace-dep-closures.json
+  s_c887eff7b0a446::t_46d535bc902be6 9516
+services/connector_service/secrets.example.json
+  s_c887eff7b0a446::t_65533b6ba88177 1-13
+services/connector_service/src/app.rs
+  s_c887eff7b0a446::t_9c0f6f92fad03c 23,88
+services/connector_service/README.md
+  s_c887eff7b0a446::t_39b8932cb14388 1-70
+services/connector_service/AGENTS.md
+  s_c887eff7b0a446::t_39b8932cb14388 18-19,42
+  s_c887eff7b0a446::t_00ae31bfdb6ed7 5,7-17,20-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8f7e49c0d3eccfc53f4bc29d316b2707aa88d57b",
+  "prompts": {},
+  "sessions": {
+    "s_c887eff7b0a446": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "36ef00cd-eb9d-4b1c-982c-a47ee121077f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

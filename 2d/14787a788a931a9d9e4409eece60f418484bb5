@@ -1,0 +1,134 @@
+crates/integrations/connectors/inbound/src/axum_router/test.rs
+  s_0d5b95490705ab::t_ddb1dd8fccdbd4 254
+  s_41f1cfee14b375::t_a05db1797a66ad 281-294
+  s_41f1cfee14b375::t_d62adb5595cf28 97,102,205-253
+  s_41f1cfee14b375::t_a54b3e20ba20ee 255-259,262-270,272-280
+  s_d093d33010d561::t_333a806b02c93f 260-261,271
+  s_41f1cfee14b375::t_4eb7d9b25a3770 295-296
+crates/integrations/connectors/outbound/src/connector_service.rs
+  s_41f1cfee14b375::t_3fb5958997e86a 37,484,488
+  s_41f1cfee14b375::t_f6fd19285b5929 38
+crates/importers/import/core/src/toolset.rs
+  s_41f1cfee14b375::t_8931a8c79775d1 144-157,161-162
+  s_41f1cfee14b375::t_f6fd19285b5929 158-160
+crates/importers/import/core/src/toolset/import_from_hubspot.rs
+  s_41f1cfee14b375::t_132c9af5bdcc9c 82
+crates/integrations/connectors/inbound/src/dto/test.rs
+  s_41f1cfee14b375::t_f6fd19285b5929 210-213
+  s_d093d33010d561::t_f2ef0f2398f44b 3
+  s_41f1cfee14b375::t_363cf71d7667b9 177-178,181-193,195,199,202-209,214-220
+  s_41f1cfee14b375::t_d62adb5595cf28 98,138-176,179-180,194,196-198,200-201,221
+  s_41f1cfee14b375::t_c8ae6c5fe4cdb8 222
+crates/importers/import/core/src/toolset/import_from_tracker.rs
+  s_41f1cfee14b375::t_8931a8c79775d1 4
+  s_41f1cfee14b375::t_132c9af5bdcc9c 199
+crates/integrations/connectors/inbound/src/managed.rs
+  s_41f1cfee14b375::t_110ec1514e5c1e 225
+  s_41f1cfee14b375::t_9cf27c338c8529 223-224,226
+  s_0d5b95490705ab::t_ddb1dd8fccdbd4 12,243,257
+  s_d093d33010d561::t_31b461ea5ddf14 16
+crates/integrations/connectors/outbound/src/connector_service/apps/test.rs
+  s_41f1cfee14b375::t_f6fd19285b5929 94-97,99-102,104-107,109-116
+  s_41f1cfee14b375::t_1ca6c2c53739f4 64-65,75-93,98,103,108,117
+  s_41f1cfee14b375::t_fd04b8a8315700 118-119
+crates/importers/import/core/src/toolset/import_from_attio.rs
+  s_41f1cfee14b375::t_132c9af5bdcc9c 82
+crates/integrations/connectors/outbound/src/fake/source.rs
+  s_41f1cfee14b375::t_f6fd19285b5929 7-8
+  s_41f1cfee14b375::t_9e02b8207a2b81 256,270-273
+crates/importers/import/core/src/toolset/test.rs
+  s_41f1cfee14b375::t_fa1278a0de8657 257-271
+crates/integrations/connectors/outbound/src/app_directory.rs
+  s_41f1cfee14b375::t_9e02b8207a2b81 197
+crates/integrations/connectors/outbound/src/github_link/test.rs
+  s_41f1cfee14b375::t_2e2627adf82106 272,354
+crates/integrations/connectors/outbound/src/connector_service/test/real_core.rs
+  s_41f1cfee14b375::t_f6fd19285b5929 365-372,391,408,415,417,490-512
+  s_d093d33010d561::t_395b86c9e58c7e 8,401
+  s_41f1cfee14b375::t_a15aa668501c1a 119,225,361-364,373-390,392-400,402-407,409-414,416,418-489,513
+crates/integrations/connectors/outbound/src/github_link.rs
+  s_41f1cfee14b375::t_9e02b8207a2b81 246
+  s_41f1cfee14b375::t_f6fd19285b5929 22-23
+crates/integrations/connectors/inbound/src/dto.rs
+  s_41f1cfee14b375::t_f6fd19285b5929 22-23
+  s_d093d33010d561::t_23f2289c125bb3 244,255-261,263,289-291,309
+  s_0d5b95490705ab::t_ddb1dd8fccdbd4 395-405
+  s_41f1cfee14b375::t_110ec1514e5c1e 245-254,262,288,389-390,392-394,406-436
+  s_41f1cfee14b375::t_d53242977c282d 385-388,391
+  s_41f1cfee14b375::t_d9df33b235d7e3 437
+crates/integrations/connectors/outbound/src/native/source.rs
+  s_41f1cfee14b375::t_9e02b8207a2b81 236
+  s_41f1cfee14b375::t_f6fd19285b5929 18-19
+crates/integrations/connectors/outbound/src/fake/service_test.rs
+  s_41f1cfee14b375::t_f6fd19285b5929 212-214
+  s_41f1cfee14b375::t_9e02b8207a2b81 210
+  s_41f1cfee14b375::t_2e2627adf82106 781,787,798
+crates/integrations/connectors/core/src/ports.rs
+  s_41f1cfee14b375::t_bbeb776e1a9b03 179-181,187
+  s_41f1cfee14b375::t_f6fd19285b5929 12-13
+crates/integrations/connectors/inbound/src/axum_router.rs
+  s_41f1cfee14b375::t_d53242977c282d 10-11,457-458,460,471,487-491,493-494,509
+  s_41f1cfee14b375::t_110ec1514e5c1e 459,472,515-518,521
+  s_0d5b95490705ab::t_ddb1dd8fccdbd4 478,492,495-500
+crates/importers/import/core/src/toolset/import_from_notion.rs
+  s_41f1cfee14b375::t_8931a8c79775d1 129-131
+crates/integrations/connectors/core/src/models.rs
+  s_41f1cfee14b375::t_110ec1514e5c1e 225
+  s_41f1cfee14b375::t_c9390e2d51e06f 273,292,296-309
+  s_41f1cfee14b375::t_798215228de385 221-224,226-232
+  s_41f1cfee14b375::t_f43ef9a3baa452 310
+crates/integrations/connectors/core/src/service.rs
+  s_41f1cfee14b375::t_c9390e2d51e06f 558-566,576-577
+  s_41f1cfee14b375::t_bbeb776e1a9b03 128-129,135,872,888
+  s_41f1cfee14b375::t_f6fd19285b5929 9-11
+crates/integrations/connectors/AGENTS.md
+  s_41f1cfee14b375::t_95526cce02692b 28-29
+crates/integrations/connectors/outbound/src/native/source/test.rs
+  s_41f1cfee14b375::t_f6fd19285b5929 241,482
+  s_41f1cfee14b375::t_2e2627adf82106 441,471
+services/agent_harness_service/src/cognition/api/swagger.rs
+  s_d093d33010d561::t_858ac1a4d54fbf 327
+  s_41f1cfee14b375::t_a54b3e20ba20ee 30,328
+crates/importers/import/core/src/toolset/import_from_google_drive.rs
+  s_41f1cfee14b375::t_132c9af5bdcc9c 108
+crates/integrations/connectors/outbound/src/connector_service/apps.rs
+  s_41f1cfee14b375::t_3fb5958997e86a 14,113-123,130-148
+crates/integrations/connectors/core/src/tools.rs
+  s_41f1cfee14b375::t_8931a8c79775d1 125-137,157
+crates/integrations/connectors/outbound/src/connector_service/test.rs
+  s_d093d33010d561::t_8d30821cb89483 349,360,388
+crates/integrations/granola_sync/outbound/tests/connector_service.rs
+  s_d093d33010d561::t_730447390c986d 233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2d14787a788a931a9d9e4409eece60f418484bb5",
+  "prompts": {},
+  "sessions": {
+    "s_0d5b95490705ab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f24efa19-9985-40ac-8d6e-dee160f0d07a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_41f1cfee14b375": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "78c8c3f4-027c-477a-8cb8-f2b6be938564",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d093d33010d561": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22b2a436-48e1-431e-9754-baadddc3c8e9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

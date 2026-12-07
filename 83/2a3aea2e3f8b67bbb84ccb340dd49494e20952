@@ -1,0 +1,33 @@
+apps/web/src/features/routines/queries/template-update.ts
+  s_b0d06207907ff6::t_a9cb58795c48b0 139-146
+apps/web/src/features/routines/routine-template-update.tsx
+  s_b0d06207907ff6::t_5ceafc8de9fca0 108,114
+apps/web/src/lib/i18n/locales/en/routine-templates.ts
+  s_b0d06207907ff6::t_16aa5b21d5a109 70-75
+apps/web/src/features/notifications/notification-metadata.ts
+  s_03c438de948e81::t_d2402b3e548751 391-394
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "832a3aea2e3f8b67bbb84ccb340dd49494e20952",
+  "prompts": {},
+  "sessions": {
+    "s_03c438de948e81": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "adf82add-41c3-4016-8bfc-1d43e3c36d39",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_b0d06207907ff6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0a1ed93d-646c-4d2d-a698-c3888b576887",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

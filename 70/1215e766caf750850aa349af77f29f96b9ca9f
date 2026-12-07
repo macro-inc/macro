@@ -1,0 +1,25 @@
+crates/connector/connector/core/src/catalog/build.rs
+  s_2b452c983930ee::t_e1e879d2844e58 33,583,701,815,907
+crates/connector/connector/core/src/catalog/github.rs
+  s_2b452c983930ee::t_92a0793dd31242 36,89-90,99-101,121-128
+crates/connector/connector/core/src/catalog/oauth.rs
+  s_2b452c983930ee::t_65132f7f2ef652 19-20,264-265,297,299,308-312
+crates/connector/connector/core/src/catalog/test.rs
+  s_2b452c983930ee::t_738dcd6515cdc1 1189,1220-1224,2049-2103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "701215e766caf750850aa349af77f29f96b9ca9f",
+  "prompts": {},
+  "sessions": {
+    "s_2b452c983930ee": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "84e51966-57da-4c4c-be75-1ddf7284e5ed",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

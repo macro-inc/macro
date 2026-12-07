@@ -1,0 +1,41 @@
+apps/web/src/features/teammate-sidebar/components/people-parts.tsx
+  s_48ddb7cd85570d::t_92cf1f2ad211ec 224,234-236,238-241,247
+  s_48ddb7cd85570d::t_5b7900c2de93b7 5-6,9-13,16,18-19,22-23,26,47-70,73-82,84-85,90,119,133,141,150-159,163,168-169,171-173,177-182,184-190,192-211,215-217,219,222-223,226-230,232,237,242-246,248-249,251-252,255-265,267,269-349,351-355
+apps/web/src/features/teammate-sidebar/components/people-labels.ts
+  s_48ddb7cd85570d::t_131dba976641d0 9-10,13-20,24-28
+apps/web/src/features/teammate-sidebar/AGENTS.md
+  s_48ddb7cd85570d::t_c5cc84498ff2ea 36-42,45-46
+apps/web/src/features/teammate-sidebar/queries/people-fixture.ts
+  s_48ddb7cd85570d::t_66fe6400509404 64,67-71,76-77,83-87,91,93-100,119-122,126-127,130-132,134-136,139-142,161-165,169-170,175-179,196-197,213-215,220-222,227-229,258-263,267-268,273-280,282-284,298-299
+  s_48ddb7cd85570d::t_6cd3517089e79b 6-8,18,20,23,26,29-31,40-44,55-60,81,109-115,145,153-159,188-193,201-202,210-211,233,241-242,251-256,293,295,303-304,312-321,328-330,332,337-347,352,357-372,374-376,379-385,387-388,392-395,405,417,431-432,442
+apps/web/src/features/teammate-sidebar/views/panes/people-pane.tsx
+  s_48ddb7cd85570d::t_299e3f4dc2a4a7 7,19,23-24,34-36,68,71,86,131-138,142-144,146-157
+apps/web/src/features/teammate-sidebar/queries/people.ts
+  s_48ddb7cd85570d::t_197cc61b7f4358 2
+apps/web/src/features/teammate-sidebar/core/people.test.ts
+  s_48ddb7cd85570d::t_66fe6400509404 6,8,10,12,28,94-110,117,119-121,124-130,137-138,141-146,148-149,155-161,164-170
+apps/web/src/features/teammate-sidebar/core/people.ts
+  s_48ddb7cd85570d::t_57d7ee8df90120 2-3,8-10,24,70,121-156,162-163,165-166,170-172,175,180-184,187-198,208,213,218,220-221,223,225-230
+apps/web/src/lib/i18n/locales/en/teammate-people.ts
+  s_48ddb7cd85570d::t_da05523c83ff67 1,10,17-23,32-34,36,52,56-57,59-64,66-67,72-73
+apps/web/src/features/teammate-sidebar/views/panes/person-view.tsx
+  s_48ddb7cd85570d::t_d9d49dbd3722d3 1-366
+apps/web/src/features/teammate-sidebar/context/people-source.tsx
+  s_48ddb7cd85570d::t_e874bb1cab95a4 4,10-14,18-20,22-25,28,31,34,37,40-43,48-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "772d4d638368f74a0a1bdaf7246c9b398d01f252",
+  "prompts": {},
+  "sessions": {
+    "s_48ddb7cd85570d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2a7d35f9-21a9-4270-ba77-6f562f6ff173",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

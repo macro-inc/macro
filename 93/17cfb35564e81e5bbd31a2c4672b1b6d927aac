@@ -1,0 +1,51 @@
+crates/importers/README.md
+  s_bb55ed219b6f13::t_fd1fd984b444bc 46-54
+crates/integrations/granola_sync/outbound/src/api/test.rs
+  s_b6d124331890a4::t_fac511afca3261 555,557,559-576,579,582,586-595
+  s_d093d33010d561::t_5b5b6225783de2 548-554,556,558,577-578,581,596
+  s_8a8b73a8233ad7::t_d51e833e8ebe9a 580,583-585
+crates/integrations/granola_sync/AGENTS.md
+  s_d093d33010d561::t_89a95d79b3608b 30-34
+crates/integrations/granola_sync/outbound/Cargo.toml
+  s_d093d33010d561::t_1e1abc2f573cad 34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9317cfb35564e81e5bbd31a2c4672b1b6d927aac",
+  "prompts": {},
+  "sessions": {
+    "s_8a8b73a8233ad7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8fdd3a31-31ce-4d8c-8c1f-b98f4f977c75",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_b6d124331890a4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3f0b6eac-b74e-4db7-abdf-c54206ca2a5f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_bb55ed219b6f13": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dcd98ff6-ea5d-4911-a36e-c1329d5619e9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d093d33010d561": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22b2a436-48e1-431e-9754-baadddc3c8e9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

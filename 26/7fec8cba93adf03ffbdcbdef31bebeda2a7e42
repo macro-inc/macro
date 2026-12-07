@@ -1,0 +1,77 @@
+Cargo.toml
+  s_5d1882011a9f38::t_96e9d65c74d705 1146
+  s_5d1882011a9f38::t_2c1d1464d360b9 255
+  s_5d1882011a9f38::t_272e0dd33b65ae 256-257
+crates/connector/connector/AGENTS.md
+  s_5d1882011a9f38::t_272e0dd33b65ae 3-5,14-15
+  s_5d1882011a9f38::t_1943f249d07714 1-2,6-13,16-20
+crates/connector/connector/core/AGENTS.md
+  s_5d1882011a9f38::t_1943f249d07714 1-7
+  s_5d1882011a9f38::t_272e0dd33b65ae 8-12
+crates/connector/connector/inbound/Cargo.toml
+  s_5d1882011a9f38::t_272e0dd33b65ae 1-9
+crates/connector/connector/core/src/ports/inbound.rs
+  s_5d1882011a9f38::t_272e0dd33b65ae 1-67
+crates/connector/connector/outbound/AGENTS.md
+  s_5d1882011a9f38::t_272e0dd33b65ae 1-3
+.config/layers.toml
+  s_5d1882011a9f38::t_2c1d1464d360b9 87
+crates/README.md
+  s_5d1882011a9f38::t_1943f249d07714 21
+crates/connector/connector/core/src/lib.rs
+  s_5d1882011a9f38::t_272e0dd33b65ae 1-11
+crates/AGENTS.md
+  s_5d1882011a9f38::t_1943f249d07714 8
+crates/connector/connector/core/src/ports/outbound.rs
+  s_5d1882011a9f38::t_272e0dd33b65ae 1-124
+crates/connector/connector/core/src/provider.rs
+  s_5d1882011a9f38::t_272e0dd33b65ae 1-125
+crates/connector/connector/core/src/provider_def.rs
+  s_5d1882011a9f38::t_272e0dd33b65ae 1-117
+crates/connector/connector/outbound/src/lib.rs
+  s_5d1882011a9f38::t_272e0dd33b65ae 1-4
+crates/connector/AGENTS.md
+  s_5d1882011a9f38::t_1943f249d07714 1-10
+crates/connector/connector/core/Cargo.toml
+  s_5d1882011a9f38::t_2c1d1464d360b9 1-15
+crates/connector/connector/inbound/AGENTS.md
+  s_5d1882011a9f38::t_272e0dd33b65ae 1-3
+crates/connector/connector/inbound/src/lib.rs
+  s_5d1882011a9f38::t_272e0dd33b65ae 1-4
+crates/connector/connector/outbound/Cargo.toml
+  s_5d1882011a9f38::t_272e0dd33b65ae 1-9
+.github/workspace-dep-closures.json
+  s_5d1882011a9f38::t_96e9d65c74d705 9451-9473
+Cargo.lock
+  s_5d1882011a9f38::t_7f8b081176f2a1 7648-7677
+crates/connector/CLAUDE.md
+  s_5d1882011a9f38::t_17cec340a57d36 1
+crates/connector/connector/CLAUDE.md
+  s_5d1882011a9f38::t_477bd2a25622b3 1
+crates/connector/connector/core/CLAUDE.md
+  s_5d1882011a9f38::t_95a7e51974c525 1
+crates/connector/connector/core/src/model.rs
+  s_5d1882011a9f38::t_dfe4d4dd68e6d7 1-343
+crates/connector/connector/core/src/ports/mod.rs
+  s_5d1882011a9f38::t_4f16a1b7f8156c 1-8
+crates/connector/connector/inbound/CLAUDE.md
+  s_5d1882011a9f38::t_c8528b45b1dcfe 1
+crates/connector/connector/outbound/CLAUDE.md
+  s_5d1882011a9f38::t_0755e2bb9824da 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "267fec8cba93adf03ffbdcbdef31bebeda2a7e42",
+  "prompts": {},
+  "sessions": {
+    "s_5d1882011a9f38": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99e010f5-32a5-4e71-867a-34828b4ffc4c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

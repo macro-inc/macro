@@ -1,0 +1,35 @@
+apps/web/src/features/agent-reviews/components/import-plan-card.test.tsx
+  s_bc87ec3176bf01::t_9c512f55bf0692 78-79
+apps/web/src/features/agent-reviews/core/import-plan.ts
+  s_bc87ec3176bf01::t_c0ee06119ef37e 35-37,496-498,517-518,543-546,576-579,710-711,747-748,898,904-905,927-929
+  s_bc87ec3176bf01::t_e56e620222e90c 930
+apps/web/src/features/agent-reviews/core/import-plan.test.ts
+  s_bc87ec3176bf01::t_7377bd630e754a 306-307,522-523,584-585
+  s_bc87ec3176bf01::t_c7da44dbf2e2b1 734-801
+apps/web/src/features/agent-reviews/components/import-plan-card.tsx
+  s_bc87ec3176bf01::t_c0ee06119ef37e 421
+  s_bc87ec3176bf01::t_3209b93d5f98c3 3
+apps/web/src/features/agent-reviews/components/import-plan-row.tsx
+  s_bc87ec3176bf01::t_c0ee06119ef37e 297-298
+apps/web/src/features/agent-reviews/queries/import-plan.ts
+  s_bc87ec3176bf01::t_c0ee06119ef37e 68,112-113
+  s_bc87ec3176bf01::t_3209b93d5f98c3 169-174
+apps/web/src/features/agent-reviews/queries/import-plan.test.ts
+  s_bc87ec3176bf01::t_6dd3a5a9c2c7c7 323-362
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "999519a07d890234c30e0beee4f5c1e22bb0f22a",
+  "prompts": {},
+  "sessions": {
+    "s_bc87ec3176bf01": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c925c616-3c0c-4ad6-85f9-7ef3b482006d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+connect/tooling/import/records/records.py
+  s_ff57d7599db574::t_f80c8a0a89b291 1-221,224-631
+  s_ff57d7599db574::t_6b2756527e7d9d 222-223
+connect/tooling/import/records/held.txt
+  s_ff57d7599db574::t_7ac049a0f4bd9f 1-5
+connect/tooling/import/records/paths.tsv
+  s_ff57d7599db574::t_7ac049a0f4bd9f 1-26
+connect/tooling/import/records/redact.tsv
+  s_ff57d7599db574::t_7ac049a0f4bd9f 1-8
+connect/tooling/import/records/edits.tsv
+  s_ff57d7599db574::t_7ac049a0f4bd9f 1-4
+  s_ff57d7599db574::t_012b9926f0840f 5-8
+connect/tooling/import/records/run
+  s_ff57d7599db574::t_7ac049a0f4bd9f 1-2
+connect/tooling/import/records/denylist.txt
+  s_ff57d7599db574::t_7ac049a0f4bd9f 1-2
+connect/tooling/import/records/test_records.py
+  s_ff57d7599db574::t_91fb67f54fecd8 1-62,64-206,208-283
+  s_ff57d7599db574::t_84d53b89092884 63,207
+connect/tooling/import-from-macro-connect.sh
+  s_ff57d7599db574::t_52eb48cc54cdbf 1-49
+connect/tooling/import/records/roles.txt
+  s_ff57d7599db574::t_7ac049a0f4bd9f 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "960777e6dd993cfd888b77fa127d877a3f8d562d",
+  "prompts": {},
+  "sessions": {
+    "s_ff57d7599db574": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19f17ceb-8914-438d-b76b-0e9fbf427ba4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,380 @@
+crates/connect_accounts/src/inbound/accounts.rs
+  s_74d075f7708eb7::t_e57431f010dc81 182,192,206,277,306,343,357,414,448,488,555,639,677,714
+  h_659b58cf3b37bf 8-10,23,25-26,28,30,32,34,180,189,199-203,211,220,229,249-253,287,338-342,351,366,368,377,379,407,409,427,429,439,441,458,460,470,472,485,487,504,510,512,549,551,569,571,578,580,615,617,632,634,649,651,659,661,669,671,686,688,696,698,706,708
+crates/connect_server/src/accounts_test.rs
+  s_74d075f7708eb7::t_5698a2f22194a6 113-116,118,1006,1008-1010,1019,1021-1022,1026,1029
+  h_659b58cf3b37bf 28,32-41,34,42,43,112,153,371,993,997,1000-1003,1005,1007,1020
+crates/connect_server/src/admin_test.rs
+  s_74d075f7708eb7::t_dc9a285f77b54c 37,116,125
+  h_659b58cf3b37bf 18-19,20,21-35,36-42,38,40-41,43,44-45,46,56-57,62,68,123,139,589,598,1093,1155,1236-1237
+crates/connect_accounts/src/inbound/card.rs
+  s_74d075f7708eb7::t_9354d36e1ed758 39,84,185
+  h_659b58cf3b37bf 19-20,22,24,30,37,48,57,68,74,101-104,123,131,147,156,173,190
+crates/connect_server/src/card_test.rs
+  s_74d075f7708eb7::t_d161afb040e206 28,99-102,105
+  h_659b58cf3b37bf 22,26-32,33,88,98,127,277
+crates/connect_connections/src/domain.rs
+  s_74d075f7708eb7::t_24d65c023122e7 201,222-230,234,236
+  h_659b58cf3b37bf 3,6,239
+crates/connect_accounts/src/domain.rs
+  s_74d075f7708eb7::t_3b0dc27b7ce060 400-407,409-410
+  h_659b58cf3b37bf 6,408
+crates/connect_accounts/src/inbound/email_verification.rs
+  s_74d075f7708eb7::t_8cc992030eab7c 49,78,111,150
+  h_659b58cf3b37bf 25-26,28,29,39,54,67,108,143,164,183,192,207,215
+crates/connect_server/src/funnel_test.rs
+  s_74d075f7708eb7::t_c13dd5562a7c61 34,140-144,149
+  h_659b58cf3b37bf 28,29,32-41,42,243
+crates/connect_server/src/fuzz_test.rs
+  s_74d075f7708eb7::t_4b25a451f6b5db 1169
+  h_659b58cf3b37bf 46,47,49,50,52-55,57,58,123,945,1757-1759,1781-1782,3567-3568,3582-3585,3875-3876,3877,3878
+crates/connect_server/src/load_test.rs
+  s_74d075f7708eb7::t_02ff042362938e 28,31,103,113
+  h_659b58cf3b37bf 25,27,30,34
+crates/connect_server/src/oauth_test.rs
+  s_74d075f7708eb7::t_b3208770227224 25,262,5164
+  h_659b58cf3b37bf 22,23,28-31,33,37,304,952-955,1010,1261-1262,1272,1973,2055,2087-2092,2106,2107,2146-2150,3120,3787,3796-3799,3813,3854-3855,5029,5055,5061-5065,5329,5657,5683,5707,5745,5746,5897,5907,6011,6248-6250,6261,6553
+crates/connect_admin/src/domain/operator.rs
+  s_74d075f7708eb7::t_3193ba0ea21a7f 1-7,10-13,15-20,22-99
+  h_659b58cf3b37bf 8-9,14,21
+crates/connect_store/src/postgres_repository.rs
+  s_74d075f7708eb7::t_8092df43e17b73 428,430,432-438,440-442,444
+  h_659b58cf3b37bf 1,1-37,11-12,14,16,39-42,44-48,50-140,142-442,439,444-468
+crates/connect_store/src/account_store.rs
+  s_74d075f7708eb7::t_1ee9120d9fe2e3 564-569,571-580
+  h_659b58cf3b37bf 10,11-12,14,570
+crates/connect_accounts/src/inbound/signup.rs
+  s_74d075f7708eb7::t_7f4125a5a65c45 137
+  h_659b58cf3b37bf 25-27,29,31,103,109,129,236,251,255,260,268,289
+crates/connect_server/src/signup_test.rs
+  s_74d075f7708eb7::t_3b84deb3233c74 31,131-134,137
+  h_659b58cf3b37bf 25,29-38,39,40,130,236
+crates/connect_server/src/slack_home_test.rs
+  s_74d075f7708eb7::t_7438b9b1e50205 337
+  h_659b58cf3b37bf 24,29-32,30,33-37,38-41,72,110-112,330
+crates/connect_server/src/test.rs
+  s_74d075f7708eb7::t_828bb6f18e66bd 30,37,735-736,738,740-741,743-749,1060-1061,1063,1065-1066,1068-1074,1269-1270,1272,1274-1275,1277-1283
+  h_659b58cf3b37bf 1,2,3,5,6,7,9-12,21,22-23,29,32,669,670,680,739,742,1022-1023,1024,1025,1027,1028,1064,1067,1242-1243,1244,1245,1247,1248,1273,1276,1328,1440-1443,1452-1456
+crates/connect_server/src/vendor_mock_test.rs
+  s_74d075f7708eb7::t_f74a12405fda67 53,334,352
+  h_659b58cf3b37bf 11,44,46,48,52,56,57,170,608,1125,1557-1560,2382,2432,2526,2673-2676
+crates/connect_admin/src/inbound/admin.rs
+  h_659b58cf3b37bf 30-34,35,43,45-46,48,51,57-58,61,65,70,73,76,142,201,205,259,383,446,713,790-798
+crates/connect_admin/src/domain/models.rs
+  h_659b58cf3b37bf 1-58
+crates/connect_admin/src/domain/ports.rs
+  h_659b58cf3b37bf 1-7,8,9-50,51-57
+crates/connect_store/src/admin_store.rs
+  h_659b58cf3b37bf 8,9,10-11,12,13,14,15,18-22,26-29,33-36,40-44,46-48,53-59,65-114,117-140,142,146,160,193,230,282,295,307,323,338,355,380,404,411,436-535
+crates/connect_store/src/slack_home_store.rs
+  h_659b58cf3b37bf 9,11-12,13,14,15-31,34-39,42-49,62,66,78,119,138,151,160,172,190,194,205-252,257
+crates/connect_store/src/slack_home_store/test.rs
+  h_659b58cf3b37bf 9,10,24,73,103,121
+crates/connect_api_connectors/src/slack_home.rs
+  h_659b58cf3b37bf 26,27-30,31,46,49-50,53,59,61-62,68-69,92,94,102-104,105,106-108,112,114,120,196-197,295-300,303-309,316,344,354,362-363,386,398,408,416
+crates/connect_api_connectors/src/domain/models.rs
+  h_659b58cf3b37bf 1-36
+crates/connect_connections/src/inbound/axum_router.rs
+  h_659b58cf3b37bf 1-11,12-13,14,15-91,92-94,95-121
+crates/connect_connections/src/inbound/catalog.rs
+  h_659b58cf3b37bf 1-12,13,14,15,16-201
+crates/connect_connections/src/inbound/connect.rs
+  h_659b58cf3b37bf 1-13,14-15,16,17,18,19-39,40,41-145,146,147-175,176,177-183,184,185-192,193,194-269,270,271-368,369,370-457,458,459-510,511,512-546,547,548
+crates/connect_connections/src/inbound/connections.rs
+  h_659b58cf3b37bf 1-15,16-17,18-242
+crates/connect_connections/src/inbound/oauth.rs
+  h_659b58cf3b37bf 1-14,15-16,17-124
+crates/connect_connections/src/inbound/customer_clients.rs
+  h_659b58cf3b37bf 13,14,19,30,55,76
+crates/connect_connections/src/domain/oauth.rs
+  h_659b58cf3b37bf 15,18-20,21-22,23-24,54,57,64,76,624,1051,1078,1143,2425,2477,2759,3084,3103,3115,3315-3316
+crates/connect_connections/src/domain/oauth/ports.rs
+  h_659b58cf3b37bf 1-6,7,8-92
+crates/connect_core/src/domain/ports.rs
+  h_659b58cf3b37bf 1-11,12,13-42,43,44,45,46-104
+crates/connect_core/src/domain/routes.rs
+  h_659b58cf3b37bf 1-9
+crates/connect_connections/src/inbound/funnel.rs
+  h_659b58cf3b37bf 14,15,79,99
+crates/connect_gateway/src/inbound/proxy.rs
+  h_659b58cf3b37bf 1,4,16,18,19,20,21,22-23,58,69,101,117,120,128-131,133,173,211,258
+crates/connect_api_connectors/src/inbound/mcp_server.rs
+  h_659b58cf3b37bf 5-6,17,18,19-23,24-26,27,28,39-63,194,259-260,292,337,354,365
+crates/connect_site/src/render.rs
+  h_659b58cf3b37bf 4,9,15,27,213-216,217,218-219,220-221,222-227,228-229,230-231,233-234,235
+.github/workspace-dep-closures.json
+  h_659b58cf3b37bf 5315-5322,5323-5332,5348-5356,5357-5362,5363-5370,5372-5373,5375,5378,5391-5407,5409,5410,5413,5414,5415,5418,5419,5420,5426-5431,5432-5445
+Cargo.lock
+  h_659b58cf3b37bf 5501-5528,5529-5556,5608-5641,5642-5660,5661-5685,5691,5738,5748,5749,5752,5753,5754,5757,5758,5783-5797,5798-5811,5812-5836
+Cargo.toml
+  h_659b58cf3b37bf 75,76,79,80,81,85,86,87
+crates/connect_core/Cargo.toml
+  h_659b58cf3b37bf 1-30
+crates/connect_core/src/domain.rs
+  h_659b58cf3b37bf 1-10
+crates/connect_core/src/domain/error.rs
+  h_659b58cf3b37bf 1-41
+crates/connect_core/src/domain/models.rs
+  h_659b58cf3b37bf 3,5-6,10-88
+crates/connect_core/src/domain/vendor.rs
+  h_659b58cf3b37bf 36,44,47,93,95,174
+crates/connect_core/src/domain/vendor/test.rs
+  h_659b58cf3b37bf 1-124
+crates/connect_core/src/inbound.rs
+  h_659b58cf3b37bf 1-27
+crates/connect_core/src/lib.rs
+  h_659b58cf3b37bf 1-11
+crates/connect_core/src/outbound.rs
+  h_659b58cf3b37bf 1-12
+crates/connect_core/src/outbound/vendor.rs
+  h_659b58cf3b37bf 45
+crates/connect_core/src/outbound/vendor/test.rs
+  h_659b58cf3b37bf 1-18
+crates/connect_server/src/conformance_test.rs
+  h_659b58cf3b37bf 25,26-27,29,638
+crates/connect_server/src/gateway_test.rs
+  h_659b58cf3b37bf 16-17,65-68,231-235,245-248
+crates/connect_api_connectors/src/outbound/autodesk.rs
+  h_659b58cf3b37bf 14-15,71
+crates/connect_store/src/funnel_store.rs
+  h_659b58cf3b37bf 8,9
+crates/connect_api_connectors/src/outbound/google_drive.rs
+  h_659b58cf3b37bf 12-15,100
+crates/connect_api_connectors/src/outbound/google_rest.rs
+  h_659b58cf3b37bf 33
+crates/connect_api_connectors/src/outbound/highlevel.rs
+  h_659b58cf3b37bf 23-26,247
+crates/connect_gateway/src/outbound/vendor_mcp.rs
+  h_659b58cf3b37bf 18
+crates/connect_connections/src/outbound/oauth.rs
+  h_659b58cf3b37bf 17-19,21-24,1230
+crates/connect_store/src/oauth_store.rs
+  h_659b58cf3b37bf 7,8,17
+crates/connect_api_connectors/src/outbound/slack.rs
+  h_659b58cf3b37bf 12-15,75
+crates/connect_site/Cargo.toml
+  h_659b58cf3b37bf 1-21
+crates/connect_site/src/inbound.rs
+  h_659b58cf3b37bf 1-6
+crates/connect_site/src/inbound/axum_router.rs
+  h_659b58cf3b37bf 1-173
+crates/connect_site/src/inbound/security.rs
+  h_659b58cf3b37bf 17-20
+crates/connect_site/src/inbound/security/test.rs
+  h_659b58cf3b37bf 52
+crates/connect_site/src/lib.rs
+  h_659b58cf3b37bf 1-8
+crates/connect_site/src/render/catalog.rs
+  h_659b58cf3b37bf 8
+crates/connect_site/src/test_support.rs
+  h_659b58cf3b37bf 1-10
+crates/connect_accounts/src/inbound/card/page.rs
+  h_659b58cf3b37bf 5,6,23,25,64,90,94
+crates/connect_server/src/pages_test.rs
+  h_659b58cf3b37bf 1-5,6,7-26,27-30,31-32,33-41,42,43-46,47,48-54,55,56-62,63,64-76,77,78-80,81,82-84,85,86-94,95,96-100,101,102-104,105-106,107-117,118-119,120-132,133-134,135-150,151-152,153-163,164-165,166-173,174,175-177,178-183,184-186,187-191,192,193-199,200-201,202-216
+crates/connect_accounts/src/inbound/signup/page.rs
+  h_659b58cf3b37bf 6,43,72
+crates/connect_accounts/Cargo.toml
+  h_659b58cf3b37bf 1-59
+crates/connect_accounts/src/inbound.rs
+  h_659b58cf3b37bf 1-17
+crates/connect_accounts/src/inbound/auth.rs
+  h_659b58cf3b37bf 1-122
+crates/connect_accounts/src/inbound/axum_router.rs
+  h_659b58cf3b37bf 1-127
+crates/connect_accounts/src/inbound/card/page/test.rs
+  h_659b58cf3b37bf 1-7
+crates/connect_accounts/src/lib.rs
+  h_659b58cf3b37bf 1-11
+crates/connect_accounts/src/outbound.rs
+  h_659b58cf3b37bf 1-3
+crates/connect_accounts/src/outbound/stripe.rs
+  h_659b58cf3b37bf 22,481
+crates/connect_accounts/src/outbound/stripe/test.rs
+  h_659b58cf3b37bf 1-579
+crates/connect_accounts/src/test_support.rs
+  h_659b58cf3b37bf 1-3
+crates/connect_admin/src/inbound/admin/projections.rs
+  h_659b58cf3b37bf 7,16
+crates/connect_admin/Cargo.toml
+  h_659b58cf3b37bf 1-46
+crates/connect_admin/src/domain.rs
+  h_659b58cf3b37bf 1-7
+crates/connect_admin/src/domain/totp.rs
+  h_659b58cf3b37bf 133
+crates/connect_admin/src/domain/totp/test.rs
+  h_659b58cf3b37bf 1-53
+crates/connect_admin/src/inbound.rs
+  h_659b58cf3b37bf 1-9
+crates/connect_admin/src/inbound/admin/test.rs
+  h_659b58cf3b37bf 1-95
+crates/connect_admin/src/inbound/operator_auth.rs
+  h_659b58cf3b37bf 1-41
+crates/connect_admin/src/lib.rs
+  h_659b58cf3b37bf 1-9
+crates/connect_admin/src/test_support.rs
+  h_659b58cf3b37bf 1-4
+crates/connect_integration/Cargo.toml
+  h_659b58cf3b37bf 9
+crates/connect_integration/src/billing.rs
+  h_659b58cf3b37bf 15-16,84,364
+crates/connect_connections/Cargo.toml
+  h_659b58cf3b37bf 1-58
+crates/connect_connections/src/domain/funnel.rs
+  h_659b58cf3b37bf 237
+crates/connect_connections/src/domain/funnel/test.rs
+  h_659b58cf3b37bf 1-78
+crates/connect_connections/src/inbound.rs
+  h_659b58cf3b37bf 1-22
+crates/connect_connections/src/inbound/funnel/test.rs
+  h_659b58cf3b37bf 1-39
+crates/connect_connections/src/lib.rs
+  h_659b58cf3b37bf 1-11
+crates/connect_connections/src/outbound.rs
+  h_659b58cf3b37bf 1-4
+crates/connect_connections/src/outbound/cipher.rs
+  h_659b58cf3b37bf 1-248
+crates/connect_connections/src/outbound/oauth/discovery.rs
+  h_659b58cf3b37bf 485
+crates/connect_connections/src/outbound/oauth/discovery/test.rs
+  h_659b58cf3b37bf 1-135
+crates/connect_connections/src/outbound/oauth/test.rs
+  h_659b58cf3b37bf 1-210,212-231,233-351
+crates/connect_connections/src/test_support.rs
+  h_659b58cf3b37bf 1-8
+crates/connect_store/src/postgres_repository/test.rs
+  h_659b58cf3b37bf 2-11,224-227,276
+crates/connect_server/src/vendor_mocks.rs
+  h_659b58cf3b37bf 14,22,24
+crates/connect_gateway/Cargo.toml
+  h_659b58cf3b37bf 1-52
+crates/connect_gateway/src/inbound.rs
+  h_659b58cf3b37bf 1-10
+crates/connect_gateway/src/inbound/axum_router.rs
+  h_659b58cf3b37bf 1-45
+crates/connect_gateway/src/inbound/proxy/headers.rs
+  h_659b58cf3b37bf 135
+crates/connect_gateway/src/inbound/proxy/headers/test.rs
+  h_659b58cf3b37bf 1-122
+crates/connect_gateway/src/inbound/proxy/test.rs
+  h_659b58cf3b37bf 1-45
+crates/connect_gateway/src/lib.rs
+  h_659b58cf3b37bf 1-10
+crates/connect_gateway/src/outbound.rs
+  h_659b58cf3b37bf 1-5
+crates/connect_gateway/src/test_support.rs
+  h_659b58cf3b37bf 1-3
+crates/connect_store/Cargo.toml
+  h_659b58cf3b37bf 1-35
+crates/connect_store/src/lib.rs
+  h_659b58cf3b37bf 1-2,7-26,31-54
+crates/connect_store/src/test_support.rs
+  h_659b58cf3b37bf 1-21,23-52,54-127
+crates/connect_server/src/api_connector_test.rs
+  h_659b58cf3b37bf 21-24,36,548
+crates/connect_server/src/outbound.rs
+  h_659b58cf3b37bf 1
+crates/connect_server/Cargo.toml
+  h_659b58cf3b37bf 1-60
+crates/connect_server/src/cli.rs
+  h_659b58cf3b37bf 1-86
+crates/connect_server/src/config.rs
+  h_659b58cf3b37bf 1-22,26-109,114-139,141-310,359-402
+crates/connect_server/src/lib.rs
+  h_659b58cf3b37bf 1-44
+crates/connect_server/src/openapi.rs
+  h_659b58cf3b37bf 1-61
+crates/connect_server/src/outbound/ses.rs
+  h_659b58cf3b37bf 88
+crates/connect_server/src/outbound/ses/test.rs
+  h_659b58cf3b37bf 1-113
+crates/connect_server/src/router.rs
+  h_659b58cf3b37bf 1-177
+crates/connect_server/src/run.rs
+  h_659b58cf3b37bf 1-109,111-202
+crates/connect_server/src/vendor_mocks/test.rs
+  h_659b58cf3b37bf 182-185
+deny.toml
+  h_659b58cf3b37bf 240
+services/connect_service/Cargo.toml
+  h_659b58cf3b37bf 15,17
+services/connect_service/src/main.rs
+  h_659b58cf3b37bf 1-2,5-7,42,46,49,53,67,71,73
+connect/tooling/import/code/run
+  h_659b58cf3b37bf 32-39
+crates/connect_accounts/AGENTS.md
+  h_659b58cf3b37bf 1-27
+crates/connect_accounts/CLAUDE.md
+  h_659b58cf3b37bf 1
+crates/connect_admin/AGENTS.md
+  h_659b58cf3b37bf 1-26
+crates/connect_admin/CLAUDE.md
+  h_659b58cf3b37bf 1
+crates/connect_api_connectors/AGENTS.md
+  h_659b58cf3b37bf 1-26
+crates/connect_api_connectors/CLAUDE.md
+  h_659b58cf3b37bf 1
+crates/connect_client/AGENTS.md
+  h_659b58cf3b37bf 12,29-30,37
+crates/connect_connections/AGENTS.md
+  h_659b58cf3b37bf 1-27
+crates/connect_connections/CLAUDE.md
+  h_659b58cf3b37bf 1
+crates/connect_core/AGENTS.md
+  h_659b58cf3b37bf 1-26
+crates/connect_core/CLAUDE.md
+  h_659b58cf3b37bf 1
+crates/connect_gateway/AGENTS.md
+  h_659b58cf3b37bf 1-25
+crates/connect_gateway/CLAUDE.md
+  h_659b58cf3b37bf 1
+crates/connect_platform/AGENTS.md
+  h_659b58cf3b37bf 18
+crates/connect_server/AGENTS.md
+  h_659b58cf3b37bf 1-30
+crates/connect_server/CLAUDE.md
+  h_659b58cf3b37bf 1
+crates/connect_site/AGENTS.md
+  h_659b58cf3b37bf 1-25
+crates/connect_site/CLAUDE.md
+  h_659b58cf3b37bf 1
+crates/connect_store/AGENTS.md
+  h_659b58cf3b37bf 1-6,8-10,13,15,17,27-30,33-35,45-46
+crates/connect_store/CLAUDE.md
+  h_659b58cf3b37bf 1
+crates/connect_vendor_mock/AGENTS.md
+  h_659b58cf3b37bf 20
+services/connect_service/AGENTS.md
+  h_659b58cf3b37bf 5-7,12-15,21-23,27-28,32-36
+services/connect_service/README.md
+  h_659b58cf3b37bf 11-33,38-40,44,138-139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e10f06596e6dec4574d28fa672711539b96f8755",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  },
+  "sessions": {
+    "s_74d075f7708eb7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "224e0143-2bbd-496c-87ba-b5cb9dab675f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_79dcf94a5ed275": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c5e0ef19-b18f-43b6-bd85-1cfd53e8c474",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+infra/stacks/connector-service/Pulumi.dev.yaml
+  s_2a36ea8b498cdb::t_61999bf242a7c8 39
+infra/stacks/connector-service/settings.ts
+  s_2a36ea8b498cdb::t_61999bf242a7c8 75-78,80,84
+infra/stacks/connector-service/AGENTS.md
+  s_2a36ea8b498cdb::t_aa8ef764bd6f3a 27-29
+  s_2a36ea8b498cdb::t_90eb25404472c6 20
+infra/stacks/connector-service/README.md
+  s_2a36ea8b498cdb::t_90eb25404472c6 37,77-83,87-89,93-97
+  s_2a36ea8b498cdb::t_61999bf242a7c8 33
+infra/stacks/connector-service/settings.test.ts
+  s_2a36ea8b498cdb::t_61999bf242a7c8 78,213,216-220
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "544968da9dce0ba643bcc19d1702c20404963af5",
+  "prompts": {},
+  "sessions": {
+    "s_2a36ea8b498cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a6e314c-6fd1-47c0-b3bc-9a592d821127",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,34 @@
+apps/web/src/features/projects/queries/project-sources.ts
+  s_4ab79a8a8ed333::t_ded3d8d508be77 367-379
+  s_4ab79a8a8ed333::t_35ce27174502dc 14
+apps/web/src/lib/queries/properties/graphql/mutation-settlements.ts
+  s_4ab79a8a8ed333::t_74243d3b2efe08 3,45
+apps/web/src/lib/queries/properties/entity.ts
+  s_4ab79a8a8ed333::t_35ce27174502dc 54,565
+docs/agent-guide/tasks.md
+  s_4ab79a8a8ed333::t_925f45eee5217d 1998-2004,2027-2028
+apps/web/src/lib/queries/properties/save-refusal.ts
+  s_4ab79a8a8ed333::t_74243d3b2efe08 2-46,56
+  s_4ab79a8a8ed333::t_35ce27174502dc 1,47-55
+apps/web/src/lib/queries/properties/save-refusal.test.ts
+  s_4ab79a8a8ed333::t_74243d3b2efe08 1-36,40-50
+  s_4ab79a8a8ed333::t_35ce27174502dc 37-39
+apps/web/src/features/projects/project-title-menu.tsx
+  s_4ab79a8a8ed333::t_ded3d8d508be77 93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d4d59c40aebe86c4f6a477e65e53371764bbaaeb",
+  "prompts": {},
+  "sessions": {
+    "s_4ab79a8a8ed333": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f09acfa5-22ad-47ba-8d41-65ee253feed2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

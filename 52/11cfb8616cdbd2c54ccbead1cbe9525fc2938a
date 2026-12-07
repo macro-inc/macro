@@ -1,0 +1,28 @@
+crates/call/src/domain/service/reconcile.rs
+  s_a4842e143081f4::t_29a4c999d75b33 62,103,115,123,125
+  s_a4842e143081f4::t_c3ee84aaa33200 10,13-19,41-61,63-88,105,117-118
+crates/call/src/domain/service.rs
+  s_a4842e143081f4::t_d60974b3600b26 1999-2007
+crates/call/src/domain/service/test.rs
+  s_a4842e143081f4::t_46d78bb55454be 1198-1208,1566,4623
+  s_a4842e143081f4::t_a9e3c1bc979ea7 1290-1346,1599-1723,4682-4693
+  s_a4842e143081f4::t_f0722c7ed30524 1724
+crates/call/AGENTS.md
+  s_a4842e143081f4::t_32162b8b93dfab 116-120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5211cfb8616cdbd2c54ccbead1cbe9525fc2938a",
+  "prompts": {},
+  "sessions": {
+    "s_a4842e143081f4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "36e198a9-fdb5-43fd-8dee-01b264503c6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

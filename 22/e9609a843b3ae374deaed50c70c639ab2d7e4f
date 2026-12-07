@@ -1,0 +1,19 @@
+packages/sdk/README.md
+  s_ef7375cdf5cd2c::t_56d78e491a4c68 1078-1088,1093-1094,1099-1100,1118-1126,1140-1144,1150-1153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "22e9609a843b3ae374deaed50c70c639ab2d7e4f",
+  "prompts": {},
+  "sessions": {
+    "s_ef7375cdf5cd2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "652683e3-77db-40c9-8253-c63071d921f9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

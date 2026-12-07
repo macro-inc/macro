@@ -1,0 +1,21 @@
+tooling/xtask/crates/xtask_ports/src/layout/test.rs
+  s_14ddc3b258997e::t_cb0b72d6e5ac3b 45-47
+tooling/xtask/crates/xtask_ports/src/layout.rs
+  s_14ddc3b258997e::t_cb0b72d6e5ac3b 135-137,161-164,168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9f720fa079b523089f71cb92718baf4cb81d408e",
+  "prompts": {},
+  "sessions": {
+    "s_14ddc3b258997e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6a894038-75bc-4e4e-8ab5-6e67e50ece85",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

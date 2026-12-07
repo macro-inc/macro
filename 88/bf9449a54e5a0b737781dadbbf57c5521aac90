@@ -1,0 +1,38 @@
+apps/web/src/features/settings/connections/ai-provider.tsx
+  s_1ee856eee4f0e6::t_e28514e1742b93 103-107
+apps/web/src/lib/queries/connectors/mutations.ts
+  s_1ee856eee4f0e6::t_e28514e1742b93 96-101,151,156-162
+  s_1ee856eee4f0e6::t_32e6ce4299dc6d 163-164
+apps/web/src/features/settings/components/agent-connections-dialog.tsx
+  s_1ee856eee4f0e6::t_e28514e1742b93 297
+  s_1ee856eee4f0e6::t_e49d24b787ad82 289-295,298-305
+crates/integrations/connectors/outbound/src/connector_service/test.rs
+  s_1ee856eee4f0e6::t_7da770fd8a2cd3 73-75,157-159,739,768,779-840
+  s_1ee856eee4f0e6::t_77d697d41fd06d 841
+apps/web/src/lib/queries/connectors/connectors.test.tsx
+  s_1ee856eee4f0e6::t_a7a62dd37278b4 228,230-255
+  s_1ee856eee4f0e6::t_bc92bd9699ec63 229
+apps/web/src/features/settings/connections/integration-items.tsx
+  s_1ee856eee4f0e6::t_e28514e1742b93 220-224
+apps/web/src/features/settings/connections/leftover-row.tsx
+  s_1ee856eee4f0e6::t_e28514e1742b93 66-67
+  s_1ee856eee4f0e6::t_09185d89554be6 61-65,68
+crates/integrations/connectors/outbound/src/connector_service.rs
+  s_1ee856eee4f0e6::t_8b5763a92d3b96 324-327,340,345-347,555-556,563,566,573
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "88bf9449a54e5a0b737781dadbbf57c5521aac90",
+  "prompts": {},
+  "sessions": {
+    "s_1ee856eee4f0e6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c9724e87-12fa-4531-abc1-7e7a9d89e218",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

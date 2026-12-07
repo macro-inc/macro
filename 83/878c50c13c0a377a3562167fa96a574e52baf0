@@ -1,0 +1,19 @@
+crates/coding_agent_worker/README.md
+  s_80b1c67b0eba8a::t_9a79e80c0b2979 320-326,332-333
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "83878c50c13c0a377a3562167fa96a574e52baf0",
+  "prompts": {},
+  "sessions": {
+    "s_80b1c67b0eba8a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "48fbd4a2-aa35-4058-b7b6-4279ca71cc54",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

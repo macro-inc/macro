@@ -1,0 +1,78 @@
+crates/integrations/connectors/outbound/src/lib.rs
+  s_2a3e5fa0ce1a19::t_8225021a044419 15,17-18
+crates/integrations/connectors/outbound/src/connector_service/events.rs
+  s_2a3e5fa0ce1a19::t_050287e419c223 1,3,17-19,38-45,49-51,53-59,61-64,67-68
+  s_2a3e5fa0ce1a19::t_82373ad81be722 69
+crates/integrations/connectors/outbound/src/native/source.rs
+  s_2a3e5fa0ce1a19::t_75c083b9dd1c32 270-277
+crates/integrations/connectors/outbound/src/fake/source.rs
+  s_2a3e5fa0ce1a19::t_75c083b9dd1c32 307-314
+crates/integrations/connectors/outbound/src/connector_service/apps.rs
+  s_2a3e5fa0ce1a19::t_a61cb447b7d68a 16,72-84,104,115,121-122,143,147,163,169,171,179,182,185,191,210
+crates/integrations/connectors/outbound/src/app_directory.rs
+  s_2a3e5fa0ce1a19::t_8d19332cb55b94 8,191
+  s_2a3e5fa0ce1a19::t_3ba43971449297 200
+crates/integrations/connectors/outbound/src/composition.rs
+  s_2a3e5fa0ce1a19::t_0efa83101ed880 11-13,15,31,57,65-66,93,103-104,107-118,121-125,132-133,135,140,143,146,180-183,261-279,281-285,289-299,316-324,330-354,362
+crates/integrations/connectors/outbound/src/connector_service/auth_requests.rs
+  s_2a3e5fa0ce1a19::t_2773616dfd05e5 1-182
+crates/integrations/connectors/outbound/src/connector_service/access.rs
+  s_2a3e5fa0ce1a19::t_050287e419c223 264-283
+  s_2a3e5fa0ce1a19::t_c4648db9054588 1-148,150-263
+  s_2a3e5fa0ce1a19::t_36345976289822 149
+crates/integrations/connectors/outbound/src/github_link.rs
+  s_2a3e5fa0ce1a19::t_75c083b9dd1c32 272-279
+crates/integrations/connectors/outbound/src/connector_service/apps/test.rs
+  s_2a3e5fa0ce1a19::t_9200d399948172 5
+crates/integrations/connectors/outbound/src/connector_service.rs
+  s_2a3e5fa0ce1a19::t_3fe174a58bed22 237-238,244,344-345,351,622
+  s_2a3e5fa0ce1a19::t_36345976289822 206,229,231-232
+  s_2a3e5fa0ce1a19::t_5a5cc5bc8ce4ca 207-214,222-228,230
+  s_2a3e5fa0ce1a19::t_83107c256de084 246-249,280-286,290-294,375-378,560-564,585-586,588,608
+  s_2a3e5fa0ce1a19::t_a5d5abeca157fe 1,3-8,10-20,24-31,33-35,38-39,53,55-56,59,64-65,68,70,72-73,77-88,90-91,93-95,97-100,102-103,105,108,113,120,132-133,151-152,156,161-165,167,173,190-194,196-205,215-221,233,236,239,243,250-277,287-289,297-327,329-342,346-350,354-359,372,374,381-382,386-413,416-423,425-427,440,455,461-469,475,490-500,508,514,535,543,546-551,565-567,569,571,576-584,589-607,609,612-614,621,623-625,627,630,632-644,656-657,675-676,685,698
+crates/integrations/connectors/outbound/src/connector_keys/test.rs
+  s_2a3e5fa0ce1a19::t_443304c819d721 64-72
+  s_2a3e5fa0ce1a19::t_5dd83a8d2f3bdd 3-5,14,22,24,29,33-36,38,41,56-57,59-62
+crates/integrations/connectors/outbound/src/connector_service/mcp.rs
+  s_2a3e5fa0ce1a19::t_ce64d857c56fdd 1,4-9,11-14,16-17,19,41,43,45,51-62,65,70-74,76-77,80,99-108,111-112,114-137,149-151
+  s_2a3e5fa0ce1a19::t_8d19332cb55b94 25,113,173,175,177-180,211,213,215-218,256,258,260-263,294,296,298-301
+  s_2a3e5fa0ce1a19::t_36345976289822 138-145,176,181,214,259,264,297
+  s_2a3e5fa0ce1a19::t_c05e95fe513b01 153,164-172,174,182-183,195-210,212,219-221,231-233,235,247-255,257,265-266,278-293,295,302-304,308-309,312
+  s_2a3e5fa0ce1a19::t_710851229cb077 152
+crates/integrations/connectors/outbound/src/connector_connections.rs
+  s_2a3e5fa0ce1a19::t_ef6cc59aa76d25 138-146,159,167,171,181-191,196,229-232,234-266,269-277,280,283-326,328-346,349-368,394,421-422,426,432,435,440,446,448,451,479-480,483,485,490,504,508-510,513,521,534,538-539,542,551,580,591,612-614,618-619,639-642,646,655,658,661,674,685,697
+  s_2a3e5fa0ce1a19::t_8985ef70b5f0cc 1-2,4-9,12-14,17,66-67,89,92,94-95,99-102,107-108,110,120,129
+crates/integrations/connectors/outbound/src/connector_keys.rs
+  s_2a3e5fa0ce1a19::t_12d8d80f1eb8a6 29,35-50,53-54,59-69,79,85-88,90,107,109-111
+  s_2a3e5fa0ce1a19::t_8627cd1a1cfddf 1-5,10-12,22,24-25
+crates/integrations/connectors/outbound/src/connector_service/connection.rs
+  s_2a3e5fa0ce1a19::t_26f65e315330ed 1-71,73-234,240-414
+  s_2a3e5fa0ce1a19::t_1372ba36aec304 235-239
+  s_2a3e5fa0ce1a19::t_36345976289822 72
+crates/integrations/connectors/outbound/Cargo.toml
+  s_2a3e5fa0ce1a19::t_8225021a044419 10,26,28-30,57
+crates/integrations/connectors/outbound/src/connector_service/secrets.rs
+  s_2a3e5fa0ce1a19::t_c5c3b09dd83a40 1-138
+Cargo.lock
+  s_2a3e5fa0ce1a19::t_3a3e08273b040e 8058,8065,8072,8080
+crates/integrations/connectors/outbound/src/fake.rs
+  s_2a3e5fa0ce1a19::t_2f731f2e525999 28
+crates/integrations/connectors/outbound/src/fake/service_backed.rs
+  s_2a3e5fa0ce1a19::t_2bfea473e889d0 1-5,9-13,16,23-32,35-52,54-56,58-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "83c195bd28cda2b5d9273f4e6381c4e2e1bf053d",
+  "prompts": {},
+  "sessions": {
+    "s_2a3e5fa0ce1a19": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d5935845-3f33-4ef1-b990-2d178f7d49e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

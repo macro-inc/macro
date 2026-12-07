@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-05-pr14171-drop-a-duplicated-test-attribute-and-set-imported-on-test-call-records.md
+  s_695cafe799631b::t_065129f34fa157 36-37,42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ab53b039181ac8325fdecaf5c06d0454776d151d",
+  "prompts": {},
+  "sessions": {
+    "s_695cafe799631b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1bc62c68-1b4e-4243-bba7-d22f0052d31c",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

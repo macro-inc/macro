@@ -1,0 +1,60 @@
+crates/agent_language/src/analyze/methods.rs
+  s_ad2b174e5eab3c::t_b990dca8d0e4c9 227-231,233-238,240-248
+  s_ad2b174e5eab3c::t_02a3c98cf94a1f 1-226,249-290,292-301,303-309,311-729
+  s_ad2b174e5eab3c::t_c5a71367b563c2 232,239,291,302,310
+crates/agent_language/src/analyze/prescan.rs
+  s_ad2b174e5eab3c::t_2fa1880d8f22f3 1-239,241-252
+  s_ad2b174e5eab3c::t_4f332f52812e56 240
+crates/agent_language/src/lib.rs
+  s_ad2b174e5eab3c::t_4f332f52812e56 22,28
+crates/agent_language/src/analyze/expect.rs
+  s_ad2b174e5eab3c::t_e2535e4a6a90fe 1-393
+crates/agent_language/src/analyze/function.rs
+  s_ad2b174e5eab3c::t_86d8cc347cfad1 1-615
+crates/agent_language/src/analyze/scope.rs
+  s_ad2b174e5eab3c::t_a1359a19f89c6e 1-98
+crates/agent_language/src/analyze/messages.rs
+  s_ad2b174e5eab3c::t_bfcd86f8992f48 1-208
+crates/agent_language/src/analyze/annot.rs
+  s_ad2b174e5eab3c::t_7060f2d33629c2 1-108
+crates/agent_language/src/analyze.rs
+  s_ad2b174e5eab3c::t_e03937a43e12f3 1-14,16-18,20-106,109-115,121-135,138-140,154-188
+  s_ad2b174e5eab3c::t_4f332f52812e56 15,19,116-120,136-137,141-153
+  s_ad2b174e5eab3c::t_1c3c2f95a66d28 107-108
+crates/agent_language/src/analyze/call.rs
+  s_ad2b174e5eab3c::t_1c3c2f95a66d28 13
+  s_ad2b174e5eab3c::t_4f332f52812e56 164
+  s_ad2b174e5eab3c::t_e96b603040cb70 1-12,14-163,165-714
+crates/agent_language/src/analyze/builtins.rs
+  s_ad2b174e5eab3c::t_6a6263012a3c41 276,427
+  s_ad2b174e5eab3c::t_4db742ce4a03a4 1-275,277-426,428-429
+crates/agent_language/census/census.ts
+  s_ad2b174e5eab3c::t_84733014501aca 5-6,8-11,13-14,16,18-19,23,89-102,105-107,114
+  s_ad2b174e5eab3c::t_61e491796369b4 1-4,7,12,15,17,20-22,24-88,103-104,108-113
+crates/agent_language/src/analyze/report.rs
+  s_ad2b174e5eab3c::t_fc31cb35cfcd3a 1-104
+crates/agent_language/src/analyze/stmt.rs
+  s_ad2b174e5eab3c::t_f2746ac58c9f60 1-191,193-834
+  s_ad2b174e5eab3c::t_4f332f52812e56 192
+crates/agent_language/src/analyze/method_names.rs
+  s_ad2b174e5eab3c::t_84733014501aca 1-167
+crates/agent_language/src/analyze/expr.rs
+  s_ad2b174e5eab3c::t_efb1912e08bb37 1-46,55-530,532-534,536-551,553-569,572-613,615-643,645-740,742-1113
+  s_ad2b174e5eab3c::t_4f332f52812e56 47-54,531,535,552,570-571,614,644,741
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8657e3d6ee8e42fd885ea68dfa715ebb9e741aee",
+  "prompts": {},
+  "sessions": {
+    "s_ad2b174e5eab3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6bba480d-18ac-45fd-b318-7fa2f113f146",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

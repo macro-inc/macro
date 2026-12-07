@@ -1,0 +1,24 @@
+crates/agent_language/harness/reference.ts
+  s_b8056f265a3576::t_c1fd0b5d2d08ad 660-669
+crates/agent_language/src/generate/expression.rs
+  s_b8056f265a3576::t_7dc813148de030 295-296,305,343,348-361
+  s_b8056f265a3576::t_a1d1184c453de4 362-363,376-380
+crates/agent_language/harness/cases/grammar.jsonl
+  s_b8056f265a3576::t_c1fd0b5d2d08ad 203-205
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d0fb58e292d5a65b189dca0d4344bf833e069f9f",
+  "prompts": {},
+  "sessions": {
+    "s_b8056f265a3576": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99de57dd-6f6c-4927-b3d2-d53d1d98eef9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

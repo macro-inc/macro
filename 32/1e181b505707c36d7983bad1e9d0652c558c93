@@ -1,0 +1,19 @@
+packages/sdk/specs/storage.json
+  s_4414d51b53012d::t_ef2bdc1196e4b9 65145,65249-65252
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "321e181b505707c36d7983bad1e9d0652c558c93",
+  "prompts": {},
+  "sessions": {
+    "s_4414d51b53012d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "49e68931-83fd-458d-a0c4-5554d5754281",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

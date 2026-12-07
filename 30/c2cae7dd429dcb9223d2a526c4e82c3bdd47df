@@ -1,0 +1,34 @@
+apps/web/src/features/tasks-view/views/task-gantt-view.tsx
+  s_c543a580c4cf91::t_c26f44b546a433 324
+  s_c543a580c4cf91::t_a977fa32702d2b 15
+apps/web/src/features/soup/assignee-picker.tsx
+  s_c543a580c4cf91::t_a977fa32702d2b 8
+  s_c543a580c4cf91::t_c26f44b546a433 66-71
+apps/web/src/features/projects/views/projects-gantt.tsx
+  s_c543a580c4cf91::t_c26f44b546a433 264
+  s_c543a580c4cf91::t_a977fa32702d2b 9
+apps/web/src/features/tasks-view/components/task-board-property.tsx
+  s_c543a580c4cf91::t_c26f44b546a433 68
+  s_c543a580c4cf91::t_a977fa32702d2b 4
+apps/web/src/features/tasks-view/components/task-list/TaskGroupHeader.test.tsx
+  s_c543a580c4cf91::t_c4ff326649ccde 1-53
+apps/web/src/features/tasks-view/components/task-list/TaskGroupHeader.tsx
+  s_c543a580c4cf91::t_c26f44b546a433 189
+  s_c543a580c4cf91::t_a977fa32702d2b 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "30c2cae7dd429dcb9223d2a526c4e82c3bdd47df",
+  "prompts": {},
+  "sessions": {
+    "s_c543a580c4cf91": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2efbbd57-17c8-4498-b930-e219d8504baf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

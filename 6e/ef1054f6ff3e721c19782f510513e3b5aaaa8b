@@ -1,0 +1,19 @@
+infra/stacks/monitoring/monitors/event-streams.ts
+  s_aa6f5e3d44bc1c::t_efd8e50ec28f60 1-3,5-7,9-11,43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6eef1054f6ff3e721c19782f510513e3b5aaaa8b",
+  "prompts": {},
+  "sessions": {
+    "s_aa6f5e3d44bc1c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1aad0216-f11d-4de4-b0ef-5cf16b6a0264",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

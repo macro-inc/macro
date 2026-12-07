@@ -1,0 +1,45 @@
+apps/web/src/features/meetings/core/meeting-media-path.test.ts
+  s_48ddb7cd85570d::t_4f87acc4d714cb 2-6,10-23,28-42,46,52-84
+apps/web/src/features/meetings/core/meeting-media-path.ts
+  s_48ddb7cd85570d::t_45a228274e0756 13-15,21-25,28,32-46
+apps/web/src/features/meetings/meeting-route.tsx
+  s_48ddb7cd85570d::t_822f954d7d3734 40,137-138,144,194-201
+apps/web/src/features/meetings/new-meeting-route.tsx
+  s_48ddb7cd85570d::t_77530bd6a8b20d 90-91
+apps/web/src/features/meetings/views/native-meeting-call.tsx
+  s_3784f2633001a7::t_b51f473aeaad43 3,30-36
+docs/agent-guide/calls.md
+  s_544dc3384d6509::t_eee1f899a16e04 466-467,866,888-895
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3c4148ee35954fef946bb0174b71ca2794dcad94",
+  "prompts": {},
+  "sessions": {
+    "s_3784f2633001a7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d55ec949-6a3e-4d31-8ffe-d0f1dfe95e2f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_48ddb7cd85570d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2a7d35f9-21a9-4270-ba77-6f562f6ff173",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_544dc3384d6509": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4f985f5b-d5cd-4487-b741-6cdb5dfe5946",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

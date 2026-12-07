@@ -1,0 +1,19 @@
+packages/model-engine/src/core/plan/plan.ts
+  s_30834c57f7f223::t_d21c4217acb461 189-196,198-199,201-208,213-216
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "253195708d25d13b2a9cb2c83fa272af7792bd53",
+  "prompts": {},
+  "sessions": {
+    "s_30834c57f7f223": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc8996fa-6a8f-43cf-9f55-4da5a706e308",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

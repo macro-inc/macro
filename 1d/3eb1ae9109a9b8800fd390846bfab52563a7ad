@@ -1,0 +1,56 @@
+packages/model-engine/src/testing/glb.ts
+  s_30834c57f7f223::t_6a9ae2df68de99 1-93
+packages/model-engine/harness/generate-model.ts
+  s_30834c57f7f223::t_69ae02d40ca156 1-25
+packages/model-engine/src/testing/png.ts
+  s_30834c57f7f223::t_1e32df91421733 1-290
+packages/model-engine/src/testing/model.ts
+  s_30834c57f7f223::t_ff492572376f94 1-364
+packages/model-engine/tests/gltf-validator.d.ts
+  s_30834c57f7f223::t_002d34bd610217 1-35
+packages/model-engine/tests/testing-generators.test.ts
+  s_30834c57f7f223::t_e8ad0878341b88 1-87,89-96
+  s_30834c57f7f223::t_002d34bd610217 88
+packages/model-engine/src/testing/geometry.ts
+  s_30834c57f7f223::t_a1aa7d0b520c10 1-301
+packages/model-engine/src/testing/rng.ts
+  s_30834c57f7f223::t_6a9ae2df68de99 1-48
+packages/model-engine/src/testing/index.ts
+  s_ad2b174e5eab3c::t_977ec74f4ec8ba 1-30
+bun.lock
+  s_8163638428f4dd::t_c4a8304117ad14 427,3141-3142
+packages/model-engine/package.json
+  s_8163638428f4dd::t_a1a7307d09d3eb 29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1d3eb1ae9109a9b8800fd390846bfab52563a7ad",
+  "prompts": {},
+  "sessions": {
+    "s_30834c57f7f223": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc8996fa-6a8f-43cf-9f55-4da5a706e308",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_8163638428f4dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "420a8093-5a5e-43b2-bd6f-264ccde8165c",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ad2b174e5eab3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6bba480d-18ac-45fd-b318-7fa2f113f146",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

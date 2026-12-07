@@ -1,0 +1,23 @@
+crates/agent_language/fuzz/corpus/parse_bytes/seed-find-keyword-property-division
+  s_b8056f265a3576::t_6589b735b6b0be 1-5
+crates/agent_language/fuzz/corpus/parse_bytes/seed-find-nonnull-division
+  s_b8056f265a3576::t_f109a7ec73feb1 1-5
+crates/agent_language/harness/cases/grammar.jsonl
+  s_b8056f265a3576::t_dbe1b272b85e2d 210-212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3a6500d13ec47aff47a7f4fc34bbb6567404b8b0",
+  "prompts": {},
+  "sessions": {
+    "s_b8056f265a3576": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99de57dd-6f6c-4927-b3d2-d53d1d98eef9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

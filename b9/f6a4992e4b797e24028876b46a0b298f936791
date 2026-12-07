@@ -1,0 +1,828 @@
+crates/soup_sync_stream/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-15,19-43
+crates/whatsapp_linked/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-10,14-17,21-41
+checks/checks/python/agents_md_guardrails.py
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-404
+services/transcription_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-18,22-25
+crates/share_permission_db_utils/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,7-9,11-12
+crates/initiative/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,14-29
+services/lexical_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,13-15,18-20,22-32,34,36-39
+crates/soup_realtime/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-13,17-38
+crates/codex_cloud_agents/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-11,14,16-17
+apps/web/docs/design-system-reference.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-265
+crates/entity_access/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-15,19,23-50
+crates/ses_client/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,7-9
+crates/client/cache-wasm/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-29,31,33-37
+crates/static_file_service_client/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,16-17,19-20
+services/document_text_extractor_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-11,15-19
+crates/computer_screen/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,10,12-14,18-44
+services/docx_unzip_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-13,17-35
+crates/routines/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-28
+.github/workflows/pr-ci.yml
+  s_89f96a40917feb::t_b4ba181c9d5c7b 511-515
+crates/client/cache-turso/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-14,18-47
+crates/import/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-12,16,20-50
+services/email_sfs_delete_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,8-9
+packages/teammate/.migrations/05/MIGRATION.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-31
+crates/harnessd/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-14,25-26,29-43
+crates/entity_templates/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9-13,17-18,22-25,29-30
+.agents/rules/observability.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 2,8-12,16-31,33-57
+crates/agent_mail_events/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7
+crates/import_hubspot/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 4-9
+crates/macro_authorization/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-37
+crates/whatsmeow_proto/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-13
+.agents/rules/infra/pulumi.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 2,8
+crates/agent_correlation/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,10,12-38,42,44
+packages/sdk-docs/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,17-26
+infra/stacks/whatsapp-session-service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-24,26-35,37,39
+services/call_recording_preview_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-13
+packages/sdk/generated/auth/index.ts
+  s_89f96a40917feb::t_b4ba181c9d5c7b 4
+.agents/rules/web/libraries.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 12-14,16-56
+crates/agent_session/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9-47
+crates/universal_input/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,9,11-17,21-48
+infra/stacks/firecracker-host/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-9,17-18,26-28,30-41,45
+services/sync_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-14,18-43
+crates/agent_mail_realtime/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,15-16
+crates/client/cache-diff-fuzz/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-19,24,28-44
+crates/ai_billing/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,15-25,27-29,31,33-36
+crates/databases_sql/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,16-20,23-24
+crates/hosted_runtimes/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-13,17-25,28-50
+  s_89f96a40917feb::t_82e4406e6fbe16 26-27
+crates/email_api_client/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-14,18-44,46,48-50
+tooling/icons/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-13,17-21
+apps/web/docs/reactivity-and-data-reference.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-234
+crates/suggestions/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,9,11-40,44-45,47
+infra/stacks/notification-service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9-13,15-16,18-21,23-32
+crates/client/turso-opfs/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-14,18-20,24-41
+crates/media_shape/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-14
+crates/pptx_engine/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9-11,13,15-18
+rules/ast-grep-tests/tsx-no-eager-web-worker-test.yml
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-13
+tooling/computer-bench/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-13,25-34
+services/convert_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-34,36-39,41,43
+crates/secret_masking/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-21,23-31,33,35-36
+docs/guides/add-graphql-field.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 189-190
+crates/graphql_properties/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-32,37-38
+crates/kafka_util/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-11,15-24,26-38
+crates/model_emulator/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,13-28,30,34-38
+crates/client/cache-schema/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8
+crates/invite_email/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-34
+infra/packages/resources/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-11,15-17
+crates/sync_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,7,9-11
+crates/agent_git/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,10-13,17-35,37-42,44,46-47
+packages/teammate/behavior/capabilities/identity/prompt.ts
+  s_89f96a40917feb::t_b4ba181c9d5c7b 83-108
+rules/ast-grep-tests/ts-lexical-core-headless-dom-test.yml
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-49
+crates/database_sql/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10,12-14,20,24-25,27-41
+crates/firecracker_host_api/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,9,11-14,18-21,23-25
+crates/models_permissions/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,7,9,11-13
+crates/pinned_tls/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5
+crates/sqs_client/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-15,19-20,24-30
+crates/user_events/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,7-8
+crates/whatsmeow/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-38,40,42-43,45
+crates/macro_db_migrator/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10,14-20
+crates/cal/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,7-8
+crates/entity_registry/entity_registry_db_utils/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9-17,19,21-22
+crates/agent_session_realtime/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,12-14
+crates/email_e2e/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-40,42,44-49
+crates/import_linear/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9-12
+crates/system_properties/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,12,14-22
+crates/project_templates/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-26,30-31
+crates/whatsmeow_signal/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 5-18,23-25,29-38
+crates/graphql_passwords/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,11,16-18,21-27
+packages/sdk/specs/auth.json
+  s_89f96a40917feb::t_b4ba181c9d5c7b 12236-12255,12619-12634
+services/notification_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-9,13-14,18-19,23-43
+tooling/agent-session-view/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-16,20-23,27-40
+crates/graphql_email/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,23-24,27-38,40-41
+crates/notification_state/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10,12,14-16
+crates/entity_access_management/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,8,10-11,13,20
+tooling/xtask/crates/xtask_local_telemetry/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 4-10,15-19,22,24-28,30-42
+tooling/xtask/crates/xtask_workflows/src/workflows/code_check_conventions.rs
+  s_89f96a40917feb::t_b4ba181c9d5c7b 29-34
+infra/stacks/openbao/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-14,18-47
+services/static_file_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9-13,15-18
+crates/scheduled_action/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,12,16-41,45-47
+tooling/xtask/crates/gh_workflow/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3,8,21-27
+infra/stacks/github-runners/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 6-7,10-13,25-26
+crates/macro_entrypoint/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,14-29,32-35
+services/firecracker_host_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-10,12,14-18,22-39,41-46
+.agents/rules/web/ui.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 4-8,14-19,21-51,53,55-60
+packages/teammate/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-14,18-49
+crates/graphql_notification_inbox/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3,5-7,11-13,16-19,21,23-25
+crates/agent_mailbox_fake_vendor/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-25,33-34
+crates/suggestion_generation/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-11,15-19,23-26,28-42
+crates/macro_event_broker/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,14-19,22-25
+.agents/rules/web/solid.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 12-13,15-49,53-60
+crates/team_agents/src/domain/activity.rs
+  s_89f96a40917feb::t_b4ba181c9d5c7b 207-208,211
+crates/calendar_events/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9-10,14-50
+postmortems/2026/2026-12-04-pr13811-send-agent-emails-that-contain-a-list.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-77
+rules/ast-grep/ts-lexical-core-headless-dom.yml
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-26
+packages/entity-icons/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,11,15-18,22,26-27,31-36
+packages/teammate/behavior/capabilities/settings/test/settings.test.ts
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3,7-11,280,469-517
+  s_89f96a40917feb::t_ba0637a66914f4 518
+crates/connect_client/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-12
+crates/email/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-12,16-46
+.agents/rules/rust/db.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 44-46
+.agents/rules/web/ui-primitives.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 11-13,15-30,34-51,55-60
+crates/harnessd_protocol/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8
+crates/macro_middleware/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9-12
+services/deleted_item_poller_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-9,13-17,21,23,25-40
+crates/git_patch/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-14
+crates/web_search/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-12,14-15
+crates/cognition/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-9,13,17-18
+crates/docx_engine/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9-13
+crates/forms/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-17,25-40
+packages/teammate/.migrations/05/test/seeded/after/capabilities/README.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-50
+nix/macro-box/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,8,10-15,19-45
+.agents/rules/sdk.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 29-30
+crates/system_status/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-10,14,18-20
+crates/macro_sha_count_client/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10,15-22
+crates/graphql_time_tracking/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,15-37
+packages/captcha-vision-lab/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,11-12,18-22,26-33,36-44
+crates/agent_inmem/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-13,17-45
+crates/teams/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-12,14,16-44
+crates/lexical_client/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,10-21
+crates/bots/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,16-38
+crates/opensearch_client/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9-40,42,44-49
+checks/tests/test_agents_md_guardrails.py
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-193
+crates/channels/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-12,16-25,27-37,41
+crates/team_agents/src/domain/tasks_changed.rs
+  s_89f96a40917feb::t_b4ba181c9d5c7b 53-54,57
+crates/user_language/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,8,10-12
+crates/agent_preview/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9-11,13-19
+crates/ai_usage/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-13,21-28,30-41
+crates/models_search/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6
+apps/web/src/lib/queries/team-agents/activity.test.ts
+  s_89f96a40917feb::t_b4ba181c9d5c7b 92,115
+crates/graphql_activity/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-20
+crates/reminders/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9-11
+packages/teammate/behavior/capabilities/identity/test/identity.test.ts
+  s_89f96a40917feb::t_b4ba181c9d5c7b 21,296-326
+  s_89f96a40917feb::t_e8c6276db8ef05 327
+services/authentication_service/src/api/swagger.rs
+  s_89f96a40917feb::t_b4ba181c9d5c7b 418-419
+services/email_suppression_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,16-17,19-22
+services/notification_retention_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,10-15,18-20,22
+services/mcp_auth_proxy_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-17,21,25-49
+crates/password_import/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-12,14-15,19-41
+crates/time_tracking/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-36
+crates/s3_key/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-13
+crates/dynamic_ui/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-14,18-25,27-40
+crates/github_pull_requests/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-13,19-46
+crates/suggestions_db_utils/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-15
+docs/development/style-guide.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 36,39-40,42-43,45-46
+packages/sdk-mcp/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-9,13-18,23-24,28-37
+services/agent_harness_service/AGENTS.md
+  s_89f96a40917feb::t_82e4406e6fbe16 28
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-27,29-41,43,45-47,49-50
+services/authentication_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-13,17-44
+.agents/templates/rule.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 4,10-15
+services/mcp_chatgpt_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 6-7,11-18,21-29,33,35-38
+crates/models_databases/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,7-8,10-13
+crates/documents/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-12,16-44
+infra/stacks/monitoring/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,10-14,18-20,24-50
+crates/macro_cache_client/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-12,14,16-17
+crates/openbao_client/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,9,11-28,32-33
+postmortems/2026/2026-12-04-pr13901-record-a-bad-config-behavior-json-on-every-settings-read.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-43
+crates/email_service_client/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,11-12
+crates/passwords/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-13,17-49
+crates/codex_connection/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,7-8
+crates/genai_telemetry/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-34
+crates/agent_credentials/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 4-9,13-19,23
+crates/agent_egress/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,10,12-38
+crates/graphql_registered_work/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3,5-9,11,13-15
+crates/soup_filter_cache_adapter/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-12,16-17,19-40
+crates/whatsapp_store_pg/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-14,18-20,24-27,30-33,36-37
+infra/local/openbao/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-17,21-28,30-38
+.agents/rules/web/data.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 4-8,14-16,18-25,27-57
+.agents/rules/web/design-system.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 4-8,14-16,18-57,59-60
+crates/ai_engine/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-4,6-9
+crates/models_email/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,13-27
+crates/complete_graph/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-48
+packages/lexical-core/tests/list-transformers.test.ts
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1,17,178-197
+  s_89f96a40917feb::t_beaa8cb280196e 198-199
+crates/graphql_notification/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-26
+crates/agent_api_keys/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-4,8-16,24-33,35-40,43
+crates/folds/agent_fold/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-30,32,34-37
+crates/notification_inbox/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-11,16-35
+crates/item_filter_index/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-15,19-30,32-33,37,39
+packages/lexical-core/nodes/TaskListNode.ts
+  s_89f96a40917feb::t_b4ba181c9d5c7b 7,98-99,102
+postmortems/2026/2026-12-04-pr13955-send-a-new-agent-s-hello-without-a-cold-type-check.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-51
+services/image_optimizer_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-12
+services/lexical_service/src/lib/html.test.ts
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-2,4-6,8-11,13-14,16-17,19-20,22-24,26-29,31-36,38-39,41-44,46-82
+services/lexical_service/src/lib/schemas.ts
+  s_89f96a40917feb::t_b4ba181c9d5c7b 6
+.agents/rules/web/i18n.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 4-9,15-16,18-21,23-29,31-50,52-54
+.agents/rules/rust/code.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 13-29,31-40,42-60
+crates/agent_runtime_protocol/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-33
+crates/computer_wake_client/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,9-10
+services/search_freshness_probe_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-9,13-16,20-38
+crates/access_requests/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-4,8-10,12-13,21-22,27-39
+crates/fig_engine/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-13,17,19-22
+crates/messages/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,16-39
+services/email_refresh_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,15-16,19-20
+crates/import_notion/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-35
+crates/projects/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-28,32
+crates/stripe_inbox/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-9,13-16,20,24-41
+crates/system_skills/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-12,14-17,21-23,27-28,33-42
+crates/jev/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,15-24
+crates/team_agents/AGENTS.md
+  s_89f96a40917feb::t_9b45ab27ea432f 43-44
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-9,13-19,22-42,45-46
+crates/whatsapp_e2e/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3,5-11,15-18,25-30,36-37
+services/unfurl_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10,15-18
+crates/macro_user_id/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9-13
+crates/attention_feed/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-9,13-22,25-29,31-32,34
+crates/notification/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-12,16-35,37-42
+crates/import_tracker/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-28
+crates/import_jira/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,14-17
+crates/cursor_cloud_agents/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-18,24-30,32,34-35
+crates/agent_harness/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-11,16,20-43,47-48
+crates/natural_time/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,11-12,17-20,24-29
+crates/source_items/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-10,14-17,22-38
+apps/web/docs/ios-webkit-gotchas.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 20-22
+crates/client/cache-core/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-17,21,25-49
+crates/activity/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-42
+crates/model-entity/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-22
+crates/code_mode_assets/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 4-7,13-17,28
+crates/unfurl/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-4,8,12-15
+crates/work_feed/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11,13,15
+services/document_storage_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-44,46,48-49
+crates/agent_mailbox/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10,14-42
+crates/import_clickup/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,14-24
+infra/k8s/observability/aws/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,11,13-17,23-24,27-29,32-37,39,41-42
+crates/teammate_billing/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-35,44-50
+packages/teammate/.migrations/05/test/edited/after/capabilities/README.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-3
+crates/document_storage_service_client/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,10-16
+services/image_proxy_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-21
+.agents/templates/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 7,12,16,28-40
+apps/web/src/lib/queries/team-agents/activity.ts
+  s_89f96a40917feb::t_b4ba181c9d5c7b 2-7,20,25-32,41,85-86,91
+services/bots_service/goalert-bot/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11
+crates/pg_conflict_retry/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-13,15-17
+crates/cursor_api_key/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9,15-16
+crates/macro_service_urls/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-13,16-24
+crates/integration_tests/local_e2e/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-14
+crates/mcp_toolset/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,14-15,19-23
+crates/single_flight/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-27
+infra/stacks/observability/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-16,20-47
+rules/ast-grep-tests/ts-no-eager-web-worker-test.yml
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-19
+services/calendar_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-12,16-37
+crates/agent/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9-34
+rules/ast-grep/ts-no-eager-web-worker.yml
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-38
+services/lexical_service/src/lib/error-handler.ts
+  s_89f96a40917feb::t_b4ba181c9d5c7b 56-58
+crates/call/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9-44,46,48-49
+crates/lexical_client/src/parse_markdown.rs
+  s_89f96a40917feb::t_b4ba181c9d5c7b 497-499,504,519,523-524,531-535,547,549-555
+services/search_processing_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-12,16-45
+tooling/xtask/crates/xtask_graphql_schema_compat/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-10,14,18-21
+crates/chat/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,15-16,21
+crates/task_date_firings/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-17,21,25-40
+.agents/rules/web/startup-bundle.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 5-16,22-51
+crates/graphql_soup/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,8,10,12,14-23,25-39
+.agents/rules/web/mobile.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 4,6-10,16-17,21-48,52-58,60
+crates/code_execution/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1,4-6,8,10-12,16-47
+packages/muppet/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-13,17-38
+crates/granola_sync/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12,16-17,19-32
+crates/macro_auth/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-20
+crates/macro_db_client/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-10,14-18,23-48
+crates/search_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-13,17-19,23-48
+infra/k8s/observability/cluster/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1,3-7,11-39,41-43,45,47-48
+crates/contacts/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-36,40-44
+services/contacts_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,7,9-10,13-22
+tooling/teammates_admin/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-17,26-33,37-48
+crates/capsolver_emulator/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-36
+.agents/rules/config-and-service-urls.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 2,8-10,14-19,21-26,31,33-44,48-53
+crates/crm/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9-11,15-45,49
+crates/properties/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-14,18-40
+crates/gmail_emulator/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-22,30-47
+infra/stacks/openbao-ci/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3,5-7,11-12,14-26,28-34,36-38,40-44
+crates/import_drive/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11,15-16,19-27,29-39
+crates/name_search/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-15
+crates/attachment/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-19
+crates/agent_trigger/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-14,18,22-41
+services/firecracker_guest_agent_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5
+crates/client/cache-bench/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-33,37-40,44-50
+packages/sdk/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-19,23-27,31-48
+crates/fusionauth/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,13-25,33-37
+docs/guides/add-http-endpoint.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 175-176
+crates/lexical_client/src/parse_markdown/test.rs
+  s_89f96a40917feb::t_b4ba181c9d5c7b 85-103
+services/whatsapp_session_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-19,21-43
+packages/code-mode-sdk/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 4-6,10-11,13-14,19-20,22-43
+checks/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 5
+packages/teammate/behavior/capabilities/settings/registry.ts
+  s_89f96a40917feb::t_b4ba181c9d5c7b 90-91,150-159,162-163,166
+crates/gmail_client/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-25
+crates/microsoft_oauth_grant_db_utils/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,13-16,18-19,21
+crates/model_notifications/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-16,19-22
+docs/development/service-urls.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-65
+crates/skills/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,13,15-20
+crates/slack_integration/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,14-18
+services/agent_harness_service/load-test/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,7-8
+services/sha_cleanup_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-11,17-20
+packages/starter-agent/capabilities/README.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 4-8,12,14-20,30-50
+tooling/xtask/crates/xtask_ports/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-13,28-35
+crates/databases/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-13,17-43
+apps/web/docs/mobile-ui-patterns.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-250
+services/email_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-13,17-49
+packages/teammate/.migrations/05/test/seeded/before/capabilities/README.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-24
+infra/stacks/email-service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-22,26-45,49
+crates/last_online_tracker/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9-11
+crates/user_api_key/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-4,6-7,9-10
+crates/task_templates/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,8,10-21,25-27
+crates/soup/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-14,18-46
+crates/external_chat/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-13,19-33
+CLAUDE.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-4,8-12,18-24,28-31,37-62,66-81,85-99
+crates/coding_agent_worker/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-16,20-47
+services/email_scheduled_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,11
+tooling/ai_billing_cli/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,8,10-18
+crates/password_events/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-11,14-16
+crates/account_manager/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,8-10,18-26,28-36
+crates/brain_gateway/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-4,6,10-14,18-22,26,30-47
+crates/prompt/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-36
+crates/channel_bots/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10,13-14,22-30
+packages/teammate/.migrations/05/main.ts
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-48
+.agents/rules/rust/libraries.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 14-15,17-23,25-29,31-40,42-60
+infra/stacks/search-freshness-probe/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,8-9,13-14,20-21,24-25,29
+packages/sdk/generated/auth/types.gen.ts
+  s_89f96a40917feb::t_b4ba181c9d5c7b 2630-2648,2920-2933
+  s_89f96a40917feb::t_29fece2e3ad05d 2934
+.agents/rules/web/architecture.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 12-13,15-52,56-60
+packages/teammate/.migrations/05/test/edited/before/capabilities/README.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-3
+services/ai_editing_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-13,17-23,27,29,33-50
+.agents/rules/infra/github-workflows.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 10,19-20,22-23,26,28-32,34-40,42-55,57-60
+crates/agent_code_mode/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1,3-7,11-50
+crates/saved_views/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,8,10-13,15,17-37
+crates/anthropic/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11,15-19
+crates/model_owner/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-11
+crates/subsequence_match/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 4-7,9,11-18,22-23
+crates/mention_utils/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-11,14-18
+crates/sync_router/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,10,12-22
+packages/agent-portrait/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-19
+packages/teammate/behavior/capabilities/settings/context.ts
+  s_89f96a40917feb::t_b4ba181c9d5c7b 53-73,168-175
+crates/memory/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-15,19-41
+crates/github/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-12,16-46
+services/coding_agent_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,8,10-18,22
+crates/webhook/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,12-33
+infra/openbao/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 4-9,11,13-36,40-41,43
+services/delete_chat_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-11,15-16
+crates/outlook_emulator/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-12,16-40
+crates/feature_flags/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-16
+services/slack_import_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-18
+packages/teammate/index.ts
+  s_89f96a40917feb::t_b4ba181c9d5c7b 56,383-395
+crates/ai_tools/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,11-33,37
+tooling/xtask/crates/xtask_email_coverage/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-15,21-43
+crates/local_e2e_test_support/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-11,15-17
+crates/onboarding/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9-10
+packages/teammate/PROMPTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 78
+crates/password_import_wasm/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-4,6,8,10-17
+crates/task_dedup/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,10-13
+crates/sync_service_client/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,8,10-12
+services/document_upload_finalizer_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-9,13-14,16,18-23
+crates/upstream_error/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-10,14-16,21-25,27
+crates/agent_wake/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 5,7,9-13
+crates/graphql_common/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-19
+crates/graphql_contacts/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9-11,15-28
+crates/import_attio/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-31
+apps/web/src/lib/service-clients/service-auth/team-agents.ts
+  s_89f96a40917feb::t_b4ba181c9d5c7b 25,30
+crates/channel_labels/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-4,13-31
+crates/whatsapp_fake_server/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-28,31-38
+packages/graphics/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 4-7,9,11-13,17-25
+rules/ast-grep/tsx-no-eager-web-worker.yml
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-37
+crates/favorites/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-4,8-10,13-17
+crates/item_filters/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-29
+crates/entity_access_db_utils/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-11,15,19-29,31-40
+packages/lexical-core/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1,3-6,10-14,18-46
+crates/collab_surface/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-9,13,19-20,23-24
+crates/teammate_work_log/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-9,18-22,28-30,34
+crates/email_db_client/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-11,15-44
+services/organization_retention_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11,15-16
+crates/harnesses/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-40
+services/connection_gateway_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-14,18-32
+crates/graphql_team_agent_mail/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11,15-30
+crates/soup_filter_projection/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-15,17-22,24,26-27
+crates/calendar_scheduling/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-9,17-38
+crates/connectors_e2e/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-13,15-21,25-28,32-34,37,41-43
+crates/properties_service/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,7,9-10
+crates/frecency/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-11,15-16
+crates/import_asana/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-39
+crates/worker-rs-otel/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10,12-15
+tooling/xtask/crates/xtask_workflows/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,15-16,21-22,27-28,33-50
+apps/docs/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 1-46
+crates/password_realtime/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-20
+crates/routine_program/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-7,11-16,20-40
+crates/rate_limit/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-4,6-12,16-17,19,21-27
+crates/ai_toolset/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-8,12-27
+crates/connectors/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-6,10-11,15-32,35-42
+crates/email_utils/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,9-10,15-16,20-47
+crates/trigger_context/AGENTS.md
+  s_89f96a40917feb::t_b4ba181c9d5c7b 3-5,7-10,12-13,18-19,23-24
+apps/web/src/lib/service-clients/service-auth/generated/schemas/index.ts
+  s_89f96a40917feb::t_6f2247d09a0fa2 340,376
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamAgentActivityPush.ts
+  s_89f96a40917feb::t_e6836d6fae7028 1-20
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamAgentTasksChangedPush.ts
+  s_89f96a40917feb::t_aea94d50599399 1-17
+apps/web/src/lib/service-clients/service-auth/openapi.json
+  s_89f96a40917feb::t_fa0956e06ed385 12236-12255,12619-12634
+crates/team_agents/src/domain/people.rs
+  s_89f96a40917feb::t_0fb5f05e397f19 18-22
+rules/ast-grep-tests/__snapshots__/ts-lexical-core-headless-dom-snapshot.yml
+  s_89f96a40917feb::t_90769efc74c2b5 1-59
+rules/ast-grep-tests/__snapshots__/ts-no-eager-web-worker-snapshot.yml
+  s_89f96a40917feb::t_2906650ad59913 1-16
+rules/ast-grep-tests/__snapshots__/tsx-no-eager-web-worker-snapshot.yml
+  s_89f96a40917feb::t_2701ea43b1fbae 1-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b9f6a4992e4b797e24028876b46a0b298f936791",
+  "prompts": {},
+  "sessions": {
+    "s_89f96a40917feb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56e5e406-c54f-4688-89fb-d4da00d4df13",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

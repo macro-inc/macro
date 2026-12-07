@@ -1,0 +1,22 @@
+apps/web/src/lib/i18n/locales/en/agent-field.ts
+  s_be904517fa7b0a::t_bcbd4fb6f988df 23-27
+apps/web/src/features/projects/projects.tsx
+  s_be904517fa7b0a::t_eb1fa1dcc97880 10,19,109-113
+  s_be904517fa7b0a::t_63d17377ef9f93 114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "27e7e50f641c7f651b48b587632644366d3a4526",
+  "prompts": {},
+  "sessions": {
+    "s_be904517fa7b0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "920fb95a-0f01-4811-8def-4a16107d7371",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

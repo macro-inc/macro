@@ -1,0 +1,23 @@
+apps/web/src/components/app/split-layout/tests/view-restoration.test.tsx
+  s_95ee0a38a80717::t_1907a5510d0522 236,239
+  s_95ee0a38a80717::t_46413e4a4f99bd 39
+  s_95ee0a38a80717::t_4e2777cf07fc59 54,91-92,227-235,237-238,240-241
+apps/web/src/components/app/split-layout/layoutManager.ts
+  s_95ee0a38a80717::t_cd98d0fb631f6e 1376-1380
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e116f11df2457c26baaaa8ab9ac15525c60c78ac",
+  "prompts": {},
+  "sessions": {
+    "s_95ee0a38a80717": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1fd1c0bd-575e-4ef8-82bd-70fcf788a172",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

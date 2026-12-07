@@ -1,0 +1,33 @@
+docs/development/running-locally.md
+  s_ac947aa81e1667::t_30f493a2723777 464-469
+crates/ai/primitives/agent_tools/src/connectors_config.rs
+  s_ac947aa81e1667::t_489d9db47fe6be 40-43,100,121-139,152-153,162,189-193
+crates/integrations/connectors/outbound/src/composition/test.rs
+  s_ac947aa81e1667::t_850c81da8206b9 133
+  s_ac947aa81e1667::t_d65ec6553157fa 163-164
+  s_ac947aa81e1667::t_818ff202f00f8d 127-132,134-162,165-190
+services/agent_harness_service/src/cognition/config.rs
+  s_ac947aa81e1667::t_489d9db47fe6be 49-52,135-136,213-216,289
+crates/integrations/connectors/outbound/src/composition.rs
+  s_ac947aa81e1667::t_38f2c5e33cc532 13,56,111-116,263-270,272,319,349-362
+  s_ac947aa81e1667::t_e5dc1a75ab51d5 363-364
+crates/ai/primitives/agent_tools/src/connectors_config/test.rs
+  s_ac947aa81e1667::t_8e3418e8080b39 5,20,30,66,81,83-87,89-135
+  s_ac947aa81e1667::t_0e29256e520fd3 82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e01bfbcaef8a48f2098098e743220898cd2aa59b",
+  "prompts": {},
+  "sessions": {
+    "s_ac947aa81e1667": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e74e2d3b-718b-4ede-ad4f-e8f4a2f81d84",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

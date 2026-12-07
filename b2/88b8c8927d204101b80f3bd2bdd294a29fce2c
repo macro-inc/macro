@@ -1,0 +1,104 @@
+packages/model-engine/src/core/math/smoothing.ts
+  s_35064523eca3b7::t_c1401977452dd3 1-20,27-29
+  s_35064523eca3b7::t_9224da999c5b04 21-26
+packages/model-engine/src/core/math/sphere.ts
+  s_35064523eca3b7::t_a8b60f73329b63 1-12
+packages/model-engine/src/core/pick/reseat.ts
+  s_35064523eca3b7::t_9224da999c5b04 3-4,14-18,31-32,36-40
+  s_35064523eca3b7::t_9a662bf9184cf4 24-25
+  s_35064523eca3b7::t_1ec9caa691ae46 1-2,5-13,19-23,26-30,33-35,41
+packages/model-engine/src/core/math/frustum.ts
+  s_35064523eca3b7::t_150d3b3f0521a8 1-3,8-32,37-38,44-48,53-58,61-63
+  s_35064523eca3b7::t_9224da999c5b04 4-7,33-36,39-43,49-52,59-60
+packages/model-engine/src/core/camera/fit.ts
+  s_35064523eca3b7::t_17765c9d5b90ad 1-2,11-35,37-51,56-71,73-74,89-91,98-107
+  s_35064523eca3b7::t_9224da999c5b04 3-10,36,52-55,72,75-88,92-97
+packages/model-engine/src/core/math/scalar.ts
+  s_35064523eca3b7::t_b595987f90a74e 1-43
+packages/model-engine/src/core/camera/transition.ts
+  s_35064523eca3b7::t_ac87aecfbc8841 1-22,32,41-46,52-63,69-82,84-85,88-94
+  s_35064523eca3b7::t_9224da999c5b04 23-31,33-40,47-51,64-68,83,86-87
+packages/model-engine/tests/camera.test.ts
+  s_35064523eca3b7::t_9224da999c5b04 19-24,28-32,72-74,78-81,90,101-109,111-113,118-123,134-139,144-147,150-155,160-163,173-184,196-203,205-207,241-245,259-263,265-270,272-278
+  s_35064523eca3b7::t_fcd0e9f9f4bfc9 51
+  s_35064523eca3b7::t_da1c78a3ff65ce 1-18,25-27,33-50,52-71,75-77,82-89,91-100,110,114-117,124-133,140-143,148-149,156-159,164-172,185-195,204,208-240,246-258,264,271,279-280
+packages/model-engine/src/core/types.ts
+  s_35064523eca3b7::t_9224da999c5b04 162-163,394-399,844-849
+  s_35064523eca3b7::t_4ac8438dc2c0f6 47-49,67-79,82-86,102,112,116,125-127,134-135,139-143,145-150,152-153,157,161,164-168,172,175,190,193-201,203-204,206-207,209,211,219,224,228-232,246-247,254-255,258,260-261,267-268,281-282,303,311,315-319,329-333,346,348,357,367,374,376-381
+packages/model-engine/src/core/math/quat.ts
+  s_35064523eca3b7::t_49c65f3f17c7d2 1-27,31-85
+  s_35064523eca3b7::t_9224da999c5b04 28-30
+packages/model-engine/src/core/camera/limits.ts
+  s_35064523eca3b7::t_6a44e87e95b353 1-3,11-19,25-37,40-49,55-60,65-67,74-97,106-109,118-129,135-136,139-146,149-150
+  s_35064523eca3b7::t_9224da999c5b04 4-10,20-24,38-39,50-54,61-64,68-73,98-105,110-117,130-134,137-138,147-148
+packages/model-engine/src/core/camera/damp.ts
+  s_35064523eca3b7::t_9224da999c5b04 2,17-22,28-29,32-33,46-49
+  s_35064523eca3b7::t_ded93e58274ce2 1,3-16,23-27,30-31,34-45,50-60
+packages/model-engine/src/core/math/ray.ts
+  s_35064523eca3b7::t_dfd0242d02ef24 2-6
+  s_35064523eca3b7::t_065e89fafff33a 1
+packages/model-engine/src/core/camera/pose.ts
+  s_35064523eca3b7::t_9224da999c5b04 1-6,9-18,49-52,57-61,87-91,106-110,117-124,150-155,171,188-191,197-205
+  s_35064523eca3b7::t_bd900cebb3ebdd 7,19-48,53-56,62-72,76-77,86,94-105,111-116,125-126,128-149,156-170,172-187,192-196,206-207
+  s_35064523eca3b7::t_283ea6a5a01f43 8,73-75,78-85,92-93,127
+packages/model-engine/src/core/math/aabb.ts
+  s_35064523eca3b7::t_9224da999c5b04 5-9,30-39,45-49,54-57
+  s_35064523eca3b7::t_2ffec7ab59d611 1-4,10-29,40-44,50-53,58-86
+packages/model-engine/src/core/camera/views.ts
+  s_35064523eca3b7::t_6e5de3bf962702 1-7,11-29,34-36
+  s_35064523eca3b7::t_9224da999c5b04 8-10,30-33
+packages/model-engine/src/core/math/vec3.ts
+  s_35064523eca3b7::t_6aea51e0d4a57f 1-75
+packages/model-engine/src/core/math/mat4.ts
+  s_35064523eca3b7::t_373f254fceb350 9,40,59,76
+  s_35064523eca3b7::t_9224da999c5b04 31-36,50-55,69-74,118-119
+  s_35064523eca3b7::t_f60bcc355af6c1 1-8,10-30,37-39,41-49,56-58,60-68,75,77-117,120-141
+packages/model-engine/src/core/pick/ray.ts
+  s_35064523eca3b7::t_9224da999c5b04 9-14,20-24,31-35,45-49
+  s_35064523eca3b7::t_5b8016fe395f61 1-8,15-19,25-30,36-44,50-55
+packages/model-engine/src/core/pick/intersect.ts
+  s_35064523eca3b7::t_9224da999c5b04 45-51,68-69,101,105-109,118-126
+  s_35064523eca3b7::t_accb44a8143bb3 1-44,52-67,70-100,102-104,110-117,127-129
+packages/model-engine/tests/camera.property.test.ts
+  s_35064523eca3b7::t_9224da999c5b04 3,31-37,43-44,49,53-54,59-65,71,74-77,85-88,109-110,117-123,148-150,153,155,161-175,208-210,212,233-239,243-248,250-252,263,265,271-292,297-298,306-310,312-316,321,327-373,384-392,397-400,403-406,432,434-436,441,450-453,462,470-471,475-481,487-491,496-498,504,510-526
+  s_35064523eca3b7::t_8040d4e788a4a6 1-2,4-30,38-42,45-48,50-52,55-58,66-69,72-73,78-84,89-108,111-116,124-146,151-152,154,156-160,176-207,211,213-232,240-242,249,253-262,264,266-270,296,299-305,311,317-320,322-326,374-377,394-395,401-402,407-422,426-431,433,439-440,442-449,454-459,461,463-469,473-474,482,484-486,492-495,503,505-509,527-529
+  s_35064523eca3b7::t_e6c85bd538d3cc 147,423-425
+  s_35064523eca3b7::t_fcd0e9f9f4bfc9 293-295,437-438,460,483,499-502
+  s_35064523eca3b7::t_c310fa4327a33f 70,378-383,393,396,472
+packages/model-engine/src/core/camera/config.ts
+  s_35064523eca3b7::t_4cf4541546d230 1,8-50,56-62,69-77,79-83,90-110,117-126
+  s_35064523eca3b7::t_9224da999c5b04 2-7,51-55,63-68,84-89,111-116
+  s_35064523eca3b7::t_2c052090b14a37 78
+packages/model-engine/src/core/camera/index.ts
+  s_30834c57f7f223::t_d957996e7e1adb 1-7
+packages/model-engine/src/core/index.ts
+  s_35064523eca3b7::t_b918a70f1ed906 1-3
+packages/model-engine/src/core/math/index.ts
+  s_30834c57f7f223::t_a9bcd361f3086c 1-9
+packages/model-engine/src/core/pick/index.ts
+  s_30834c57f7f223::t_bd0278658b5bcb 1-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b288b8c8927d204101b80f3bd2bdd294a29fce2c",
+  "prompts": {},
+  "sessions": {
+    "s_30834c57f7f223": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc8996fa-6a8f-43cf-9f55-4da5a706e308",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_35064523eca3b7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "db72c3ed-9c57-4421-ae16-e4cca6fdfe2c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

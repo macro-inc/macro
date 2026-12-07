@@ -1,0 +1,86 @@
+crates/properties/src/domain/test.rs
+  s_4b68d0dd815d40::t_9535a69a71a502 3
+crates/bots/Cargo.toml
+  s_4b68d0dd815d40::t_d7e1a7d913a937 103
+  s_4b68d0dd815d40::t_04a7a9ee9c52b8 47-55,81
+crates/bots/src/domain/mod.rs
+  s_4b68d0dd815d40::t_04a7a9ee9c52b8 3-5
+services/agent_harness_service/src/scheduling.rs
+  s_4b68d0dd815d40::t_cc0b30a3996030 1336-1341
+crates/bots/src/domain/assignee_agents/test.rs
+  s_4b68d0dd815d40::t_04a7a9ee9c52b8 1-103
+crates/properties/src/domain/service_impl/agent_assignees.rs
+  s_4b68d0dd815d40::t_f213917dc64915 1-13,17-141
+  s_4b68d0dd815d40::t_60de5fe83e8d1d 14-16
+crates/ai_tools/src/tool_context.rs
+  s_4b68d0dd815d40::t_cc0b30a3996030 1442-1446
+services/agent_trigger_service/src/main.rs
+  s_4b68d0dd815d40::t_f6b6c555a5ae46 26
+  s_4b68d0dd815d40::t_60de5fe83e8d1d 172-174
+  s_4b68d0dd815d40::t_cc0b30a3996030 171,251-253
+crates/bots/src/domain/assignee_agents.rs
+  s_4b68d0dd815d40::t_60de5fe83e8d1d 34-36
+  s_4b68d0dd815d40::t_04a7a9ee9c52b8 1-33,37-80
+crates/properties/src/domain/test/agent_assignees.rs
+  s_4b68d0dd815d40::t_950bdeb356f770 314,336,343
+  s_4b68d0dd815d40::t_60de5fe83e8d1d 249-252,260,330-332,351-358,457-463
+  s_4b68d0dd815d40::t_1a829c5c366cd5 393,396,402-404,408-412
+  s_4b68d0dd815d40::t_04e79ba5604b59 1-12,14-19,22-32,36-56,59-82,84-87,89-248,253-259,261-313,315-329,333-335,337-342,344-350,359-392,394-395,397-401,405-407,413-456,464-494
+  s_4b68d0dd815d40::t_29acb9d315a08c 13,20-21,33-35,57-58,83,88
+services/agent_harness_service/src/trigger.rs
+  s_4b68d0dd815d40::t_60de5fe83e8d1d 177-179
+  s_4b68d0dd815d40::t_cc0b30a3996030 176,263-265
+  s_4b68d0dd815d40::t_571e8b04b43889 19
+services/document_storage_service/src/server.rs
+  s_4b68d0dd815d40::t_cc0b30a3996030 631-633
+crates/properties/src/domain/service_impl.rs
+  s_4b68d0dd815d40::t_13fc5f38ca0e06 975-976
+  s_4b68d0dd815d40::t_fad16b40f484fc 4,58-59,142,163,186,199-202
+  s_4b68d0dd815d40::t_bd377ab16718a0 973-974,977-978
+  s_4b68d0dd815d40::t_a5d2fdb5af3a1c 203-205,972
+  s_4b68d0dd815d40::t_dac0c04565f31f 1076-1081,1083,1085-1086,1088,1092,1095-1098
+crates/properties/src/domain/test/initiatives.rs
+  s_4b68d0dd815d40::t_3d71ab2864091c 182
+  s_4b68d0dd815d40::t_60de5fe83e8d1d 183-191
+crates/properties/src/lib.rs
+  s_4b68d0dd815d40::t_9535a69a71a502 27-28
+Cargo.lock
+  s_4b68d0dd815d40::t_e34be6a509ba27 3945,3966
+crates/properties/src/domain/ports.rs
+  s_4b68d0dd815d40::t_806285ee41753e 562-584
+  s_4b68d0dd815d40::t_dac0c04565f31f 294-298,303-304
+crates/properties/src/outbound/entity_property_queries/test.rs
+  s_4b68d0dd815d40::t_60de5fe83e8d1d 130-178
+  s_4b68d0dd815d40::t_4583569b0c4e9e 49,54,57,77,82,87,97,102,104-106,110-111,116-119,122-129,179-236,262,267,270,276
+crates/agent_trigger/src/domain/project_assignment/test.rs
+  s_4b68d0dd815d40::t_0b15ca7359ec32 140-177
+crates/properties/src/outbound/properties_pg_repo.rs
+  s_4b68d0dd815d40::t_dac0c04565f31f 448-449,454-456,461
+crates/agent_trigger/src/domain/project_assignment.rs
+  s_4b68d0dd815d40::t_21edf095051e80 1,203,206-207
+crates/properties/src/domain/test/project_agents.rs
+  s_4b68d0dd815d40::t_60de5fe83e8d1d 268-272
+  s_4b68d0dd815d40::t_2783c1434bcf44 85,137-139,160,262-267,273-287
+  s_4b68d0dd815d40::t_3ab5794bb3d603 48,73,86,90,102,130,161,166,168,256-261
+crates/properties/src/domain/service.rs
+  s_4b68d0dd815d40::t_dac0c04565f31f 107-111
+crates/properties/src/outbound/entity_property_queries.rs
+  s_4b68d0dd815d40::t_c8ca120faaa725 287-291,296-297,299-313,319,323,336-348,374-375,377-388
+  s_4b68d0dd815d40::t_b688ac574c0b47 314
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "59934ef0ccf4bc70679e0834b08f5e6f3cccb60f",
+  "prompts": {},
+  "sessions": {
+    "s_4b68d0dd815d40": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b7f23a96-fd3d-44ba-8dc3-e8bb02fc31ab",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

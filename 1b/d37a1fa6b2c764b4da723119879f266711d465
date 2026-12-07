@@ -1,0 +1,29 @@
+apps/web/src/features/block-agent/state/permission-approval.ts
+  s_2da78f966ebba4::t_c5507b55afc4d9 10-13,15-17
+apps/web/src/features/agent-activity/queries/code-activity.ts
+  s_a9623c515b2274::t_86462cbf8bf720 53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1bd37a1fa6b2c764b4da723119879f266711d465",
+  "prompts": {},
+  "sessions": {
+    "s_2da78f966ebba4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f9b4b68b-e445-44b4-a2e6-d5470e62a44a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_a9623c515b2274": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ee0659f3-2682-4bbe-a6f8-b325f1cdcfc4",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

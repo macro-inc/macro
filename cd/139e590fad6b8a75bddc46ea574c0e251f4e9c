@@ -1,0 +1,95 @@
+apps/marketing/src/features/marketing/components/reviews/ReviewStories.test.tsx
+  s_fc80ded84632f6::t_de8eb88b419fd0 128,144
+apps/marketing/src/features/marketing/core/workspace-demo.ts
+  s_fc80ded84632f6::t_de8eb88b419fd0 48
+apps/marketing/src/features/marketing/components/HomepagePullRequest.tsx
+  s_fc80ded84632f6::t_de8eb88b419fd0 65,85
+apps/docs/AI/cursor.mdx
+  s_fc80ded84632f6::t_5a45207d22edf5 43-44
+apps/marketing/src/features/marketing/core/demo-mentions.ts
+  s_fc80ded84632f6::t_de8eb88b419fd0 61
+apps/web/src/features/home/chat-tips.tsx
+  s_fc80ded84632f6::t_aa9b93159b2e33 72
+apps/marketing/src/features/marketing/components/channels/ChannelStories.test.tsx
+  s_fc80ded84632f6::t_de8eb88b419fd0 345,354
+apps/marketing/src/features/marketing/components/homepage/HomepageWorkflows.tsx
+  s_fc80ded84632f6::t_de8eb88b419fd0 224
+apps/marketing/src/features/marketing/components/HomepageTaskConversation.tsx
+  s_fc80ded84632f6::t_a3945b00da5ae5 10,41-44
+apps/marketing/src/features/marketing/core/workspace-chat-fixtures.ts
+  s_fc80ded84632f6::t_de8eb88b419fd0 305,859
+apps/marketing/src/features/marketing/components/DemoMention.test.tsx
+  s_fc80ded84632f6::t_de8eb88b419fd0 110,120,124,130
+apps/marketing/src/features/marketing/components/agents/AgentComposer.tsx
+  s_fc80ded84632f6::t_de8eb88b419fd0 24,77,82
+apps/marketing/src/features/marketing/components/reviews/githubProject.ts
+  s_fc80ded84632f6::t_de8eb88b419fd0 102
+apps/marketing/src/features/marketing/components/reviews/GithubWorkflow.tsx
+  s_fc80ded84632f6::t_a3945b00da5ae5 222-226,246,320
+apps/marketing/src/app/routes/RouteTasks.tsx
+  s_fc80ded84632f6::t_de8eb88b419fd0 120
+apps/marketing/src/features/marketing/views/ProductReviewsPage.tsx
+  s_fc80ded84632f6::t_de8eb88b419fd0 83-84
+apps/docs/product/agents.mdx
+  s_fc80ded84632f6::t_aa9b93159b2e33 87
+apps/docs/product/tasks.mdx
+  s_fc80ded84632f6::t_aa9b93159b2e33 61
+docs/agent-guide/ai-chat.md
+  s_fc80ded84632f6::t_ffa7c47aaf4257 475
+apps/marketing/src/features/marketing/views/ProductAgentsPage.tsx
+  s_fc80ded84632f6::t_a3945b00da5ae5 122-124
+apps/marketing/src/features/marketing/components/HomepageAgentTrace.tsx
+  s_fc80ded84632f6::t_de8eb88b419fd0 38,74
+apps/marketing/src/features/marketing/core/dummy-workspace.ts
+  s_fc80ded84632f6::t_de8eb88b419fd0 162,319
+apps/marketing/src/features/marketing/components/agents/AgentWorkflowStories.tsx
+  s_fc80ded84632f6::t_de8eb88b419fd0 245,776,859,891
+crates/bots/src/inbound/toolset/configure_agent.rs
+  s_fc80ded84632f6::t_569d441c5b2806 30
+apps/marketing/src/features/marketing/components/DemoAgentChip.tsx
+  s_fc80ded84632f6::t_de8eb88b419fd0 57,78
+apps/docs/product/tagging.mdx
+  s_fc80ded84632f6::t_aa9b93159b2e33 67
+apps/marketing/src/features/marketing/components/workspace/WorkspaceAgents.tsx
+  s_fc80ded84632f6::t_de8eb88b419fd0 288
+apps/marketing/src/features/marketing/core/workspace-home-feed.ts
+  s_fc80ded84632f6::t_de8eb88b419fd0 28,83
+apps/marketing/src/features/marketing/core/workspace-parity-fixtures.ts
+  s_fc80ded84632f6::t_de8eb88b419fd0 19,63
+crates/agent_code_mode/SKILL.md
+  s_fc80ded84632f6::t_ffa7c47aaf4257 55
+apps/marketing/src/features/marketing/core/homepage-demo-people.ts
+  s_fc80ded84632f6::t_de8eb88b419fd0 62-67
+apps/web/src/features/settings/browser-test/cursor-connect/index.html
+  s_fc80ded84632f6::t_b57aa7ae842666 1
+apps/marketing/src/features/marketing/components/channels/ChannelStories.tsx
+  s_fc80ded84632f6::t_de8eb88b419fd0 589,649,671
+apps/marketing/src/features/marketing/core/deploy-agent-demo.ts
+  s_fc80ded84632f6::t_de8eb88b419fd0 30
+packages/sdk/README.md
+  s_fc80ded84632f6::t_ffa7c47aaf4257 626
+apps/web/src/features/settings/Agents.tsx
+  s_fc80ded84632f6::t_5a45207d22edf5 129
+packages/sdk/AGENTS.md
+  s_fc80ded84632f6::t_ffa7c47aaf4257 67
+apps/marketing/src/features/marketing/components/DemoMentionMenu.test.tsx
+  s_fc80ded84632f6::t_de8eb88b419fd0 82-83,85
+apps/marketing/src/features/marketing/core/product-introductions.ts
+  s_fc80ded84632f6::t_de8eb88b419fd0 60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cd139e590fad6b8a75bddc46ea574c0e251f4e9c",
+  "prompts": {},
+  "sessions": {
+    "s_fc80ded84632f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f8ba4af1-1c6d-48e9-91df-c693fd112f05",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

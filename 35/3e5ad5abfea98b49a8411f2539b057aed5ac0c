@@ -1,0 +1,96 @@
+crates/testing/connector_e2e/src/lib.rs
+  s_37670ab3473bd2::t_eba57fc3d0d179 1-25
+crates/testing/connector_e2e/tests/suite/housekeeping.rs
+  s_37670ab3473bd2::t_55e2a7aed7c397 1-44,52-56,60-71,77-79,84-140,149-173,176-190,196-204
+  s_37670ab3473bd2::t_6807b7f2d73182 45-51,57-59,72-76,80-83,141-148,174-175,191-195
+.github/workspace-dep-closures.json
+  s_37670ab3473bd2::t_6807b7f2d73182 9488-9507
+crates/testing/connector_e2e/src/api.rs
+  s_37670ab3473bd2::t_e00c3259c85bbc 222-228
+  s_37670ab3473bd2::t_fa0f2a5abcc261 1-221,229-335
+crates/testing/AGENTS.md
+  s_37670ab3473bd2::t_e77809ba2b1887 15
+crates/testing/connector_e2e/tests/suite/edges.rs
+  s_37670ab3473bd2::t_6807b7f2d73182 55-58,114-118,135-138,140-143,145-148,150-153,156-160,192-196,219-221,252-256,322-326,370-379,381-385,404-411,416-419
+  s_37670ab3473bd2::t_8dc94df33e4c56 1-54,59-113,119-134,139,144,149,154-155,161-191,197-218,222-251,257-321,327-369,380,386-403,412-415,420-427
+checks/checks/python/crate_hex_split.py
+  s_37670ab3473bd2::t_74c4036202edec 273
+crates/testing/connector_e2e/src/browser/test.rs
+  s_37670ab3473bd2::t_5a0d644748e24a 53,55
+  s_37670ab3473bd2::t_08ab611b7d1c81 1-52,54,56
+crates/testing/connector_e2e/Cargo.toml
+  s_37670ab3473bd2::t_fcb8fd9a2d8011 1-21,24-30
+  s_83045ca254714c::t_0daadc6b05f4d1 23
+  s_37670ab3473bd2::t_d718a90dad36c4 22
+crates/testing/connector_e2e/tests/suite/concurrency.rs
+  s_37670ab3473bd2::t_dea72132883fce 1-101,104-143
+  s_37670ab3473bd2::t_6807b7f2d73182 102-103
+crates/testing/connector_e2e/tests/suite/main.rs
+  s_37670ab3473bd2::t_c8c61c86dad869 1-34
+crates/testing/connector_e2e/src/rows.rs
+  s_37670ab3473bd2::t_6807b7f2d73182 175-182
+  s_62f16b4eef5a17::t_b4fc3ec47d27ef 184-194
+  s_37670ab3473bd2::t_eac9bf4f001691 1-174,183
+Cargo.toml
+  s_37670ab3473bd2::t_8daff0089aa05c 516
+crates/testing/connector_e2e/src/stack.rs
+  s_37670ab3473bd2::t_0daeb87899db23 1-432
+crates/testing/connector_e2e/src/browser.rs
+  s_37670ab3473bd2::t_6807b7f2d73182 307-313,317-320,325-327
+  s_37670ab3473bd2::t_02329d37c68e39 1-303,306,333-357
+  s_37670ab3473bd2::t_5a0d644748e24a 304-305,314-316,321-324,328-332
+crates/testing/connector_e2e/src/leaks.rs
+  s_37670ab3473bd2::t_0a58c979d45054 1-58
+crates/testing/connector_e2e/tests/suite/journey.rs
+  s_37670ab3473bd2::t_6807b7f2d73182 8,90-98,118-123,164-168,186-189,213-217,240-249,255-259,371-375,377-381,384-387,425-439,443-447,450-454,463-467
+  s_37670ab3473bd2::t_c42806298006c6 1-7,9-89,99-117,124-163,169-185,190-212,218-239,250-254,260-370,376,382-383,388-424,440-442,448-449,455-462,468-488
+crates/testing/connector_e2e/AGENTS.md
+  s_37670ab3473bd2::t_e77809ba2b1887 1-46
+crates/testing/connector_e2e/tests/suite/leaks.rs
+  s_37670ab3473bd2::t_6807b7f2d73182 28-35,51-54,61-64
+  s_62f16b4eef5a17::t_b4fc3ec47d27ef 1-27,36-50,55-60,65-68
+Cargo.lock
+  s_17c1d2d85e0a03::t_c6d023a4ba0370 7724-7749
+crates/testing/connector_e2e/CLAUDE.md
+  s_37670ab3473bd2::t_29863800de2a57 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "353e5ad5abfea98b49a8411f2539b057aed5ac0c",
+  "prompts": {},
+  "sessions": {
+    "s_17c1d2d85e0a03": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8e1588f-4f55-49e0-b70c-7c0a1c418177",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_37670ab3473bd2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2104727a-dba2-46ce-a301-a73488c4b565",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_62f16b4eef5a17": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58744c4b-c535-4f56-8482-42bbe961f04e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_83045ca254714c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d2924da8-505e-4dd3-9cab-59f2d9e8f4a6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

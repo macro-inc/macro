@@ -1,0 +1,39 @@
+crates/agent_session/src/domain/action_history.rs
+  s_00b6868c552688::t_076a0419b2e78d 6,102-104,126,177-183
+  s_00b6868c552688::t_14c53f1bb516b4 184-186
+crates/agent_harness/src/domain/service/deliver.rs
+  s_00b6868c552688::t_6bf7b80df7eb38 458-462,465-466,475-479,481,485,488,491-495,497-500,513-514,516-523,525-533,535,538-540,543,551-556,560
+  s_00b6868c552688::t_c0e00457156833 534,536-537
+crates/agent_harness/AGENTS.md
+  s_00b6868c552688::t_b4980a90ff991b 70-75
+crates/agent_harness/src/domain/service/test/notifications.rs
+  s_00b6868c552688::t_9c2aab5481f112 1217-1375
+crates/agent_session/AGENTS.md
+  s_00b6868c552688::t_b4980a90ff991b 96-100
+crates/agent_session/src/domain/action_history/test.rs
+  s_00b6868c552688::t_bdd0caeb298af7 150,157,208-274
+crates/agent_harness/src/domain/app_connections.rs
+  s_00b6868c552688::t_c04db3fc9dce98 28-31,40-50
+  s_00b6868c552688::t_7652ceabbb4365 51-61
+  s_00b6868c552688::t_d4f4393b3a3601 62-63
+crates/agent_harness/src/domain/app_connections/test.rs
+  s_00b6868c552688::t_67d14dd5277745 232
+  s_00b6868c552688::t_7652ceabbb4365 191-193,202-207,227-230
+  s_00b6868c552688::t_c5a342ecb2e977 190,194-201,208-226,231,233-245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a1c8589458b6f0966cf45b294761ff2f67bbcd21",
+  "prompts": {},
+  "sessions": {
+    "s_00b6868c552688": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a07c1411-bac7-4443-b547-c623a74c6609",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

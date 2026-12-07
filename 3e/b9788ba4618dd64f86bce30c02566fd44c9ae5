@@ -1,0 +1,23 @@
+packages/teammate/behavior/capabilities/people/appraise.ts
+  s_acf935466ce651::t_0c4bb2f1576dac 42-43,227
+packages/teammate/behavior/capabilities/people/index.ts
+  s_acf935466ce651::t_0c4bb2f1576dac 131
+packages/teammate/behavior/capabilities/people/test/view.test.ts
+  s_acf935466ce651::t_2412fdfca948e6 274,276-277,283,286-287
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3eb9788ba4618dd64f86bce30c02566fd44c9ae5",
+  "prompts": {},
+  "sessions": {
+    "s_acf935466ce651": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "81ea61dc-2f22-4d1f-9915-6447da118216",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

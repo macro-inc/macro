@@ -1,0 +1,32 @@
+.github/workspace-dep-closures.json
+  s_904783008aded4::t_bc972843c188d3 9457,9475-9480
+  s_f07a16199f7ebf::t_43c0ed80ce6b09 9481-9483
+crates/workspace_hack/Cargo.toml
+  s_f07a16199f7ebf::t_98282d966b0ebe 423,441
+Cargo.lock
+  s_f07a16199f7ebf::t_ad27db19852d7d 31773
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6939de1d64762f613e945c1262bc233fa56ebaa3",
+  "prompts": {},
+  "sessions": {
+    "s_904783008aded4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3932bab6-ef2a-43ba-94cb-36d97c0b5844",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f07a16199f7ebf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "361b672c-61c9-4994-b05f-5498e08ef70f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

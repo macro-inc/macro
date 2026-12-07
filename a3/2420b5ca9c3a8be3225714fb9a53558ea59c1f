@@ -1,0 +1,25 @@
+crates/ai_tools/src/lib.rs
+  s_b0bd4af7977346::t_d3cbb7398afaf3 424-425
+apps/web/src/lib/service-clients/service-cognition/generated/tools/schemas.ts
+  s_b0bd4af7977346::t_64e7a12ea88cea 24186-24714
+apps/web/src/lib/service-clients/service-cognition/generated/tools/tool.ts
+  s_b0bd4af7977346::t_eff0c3de74a727 41-44,560-563,642-645,1221-1224,1317-1320,1836-1839
+apps/web/src/lib/service-clients/service-cognition/generated/tools/types.ts
+  s_b0bd4af7977346::t_7ad75239d3b208 5036-5082,17607-17747
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a32420b5ca9c3a8be3225714fb9a53558ea59c1f",
+  "prompts": {},
+  "sessions": {
+    "s_b0bd4af7977346": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "49d719e2-1f16-4af1-ac6f-718736febb6c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

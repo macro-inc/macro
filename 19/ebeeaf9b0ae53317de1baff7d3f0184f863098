@@ -1,0 +1,68 @@
+.github/workspace-dep-closures.json
+  h_659b58cf3b37bf 5347,5353-5358
+Cargo.lock
+  h_659b58cf3b37bf 5614,5647-5660
+Cargo.toml
+  h_659b58cf3b37bf 80
+crates/connect_site/Cargo.toml
+  h_659b58cf3b37bf 1-21
+crates/connect_site/src/inbound.rs
+  h_659b58cf3b37bf 1-6
+crates/connect_site/src/inbound/axum_router.rs
+  h_659b58cf3b37bf 1-173
+crates/connect_site/src/inbound/security.rs
+  h_659b58cf3b37bf 17-20
+crates/connect_site/src/inbound/security/test.rs
+  h_659b58cf3b37bf 52
+crates/connect_site/src/lib.rs
+  h_659b58cf3b37bf 1-8
+crates/connect_site/src/render.rs
+  h_659b58cf3b37bf 4,9,15,27,213-216,218-219,222-227,230-231,233-234
+crates/connect_site/src/render/catalog.rs
+  h_659b58cf3b37bf 8
+crates/connect_site/src/test_support.rs
+  h_659b58cf3b37bf 1-10
+services/connect_service/Cargo.toml
+  h_659b58cf3b37bf 27,56
+services/connect_service/src/admin.rs
+  h_659b58cf3b37bf 262,386
+services/connect_service/src/admin/test.rs
+  h_659b58cf3b37bf 1164
+services/connect_service/src/card.rs
+  h_659b58cf3b37bf 103-106
+services/connect_service/src/card/page.rs
+  h_659b58cf3b37bf 5-6,23,25,64,90
+services/connect_service/src/card/test.rs
+  h_659b58cf3b37bf 274
+services/connect_service/src/connections/catalog.rs
+  h_659b58cf3b37bf 13,15
+services/connect_service/src/connections/connect.rs
+  h_659b58cf3b37bf 14-15,18,40,146,176,184,193,270,369,458,511,547
+services/connect_service/src/email_verification.rs
+  h_659b58cf3b37bf 29,183,192,207
+services/connect_service/src/main.rs
+  h_659b58cf3b37bf 36,595,606,927-928
+services/connect_service/src/oauth_test.rs
+  h_659b58cf3b37bf 1008,5893,5997
+services/connect_service/src/pages_test.rs
+  h_659b58cf3b37bf 1-201
+services/connect_service/src/signup/page.rs
+  h_659b58cf3b37bf 6,43,72
+services/connect_service/src/slack_home.rs
+  h_659b58cf3b37bf 26,31,416,428,438,446
+services/connect_service/src/test.rs
+  h_659b58cf3b37bf 1319
+services/connect_service/src/vendor_mock_test.rs
+  h_659b58cf3b37bf 170
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "19ebeeaf9b0ae53317de1baff7d3f0184f863098",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

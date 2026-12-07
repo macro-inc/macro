@@ -1,0 +1,19 @@
+crates/bots/Cargo.toml
+  s_4b68d0dd815d40::t_589dbe8e5240d6 113-116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dbf7b243280775d3488c1952ea59f862ed56896d",
+  "prompts": {},
+  "sessions": {
+    "s_4b68d0dd815d40": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b7f23a96-fd3d-44ba-8dc3-e8bb02fc31ab",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

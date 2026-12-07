@@ -1,0 +1,21 @@
+crates/team_agents/AGENTS.md
+  s_89f96a40917feb::t_aee20f92d82b6d 253-267
+crates/team_agents/src/domain/people.rs
+  s_89f96a40917feb::t_aee20f92d82b6d 3-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f4c23f207cdc364fadb8bfe36069cd740f0c5b8d",
+  "prompts": {},
+  "sessions": {
+    "s_89f96a40917feb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56e5e406-c54f-4688-89fb-d4da00d4df13",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

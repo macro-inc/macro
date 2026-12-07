@@ -1,0 +1,94 @@
+packages/teammate/behavior/capabilities/calls/context/voice.ts
+  s_b06d8e24377092::t_3283150e208e91 39
+  s_b06d8e24377092::t_d15817a93b5420 64-65,233
+packages/teammate/behavior/capabilities/later/context.ts
+  s_b06d8e24377092::t_f911614c219869 10,113,115-123,130-133
+  s_b06d8e24377092::t_12a6cc9ad965c9 23
+packages/teammate/behavior/capabilities/calls/news-blocked.md
+  s_b06d8e24377092::t_eea5db3b503cb1 1
+packages/teammate/behavior/capabilities/calls/join.ts
+  s_b06d8e24377092::t_1aeecb593922dd 227-228,437,498-502,505-506,604,665-674
+  s_b06d8e24377092::t_3283150e208e91 29-30
+  s_b06d8e24377092::t_c567bdec41fa10 127-132
+packages/teammate/behavior/prompt/charter/macro.md
+  s_b06d8e24377092::t_d0b582bf29e97b 11-17,45-49
+packages/teammate/behavior/capabilities/calls/test/join.test.ts
+  s_b06d8e24377092::t_93a3b5e6942b2b 30,138,141,249,278-283,320
+  s_b06d8e24377092::t_3283150e208e91 142-145,655-658
+  s_b06d8e24377092::t_39c70b6fcb7dc0 5,611-654,659-693
+packages/teammate/behavior/capabilities/calls/news-ask.md
+  s_b06d8e24377092::t_eea5db3b503cb1 1-3
+packages/teammate/behavior/capabilities/calls/news.ts
+  s_b06d8e24377092::t_3e832ec6768d1c 1-12,15-67,74-94,96-202
+  s_b06d8e24377092::t_12a6cc9ad965c9 203-228
+  s_b06d8e24377092::t_3283150e208e91 13-14,68-73,95
+packages/teammate/behavior/capabilities/calls/context.ts
+  s_b06d8e24377092::t_3283150e208e91 27,135-139
+  s_b06d8e24377092::t_d15817a93b5420 15-16,35-36,43-45,48,132-134,140
+packages/teammate/behavior/capabilities/calls/rules.md
+  s_b06d8e24377092::t_7b8146859d4575 27-35
+packages/teammate/behavior/capabilities/calls/news-failed-quiet.md
+  s_b06d8e24377092::t_87ea89d98c196d 1
+packages/teammate/behavior/index.ts
+  s_b06d8e24377092::t_d15817a93b5420 252
+packages/teammate/behavior/capabilities/calls/test/session.test.ts
+  s_b06d8e24377092::t_89a168a9de70db 5,604-649
+packages/teammate/behavior/capabilities/calls/news-done-quiet.md
+  s_b06d8e24377092::t_87ea89d98c196d 1
+packages/teammate/behavior/capabilities/calls/context/voiceLive.ts
+  s_b06d8e24377092::t_3283150e208e91 31
+  s_b06d8e24377092::t_c567bdec41fa10 404-421,457-460,462
+packages/teammate/behavior/capabilities/calls/handed-off.md
+  s_b06d8e24377092::t_c95b0991e436c5 1
+packages/teammate/behavior/capabilities/calls/test/news.test.ts
+  s_b06d8e24377092::t_3283150e208e91 59-64,66-77,161-167
+  s_b06d8e24377092::t_d4957c941742ee 1-58,65,78-160,168-174
+packages/teammate/behavior/capabilities/calls/test/pi-brain.test.ts
+  s_b06d8e24377092::t_c3afeb7bc101cc 19,47-48,125-127,142,155-156,361-393
+  s_b06d8e24377092::t_62c3de50569810 394
+packages/teammate/behavior/capabilities/calls/news-failed.md
+  s_b06d8e24377092::t_eea5db3b503cb1 1
+packages/teammate/behavior/capabilities/calls/brain.ts
+  s_b06d8e24377092::t_00150c15403a96 277-286,291-294,552-557,559,561-564
+  s_b06d8e24377092::t_c95b0991e436c5 7-8,39,272-273,497-498,511,522,545,565,662,744
+  s_b06d8e24377092::t_d203557a8b7dab 95-96,108,122
+  s_b06d8e24377092::t_7b8146859d4575 566
+packages/teammate/PROMPTS.md
+  s_b06d8e24377092::t_46c744d8fcfe87 117-118
+packages/teammate/behavior/capabilities/calls/session.ts
+  s_b06d8e24377092::t_3283150e208e91 424-425
+  s_b06d8e24377092::t_4f05aca9554669 16,307-320,357-364,421-423,432,436,453-471,478
+  s_b06d8e24377092::t_0df540563a487d 472-477
+packages/teammate/behavior/capabilities/calls/news-done.md
+  s_b06d8e24377092::t_eea5db3b503cb1 1
+packages/teammate/behavior/capabilities/calls/DESIGN.md
+  s_b06d8e24377092::t_6c3b8e42a830f7 58
+packages/teammate/behavior/capabilities/calls/news-started.md
+  s_b06d8e24377092::t_eea5db3b503cb1 1
+packages/teammate/behavior/prompt/test/prompts.test.ts
+  s_b06d8e24377092::t_dc2f04a6d705e6 7,12,343,350,357-360
+  s_b06d8e24377092::t_3283150e208e91 344-349,351-356
+packages/teammate/behavior/capabilities/calls/test/brain.test.ts
+  s_b06d8e24377092::t_40b1c74525b2e6 186-189,197-202
+  s_b06d8e24377092::t_b9ad01a333d1b0 207
+packages/teammate/behavior/capabilities/calls/news-say.md
+  s_b06d8e24377092::t_eea5db3b503cb1 1-3
+packages/teammate/behavior/prompt/test/__snapshots__/prompts.test.ts.snap
+  s_b06d8e24377092::t_b4685cc2d007b6 356-364,411-419,451-468,817-823,851-855
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3d05cbec60a40a626c813a7599f169aa1a6f0ef8",
+  "prompts": {},
+  "sessions": {
+    "s_b06d8e24377092": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "33948024-498f-4d48-a6fe-23641fd35a9d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+crates/event_stream/src/domain/test_support.rs
+  s_d507f15b9d0636::t_895bac1f2ec022 51-52,95-102,166,184
+crates/event_stream/src/domain/fan_out/test.rs
+  s_d507f15b9d0636::t_895bac1f2ec022 1437-1469
+crates/event_stream/src/domain/fan_out.rs
+  s_d507f15b9d0636::t_82b882a6536559 29-33,166-176
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "08a73e6f89afcea61dfb213b0342ccec052d708b",
+  "prompts": {},
+  "sessions": {
+    "s_d507f15b9d0636": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1c040451-2b19-4690-afbe-4ffbb6d36ec7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

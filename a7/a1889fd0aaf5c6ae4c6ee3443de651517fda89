@@ -1,0 +1,89 @@
+apps/web/src/features/block-agent/component/PermissionApprovalRequest.tsx
+  s_210ad5ea55aad5::t_6455d178756cf3 2
+  s_210ad5ea55aad5::t_add2a605c5ca09 62
+apps/web/src/features/agent-permissions/components/entity-picker.tsx
+  s_210ad5ea55aad5::t_9e123cbfbee95a 1-83
+apps/web/src/features/agent-permissions/components/settings-wording.ts
+  s_210ad5ea55aad5::t_9e123cbfbee95a 1-47
+apps/web/src/features/agent-permissions/queries/new-agent-policy.test.ts
+  s_210ad5ea55aad5::t_9e123cbfbee95a 1-96
+apps/web/src/features/agent-permissions/queries/policy.ts
+  s_210ad5ea55aad5::t_9e123cbfbee95a 10,12,14,25,33-137,146,168-205,210-216,220-229
+apps/web/src/features/agent-permissions/views/new-agent-permissions.tsx
+  s_210ad5ea55aad5::t_9e123cbfbee95a 1-126
+apps/web/src/features/agent-permissions/core/policy-table.ts
+  s_210ad5ea55aad5::t_9e123cbfbee95a 1-246
+apps/web/src/lib/i18n/locales/en.ts
+  s_210ad5ea55aad5::t_9e123cbfbee95a 8,94
+apps/web/src/lib/i18n/locales/en/agent-permissions.ts
+  s_210ad5ea55aad5::t_9e123cbfbee95a 1-62
+apps/web/src/features/agent-permissions/core/settings-link.test.ts
+  s_210ad5ea55aad5::t_add2a605c5ca09 11-13
+apps/web/src/features/agent-permissions/components/permission-table.tsx
+  s_210ad5ea55aad5::t_9e123cbfbee95a 1-301
+apps/web/src/features/agent-permissions/AGENTS.md
+  s_210ad5ea55aad5::t_9e123cbfbee95a 5-7,12-26,29-36
+apps/web/src/features/agent-permissions/queries/policy-client.ts
+  s_210ad5ea55aad5::t_9e123cbfbee95a 2-7,14-15,17,19-28,30,32,35-52,55,57-70,72-93,97-104,109,111,115-143,147-149
+apps/web/src/features/agent-permissions/queries/wire.ts
+  s_210ad5ea55aad5::t_9e123cbfbee95a 25,116-122,126,249-308
+apps/web/src/features/agent-permissions/queries/keys.ts
+  s_210ad5ea55aad5::t_9e123cbfbee95a 5
+apps/web/src/features/agent-permissions/views/agent-permissions-link.ts
+  s_210ad5ea55aad5::t_9e123cbfbee95a 1-46
+apps/web/src/features/agent-permissions/views/permission-cards.tsx
+  s_210ad5ea55aad5::t_add2a605c5ca09 29-32,41
+apps/web/src/features/agent-permissions/components/permission-table-skeleton.tsx
+  s_210ad5ea55aad5::t_9e123cbfbee95a 1-21
+apps/web/src/features/agent-permissions/core/settings-link.ts
+  s_210ad5ea55aad5::t_83f2ad4e6efd36 35
+  s_210ad5ea55aad5::t_9e123cbfbee95a 5-8,23,38,40-54
+apps/web/src/features/agent-permissions/views/open-agent-permissions.ts
+  s_210ad5ea55aad5::t_9e123cbfbee95a 1,8-15,18-20,29-33,38,42
+  s_210ad5ea55aad5::t_add2a605c5ca09 22-26
+apps/web/src/features/settings/AgentSettings.tsx
+  s_210ad5ea55aad5::t_9e123cbfbee95a 1-4,25-28,55
+apps/web/src/features/settings/Agents.tsx
+  s_210ad5ea55aad5::t_9e123cbfbee95a 3-15,48,88,136-142,198-219,233-237,267-295,424-426,454-469,529-535,567-578,600-605,632,739-747,749-770,772-796,798-802,804-882,884-888,977-981,1155-1167,1533,1872-1886
+  s_210ad5ea55aad5::t_bcdd0e1bc78a96 2,1887
+apps/web/src/features/agent-permissions/components/entity-icon.tsx
+  s_210ad5ea55aad5::t_9e123cbfbee95a 1-51
+apps/web/src/features/agent-permissions/core/policy-source.test.ts
+  s_210ad5ea55aad5::t_9e123cbfbee95a 1-72
+apps/web/src/features/agent-permissions/views/macro-ids.ts
+  s_210ad5ea55aad5::t_9e123cbfbee95a 1-9
+apps/web/src/features/agent-permissions/core/policy-table.test.ts
+  s_210ad5ea55aad5::t_9e123cbfbee95a 1-218
+apps/web/src/features/agent-permissions/components/permission-select.tsx
+  s_210ad5ea55aad5::t_9e123cbfbee95a 1-46
+apps/web/src/features/agent-permissions/views/agent-permissions-panel.tsx
+  s_210ad5ea55aad5::t_9e123cbfbee95a 1-200
+apps/web/src/features/agent-permissions/index.ts
+  s_210ad5ea55aad5::t_9e123cbfbee95a 2,16-20,25-26,39-50,52-54
+  s_210ad5ea55aad5::t_6455d178756cf3 51
+apps/web/src/features/settings/agentSettingsState.ts
+  s_210ad5ea55aad5::t_9e123cbfbee95a 9-10,27-38
+  s_210ad5ea55aad5::t_55bab275476a05 39-40
+apps/web/src/features/agent-permissions/components/permission-source.tsx
+  s_210ad5ea55aad5::t_9e123cbfbee95a 1-170
+apps/web/src/features/agent-permissions/core/policy-source.ts
+  s_210ad5ea55aad5::t_9e123cbfbee95a 1-75
+apps/web/src/features/agent-permissions/queries/new-agent-policy.ts
+  s_210ad5ea55aad5::t_9e123cbfbee95a 1-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a7a1889fd0aaf5c6ae4c6ee3443de651517fda89",
+  "prompts": {},
+  "sessions": {
+    "s_210ad5ea55aad5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0ae08915-fd7e-42b9-b81e-59743187a811",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+packages/sdk-mcp/AGENTS.md
+  s_10526b6df581f7::t_f0ed09b7d73697 11-20,26-31,49-51
+.agents/rules/sdk.md
+  s_10526b6df581f7::t_f0ed09b7d73697 24-27
+docs/architecture/mcp-surfaces.md
+  s_10526b6df581f7::t_f0ed09b7d73697 35-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8243824ff0357cd5333ccdfac927769f496801f4",
+  "prompts": {},
+  "sessions": {
+    "s_10526b6df581f7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b651b060-7752-4fea-94e3-8bdbb11ee42c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

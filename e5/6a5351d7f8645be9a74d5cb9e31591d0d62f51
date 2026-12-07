@@ -1,0 +1,87 @@
+apps/web/src/lib/core/constant/SettingsState.tsx
+  s_2bd55908c4edba::t_63c392fb09d3ca 17
+apps/web/AGENTS.md
+  s_2bd55908c4edba::t_63c392fb09d3ca 510-516
+apps/web/src/features/call-settings/components/recording-settings.test.tsx
+  s_2bd55908c4edba::t_63c392fb09d3ca 1-68
+apps/web/src/features/channel/Call/primitives/create-recording-notice.ts
+  s_2bd55908c4edba::t_63c392fb09d3ca 1-36
+apps/web/src/features/meetings/primitives/meeting-session.test.ts
+  s_2bd55908c4edba::t_63c392fb09d3ca 22
+apps/web/src/features/channel/Call/tests/call-overlay-muted.test.tsx
+  s_2bd55908c4edba::t_63c392fb09d3ca 222-223
+apps/web/src/features/settings/SettingsTabContent.tsx
+  s_2bd55908c4edba::t_63c392fb09d3ca 6,62-63
+apps/web/src/features/call-settings/browser-test/index.html
+  s_2bd55908c4edba::t_63c392fb09d3ca 1
+apps/web/src/features/channel/Call/tests/create-recording-notice.test.ts
+  s_2bd55908c4edba::t_63c392fb09d3ca 1-71
+apps/web/src/features/meetings/primitives/new-meeting.test.ts
+  s_2bd55908c4edba::t_63c392fb09d3ca 32
+apps/web/src/lib/queries/call/recording-settings.ts
+  s_2bd55908c4edba::t_63c392fb09d3ca 1-75
+apps/web/src/features/channel/Call/CallOverlay.tsx
+  s_2bd55908c4edba::t_63c392fb09d3ca 49,912-919
+apps/web/src/features/channel/Call/tests/native-call-lifecycle.test.ts
+  s_2bd55908c4edba::t_63c392fb09d3ca 60,70,540,599,676
+apps/web/src/features/channel/Call/components/RecordingNotice.tsx
+  s_2bd55908c4edba::t_63c392fb09d3ca 1-27
+apps/web/src/features/call-settings/browser-test/playwright.config.ts
+  s_2bd55908c4edba::t_63c392fb09d3ca 1-48
+apps/web/src/features/call-settings/browser-test/call-recording.browser.e2e.ts
+  s_2bd55908c4edba::t_63c392fb09d3ca 1-190
+apps/web/src/features/call-settings/call-settings.tsx
+  s_2bd55908c4edba::t_63c392fb09d3ca 1-42
+docs/agent-guide/settings.md
+  s_2bd55908c4edba::t_63c392fb09d3ca 209-222
+apps/web/src/features/meetings/context/meeting-session.ts
+  s_2bd55908c4edba::t_63c392fb09d3ca 14-15
+apps/web/src/features/call-settings/browser-test/vite.config.ts
+  s_2bd55908c4edba::t_63c392fb09d3ca 1-33
+apps/web/src/lib/i18n/locales/en/settings-nav.ts
+  s_2bd55908c4edba::t_63c392fb09d3ca 15
+crates/call/AGENTS.md
+  s_2bd55908c4edba::t_63c392fb09d3ca 35-36,111-115
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_2bd55908c4edba::t_63c392fb09d3ca 171-180
+apps/web/src/features/channel/Call/discussion/browser-test/call-overlay-state.tsx
+  s_2bd55908c4edba::t_63c392fb09d3ca 280-281
+apps/web/src/features/call-settings/browser-test/fixture.tsx
+  s_2bd55908c4edba::t_63c392fb09d3ca 1-108
+apps/web/src/features/meetings/views/meeting-page-auth.test.tsx
+  s_2bd55908c4edba::t_63c392fb09d3ca 111
+apps/web/src/lib/core/constant/settingsTabsConfig.tsx
+  s_2bd55908c4edba::t_63c392fb09d3ca 1,19,36-40,192-196,378,429,443-444
+apps/web/src/lib/queries/call/keys.ts
+  s_2bd55908c4edba::t_63c392fb09d3ca 10-12,52-58
+apps/web/src/lib/i18n/locales/en/calls.ts
+  s_2bd55908c4edba::t_63c392fb09d3ca 242-260
+apps/web/src/features/channel/Call/tests/call-session-controller.test.ts
+  s_2bd55908c4edba::t_63c392fb09d3ca 27
+apps/web/src/features/channel/Call/tests/call-lifecycle.test.ts
+  s_2bd55908c4edba::t_63c392fb09d3ca 30
+apps/web/src/features/channel/Call/CallContext.tsx
+  s_2bd55908c4edba::t_63c392fb09d3ca 70,496-499,1492,1765-1775,1981-1982
+apps/web/src/lib/service-clients/service-call/client.ts
+  s_2bd55908c4edba::t_63c392fb09d3ca 9,28,310-330
+apps/web/src/features/call-settings/components/recording-settings.tsx
+  s_2bd55908c4edba::t_63c392fb09d3ca 1-91
+docs/agent-guide/calls.md
+  s_2bd55908c4edba::t_63c392fb09d3ca 809-830
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e56a5351d7f8645be9a74d5cb9e31591d0d62f51",
+  "prompts": {},
+  "sessions": {
+    "s_2bd55908c4edba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "db5ea08f-f96b-4741-9b5b-cd5851b2a78b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

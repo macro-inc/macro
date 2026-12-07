@@ -1,0 +1,31 @@
+apps/web/src/lib/queries/soup/search.ts
+  s_c8cd1a478013ea::t_cb5f326332568b 291
+  s_c8cd1a478013ea::t_5f903031964028 339-340
+  s_c8cd1a478013ea::t_14f58105a6f3fa 52-53,250-251
+apps/web/src/features/channel/Channel/create-channel-live-find.ts
+  s_ad2b174e5eab3c::t_489a4dd4f24d5a 777-779
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2b2b4fcd34014d4b8e074ea318da888db290d5e6",
+  "prompts": {},
+  "sessions": {
+    "s_ad2b174e5eab3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6bba480d-18ac-45fd-b318-7fa2f113f146",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_c8cd1a478013ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df0d5b27-ae9b-4ef7-9565-643645977787",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+services/connector_service/src/config/test.rs
+  s_6ecd304c1c782d::t_892ab5b487c4be 277-280
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1e352ba2252d235da78baec897ad29c471322b0b",
+  "prompts": {},
+  "sessions": {
+    "s_6ecd304c1c782d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "14145039-7064-47cd-b478-ded08f7b1fe5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

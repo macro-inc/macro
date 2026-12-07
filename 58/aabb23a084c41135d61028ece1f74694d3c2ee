@@ -1,0 +1,55 @@
+packages/teammate/skills/sign-up/guidance.md
+  s_db833fdcd55c4b::t_fd2daa1824fa1d 7
+packages/teammate/behavior/capabilities/later/index.ts
+  s_db833fdcd55c4b::t_20a2bc09e077fb 285-289,292
+packages/teammate/skills/sign-up/skill.ts
+  s_db833fdcd55c4b::t_bbd2017b8febd4 25
+docs/design/agent-teammates.md
+  s_db833fdcd55c4b::t_8ef01d4cba2972 292-301
+packages/teammate/behavior/capabilities/later/test/later.test.ts
+  s_db833fdcd55c4b::t_f6b589153fec09 595-641
+packages/teammate/behavior/prompt/charter/owner.md
+  s_db833fdcd55c4b::t_93af34ec113dc8 3-13,17-22
+  s_db833fdcd55c4b::t_4bd30064c19f72 23
+packages/teammate/eval/site.ts
+  s_db833fdcd55c4b::t_6f9b21e106b9b1 3-5,16-25,28,99-113,150-176
+  s_db833fdcd55c4b::t_1546f5b9861406 177
+packages/teammate/behavior/prompt/charter/who.md
+  s_db833fdcd55c4b::t_93af34ec113dc8 14-25
+packages/teammate/behavior/capabilities/identity/index.ts
+  s_db833fdcd55c4b::t_fd2daa1824fa1d 110-114
+packages/teammate/behavior/prompt/charter/trust.md
+  s_db833fdcd55c4b::t_93af34ec113dc8 14-18,24-28,32-33
+  s_db833fdcd55c4b::t_c6f4b4781f47ab 19-23
+packages/teammate/eval/world/self.ts
+  s_db833fdcd55c4b::t_4c1e08959edd72 192-193
+packages/teammate/skills/versions.json
+  s_db833fdcd55c4b::t_bbd2017b8febd4 7-8
+packages/teammate/behavior/capabilities/jobs/reports.ts
+  s_db833fdcd55c4b::t_20a2bc09e077fb 108
+packages/teammate/eval/fixtures/browser.ts
+  s_db833fdcd55c4b::t_fdf04804659527 1-2,5,18-29,95-122
+  s_db833fdcd55c4b::t_e5a9c5ee8f05df 123
+packages/teammate/eval/test/eval.test.ts
+  s_db833fdcd55c4b::t_bbd2017b8febd4 60,64
+packages/teammate/behavior/capabilities/jobs/digest.ts
+  s_db833fdcd55c4b::t_22d3e4be8600c4 446-450,454,456-459
+packages/teammate/behavior/prompt/test/__snapshots__/prompts.test.ts.snap
+  s_db833fdcd55c4b::t_dc8e5f41be2c8d 672-683,702-716,720-721,1119-1129,1133-1139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "58aabb23a084c41135d61028ece1f74694d3c2ee",
+  "prompts": {},
+  "sessions": {
+    "s_db833fdcd55c4b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19d57117-7557-49c1-b28a-1ae78869adc1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

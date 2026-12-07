@@ -1,0 +1,29 @@
+docs/runbooks/connector-restore.md
+  s_a46fde26f1bafa::t_0261490dcf0af2 132-159,176-178
+docs/runbooks/connector-rollback.md
+  s_f2840e18cf3cd5::t_65feaddb6d7df2 43-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "66def75627a9ee07e07427d0004da189c17c3ed0",
+  "prompts": {},
+  "sessions": {
+    "s_a46fde26f1bafa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41ecdfdb-55b7-45ae-943b-1f15f219fbc7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f2840e18cf3cd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ab48ca1-2fb8-49ef-9d62-9db02dd396d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,57 @@
+crates/integrations/granola_sync/outbound/tests/connector_service.rs
+  s_8a8b73a8233ad7::t_74bc8651eb70fd 526
+  s_46c745079f2168::t_97cd3773a0d4cc 321-326,361,370-373,530-533,546
+  s_46c745079f2168::t_62dd9c05d519a2 109-110,191-201,327-360,362-369,374-375,396,442-444,449,453,473-525,527-529,535-545,547
+  s_46c745079f2168::t_e3e107a710120d 534
+crates/integrations/connectors/outbound/src/connector_service/test.rs
+  s_8a8b73a8233ad7::t_f084f23d7ac585 213-224,226,260-262,278-280,292,298
+crates/integrations/connectors/outbound/src/connector_service/test/real_core.rs
+  s_46c745079f2168::t_24d1b7d35d7d72 181-183,202-203,205-216,229,233,243-259,261-279,298,304,307-308,311-357
+crates/integrations/connectors/outbound/src/connector_connections/test.rs
+  s_8a8b73a8233ad7::t_0f089329a4f0c2 21
+  s_46c745079f2168::t_2839e0e6e7d365 41-45,100,110-111,120-124
+crates/integrations/granola_sync/AGENTS.md
+  s_46c745079f2168::t_a784b97801f067 40,42
+.sqlx/query-23c6085fec68b07283fcf82561fa8e26833d7bdcc06b949c942fcbbfa94ff112.json
+  s_46c745079f2168::t_3eae943513df24 3,45-49,62-63,74,78
+.sqlx/query-7980f9f49efae9912be3fdb0b88c988c44e3934b26e9c4becafeb2906e0f6f0a.json
+  s_46c745079f2168::t_228d574dc6352f 3,45-49,66,70
+.sqlx/query-816267ab2438c4a8a6611a5213308ebe7475dbfbe2ca1553c90a781fbc5088ad.json
+  s_46c745079f2168::t_1f883842ca7de9 3,45-49,65,69
+.sqlx/query-87f9a2b96ed94635288493bd80d6906a1ffaa833a2e3e03a4b43148fc6a03e10.json
+  s_46c745079f2168::t_c51fcd997e3bd4 3,45-49,67,71
+Cargo.lock
+  s_8a8b73a8233ad7::t_0238d2e3e09921 8025
+crates/integrations/connectors/outbound/Cargo.toml
+  s_46c745079f2168::t_e75abd8db1910e 22
+crates/integrations/connectors/outbound/src/connector_connections.rs
+  s_46c745079f2168::t_f35315fb01df29 14,79-83,153,175,352,372,386,405,447-448,455-456,460,471,488,507,518
+crates/integrations/connectors/outbound/src/connector_service.rs
+  s_46c745079f2168::t_db4a592985d176 29,48,378-382,386,407
+crates/integrations/connectors/outbound/src/connector_service/events.rs
+  s_46c745079f2168::t_08ba49684730ea 90-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fda7bbeb0fa6f2b9e8f13813ebe63286cf115772",
+  "prompts": {},
+  "sessions": {
+    "s_46c745079f2168": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7def86cb-84cf-425e-9526-60a3d664bc11",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_8a8b73a8233ad7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8fdd3a31-31ce-4d8c-8c1f-b98f4f977c75",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

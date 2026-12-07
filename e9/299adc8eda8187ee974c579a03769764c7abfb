@@ -1,0 +1,20 @@
+packages/agent-language/GRAMMAR.md
+  s_0f6b55f3050857::t_b4ad497f2607fa 1-214,221-456
+  s_0f6b55f3050857::t_e08bd2300020df 215-220
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e9299adc8eda8187ee974c579a03769764c7abfb",
+  "prompts": {},
+  "sessions": {
+    "s_0f6b55f3050857": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7db8d260-b3b7-4024-936c-2e2b5e3b17a2",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

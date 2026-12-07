@@ -1,0 +1,33 @@
+crates/mention_utils/src/text_handles.rs
+  s_541f504a62fbac::t_45729c43309b51 6-10,28-32,35-38,40-76,79-121
+crates/mention_utils/src/text_handles/test.rs
+  s_541f504a62fbac::t_c5bbf796fa6965 55-71
+packages/lexical-core/nodes/UserMentionNode.ts
+  s_541f504a62fbac::t_ae159a0dead9b4 39-46,218
+packages/lexical-core/tests/user-mention-text.test.ts
+  s_e2e641c5a40ca9::t_55e955521e66c0 1-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "97967fce7da8f28fc342f95ab2c1942341c3aa54",
+  "prompts": {},
+  "sessions": {
+    "s_541f504a62fbac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "aede6b6d-dc18-4fb6-a5cd-276df1098b7e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e2e641c5a40ca9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c8433e85-0c57-4109-be56-7cb45277491f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,50 @@
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/connect_nightly_fuzz.sh
+  s_7387d53daca97e::t_6a497072e0857b 1-16
+.github/workflows/connect_nightly.yml
+  s_7387d53daca97e::t_71da5ce88d5a81 1-726
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/connect_billing.sh
+  s_7387d53daca97e::t_6a497072e0857b 1-6
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/connect_query_data.sh
+  s_7387d53daca97e::t_6a497072e0857b 1-6
+tooling/xtask/crates/xtask_workflows/src/workflows/connect_nightly.rs
+  s_7387d53daca97e::t_412e9943346a03 1-99
+tooling/xtask/crates/xtask_workflows/src/workflows.rs
+  s_7387d53daca97e::t_d86d3604daee27 57-58,199-212
+tooling/xtask/crates/xtask_workflows/src/workflows/connect_tests/test.rs
+  s_7387d53daca97e::t_29f61afb6e0669 34-37,39-42
+  s_7387d53daca97e::t_4c8652fda1962f 1-33,38,43-85
+.github/workflows/connect_tests.yml
+  s_7387d53daca97e::t_71da5ce88d5a81 1-1422
+.github/workflows/pr-ci.yml
+  s_7387d53daca97e::t_71da5ce88d5a81 551
+tooling/xtask/crates/xtask_workflows/src/workflows/vars.rs
+  s_7387d53daca97e::t_412e9943346a03 41-44,71-74
+  s_7387d53daca97e::t_3bee01fbb8015c 75
+tooling/xtask/crates/xtask_workflows/src/workflows/check_generated.rs
+  s_7387d53daca97e::t_d86d3604daee27 26-27
+tooling/xtask/crates/xtask_workflows/src/workflows/connect_tests.rs
+  s_7387d53daca97e::t_6a497072e0857b 1-38,44-48,54-85,88-160,165-169,173-185
+  s_7387d53daca97e::t_e917e6d458f50e 49-53
+  s_7387d53daca97e::t_29f61afb6e0669 39-43,86-87,161-164,170-172
+tooling/xtask/crates/xtask_workflows/src/workflows/connect_nightly/test.rs
+  s_7387d53daca97e::t_4c8652fda1962f 1-21,26-85
+  s_7387d53daca97e::t_29f61afb6e0669 22-25
+tooling/xtask/crates/xtask_workflows/checks.lock
+  s_7387d53daca97e::t_3a69918b1ff7aa 80-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "14ced353b01d31a0e73f13059ec65623f911e0ee",
+  "prompts": {},
+  "sessions": {
+    "s_7387d53daca97e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "506b497f-8d76-481e-a7a4-cc934c820bb4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

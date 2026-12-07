@@ -1,0 +1,21 @@
+apps/web/src/macrocn/fixtures/property-values.ts
+  s_d4ddd56d49ee39::t_372004ba26ec8d 419-431,434-435
+apps/web/src/macrocn/fixtures/activity.ts
+  s_d4ddd56d49ee39::t_372004ba26ec8d 62-75,78-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "95e116562b91a42ebbdc79dfe6602ae050823115",
+  "prompts": {},
+  "sessions": {
+    "s_d4ddd56d49ee39": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5cd91166-3bf0-4cde-b082-a35e89d58439",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

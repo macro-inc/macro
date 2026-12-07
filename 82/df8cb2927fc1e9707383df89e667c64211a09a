@@ -1,0 +1,38 @@
+connect/submissions/discord.md
+  s_f0dc89bdfbdabc::t_650fe68ba1de05 108
+connect/submissions/slack.md
+  s_f0dc89bdfbdabc::t_650fe68ba1de05 30,152
+connect/tooling/import/records/denylist.txt
+  s_f0dc89bdfbdabc::t_650fe68ba1de05 1
+  s_f0dc89bdfbdabc::t_e2c2f50971cc35 14-23
+connect/submissions/float.md
+  s_f0dc89bdfbdabc::t_650fe68ba1de05 34
+connect/submissions/google_ads.md
+  s_f0dc89bdfbdabc::t_650fe68ba1de05 38-40
+connect/docs/catalog.md
+  s_f0dc89bdfbdabc::t_650fe68ba1de05 38,49,51,53,55,175,309,473-474,477-478,491
+connect/submissions/chatgpt_plugin.md
+  s_f0dc89bdfbdabc::t_650fe68ba1de05 60
+connect/submissions/anthropic_plugin.md
+  s_f0dc89bdfbdabc::t_650fe68ba1de05 78
+connect/submissions/meta.md
+  s_f0dc89bdfbdabc::t_650fe68ba1de05 6,9,48,57,59,66,155,163,165-172,184-187
+connect/tooling/import/records/redact.tsv
+  s_f0dc89bdfbdabc::t_e2c2f50971cc35 37-71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "82df8cb2927fc1e9707383df89e667c64211a09a",
+  "prompts": {},
+  "sessions": {
+    "s_f0dc89bdfbdabc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "79acdf33-ffff-4e0e-a7ee-3c21e62c956e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

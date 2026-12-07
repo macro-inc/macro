@@ -1,0 +1,37 @@
+apps/web/src/features/channel/Call/components/RecordingChangeDialog.tsx
+  s_d9dcf829de40ff::t_a33a0c7a65bab0 1-24
+crates/call/src/domain/service/recording.rs
+  s_d9dcf829de40ff::t_8d3e85dbb611d5 267-270,350,530-560,565-569,573,576-577,579-580,583
+  s_d9dcf829de40ff::t_ce4a78f1520a92 570-572
+  s_d9dcf829de40ff::t_e072ed4e8fed1e 11,13,337,351-365,376-381,441-442,444-456,458-464
+  s_d9dcf829de40ff::t_6fcb176cd82570 328-336
+  s_d9dcf829de40ff::t_97d274802dd08e 338-349
+crates/call/src/domain/service/test/channel_startup.rs
+  s_d9dcf829de40ff::t_ad62cc9f4ddeb7 249-252,255
+crates/call/src/inbound/axum_router.rs
+  s_d9dcf829de40ff::t_1515430251a11a 19,21
+crates/call/src/domain/service/test/recording.rs
+  s_d9dcf829de40ff::t_ad62cc9f4ddeb7 156-164,538-541,544-545,547-559,561-562,564,570-572,575-578,588-614
+  s_d9dcf829de40ff::t_ce4a78f1520a92 3-4,566-567,918-921,1198-1204
+  s_d9dcf829de40ff::t_03c373328ef28e 8,860-862,864-865,867,875-881,883,887-893,895,898,900-906,916,924-929,965,1009,1032,1059,1092,1108-1140,1142-1164,1166-1169,1173-1197,1205-1259
+crates/call/src/domain/service/test.rs
+  s_d9dcf829de40ff::t_ad62cc9f4ddeb7 538-539,541-544
+crates/call/AGENTS.md
+  s_d9dcf829de40ff::t_11fc912bb5e3c4 142-146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "13ab50da4b6770281dbbbdeee9e8ba888b0daa01",
+  "prompts": {},
+  "sessions": {
+    "s_d9dcf829de40ff": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7642295c-565c-45db-9362-6b1814ab59d3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

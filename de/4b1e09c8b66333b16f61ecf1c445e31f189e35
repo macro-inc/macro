@@ -1,0 +1,21 @@
+tooling/pii/exceptions
+  s_b463fef64282d1::t_c646b057f8f906 13-37
+.gitleaks.toml
+  s_b463fef64282d1::t_c646b057f8f906 16-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "de4b1e09c8b66333b16f61ecf1c445e31f189e35",
+  "prompts": {},
+  "sessions": {
+    "s_b463fef64282d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7ecd5c38-332c-4dfd-8c0a-58801a6714f9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

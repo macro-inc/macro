@@ -1,0 +1,219 @@
+.github/workflows/agent-runtime-rollout.yml
+  s_4785ec5f37b4d1::t_b1f8b527ecd105 144-145,160-161,274,301,324-330,332-333
+.github/workflows/firecracker-image-rollout.yml
+  s_4785ec5f37b4d1::t_6ddc2cf362e50f 249-250
+.sqlx/query-098d4d41139971b8cefae568cabc7c769273523e57e29a5adf4141dbac155e1f.json
+  s_4785ec5f37b4d1::t_0a29b93b3ab5f9 3,10,15
+.sqlx/query-4e97dce1cc05b043444d24e555a7dcbf603f3c340e211f4ed558dda3d36c4c66.json
+  s_4785ec5f37b4d1::t_a95be6f502cca0 3,72,97
+.sqlx/query-5a4c175e0b6489f212fa6208387668baf8a6a1c894a79b6e577f4de2d30c9610.json
+  s_4785ec5f37b4d1::t_3631ce0a67173e 3,18,25
+.sqlx/query-60bd29bd7eb20200110a89cf7dc1bdfa2cf473bbb546a80668c3adf838c307d4.json
+  s_4785ec5f37b4d1::t_b955ca116b4040 3,72,99
+.sqlx/query-6c78f1b9226a8b3c69d49c9dfe1a9b545daca41fb4d8b0fc7c2e56935cc132df.json
+  s_4785ec5f37b4d1::t_ef7af5c30390aa 3,22
+.sqlx/query-a589c29dd15a5190355cfaf44cd20ca98fa921b9f38510f69b40e20eaf301861.json
+  s_4785ec5f37b4d1::t_343bcc9ed0edc0 3,72,101
+.sqlx/query-b00f1ecbdac9591aaec5900bded427ea0427ef6a3b29300aaaa006e458ee5764.json
+  s_4785ec5f37b4d1::t_aaf38fcd821242 3,8,15
+.sqlx/query-b40cdc799ecc9926136b6c628df483d6504f09f9fbd2f8f0f3c9f3459531f8c7.json
+  s_4785ec5f37b4d1::t_eabef2302d33c0 3,72,106
+.sqlx/query-ba19291c196a8803f7c095e9f91f7a6b96c8b0bac5e58c0fb5c2bad893ffc7e3.json
+  s_4785ec5f37b4d1::t_5479e9ae40299d 3,72,97
+.sqlx/query-bd06fad0e1681e101c1cd446a49ca02376decf666656c34abe72cb43fb0dff76.json
+  s_4785ec5f37b4d1::t_18ce8bc4264eb7 3,72,80-84,105
+.sqlx/query-ca6ad6d000e33eec474253733ff312567f8bf888febf5c4f1743b44def02bc86.json
+  s_4785ec5f37b4d1::t_91bfe33027c154 3,7-10,14
+.sqlx/query-cab067779f25246471e7aa33596c8b73588046e3ce4f2d1e25857685aaa90e5c.json
+  s_4785ec5f37b4d1::t_19b3dd920c3948 3,38-39,46,56,59
+.sqlx/query-d40ce4e6fd4c9faf5232c67860661bdb37c81634b437abe12949d185edbdba1e.json
+  s_4785ec5f37b4d1::t_9b30ae67dee9ee 3,14
+.sqlx/query-f4aeec83c00bc1e4aff7d8c0fb236fd24d8f719989e4e725dbbd09d0f2206767.json
+  s_4785ec5f37b4d1::t_3343c31ac91095 3,21
+apps/web/AGENTS.md
+  s_cf814b69149ed3::t_c900be5de531c2 3036
+apps/web/src/features/dynamic-ui/browser-test/vite.config.ts
+  s_eda68a12b7ed8b::t_5de8b61da61e95 18,21
+apps/web/src/features/dynamic-ui/core/preview-entity.test.ts
+  s_eda68a12b7ed8b::t_99d47ddf59d81b 2
+apps/web/src/features/dynamic-ui/widgets/List.tsx
+  s_eda68a12b7ed8b::t_df6e0486360b0d 15-18,27-28,53,153-213,236-237,241-242,252-253,258
+apps/web/src/features/teammate-sidebar/AGENTS.md
+  s_cf814b69149ed3::t_2f5635bf69366b 6-7,36-46,119-120
+apps/web/src/features/teammate-sidebar/browser-test/sidebar.browser.e2e.ts
+  s_cf814b69149ed3::t_02c83b5dee7b8c 36,687-822
+apps/web/src/features/teammate-sidebar/browser-test/sidebar.tsx
+  s_cf814b69149ed3::t_46df2b562bf96b 71-72,120-122,460
+apps/web/src/features/teammate-sidebar/browser-test/stubs/people-fixture.ts
+  s_cf814b69149ed3::t_dfcbff9b1183e6 1-18
+apps/web/src/features/teammate-sidebar/browser-test/vite.config.ts
+  s_cf814b69149ed3::t_46cc067017f079 33-34,74-75
+apps/web/src/features/teammate-sidebar/components/people-labels.ts
+  s_cf814b69149ed3::t_3e76739adbab91 1-103
+apps/web/src/features/teammate-sidebar/components/people-parts.tsx
+  s_cf814b69149ed3::t_a727dcbb6a24d1 1-372
+apps/web/src/features/teammate-sidebar/context/people-source.tsx
+  s_cf814b69149ed3::t_01af8665ee8f70 1-8,11-13,15-26,28-61,63-65,69-72
+apps/web/src/features/teammate-sidebar/core/panes.ts
+  s_cf814b69149ed3::t_369dff58a2b821 9
+apps/web/src/features/teammate-sidebar/core/people.test.ts
+  s_cf814b69149ed3::t_52d17522973c68 2-13,15-17,19-22,24-30,34-42,44-50,53-60,62-63,66-69,71-81,83-84,87-104,106,108-180
+apps/web/src/features/teammate-sidebar/core/people.ts
+  s_cf814b69149ed3::t_6a9ce67b312297 1-67,70-102,105-106,108-113,116-121,124-147,150-162,165-179,182-200,203-233,236-250
+apps/web/src/features/teammate-sidebar/queries/keys.ts
+  s_cf814b69149ed3::t_17de2fb7b4f76e 1-7
+apps/web/src/features/teammate-sidebar/queries/people-fixture.ts
+  s_cf814b69149ed3::t_352149a3a1a48c 1-24,26-33,35-46,49-204,206-284,289-304,309-427,429-450
+apps/web/src/features/teammate-sidebar/queries/people.ts
+  s_cf814b69149ed3::t_f7703fbaef225d 1-22
+apps/web/src/features/teammate-sidebar/views/panes/people-pane.tsx
+  s_cf814b69149ed3::t_8db8a101ab27e9 1-24,26-30,34-36,38-42,44-64,68-72,74-83,85-118,121-126,128,130-152,154-158,163-202
+apps/web/src/features/teammate-sidebar/views/panes/person-view.tsx
+  s_cf814b69149ed3::t_dbb0349a7ca07f 1-8,10-32,34-40,42-76,78-80,82-100,102-135,137,139-143,146-171,173-178,181-290,294-366
+apps/web/src/features/teammate-sidebar/views/shared/teammate-sidebar-body.tsx
+  s_cf814b69149ed3::t_79b3df39e770f1 8,46-56,65,185-189,237,242,244,249-250,255,258,261,264,267,270-272
+apps/web/src/lib/core/component/ItemPreview.tsx
+  s_cf814b69149ed3::t_f2d1ba00bcbc0e 2-3,8,327-328,334-346,348-356,358
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_cf814b69149ed3::t_bc12f96162bbdf 161-169
+apps/web/src/lib/i18n/locales/en.ts
+  s_cf814b69149ed3::t_1346c8b312e883 69,149
+apps/web/src/lib/i18n/locales/en/teammate-people.ts
+  s_cf814b69149ed3::t_92a4acc4daf911 1-89
+apps/web/src/vite-env.d.ts
+  s_cf814b69149ed3::t_8c9c1b8fed7885 27
+crates/dynamic_ui/AGENTS.md
+  s_4f189877534bd2::t_652c4086e0dd1f 23-25
+crates/dynamic_ui/src/decode.rs
+  s_4f189877534bd2::t_df02eb8ffcb9bf 6,27-29
+crates/hosted_runtimes/AGENTS.md
+  s_cf814b69149ed3::t_8bda82bd613875 47,96-97,116-117,124,127,130-132
+crates/hosted_runtimes/Cargo.toml
+  s_4f189877534bd2::t_ab250346f0bbbb 41-43,109-118
+crates/hosted_runtimes/src/bin/agent_runtime_update.rs
+  s_4f189877534bd2::t_a0b04f8a9e5f75 1,6,8-12,14-16,19-28,31-54,56-60,63-65,67
+crates/hosted_runtimes/src/bin/release_channel.rs
+  s_4f189877534bd2::t_adcb69dd058877 1-2,4,6-7,9-12,14-18,20-30,32-34,37-41,43-45,47-49,51,53-56,58,60-62,64-69,71-79,81,83-86,92-228,230-231,234-239,241,244,246-254,257-259,262,264-281,283,285-291,293-299,301-309,311-316,318-320,322,327-336,339-341
+crates/hosted_runtimes/src/domain/fakes/release_channels.rs
+  s_4f189877534bd2::t_cdb704bd8fe11b 3-4,10,55-61,90,93,106-109,119-120,122,125-130,158,163-164,240,242-251
+crates/hosted_runtimes/src/domain/fakes/runtime_updates.rs
+  s_4f189877534bd2::t_22ac00ad29c9c2 85,125
+crates/hosted_runtimes/src/domain/fakes/test.rs
+  s_4f189877534bd2::t_6a97c6b7a1f6fe 57,63,69
+crates/hosted_runtimes/src/domain/operator/hosts.rs
+  s_4f189877534bd2::t_f5e796982a23fc 97
+crates/hosted_runtimes/src/domain/operator/runtime_update.rs
+  s_4f189877534bd2::t_cce9a2d46911b2 12,30,32-38,65-66,73,98,146,149-154
+crates/hosted_runtimes/src/domain/operator/test.rs
+  s_cf814b69149ed3::t_173457a4017763 130
+crates/hosted_runtimes/src/domain/operator/test/runtime_update.rs
+  s_4f189877534bd2::t_ff60cfba4d6fb1 65-81,83,131-134
+crates/hosted_runtimes/src/domain/ports.rs
+  s_cf814b69149ed3::t_6aaf9a5f5c2409 36
+crates/hosted_runtimes/src/domain/ports/release_channels.rs
+  s_4f189877534bd2::t_8d2d4f5607a0b6 8,47-48,69-73,76,116-118,120,122
+crates/hosted_runtimes/src/domain/release_channel.rs
+  s_4f189877534bd2::t_5b599932aaaaf4 4-5,9-10,280
+crates/hosted_runtimes/src/domain/runtime_update.rs
+  s_4f189877534bd2::t_47d82a2bc67b1c 28-29,43-47,49,57,146
+crates/hosted_runtimes/src/outbound/configured_fleet/runtime_update.rs
+  s_4f189877534bd2::t_df1c1c6474b64e 72-74,79,81-82,90-94,114-119,124,126-127,142-144,209
+crates/hosted_runtimes/src/outbound/docker_fleet.rs
+  s_4f189877534bd2::t_87bca13ca7ef05 512,719-721,726
+crates/hosted_runtimes/src/outbound/docker_fleet/test/exec.rs
+  s_4f189877534bd2::t_e395b141504bc0 10
+crates/hosted_runtimes/src/outbound/pg.rs
+  s_4f189877534bd2::t_14523de665eb90 571
+crates/hosted_runtimes/src/outbound/pg/release_channels.rs
+  s_4f189877534bd2::t_299f78fbd7433c 10,25-26,179,198,218,247,287,301,338,351,354,368,377,441,494-495,497,499-504,506,508-513
+crates/hosted_runtimes/src/outbound/pg/runtime_updates.rs
+  s_4f189877534bd2::t_7c7ab6f75a53e8 29,31-36,40-46,50,52,58,63,65-66,90,116,119-128,130-132,136,138,140,149,287,289,298
+crates/hosted_runtimes/src/outbound/pg/test/image_upgrades.rs
+  s_4f189877534bd2::t_4877be3347c861 201,206,326,338,351
+crates/hosted_runtimes/src/outbound/pg/test/release_channels.rs
+  s_4f189877534bd2::t_f0514d61dd3392 83,89,99,135,141,287,359,379,425-428,446,448
+crates/hosted_runtimes/src/outbound/pg/test/runtime_updates.rs
+  s_4f189877534bd2::t_2f81a42c05ae58 7,49,139,163,181
+crates/hosted_runtimes/src/outbound/runtime_release_catalog.rs
+  s_4f189877534bd2::t_cd222632d5435a 2,9
+crates/macro_db_client/AGENTS.md
+  s_cf814b69149ed3::t_d54f3ea62d4532 65-69,81-82
+docs/design/agent-teammates.md
+  s_cf814b69149ed3::t_9b69a66415f08a 96-97
+docs/runbooks/firecracker-computers-rollout.md
+  s_4785ec5f37b4d1::t_313beeed136c6d 178-179,225,233-235,239-249,252-263,266-274,282-284,353
+nix/macro-box/AGENTS.md
+  s_cf814b69149ed3::t_eae8a98249e04e 52,61,116-120,658,740-743
+nix/macro-box/_agent.nix
+  s_cf814b69149ed3::t_fada01d87afd34 505-506
+nix/macro-box/_vm-test.nix
+  s_cf814b69149ed3::t_0d6e5800b7b14a 543-544
+nix/macro-box/files/agent-runtime-update
+  s_4785ec5f37b4d1::t_05a96b92f4ab78 214,224,277,282-283,326-328,355,377,381,388,392
+nix/macro-box/macro-box.nix
+  s_4785ec5f37b4d1::t_03cf86f41e6e91 112
+nix/macro-box/tests/runtime-bundles/run.sh
+  s_4785ec5f37b4d1::t_a44917137b3f94 57,59,62,93,128,136
+nix/macro-box/tests/runtime-bundles/setup.sh
+  s_4785ec5f37b4d1::t_d5d85e7ab6fa58 41
+services/agent_harness_service/AGENTS.md
+  s_cf814b69149ed3::t_9c144e3c6707fe 887-888
+services/agent_harness_service/Cargo.toml
+  s_cf814b69149ed3::t_e668756325a80e 128
+services/agent_harness_service/src/computers.rs
+  s_cf814b69149ed3::t_0e9835e742555d 33,363,393,467,475,486,554
+tooling/teammates_admin/AGENTS.md
+  s_cf814b69149ed3::t_7dedcc9a38abfe 6-8
+tooling/teammates_admin/Cargo.toml
+  s_cf814b69149ed3::t_6f0a15a69c7d23 12-13,16-17,26
+tooling/teammates_admin/src/harness.rs
+  s_cf814b69149ed3::t_db5e23cd953786 3-4
+tooling/xtask/crates/xtask_workflows/AGENTS.md
+  s_4f189877534bd2::t_3bb279d366d34b 28-31
+tooling/xtask/crates/xtask_workflows/src/workflows/agent_runtime_rollout.rs
+  s_4f189877534bd2::t_55fc290cf38c60 1,134-135,162,177
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/agent_runtime_rollout_run.sh
+  s_4f189877534bd2::t_a03f18841c0ca3 9,32-38,40-41
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/build_rollout_cli.sh
+  s_4f189877534bd2::t_32f531acdb0500 13-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bfb8b277314a1f310f1d49cfb53abf33d4cb226c",
+  "prompts": {},
+  "sessions": {
+    "s_4785ec5f37b4d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e9fd5d1-c789-42ae-a1b2-c3364534e35e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_4f189877534bd2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "faf3ce43-c81d-4942-821e-0af46728d7bc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_cf814b69149ed3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "033ca65b-005d-47f5-9850-35dfda442fa3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_eda68a12b7ed8b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "811a522f-6b3c-4cec-84aa-f11808a48a08",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

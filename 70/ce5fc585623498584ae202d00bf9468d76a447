@@ -1,0 +1,19 @@
+apps/web/src/features/block-agent/components/session-event-row.tsx
+  s_be3aa94101884a::t_11a617b3fece86 70,90-91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "70ce5fc585623498584ae202d00bf9468d76a447",
+  "prompts": {},
+  "sessions": {
+    "s_be3aa94101884a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ac1d018-f9d6-4d30-9439-4327082b5a84",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

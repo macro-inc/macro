@@ -1,0 +1,45 @@
+apps/web/src/features/agents-view/browser-test/session-composer.tsx
+  s_ada6782a9d1618::t_ac7f6255a84d79 131-132
+  s_ada6782a9d1618::t_cda9d96eca407d 4
+  s_ada6782a9d1618::t_396b8b377b5ea3 130
+apps/web/src/lib/i18n/locales/en/ai-usage.ts
+  s_ada6782a9d1618::t_86ce0c2afc5498 5-9
+apps/web/src/features/agents-view/views/NewChatPage.tsx
+  s_ada6782a9d1618::t_73fd34f9fb04a9 856
+apps/web/src/features/usage/chat-usage.tsx
+  s_ada6782a9d1618::t_73fd34f9fb04a9 47,49
+apps/web/src/features/agents-view/AGENTS.md
+  s_ada6782a9d1618::t_755f6ebac4db24 105
+docs/agent-guide/ai-chat.md
+  s_ada6782a9d1618::t_755f6ebac4db24 654-658
+apps/web/src/features/usage/components/chat-usage-notice.tsx
+  s_ada6782a9d1618::t_03d92e04f76b8a 1-2,4-5,7-8,11-17,23-59,61-62,64,67,70-106,108
+apps/web/src/features/usage/core/chat-usage.ts
+  s_ada6782a9d1618::t_86ce0c2afc5498 27
+apps/web/src/features/usage/core/chat-usage.test.ts
+  s_ada6782a9d1618::t_86ce0c2afc5498 98
+apps/web/src/features/agents-view/browser-test/new-conversation.tsx
+  s_ada6782a9d1618::t_cda9d96eca407d 3
+  s_ada6782a9d1618::t_396b8b377b5ea3 129
+  s_ada6782a9d1618::t_ac7f6255a84d79 130-131
+apps/web/src/features/agents-view/browser-test/session-composer.browser.e2e.ts
+  s_ada6782a9d1618::t_ac7f6255a84d79 133-135,206-208
+  s_ada6782a9d1618::t_cda9d96eca407d 93,100-108,111,113-132,136-149,155,157-181,190,193,199-205,209-225,227-231
+  s_ada6782a9d1618::t_55b64eb05fe844 112,198,226
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "87db60d7194f460451973453aa669a0266aa4301",
+  "prompts": {},
+  "sessions": {
+    "s_ada6782a9d1618": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "76bcb32e-7bb5-4b80-94da-321f721a38f8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

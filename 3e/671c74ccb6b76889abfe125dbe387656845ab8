@@ -1,0 +1,14 @@
+crates/import/AGENTS.md
+  h_659b58cf3b37bf 779-780
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3e671c74ccb6b76889abfe125dbe387656845ab8",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,36 @@
+.github/workspace-dep-closures.json
+  s_ad2b174e5eab3c::t_07f32e94b224a4 1462-1465
+crates/agent_language/src/kinds.rs
+  s_ad2b174e5eab3c::t_9209451057c236 1-209
+crates/agent_language/src/table.rs
+  s_ad2b174e5eab3c::t_88164c17b61151 62-63,74-75,108-109,123-124,348
+  s_ad2b174e5eab3c::t_ccd598991cf711 1-9,11-61,64-73,76-107,110-122,125-347,349-479,485-649,653-708
+  s_ad2b174e5eab3c::t_07f32e94b224a4 10,480-484,650-652
+crates/agent_language/src/kinds/test.rs
+  s_ad2b174e5eab3c::t_771bb1ee9a3409 1-149
+crates/agent_language/src/lib.rs
+  s_ad2b174e5eab3c::t_59b959fbb40edd 7-25
+crates/agent_language/src/table/test.rs
+  s_ad2b174e5eab3c::t_6302e8d9d6fe4c 1-84,93-96,101-109,112-126,131-132,137-200,205-209,216-217,222-234,237-241
+  s_ad2b174e5eab3c::t_07f32e94b224a4 85-92,97-100,110-111,127-130,133-136,201-204,210-215,218-221,235-236
+crates/agent_language/Cargo.toml
+  s_ad2b174e5eab3c::t_59b959fbb40edd 12
+Cargo.lock
+  s_ad2b174e5eab3c::t_6de7e949a2ddaa 949
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4fa81dd8654c6f9af209099eafe39140a3c1b85f",
+  "prompts": {},
+  "sessions": {
+    "s_ad2b174e5eab3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6bba480d-18ac-45fd-b318-7fa2f113f146",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

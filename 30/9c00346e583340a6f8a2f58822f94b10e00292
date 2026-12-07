@@ -1,0 +1,29 @@
+crates/workspace_hack/Cargo.toml
+  s_5a8c9fefc84322::t_a2998404a42b15 423,441
+crates/ai/primitives/agent_tools/Cargo.toml
+  s_d093d33010d561::t_3303a648df8963 213-215
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "309c00346e583340a6f8a2f58822f94b10e00292",
+  "prompts": {},
+  "sessions": {
+    "s_5a8c9fefc84322": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a1572837-f2d5-4e23-ace4-9143766f55eb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d093d33010d561": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22b2a436-48e1-431e-9754-baadddc3c8e9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

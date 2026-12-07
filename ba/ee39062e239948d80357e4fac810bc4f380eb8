@@ -1,0 +1,142 @@
+crates/team_agents/src/domain/people/test.rs
+  s_8022495faf5dff::t_f387e19daafbbd 112-115,383-406,409-420,451-462
+packages/sdk/generated/agent-harness/index.ts
+  s_8022495faf5dff::t_5d61a0f851ae73 4
+services/agent_harness_service/src/teammates/people/test.rs
+  s_8022495faf5dff::t_f387e19daafbbd 385,415,438
+  s_8022495faf5dff::t_6d7be5a5d3faee 17
+  s_8022495faf5dff::t_7bb4f766272067 15
+  s_8022495faf5dff::t_1b7e9c63180ff8 1-14,16,18-384,386-414,416-437,439-453
+services/agent_harness_service/AGENTS.md
+  s_8022495faf5dff::t_4d696302b1b78c 204-217
+crates/team_agents/src/domain/people.rs
+  s_8022495faf5dff::t_f387e19daafbbd 523-526,620-622
+packages/sdk/specs/agent-harness.json
+  s_8022495faf5dff::t_5d61a0f851ae73 4680-4818,6434-6458,6759-6763,8049-8097,8117-8121,8290-8344,8703-8777,8809-9000,9445-9460,10229-10233,10533-10537,10706
+services/agent_harness_service/src/browser_proxies.rs
+  s_8022495faf5dff::t_cfbd5e67b32008 45,49,57-70,95
+  s_8022495faf5dff::t_52e85b99601ac9 46-48
+services/agent_harness_service/src/teammates/people.rs
+  s_8022495faf5dff::t_970717d543b404 1-21,23-60,63-65,67-227,229-385
+  s_8022495faf5dff::t_f387e19daafbbd 228
+  s_8022495faf5dff::t_7bb4f766272067 22,61-62,66
+services/agent_harness_service/src/teammates.rs
+  s_8022495faf5dff::t_6d7be5a5d3faee 12-13,17
+  s_8022495faf5dff::t_7bb4f766272067 40
+services/agent_harness_service/src/lib.rs
+  s_8022495faf5dff::t_0ac3c7f8786209 2575-2592,2643-2644
+packages/sdk/src/coverage/skipped.ts
+  s_8022495faf5dff::t_cab3f729efa4f0 47-50
+packages/sdk/generated/agent-harness/types.gen.ts
+  s_8022495faf5dff::t_5d61a0f851ae73 1000-1017,1229-1233,2246-2286,2306-2310,2405-2440,2706-2738,2752-2849,3194-3207,3592-3596,3772-3776,5907-5962
+  s_8022495faf5dff::t_ba61c4c90dccab 5963
+services/agent_harness_service/src/api/swagger.rs
+  s_8022495faf5dff::t_72afc730719b68 77-78,168-183,274
+crates/team_agents/src/inbound/people_router/test.rs
+  s_8022495faf5dff::t_f387e19daafbbd 195
+packages/sdk/generated/agent-harness/sdk.gen.ts
+  s_8022495faf5dff::t_5d61a0f851ae73 5,923-942
+  s_8022495faf5dff::t_1b9210a7b5186f 943
+apps/web/src/lib/service-clients/service-agent-harness/generated/client.ts
+  s_8022495faf5dff::t_02243c53b2ad94 72-73,5345-5481
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/byChannel.ts
+  s_8022495faf5dff::t_96ff8b0c9897e7 1-27
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/channel.ts
+  s_8022495faf5dff::t_612f4896404c8d 1-18
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/feeling.ts
+  s_8022495faf5dff::t_9ca41fce4b108d 1-19
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/feelingPoint.ts
+  s_8022495faf5dff::t_1c20dd5b631162 1-20
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/importance.ts
+  s_8022495faf5dff::t_f69100bfd33d41 1-18
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/index.ts
+  s_8022495faf5dff::t_f4d5183a1df5fd 139,170,302-303,309,329-330,378-386,392-411,451,542,579
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/interaction.ts
+  s_8022495faf5dff::t_1fd275a64d0325 1-32
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/interactionChannel.ts
+  s_8022495faf5dff::t_88a2dd621a35c4 1-9
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/peopleAnswer.ts
+  s_8022495faf5dff::t_e0cb58266a80b8 1-17
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/peopleAnswerOneOf.ts
+  s_8022495faf5dff::t_cedcfabebcc299 1-14
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/peopleAnswerOneOfAllOf.ts
+  s_8022495faf5dff::t_3f33027ed28ef3 1-11
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/peopleAnswerOneOfAllOfState.ts
+  s_8022495faf5dff::t_3e2e3f13bfc535 1-14
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/peopleAnswerOneOfFour.ts
+  s_8022495faf5dff::t_44499f75c5b7ef 1-14
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/peopleAnswerOneOfFourState.ts
+  s_8022495faf5dff::t_245101e4918e7c 1-14
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/peopleAnswerOneOfSix.ts
+  s_8022495faf5dff::t_aedc12ffee8346 1-18
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/peopleAnswerOneOfSixState.ts
+  s_8022495faf5dff::t_8629466ec5d757 1-14
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/peopleList.ts
+  s_8022495faf5dff::t_8bb5e1f49019e0 1-22
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/personAnswer.ts
+  s_8022495faf5dff::t_8c65decff89e0d 1-17
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/personAnswerOneOf.ts
+  s_8022495faf5dff::t_42794089a0298f 1-14
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/personAnswerOneOfAllOf.ts
+  s_8022495faf5dff::t_5aed299dc4586d 1-11
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/personAnswerOneOfAllOfState.ts
+  s_8022495faf5dff::t_4a6bcf61824ef1 1-14
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/personAnswerOneOfFour.ts
+  s_8022495faf5dff::t_f4a9e1649292fd 1-14
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/personAnswerOneOfFourState.ts
+  s_8022495faf5dff::t_5851fd69b63f2f 1-14
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/personAnswerOneOfSix.ts
+  s_8022495faf5dff::t_5e9f2297664b2f 1-18
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/personAnswerOneOfSixState.ts
+  s_8022495faf5dff::t_3264bbd3b3bd3e 1-14
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/personCard.ts
+  s_8022495faf5dff::t_4bafacf6826c84 1-16
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/personCardPerson.ts
+  s_8022495faf5dff::t_45c7c27fb4786e 1-9
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/personKey.ts
+  s_8022495faf5dff::t_4f40f11aaf275f 1-12
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/personRow.ts
+  s_8022495faf5dff::t_8030a27546b150 1-32
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/personRowLastContact.ts
+  s_8022495faf5dff::t_0f23c12069272b 1-11
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/personView.ts
+  s_8022495faf5dff::t_cbba031b63d5de 1-13
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/personViewAllOf.ts
+  s_8022495faf5dff::t_1a957e7f82ae8f 1-32
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/personViewAllOfByChannel.ts
+  s_8022495faf5dff::t_38961a0236b2dd 1-9
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/personViewAllOfFirstMet.ts
+  s_8022495faf5dff::t_2af6814748977f 1-11
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/personViewAllOfForgottenAt.ts
+  s_8022495faf5dff::t_18d7b443951cfa 1-11
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/personViewAllOfInteractionCount.ts
+  s_8022495faf5dff::t_6784aaf5fcc7a1 1-12
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/personViewAllOfReflection.ts
+  s_8022495faf5dff::t_75559c4dce3aa2 1-9
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/reflection.ts
+  s_8022495faf5dff::t_fdb519905703e7 1-16
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/stance.ts
+  s_8022495faf5dff::t_3cd20262e6daa3 1-18
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/unavailableReason.ts
+  s_8022495faf5dff::t_2c133e6adf7726 1-20
+apps/web/src/lib/service-clients/service-agent-harness/openapi.json
+  s_8022495faf5dff::t_0e9efd22ca959b 4680-4818,6434-6458,6759-6763,8049-8097,8117-8121,8290-8344,8703-8777,8809-9000,9445-9460,10229-10233,10533-10537,10706
+bun.lock
+  s_8022495faf5dff::t_6ab4df94d72f89 459
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "baee39062e239948d80357e4fac810bc4f380eb8",
+  "prompts": {},
+  "sessions": {
+    "s_8022495faf5dff": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "091ac38e-ea9f-400f-baf9-84f79d7d9e6d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

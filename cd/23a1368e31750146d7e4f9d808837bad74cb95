@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-07-pr14462-native-grant-forgotten-client-asks-to-sign-in.md
+  s_06f5dd0661d302::t_71e2a19efa7ae0 1-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cd23a1368e31750146d7e4f9d808837bad74cb95",
+  "prompts": {},
+  "sessions": {
+    "s_06f5dd0661d302": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7699dfd3-a60b-4c3a-ab60-bb94be354853",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

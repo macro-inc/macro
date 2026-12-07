@@ -1,0 +1,24 @@
+apps/web/src/lib/queries/import.ts
+  s_bc87ec3176bf01::t_26005d5c17ad7e 212,226-232,251-257
+  s_bc87ec3176bf01::t_57d47348b61504 225,250
+apps/web/src/lib/service-clients/service-cognition/import.ts
+  s_bc87ec3176bf01::t_26005d5c17ad7e 174,191
+apps/web/src/lib/queries/import/keys.ts
+  s_bc87ec3176bf01::t_26005d5c17ad7e 16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "891b43205eebf11e8607e0e5ff1bba7d76cc86e4",
+  "prompts": {},
+  "sessions": {
+    "s_bc87ec3176bf01": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c925c616-3c0c-4ad6-85f9-7ef3b482006d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

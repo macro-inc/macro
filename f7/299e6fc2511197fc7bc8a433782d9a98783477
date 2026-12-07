@@ -1,0 +1,93 @@
+crates/call/fixtures/call_list.sql
+  s_3f593583d65e66::t_10487f5e614624 6-7
+crates/call/src/outbound/pg_call_repo/call_list/test.rs
+  s_3f593583d65e66::t_10487f5e614624 45,48,50,134-135,195-196,383-390,395-396
+crates/call/src/outbound/pg_call_repo/call_list.rs
+  s_3f593583d65e66::t_8c522d4336a437 152
+crates/entity_access/src/domain/service/test.rs
+  s_3f593583d65e66::t_36a3365613b601 3276,3301
+crates/call/src/inbound/axum_router/test.rs
+  s_3f593583d65e66::t_8c522d4336a437 942
+  s_3f593583d65e66::t_36a3365613b601 819
+crates/entity_access/src/inbound/axum_extractors/call/test.rs
+  s_3f593583d65e66::t_36a3365613b601 115
+crates/entity_access/src/outbound/pg_access_repo/queries/call_channel.rs
+  s_3f593583d65e66::t_ea2fd422d6882e 16-17,31-32,63-64,68
+apps/web/src/lib/core/component/TopBar/ShareButton.tsx
+  s_3f593583d65e66::t_e986122c09366c 75
+  s_3f593583d65e66::t_f3d024288a753a 1451
+crates/entity_access/src/domain/ports.rs
+  s_3f593583d65e66::t_ea1c4b36daa2a1 8
+  s_3f593583d65e66::t_ea2fd422d6882e 929-931,935
+crates/call/src/domain/service/test.rs
+  s_3f593583d65e66::t_8c522d4336a437 1928,3121
+  s_3f593583d65e66::t_0166ba5702f80f 2789-2821
+crates/call/src/outbound/pg_call_repo/edit.rs
+  s_3f593583d65e66::t_57c24f4e829f48 14-17,32-34
+apps/web/src/lib/queries/call/call.ts
+  s_3f593583d65e66::t_77afc4c481b078 318-320,323-326
+  s_3f593583d65e66::t_e986122c09366c 267-274,280
+  s_3f593583d65e66::t_0edf429c15c3f6 266
+crates/call/src/outbound/pg_call_repo/call_list/page.sql
+  s_3f593583d65e66::t_57c24f4e829f48 39-40,129
+crates/entity_access/AGENTS.md
+  s_3f593583d65e66::t_1513371d32e99c 111-113
+crates/entity_access/src/domain/models.rs
+  s_3f593583d65e66::t_ea2fd422d6882e 783-814
+crates/entity_access/src/domain/service.rs
+  s_3f593583d65e66::t_ea1c4b36daa2a1 13-15
+  s_3f593583d65e66::t_ea2fd422d6882e 1197,1199,1331
+crates/call/src/domain/service.rs
+  s_3f593583d65e66::t_ec318a153c551c 2378,2382
+  s_3f593583d65e66::t_fd78a9290199ef 329,332,2193,2196,2199,2417
+  s_3f593583d65e66::t_ea2fd422d6882e 18-19
+crates/call/src/domain/models.rs
+  s_3f593583d65e66::t_a0b80294ba668f 1201-1204
+  s_3f593583d65e66::t_e9758981e878f6 977-989
+  s_3f593583d65e66::t_fd78a9290199ef 990-995
+apps/web/src/lib/queries/call/call.test.tsx
+  s_3f593583d65e66::t_f3d024288a753a 180,184-188
+  s_3f593583d65e66::t_e986122c09366c 41,168-179,181-183
+  s_3f593583d65e66::t_9f0a9e8685704f 189-190
+crates/call/AGENTS.md
+  s_3f593583d65e66::t_1513371d32e99c 141-145
+docs/agent-guide/calls.md
+  s_3f593583d65e66::t_1513371d32e99c 286-289
+apps/web/src/features/block-call/component/sidepanel/CallSidePanelSections.tsx
+  s_3f593583d65e66::t_e986122c09366c 21,43,179
+crates/call/src/outbound/pg_call_repo/team_share/test.rs
+  s_3f593583d65e66::t_453b401e6fbcad 123-125,866-958,961
+  s_3f593583d65e66::t_65243bae4b0669 959-960,962
+crates/call/src/outbound/pg_call_repo/imported.rs
+  s_3f593583d65e66::t_ec318a153c551c 178
+crates/entity_access/src/outbound/pg_access_repo/queries/entity_audiences/test.rs
+  s_3f593583d65e66::t_1370384fa7881d 188-190,193,195,205-208
+crates/entity_access/src/outbound/pg_access_repo.rs
+  s_3f593583d65e66::t_ea2fd422d6882e 1169,1188
+crates/call/src/outbound/pg_call_repo.rs
+  s_3f593583d65e66::t_8c522d4336a437 1705,1831
+.sqlx/query-157837f863537a48123a0c383fa5e96b062a259f6766ce4f2acb23ce31015526.json
+  s_3f593583d65e66::t_9182410af64575 3,168
+.sqlx/query-232198850fae79e8e7b9a58bdc170bbaa9a537bf6b7bccf7bd4e343daf7f0f4e.json
+  s_3f593583d65e66::t_5d56e7283bc37d 3,15-19,29-30,33
+.sqlx/query-7d135072c1e1f4a7d3cc19bcb6c7c095a1a507bc5d9c4b867eba82af474596df.json
+  s_3f593583d65e66::t_76dac7d3900b27 3,15-19,28,33
+.sqlx/query-e191bd9056384d1c0e8efbe41048750773076036fa2ad711007ccd78f3cbd6e7.json
+  s_3f593583d65e66::t_7bca5a88ef6908 1-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f7299e6fc2511197fc7bc8a433782d9a98783477",
+  "prompts": {},
+  "sessions": {
+    "s_3f593583d65e66": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41f1a0fd-a958-4bf1-a6cf-64041fde4c1f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,83 @@
+crates/comms/ai_chat/core/src/service/model_access/test.rs
+  s_a75fb170345b7e::t_b2d8e94bed2eb3 89-93,98-105
+  s_a75fb170345b7e::t_b8447c83c31353 94-97
+crates/ai/primitives/agent_loop/src/error.rs
+  s_a75fb170345b7e::t_97ad7a6fd6abe7 26-36
+crates/ai/primitives/agent_loop/src/model/anthropic.rs
+  s_a75fb170345b7e::t_97ad7a6fd6abe7 38-40,68
+crates/ai/cloud_agents/bots/core/src/models/test.rs
+  s_a75fb170345b7e::t_d15322fd2eb07a 23
+crates/ai/primitives/retired_claude_models/Cargo.toml
+  s_a75fb170345b7e::t_db5995b3b86bd6 1-8
+crates/ai/cloud_agents/bots/inbound/src/toolset/configure_agent.rs
+  s_a75fb170345b7e::t_c04ffdc76ffe57 90
+crates/comms/ai_chat/core/Cargo.toml
+  s_a75fb170345b7e::t_1e64c6732ee9b1 27
+Cargo.toml
+  s_a75fb170345b7e::t_3c716303ce81e5 97
+  s_a75fb170345b7e::t_05cf335c852d5d 1450
+services/agent_harness_service/Cargo.toml
+  s_a75fb170345b7e::t_c022dadc1af101 135
+crates/ai/primitives/retired_claude_models/src/lib.rs
+  s_a75fb170345b7e::t_db5995b3b86bd6 1-147
+crates/ai/cloud_agents/bots/outbound/src/pg_bots_repo/tests.rs
+  s_a75fb170345b7e::t_d15322fd2eb07a 112,759
+.agents/skills/upgrade-model/SKILL.md
+  s_a75fb170345b7e::t_b8447c83c31353 43-48
+apps/web/src/lib/queries/agents/agents.test.tsx
+  s_a75fb170345b7e::t_d15322fd2eb07a 49,72
+crates/ai/primitives/agent_loop/src/test/test_router.rs
+  s_a75fb170345b7e::t_0eadc218a4444f 1,70-75,80,85-94,99-108
+  s_a75fb170345b7e::t_b8447c83c31353 76-79,81-84,95-98
+  s_a75fb170345b7e::t_ab8b5f73c425c3 109-110
+crates/ai/primitives/agent_loop/src/model/anthropic/test.rs
+  s_a75fb170345b7e::t_17c6a8c26171c0 200
+services/agent_harness_service/src/anthropic_gateway/test.rs
+  s_a75fb170345b7e::t_c022dadc1af101 563,579,587-615,619-626
+  s_a75fb170345b7e::t_b8447c83c31353 616-618
+  s_a75fb170345b7e::t_02c5608ac7e303 627-630
+services/agent_harness_service/src/anthropic_gateway.rs
+  s_a75fb170345b7e::t_c022dadc1af101 996-998,1017-1029,1032
+  s_a75fb170345b7e::t_9f9c778978476c 1030-1031,1033-1034
+crates/ai/primitives/retired_claude_models/AGENTS.md
+  s_a75fb170345b7e::t_db5995b3b86bd6 1-18
+.github/workspace-dep-closures.json
+  s_a75fb170345b7e::t_7917610b1c1dce 657,807,965,1999,2235,2748,3139,3533,3885,4194,4521,4866,5318,5450,5802,5848,5908,6850,6874,6900,7825,8070,11203,11489,13248,13776,14592,14770,14956,19283,19513,19785,20707,20732,20768,21432,22794-22797,23764,25056,25312,26103,27663,27734,28784,29098,29278,29467
+crates/clients/vendors/anthropic/src/types/response/stream_types.rs
+  s_a75fb170345b7e::t_d15322fd2eb07a 113,147,176,344
+apps/web/src/features/routines/queries/routine-draft.test.ts
+  s_a75fb170345b7e::t_d15322fd2eb07a 76,681
+crates/ai/primitives/agent_loop/Cargo.toml
+  s_a75fb170345b7e::t_05cf335c852d5d 30
+crates/ai/primitives/agent_loop/src/model/router.rs
+  s_a75fb170345b7e::t_97ad7a6fd6abe7 642-645,650-656
+crates/ai/primitives/retired_claude_models/src/test.rs
+  s_a75fb170345b7e::t_db5995b3b86bd6 1-9,14-15,20-68
+  s_a75fb170345b7e::t_b8447c83c31353 10-13,16-19
+crates/comms/ai_chat/core/src/models/model_access.rs
+  s_a75fb170345b7e::t_1e64c6732ee9b1 25-26,38-40,46
+crates/ai/cloud_agents/bots/inbound/src/toolset/test.rs
+  s_a75fb170345b7e::t_d15322fd2eb07a 781,798,806
+Cargo.lock
+  s_a75fb170345b7e::t_8b4792ab7f6ea6 1392,1648,2713,23215-23221
+apps/web/src/lib/service-clients/service-cognition/generated/tools/types.ts
+  s_a75fb170345b7e::t_e05feee64025a8 6446
+crates/ai/primitives/retired_claude_models/CLAUDE.md
+  s_a75fb170345b7e::t_b66f709f6b698c 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c020aff1df6f2036fa3ab5efcf3914e236023447",
+  "prompts": {},
+  "sessions": {
+    "s_a75fb170345b7e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eb1fa524-4069-409b-9171-4031918b6641",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

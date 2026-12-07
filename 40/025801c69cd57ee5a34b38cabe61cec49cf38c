@@ -1,0 +1,94 @@
+tooling/xtask/crates/xtask_workflows/src/workflows/release_production.rs
+  s_4414d51b53012d::t_9df938c8927887 3-4,17-18,55,109-116
+  s_4414d51b53012d::t_18d30aad953f5d 117-119
+tooling/xtask/crates/xtask_workflows/src/workflows/deploy_transcription_agent.rs
+  s_4414d51b53012d::t_fb6d323e0dd9e5 1-90,98-133
+  s_4414d51b53012d::t_9df938c8927887 91-97
+tooling/xtask/crates/xtask_workflows/src/workflows/deploy_transcription_agent/test.rs
+  s_4414d51b53012d::t_9df938c8927887 16-19,51,64-74
+  s_4414d51b53012d::t_9acc9862ea0b4e 2-15,20-50,52-63,75-76
+  s_4414d51b53012d::t_031f0f9b889e96 1
+.github/workflows/pr-ci.yml
+  s_4414d51b53012d::t_c16fd13136b4e5 22,494-496,669-674,792
+tooling/xtask/crates/xtask_workflows/src/workflows/code_check_transcription.rs
+  s_4414d51b53012d::t_5faad98d80e0ae 1-52
+.github/workflows/release-production.yml
+  s_4414d51b53012d::t_c16fd13136b4e5 49-58
+services/transcription/AGENTS.md
+  s_4414d51b53012d::t_1ceda01840a6fd 1-29,31-48
+  s_73cfe2f6adf743::t_372bf8e6ca074e 30
+tooling/xtask/crates/xtask_workflows/src/workflows/export_ci_telemetry.rs
+  s_4414d51b53012d::t_228ea033cf99bd 43
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/deploy_transcription_agent.sh
+  s_4414d51b53012d::t_821f2da8ecbb03 1-34
+tooling/xtask/crates/xtask_workflows/src/workflows/actions.rs
+  s_4414d51b53012d::t_c16fd13136b4e5 567-685,4015-4041,4256-4293,4295-4296
+  s_4414d51b53012d::t_9bbd0f4c556a41 4294,4297
+tooling/xtask/crates/xtask_workflows/src/workflows/pr_ci.rs
+  s_4414d51b53012d::t_c16fd13136b4e5 117-121
+  s_4414d51b53012d::t_9df938c8927887 38-40,45-47
+  s_4414d51b53012d::t_f3b7f7334265a3 122-123
+.github/workflows/code_check_transcription.yml
+  s_4414d51b53012d::t_c16fd13136b4e5 1-35
+.github/workflows/export-ci-telemetry.yml
+  s_4414d51b53012d::t_228ea033cf99bd 29
+tooling/xtask/crates/xtask_workflows/src/workflows.rs
+  s_4414d51b53012d::t_9df938c8927887 339-341
+  s_4414d51b53012d::t_5d912646c495c3 54,70,270-274,336-338,342
+.github/workflows/deploy_transcription_agent.yml
+  s_4414d51b53012d::t_c16fd13136b4e5 1-107
+docs/development/infrastructure.md
+  s_73cfe2f6adf743::t_fbc18d7e38b1e6 169-170
+services/transcription/CLAUDE.md
+  s_73cfe2f6adf743::t_354a62c4c5670c 1
+services/transcription/justfile
+  s_73cfe2f6adf743::t_194e5a8ed00dd7 1-3
+tooling/xtask/crates/xtask_workflows/actions.lock
+  s_73cfe2f6adf743::t_5124852921cb21 15
+tooling/xtask/crates/xtask_workflows/actions/actions__setup-python.yml
+  s_0ad5fc3c66807d::t_441b24cf86a071 1-44
+tooling/xtask/crates/xtask_workflows/checks.lock
+  s_4414d51b53012d::t_9b62ec46940e68 74,122,177,225
+tooling/xtask/crates/xtask_workflows/src/workflows/test.rs
+  s_cdbb9e7f93e861::t_9ecb29cd6c0db0 120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "40025801c69cd57ee5a34b38cabe61cec49cf38c",
+  "prompts": {},
+  "sessions": {
+    "s_0ad5fc3c66807d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ae283d90-62b2-49fc-aaef-4f13b9b6be6b",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_4414d51b53012d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "49e68931-83fd-458d-a0c4-5554d5754281",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_73cfe2f6adf743": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a13913a7-e2b7-4071-aec5-dc7a8497db31",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_cdbb9e7f93e861": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45c5c384-4f38-4ecc-821a-c7519611e9e5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

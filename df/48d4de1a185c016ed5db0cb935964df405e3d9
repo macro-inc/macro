@@ -1,0 +1,31 @@
+tooling/xtask/crates/xtask_local/src/local/connect_local.rs
+  s_14ddc3b258997e::t_0c765378c78806 22,212-213,215-216,238-240,245-258
+tooling/xtask/crates/xtask_local/src/local/connect_local/test.rs
+  s_14ddc3b258997e::t_5c8d5352c0d39b 264-268
+  s_14ddc3b258997e::t_30ddaddc3e0fc1 269
+  s_14ddc3b258997e::t_0c765378c78806 248-251,255-263
+docs/development/service-urls.md
+  s_14ddc3b258997e::t_0c765378c78806 45-46
+tooling/xtask/crates/xtask_local/Cargo.toml
+  s_14ddc3b258997e::t_0c765378c78806 31-32
+tooling/xtask/crates/xtask_local/src/local/env_layer.rs
+  s_14ddc3b258997e::t_0c765378c78806 11-12,275
+Cargo.lock
+  s_14ddc3b258997e::t_daec6ebd768271 25909
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "df48d4de1a185c016ed5db0cb935964df405e3d9",
+  "prompts": {},
+  "sessions": {
+    "s_14ddc3b258997e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6a894038-75bc-4e4e-8ab5-6e67e50ece85",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

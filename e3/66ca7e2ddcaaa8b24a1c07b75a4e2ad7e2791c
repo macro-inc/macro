@@ -1,0 +1,22 @@
+apps/web/tests/native/fixtures/server.test.ts
+  s_494881ec275d78::t_c492326f63a71a 660-684
+apps/web/tests/native/fixtures/server.ts
+  s_494881ec275d78::t_ceac7027efe61c 2-3,121-124,220,354-357
+  s_494881ec275d78::t_0707fe51eca172 55-64,110-120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e366ca7e2ddcaaa8b24a1c07b75a4e2ad7e2791c",
+  "prompts": {},
+  "sessions": {
+    "s_494881ec275d78": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "071c9269-3369-4d19-87b1-5876f5dcb62a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

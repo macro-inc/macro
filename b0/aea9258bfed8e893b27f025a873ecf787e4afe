@@ -1,0 +1,68 @@
+.github/workspace-dep-closures.json
+  h_659b58cf3b37bf 5315-5322,5351
+Cargo.lock
+  h_659b58cf3b37bf 5501-5528,5638
+Cargo.toml
+  h_659b58cf3b37bf 75
+crates/connect_accounts/Cargo.toml
+  h_659b58cf3b37bf 1-59
+crates/connect_accounts/src/inbound.rs
+  h_659b58cf3b37bf 1-17
+crates/connect_accounts/src/inbound/accounts.rs
+  h_659b58cf3b37bf 6-8,20,22-23,25,27,29,31
+crates/connect_accounts/src/inbound/auth.rs
+  h_659b58cf3b37bf 1-122
+crates/connect_accounts/src/inbound/axum_router.rs
+  h_659b58cf3b37bf 1-127
+crates/connect_accounts/src/inbound/card.rs
+  h_659b58cf3b37bf 19-20,24
+crates/connect_accounts/src/inbound/card/page.rs
+  h_659b58cf3b37bf 5,94
+crates/connect_accounts/src/inbound/card/page/test.rs
+  h_659b58cf3b37bf 1-7
+crates/connect_accounts/src/inbound/email_verification.rs
+  h_659b58cf3b37bf 25-26
+crates/connect_accounts/src/inbound/signup.rs
+  h_659b58cf3b37bf 25-27,31
+crates/connect_accounts/src/lib.rs
+  h_659b58cf3b37bf 1-11
+crates/connect_accounts/src/outbound.rs
+  h_659b58cf3b37bf 1-3
+crates/connect_accounts/src/outbound/stripe.rs
+  h_659b58cf3b37bf 22,481
+crates/connect_accounts/src/outbound/stripe/test.rs
+  h_659b58cf3b37bf 1-579
+crates/connect_accounts/src/test_support.rs
+  h_659b58cf3b37bf 1-3
+services/connect_service/Cargo.toml
+  h_659b58cf3b37bf 23,57
+services/connect_service/src/accounts_test.rs
+  h_659b58cf3b37bf 34,37
+services/connect_service/src/admin/projections.rs
+  h_659b58cf3b37bf 16
+services/connect_service/src/card_test.rs
+  h_659b58cf3b37bf 28,31
+services/connect_service/src/main.rs
+  h_659b58cf3b37bf 18-19,424,436,441,480,568-570,573,578,582,585,596,787,812,924-927,939-940
+services/connect_service/src/outbound.rs
+  h_659b58cf3b37bf 460
+services/connect_service/src/outbound/account_store.rs
+  h_659b58cf3b37bf 10
+services/connect_service/src/outbound/ses.rs
+  h_659b58cf3b37bf 80,90
+services/connect_service/src/pages_test.rs
+  h_659b58cf3b37bf 27-30,33-41,174,178-183,187-191
+services/connect_service/src/signup_test.rs
+  h_659b58cf3b37bf 34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b0aea9258bfed8e893b27f025a873ecf787e4afe",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

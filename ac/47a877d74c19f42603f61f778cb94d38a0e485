@@ -1,0 +1,27 @@
+crates/connect_core/src/domain/ports.rs
+  s_f9a12e8bfe69d7::t_c6c1a09caf2358 25,42,53,96
+crates/connect_vendor_mock/src/profile.rs
+  s_f9a12e8bfe69d7::t_a80d32cd471259 74-75
+crates/connect_vendor_mock/src/server.rs
+  s_f9a12e8bfe69d7::t_b32f724e86b0d2 93-94
+crates/connect_registry/AGENTS.md
+  s_f9a12e8bfe69d7::t_c14b0b4a8a0dbe 23-25
+crates/connect_vendor_mock/AGENTS.md
+  s_f9a12e8bfe69d7::t_ff49d2c392c5f7 30-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ac47a877d74c19f42603f61f778cb94d38a0e485",
+  "prompts": {},
+  "sessions": {
+    "s_f9a12e8bfe69d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6d08832a-3f5a-4551-8bbc-39d63165653f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

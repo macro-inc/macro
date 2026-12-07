@@ -1,0 +1,21 @@
+crates/integrations/connectors/outbound/src/overlays/test.rs
+  s_1dd4eb38a02e31::t_e94ae9238905bd 132-152
+crates/macro_db/macro_db_client/migrations/20261207180335_overlay_notion_and_linear_mcp.sql
+  s_1dd4eb38a02e31::t_e3d38d25d7c97b 1-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7aa4825f789707c5188447a0e6e3fc0a2c64b7e4",
+  "prompts": {},
+  "sessions": {
+    "s_1dd4eb38a02e31": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "993f122b-af7c-4de2-b3e5-96c4c8c54437",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

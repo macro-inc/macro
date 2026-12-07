@@ -1,0 +1,35 @@
+crates/call/src/domain/service.rs
+  s_bcb5d5fe5057f6::t_9e9e088bdac725 627-633,635-636,641-644,650,657,1556-1562,1595,1777
+docs/development/android.md
+  s_bcb5d5fe5057f6::t_ec0b42a5b2c6d5 1075-1077
+apps/web/tauri/callkit_plugin/ios/Sources/RingStatePoller.swift
+  s_bcb5d5fe5057f6::t_dc7b87115c2c59 6-9,19-20,37,41-42,67-71,81-82,90,131,163-168,174-175
+postmortems/2026/2026-12-04-pr0-stop-an-iphone-ringing-after-the-ring-window.md
+  s_bcb5d5fe5057f6::t_29e10dae3eb14a 1-70
+crates/call/src/domain/service/test.rs
+  s_bcb5d5fe5057f6::t_d53983f22855eb 3743,3753,3764,3774,3784,3795,3800-3836
+  s_bcb5d5fe5057f6::t_dcff4ae0e92b51 3837-3838,4081-4108
+  s_bcb5d5fe5057f6::t_51f7808219d196 3839
+crates/call/src/domain/models.rs
+  s_bcb5d5fe5057f6::t_527a875bdd8940 510-511,517-518
+apps/web/tauri/callkit_plugin/ios/Sources/IncomingCallCoordinator.swift
+  s_bcb5d5fe5057f6::t_dc7b87115c2c59 702-703
+crates/call/AGENTS.md
+  s_bcb5d5fe5057f6::t_ec0b42a5b2c6d5 119-124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4eb35c33632fd65c2778054b550c384852a547f3",
+  "prompts": {},
+  "sessions": {
+    "s_bcb5d5fe5057f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f22ed130-7df8-4967-a813-4635e8d798d2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

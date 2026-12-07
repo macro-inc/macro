@@ -1,0 +1,23 @@
+crates/connect_integration/AGENTS.md
+  s_7387d53daca97e::t_3966e769e40795 18-19,25-26
+services/connect_service/README.md
+  s_7387d53daca97e::t_3966e769e40795 46
+connect/tooling/import/code/patches/0006-local-runs-use-connect-tooling.patch
+  s_7387d53daca97e::t_3966e769e40795 1-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fb6b2b04318b671db0b99c51abaf04284d96aba4",
+  "prompts": {},
+  "sessions": {
+    "s_7387d53daca97e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "506b497f-8d76-481e-a7a4-cc934c820bb4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

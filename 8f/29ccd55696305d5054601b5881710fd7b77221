@@ -1,0 +1,21 @@
+crates/connect_accounts/src/outbound/stripe.rs
+  s_fa942fa452ccd8::t_c943e1ecb3b80e 273-278,337-342,350-355
+  s_fa942fa452ccd8::t_63bfed34020414 106,114
+  s_fa942fa452ccd8::t_0945724cc0d0b1 259-264,372-377
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8f29ccd55696305d5054601b5881710fd7b77221",
+  "prompts": {},
+  "sessions": {
+    "s_fa942fa452ccd8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5353c1b7-25cf-4cbe-970f-ea06ac287132",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

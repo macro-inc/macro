@@ -1,0 +1,21 @@
+apps/web/src/features/channel/macroAi.ts
+  s_541f504a62fbac::t_8d97c6ab576dab 6,44-47,53
+apps/web/src/features/channel/use-channel-bot-mention-users.ts
+  s_541f504a62fbac::t_8d97c6ab576dab 12,15-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5302d19d706e874e9c2c051a7a77f6d0496baf2a",
+  "prompts": {},
+  "sessions": {
+    "s_541f504a62fbac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "aede6b6d-dc18-4fb6-a5cd-276df1098b7e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

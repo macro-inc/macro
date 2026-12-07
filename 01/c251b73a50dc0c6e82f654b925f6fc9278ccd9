@@ -1,0 +1,27 @@
+apps/web/src/features/property/component/propertyValue/PropertyTooltip.tsx
+  s_52ca04ed251127::t_e0632b12e0a626 33
+  s_52ca04ed251127::t_c858f906f87c44 304-308
+apps/web/src/features/property/extractors/PropertyIcon.tsx
+  s_52ca04ed251127::t_c858f906f87c44 7,66
+apps/web/src/features/property/extractors/PropertyUserStack.tsx
+  s_52ca04ed251127::t_c858f906f87c44 4,34
+apps/web/src/features/property/hooks/usePropertyEntityDisplay.tsx
+  s_52ca04ed251127::t_69cdf702aa9728 18
+  s_52ca04ed251127::t_c858f906f87c44 17,185-195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "01c251b73a50dc0c6e82f654b925f6fc9278ccd9",
+  "prompts": {},
+  "sessions": {
+    "s_52ca04ed251127": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bf5dadec-d1d9-4294-9308-2d8662a1cd6a",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

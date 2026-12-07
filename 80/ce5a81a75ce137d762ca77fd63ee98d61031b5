@@ -1,0 +1,19 @@
+crates/agent_code_mode/src/domain/documentation/test.rs
+  s_9223df5d536e78::t_bffd397d1481ea 492,502
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "80ce5a81a75ce137d762ca77fd63ee98d61031b5",
+  "prompts": {},
+  "sessions": {
+    "s_9223df5d536e78": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d860ae6a-a8f8-4092-b10c-323466b54d9d",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,101 @@
+apps/web/AGENTS.md
+  s_fc80ded84632f6::t_141cac4ad8820f 671
+apps/web/src/features/agents-view/views/NewChatPage.test.tsx
+  s_fc80ded84632f6::t_4680cd18d04808 215,443,526,722,933,967,1020,1043,1084,1161,1283,1586,1668,1705,1765-1766,1846,1899,1903,1907,1910,1930,2098,2268,2361,2372,2375,2382,2404,2417,2480,2492,2496,2618,2748,2759,2764,2777
+  s_fc80ded84632f6::t_69eade49feda1a 2117-2119,2366-2368
+apps/web/src/features/settings/Harness.tsx
+  s_fc80ded84632f6::t_69eade49feda1a 291-292
+  s_fc80ded84632f6::t_fd96afb6fcd119 164,167,175-176,184,186,282,303,347,370
+apps/web/src/lib/core/constant/cursorAgent.ts
+  s_fc80ded84632f6::t_fd96afb6fcd119 16
+apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/ConnectApp.test.tsx
+  s_fc80ded84632f6::t_69eade49feda1a 192-194,261-263
+  s_fc80ded84632f6::t_4680cd18d04808 132,138,143,148,154,159,185,250,255
+apps/web/src/features/channel/use-channel-bot-mention-users.test.ts
+  s_fc80ded84632f6::t_4680cd18d04808 28,93,113-114,117,124,130,133,211
+  s_fc80ded84632f6::t_69eade49feda1a 212-217
+apps/web/src/features/agents-view/core/roster.ts
+  s_fc80ded84632f6::t_69eade49feda1a 273-275
+  s_fc80ded84632f6::t_fd96afb6fcd119 118,165,168,185,265,269,272
+apps/web/src/features/block-pr/data/pr-origin.ts
+  s_fc80ded84632f6::t_fd96afb6fcd119 41
+apps/web/src/features/settings/components/cursor-default-model.tsx
+  s_fc80ded84632f6::t_fd96afb6fcd119 155
+  s_fc80ded84632f6::t_69eade49feda1a 135-137
+apps/web/src/features/settings/core/cursor-api-key.ts
+  s_fc80ded84632f6::t_fd96afb6fcd119 7
+apps/web/src/features/agents-view/tour.ts
+  s_fc80ded84632f6::t_fd96afb6fcd119 53
+apps/web/src/features/block-agent/component/compose-agent-session-options.ts
+  s_fc80ded84632f6::t_ea0efc69977060 42-43,49
+  s_fc80ded84632f6::t_fd96afb6fcd119 81
+apps/web/src/features/settings/components/agent-setup-strips.tsx
+  s_fc80ded84632f6::t_fd96afb6fcd119 72-74,82-84
+apps/web/src/lib/core/component/UserTooltip.test.tsx
+  s_fc80ded84632f6::t_4680cd18d04808 201-202,209
+apps/web/src/features/entity/owner/owner-display.test.tsx
+  s_fc80ded84632f6::t_4680cd18d04808 103
+apps/web/src/features/agents-view/browser-test/mention-agent.browser.e2e.ts
+  s_fc80ded84632f6::t_69eade49feda1a 53-55
+  s_fc80ded84632f6::t_dcb37230ec1cfe 42
+apps/web/src/features/block-md/component/DispatchAgentMenu.tsx
+  s_fc80ded84632f6::t_fd96afb6fcd119 221
+apps/web/src/features/settings/AgentSettings.test.tsx
+  s_fc80ded84632f6::t_4680cd18d04808 31,46,86
+  s_fc80ded84632f6::t_69eade49feda1a 87-89
+apps/web/src/features/settings/CursorConnectPage.tsx
+  s_fc80ded84632f6::t_69eade49feda1a 202-203
+  s_fc80ded84632f6::t_fd96afb6fcd119 62,65,73-74,81,83,89,91,99,107-108,110,117,129,136,214,246
+apps/web/src/features/routines/views/routine-execution-picker.test.tsx
+  s_fc80ded84632f6::t_3709febf36cd62 350,449
+apps/web/src/features/agents-view/core/roster.test.ts
+  s_fc80ded84632f6::t_4680cd18d04808 51,53-54,101
+apps/web/src/features/channel/Input/tests/input-slots.test.tsx
+  s_fc80ded84632f6::t_4680cd18d04808 523,528,565,571
+apps/web/src/features/block-agent/component/compose-agent-session-options.test.ts
+  s_fc80ded84632f6::t_4680cd18d04808 44-45,69
+apps/web/src/features/settings/Agents.tsx
+  s_fc80ded84632f6::t_fd96afb6fcd119 230,586,1431,1434-1435,1447
+apps/web/src/lib/core/component/UserCardDrawer.test.tsx
+  s_fc80ded84632f6::t_4680cd18d04808 239-240
+apps/web/src/features/settings/CursorConnectPage.test.tsx
+  s_fc80ded84632f6::t_69eade49feda1a 132-134,191-193
+  s_fc80ded84632f6::t_4680cd18d04808 124,140,147,154,166,176
+apps/web/src/lib/core/component/AI/component/tool/Agents.tsx
+  s_fc80ded84632f6::t_fd96afb6fcd119 13
+apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/MagicChip/create-magic-chip-model.test.ts
+  s_fc80ded84632f6::t_ea0efc69977060 381
+apps/web/src/features/block-agent/debug/Gallery.tsx
+  s_fc80ded84632f6::t_fd96afb6fcd119 1073,1280-1281,1511
+  s_fc80ded84632f6::t_87cdbae98ef046 1284
+apps/web/src/features/universal-input/browser-test/composer.browser.e2e.ts
+  s_fc80ded84632f6::t_dcb37230ec1cfe 421
+apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/MagicChip/create-magic-chip-model.ts
+  s_fc80ded84632f6::t_ea0efc69977060 58
+apps/web/src/features/settings/Harness.test.tsx
+  s_fc80ded84632f6::t_4680cd18d04808 279,313,329,346,350,356,370,378,383,397,412
+  s_fc80ded84632f6::t_69eade49feda1a 315-317,426-428
+apps/web/src/features/agents-view/browser-test/new-conversation.tsx
+  s_fc80ded84632f6::t_dcb37230ec1cfe 30
+apps/web/src/lib/core/component/AI/component/input/modelCatalog.ts
+  s_fc80ded84632f6::t_fd96afb6fcd119 86
+apps/web/src/features/settings/Agents.test.tsx
+  s_fc80ded84632f6::t_4680cd18d04808 429,464,472,475,480,490,556,567,584,670,718,1222,1243,1248,1251,1503,1509-1510,1517,1520,1531-1533,1583,1708,2237
+  s_fc80ded84632f6::t_69eade49feda1a 1704-1706,1711-1713
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f06e9e0720ea0ada80fd17c71701a17a37e746d6",
+  "prompts": {},
+  "sessions": {
+    "s_fc80ded84632f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f8ba4af1-1c6d-48e9-91df-c693fd112f05",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}

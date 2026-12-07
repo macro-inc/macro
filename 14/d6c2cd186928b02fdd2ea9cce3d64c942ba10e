@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-04-pr13809-build-the-macos-app-again-after-the-window-close-handler.md
+  s_1ecfc07d72606d::t_6901d09f52f607 1-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "14d6c2cd186928b02fdd2ea9cce3d64c942ba10e",
+  "prompts": {},
+  "sessions": {
+    "s_1ecfc07d72606d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cacc5a38-b126-457b-bc3e-caa2b7dbb9f2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

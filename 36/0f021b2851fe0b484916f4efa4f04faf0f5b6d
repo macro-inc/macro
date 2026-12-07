@@ -1,0 +1,19 @@
+services/authentication_service/AGENTS.md
+  s_878b558444c6e5::t_1de0590a22c80b 214-217,237
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "360f021b2851fe0b484916f4efa4f04faf0f5b6d",
+  "prompts": {},
+  "sessions": {
+    "s_878b558444c6e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "574ba249-a8a5-4201-b3ba-2b176094280a",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

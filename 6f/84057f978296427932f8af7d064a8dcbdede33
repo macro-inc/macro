@@ -1,0 +1,36 @@
+crates/agent_trigger/src/domain/task_assignment/test.rs
+  s_1ecc7307c75830::t_72e537a733375e 711-797
+crates/agent_trigger/AGENTS.md
+  s_1ecc7307c75830::t_0c3c7ff3c47f0c 43-45
+crates/agent_trigger/src/domain/task_assignment.rs
+  s_1ecc7307c75830::t_8d45e00db1d1d8 12,64-73,236-247
+services/agent_trigger_service/src/test.rs
+  s_1ecc7307c75830::t_f147fdc0d3a298 270-273,284-285,307-309
+  s_1ecc7307c75830::t_97cb273dfa6501 853-855,857-862,865-866,871-884,991,996
+  s_1ecc7307c75830::t_fe7c315d3c26b2 828-830
+  s_1ecc7307c75830::t_18365f2a0cb905 800-827,831-852,856,863-864,867-870,885-922,925,928-990,992-995,997-1022
+  s_1ecc7307c75830::t_74f41e3e4eea53 923-924,926-927
+  s_1ecc7307c75830::t_0c3c7ff3c47f0c 2-3
+  s_1ecc7307c75830::t_4113ac7c01f62d 1023-1025
+  s_1ecc7307c75830::t_a2d27bc5164fcc 1026-1035
+services/agent_trigger_service/Cargo.toml
+  s_1ecc7307c75830::t_f147fdc0d3a298 55
+Cargo.lock
+  s_1ecc7307c75830::t_d36b8b41c43087 1338
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6f84057f978296427932f8af7d064a8dcbdede33",
+  "prompts": {},
+  "sessions": {
+    "s_1ecc7307c75830": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5dfb487f-5e95-4e34-b0de-cf60b3274ad9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

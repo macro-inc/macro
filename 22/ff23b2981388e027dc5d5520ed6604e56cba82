@@ -1,0 +1,37 @@
+apps/web/src/features/property/component/PropertyValuePill.tsx
+  s_be904517fa7b0a::t_642dfd1be80792 139-141
+  s_be904517fa7b0a::t_e06a108770e57d 5,132-138,142-146
+apps/web/src/features/block-md/component/InlineTaskProperties.tsx
+  s_be904517fa7b0a::t_425eb40e5eff01 9,148-152,302-308
+apps/web/src/features/projects/views/shared/project-summary.tsx
+  s_be904517fa7b0a::t_642dfd1be80792 25-30
+  s_be904517fa7b0a::t_800ca87bacf820 5,40-43,117
+apps/web/src/features/property/extractors/PropertyEmpty.tsx
+  s_be904517fa7b0a::t_d54686e608a856 5,51-52
+  s_be904517fa7b0a::t_edae86ee8ed243 53
+apps/web/src/features/property/side-panel/properties/EntityPropertiesSection.tsx
+  s_be904517fa7b0a::t_0ac05fec13d46c 797
+apps/web/src/features/projects/views/shared/project-workspace-layout.tsx
+  s_be904517fa7b0a::t_642dfd1be80792 14,73-123,125-129
+  s_be904517fa7b0a::t_800ca87bacf820 3-11,25,35,58-70,72,130
+apps/web/src/features/property/agent-field/AgentPill.tsx
+  s_be904517fa7b0a::t_c410122370751e 1-66
+apps/web/src/features/block-md/component/sidepanel/markdown-panel-rows.ts
+  s_be904517fa7b0a::t_214d944af611c6 3,23,39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "22ff23b2981388e027dc5d5520ed6604e56cba82",
+  "prompts": {},
+  "sessions": {
+    "s_be904517fa7b0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "920fb95a-0f01-4811-8def-4a16107d7371",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

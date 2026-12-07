@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-07-pr14488-let-agents-that-never-chose-follow-their-machines-permission-bypass.md
+  s_14e77524d3b47d::t_790fe954dcfba4 1-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "de6a5a25f4eec8aa9e69d54495a33313fe7e46cf",
+  "prompts": {},
+  "sessions": {
+    "s_14e77524d3b47d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e831684-4bb8-4221-8715-278e769795c3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

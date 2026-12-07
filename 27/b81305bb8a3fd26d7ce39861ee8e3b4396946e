@@ -1,0 +1,29 @@
+crates/client/cache-wasm/src/shell/test.rs
+  s_44b3266c23b76e::t_f163d788632d43 12
+crates/client/cache-wasm/src/shell/test/agent_sessions.rs
+  s_6887f882abef1b::t_7ad57d5c45de67 1-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "27b81305bb8a3fd26d7ce39861ee8e3b4396946e",
+  "prompts": {},
+  "sessions": {
+    "s_44b3266c23b76e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19bfa5cb-7af7-4874-9675-89c7c9427047",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_6887f882abef1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "90f3ed9f-8dea-4842-8961-4324ed4d1813",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

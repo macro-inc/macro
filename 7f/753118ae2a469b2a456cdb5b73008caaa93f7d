@@ -1,0 +1,39 @@
+packages/teammate/behavior/capabilities/people/DESIGN.md
+  s_771e313bddcf84::t_fefd1132e527aa 28-32,42-44,68-69
+packages/teammate/behavior/capabilities/people/appraise.ts
+  s_7b6123e8334748::t_3b285b3b1002ca 161-163,252-257,265,287
+packages/teammate/behavior/capabilities/people/index.ts
+  s_7b6123e8334748::t_b888ca62df2a25 134-136,161
+packages/teammate/behavior/capabilities/people/keep.ts
+  s_7b6123e8334748::t_46d92965cc02bb 13,57-58,103,105-107,141,152-156,160-165
+packages/teammate/behavior/capabilities/people/test/observe.test.ts
+  s_7b6123e8334748::t_ff5329c6e5be9c 106-116,121,129,135,137-139,142-144,228,230,285-301
+packages/teammate/behavior/capabilities/people/test/people.test.ts
+  s_7b6123e8334748::t_43f70b222cd4de 467-468,473,477,482-483
+packages/teammate/behavior/capabilities/people/transcript.ts
+  s_7b6123e8334748::t_8649e633906f91 15-16,22,29-36,44-48,55-62,66-67,69-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7f753118ae2a469b2a456cdb5b73008caaa93f7d",
+  "prompts": {},
+  "sessions": {
+    "s_771e313bddcf84": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e9213a5-3574-4b43-a1f4-b6cdce494595",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_7b6123e8334748": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "79a55c98-5d6a-473e-8416-f08c6882d92a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

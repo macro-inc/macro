@@ -1,0 +1,61 @@
+crates/connect_admin/AGENTS.md
+  s_ffdc71f3cbbea6::t_be237f30e74123 11,14,24
+crates/connect_admin/snapshots/admin_code.snap
+  s_ffdc71f3cbbea6::t_36c209ab844e7c 10
+crates/connect_admin/snapshots/admin_code_failed.snap
+  s_ffdc71f3cbbea6::t_1f5162ffb2b566 10
+crates/connect_admin/snapshots/admin_dashboard.snap
+  s_ffdc71f3cbbea6::t_bdcbb566823272 10,41,43-46
+crates/connect_admin/snapshots/admin_dashboard_empty.snap
+  s_ffdc71f3cbbea6::t_85157c1225799e 10,41,43-46
+crates/connect_admin/snapshots/admin_login.snap
+  s_ffdc71f3cbbea6::t_3b83c55dbb2a2d 10
+crates/connect_admin/snapshots/admin_page.snap
+  s_ffdc71f3cbbea6::t_7c5ba0fdb63603 10
+crates/connect_admin/src/domain/dashboard.rs
+  s_ffdc71f3cbbea6::t_9504c0af8dde00 1-2,9,39-40,45,75,94
+crates/connect_admin/src/domain/dashboard/test.rs
+  s_ffdc71f3cbbea6::t_4a654bb8e85753 88
+crates/connect_admin/src/domain/models.rs
+  s_ffdc71f3cbbea6::t_a879ed4a41358d 65-66,73
+crates/connect_admin/src/domain/ports.rs
+  s_ffdc71f3cbbea6::t_c6a54d23100abc 43,45
+crates/connect_admin/src/domain/sign_in/test.rs
+  s_ffdc71f3cbbea6::t_a0da94127cdfb7 11,139
+crates/connect_admin/src/inbound/admin.rs
+  s_ffdc71f3cbbea6::t_38a4089a3e7877 51,331-334,341
+crates/connect_admin/src/inbound/admin/pages.rs
+  s_ffdc71f3cbbea6::t_5affa6cc3b70cf 53,173,202,207,209-213,252,260-261
+crates/connect_admin/src/inbound/admin/pages/test.rs
+  s_ffdc71f3cbbea6::t_cb33318c2ab8a1 5,105-106,113
+crates/connect_admin/templates/dashboard.html
+  s_ffdc71f3cbbea6::t_9f5f45796baeb0 25,27-29
+crates/connect_admin/templates/style.css
+  s_ffdc71f3cbbea6::t_315f9ed3b61509 14-15
+crates/connect_server/src/admin_test.rs
+  s_ffdc71f3cbbea6::t_53315d955172fa 791-794,797-798
+crates/connect_server/src/outbound/ses.rs
+  s_ffdc71f3cbbea6::t_92410192638521 2
+crates/connect_site/AGENTS.md
+  s_ffdc71f3cbbea6::t_a97f60e071e48c 24
+crates/connect_site/snapshots/llms_closed.snap
+  s_ffdc71f3cbbea6::t_60fe15989ba385 81
+crates/connect_site/snapshots/llms_open.snap
+  s_ffdc71f3cbbea6::t_cba966b34cf081 35-36,113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e0c03a6229e50d4a1089825303963900d14959b6",
+  "prompts": {},
+  "sessions": {
+    "s_ffdc71f3cbbea6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f0cbdc52-c9c4-42f3-a0f2-f3e96983901a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

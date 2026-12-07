@@ -1,0 +1,25 @@
+services/document_storage_service/src/api/project_templates.rs
+  s_1ecc7307c75830::t_5223ecca2c2017 52
+crates/project_templates/src/domain/test.rs
+  s_1ecc7307c75830::t_6745ddbacbc9b0 38-41
+  s_1ecc7307c75830::t_564af4356effce 1-37,42-53
+crates/project_templates/src/domain.rs
+  s_1ecc7307c75830::t_564af4356effce 16-18,222-226
+  s_1ecc7307c75830::t_5223ecca2c2017 84-91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d89cf11901f169ea95eee662c896b99bde762717",
+  "prompts": {},
+  "sessions": {
+    "s_1ecc7307c75830": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5dfb487f-5e95-4e34-b0de-cf60b3274ad9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

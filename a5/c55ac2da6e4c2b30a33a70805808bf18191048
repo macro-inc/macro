@@ -1,0 +1,53 @@
+services/mcp_auth_proxy_service/README.md
+  s_7d52a1253dabfc::t_4d8e4670cb7ef5 39-43
+services/mcp_auth_proxy_service/src/domain/models.rs
+  s_7d52a1253dabfc::t_e869fa0e5abd45 1-3,261-262,269-284,290-291
+services/mcp_auth_proxy_service/src/domain/models/test.rs
+  s_7d52a1253dabfc::t_60adb97c22c8e9 1-43
+services/mcp_auth_proxy_service/src/domain/ports.rs
+  s_73a509057e88e5::t_dcfa46df1e7129 103-106
+services/mcp_auth_proxy_service/src/domain/service.rs
+  s_e6520a4100f4dc::t_982c867408e330 22-23,82-83,767-769,785-788
+services/mcp_auth_proxy_service/src/inbound/axum_router.rs
+  s_e6520a4100f4dc::t_ed5ddcc651d513 112,129,141-144,219-223,232,307-311,366
+services/mcp_auth_proxy_service/src/inbound/axum_router/test.rs
+  s_73a509057e88e5::t_f5303af8871342 606,623-690,694
+services/mcp_auth_proxy_service/src/outbound/fusionauth.rs
+  s_e6520a4100f4dc::t_1d89cd6a1831bb 22-24,27-34,36-39,48-62,66,71-82,105-108,121-133
+services/mcp_auth_proxy_service/src/outbound/fusionauth/test.rs
+  s_73a509057e88e5::t_87484da3b12122 97-116
+services/mcp_auth_proxy_service/src/test_support.rs
+  s_73a509057e88e5::t_4603c6fc58a1d5 292,304,308-313,351-354,362
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a5c55ac2da6e4c2b30a33a70805808bf18191048",
+  "prompts": {},
+  "sessions": {
+    "s_73a509057e88e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7f4f699e-9764-48f0-a57f-31f85c26c1ab",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_7d52a1253dabfc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87f999e7-a704-4508-934a-5490c1837f82",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e6520a4100f4dc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4af99639-7514-47cf-b5f7-d8b6f6796857",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

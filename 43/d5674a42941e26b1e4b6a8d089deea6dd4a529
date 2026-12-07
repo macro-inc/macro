@@ -1,0 +1,39 @@
+crates/connector/connector/core/src/service.rs
+  s_645d41e5d9078b::t_fce4c1d63a6bda 15,48-51,60-70,72,76,101-108
+crates/connector/connector/core/src/model.rs
+  s_645d41e5d9078b::t_48f91668a1f7c2 53,62,70,77,118,291-292,314-315,323
+crates/connector/connector/core/src/ports/inbound.rs
+  s_645d41e5d9078b::t_48f91668a1f7c2 18-19,45-46
+crates/connector/connector_testkit/tests/urls.rs
+  s_645d41e5d9078b::t_c5a2a4408aeaf7 21
+  s_645d41e5d9078b::t_acf461f6c608fd 164-165
+crates/connector/AGENTS.md
+  s_645d41e5d9078b::t_3c1072e8414718 10-12
+crates/connector/connector_testkit/src/vendor.rs
+  s_645d41e5d9078b::t_3c1072e8414718 528-536
+crates/connector/connector_testkit/src/world.rs
+  s_645d41e5d9078b::t_3c1072e8414718 177-178
+  s_645d41e5d9078b::t_acf461f6c608fd 176
+crates/connector/connector/core/src/provider.rs
+  s_645d41e5d9078b::t_48f91668a1f7c2 11-12,37,55,67,77,84,96,102
+crates/connector/connector/core/src/ports/outbound.rs
+  s_645d41e5d9078b::t_48f91668a1f7c2 37-39,42
+crates/connector/connector/core/src/provider_def.rs
+  s_645d41e5d9078b::t_48f91668a1f7c2 71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "43d5674a42941e26b1e4b6a8d089deea6dd4a529",
+  "prompts": {},
+  "sessions": {
+    "s_645d41e5d9078b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "08d81c95-fdf6-4396-8355-0a17fb424c9e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

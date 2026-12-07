@@ -1,0 +1,21 @@
+packages/sdk-mcp/src/__snapshots__/tools.entity.json
+  s_375f0ee26f032e::t_2cdfdceba37f6e 102-103
+packages/sdk-mcp/src/__snapshots__/tools.method.json
+  s_375f0ee26f032e::t_e208dc35e0e445 818-819,833
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1118cd6c31031d38c53d60cf14eabc993ff8d43c",
+  "prompts": {},
+  "sessions": {
+    "s_375f0ee26f032e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8d0d537c-cb3f-4afe-b8bc-eb30c999a195",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

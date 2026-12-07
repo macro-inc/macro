@@ -1,0 +1,14 @@
+crates/connect_platform/src/lib.rs
+  h_659b58cf3b37bf 19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7cb04dcf78df8f6939ecbc32d1806810b593e6af",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

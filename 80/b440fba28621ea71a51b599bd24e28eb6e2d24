@@ -1,0 +1,21 @@
+apps/web/src/features/next-soup/soup-view/filters-bar/searchbar-input-keys.test.tsx
+  s_c8cd1a478013ea::t_84812ed03def1c 204-207,348-351
+apps/web/src/features/channel/Channel/find-browser-test/find.tsx
+  s_c8cd1a478013ea::t_3b1dd3c03d8c7a 98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "80b440fba28621ea71a51b599bd24e28eb6e2d24",
+  "prompts": {},
+  "sessions": {
+    "s_c8cd1a478013ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df0d5b27-ae9b-4ef7-9565-643645977787",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

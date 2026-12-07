@@ -1,0 +1,24 @@
+Cargo.lock
+  s_f9a12e8bfe69d7::t_9f5cf20bf4fdb2 5841
+crates/connect_vendor_mock/src/main.rs
+  s_f9a12e8bfe69d7::t_41c9db52f710ef 9,34,40,60,66
+  s_f9a12e8bfe69d7::t_a3c5a5b54a426f 3-4
+crates/connect_vendor_mock/Cargo.toml
+  s_f9a12e8bfe69d7::t_1a53e43bcc2913 6,17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "aececa9ca4e84ce9f22f4d9d429272542bc921f5",
+  "prompts": {},
+  "sessions": {
+    "s_f9a12e8bfe69d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6d08832a-3f5a-4551-8bbc-39d63165653f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

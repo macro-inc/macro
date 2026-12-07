@@ -1,0 +1,19 @@
+crates/agent/src/test/agent_loop/test_text_tool_calls.rs
+  s_1fe7f6c9d79b1c::t_a3293bc0d2632c 69-70,75,82-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5fbe90c90d923790f6ba4a555af6e1168054ad17",
+  "prompts": {},
+  "sessions": {
+    "s_1fe7f6c9d79b1c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43c6974b-6f78-4cb0-bcc9-045789e6903f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

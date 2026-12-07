@@ -1,0 +1,25 @@
+connect/tooling/import/code/overlay/services/connect_service/AGENTS.md.in
+  s_81c9a0ca80709b::t_d056e7921f9ceb 38-40
+connect/tooling/import/code/run
+  s_81c9a0ca80709b::t_c667d02ef8c240 65-75
+  s_81c9a0ca80709b::t_c336d6ef3ed157 146-147
+  s_81c9a0ca80709b::t_6d43d354395ed3 263-264
+connect/tooling/import/code/overlay/crates/connect_vendor_mock/AGENTS.md.in
+  s_81c9a0ca80709b::t_d056e7921f9ceb 26-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c8125e5603526865e0ba252168ae31a7996db508",
+  "prompts": {},
+  "sessions": {
+    "s_81c9a0ca80709b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1b98de84-67b1-485b-8c42-4b67ebe0b75e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+apps/web/src/lib/core/component/LexicalMarkdown/utils/markdown-sections.ts
+  s_7f8574b2e66784::t_b6bebd0a393678 2,6-21,27-28,30-39,48-50,56,58,60,62-64,67-74,76,78-80,84-103,105-108
+apps/web/src/lib/core/component/LexicalMarkdown/utils/markdown-sections.test.ts
+  s_7f8574b2e66784::t_441cb83a0d7575 80-88,92-109
+  s_7f8574b2e66784::t_27e0b176392f2e 89-91
+apps/web/src/lib/core/component/LexicalMarkdown/component/core/StaticMarkdown.test.tsx
+  s_7f8574b2e66784::t_441cb83a0d7575 487-497,499-515
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "50879b9ab4b71b86ff3fd077e18cfe8363ceae66",
+  "prompts": {},
+  "sessions": {
+    "s_7f8574b2e66784": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9f531f61-566f-4b84-bd3c-c78260ba6419",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

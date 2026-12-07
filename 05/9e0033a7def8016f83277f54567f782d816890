@@ -1,0 +1,114 @@
+.github/workspace-dep-closures.json
+  h_659b58cf3b37bf 5391-5407,5418
+Cargo.lock
+  h_659b58cf3b37bf 5738,5783-5797
+Cargo.toml
+  h_659b58cf3b37bf 85
+crates/connect_server/Cargo.toml
+  h_659b58cf3b37bf 1-60
+crates/connect_server/src/accounts_test.rs
+  h_659b58cf3b37bf 28,91
+crates/connect_server/src/admin_test.rs
+  h_659b58cf3b37bf 20,123,1152
+crates/connect_server/src/api_connector_test.rs
+  h_659b58cf3b37bf 21-24
+crates/connect_server/src/card_test.rs
+  h_659b58cf3b37bf 22,98
+crates/connect_server/src/cli.rs
+  h_659b58cf3b37bf 1-86
+crates/connect_server/src/config.rs
+  h_659b58cf3b37bf 1-22,26-109,114-139,141-310,359-402
+crates/connect_server/src/funnel_test.rs
+  h_659b58cf3b37bf 28
+crates/connect_server/src/fuzz_test.rs
+  h_659b58cf3b37bf 46,123
+crates/connect_server/src/lib.rs
+  h_659b58cf3b37bf 1-44
+crates/connect_server/src/load_test.rs
+  h_659b58cf3b37bf 25
+crates/connect_server/src/oauth_test.rs
+  h_659b58cf3b37bf 22,3787,3796-3799,3813,3854-3855
+crates/connect_server/src/openapi.rs
+  h_659b58cf3b37bf 1-61
+crates/connect_server/src/outbound/ses.rs
+  h_659b58cf3b37bf 88
+crates/connect_server/src/outbound/ses/test.rs
+  h_659b58cf3b37bf 1-113
+crates/connect_server/src/pages_test.rs
+  h_659b58cf3b37bf 6,47,55,63,95
+crates/connect_server/src/router.rs
+  h_659b58cf3b37bf 1-177
+crates/connect_server/src/run.rs
+  h_659b58cf3b37bf 1-109,111-202
+crates/connect_server/src/signup_test.rs
+  h_659b58cf3b37bf 25,130
+crates/connect_server/src/slack_home_test.rs
+  h_659b58cf3b37bf 24
+crates/connect_server/src/test.rs
+  h_659b58cf3b37bf 1,3,6,9-12
+crates/connect_server/src/vendor_mock_test.rs
+  h_659b58cf3b37bf 11,44,1125
+crates/connect_server/src/vendor_mocks.rs
+  h_659b58cf3b37bf 14,24
+crates/connect_server/src/vendor_mocks/test.rs
+  h_659b58cf3b37bf 182-185
+deny.toml
+  h_659b58cf3b37bf 240
+services/connect_service/Cargo.toml
+  h_659b58cf3b37bf 15,17
+services/connect_service/src/main.rs
+  h_659b58cf3b37bf 1-2,5-7,42,46,49,53,67,71,73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "059e0033a7def8016f83277f54567f782d816890",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  },
+  "sessions": {
+    "s_3250dacfb2a327": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "190b09a3-cdfb-472f-acdc-d1ec77c9f4ea",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ab8ebe0193dff1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e10d7c65-ed53-4c8c-8382-272930f9ccc0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_be904517fa7b0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "920fb95a-0f01-4811-8def-4a16107d7371",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e5dd35fcd7f420": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ee3ba887-a67b-447d-8eb0-52410483dedb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ffdc71f3cbbea6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f0cbdc52-c9c4-42f3-a0f2-f3e96983901a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

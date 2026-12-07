@@ -1,0 +1,23 @@
+connect/docs/monorepo.md
+  s_c9693e7a54df1a::t_d56b63a9d8d8f7 1-83,85-170
+  s_c9693e7a54df1a::t_cd5a7a1fa2d211 84
+  s_c9693e7a54df1a::t_8fbc6e87a1ec60 171
+connect/AGENTS.md
+  s_c9693e7a54df1a::t_527010e8452a08 33,42-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2401082e1e3ed53f5224f05a085435c2ef2308e5",
+  "prompts": {},
+  "sessions": {
+    "s_c9693e7a54df1a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d92ae800-9c97-43bd-a05b-85165bedb09a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

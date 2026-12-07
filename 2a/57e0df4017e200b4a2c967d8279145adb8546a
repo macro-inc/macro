@@ -1,0 +1,35 @@
+packages/sdk/generated/cognition/types.gen.ts
+  s_8a8b73a8233ad7::t_cf0ddc1c0330ab 2193-2208,3790-3793,5039-5042
+packages/sdk/specs/cognition.json
+  s_8a8b73a8233ad7::t_cf0ddc1c0330ab 1287,1310-1318,3429-3437,7801-7816
+packages/sdk/generated/cognition/sdk.gen.ts
+  s_8a8b73a8233ad7::t_cf0ddc1c0330ab 299-300
+packages/sdk/generated/cognition/index.ts
+  s_8a8b73a8233ad7::t_cf0ddc1c0330ab 4
+apps/web/src/lib/service-clients/service-cognition/generated/client.ts
+  s_8a8b73a8233ad7::t_96fe2d41911c3f 66,1491-1492,1494-1496,1524,3959-3961,3990
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/index.ts
+  s_8a8b73a8233ad7::t_2f9b7c05521e78 311-312
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/removedConnector.ts
+  s_8a8b73a8233ad7::t_c4a49907df618b 1-15
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/revocationResponse.ts
+  s_8a8b73a8233ad7::t_60d743556b2553 1-20
+apps/web/src/lib/service-clients/service-cognition/openapi.json
+  s_8a8b73a8233ad7::t_1cf027bcd503eb 1287,1310-1318,3429-3437,7801-7816
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2a57e0df4017e200b4a2c967d8279145adb8546a",
+  "prompts": {},
+  "sessions": {
+    "s_8a8b73a8233ad7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8fdd3a31-31ce-4d8c-8c1f-b98f4f977c75",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

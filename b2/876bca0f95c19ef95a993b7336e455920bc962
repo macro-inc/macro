@@ -1,0 +1,27 @@
+apps/web/src/features/next-soup/actions/make-copy-private-link-action.ts
+  s_5679f1a348e98a::t_9d573b427b2c96 8
+apps/web/src/features/next-soup/actions/use-block-entity-commands.ts
+  s_5679f1a348e98a::t_9d573b427b2c96 501-504
+apps/web/src/features/next-soup/actions/use-entity-action-hotkeys.ts
+  s_5679f1a348e98a::t_9d573b427b2c96 668-671
+apps/web/src/lib/queries/private-links/private-links.ts
+  s_5679f1a348e98a::t_56e610c953b495 13
+apps/web/src/features/private-links/core/private-link.ts
+  s_5679f1a348e98a::t_56e610c953b495 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b2876bca0f95c19ef95a993b7336e455920bc962",
+  "prompts": {},
+  "sessions": {
+    "s_5679f1a348e98a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e4ce236-d216-4abd-9eb6-480c9b08573f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

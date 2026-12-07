@@ -1,0 +1,206 @@
+crates/ai_billing/AGENTS.md
+  s_7177ab7478e6e1::t_edd2e35ef12040 21-27,75-82
+crates/graphql_ai_usage/Cargo.toml
+  s_7177ab7478e6e1::t_9c0037d738ecdf 1-19
+crates/graphql_ai_usage/src/subscriptions.rs
+  s_7177ab7478e6e1::t_9c0037d738ecdf 1-61,64-66
+  s_b703336ab3252b::t_1e5220ddaf9ab4 62-63
+apps/web/src/features/agents-view/browser-test/live-usage.browser.e2e.ts
+  s_7177ab7478e6e1::t_52597fd92fd5fb 90,94-102,104-106
+  s_7177ab7478e6e1::t_d9127d7289a853 53,136-138,149-151
+  s_7177ab7478e6e1::t_bf8c6f485b1f08 70,83-84,86,107-132,135,156
+  s_7177ab7478e6e1::t_848f5538632955 141-144
+  s_7177ab7478e6e1::t_c55e51e02221dd 1-18,23-50,52,54-55,58,61,63-69,71-82,85,87-89,133-134,152,154-155,157-164
+  s_7177ab7478e6e1::t_1b57806b2ddd8c 91-93,139-140
+  s_7177ab7478e6e1::t_b34488442b58c9 19-22,51,56-57,59-60,62,103,145-148,153
+apps/web/src/lib/service-clients/service-storage/graphql-soup-websocket.test.ts
+  s_7177ab7478e6e1::t_a77f6e01569b76 84,296,1157,1163,1166,1171,1187,1245,1250,1256,1259-1260,1268,1271,1274,1404,1447,1467
+  s_7177ab7478e6e1::t_3a4122b1f9eee7 1542-1595
+crates/graphql_ai_usage/src/lib.rs
+  s_7177ab7478e6e1::t_9c0037d738ecdf 1-12
+crates/ai_billing/src/outbound.rs
+  s_7177ab7478e6e1::t_040e96f03a2ec2 12,24
+services/document_storage_service/src/server.rs
+  s_7177ab7478e6e1::t_e7f6439cd489cd 2492-2531,3118
+apps/web/src/lib/queries/auth/ai-billing.ts
+  s_7177ab7478e6e1::t_c46bf97e7832d4 3-7,97-109
+  s_7177ab7478e6e1::t_81cb6cd3a655e4 110-111
+crates/complete_graph/Cargo.toml
+  s_7177ab7478e6e1::t_f1e34706a41a92 30
+apps/web/src/features/agents-view/views/NewChatPage.test.tsx
+  s_7177ab7478e6e1::t_a0d34949f6cece 150-151
+crates/ai_usage/src/outbound/pg_usage_repo.rs
+  s_7177ab7478e6e1::t_ef4646eb800860 8,10,153-160
+  s_7177ab7478e6e1::t_15741fcbb4fd9d 161
+crates/ai_billing/src/domain/service.rs
+  s_7177ab7478e6e1::t_aea0a46b30e453 1283-1290,1292
+  s_7177ab7478e6e1::t_b3d7f9c59b1b94 23,69-70,88,110-116,540,555,559-562,564,590,604,615,617-618,623,629
+  s_7177ab7478e6e1::t_b92e073eee4bad 386-391,1017-1023,1120-1122,1205,1210-1211,1214-1225,1243,1260,1268
+  s_7177ab7478e6e1::t_eb0a5e4209a003 878-1016,1342,1369,1374-1376,1399-1401,1403-1404,1428-1432,1434
+crates/graphql_ai_usage/src/subscriptions/test.rs
+  s_7177ab7478e6e1::t_10dbd391a7bb87 92
+  s_7177ab7478e6e1::t_9c0037d738ecdf 1-91,93-103
+apps/web/src/features/usage/chat-usage.tsx
+  s_7177ab7478e6e1::t_7abccdbffe2da0 2,4,13-15,17
+docs/agent-guide/ai-chat.md
+  s_7177ab7478e6e1::t_edd2e35ef12040 659-663
+crates/ai_usage/Cargo.toml
+  s_7177ab7478e6e1::t_ef4646eb800860 18
+  s_7177ab7478e6e1::t_a35c091ad7a2b1 26
+Cargo.toml
+  s_7177ab7478e6e1::t_10dbd391a7bb87 107
+apps/web/src/lib/service-clients/service-storage/graphql/ai-usage-updates.graphql
+  s_7177ab7478e6e1::t_8793d8e5c666be 1-8
+apps/web/src/features/agents-view/browser-test/live-usage.ts
+  s_7177ab7478e6e1::t_cf99aaaecf0d9a 80,84,87
+  s_7177ab7478e6e1::t_7fbee527dca600 1-79,88-97
+  s_7177ab7478e6e1::t_a0d34949f6cece 81-83,85-86
+services/document_storage_service/AGENTS.md
+  s_7177ab7478e6e1::t_edd2e35ef12040 24-28
+services/document_storage_service/Cargo.toml
+  s_7177ab7478e6e1::t_e7f6439cd489cd 52,68
+crates/ai_billing/Cargo.toml
+  s_7177ab7478e6e1::t_06669f91f4b402 23
+  s_7177ab7478e6e1::t_c18c0858f8fef1 19
+crates/graphql_ai_usage/AGENTS.md
+  s_7177ab7478e6e1::t_9c0037d738ecdf 1-39
+crates/ai_usage/src/outbound/usage_changes/test.rs
+  s_7177ab7478e6e1::t_8da34c3dbdcd86 1-84
+crates/ai_billing/src/outbound/pg_usage_changes/test.rs
+  s_7177ab7478e6e1::t_05ca37057ab94b 1-159
+apps/web/src/features/block-agent/component/AgentComposer.tsx
+  s_7177ab7478e6e1::t_7abccdbffe2da0 217
+apps/web/src/features/agents-view/browser-test/session-composer.tsx
+  s_7177ab7478e6e1::t_cf99aaaecf0d9a 23,138-141
+services/document_storage_service/src/api/graphql_soup.rs
+  s_7177ab7478e6e1::t_e7f6439cd489cd 302
+crates/ai_usage/src/domain/usage_change.rs
+  s_7177ab7478e6e1::t_15b18758f585fe 1-35
+crates/ai_billing/src/domain/service/test.rs
+  s_7177ab7478e6e1::t_1b04bae9ab99e9 4216-4246,4253-4265,4268-4289,4292-4307,4310-4324
+  s_7177ab7478e6e1::t_b84d9f94716254 4247-4252,4266-4267,4290-4291,4308-4309
+crates/ai_usage/src/outbound/usage_changes.rs
+  s_7177ab7478e6e1::t_a35c091ad7a2b1 1-119
+crates/ai_billing/src/domain/realtime/test.rs
+  s_7177ab7478e6e1::t_ca7b071d9fdb70 1-3,5-107,124-156,160-181,183-208,210-232,234-235,237-245,247-264,266-270,272-278,280-283,285-289,291-339,346-347,364-389,391-393,402-409,411-439,441-471,473-482
+  s_7177ab7478e6e1::t_e475f68d47e45d 440
+  s_7177ab7478e6e1::t_a3e2fa3d0384b8 108-109,111,113-123
+  s_7177ab7478e6e1::t_427624554aaa9d 4
+  s_7177ab7478e6e1::t_4f889cea5a4844 182,209,233,236,246,265,271,279,290,340-345,348-363,390,394-401,410
+  s_7177ab7478e6e1::t_d10760ab771f7d 110,112,157-159,284,472
+crates/ai_usage/src/outbound.rs
+  s_7177ab7478e6e1::t_a35c091ad7a2b1 6
+crates/ai_billing/src/domain/realtime.rs
+  s_7177ab7478e6e1::t_d42f68e4d4c794 33,179-181,219,228-229,234-236
+  s_7177ab7478e6e1::t_47d80e22c14ece 1-16,21-24,26-32,34-49,52-133,135-178,182-218,220-226,230-231,233,237-241,243-244,257-369,371-396,409-410,412-442,444,448-454,458-459,462-477,485-486,492-498,500-508,510-516,518-519,521-523,527,529-535,558,564,566-609
+  s_7177ab7478e6e1::t_685d2c9079fe87 25,50-51,370,398-408,411,443,445-447,456-457,460-461,478-484,487-491,499,509,517,520,524-526,528,536-557,559-563,565
+  s_7177ab7478e6e1::t_3cbcd5e0e657c2 17-20,134
+  s_7177ab7478e6e1::t_f8211ce128b119 227,242,245-256
+  s_7177ab7478e6e1::t_06669f91f4b402 397,455
+  s_7177ab7478e6e1::t_1ad11621d9601b 232
+crates/complete_graph/src/schema.rs
+  s_7177ab7478e6e1::t_f1e34706a41a92 512
+  s_7177ab7478e6e1::t_fbc67a2f4f3ea9 168,177
+  s_d34e3b2bd866fe::t_9e0d734e73bd6c 27
+apps/web/src/lib/service-clients/service-storage/graphql-soup.ts
+  s_7177ab7478e6e1::t_1c08190291c17d 1027-1031
+  s_7177ab7478e6e1::t_49207d51285166 113
+apps/web/src/lib/service-clients/service-storage/graphql-ai-usage-updates.test.ts
+  s_7177ab7478e6e1::t_187d8a3fb16cf4 1,8-9,12-14,16-57,59-65,67,70-75,77-93,95-99,104-129,132-143,145,147-154,156-163
+  s_7177ab7478e6e1::t_3ca11c58add67c 2-7,58,66,68-69,76,94,130-131,144,146
+  s_7177ab7478e6e1::t_d9127d7289a853 10-11,15,100-103,155
+apps/web/src/features/agents-view/AGENTS.md
+  s_7177ab7478e6e1::t_edd2e35ef12040 105
+apps/web/src/lib/service-clients/service-storage/graphql-soup-websocket.ts
+  s_7177ab7478e6e1::t_1c08190291c17d 10-13,29-30,37-40,359-362,365-370,373-377,402,520-521,554-556,559-562,565,622-626,699
+crates/ai_usage/AGENTS.md
+  s_7177ab7478e6e1::t_edd2e35ef12040 52-55
+crates/ai_usage/src/domain/mod.rs
+  s_7177ab7478e6e1::t_15b18758f585fe 9,19
+crates/ai_billing/src/domain.rs
+  s_7177ab7478e6e1::t_06669f91f4b402 15,52-55
+  s_7177ab7478e6e1::t_5fbc729c97d24b 56
+crates/ai_billing/src/outbound/pg_usage_changes.rs
+  s_7177ab7478e6e1::t_040e96f03a2ec2 1-95
+crates/complete_graph/AGENTS.md
+  s_7177ab7478e6e1::t_edd2e35ef12040 9
+services/document_storage_service/src/api/context.rs
+  s_7177ab7478e6e1::t_e7f6439cd489cd 1072
+services/authentication_service/src/server.rs
+  s_7177ab7478e6e1::t_94b6f25e0274df 680-684
+apps/web/src/lib/service-clients/service-storage/graphql-ai-usage-updates.ts
+  s_7177ab7478e6e1::t_a0d34949f6cece 31-38,77-78
+  s_7177ab7478e6e1::t_85724b32825388 1-30,39-76,79-97
+crates/ai_billing/src/composition.rs
+  s_7177ab7478e6e1::t_3dc56a25985c2d 294-326
+.github/workspace-dep-closures.json
+  s_db833fdcd55c4b::t_d9251d21ae7fe8 4981,6387,8969-9067
+.sqlx/query-df1b7ed5ed69b75257ecb268cf9d95f917716538717557249ba4c292f5112802.json
+  s_7177ab7478e6e1::t_83073f29017746 1-23
+Cargo.lock
+  s_0fc9489a23aa6e::t_38c10097634383 1308,1312,1534,1543,5281,7273,10010-10025
+apps/web/src/lib/service-clients/service-storage/graphql/generated/graphql.ts
+  s_7177ab7478e6e1::t_753341e41d99a4 4709-4713,44443
+crates/ai_usage/src/lib.rs
+  s_db833fdcd55c4b::t_27adc864c0b149 38-39
+crates/graphql_ai_usage/CLAUDE.md
+  s_7177ab7478e6e1::t_aeff7e0cea73f7 1
+static_assets/schema.graphql
+  s_837822277ea56a::t_35c921d796c0d5 787,853-860,3200-3215
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9483970c59a38eff00c1545a9d02df9419b392ff",
+  "prompts": {},
+  "sessions": {
+    "s_0fc9489a23aa6e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a6121fa-07a9-436a-bf75-b399a9f21e3e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_7177ab7478e6e1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "136cf516-b3fc-4bfe-9f5a-fe4f82f5f9c6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_837822277ea56a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d937bd05-6251-40c7-a9d1-a2c52274ad1d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_b703336ab3252b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4de70e32-a863-42de-b233-6b70c9c0f4d8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d34e3b2bd866fe": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "02823a3f-999e-4b56-88b0-7bdf04ad034f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_db833fdcd55c4b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19d57117-7557-49c1-b28a-1ae78869adc1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

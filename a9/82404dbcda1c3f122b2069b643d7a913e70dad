@@ -1,0 +1,39 @@
+crates/connector/connector/core/src/mcp/discovery.rs
+  s_2b452c983930ee::t_4da2e72b2d829b 1-146,148-491
+  s_2b452c983930ee::t_b0afd853cb9289 147
+crates/connector/connector/core/src/mcp/oauth.rs
+  s_2b452c983930ee::t_eae4651a3061b6 1-129
+crates/connector/connector/core/src/mcp/connect.rs
+  s_2b452c983930ee::t_308c084d687b5a 1-303
+crates/connector/connector/core/src/mcp/parts.rs
+  s_2b452c983930ee::t_04e97b6e645dda 1-296
+crates/connector/connector/core/src/mcp.rs
+  s_2b452c983930ee::t_aaf7f4fd3ea631 1-244
+crates/connector/connector/core/src/mcp/challenge/test.rs
+  s_2b452c983930ee::t_a355f2d9ec818e 1-51
+crates/connector/connector/core/src/mcp/server_url.rs
+  s_2b452c983930ee::t_3fa57e75bf6792 1-95
+crates/connector/connector/core/src/mcp/client.rs
+  s_2b452c983930ee::t_b0afd853cb9289 1-146,148-159
+  s_2b452c983930ee::t_eae4651a3061b6 147
+crates/connector/connector/core/src/mcp/server_url/test.rs
+  s_2b452c983930ee::t_3fa57e75bf6792 1-50
+crates/connector/connector/core/src/mcp/challenge.rs
+  s_2b452c983930ee::t_a355f2d9ec818e 1-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a982404dbcda1c3f122b2069b643d7a913e70dad",
+  "prompts": {},
+  "sessions": {
+    "s_2b452c983930ee": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "84e51966-57da-4c4c-be75-1ddf7284e5ed",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

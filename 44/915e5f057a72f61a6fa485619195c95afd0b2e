@@ -1,0 +1,21 @@
+apps/web/src/lib/service-clients/service-storage/graphql/integration-connect-results.graphql
+  s_c4f07a21540248::t_95da778a17cde6 1-7
+apps/web/src/lib/service-clients/service-storage/graphql/generated/graphql.ts
+  s_c4f07a21540248::t_9c34a507adaa84 2814-2822,27602-27606,44485
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "44915e5f057a72f61a6fa485619195c95afd0b2e",
+  "prompts": {},
+  "sessions": {
+    "s_c4f07a21540248": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6c63403-bc05-45c4-bde4-45d58acd71e6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

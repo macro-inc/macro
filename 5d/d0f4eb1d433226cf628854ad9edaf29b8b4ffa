@@ -1,0 +1,54 @@
+apps/web/src/lib/i18n/locales/en/calls.ts
+  s_003d465c02c1f5::t_6baea7a586accb 113
+  s_003d465c02c1f5::t_502a2ed99ee45a 104,106,112
+apps/web/src/features/channel/Call/discussion/browser-test/recording-pill.browser.e2e.ts
+  s_003d465c02c1f5::t_fb505963233fea 1-259
+apps/web/src/features/channel/Call/CallControls/CallControls.tsx
+  s_003d465c02c1f5::t_95cdf2c348e17d 14-15,32,58
+apps/web/src/features/channel/Call/CallControls/CallSharingMenu.tsx
+  s_003d465c02c1f5::t_6369c6e648c064 243-251,297-298,303-306,319,357-359
+  s_003d465c02c1f5::t_6baea7a586accb 108-125
+  s_003d465c02c1f5::t_13fef0a527060a 23,29-31,181,183-186,192,202-207,262-266,277,336,355-356
+  s_003d465c02c1f5::t_3c0f4c0d97b22e 3,8,11,16-18,20,24-26,39-47,55-76,101-104,107,128-130,132-180,182,187-191,193,198-201,236-242,252-261,267-270,273-276,278-296,299-302,307,309-318,320-335,337-339,344,346-347,349-351,353-354,360-375,382-392,394-437
+  s_003d465c02c1f5::t_9aecc62603e383 48-54,340-341,343,345,348,352
+  s_003d465c02c1f5::t_7e0b4191a4fdca 105,227,376-380
+  s_003d465c02c1f5::t_a24bda5dcbec41 127,271-272
+apps/web/src/features/channel/Call/discussion/browser-test/call-overlay-state.tsx
+  s_003d465c02c1f5::t_38f27f472a0dc9 405-406
+  s_003d465c02c1f5::t_6da51382770f6f 32-34,418-423
+apps/web/src/features/channel/Call/discussion/browser-test/call-overlay.tsx
+  s_003d465c02c1f5::t_6da51382770f6f 12,190-203
+apps/web/src/features/channel/Call/tests/call-overlay-muted.test.tsx
+  s_003d465c02c1f5::t_24c2f5c32ae3de 88-93,243-245,321,324,327,344,418
+apps/web/src/features/channel/Call/discussion/browser-test/overlay.vite.config.ts
+  s_003d465c02c1f5::t_6da51382770f6f 33
+apps/web/src/features/channel/Call/CallOverlay.tsx
+  s_003d465c02c1f5::t_e60f427aeaaff8 38,178,470-486,754-781
+  s_003d465c02c1f5::t_b34d4bc144eba0 37,39-40,179-182,753,782-787,789
+apps/web/src/features/channel/Call/discussion/browser-test/resume-recording.browser.e2e.ts
+  s_003d465c02c1f5::t_1af5046dc1509b 55-60,67-102,131-135,140,178,183-184,186-187,193-194,196,200,208,213,222,229,234
+apps/web/src/features/meetings/meeting-route.tsx
+  s_003d465c02c1f5::t_6ad5754c77c5f5 241
+  s_003d465c02c1f5::t_502a2ed99ee45a 110-114,246
+apps/web/src/features/channel/Call/discussion/browser-test/stop-recording.browser.e2e.ts
+  s_003d465c02c1f5::t_8befbce01f0538 55-61,64,73,79-83,88-110,129,138-145,159-160,200,218
+  s_003d465c02c1f5::t_1af5046dc1509b 74-78,84-87,148
+apps/web/src/features/channel/Call/CallControls/CallControlsDefaultAndPanelRow.tsx
+  s_003d465c02c1f5::t_95cdf2c348e17d 10,37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5dd0f4eb1d433226cf628854ad9edaf29b8b4ffa",
+  "prompts": {},
+  "sessions": {
+    "s_003d465c02c1f5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97381b8f-2afb-4fd5-b15c-bd8b0bedf8a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

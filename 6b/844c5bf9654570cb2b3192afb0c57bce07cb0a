@@ -1,0 +1,21 @@
+apps/web/src/lib/queries/persistence-scopes.ts
+  s_29724be6dcd119::t_e69b6c1fb0fcb9 55-65,142-143,147,149
+apps/web/src/lib/queries/persistence.test.ts
+  s_29724be6dcd119::t_e6e3afdefaeaf0 483,492,500-507
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6b844c5bf9654570cb2b3192afb0c57bce07cb0a",
+  "prompts": {},
+  "sessions": {
+    "s_29724be6dcd119": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6dda29b4-70da-40a7-a854-9ddd30cf3d7a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

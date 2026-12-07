@@ -1,0 +1,25 @@
+crates/connector/connector/outbound/src/secrets.rs
+  s_849bd55d69b38b::t_db139bbe97ff47 319-323,328-331,334,349-350,357,359,368-384,386-387,393-412,416,421,424-425
+crates/connector/connector/outbound/src/secrets/test/stub.rs
+  s_849bd55d69b38b::t_52c7be4b8d8eb9 8
+  s_849bd55d69b38b::t_db139bbe97ff47 6,20,61-66,107-110
+crates/connector/connector/outbound/src/secrets/test.rs
+  s_849bd55d69b38b::t_db139bbe97ff47 262-286,291-295
+  s_849bd55d69b38b::t_52c7be4b8d8eb9 287-290
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "216edabe99e1eaa4d66090b7361d93e511d64c41",
+  "prompts": {},
+  "sessions": {
+    "s_849bd55d69b38b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c95e18cf-c7b8-442f-950d-834f0f1ec191",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

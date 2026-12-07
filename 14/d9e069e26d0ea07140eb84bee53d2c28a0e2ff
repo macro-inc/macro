@@ -1,0 +1,67 @@
+crates/integrations/connector_fake/src/consent.rs
+  s_98b772f9317e89::t_9497ac6f0f97b2 1-180
+crates/integrations/connector_fake/src/state.rs
+  s_98b772f9317e89::t_a143ba6ad1f0f6 192-194,223,225-227
+  s_98b772f9317e89::t_bed04307e40a47 1-191,195-222,224,228-430
+crates/integrations/connector_fake/src/oauth.rs
+  s_98b772f9317e89::t_a143ba6ad1f0f6 34-36,64,176-177,179-190,226,473
+  s_98b772f9317e89::t_2b4519aff09100 1-33,37-63,65-175,178,191-225,227-433,436-472,474-519,521-522,528-564,566-567,569,573-579,581-646,649-658,660-774
+  s_98b772f9317e89::t_428e0bd2d83ce0 434-435
+  s_98b772f9317e89::t_005287521d273a 520,523-527,565,568,570-572,580,647-648,659
+.github/workspace-dep-closures.json
+  s_98b772f9317e89::t_e32bfffc0e5607 9542-9545
+Cargo.toml
+  s_98b772f9317e89::t_d08ae16d42316a 396
+crates/integrations/connector_fake/Cargo.toml
+  s_98b772f9317e89::t_b5c11208fe18c6 1-28,30-38
+  s_98b772f9317e89::t_48247d07b2a291 29
+crates/integrations/connector_fake/src/vendor.rs
+  s_98b772f9317e89::t_29029645a58ca6 14,66-70,75,77
+  s_98b772f9317e89::t_3f744dec859d32 1-13,15-65,71-74,76,78-144
+crates/integrations/connector_fake/src/server.rs
+  s_98b772f9317e89::t_adfefa52b38fc3 1-72
+crates/integrations/connector_fake/src/resource.rs
+  s_98b772f9317e89::t_7ffc02612a10c8 45-51
+  s_98b772f9317e89::t_05b9a7ecdf3557 1-44,52-203
+crates/integrations/connector_fake/src/grants.rs
+  s_98b772f9317e89::t_595e86773712c9 1-7,9-171,175-194,196-205,207-210,213,219-224,228-247,249-286
+  s_98b772f9317e89::t_7ffc02612a10c8 8,172-174,195,206,211-212,214-218,225-227,248
+crates/integrations/connector_fake/src/config.rs
+  s_98b772f9317e89::t_a143ba6ad1f0f6 62-70
+  s_98b772f9317e89::t_0825e303d8f308 1-61,71-129
+checks/checks/python/crate_hex_split.py
+  s_98b772f9317e89::t_d08ae16d42316a 204
+crates/integrations/connector_fake/src/errors.rs
+  s_98b772f9317e89::t_bb300a6f529be4 1-172
+crates/integrations/connector_fake/src/jose.rs
+  s_98b772f9317e89::t_6938a3548223e6 1-199,201-375
+  s_98b772f9317e89::t_3e9114afe20ec0 200
+crates/integrations/connector_fake/src/lib.rs
+  s_98b772f9317e89::t_b68c675c9b5634 130-131,151,200,222-223
+  s_98b772f9317e89::t_b5272166e0ba9a 1-129,132-150,152-199,201-221,224-402
+crates/integrations/connector_fake/src/consent.html
+  s_98b772f9317e89::t_1cf2504a6d3832 1-17
+crates/integrations/connector_fake/src/test.rs
+  s_98b772f9317e89::t_e32bfffc0e5607 118,125
+  s_98b772f9317e89::t_ec8b2416a726e2 1-117,119-124,126-357
+crates/integrations/connector_fake/src/main.rs
+  s_98b772f9317e89::t_b68c675c9b5634 1-79
+Cargo.lock
+  s_98b772f9317e89::t_c34db2554e34be 7779-7807
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "14d9e069e26d0ea07140eb84bee53d2c28a0e2ff",
+  "prompts": {},
+  "sessions": {
+    "s_98b772f9317e89": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9ca8146-674c-472a-b9d6-6361e4c0197f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

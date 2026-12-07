@@ -1,0 +1,20 @@
+crates/connector/connector_testkit/tests/flows.rs
+  s_b020a0f6d3b09c::t_8369fb2051feaa 23
+  s_b020a0f6d3b09c::t_6bfb7059e977cb 9-13,31-33,452-486,951-1059
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ea080fc9b68ff570f873b38e2a6fb76c664ae609",
+  "prompts": {},
+  "sessions": {
+    "s_b020a0f6d3b09c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "833818c4-a3fd-46eb-ab4f-d24a7a36b716",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

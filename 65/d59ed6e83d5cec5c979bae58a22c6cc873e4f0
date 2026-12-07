@@ -1,0 +1,97 @@
+packages/teammate/behavior/agent/pi/test/cold-wake.ts
+  s_771e313bddcf84::t_ff0cf7b6282019 46-49
+packages/teammate/behavior/agent/pi/test/pi.test.ts
+  s_7b6123e8334748::t_27a030dc47f6c0 106-107,121-123,147,1036-1079
+packages/teammate/behavior/agent/pi/test/sol-wake.test.ts
+  s_771e313bddcf84::t_25e91f14f3ba7d 143-146
+packages/teammate/behavior/agent/pi/time.ts
+  s_7b6123e8334748::t_b76f7393f81e43 1-30
+packages/teammate/behavior/capabilities/about/index.ts
+  s_544dc3384d6509::t_5538ccb0782bfb 12,16,40-59,63,65
+packages/teammate/behavior/capabilities/about/test/picture.test.ts
+  s_544dc3384d6509::t_f15c02133e9813 3,7,154-173
+packages/teammate/behavior/capabilities/calls/test/pi-brain.test.ts
+  s_7b6123e8334748::t_91d6e2b18215b9 62-65,165-170,182-185,208-211
+packages/teammate/behavior/capabilities/captcha/test/fallback.test.ts
+  s_771e313bddcf84::t_61441fc6400528 174-177
+packages/teammate/behavior/context/config.ts
+  s_48ddb7cd85570d::t_8f9b6c20d6327c 5,45,110
+packages/teammate/behavior/context/pi.ts
+  s_7b6123e8334748::t_3e11c283201dfb 18,53-54,60,66,110-113
+packages/teammate/behavior/context/settings.ts
+  s_544dc3384d6509::t_7d193c15fe61db 25-31,100-165
+packages/teammate/behavior/context/test/settings.test.ts
+  s_7b6123e8334748::t_cab7257b0db9f4 3-10,87-111
+packages/teammate/behavior/prompt/current-time-unknown.md
+  s_43ab34a2e1da95::t_ee54a1e0c47b69 1
+packages/teammate/behavior/prompt/current-time.md
+  s_43ab34a2e1da95::t_6aef2cb9c68979 1
+packages/teammate/behavior/prompt/current-time.ts
+  s_43ab34a2e1da95::t_887333d3a85245 1-36
+packages/teammate/behavior/prompt/test/__snapshots__/prompts.test.ts.snap
+  s_7b6123e8334748::t_c7fe96671f3eb7 72-75
+packages/teammate/behavior/prompt/test/prompts.test.ts
+  s_544dc3384d6509::t_d5a5ad9e246e07 1,54,117-122
+packages/teammate/eval/arms.ts
+  s_544dc3384d6509::t_2f75cd1063a927 22,25,103-112
+packages/teammate/eval/world/about.ts
+  s_5d416f3bce2fe7::t_f004c386e28bcb 17-21,60-73,76,78
+packages/teammate/index.ts
+  s_544dc3384d6509::t_a7d433d84f521c 71,557-562,568,581
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "65d59ed6e83d5cec5c979bae58a22c6cc873e4f0",
+  "prompts": {},
+  "sessions": {
+    "s_43ab34a2e1da95": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "821dd7ba-4044-463c-bf2f-7b1c4804bfb0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_48ddb7cd85570d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2a7d35f9-21a9-4270-ba77-6f562f6ff173",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_544dc3384d6509": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4f985f5b-d5cd-4487-b741-6cdb5dfe5946",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_5d416f3bce2fe7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2797ffc1-eb53-4e50-b65f-ab161644fbcd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_771e313bddcf84": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e9213a5-3574-4b43-a1f4-b6cdce494595",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_7b6123e8334748": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "79a55c98-5d6a-473e-8416-f08c6882d92a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

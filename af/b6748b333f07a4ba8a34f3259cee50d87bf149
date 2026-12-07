@@ -1,0 +1,21 @@
+crates/ai/teammates/agent_egress/core/src/approval.rs
+  s_8a8b73a8233ad7::t_5297af4d947687 79-83
+crates/integrations/connectors/outbound/src/rollout_flag.rs
+  s_8a8b73a8233ad7::t_e633e5cf208af2 23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "afb6748b333f07a4ba8a34f3259cee50d87bf149",
+  "prompts": {},
+  "sessions": {
+    "s_8a8b73a8233ad7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8fdd3a31-31ce-4d8c-8c1f-b98f4f977c75",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+services/connect_service/src/vendor_mock_test.rs
+  s_b463fef64282d1::t_9dbd3d2a99d738 2989,2997-2998
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ca6cd4a5795e28dc2a9b1b7fe7918097c5eb11ca",
+  "prompts": {},
+  "sessions": {
+    "s_b463fef64282d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7ecd5c38-332c-4dfd-8c0a-58801a6714f9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

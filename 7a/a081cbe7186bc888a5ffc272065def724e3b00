@@ -1,0 +1,22 @@
+apps/web/src/features/channel/Call/screen-share.ts
+  s_71548cae17abda::t_8e2b86543597e6 23-26,29-30
+  s_71548cae17abda::t_01244d87d21ecd 22,27-28,31-36,59-63,96
+apps/web/src/features/channel/Call/tests/screen-share.test.ts
+  s_71548cae17abda::t_01244d87d21ecd 48-51,84-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7aa081cbe7186bc888a5ffc272065def724e3b00",
+  "prompts": {},
+  "sessions": {
+    "s_71548cae17abda": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3fbe68c9-bd71-4a0a-b818-7e8eaa344c69",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

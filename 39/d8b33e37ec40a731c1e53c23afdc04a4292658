@@ -1,0 +1,41 @@
+crates/connector/connector/core/src/catalog.rs
+  s_6ecd304c1c782d::t_939f7cb47f9bd5 224-226
+crates/connector/connector_defs/definitions/todoist-mcp.yaml
+  s_ce7aa31ae314d8::t_c090f5f3c80f0c 17-23
+crates/connector/connector_defs/GAPS.md
+  s_ce7aa31ae314d8::t_c090f5f3c80f0c 36-47
+crates/connector/connector_testkit/src/world/caps.rs
+  s_ce7aa31ae314d8::t_48e5b9ed3754f5 64,96
+crates/connector/connector_defs/definitions/confluence-mcp.yaml
+  s_ce7aa31ae314d8::t_c090f5f3c80f0c 19-26
+crates/connector/connector_defs/definitions/trello-mcp.yaml
+  s_ce7aa31ae314d8::t_c090f5f3c80f0c 19-26
+crates/connector/connector/core/src/catalog/build.rs
+  s_6ecd304c1c782d::t_939f7cb47f9bd5 403-406,489-494,564
+crates/connector/connector_defs/definitions/jira-mcp.yaml
+  s_ce7aa31ae314d8::t_c090f5f3c80f0c 19-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "39d8b33e37ec40a731c1e53c23afdc04a4292658",
+  "prompts": {},
+  "sessions": {
+    "s_6ecd304c1c782d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "14145039-7064-47cd-b478-ded08f7b1fe5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ce7aa31ae314d8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b92addc0-ad57-4d47-b356-19a781c1f7eb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

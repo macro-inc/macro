@@ -1,0 +1,66 @@
+crates/connector/connector_testkit/src/adapters/vault/test.rs
+  s_cc9617d6eeba8e::t_1e7a8768ae4b8c 1,4-74,79-84,89-119
+  s_cc9617d6eeba8e::t_7c99da034bdae8 2-3
+  s_cc9617d6eeba8e::t_28b5dc110c5cab 75-78,85-88
+crates/connector/connector_testkit/src/adapters/lock/test.rs
+  s_cc9617d6eeba8e::t_f3eae0fb545ff5 1-29
+crates/connector/connector_testkit/src/adapters/tokens.rs
+  s_cc9617d6eeba8e::t_942db3a871c96b 83-85
+  s_cc9617d6eeba8e::t_bf9c425cba8a7f 3-8,10-24,27-37,42-52,57-68,73-80
+crates/connector/connector_testkit/src/adapters/sessions/test.rs
+  s_cc9617d6eeba8e::t_69f7577e22307e 1-58
+crates/connector/connector_testkit/src/adapters/connections.rs
+  s_cc9617d6eeba8e::t_5a3cb6722dd726 4,8,12-16,19-28,42-46,50-65,68-69,72-78,81-104,109-113,115-123,128-130,132-133,136-140,148-162
+  s_cc9617d6eeba8e::t_28b5dc110c5cab 145-146
+  s_cc9617d6eeba8e::t_942db3a871c96b 165-167
+crates/connector/connector_testkit/src/adapters/vault/encoding.rs
+  s_cc9617d6eeba8e::t_8e6b777a14b12a 1-138,140-163
+  s_cc9617d6eeba8e::t_a3236f7ef07427 139
+crates/connector/connector_testkit/src/adapters/recorders.rs
+  s_cc9617d6eeba8e::t_dc47336663a11f 3-4,11-13,23-26,32-36,42-44,54-57,63-67
+crates/connector/connector_testkit/src/adapters/secrets.rs
+  s_cc9617d6eeba8e::t_69d441a0d1074b 4,7,24-27,33-39
+crates/connector/connector_testkit/src/contracts/support.rs
+  s_cc9617d6eeba8e::t_49adec69cbec46 1-207
+crates/connector/connector_testkit/src/adapters/vault.rs
+  s_cc9617d6eeba8e::t_10691113e92457 6,58,99,120,124
+  s_cc9617d6eeba8e::t_eaba2cbd439182 3-5,8,10-28,33-47,49-50,56-57,59-69,73-90,93-98,100-110,113-119,121-123,125-131,134-136
+crates/connector/connector_testkit/src/adapters/clients/test.rs
+  s_cc9617d6eeba8e::t_121c762c1752ae 1-24,33-40,45-70
+  s_cc9617d6eeba8e::t_28b5dc110c5cab 25-32,41-44
+crates/connector/connector_testkit/src/adapters/sessions.rs
+  s_cc9617d6eeba8e::t_28b5dc110c5cab 109-113
+  s_cc9617d6eeba8e::t_942db3a871c96b 117-119
+  s_cc9617d6eeba8e::t_1eaf3d3f4b3755 4,8,13-21,35-39,43-46,49-58,61-66,69-76,79-92,95-100,103-108,114
+crates/connector/connector_testkit/src/contracts.rs
+  s_cc9617d6eeba8e::t_31160d3afcc113 14
+crates/connector/connector_testkit/src/adapters/clients.rs
+  s_cc9617d6eeba8e::t_eac2f8576fc2df 4,12-15,18-29,40-52,57-61,67-74,77-84,87,92-99
+  s_cc9617d6eeba8e::t_942db3a871c96b 102-104
+  s_cc9617d6eeba8e::t_28b5dc110c5cab 53-56,88-91
+crates/connector/connector_testkit/src/adapters/connections/test.rs
+  s_cc9617d6eeba8e::t_942db3a871c96b 77-86
+  s_cc9617d6eeba8e::t_700b77438db309 1-39,49-76,87-91
+  s_cc9617d6eeba8e::t_28b5dc110c5cab 40-48
+crates/connector/connector_testkit/src/adapters/tokens/test.rs
+  s_cc9617d6eeba8e::t_c376db60dc6efa 1-39
+crates/connector/connector_testkit/src/adapters/lock.rs
+  s_cc9617d6eeba8e::t_7d0e6ef773a687 3-6,11-13,15-18,28-37,43-46
+  s_cc9617d6eeba8e::t_942db3a871c96b 49-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4b8652a1f4cd4a4d99399e75b9ca61238012bbcb",
+  "prompts": {},
+  "sessions": {
+    "s_cc9617d6eeba8e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "af377ed7-1184-44ef-b7c5-7ebc20960d80",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

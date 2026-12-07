@@ -1,0 +1,22 @@
+crates/coding_agent_worker/src/bot/registry.rs
+  s_4249cdbcd77214::t_c555f4ea6ed7a3 16-17,76,108,127,140-160
+  s_4249cdbcd77214::t_83774ff086fad2 161-162
+crates/coding_agent_worker/src/bot/registry/test.rs
+  s_4249cdbcd77214::t_c87ab9e4f2605a 114-137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e78fe9852702aff67c91b1df459e218fe5f7dc7d",
+  "prompts": {},
+  "sessions": {
+    "s_4249cdbcd77214": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6bc2ca7-ca44-4e82-b3ab-251667fd87f7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

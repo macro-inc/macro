@@ -1,0 +1,27 @@
+docs/agent-guide/tasks.md
+  s_e59b63420f6d1d::t_1ffe7a4888353e 117-122,1709-1726
+docs/agent-guide/navigation.md
+  s_e59b63420f6d1d::t_1ffe7a4888353e 1660
+docs/agent-guide/channels.md
+  s_e59b63420f6d1d::t_acefbd4f513783 1035
+docs/agent-guide/home.md
+  s_e59b63420f6d1d::t_acefbd4f513783 194-195,198
+docs/agent-guide/notifications.md
+  s_e59b63420f6d1d::t_acefbd4f513783 543-546,548
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0f8b6d53650a5b4e08744386a5fea02752a37db2",
+  "prompts": {},
+  "sessions": {
+    "s_e59b63420f6d1d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "535bd3c1-e2e4-4b7e-8423-53a90c4b797e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

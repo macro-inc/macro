@@ -1,0 +1,19 @@
+crates/connector/connector_testkit/tests/security.rs
+  s_17c1d2d85e0a03::t_d5f0dabb7c62de 270
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4880da62b0a396a2caeae87dea14df19c8aca8df",
+  "prompts": {},
+  "sessions": {
+    "s_17c1d2d85e0a03": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8e1588f-4f55-49e0-b70c-7c0a1c418177",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

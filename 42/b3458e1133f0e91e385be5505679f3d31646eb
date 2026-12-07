@@ -1,0 +1,57 @@
+crates/agent_language/tests/analyzer_gaps.rs
+  s_63213cb608e169::t_5507e453f8a204 185-186
+  s_63213cb608e169::t_46eb7dc6d34530 1-62,69-78,80-87,94-96,98,102-103,108-111,113-116,127-129,140-142,148-170,176-184,187-196,209-249,255-266,273,280-290,296-298,305-313,320-334,345-349,361-479
+  s_63213cb608e169::t_3d36c0a092f4a0 63-68,79,88-93,97,99-101,104-107,112,117-126,130-139,143-147,171-175,197-208,250-254,267-272,274-279,291-295,299-304,314-319,335-344,350-360
+crates/agent_language/tests/snapshots/analyzer_gaps__array_from_mapper_needs_data_source.snap
+  s_63213cb608e169::t_01277083d35ae5 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__data_method_takes_data.snap
+  s_63213cb608e169::t_04a06b78e082fd 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__data_reduce_result_must_fit.snap
+  s_63213cb608e169::t_73e4b35fd9e91d 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__data_replace_callback_returns_data.snap
+  s_63213cb608e169::t_29365e92c6ffd9 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__data_unknown_method.snap
+  s_63213cb608e169::t_61129b325766c5 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__fresh_list_assigned_with_a_wrong_element.snap
+  s_63213cb608e169::t_eb9bf53e565bd6 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__fresh_list_with_a_wrong_element.snap
+  s_63213cb608e169::t_04260c218798cf 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__fresh_record_assigned_with_a_wrong_field.snap
+  s_63213cb608e169::t_54f68b0c34b10d 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__fresh_record_with_a_wrong_field.snap
+  s_63213cb608e169::t_5bdc7519f43bfa 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__fresh_record_with_sdk_object_in_an_unlisted_field.snap
+  s_63213cb608e169::t_bfe5ae46cd9660 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__fresh_tuple_in_the_wrong_order.snap
+  s_63213cb608e169::t_f6eb430a914ead 1-16
+crates/agent_language/tests/snapshots/analyzer_gaps__fresh_tuple_of_the_wrong_length.snap
+  s_63213cb608e169::t_2c243e8a5e610c 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__json_stringify_of_an_sdk_object.snap
+  s_63213cb608e169::t_d8dc0be0d44dba 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__list_callback_gets_the_element_kind.snap
+  s_63213cb608e169::t_7dc4fe768b753b 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__list_flat_needs_a_list_of_lists.snap
+  s_63213cb608e169::t_24eec696df035f 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__list_join_of_sdk_objects.snap
+  s_63213cb608e169::t_3463351653b596 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__shared_list_is_not_fresh.snap
+  s_63213cb608e169::t_0a5373848a9e24 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__tuple_cannot_be_mutated.snap
+  s_63213cb608e169::t_f444d82cce7fe0 1-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "42b3458e1133f0e91e385be5505679f3d31646eb",
+  "prompts": {},
+  "sessions": {
+    "s_63213cb608e169": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7f64d62d-a443-47dc-b3fc-80782a3cba4f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,118 @@
+services/connect_service/src/fuzz_test.rs
+  s_74d075f7708eb7::t_4397399d982922 51,3869-3872
+  s_74d075f7708eb7::t_2f82629bfb996e 50,1755-1757,1779
+services/connect_service/src/domain.rs
+  s_74d075f7708eb7::t_125b791eca9cf4 332,495,497-498
+services/connect_service/src/connections/connect.rs
+  s_74d075f7708eb7::t_6ec5c0b3cb7db3 1-9,12-16,19,21-277,284-551
+  s_74d075f7708eb7::t_4397399d982922 10,18,278-283
+  s_74d075f7708eb7::t_a48464a2cc7ba4 11,17,20
+services/connect_service/src/test.rs
+  s_74d075f7708eb7::t_fd10cb6dc72c8e 1389,1398
+  s_74d075f7708eb7::t_4397399d982922 3,5
+services/connect_service/src/domain/oauth/ports.rs
+  s_74d075f7708eb7::t_ff194850f14158 1-92
+services/connect_service/src/mcp/api_connector/test.rs
+  s_74d075f7708eb7::t_cd6d71f01cb90d 1565
+  s_74d075f7708eb7::t_2f82629bfb996e 1560
+services/connect_service/src/site.rs
+  s_74d075f7708eb7::t_1021dfb4cf480e 4,6-12,16,233-284,288,307-379
+  s_74d075f7708eb7::t_6207f46a7ba96e 380
+services/connect_service/src/domain/routes.rs
+  s_74d075f7708eb7::t_125b791eca9cf4 1-9
+services/connect_service/src/oauth_test.rs
+  s_74d075f7708eb7::t_2f82629bfb996e 1236-1237,1247
+  s_74d075f7708eb7::t_40506de10f925a 35
+  s_74d075f7708eb7::t_cd6d71f01cb90d 4828,4854,4860
+services/connect_service/src/accounts/test.rs
+  s_74d075f7708eb7::t_5fd2680945a2bf 150
+services/connect_service/src/operator.rs
+  s_74d075f7708eb7::t_5fd2680945a2bf 6-12,105-132
+  s_74d075f7708eb7::t_653a1e05890f02 133
+services/connect_service/src/domain/oauth.rs
+  s_74d075f7708eb7::t_2dae61f6dbdb12 3285-3286
+  s_74d075f7708eb7::t_40506de10f925a 18-19,1119,2395,2447,2729
+services/connect_service/src/connections/catalog.rs
+  s_74d075f7708eb7::t_4397399d982922 8,15-16
+  s_74d075f7708eb7::t_6ec5c0b3cb7db3 1-3,6-7,9-14,17-18,20-69,71-80,82-140,142-162,164-193,203
+  s_74d075f7708eb7::t_a48464a2cc7ba4 4-5
+  s_74d075f7708eb7::t_ea04000446ac9f 19,70,81,141,163,194-202
+services/connect_service/src/customer_clients.rs
+  s_74d075f7708eb7::t_ea04000446ac9f 13,18,29,54,75
+services/connect_service/src/slack_home.rs
+  s_74d075f7708eb7::t_d71e99e7420024 29,80,83-84,87,93,95-96,102-103,128,139,148,328-333,336-342,377,387,395-396
+services/connect_service/src/domain/accounts.rs
+  s_74d075f7708eb7::t_cd6d71f01cb90d 6
+services/connect_service/src/connections/listing.rs
+  s_74d075f7708eb7::t_6ec5c0b3cb7db3 1-3,5,7-8,11,14-17,19-244
+  s_74d075f7708eb7::t_a48464a2cc7ba4 4,6,12-13
+  s_74d075f7708eb7::t_4397399d982922 9-10,18
+services/connect_service/src/mcp.rs
+  s_74d075f7708eb7::t_40506de10f925a 154
+  s_74d075f7708eb7::t_2dae61f6dbdb12 1,4,9,17-20,25-59,95,106,157,165-168,170,210,248,295
+  s_74d075f7708eb7::t_fb1aa45df7fad8 138
+services/connect_service/src/accounts.rs
+  s_74d075f7708eb7::t_80008d33e3fc6d 61,234,243,265,274,283,341,405,422,433,463,483,495,514,526,539,558,566,605,625,634,671,688,705,715,725,742,752,762
+  s_74d075f7708eb7::t_4397399d982922 28,35,37,253-257,303-307,392-396,890
+  s_74d075f7708eb7::t_5fd2680945a2bf 7-8,10,15,32-33,781-889,891-941
+  s_74d075f7708eb7::t_fb1aa45df7fad8 420,431,461,481,493,512,524,564,603,623,632,669,686,703,713,723,740,750,760
+  s_74d075f7708eb7::t_85be7f0b89f43e 942
+services/connect_service/src/email_verification.rs
+  s_74d075f7708eb7::t_5fd2680945a2bf 25-26,42,57,70,111,146,167,218
+services/connect_service/src/funnel_test.rs
+  s_74d075f7708eb7::t_5fd2680945a2bf 237
+services/connect_service/src/connections.rs
+  s_74d075f7708eb7::t_ea04000446ac9f 1-87,92-101
+  s_74d075f7708eb7::t_4397399d982922 88-91
+  s_74d075f7708eb7::t_fb1aa45df7fad8 102-133
+services/connect_service/src/mcp/api_connector.rs
+  s_74d075f7708eb7::t_42326af71f979b 5-6,17-25,36-60,191,256-257,289,334,362
+services/connect_service/src/main.rs
+  s_74d075f7708eb7::t_4397399d982922 24,39-40
+  s_74d075f7708eb7::t_687d8730d70e1e 7,23,29-30,33-34,36,41,43,51,53-54,440-449,475,477,525-558,560-563,566-568,570-571,575,578-581,583-584,586-587,592-595,597-598,780-781
+services/connect_service/src/domain/models.rs
+  s_74d075f7708eb7::t_125b791eca9cf4 1-39
+services/connect_service/src/site/test.rs
+  s_74d075f7708eb7::t_4397399d982922 92-103,116-119
+  s_74d075f7708eb7::t_2f82629bfb996e 122,135,150,168,181
+services/connect_service/src/domain/ports.rs
+  s_74d075f7708eb7::t_125b791eca9cf4 1-50,57,64-94,101
+  s_74d075f7708eb7::t_4397399d982922 51-56,58-63,95-100
+services/connect_service/src/signup.rs
+  s_74d075f7708eb7::t_40506de10f925a 135
+  s_74d075f7708eb7::t_4397399d982922 25,27
+  s_74d075f7708eb7::t_5fd2680945a2bf 26,109,115,242,257,261,266,274,295
+services/connect_service/src/funnel.rs
+  s_74d075f7708eb7::t_ea04000446ac9f 15-16,82
+services/connect_service/src/connections/oauth.rs
+  s_74d075f7708eb7::t_6ec5c0b3cb7db3 1-3,6-8,10,15-16,18-21,26-126
+  s_74d075f7708eb7::t_48e41160022d98 11-14
+  s_74d075f7708eb7::t_2f82629bfb996e 22-25
+  s_74d075f7708eb7::t_a48464a2cc7ba4 4-5,9
+  s_74d075f7708eb7::t_4397399d982922 17
+services/connect_service/src/slack_home/test.rs
+  s_74d075f7708eb7::t_cd6d71f01cb90d 30-31
+  s_74d075f7708eb7::t_2f82629bfb996e 24-25,68
+services/connect_service/src/card/test.rs
+  s_74d075f7708eb7::t_5fd2680945a2bf 124
+services/connect_service/src/card.rs
+  s_74d075f7708eb7::t_5fd2680945a2bf 19-20,35,42,53,62,73,79,125,133,149,158,175,192
+services/connect_service/src/signup/test.rs
+  s_74d075f7708eb7::t_5fd2680945a2bf 231
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "999a191b67809e40b8bae31e98cabdfc7c171b12",
+  "prompts": {},
+  "sessions": {
+    "s_74d075f7708eb7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "224e0143-2bbd-496c-87ba-b5cb9dab675f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

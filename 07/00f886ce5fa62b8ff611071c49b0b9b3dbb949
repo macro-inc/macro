@@ -1,0 +1,26 @@
+packages/model-engine/src/viewer/load/texture-cap.ts
+  s_6251ddea3fe155::t_c53bcdf6c56aab 179
+  s_6251ddea3fe155::t_10f0f527eba820 14-15,101-113,115-116,118,121-127,129-131,134,136-141,149,151-152,154-178,180-202
+packages/model-engine/src/viewer/load/pipeline.ts
+  s_6251ddea3fe155::t_d704ba64422180 325-328
+  s_6251ddea3fe155::t_694a2fa430f918 35
+  s_6251ddea3fe155::t_10f0f527eba820 42,318-324,329,387-388,416-417
+packages/model-engine/src/viewer/render/warm.ts
+  s_6251ddea3fe155::t_694a2fa430f918 46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0700f886ce5fa62b8ff611071c49b0b9b3dbb949",
+  "prompts": {},
+  "sessions": {
+    "s_6251ddea3fe155": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "785586df-07d6-4612-a9e5-4e64993fe0c9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

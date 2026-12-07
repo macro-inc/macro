@@ -1,0 +1,50 @@
+crates/connector/connector_testkit/src/contracts/secrets.rs
+  s_645d41e5d9078b::t_494bb981b90cf1 1-11
+crates/connector/connector_testkit/src/contracts/tokens.rs
+  s_645d41e5d9078b::t_494bb981b90cf1 1-10
+crates/connector/connector_testkit/src/contracts/vault.rs
+  s_645d41e5d9078b::t_494bb981b90cf1 1-11
+crates/connector/connector_testkit/src/contracts/sessions.rs
+  s_645d41e5d9078b::t_494bb981b90cf1 1-11
+crates/connector/connector_testkit/src/contracts/clock.rs
+  s_645d41e5d9078b::t_494bb981b90cf1 1-9
+crates/connector/connector_testkit/src/contracts/recorders.rs
+  s_645d41e5d9078b::t_494bb981b90cf1 1-16
+crates/connector/connector_testkit/src/contracts.rs
+  s_645d41e5d9078b::t_494bb981b90cf1 6-28
+crates/connector/connector_testkit/src/contracts/lock.rs
+  s_645d41e5d9078b::t_494bb981b90cf1 1-12
+crates/connector/connector_testkit/src/ids.rs
+  s_645d41e5d9078b::t_a64278700f8df7 3-6,9-10,13-14,16,22-29,39,43
+  s_645d41e5d9078b::t_96bdf4b605d5b7 30-32
+crates/connector/connector_testkit/src/canary/test.rs
+  s_645d41e5d9078b::t_a64278700f8df7 1-37
+  s_645d41e5d9078b::t_b5befcf633be36 38-40
+crates/connector/connector_testkit/src/contracts/transport.rs
+  s_645d41e5d9078b::t_494bb981b90cf1 1-34
+crates/connector/connector_testkit/src/canary.rs
+  s_645d41e5d9078b::t_a64278700f8df7 3-8,17,24,27,36-49,54-58,64-67,72-75
+  s_645d41e5d9078b::t_501a87647d7acf 76
+crates/connector/connector_testkit/src/contracts/clients.rs
+  s_645d41e5d9078b::t_494bb981b90cf1 1-11
+crates/connector/connector_testkit/src/contracts/connections.rs
+  s_645d41e5d9078b::t_494bb981b90cf1 1-14
+crates/connector/connector_testkit/src/contracts/ids.rs
+  s_645d41e5d9078b::t_494bb981b90cf1 1-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "69333cfd477cae13ad70b93b591416935e251116",
+  "prompts": {},
+  "sessions": {
+    "s_645d41e5d9078b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "08d81c95-fdf6-4396-8355-0a17fb424c9e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

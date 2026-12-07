@@ -1,0 +1,51 @@
+services/connect_service/src/oauth_test.rs
+  s_ab8ebe0193dff1::t_92addf6c246737 223-240,256,2417,2634-2798,5119
+  s_ab8ebe0193dff1::t_3262b3dcf5537c 222
+crates/connect_registry/apps/google_docs/app.toml
+  s_ab8ebe0193dff1::t_92addf6c246737 7-8
+crates/connect_registry/apps/slack/app.toml
+  s_ab8ebe0193dff1::t_92addf6c246737 32-35
+services/connect_service/src/outbound/oauth.rs
+  s_ab8ebe0193dff1::t_92addf6c246737 1443,1464
+crates/connect_registry/src/test.rs
+  s_ab8ebe0193dff1::t_92addf6c246737 955-1005
+services/connect_service/pages/privacy.html
+  s_ab8ebe0193dff1::t_92addf6c246737 21-22
+services/connect_service/src/funnel_test.rs
+  s_ab8ebe0193dff1::t_92addf6c246737 94
+services/connect_service/src/domain/oauth.rs
+  s_ab8ebe0193dff1::t_92addf6c246737 675-690,774,796,815-822,2356-2365,3359-3403
+  s_ab8ebe0193dff1::t_75d6919dc059a8 3404
+services/connect_service/migrations/20261205230000_slack_search_read_grants_current.sql
+  s_ab8ebe0193dff1::t_92addf6c246737 1-19
+crates/connect_registry/apps/google_sheets/app.toml
+  s_ab8ebe0193dff1::t_92addf6c246737 7-8
+services/connect_service/src/main.rs
+  s_ab8ebe0193dff1::t_92addf6c246737 77-79,194-197,224,391-438,2100
+crates/connect_registry/src/lib.rs
+  s_ab8ebe0193dff1::t_92addf6c246737 157-162,194-217,756-759,872-877
+  s_ab8ebe0193dff1::t_d84271e207410f 878
+services/connect_service/src/mcp/api_connector/test.rs
+  s_ab8ebe0193dff1::t_92addf6c246737 1130
+connect/tooling/import/code/UPSTREAM
+  s_ab8ebe0193dff1::t_92addf6c246737 1
+services/connect_service/src/test.rs
+  s_ab8ebe0193dff1::t_92addf6c246737 108-146
+  s_ab8ebe0193dff1::t_12f9cc4630c04a 107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6967313e493b342e152715c969c232faaac9501b",
+  "prompts": {},
+  "sessions": {
+    "s_ab8ebe0193dff1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e10d7c65-ed53-4c8c-8382-272930f9ccc0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

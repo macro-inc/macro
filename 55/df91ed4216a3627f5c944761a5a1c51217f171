@@ -1,0 +1,24 @@
+infra/stacks/connector-service/edge.test.ts
+  s_2170785696905d::t_ff53c923973f72 459-462,509-517,519-520,523-529
+infra/stacks/connector-service/public-edge.ts
+  s_2170785696905d::t_217796ffc26498 84-89,256-259,352-353
+  s_2170785696905d::t_ff53c923973f72 29-34
+infra/stacks/connector-service/README.md
+  s_2170785696905d::t_344217b4f3d677 149-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "55df91ed4216a3627f5c944761a5a1c51217f171",
+  "prompts": {},
+  "sessions": {
+    "s_2170785696905d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4e5bea94-5451-4252-97e3-8406fc0d393f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

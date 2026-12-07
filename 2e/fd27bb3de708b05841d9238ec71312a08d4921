@@ -1,0 +1,28 @@
+apps/web/src/macrocn/fixtures/seed-helpers.ts
+  s_5765fc8bb40a85::t_d271313ef9d6db 1-44
+apps/web/src/macrocn/stories/curated/core/PullRequestMention.story.tsx
+  s_5765fc8bb40a85::t_f640d991ef3017 28-81
+  s_5765fc8bb40a85::t_2936d7df0f193a 1-27,82-186
+apps/web/src/macrocn/fixtures/pull-requests.ts
+  s_5765fc8bb40a85::t_23e21f83a1e1d8 1-100
+apps/web/src/macrocn/stories/curated/block-pr/PrLinkChips.story.tsx
+  s_5765fc8bb40a85::t_d0b095baf6e7c6 1-106
+apps/web/src/macrocn/stories/curated/block-pr/PullRequestAttachment.story.tsx
+  s_5765fc8bb40a85::t_3e8495daf09af7 1-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2efd27bb3de708b05841d9238ec71312a08d4921",
+  "prompts": {},
+  "sessions": {
+    "s_5765fc8bb40a85": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103fe21d-ae58-4638-8e3d-3a02cd5163ea",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

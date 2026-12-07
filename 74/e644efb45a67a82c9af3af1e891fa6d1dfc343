@@ -1,0 +1,23 @@
+infra/stacks/connector-service/settings.test.ts
+  s_8c0696bd26f944::t_b01cbc8469221d 39
+infra/stacks/connector-service/Pulumi.dev.yaml
+  s_8c0696bd26f944::t_b01cbc8469221d 16-20
+infra/stacks/connector-service/Pulumi.prod.yaml
+  s_8c0696bd26f944::t_b01cbc8469221d 16-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "74e644efb45a67a82c9af3af1e891fa6d1dfc343",
+  "prompts": {},
+  "sessions": {
+    "s_8c0696bd26f944": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5183c3b3-4885-4fbe-882d-25d7b1739ea3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

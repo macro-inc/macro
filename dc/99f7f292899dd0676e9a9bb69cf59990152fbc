@@ -1,0 +1,87 @@
+crates/agent_session/src/outbound/postgres/test.rs
+  s_0d22bad3818b04::t_546ea8d65f97c8 860-901
+  s_0d22bad3818b04::t_a6c9d2d8a7cb13 859
+crates/agent_session/src/domain/mod.rs
+  s_0d22bad3818b04::t_f28cbad32aec3d 6-7
+crates/agent_session/src/inbound/axum_router.rs
+  s_0d22bad3818b04::t_edc569fac285a4 82-84
+  s_0d22bad3818b04::t_f28cbad32aec3d 407-408
+crates/agent_session/src/outbound/postgres.rs
+  s_0d22bad3818b04::t_d92b7a1fe23ce3 24,1435-1436,1439-1466,1468,1471,1473-1493,1495
+  s_0d22bad3818b04::t_edcc346465b06b 1437-1438,1467,1469-1470,1472,1494,1496
+crates/agent_session/src/inbound/axum_router/agent_defaults.rs
+  s_0d22bad3818b04::t_405a1f3b9ad5c9 1-142
+crates/agent_session/src/domain/agent_defaults.rs
+  s_0d22bad3818b04::t_9c19b7f4259ec3 1-37,40-49
+  s_0d22bad3818b04::t_f28cbad32aec3d 38-39
+crates/agent_session/src/domain/error.rs
+  s_0d22bad3818b04::t_f28cbad32aec3d 37-39
+.sqlx/query-5328003ef13f26a048047475e481e53bf01eb964100584dd45c2c117b52e6337.json
+  s_0d22bad3818b04::t_c3d63cb4247054 1-40
+.sqlx/query-aa9d29637c223bc1544891ba0412c9968e9efefefbfe21d8298e3ee30cf2544d.json
+  s_0d22bad3818b04::t_afc10e236b4e80 1-18
+crates/agent_harness/src/outbound/cursor/manager/test.rs
+  s_6df09635250eff::t_ead92eadd669cd 10,292-306
+crates/agent_harness/src/outbound/routing/test.rs
+  s_6df09635250eff::t_ccc0f858881ca8 5,342-356
+crates/agent_session/src/domain/agent_defaults/test.rs
+  s_0d22bad3818b04::t_48f16caaec4aa1 1-40
+crates/agent_session/src/domain/ports.rs
+  s_6df09635250eff::t_362a8a94c73fae 3,700-714
+crates/agent_session/src/domain/service.rs
+  s_0d22bad3818b04::t_5672429c9c94e1 61,506-518,1505-1520,2436-2450
+crates/agent_session/src/domain/service/test.rs
+  s_0d22bad3818b04::t_d526259b4e1eaa 919-933
+crates/agent_session/src/inbound/axum_router/test.rs
+  s_e87f320bdf3bbc::t_beb1db3a993911 1761
+crates/agent_session/src/inbound/axum_router/test/agent_defaults.rs
+  s_0d22bad3818b04::t_db2f8b02faaccf 1-134
+crates/agent_session/src/testing.rs
+  s_0d22bad3818b04::t_715f4e2eb9e8be 7,83,778-802
+crates/macro_db_client/migrations/20261201182745_user_agent_defaults.sql
+  s_e2d6609c3e16b5::t_2c11e0f0292872 1-15
+services/agent_harness_service/src/api.rs
+  s_e87f320bdf3bbc::t_5805a1956102a8 22,468-469
+services/agent_harness_service/src/api/swagger.rs
+  s_e87f320bdf3bbc::t_b06ba8edf7f6a8 30,119-120,196-197
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dc99f7f292899dd0676e9a9bb69cf59990152fbc",
+  "prompts": {},
+  "sessions": {
+    "s_0d22bad3818b04": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8e379f16-06e5-4b38-9411-a3163cf56fbd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_6df09635250eff": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "289704b7-bd15-4937-a948-9c350f25b18d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e2d6609c3e16b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2b152770-060a-47ad-bcb2-722db37ff213",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e87f320bdf3bbc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "79ca911d-d631-4ce2-b3f1-6f1fe64d05fd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

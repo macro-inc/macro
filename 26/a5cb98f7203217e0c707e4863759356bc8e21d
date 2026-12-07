@@ -1,0 +1,129 @@
+apps/web/src/features/connector-import/browser-test/import.tsx
+  s_41f1cfee14b375::t_da7e6540eeb21c 28
+apps/web/src/lib/core/connectors/connection-context.ts
+  s_41f1cfee14b375::t_113b3c8a0cf55d 1,6-11
+apps/web/src/features/connector-import/context/contracts.ts
+  s_41f1cfee14b375::t_3c52cf71bbbacc 12-16,23
+packages/sdk/generated/cognition/index.ts
+  s_41f1cfee14b375::t_43b9e44c266939 4
+packages/lexical-core/nodes/ConnectAppNode.ts
+  s_41f1cfee14b375::t_425df97591ef76 23,37-49,57-58,93,112-113,121-122,128,137-140,152,163,205-208,217,228-229,231-233
+apps/web/src/lib/queries/connectors/connect.test.ts
+  s_41f1cfee14b375::t_49392ce3750f78 40
+  s_d093d33010d561::t_21485c963b28a9 105-109,112,116-118
+  s_d093d33010d561::t_014e161e28af1b 104,110-111,113-115
+  s_41f1cfee14b375::t_8fd491046de744 119-120
+apps/web/src/features/agent-reviews/views/import-review.test.tsx
+  s_41f1cfee14b375::t_232213aa7894fa 958-961
+apps/web/src/features/import-jobs/import-jobs.tsx
+  s_41f1cfee14b375::t_0929fcf3a92bc1 53-56
+apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/ConnectApp.tsx
+  s_41f1cfee14b375::t_6d6ad4aaa5863f 42-49,57-61,67
+apps/web/src/lib/queries/connectors/wire.test.ts
+  s_41f1cfee14b375::t_49392ce3750f78 24
+apps/web/src/features/settings/connections/integration-items.tsx
+  s_41f1cfee14b375::t_4f53452b3c98a5 388-396
+packages/sdk/generated/cognition/sdk.gen.ts
+  s_41f1cfee14b375::t_43b9e44c266939 341-342,345-352,766-773
+apps/web/src/lib/queries/connectors/connect.ts
+  s_41f1cfee14b375::t_8a82c29ddffb97 41,45-46,126,138
+  s_41f1cfee14b375::t_d9c39ef803f0c8 42-44
+  s_41f1cfee14b375::t_0929fcf3a92bc1 20
+apps/web/src/features/connector-import/connector-import-dialog.tsx
+  s_41f1cfee14b375::t_d9c39ef803f0c8 53-54,56-59
+  s_41f1cfee14b375::t_3c52cf71bbbacc 34-45,49
+apps/web/src/lib/queries/connectors/callback.test.ts
+  s_41f1cfee14b375::t_49392ce3750f78 36
+apps/web/src/lib/queries/connectors/connectors.test.tsx
+  s_41f1cfee14b375::t_49392ce3750f78 64
+packages/sdk/generated/cognition/types.gen.ts
+  s_41f1cfee14b375::t_43b9e44c266939 603-607,650-655,2508-2514,3893-3896,5153-5156
+apps/web/src/features/settings/connections/model.ts
+  s_41f1cfee14b375::t_4f53452b3c98a5 30-34,164
+apps/web/src/lib/service-clients/service-cognition/client.ts
+  s_41f1cfee14b375::t_d9c39ef803f0c8 204-205
+  s_41f1cfee14b375::t_e2c625ee5c6d85 28,207-208,210-213
+packages/sdk/specs/cognition.json
+  s_0d5b95490705ab::t_d34d2d1372b314 1572,1594-1610,3757-3773,5005-5009,5040-5041,5060-5063,8255-8269
+  s_41f1cfee14b375::t_a268b4c46d7276 8270-8271
+apps/web/src/lib/service-clients/service-cognition/connectors.test.ts
+  s_41f1cfee14b375::t_0929fcf3a92bc1 45-47
+  s_d093d33010d561::t_014e161e28af1b 40-44,48-59
+apps/web/src/features/settings/connections/model.test.ts
+  s_41f1cfee14b375::t_49392ce3750f78 23,42
+apps/web/src/features/settings/connections/integrations-view.test.tsx
+  s_41f1cfee14b375::t_49392ce3750f78 204
+packages/lexical-core/transformers/mentions.ts
+  s_41f1cfee14b375::t_425df97591ef76 26,635,645-648,660-669
+apps/web/src/features/agent-reviews/views/import-review.tsx
+  s_41f1cfee14b375::t_d9c39ef803f0c8 75
+apps/web/src/features/block-agent/component/AgentConnections.tsx
+  s_41f1cfee14b375::t_113b3c8a0cf55d 33-36
+apps/web/src/lib/queries/slash-menu-mcps.test.ts
+  s_41f1cfee14b375::t_49392ce3750f78 29
+apps/web/src/features/block-agent/browser-test/composer.browser.e2e.ts
+  s_41f1cfee14b375::t_49392ce3750f78 22
+apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/ConnectApp.test.tsx
+  s_41f1cfee14b375::t_125cf87cf7c301 10-11,50-53,69,119-168,180-184
+apps/web/src/features/connector-import/views/import-dialog.tsx
+  s_41f1cfee14b375::t_3c52cf71bbbacc 70-73
+packages/lexical-core/tests/connect-app.test.ts
+  s_41f1cfee14b375::t_425df97591ef76 73-94
+apps/web/src/lib/core/connectors/pendingConnect.ts
+  s_41f1cfee14b375::t_113b3c8a0cf55d 1,13-14,23-24,26
+apps/web/src/features/settings/connections/integrations-view.tsx
+  s_41f1cfee14b375::t_6d6ad4aaa5863f 114,123-126,140
+  s_41f1cfee14b375::t_0929fcf3a92bc1 9
+apps/web/src/features/block-agent/primitives/create-connector-continuation.ts
+  s_41f1cfee14b375::t_113b3c8a0cf55d 1,19-22,33-37,42-45,54
+apps/web/src/lib/service-clients/service-cognition/generated/client.ts
+  s_0d5b95490705ab::t_04216a2bf9594a 76-77,1734-1735,1795,1801-1802,4280,4288-4289
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/connectSurface.ts
+  s_0d5b95490705ab::t_441fd61f0294dc 1-19
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/connector.ts
+  s_d093d33010d561::t_0c4f5c0155eaed 25-28
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/index.ts
+  s_0d5b95490705ab::t_9777ff0877cf2e 122,352-355
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/startConnectRequest.ts
+  s_d093d33010d561::t_217efd57beb4ec 1-14
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/startConnectRequestSurface.ts
+  s_d093d33010d561::t_4db64bd26b55f9 1-9
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/startConnectorConnectBody.ts
+  s_d093d33010d561::t_ce1f3613f5876b 1-9
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/startManagedConnectorConnectBody.ts
+  s_d093d33010d561::t_732e39a6e9530c 1-9
+apps/web/src/lib/service-clients/service-cognition/openapi.json
+  s_0d5b95490705ab::t_018cb92ab2f16f 1572,1594-1610,3757-3773,5005-5009,5040-5041,5060-5063,8255-8271
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "26a5cb98f7203217e0c707e4863759356bc8e21d",
+  "prompts": {},
+  "sessions": {
+    "s_0d5b95490705ab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f24efa19-9985-40ac-8d6e-dee160f0d07a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_41f1cfee14b375": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "78c8c3f4-027c-477a-8cb8-f2b6be938564",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d093d33010d561": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22b2a436-48e1-431e-9754-baadddc3c8e9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

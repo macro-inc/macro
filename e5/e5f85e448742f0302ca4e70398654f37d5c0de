@@ -1,0 +1,19 @@
+infra/stacks/macro-connect/index.ts
+  s_b5f7425eb41eb3::t_f046b194f4a81c 1,9,50,129-130,133-142,575-576
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e5e5f85e448742f0302ca4e70398654f37d5c0de",
+  "prompts": {},
+  "sessions": {
+    "s_b5f7425eb41eb3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7bb14127-6d36-4bd2-a630-0cfb758a8bf4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

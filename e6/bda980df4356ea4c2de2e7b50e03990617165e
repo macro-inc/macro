@@ -1,0 +1,24 @@
+crates/graphql_properties/src/mutations.rs
+  s_4ab79a8a8ed333::t_a60db06efb0a1c 1-2,10,14,469-492,596,643,669
+  s_4ab79a8a8ed333::t_cfcff50271ac40 19-20
+crates/graphql_properties/src/catalog.rs
+  s_4ab79a8a8ed333::t_a60db06efb0a1c 284-289,291,297
+crates/graphql_properties/src/mutations/refusal_test.rs
+  s_4ab79a8a8ed333::t_cfcff50271ac40 1-145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e6bda980df4356ea4c2de2e7b50e03990617165e",
+  "prompts": {},
+  "sessions": {
+    "s_4ab79a8a8ed333": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f09acfa5-22ad-47ba-8d41-65ee253feed2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

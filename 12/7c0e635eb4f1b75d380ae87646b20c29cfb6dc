@@ -1,0 +1,19 @@
+apps/web/src/features/channel/Call/CallControls/CallSharingMenu.tsx
+  s_003d465c02c1f5::t_c739a0d0405d39 272-276,312-315,375-377
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "127c0e635eb4f1b75d380ae87646b20c29cfb6dc",
+  "prompts": {},
+  "sessions": {
+    "s_003d465c02c1f5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97381b8f-2afb-4fd5-b15c-bd8b0bedf8a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

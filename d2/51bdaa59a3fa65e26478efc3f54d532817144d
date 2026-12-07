@@ -1,0 +1,27 @@
+services/agent_harness_service/src/code_mode/test.rs
+  s_60e9f4e6a64a75::t_e69c96a9f2bdf6 962
+crates/code_execution/src/outbound/deno.rs
+  s_60e9f4e6a64a75::t_1df81ed8214249 296-302
+crates/code_execution/src/outbound/deno/bootstrap.mjs
+  s_60e9f4e6a64a75::t_d7083cd2c1a354 164-165
+services/agent_harness_service/src/routine_code.rs
+  s_60e9f4e6a64a75::t_f548f3f87ae0b3 354
+crates/code_execution/src/domain/service.rs
+  s_60e9f4e6a64a75::t_1df81ed8214249 201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d251bdaa59a3fa65e26478efc3f54d532817144d",
+  "prompts": {},
+  "sessions": {
+    "s_60e9f4e6a64a75": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5225136f-30cb-42b0-8a3d-c4613790face",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

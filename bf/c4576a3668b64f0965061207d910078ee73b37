@@ -1,0 +1,19 @@
+apps/web/src/features/projects/project-row.tsx
+  s_be904517fa7b0a::t_966e52debfabfa 2-6,8,113-124,126-139,141-160,162-173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bfc4576a3668b64f0965061207d910078ee73b37",
+  "prompts": {},
+  "sessions": {
+    "s_be904517fa7b0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "920fb95a-0f01-4811-8def-4a16107d7371",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

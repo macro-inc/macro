@@ -1,0 +1,59 @@
+apps/web/src/features/property/queries/agent-assignees.ts
+  s_4ab79a8a8ed333::t_ba051aaf8a8c14 9-13,15,21,23,37-44
+apps/web/src/features/property/editors/popover/EntityEditor.test.tsx
+  s_4ab79a8a8ed333::t_e6b9f0dbf2816b 31-44,249-253,256-277,349-352,371,422-425,535,593-595,604-617,619-620,622-648,655-661,663-669,671-711
+  s_4ab79a8a8ed333::t_13919c0e6d6743 743,755,761-762
+  s_4ab79a8a8ed333::t_64d075c54aa33e 26,354-360,596-603,649-654,662,670
+apps/web/src/features/projects/queries/project-live-task-count.ts
+  s_4ab79a8a8ed333::t_7c8675ef9b6dd4 1-8,11-47,49-68
+  s_4ab79a8a8ed333::t_b1352fa68e9cee 9-10,48
+apps/web/src/features/property/editors/popover/EntityEditor.tsx
+  s_4ab79a8a8ed333::t_c72fa0ac826ecf 55-59,275-278,280,313-342,344,351-353,406,412-417,419-422
+  s_4ab79a8a8ed333::t_8b632798bcc3dc 35,343,345-350
+  s_4ab79a8a8ed333::t_4e6d24085db0bf 157-159,205-207,209,211
+  s_4ab79a8a8ed333::t_e1523fd806f273 1,5,29-34,37-40,155-156,160-165,181-182,196,203-204,208,210,212,245-248
+apps/web/src/features/property/agent-assignee/project-agent-guard.ts
+  s_4ab79a8a8ed333::t_048071372c6f14 1-34,39-52
+  s_4ab79a8a8ed333::t_1e8a14ee5beb86 35-38
+apps/web/src/features/property/editors/selectors/types.ts
+  s_4ab79a8a8ed333::t_bb4be0601095bb 40-53,90-91
+apps/web/src/features/property/editors/popover/StartDueEditor.test.tsx
+  s_4ab79a8a8ed333::t_69163f96ee7197 74
+apps/web/src/features/property/editors/popover/SelectEditor.test.tsx
+  s_4ab79a8a8ed333::t_69163f96ee7197 100
+apps/web/src/features/property/core/Root.tsx
+  s_4ab79a8a8ed333::t_a2acf4942020ea 17,88-89,207-208,211
+apps/web/src/features/property/editor/entity-property-editor.tsx
+  s_4ab79a8a8ed333::t_80d9f35c2ef3b0 330-331,333-335
+  s_4ab79a8a8ed333::t_1e8a14ee5beb86 27
+apps/web/src/features/property/agent-assignee/confirm-project-agent.tsx
+  s_4ab79a8a8ed333::t_088efdcc5578ab 1-42
+apps/web/src/features/property/editors/selectors/PropertyEntityRow.tsx
+  s_4ab79a8a8ed333::t_6c30c8521c1353 284-286
+  s_4ab79a8a8ed333::t_1e8a14ee5beb86 130-145
+  s_4ab79a8a8ed333::t_cf9ebf073c8d13 9,56-60,127-129,147-156,186-196,198-202
+  s_4ab79a8a8ed333::t_ae786b60b24c1a 197
+  s_4ab79a8a8ed333::t_0c708a9cb57090 6,258-283
+apps/web/src/features/property/editors/selectors/PropertyEntitySelector.tsx
+  s_4ab79a8a8ed333::t_1e8a14ee5beb86 3
+  s_4ab79a8a8ed333::t_2de33139e55c8e 35,77,105-108,554-577,669,697,767-768,771-796,800-801,803-804,859-860,865,873,920-923,927-929,940,978-1041,1049,1051
+  s_4ab79a8a8ed333::t_6c30c8521c1353 1042-1043
+apps/web/src/features/property/core/context.ts
+  s_4ab79a8a8ed333::t_a2acf4942020ea 19-21,39-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f67ebcd5f5d913910a66902fabebbb968b0687db",
+  "prompts": {},
+  "sessions": {
+    "s_4ab79a8a8ed333": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f09acfa5-22ad-47ba-8d41-65ee253feed2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

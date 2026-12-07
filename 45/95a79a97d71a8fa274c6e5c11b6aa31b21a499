@@ -1,0 +1,22 @@
+apps/web/src/macrocn/families/onboarding.tsx
+  s_4173ff91ac3cbc::t_7ae8533af2c5d7 1-24
+apps/web/src/macrocn/stories/curated/onboarding/Onboarding.story.tsx
+  s_4173ff91ac3cbc::t_8f576221a32f8e 1-176
+  s_4173ff91ac3cbc::t_5ba3256e49a260 177-178
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4595a79a97d71a8fa274c6e5c11b6aa31b21a499",
+  "prompts": {},
+  "sessions": {
+    "s_4173ff91ac3cbc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b02e460-3733-4868-9c3e-2a94244a1324",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

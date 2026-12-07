@@ -1,0 +1,19 @@
+.agents/skills/run-ci/SKILL.md
+  s_c1bb567a917597::t_e945218fabba26 68-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b24cd91ae8c35161c30b1eb02c0cca505b1e7de6",
+  "prompts": {},
+  "sessions": {
+    "s_c1bb567a917597": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e3d7e6a-e10c-4763-80ba-7a03db627e38",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

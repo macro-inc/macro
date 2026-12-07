@@ -1,0 +1,72 @@
+packages/model-engine/harness/vite.demo.config.ts
+  s_c332e0c98236d1::t_ae0928a97ca4a2 1-25
+packages/model-engine/harness/demo-serve.ts
+  s_c332e0c98236d1::t_4dcf98b6b5b18e 8-9,52-79,81-83
+  s_c332e0c98236d1::t_ae0928a97ca4a2 1-7,10-51,80
+packages/model-engine/harness/demo/icons.ts
+  s_c332e0c98236d1::t_263900fd92acfd 1-43
+packages/model-engine/package.json
+  s_c332e0c98236d1::t_ae0928a97ca4a2 21-22
+packages/model-engine/harness/e2e/demo.pw.ts
+  s_c332e0c98236d1::t_c21767d028ed32 199-200
+  s_c332e0c98236d1::t_734314a45e3521 1-198,201-236
+packages/model-engine/harness/demo/main.ts
+  s_c332e0c98236d1::t_4dcf98b6b5b18e 1213-1220
+  s_c332e0c98236d1::t_5c9c12acdd9746 335-341,364,433,440-441,443-444,455-456,458-459,1001
+  s_c332e0c98236d1::t_cec3800f4ed8f1 1-334,342-363,365-432,434-439,442,445-454,457,460-637,644-866,868-973,976-1000,1002-1212,1221-1250
+  s_c332e0c98236d1::t_c21767d028ed32 975
+  s_c332e0c98236d1::t_c95a7544d97a25 867
+  s_c332e0c98236d1::t_1854793d6d0e16 638-643
+  s_c332e0c98236d1::t_18766d634a651e 974
+packages/model-engine/harness/demo/bench.ts
+  s_c332e0c98236d1::t_ae0928a97ca4a2 105
+  s_c332e0c98236d1::t_c431dc5451f2b5 1-67,69-104,106-108
+  s_c332e0c98236d1::t_1b68c9254157a2 68
+packages/model-engine/harness/demo/generate.worker.ts
+  s_c332e0c98236d1::t_03c46a839ea11c 1-5,11-23
+  s_c332e0c98236d1::t_4dcf98b6b5b18e 6-10
+packages/model-engine/harness/demo.html
+  s_c332e0c98236d1::t_c21767d028ed32 46-47
+  s_c332e0c98236d1::t_2b7a23fb518292 1-45,48-88,91-93
+  s_c332e0c98236d1::t_c95a7544d97a25 89-90
+packages/model-engine/harness/demo/catalog.ts
+  s_c332e0c98236d1::t_8851719f21272c 1-141
+packages/model-engine/harness/fetch-samples.ts
+  s_c332e0c98236d1::t_ce74194d08c863 30-31
+packages/model-engine/harness/e2e/demo-shots.pw.ts
+  s_c332e0c98236d1::t_d3bc5c668edcb7 1-28,31-34,38-41,43-44,51-52,54-105,121,133
+  s_c332e0c98236d1::t_c95a7544d97a25 29-30,35-37,42,45-50,53
+  s_d507f15b9d0636::t_1010fbd56f864d 106-120,122-132,134-136
+packages/model-engine/.gitignore
+  s_c332e0c98236d1::t_ae0928a97ca4a2 4
+packages/model-engine/harness/demo/demo.css
+  s_c332e0c98236d1::t_2b8c613fd78fb6 14,43,325,511-516,1094
+  s_c332e0c98236d1::t_6ede3505254c95 1-13,15-42,44-324,326-510,517-1093,1095-1131,1134-1148
+  s_c332e0c98236d1::t_31ebaa0b3ac3e1 1132-1133
+packages/model-engine/harness/demo/sources.ts
+  s_c332e0c98236d1::t_6192c5977028de 1-245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "467bc33d8655f19d8e6b6171b5bb2e2033773372",
+  "prompts": {},
+  "sessions": {
+    "s_c332e0c98236d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74f6c33c-6f60-4398-aa63-46936bb89b64",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d507f15b9d0636": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1c040451-2b19-4690-afbe-4ffbb6d36ec7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

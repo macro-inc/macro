@@ -1,0 +1,128 @@
+crates/integrations/connectors/outbound/src/lib.rs
+  s_f2840e18cf3cd5::t_cf8b46ad39a4f5 11-12,16-19,41-42
+crates/integrations/connectors/outbound/src/rollout_flag.rs
+  s_8c0696bd26f944::t_85e44d8427b3c5 25
+  s_904783008aded4::t_00bfa5f56e5c66 20
+  s_904783008aded4::t_05fdf587aa1308 4,8,26,34,60,72
+crates/integrations/connectors/inbound/src/axum_router/test.rs
+  s_8c0696bd26f944::t_85e44d8427b3c5 210-211
+crates/integrations/connectors/outbound/src/composition.rs
+  s_f2840e18cf3cd5::t_cf8b46ad39a4f5 24
+  s_8c0696bd26f944::t_85e44d8427b3c5 235
+crates/importers/import_linear/src/client/test.rs
+  s_f2840e18cf3cd5::t_bfda05e1062692 97-98
+crates/integrations/connectors/core/src/resolve.rs
+  s_904783008aded4::t_00bfa5f56e5c66 66,179,181-182,200,237
+  s_f2840e18cf3cd5::t_cf8b46ad39a4f5 17,76,201-204,240-242
+  s_f2840e18cf3cd5::t_8902d52a822996 31,36,64,177
+rules/ast-grep/rust-connector-service-flag-in-rollout-flag.yml
+  s_d501de48706d50::t_9701d3e65f87b0 1,4,6-15,17-20,24,26
+crates/ai/sessions/agent_harness/outbound/src/connected_apps/test.rs
+  s_8c0696bd26f944::t_85e44d8427b3c5 22-23
+crates/integrations/connectors/outbound/src/macro_connect/source/test.rs
+  s_8c0696bd26f944::t_85e44d8427b3c5 211,219
+crates/importers/import_attio/outbound/src/client/test/connection.rs
+  s_f2840e18cf3cd5::t_bfda05e1062692 404-405
+services/agent_harness_service/src/cognition/server/test.rs
+  s_f2840e18cf3cd5::t_bfda05e1062692 114-115
+crates/importers/import/outbound/src/mcp_slack_source/test.rs
+  s_f2840e18cf3cd5::t_bfda05e1062692 643-644
+crates/integrations/connectors/outbound/src/rollout_flag/test.rs
+  s_f2840e18cf3cd5::t_cf8b46ad39a4f5 48,67
+  s_8c0696bd26f944::t_85e44d8427b3c5 29,37-38,50-52,57-58,60-62,66,69,74,76
+crates/importers/import_notion/outbound/src/connected/test.rs
+  s_f2840e18cf3cd5::t_bfda05e1062692 110-111,126-127
+crates/integrations/granola_sync/outbound/src/accounts/test/reconcile.rs
+  s_8c0696bd26f944::t_85e44d8427b3c5 412-413
+crates/integrations/connectors/core/src/ports.rs
+  s_904783008aded4::t_00bfa5f56e5c66 26-28,38
+  s_904783008aded4::t_8e79518fddbc13 301
+crates/integrations/connectors/outbound/src/fake/source.rs
+  s_8c0696bd26f944::t_85e44d8427b3c5 148,150,203
+crates/integrations/connectors/core/src/resolve/test/properties.rs
+  s_904783008aded4::t_00bfa5f56e5c66 103,106-107,178,183-185,204,208-209,228,232-233,238,241-242,254-255,260,271,275-276,291,295-296,301,303,315,324,328,330,348,353-354,376,380-381
+  s_904783008aded4::t_0dcc48edc5d2ce 33,84,86-87,102
+crates/integrations/connectors/outbound/src/fake/service_test.rs
+  s_f2840e18cf3cd5::t_cf8b46ad39a4f5 13
+  s_8c0696bd26f944::t_85e44d8427b3c5 109,133,157,263,312,323,357,363,384,641,684,717,771,906,961,963,1070-1071
+crates/importers/import_tracker/outbound/src/connection/test.rs
+  s_f2840e18cf3cd5::t_bfda05e1062692 119-120,137-138
+crates/integrations/connectors/outbound/src/fake.rs
+  s_f2840e18cf3cd5::t_cf8b46ad39a4f5 19,227,292-295,349-353
+  s_8c0696bd26f944::t_85e44d8427b3c5 208,221,302,395,399
+crates/integrations/granola_sync/outbound/src/api/test.rs
+  s_8c0696bd26f944::t_85e44d8427b3c5 152-153
+crates/integrations/granola_sync/outbound/src/pg_repo/test.rs
+  s_8c0696bd26f944::t_85e44d8427b3c5 265-266
+services/agent_harness_service/src/routine_sessions/test.rs
+  s_f2840e18cf3cd5::t_bfda05e1062692 63-64
+crates/integrations/connectors/core/src/resolve/test.rs
+  s_904783008aded4::t_818fb56f29329c 168,173,175,187,191,193,206,208,212,224,226,230,236,1010
+  s_904783008aded4::t_00bfa5f56e5c66 75-76,89,244,260,277,279,282,293,295,298,304,309,311,327,329,345,358,371,391,409-410,424,441,461,463,477,509,526,541,558,576,597,614,633,657,678,684,698,709,711-712,735,744,747,756,759,776,805,825,840,864,886-888,891,894,906-907,910-911,926,947,970,999
+  s_f2840e18cf3cd5::t_cf8b46ad39a4f5 5,129,145,152-153
+  s_f2840e18cf3cd5::t_dd6b57b1137f94 126,163-164,242,996,1004
+services/agent_harness_service/src/cognition/api/tool_selection/test.rs
+  s_f2840e18cf3cd5::t_bfda05e1062692 190-191
+crates/integrations/granola_sync/outbound/src/accounts/test.rs
+  s_8c0696bd26f944::t_85e44d8427b3c5 36-37
+crates/ai/teammates/agent_egress/outbound/src/mcp_credentials/test.rs
+  s_8c0696bd26f944::t_85e44d8427b3c5 139-140,475-476
+crates/integrations/connectors/core/src/catalog.rs
+  s_8c0696bd26f944::t_85e44d8427b3c5 79,83
+crates/integrations/granola_sync/outbound/src/accounts/test/reconcile/backfill.rs
+  s_8c0696bd26f944::t_85e44d8427b3c5 165-166
+rules/ast-grep-tests/rust-connector-service-flag-in-rollout-flag-test.yml
+  s_d501de48706d50::t_9701d3e65f87b0 1,4,7,9,12,14,16
+crates/integrations/connectors/outbound/src/macro_connect/source.rs
+  s_8c0696bd26f944::t_85e44d8427b3c5 130,145
+crates/importers/import_drive/outbound/src/client/test.rs
+  s_f2840e18cf3cd5::t_bfda05e1062692 487-488
+crates/integrations/connectors/outbound/src/fake/service_test/remove_all.rs
+  s_8c0696bd26f944::t_85e44d8427b3c5 24
+crates/integrations/connectors/core/src/service.rs
+  s_f2840e18cf3cd5::t_cf8b46ad39a4f5 6,13-14,591-593
+  s_904783008aded4::t_00bfa5f56e5c66 270,278,297,304,336-337,341,343,348,355-356,362,406,409-411,413,435,446-447,450,453-455,458,461
+  s_f2840e18cf3cd5::t_b2c3e57fbac583 16,200,204,207,212,214,268,586
+rules/ast-grep-tests/__snapshots__/rust-connector-service-flag-in-rollout-flag-snapshot.yml
+  s_d501de48706d50::t_3a82890ebcdbc8 1-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7d6a20d16cb69af7e5b2b29ad71dbe63fbae947e",
+  "prompts": {},
+  "sessions": {
+    "s_8c0696bd26f944": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5183c3b3-4885-4fbe-882d-25d7b1739ea3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_904783008aded4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3932bab6-ef2a-43ba-94cb-36d97c0b5844",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d501de48706d50": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f4058359-e40b-438b-bc91-4289e547b89d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f2840e18cf3cd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ab48ca1-2fb8-49ef-9d62-9db02dd396d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

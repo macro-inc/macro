@@ -1,0 +1,105 @@
+apps/web/src/macrocn/stories/curated/time-tracking/TimeTracking.story.tsx
+  s_5bda9977027cd5::t_b0b1529c52d26e 7-43
+  s_5bda9977027cd5::t_9585006243c62a 1-6,44-103
+apps/web/src/macrocn/stories/curated/drive-view/Drive.story.tsx
+  s_5bda9977027cd5::t_28eafd2b48fdd9 68,70-75,83-91,94-96,99-101,104
+apps/web/src/macrocn/families/routine-steps.tsx
+  s_5bda9977027cd5::t_eddf97f5b91f34 1-6,8-44,46-62
+  s_5bda9977027cd5::t_82208d7dd8d126 7,45
+apps/web/src/macrocn/fixtures/routines.ts
+  s_5bda9977027cd5::t_eddf97f5b91f34 1-150
+apps/web/src/macrocn/stories/curated/components/gantt/gantt.story.tsx
+  s_5bda9977027cd5::t_0aee1152330f50 16
+apps/web/src/macrocn/stories/curated/components/gantt/scene.tsx
+  s_5bda9977027cd5::t_0aee1152330f50 8
+apps/web/src/macrocn/fixtures/task-catalog.ts
+  s_5bda9977027cd5::t_4838e6aba74d43 1-38
+apps/web/src/macrocn/fixtures/index.ts
+  s_5bda9977027cd5::t_eddf97f5b91f34 19
+  s_5bda9977027cd5::t_4838e6aba74d43 20
+  s_5bda9977027cd5::t_0aee1152330f50 14
+  s_5bda9977027cd5::t_3c46bfe55e6550 18
+apps/web/src/macrocn/stories/curated/routines/RoutineSteps.story.tsx
+  s_5bda9977027cd5::t_82208d7dd8d126 1-96
+apps/web/src/macrocn/families/gantt.tsx
+  s_5bda9977027cd5::t_0aee1152330f50 4
+apps/web/src/macrocn/stories/curated/routines/Routines.story.tsx
+  s_5bda9977027cd5::t_f7059b6b2e2f49 5-20
+  s_5bda9977027cd5::t_0ef4c07709090d 1-4,21-209
+apps/web/src/macrocn/stories/curated/database/TimelineContextMenu.story.tsx
+  s_5bda9977027cd5::t_0aee1152330f50 7
+apps/web/src/macrocn/fixtures/tasks.ts
+  s_5bda9977027cd5::t_4838e6aba74d43 39-40,82,87
+apps/web/src/macrocn/families/home-view.tsx
+  s_e7c146f8110fa4::t_67ecb4810f559e 1-43
+apps/web/src/macrocn/families/task-composer.tsx
+  s_4173ff91ac3cbc::t_1d7f02a0330da0 1-101
+apps/web/src/macrocn/families/time-tracking.tsx
+  s_5765fc8bb40a85::t_7a3f96a1204b04 1-101
+apps/web/src/macrocn/fixtures/time-tracking.ts
+  s_5765fc8bb40a85::t_3135efcb31866a 1-56
+apps/web/src/macrocn/stories/curated/home/Home.story.tsx
+  s_e7c146f8110fa4::t_cf529091d1310d 1-143
+apps/web/src/macrocn/stories/curated/task-composer/TaskComposerParts.story.tsx
+  s_ba6db3817897e9::t_6ee0463b137ec0 1-92
+apps/web/src/macrocn/stories/curated/task-templates/TaskTemplates.story.tsx
+  s_ba6db3817897e9::t_0712421824df45 1-80
+apps/web/src/macrocn/stories/curated/tasks-view/TasksHeader.story.tsx
+  s_d4ddd56d49ee39::t_d0343ba4d9cb3a 42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "35f48773577c145da07409a5d349cd675c3efe95",
+  "prompts": {},
+  "sessions": {
+    "s_4173ff91ac3cbc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b02e460-3733-4868-9c3e-2a94244a1324",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_5765fc8bb40a85": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103fe21d-ae58-4638-8e3d-3a02cd5163ea",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_5bda9977027cd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5f1963aa-8f5f-4ea2-8599-73b946ed86f5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ba6db3817897e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "852279a6-1b83-4284-a491-1f620a3c7fa0",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d4ddd56d49ee39": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5cd91166-3bf0-4cde-b082-a35e89d58439",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e7c146f8110fa4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd52abe7-479d-4345-b21a-2435a4a73ba4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,37 @@
+packages/model-engine/harness/fetch-samples.ts
+  s_4467f71c519ac0::t_af7d16d6aabd4f 83-90
+packages/model-engine/harness/src/main.ts
+  s_4467f71c519ac0::t_511e41ed847bcd 5-6,9,15,18,23,25,45-50,87-89,95-100,105-126,149-151,153-161,163,170,174,231-258,297
+  s_4467f71c519ac0::t_e52ab04ae16d3c 90-93
+  s_4467f71c519ac0::t_b608184134d86d 259
+packages/model-engine/harness/e2e/load.pw.ts
+  s_4467f71c519ac0::t_918e1ad37d3626 1-126,128-239,248-278
+  s_4467f71c519ac0::t_615495738d1307 279-281,304-322,326-329,332-349,353-357
+  s_4467f71c519ac0::t_0c3a0d337ee6c9 127,240-247
+  s_4467f71c519ac0::t_e52ab04ae16d3c 288-293,323-325,330-331
+  s_4467f71c519ac0::t_23ac297187be3d 282-287,294-303,350-352
+packages/model-engine/harness/src/decoders.ts
+  s_4467f71c519ac0::t_d1e009363162bd 1-6,9-17
+  s_4467f71c519ac0::t_f56da584e8ad1a 7
+  s_4467f71c519ac0::t_e52ab04ae16d3c 8
+packages/model-engine/harness/src/samples.ts
+  s_4467f71c519ac0::t_d1e009363162bd 1-72
+packages/model-engine/src/testing/index.ts
+  s_4467f71c519ac0::t_af7d16d6aabd4f 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "27f3edb3a3125f11bbe1511965d51efa543704df",
+  "prompts": {},
+  "sessions": {
+    "s_4467f71c519ac0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a10b5a33-b417-49fb-917d-c69b95a026ed",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

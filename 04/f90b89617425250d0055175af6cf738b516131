@@ -1,0 +1,25 @@
+crates/agent_language/tests/support/table_strategy.rs
+  s_ad2b174e5eab3c::t_dbf70b7fba4bac 1-179
+crates/agent_language/tests/table.rs
+  s_ad2b174e5eab3c::t_fea1152ca39562 1-41
+crates/agent_language/tests/fixtures/tables/derive_sdk.py
+  s_ad2b174e5eab3c::t_d7361d61b40c36 1-119
+crates/agent_language/tests/fixtures/tables/sdk.json
+  s_ad2b174e5eab3c::t_d7361d61b40c36 1-8235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "04f90b89617425250d0055175af6cf738b516131",
+  "prompts": {},
+  "sessions": {
+    "s_ad2b174e5eab3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6bba480d-18ac-45fd-b318-7fa2f113f146",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,30 @@
+apps/web/src/components/list/find/ListFindBar.tsx
+  s_0a899b04421f3d::t_418bba80dc2933 25,92
+apps/web/src/lib/queries/soup/find.test.ts
+  s_0a899b04421f3d::t_858006bc786880 101-110
+apps/web/src/lib/queries/soup/find.ts
+  s_0a899b04421f3d::t_3364bc48ebf6ca 12
+  s_0a899b04421f3d::t_4561af7ebd4e0f 44-45,130-140,144-145,147,151-158,161,166-169,335-339,341-344,379,400,412
+  s_0a899b04421f3d::t_858006bc786880 146
+  s_0a899b04421f3d::t_33f66ece86a0ca 233,312
+  s_0a899b04421f3d::t_d32f1b5c1715be 13,193-198,226-229,273-279,348-358,360-361,411,426
+apps/web/src/lib/queries/soup/find-live.ts
+  s_0a899b04421f3d::t_d32f1b5c1715be 38-42,61-68
+  s_0a899b04421f3d::t_3364bc48ebf6ca 4,21-22,30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "044e328dc91944c5bbcd0d484992a934e14787ed",
+  "prompts": {},
+  "sessions": {
+    "s_0a899b04421f3d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "63ab50f3-1cd3-42f3-a67e-75a1b4839bf2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

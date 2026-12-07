@@ -1,0 +1,67 @@
+crates/connect_store/src/account_store.rs
+  s_30572580766a73::t_8c067f381f3fe7 79-82,84,87,101,122,133-136,145,153-158,160,162,164,166,168,170,173-175,213-215,228-229,231-232,247,251-253,255,257,262,265-268,278,292,295,297-299,301,310-316,319,328-329,331-338,342,354-355,357,362,365-366,369-370,372-375,380,384-386,390-392,417,421-425,430,433-434,447,449-452,467,470-473,486-487,489-490,499,509,517,520-522,535-537,542
+  s_30572580766a73::t_d47a7d250cfdd1 254,256,293-294
+  s_30572580766a73::t_3cfe0ff305c174 296,300
+crates/connect_store/queries/record_active_user.sql
+  s_30572580766a73::t_8c067f381f3fe7 1
+crates/connect_store/.sqlx/query-00622fb6345dd5baad23c1e17eb04ae8a09ed1a0961de77b919680fca94fa96c.json
+  s_30572580766a73::t_49173d8c827e2a 1-22
+crates/connect_store/.sqlx/query-056b8afef60e698bbe023a3233180f9814fa10c1560f4022687d2f3a92834822.json
+  s_30572580766a73::t_77485a3a517eeb 1-18
+crates/connect_store/.sqlx/query-2d4ba6ef3ebede67715e8bde14dc85da7e34a2a15bc76191928ea31bb92e6b1a.json
+  s_30572580766a73::t_f4b71e59bcc3b3 1-23
+crates/connect_store/.sqlx/query-36dd88ed71368a0a595a3288b1e8dbf89252b92163c5c8a0b892b4385c2a8b1f.json
+  s_30572580766a73::t_60de96decd4752 1-17
+crates/connect_store/.sqlx/query-41da56b6cbacf49409c45a1d5943aa4b005e36a137633205ea9ea1bf6de4e548.json
+  s_30572580766a73::t_ea2f42c8178549 1-56
+crates/connect_store/.sqlx/query-43ddbc34352e90d08b736be463b5a77e4d1da87884188350431862aea838a5fb.json
+  s_30572580766a73::t_a53e0cd83d17fe 1-17
+crates/connect_store/.sqlx/query-4ec508f65685653d17a44b28e9915bd561791ccf2dc0cf42a9dc65997673ed31.json
+  s_30572580766a73::t_95ffc5ff5c673f 1-132
+crates/connect_store/.sqlx/query-5099ad629e44e3c3e7e9233e1139addb891879c3bd27607c900c287ae8c918c2.json
+  s_30572580766a73::t_c5f1ceb5cfa1a9 1-46
+crates/connect_store/.sqlx/query-50ce9c9731f397a5f7ee25c9a0a8109a73fb667321d42719cb09bfa46560c45d.json
+  s_30572580766a73::t_1d422a39ef3561 1-14
+crates/connect_store/.sqlx/query-68470d1b7c1013946acd94f6e4b42d63802565854ad989bc1fadfa7def1f3069.json
+  s_30572580766a73::t_5ccddd76fd4169 1-22
+crates/connect_store/.sqlx/query-8b6f0d60bf4b34919ac3b52873403dc84e44b3418c0d22d130333997a51fd622.json
+  s_30572580766a73::t_a568bd073ed5d0 1-52
+crates/connect_store/.sqlx/query-8e2f59b9141c9a1d097b2cbd80550dff127a162d82ab5d28189bcc774954d162.json
+  s_30572580766a73::t_42d4505477f778 1-17
+crates/connect_store/.sqlx/query-962b3e6ab1e464fd9904994331a1141b8d6500b33001ebcfdb011bb969e29913.json
+  s_30572580766a73::t_6057861c30f44f 1-23
+crates/connect_store/.sqlx/query-990a67d89e3b8ef93c6ffc23fc0ddfa492b9c86d3f9456465879e0084430ad39.json
+  s_30572580766a73::t_b145f6e8f3cf2c 1-28
+crates/connect_store/.sqlx/query-9f2fda7952a4b318c95d1dcd58081815585931afb7b68314b0bc63e24be8b86b.json
+  s_30572580766a73::t_84ddb37dae4045 1-15
+crates/connect_store/.sqlx/query-a6bf2449026f3596c6e7ead28216dde241733feeb1517d35db6c5209a0a138f4.json
+  s_30572580766a73::t_9e754359d661ad 1-23
+crates/connect_store/.sqlx/query-bc88514d2b59a822d267c8dd2b34b84deaca19ecf20febb1e1958c54fc9eec33.json
+  s_30572580766a73::t_b11fdb2371e613 1-54
+crates/connect_store/.sqlx/query-ccf92550fa0713ab30f6adf452ea28f4a1e5bd67b8b4c7fcccc6a829e1c57e32.json
+  s_30572580766a73::t_19d1079d24dd9b 1-20
+crates/connect_store/.sqlx/query-de710632d239bd476dcb561e3121645e8ca80a09e74396d667c3f3edd585d396.json
+  s_30572580766a73::t_11e103211493e8 1-24
+crates/connect_store/.sqlx/query-f1642908ea36310132b9ead795edaa43c041c8a727180df5d14c02a8667653f5.json
+  s_30572580766a73::t_ce6e09d598764f 1-16
+crates/connect_store/.sqlx/query-fa8c802ebfc4383c9a93c3b2f5cc23ca6f39d3be3f3ad1ba40dfd4db2918dc02.json
+  s_30572580766a73::t_469de930384b45 1-52
+crates/connect_store/.sqlx/query-fb076510091b444abc6be2e75f7f6ee775dc7ccc9f446fcca0032237499b1877.json
+  s_30572580766a73::t_6ddcb520777775 1-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ff296def53f6b336f3988ce2d873ec7362c27999",
+  "prompts": {},
+  "sessions": {
+    "s_30572580766a73": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ff416c9b-04a3-4101-aaca-afaea8d6af89",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

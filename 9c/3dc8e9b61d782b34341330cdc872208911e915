@@ -1,0 +1,24 @@
+apps/web/src/features/routines/draft-storage.test.ts
+  s_b0d06207907ff6::t_614983d1a29462 78-80,97-99,101-102
+  s_b0d06207907ff6::t_6fbc956af262fc 82,94-96,103-126
+  s_b0d06207907ff6::t_4b17bf8424b910 100
+apps/web/src/features/routines/draft-storage.ts
+  s_b0d06207907ff6::t_2a0b65a2691e8c 1,12-14,16-21,23-42,115,169,175-178,180,183,190,192,198,203,205
+  s_b0d06207907ff6::t_5a98dffa7e3c33 22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9c3dc8e9b61d782b34341330cdc872208911e915",
+  "prompts": {},
+  "sessions": {
+    "s_b0d06207907ff6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0a1ed93d-646c-4d2d-a698-c3888b576887",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+crates/integrations/connectors/outbound/src/fake/test.rs
+  s_bb55ed219b6f13::t_ca948a1ff2b993 106,109-123
+  s_bb55ed219b6f13::t_e122ddb2cd351a 107-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4c1f0e8b652ccf1ce764a1fac593853ed2d0eeda",
+  "prompts": {},
+  "sessions": {
+    "s_bb55ed219b6f13": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dcd98ff6-ea5d-4911-a36e-c1329d5619e9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

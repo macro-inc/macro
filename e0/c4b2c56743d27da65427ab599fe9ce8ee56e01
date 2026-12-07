@@ -1,0 +1,28 @@
+crates/connect_vendor_mock/src/fleet.rs
+  s_f9a12e8bfe69d7::t_a2e0cc1f3862b9 85-90
+  s_f9a12e8bfe69d7::t_3a19035a685ebd 91
+Cargo.lock
+  s_f9a12e8bfe69d7::t_9f5cf20bf4fdb2 5851
+crates/connect_vendor_mock/Cargo.toml
+  s_f9a12e8bfe69d7::t_a2e0cc1f3862b9 21
+crates/connect_vendor_mock/tests/it/discovery.rs
+  s_f9a12e8bfe69d7::t_a2e0cc1f3862b9 203,211-217
+crates/connect_vendor_mock/src/server.rs
+  s_f9a12e8bfe69d7::t_a2e0cc1f3862b9 23-24,102-103,106-107,150-157,159,162-163,167-173,329
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e0c4b2c56743d27da65427ab599fe9ce8ee56e01",
+  "prompts": {},
+  "sessions": {
+    "s_f9a12e8bfe69d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6d08832a-3f5a-4551-8bbc-39d63165653f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

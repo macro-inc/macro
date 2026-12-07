@@ -1,0 +1,35 @@
+apps/web/src/macrocn/STRATEGIES.md
+  s_a63d7b7f6fb5f3::t_e1d05df8938ae6 1-167
+apps/web/src/macrocn/assignments.tsv
+  s_ca5cfd1ff9f395::t_8e126005dc5d86 1-2031
+apps/web/src/macrocn/inventory.tsv
+  s_a63d7b7f6fb5f3::t_f8f3aa54d7abfb 2-5177
+apps/web/src/macrocn/registry.ts
+  s_ca5cfd1ff9f395::t_7539c964c48ad2 5-9,12,82
+apps/web/src/macrocn/types.ts
+  s_ca5cfd1ff9f395::t_a9e215f4cf1921 16-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "658bda1a3e1f1d12012fe058beb1b5d49c329711",
+  "prompts": {},
+  "sessions": {
+    "s_a63d7b7f6fb5f3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "76bf7da1-6863-4f5b-bb26-74498b1dc267",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ca5cfd1ff9f395": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6e318d13-b116-44ad-826c-9966de133d33",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

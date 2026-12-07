@@ -1,0 +1,50 @@
+apps/web/src/features/channel/Channel/create-channel-live-find.ts
+  s_c8cd1a478013ea::t_48bf7e837356ae 501-507
+  s_c8cd1a478013ea::t_685cf4e4ce892c 342-346,351-360,367,381-384,405-407,498-500,508-513,534-541,543-552,585-606,614-617,654,683-686,714-715,723,736,738,743-746,868-870
+apps/web/src/features/channel/Channel/channel-find-matches.test.ts
+  s_c8cd1a478013ea::t_6f063ef1e1e64d 225-235
+crates/opensearch_client/src/search/channels.rs
+  s_c8cd1a478013ea::t_8925e71f7cb2b6 79,120,126-133,148-151,260-262
+  s_c6885bc6a032a9::t_05ee34484c103a 302-309
+crates/opensearch_client/src/search/channels/test.rs
+  s_c8cd1a478013ea::t_37a2124af55950 281-282,284-286
+  s_c6885bc6a032a9::t_6761c942735389 287-289,291
+apps/web/src/features/channel/Channel/channel-find-matches.ts
+  s_088af639dfe27e::t_036c07266f7465 164-166,190,196-201
+apps/web/src/lib/core/component/createFindBarController.ts
+  s_088af639dfe27e::t_4a106d20487e0d 297-298,399
+crates/search_service/src/api/search/channel.rs
+  s_c6885bc6a032a9::t_d3cf3fb58888c7 443
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b667137c25a9cf24eb4f37c4d7788945f2dc381b",
+  "prompts": {},
+  "sessions": {
+    "s_088af639dfe27e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28ced192-2f03-4383-b94d-1229ee96c4b7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_c6885bc6a032a9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1e95d8a8-2f4e-4ca9-ae42-2fa3cfe502d7",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_c8cd1a478013ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df0d5b27-ae9b-4ef7-9565-643645977787",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

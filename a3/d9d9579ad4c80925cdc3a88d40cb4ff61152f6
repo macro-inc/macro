@@ -1,0 +1,41 @@
+apps/web/src/features/settings/connections/integrations-view.tsx
+  s_ce0993b834c385::t_6ccd4d3b9c9b53 156
+  s_ce0993b834c385::t_964f66b61ba0cd 54
+apps/web/src/vite-env.d.ts
+  s_ce0993b834c385::t_a3c9151ea2c492 50
+apps/web/src/features/settings/connections/integrations-view.test.tsx
+  s_ce0993b834c385::t_700e1e370e413e 32-35
+apps/web/src/features/settings/connections/outage-banner.tsx
+  s_ce0993b834c385::t_572fbc2865752e 16,18-37
+  s_ce0993b834c385::t_849353f7e01916 1-15,17,38-39
+apps/web/src/features/settings/browser-test/integrations-list/integrations-list.browser.e2e.ts
+  s_ce0993b834c385::t_32324430ab1171 111-131
+apps/web/src/lib/i18n/locales/en/settings-integrations.ts
+  s_ce0993b834c385::t_3aed5cc1f09118 1-5
+apps/web/src/lib/i18n/locales/en.ts
+  s_ce0993b834c385::t_a3c9151ea2c492 56,134
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_ce0993b834c385::t_3aed5cc1f09118 1138-1148
+docs/agent-guide/settings.md
+  s_ce0993b834c385::t_bde59b23a030c8 990-995
+apps/web/src/features/settings/browser-test/integrations-list/fixture.tsx
+  s_ce0993b834c385::t_6b0a83b4766a4b 5,15,20,23,113-115
+apps/web/src/features/settings/connections/outage-banner.test.ts
+  s_ce0993b834c385::t_9926bd6fb8bcf2 1-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a3d9d9579ad4c80925cdc3a88d40cb4ff61152f6",
+  "prompts": {},
+  "sessions": {
+    "s_ce0993b834c385": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f4d8df13-a253-4782-9cca-124762e6b8b1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

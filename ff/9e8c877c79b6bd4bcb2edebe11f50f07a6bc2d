@@ -1,0 +1,37 @@
+crates/connector/connector_testkit/src/contracts/tokens.rs
+  s_645d41e5d9078b::t_7e1995c14edee3 1,4,8,14,19,26,43,90,92
+  s_645d41e5d9078b::t_5389e53a44d50c 91,93
+crates/connector/connector_testkit/tests/contracts.rs
+  s_645d41e5d9078b::t_7e1995c14edee3 12,95-96,100
+crates/connector/connector_testkit/tests/contracts/bite.rs
+  s_645d41e5d9078b::t_7e1995c14edee3 573,582,593-594,601,605-608,613,616
+  s_645d41e5d9078b::t_0d4f2e51ebc387 14-15
+crates/connector/connector_testkit/src/adapters/tokens.rs
+  s_645d41e5d9078b::t_b0c808bdb457e9 1,24
+  s_645d41e5d9078b::t_7e1995c14edee3 9,14,19,26,30,39,47,60,66,72
+crates/connector/connector_testkit/src/adapters.rs
+  s_645d41e5d9078b::t_7e1995c14edee3 20
+crates/connector/connector/core/src/service.rs
+  s_645d41e5d9078b::t_7e1995c14edee3 24
+crates/connector/connector_testkit/src/world.rs
+  s_645d41e5d9078b::t_7e1995c14edee3 22,90,129
+  s_645d41e5d9078b::t_b0c808bdb457e9 89
+crates/connector/connector_testkit/src/adapters/tokens/test.rs
+  s_645d41e5d9078b::t_7e1995c14edee3 11,16,26,28,36-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ff9e8c877c79b6bd4bcb2edebe11f50f07a6bc2d",
+  "prompts": {},
+  "sessions": {
+    "s_645d41e5d9078b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "08d81c95-fdf6-4396-8355-0a17fb424c9e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,22 @@
+rules/ast-grep/ts-model-engine-no-macro-imports.yml
+  s_fac9d866fc83a5::t_cadf595ad4d579 4
+  s_fac9d866fc83a5::t_5acebc740613c7 11-13,18
+rules/ast-grep-tests/ts-model-engine-no-macro-imports-test.yml
+  s_fac9d866fc83a5::t_cadf595ad4d579 8,16-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "99c4cfca33cb14fc130f8bf259e53db4c63d1353",
+  "prompts": {},
+  "sessions": {
+    "s_fac9d866fc83a5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6145325e-ceab-470f-8d20-7a6ba3ab07ec",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

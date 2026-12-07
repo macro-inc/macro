@@ -1,0 +1,55 @@
+apps/web/src/lib/i18n/locales/en.ts
+  s_b445ad76ff6461::t_fd67ca8352b584 8,94
+apps/web/src/features/agent-permissions/components/permission-source.tsx
+  s_b445ad76ff6461::t_75c1e159f083fe 102,125,141-145,157,159
+  s_b445ad76ff6461::t_9146c89582e0ae 147-150
+  s_b445ad76ff6461::t_ea1ff8696fe764 1-101,103-124,126-140,146,151-156,158,160-168
+apps/web/src/features/agent-permissions/components/entity-picker.tsx
+  s_b445ad76ff6461::t_c2209f2f22c1d2 1-17,19-20,29,31-34,39-57,59-66,68-83
+  s_b445ad76ff6461::t_a6d72b6a27c536 18,21-28,30,58,67
+  s_b445ad76ff6461::t_9146c89582e0ae 35-38
+apps/web/src/features/agent-permissions/components/permission-table.tsx
+  s_b445ad76ff6461::t_ebd670b63b3410 1-2,4-71,73-163,165-266,268-301
+  s_b445ad76ff6461::t_9146c89582e0ae 3,72,164,267
+apps/web/src/features/agent-permissions/components/entity-icon.tsx
+  s_b445ad76ff6461::t_c2209f2f22c1d2 1-51
+apps/web/src/features/agent-permissions/index.ts
+  s_b445ad76ff6461::t_b9ad4123480fb7 2,17-19,21,40-42,44-53
+  s_b445ad76ff6461::t_6ccaef36a3ed39 43
+  s_b445ad76ff6461::t_7052ee44692325 20
+  s_b445ad76ff6461::t_9146c89582e0ae 8,26-27
+apps/web/src/features/agent-permissions/components/permission-table-skeleton.tsx
+  s_b445ad76ff6461::t_581528268ad976 1-21
+apps/web/src/features/agent-permissions/views/new-agent-permissions.tsx
+  s_b445ad76ff6461::t_0b009f3850d4c0 1-126
+apps/web/src/lib/i18n/locales/en/agent-permissions.ts
+  s_b445ad76ff6461::t_9146c89582e0ae 49-50
+  s_b445ad76ff6461::t_fd67ca8352b584 1-40,43-47,51-62
+  s_b445ad76ff6461::t_949e258e339bb2 41-42,48
+apps/web/src/features/agent-permissions/views/agent-permissions-panel.tsx
+  s_b445ad76ff6461::t_606e8410fe188b 1-2,4-5,14-21,27-114,116-160,167-200
+  s_b445ad76ff6461::t_9146c89582e0ae 6-13,22-26,115
+  s_b445ad76ff6461::t_213f2f7a594a25 3,161-166
+apps/web/src/features/agent-permissions/components/permission-select.tsx
+  s_b445ad76ff6461::t_9146c89582e0ae 38-41
+  s_b445ad76ff6461::t_40c396ae2da14f 1-37,42-46
+apps/web/src/features/agent-permissions/components/settings-wording.ts
+  s_b445ad76ff6461::t_ba6dedd4432255 1,3-35,47
+  s_b445ad76ff6461::t_ae2107c46e62ea 2,36-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "52b21411c441697d0898ca0b1cdb370c979fbc57",
+  "prompts": {},
+  "sessions": {
+    "s_b445ad76ff6461": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c93ee9c2-5936-4f6e-8ab3-e3c4efbaa03b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

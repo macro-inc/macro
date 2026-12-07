@@ -1,0 +1,19 @@
+docs/agent-guide/tasks.md
+  s_be904517fa7b0a::t_5c61dbb1010b80 23-25,397-399,407-411
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "734635abb4a3859f45a796b7cce5c12f6ec6e0c5",
+  "prompts": {},
+  "sessions": {
+    "s_be904517fa7b0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "920fb95a-0f01-4811-8def-4a16107d7371",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+tooling/teammates_admin/AGENTS.md
+  s_7177ab7478e6e1::t_abbed7d0436b65 10
+  s_7177ab7478e6e1::t_ed4908a00739e8 6-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "177620d1b32662cc796bbebbb9ffdcad5840e1c9",
+  "prompts": {},
+  "sessions": {
+    "s_7177ab7478e6e1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "136cf516-b3fc-4bfe-9f5a-fe4f82f5f9c6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

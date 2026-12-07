@@ -1,0 +1,21 @@
+apps/web/src/macrocn/stories/curated/block-canvas/CanvasInspector.story.tsx
+  s_4173ff91ac3cbc::t_0078c3e1e1db18 1-29
+apps/web/src/macrocn/families/canvas-view.tsx
+  s_4173ff91ac3cbc::t_e8b54b83c20dfb 1-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "87e3a73cf12e96664838e4b6573246edfe080e65",
+  "prompts": {},
+  "sessions": {
+    "s_4173ff91ac3cbc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b02e460-3733-4868-9c3e-2a94244a1324",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

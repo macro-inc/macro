@@ -1,0 +1,33 @@
+crates/call/src/domain/ports.rs
+  s_78fe551b88c731::t_759d9fa2353275 36-42
+crates/call/src/outbound/livekit_rtc_client.rs
+  s_78fe551b88c731::t_759d9fa2353275 598-601
+crates/call/src/outbound/livekit_rtc_client/test.rs
+  s_78fe551b88c731::t_759d9fa2353275 335
+crates/call/src/domain/service/test.rs
+  s_78fe551b88c731::t_759d9fa2353275 599-602
+crates/call/src/domain/service.rs
+  s_78fe551b88c731::t_759d9fa2353275 62-68,2256-2257,2300
+crates/call/src/domain/service/test/recording.rs
+  s_78fe551b88c731::t_759d9fa2353275 312-315,336-339,839-842,873,1089-1091,1115-1117,1175-1179,1295-1298
+crates/call/src/outbound/pg_call_repo.rs
+  s_78fe551b88c731::t_759d9fa2353275 39-43
+crates/call/src/outbound/pg_call_repo/recording/test.rs
+  s_78fe551b88c731::t_759d9fa2353275 297-300,315-320,361-365,389-393,401-405,499,519-526,562-564,572-574
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c0353fd2b820900e3c0941c0cea334409f6347b2",
+  "prompts": {},
+  "sessions": {
+    "s_78fe551b88c731": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cb771976-e070-4cfa-b8c3-58ce39c4016a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

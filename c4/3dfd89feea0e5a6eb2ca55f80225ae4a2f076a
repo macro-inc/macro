@@ -1,0 +1,73 @@
+packages/sdk/AGENTS.md
+  s_e2d6609c3e16b5::t_58af6662523ca8 163-167
+packages/sdk/src/entities/private-links/namespace.ts
+  s_e2d6609c3e16b5::t_f405857b92c380 1-98
+packages/sdk/src/macro.ts
+  s_e2d6609c3e16b5::t_f405857b92c380 46,297-299,401
+  s_e2d6609c3e16b5::t_454ac43f0cf68d 192-195
+packages/sdk/tests/private-links.test.ts
+  s_e2d6609c3e16b5::t_c35c667e997255 1-2,4-6,8-10,12-15,19-23,25-27,30,32-34,38-40,43,45-52,55,57-64,79-80
+  s_e2d6609c3e16b5::t_454ac43f0cf68d 3,7,11,16-18,24,28-29,31,35-37,41-42,44,53-54,56,65-78
+packages/code-mode-sdk/scripts/catalog.ts
+  s_e2d6609c3e16b5::t_62c650eb05aabc 33
+packages/sdk/README.md
+  s_e2d6609c3e16b5::t_ed89c18d88aa5c 850-861
+apps/web/src/lib/service-clients/service-storage/generated/schemas/createPrivateLink.ts
+  s_e2d6609c3e16b5::t_4599e166235e00 1-20
+apps/web/src/lib/service-clients/service-storage/generated/schemas/createPrivateLinkEntityType.ts
+  s_e2d6609c3e16b5::t_8494395241faa8 1-36
+apps/web/src/lib/service-clients/service-storage/generated/schemas/index.ts
+  s_e2d6609c3e16b5::t_3071791ab3137e 784-785,2632,2758
+apps/web/src/lib/service-clients/service-storage/generated/schemas/privateLinkCreated.ts
+  s_e2d6609c3e16b5::t_32049e81d9b18c 1-14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/resolvedPrivateLink.ts
+  s_e2d6609c3e16b5::t_38bd5f06e2aaf3 1-14
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_e2d6609c3e16b5::t_af372725b767b1 84158-84227
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_e2d6609c3e16b5::t_86e1692c6b9002 27996-28074,41180-41230,61623-61633,62869-62879
+crates/private_links/src/domain/models.rs
+  s_e2d6609c3e16b5::t_f1bb1ab5523311 82-83
+docs/design/private-links.md
+  s_e2d6609c3e16b5::t_533a2469614364 41-44
+packages/sdk-mcp/src/__snapshots__/tools.entity.json
+  s_e2d6609c3e16b5::t_bcceb2b0a78336 90
+packages/sdk-mcp/src/__snapshots__/tools.method.json
+  s_e2d6609c3e16b5::t_12970a5bfe6fad 756
+packages/sdk/generated/storage/index.ts
+  s_5679f1a348e98a::t_7004c7b2a261c2 4
+packages/sdk/generated/storage/sdk.gen.ts
+  s_5679f1a348e98a::t_745e090a2a74e0 5,4823-4846
+packages/sdk/generated/storage/types.gen.ts
+  s_5679f1a348e98a::t_6ca962e86d165d 5748-5766,18472-18481,19211-19220,37852-37892
+packages/sdk/specs/storage.json
+  s_5679f1a348e98a::t_343d43aac15f61 27996-28074,41180-41230,61623-61633,62869-62879
+packages/sdk/src/coverage/skipped.ts
+  s_e2d6609c3e16b5::t_5df4c6539f80ef 397-398
+packages/sdk/src/utils/verbs.ts
+  s_e2d6609c3e16b5::t_ec16c64b8c5d4a 293
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c43dfd89feea0e5a6eb2ca55f80225ae4a2f076a",
+  "prompts": {},
+  "sessions": {
+    "s_5679f1a348e98a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e4ce236-d216-4abd-9eb6-480c9b08573f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e2d6609c3e16b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2b152770-060a-47ad-bcb2-722db37ff213",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

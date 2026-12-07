@@ -1,0 +1,64 @@
+apps/web/src/macrocn/harness/install.ts
+  s_4b94250d487b7a::t_2fb9b6e7b77e83 1-38,41-151,153-252
+  s_4b94250d487b7a::t_5d1f7a3e19bda4 39-40
+  s_4b94250d487b7a::t_15abfdba59dcfa 152
+apps/web/src/macrocn/harness/stubs/analytics.ts
+  s_4b94250d487b7a::t_5d1f7a3e19bda4 19-24
+  s_4b94250d487b7a::t_3d0184c5f1a82a 1-18,25-53
+apps/web/src/macrocn/harness/stubs/connection-websocket.ts
+  s_4b94250d487b7a::t_7044c4bba6fffa 1-27
+apps/web/src/macrocn/harness/fixture-graphql.ts
+  s_4b94250d487b7a::t_bbeeb5b9fd090a 1-16,18-66
+  s_4b94250d487b7a::t_5d1f7a3e19bda4 17
+apps/web/vite.macrocn.config.ts
+  s_4b94250d487b7a::t_d7862f0d205552 9,25-26,29-54,86-90
+apps/web/src/macrocn/harness/vite-stubs.ts
+  s_4b94250d487b7a::t_ccc4c2d9564b5b 1-103
+apps/web/src/macrocn/harness/stubs/inert-socket.ts
+  s_4b94250d487b7a::t_7044c4bba6fffa 1-21
+apps/web/src/macrocn/fixtures/users.ts
+  s_4b94250d487b7a::t_15abfdba59dcfa 63,65
+  s_4b94250d487b7a::t_6e430fbb6f25db 1-62,64
+apps/web/src/macrocn/harness/stubs/storage-websocket.ts
+  s_4b94250d487b7a::t_7044c4bba6fffa 1-12
+apps/web/src/macrocn/harness/stubs/user-name-cache-runtime.ts
+  s_4b94250d487b7a::t_48aad6a8d7ef3f 1-25
+apps/web/src/macrocn/harness/stubs/user-context.ts
+  s_4b94250d487b7a::t_ae9fce09a03476 1-46
+apps/web/src/macrocn/harness/stubs/posthog.tsx
+  s_4b94250d487b7a::t_cc3ac7eb9f57c6 1-3,11-86
+  s_4b94250d487b7a::t_5d1f7a3e19bda4 4-10
+apps/web/src/macrocn/harness/stubs/query-client.ts
+  s_4b94250d487b7a::t_6482a3e8bbe155 1-38
+apps/web/src/macrocn/harness/state.ts
+  s_4b94250d487b7a::t_8539ea910475f9 1-103
+  s_ca69b60850105c::t_8634615253bd55 104-118
+apps/web/src/macrocn/harness/stubs/graphql-soup.ts
+  s_ca69b60850105c::t_c219a34decbdaf 1-36
+apps/web/src/macrocn/harness/stubs/profile-picture.ts
+  s_ca69b60850105c::t_f7f7f0a9d36552 1-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "09d5c665b931b21c84c94ea357ea9ba13755a17c",
+  "prompts": {},
+  "sessions": {
+    "s_4b94250d487b7a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41b5bad9-9e2f-4fcf-8cf8-584d5a3355da",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ca69b60850105c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "29c57e57-d3a4-45d1-9925-258b9f3e1eed",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

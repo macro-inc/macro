@@ -1,0 +1,80 @@
+crates/integrations/connectors/outbound/src/connector_service/events/test.rs
+  s_11112ef997af3e::t_eac9722935afc4 1-172
+crates/integrations/connectors/outbound/src/connector_service.rs
+  s_35afbdf3ac3aaf::t_21bca7fbed4765 174-180
+  s_904783008aded4::t_cbfa93a910a57d 1-29,32-52,54-74,99-110,112-127,129-136,142-173,181-655,666,668-762
+  s_35afbdf3ac3aaf::t_a6c5e98ee6a4c7 30-31,75-98
+  s_904783008aded4::t_253f52a0a98f67 53,111,128,137-141
+  s_11112ef997af3e::t_bd8af20bff41d9 656-665,667
+crates/integrations/connectors/outbound/src/connector_service/apps.rs
+  s_904783008aded4::t_b4b00c6510d4d1 1-157
+crates/integrations/connectors/outbound/src/connector_tokens.rs
+  s_11112ef997af3e::t_bd8af20bff41d9 7
+crates/integrations/connectors/outbound/src/connector_service/apps/test.rs
+  s_904783008aded4::t_d3228fa14387c1 1-81
+crates/integrations/connectors/outbound/src/connector_service/mcp.rs
+  s_904783008aded4::t_85ebf8b8ed4396 1-176
+crates/integrations/connectors/outbound/Cargo.toml
+  s_11112ef997af3e::t_eac9722935afc4 23-25,27-28
+crates/integrations/connectors/outbound/AGENTS.md
+  s_11112ef997af3e::t_eac9722935afc4 10
+crates/integrations/connectors/core/AGENTS.md
+  s_11112ef997af3e::t_eac9722935afc4 13
+crates/integrations/connectors/core/src/service_events.rs
+  s_904783008aded4::t_072a07d3266ea4 1-82
+.github/workspace-dep-closures.json
+  s_b6d124331890a4::t_fae3758aeef2be 1383-1385,2039-2041,2405-2407,2840-2842,3237-3239,3635-3637,4960-4962,8160-8162,9655-9657,11769-11771,16571-16573,19283-19285,19333-19335,19378-19380,19561-19563,19613-19615,19797-19799,19840-19842,19894-19896,19977-19979,20128-20130,25250-25252,25503-25505
+crates/integrations/connectors/core/src/lib.rs
+  s_11112ef997af3e::t_eac9722935afc4 23
+crates/integrations/connectors/outbound/src/connector_service/events.rs
+  s_904783008aded4::t_253f52a0a98f67 1-164
+crates/integrations/connectors/outbound/src/connector_service/test.rs
+  s_35afbdf3ac3aaf::t_21bca7fbed4765 366
+  s_904783008aded4::t_591ad80282c062 1-7,10-365,367-606
+  s_b6d124331890a4::t_0e323614e71e29 8
+  s_11112ef997af3e::t_bd8af20bff41d9 9
+crates/integrations/connectors/outbound/src/lib.rs
+  s_11112ef997af3e::t_eac9722935afc4 22-27
+Cargo.lock
+  s_11112ef997af3e::t_afc58eee026d2d 8032,8035-8036,8043,8057
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0149d0dc24aefa57b21c9c2b8232ce068f1a3e0c",
+  "prompts": {},
+  "sessions": {
+    "s_11112ef997af3e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "08fa7d85-fb56-4882-ac40-f7c8a9fa589c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_35afbdf3ac3aaf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8f3d4ff8-da4e-4e2d-831d-f239a5a385cf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_904783008aded4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3932bab6-ef2a-43ba-94cb-36d97c0b5844",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_b6d124331890a4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3f0b6eac-b74e-4db7-abdf-c54206ca2a5f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

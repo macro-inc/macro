@@ -1,0 +1,29 @@
+crates/agent_mail_events/src/test.rs
+  s_d86f8d6bdfc970::t_11d70c0647d555 79-82
+crates/event_stream/src/domain/access.rs
+  s_d86f8d6bdfc970::t_320e8fe8daba98 40-41
+crates/event_stream/src/domain/log_writer/test.rs
+  s_d86f8d6bdfc970::t_039a6eec7fdffb 195-198
+crates/event_stream/src/outbound/preview_flag.rs
+  s_d86f8d6bdfc970::t_0aef07574fec4d 37
+crates/password_events/src/events.rs
+  s_d86f8d6bdfc970::t_9287840cf1a099 14
+crates/password_events/src/events/test.rs
+  s_d86f8d6bdfc970::t_5e0d74c5883d47 140-142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "49728197e459e9d02ffdc5e56a640bd6e00d9fc9",
+  "prompts": {},
+  "sessions": {
+    "s_d86f8d6bdfc970": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8406a3ed-e149-4e21-b597-16c1cd056a30",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

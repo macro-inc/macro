@@ -1,0 +1,19 @@
+crates/ai_billing/src/composition.rs
+  s_1f9028b6f9ecb3::t_3bf91813d7acb6 6,194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9881fadbfc1773a7ddde7eb645b167187da59dda",
+  "prompts": {},
+  "sessions": {
+    "s_1f9028b6f9ecb3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b142490f-7312-43cd-9563-8085e550b6a8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

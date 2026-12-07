@@ -1,0 +1,20 @@
+crates/soup/src/outbound/pg_soup_repo/agent_session.rs
+  s_2cc1efcb175ac5::t_672055eaff0dd2 146,187,215,227,277-278,285-300,302-304,308-310,328-329,335-338,358
+  s_2cc1efcb175ac5::t_b7d74d8f0bcfc5 360
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "adb36006690571d9792300a772edb4e199b32d2b",
+  "prompts": {},
+  "sessions": {
+    "s_2cc1efcb175ac5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4fe3c6ba-0925-4c53-b672-33d68ef5d1a5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

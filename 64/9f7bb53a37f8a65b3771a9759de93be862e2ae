@@ -1,0 +1,29 @@
+crates/connect_accounts/src/domain/validation.rs
+  s_fa942fa452ccd8::t_a87c4403f25c47 1-68
+crates/connect_accounts/src/domain/test.rs
+  s_fa942fa452ccd8::t_330b8904a13160 1-2,46-69,71
+  s_fa942fa452ccd8::t_8a7290a65fe2ee 70
+crates/connect_accounts/src/domain.rs
+  s_fa942fa452ccd8::t_8c09d10e158580 2-4,6-8,10-12
+crates/connect_accounts/src/domain/models.rs
+  s_fa942fa452ccd8::t_21187b0e0dc55e 1-323
+crates/connect_accounts/src/domain/ports.rs
+  s_fa942fa452ccd8::t_330b8904a13160 11-12
+  s_fa942fa452ccd8::t_175ae4698bb5d0 1-10,13-134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "649f7bb53a37f8a65b3771a9759de93be862e2ae",
+  "prompts": {},
+  "sessions": {
+    "s_fa942fa452ccd8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5353c1b7-25cf-4cbe-970f-ea06ac287132",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

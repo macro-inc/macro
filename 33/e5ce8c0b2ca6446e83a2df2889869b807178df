@@ -1,0 +1,21 @@
+services/transcription/test_transcriber.py
+  s_7ff475760212a7::t_52387b51e57927 8,25-30
+services/transcription/transcriber.py
+  s_7ff475760212a7::t_fa4178dc93755e 7,70-72,162-165,167,169-173,190,194,198,204-206,359
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "33e5ce8c0b2ca6446e83a2df2889869b807178df",
+  "prompts": {},
+  "sessions": {
+    "s_7ff475760212a7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ed524e29-9b22-4f1c-b3fc-921113cac2e7",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

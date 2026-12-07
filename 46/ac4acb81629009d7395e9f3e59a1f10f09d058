@@ -1,0 +1,41 @@
+apps/web/src/features/dynamic-ui/generated/types.ts
+  s_6a0da74a55e580::t_d9a36e52aed1bf 549-550,556-557,584-585,725,740,1302-1306,2129-2133
+apps/web/src/lib/service-clients/service-agent-fold/generated/types.ts
+  s_6a0da74a55e580::t_b7fb7795aefeea 2432-2433,2439-2440,2467-2468,3156,3171,4844-4848,5671-5675
+crates/agent_code_mode/src/inbound/toolset/session/present_generative_ui.md
+  s_6a0da74a55e580::t_5ab2e5fccd48f9 1
+crates/ai_tools/src/display_results/generative_description.md
+  s_6a0da74a55e580::t_6a22708ea4a030 2-4
+crates/dynamic_ui/src/format.rs
+  s_6a0da74a55e580::t_8f47daddf88d8a 10-11
+crates/dynamic_ui/src/present_view.md
+  s_6a0da74a55e580::t_37867468f74517 4-6
+crates/dynamic_ui/src/snapshots/dynamic_ui__test__the_generative_ui_schema_is_pinned.snap
+  s_6a0da74a55e580::t_2f7bb8a3ccce9c 1259,1495,1949,2335
+crates/dynamic_ui/src/view.rs
+  s_6a0da74a55e580::t_ac690c7d575ec3 129-133
+crates/dynamic_ui/src/widgets.rs
+  s_6a0da74a55e580::t_f3664054f05d23 207
+crates/prompt/src/code_mode.rs
+  s_6a0da74a55e580::t_c58fd0619afa1d 31
+packages/lexical-core/generated/dynamic-ui.ts
+  s_6a0da74a55e580::t_a5124df2fcd1d3 549-550,556-557,584-585,725,740,1302-1306,2129-2133
+packages/sdk/generated/agent-fold/index.ts
+  s_6a0da74a55e580::t_9465e00a7adbc6 1728-1729,1735-1736,1763-1764,2436,2451,3321-3325,3531-3535
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "46ac4acb81629009d7395e9f3e59a1f10f09d058",
+  "prompts": {},
+  "sessions": {
+    "s_6a0da74a55e580": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f477ea5-cace-44a1-81d5-784354fa318b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

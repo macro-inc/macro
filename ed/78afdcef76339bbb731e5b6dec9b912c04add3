@@ -1,0 +1,2321 @@
+crates/connect_gateway/src/lib.rs
+  h_659b58cf3b37bf 5-7
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-4,8-13
+crates/connect_core/src/outbound.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-12
+crates/connect_vendor_mock/src/lib.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-22
+crates/connect_connections/src/domain/oauth/contexts/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-41
+connect/tooling/import/code/run
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_accounts/src/inbound/signup/page/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-41
+crates/connect_registry/apps/clickup/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_vendor_mock/profiles/paypal.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-53
+crates/connect_registry/apps/pipedrive/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_vendor_mock/observations/google_meet/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-65
+connect/submissions/slack/beta-study.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-127
+crates/connect_connections/src/domain/oauth/contexts.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-38
+infra/stacks/macro-connect/index.ts
+  s_14f62d5bc05eb7::t_25974aec82f586 417-442
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-416,443-889
+tooling/xtask/crates/xtask_deps/src/boundary.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-77
+crates/connect_api_connectors/src/outbound/highlevel/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-2,4-16,18-32,34-40,42-47,49-169
+  h_659b58cf3b37bf 3,17,33,41,48
+crates/connect_registry/apps/sentry/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-15
+connect/tooling/signup-check.ts
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-336
+connect/submissions/asana.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-24
+crates/connect_vendor_mock/observations/google_sheets/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-81
+connect/docs/runbooks/restore.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-40
+crates/connect_vendor_mock/observations/airtable/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-56
+crates/connect_registry/apps/datadog_us5/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_vendor_mock/profiles/todoist.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-55
+crates/connect_registry/apps/autodesk_fusion/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-17
+crates/connect_registry/apps/autodesk/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-32
+crates/connect_vendor_mock/observations/exa/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-43
+crates/connect_vendor_mock/observations/google_calendar/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_api_connectors/src/domain/slack_home/view/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-145
+crates/connect_vendor_mock/observations/clickup/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-48
+crates/connect_vendor_mock/observations/google_analytics/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-70
+crates/connect_store/src/funnel_store.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-124
+crates/connect_registry/apps/exa/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-5
+crates/connect_accounts/src/inbound/email_verification.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-124
+connect/tooling/import/records/roles.txt
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-19
+crates/connect_vendor_mock/observations/supabase/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-75
+crates/connect_connections/src/domain/oauth/refresh.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-329
+crates/connect_gateway/src/outbound/vendor_mcp.rs
+  h_659b58cf3b37bf 1-3,7-28,35,49-56,64,66-67,74-80,83-136
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 4-6,29-34,36-48,57-63,65,68-73,81-82
+crates/connect_admin/src/domain/dashboard/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-160
+crates/connect_registry/apps/google_docs/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-15
+crates/connect_api_connectors/src/outbound/google_drive.rs
+  h_659b58cf3b37bf 7,9,13-14,16-20,28,37,69-71,80-82,113,123-129,132,145-154,157-172,174-189,191-232,234-250,252-297
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-6,8,10-12,15,21-27,29-36,38-68,72-79,83-112,114-122,130-131,133-144,155-156,173,190,233,251,298-302
+connect/submissions/anthropic_plugin.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-112
+crates/connect_server/src/lib.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-42
+crates/connect_vendor_mock/observations/vercel/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/observations/google_search_console/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-83
+crates/connect_api_connectors/src/domain/highlevel/token/test.rs
+  h_659b58cf3b37bf 1-91
+crates/connect_vendor_mock/src/observation.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-275
+crates/connect_vendor_mock/tests/fixtures/observations/acme_key/api_key.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-12
+crates/connect_store/migrations/20261118160000_reauth_reason.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-7
+crates/connect_registry/apps/google_search_console/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_vendor_mock/src/server/api_key.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-46
+connect/docs/research/README.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-40
+crates/connect_vendor_mock/profiles/google_tasks.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-68
+crates/connect_vendor_mock/profiles/google_drive.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-81
+connect/submissions/dialpad.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-98
+crates/connect_vendor_mock/tests/it/drive.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-617
+crates/connect_vendor_mock/tests/fixtures/profiles/acme_ok.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-40
+crates/connect_vendor_mock/observations/google_forms/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/observations/slack/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-52
+crates/connect_client/src/lib.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 16-19,134-173,209,359-360,397-456,476-483,498-506
+crates/connect_registry/apps/confluence/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-24
+crates/connect_connections/src/domain/oauth/clients/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-42
+docker/connect-local/Caddyfile
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-25
+crates/connect_core/src/lib.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-11
+crates/connect_registry/apps/typeform/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+crates/connect_vendor_mock/observations/grafana/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+connect/submissions/float.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-61
+crates/connect_vendor_mock/observations/google_slides/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-82
+tooling/xtask/crates/xtask_local/src/local/cli/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 214-223
+crates/connect_store/migrations/20261112050000_self_serve.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-4
+crates/connect_vendor_mock/tests/it/api.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-349
+connect/tooling/import/records/edits.tsv
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-39
+crates/connect_site/templates/bare.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-8
+crates/connect_vendor_mock/profiles/autodesk.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-64
+crates/connect_registry/apps/klaviyo/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-16
+crates/connect_api_connectors/src/domain/google_tasks.rs
+  h_659b58cf3b37bf 8,309,389
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-7,9-308,310-388,390-479
+crates/connect_vendor_mock/profiles/exa.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-49
+crates/connect_vendor_mock/profiles/datadog.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-56
+crates/connect_registry/apps/vercel/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_store/queries/customer_client.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-4
+crates/connect_gateway/src/inbound/proxy/headers.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-135
+connect/submissions/figma.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-114
+crates/connect_api_connectors/src/domain/connector.rs
+  h_659b58cf3b37bf 1-136
+crates/connect_store/queries/record_active_user.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_vendor_mock/observations/gmail/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-70
+crates/connect_registry/apps/google_tasks/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-21
+crates/connect_store/migrations/20261112052000_customer_clients.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-18
+infra/stacks/macro-connect/alerts.ts
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-245
+crates/connect_vendor_mock/tests/it/faults.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-240
+crates/connect_store/migrations/20261112010000_price_170.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-4
+crates/connect_vendor_mock/tests/fixtures/observations/acme_ok/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-26
+connect/tasks/T016-independent-hosting.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-141
+Cargo.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 79-81,83-91,257,397,526
+connect/submissions/assets/google-drive-demo-full-access-narration.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-30
+crates/connect_site/pages/index.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-65
+crates/connect_connections/src/domain/oauth/grants.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-573
+crates/connect_registry/apps/asana/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+docs/development/infrastructure.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 204-207
+crates/connect_registry/apps/airtable/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+connect/submissions/datadog.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-75
+crates/connect_registry/apps/grafana/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+connect/docs/plan.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-196
+crates/connect_gateway/src/inbound/proxy/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-45
+crates/connect_vendor_mock/tests/fixtures/profiles/acme_form.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-31
+crates/connect_server/src/config/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 115-116,126,141,157,164,175-177,210,244,291,296-298,348,355-356
+  h_659b58cf3b37bf 1-114,117-125,127-140,142-156,158-163,165-174,178-209,211-243,245-290,292-295,299-347,349-354
+crates/connect_accounts/src/domain/service/verification.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-184
+crates/connect_site/pages/site.css
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-198
+tooling/just/connect.just
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-30
+crates/connect_vendor_mock/observations/trello/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_connections/src/inbound/funnel.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-82
+crates/connect_api_connectors/src/outbound/google_drive/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 8,10-16
+  h_659b58cf3b37bf 1-7,9,17-53
+crates/connect_vendor_mock/observations/pipedrive/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+crates/connect_vendor_mock/profiles/zendesk.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-50
+crates/connect_site/Cargo.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-23
+crates/connect_store/migrations/20261201070000_connect_funnel.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-29
+crates/connect_registry/apps/shopify/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+.config/nextest.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 25-40
+crates/connect_connections/src/domain/oauth/setup.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-455
+crates/connect_api_connectors/src/domain/google_drive/test.rs
+  h_659b58cf3b37bf 2,13
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1,3-12,14-1052
+crates/connect_api_connectors/src/domain/slack_home.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14,16-19,24-34,38-44,46-89,91-98,101-102,104-106,108-109,111-112,114-120,122-141,171,174-198,216,234-235,263-265,286-303,305-318,321-323,325-326,328-331,333-334,336-340,342-350,352-356,367-384
+  h_659b58cf3b37bf 15,20-23,35-37,45,90,99-100,103,107,110,113,121,142-170,172-173,199-215,217-233,236-262,266-285,304,319-320,324,327,332,335,341,351,357-366
+crates/connect_api_connectors/AGENTS.md
+  h_659b58cf3b37bf 11-13,17,19-20,24-25,27-30
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10,14-16,18,21-23,26,31
+crates/connect_registry/apps/slack/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-17
+crates/connect_vendor_mock/observations/apify/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-71
+crates/connect_integration/src/checks.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-551
+connect/tooling/browser/run.sh
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_vendor_mock/observations/coda/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-42
+justfile
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 135
+connect/tasks/T009-connect-client.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-55
+.gitleaks.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 16-30
+crates/connect_vendor_mock/observations/todoist/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-8
+connect/tooling/catalog-sync.test.ts
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-123
+crates/connect_server/src/oauth_test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-6820
+connect/docs/decisions.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-255
+crates/connect_vendor_mock/profiles/highlevel.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-76
+tooling/xtask/crates/xtask_nextest_filter/determinator.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 32-38
+crates/connect_registry/apps/google_docs/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_vendor_mock/observations/pipedrive/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-56
+crates/connect_vendor_mock/observations/granola/api_key.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-27
+.agents/skills/connect-submission/SKILL.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-43
+crates/connect_server/src/outbound.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-3
+tooling/xtask/crates/xtask_local/src/local/validate.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 207-209,233
+crates/connect_vendor_mock/src/server.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-361
+crates/connect_registry/apps/vercel/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_vendor_mock/tests/it/profiles.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-414
+infra/packages/service/src/ecr.ts
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 4,82,90
+crates/connect_vendor_mock/observations/grafana/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_registry/apps/google_bigquery/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_core/src/domain/vendor.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-174
+tooling/xtask/crates/xtask_local/src/local/cli.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 59-61,340-343
+crates/connect_vendor_mock/profiles/granola.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-59
+crates/connect_vendor_mock/observations/google_forms/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-70
+crates/connect_registry/src/lib.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-919
+crates/connect_accounts/Cargo.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-53
+crates/connect_vendor_mock/profiles/gmail.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-63
+crates/connect_vendor_mock/observations/slack/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-58
+crates/connect_client/src/wire.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 3,8,19-31,34-46,54-168,190-198,222-257,291-306,393,397-399,444-773
+crates/connect_vendor_mock/profiles/google_forms.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-68
+crates/connect_registry/apps/google_bigquery/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_registry/apps/mercury/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_vendor_mock/observations/typeform/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+tooling/xtask/crates/xtask_local/src/local/summary.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 179-189
+crates/connect_registry/apps/github/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+connect/tooling/known-bugs.test.sh
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-65
+crates/connect_server/src/router.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-5,7,9-21,23,29-48,51-76,78-103,113-124,126-167,169-178,205
+  h_659b58cf3b37bf 6,8,22,24-28,49-50,77,104-112,125,168,179-204
+crates/connect_vendor_mock/observations/paypal/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-40
+crates/connect_registry/apps/canva/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-27
+crates/connect_vendor_mock/observations/hubspot/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-47
+crates/connect_accounts/src/domain/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-45
+crates/connect_vendor_mock/observations/google_chat/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-70
+infra/stacks/macro-connect/Pulumi.dev.yaml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-173
+crates/connect_api_connectors/src/domain/highlevel/token.rs
+  h_659b58cf3b37bf 1-88
+crates/connect_registry/apps/granola/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-11
+crates/connect_store/queries/client_by_id.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-5
+crates/connect_connections/src/outbound/oauth/discovery.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-485
+crates/connect_vendor_mock/src/main.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-67
+crates/connect_site/templates/catalog_intro.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-3
+crates/connect_vendor_mock/observations/attio/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-75
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/connect_nightly_fuzz.sh
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-16
+crates/connect_vendor_mock/tests/fixtures/profiles/acme_cimd.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-30
+crates/connect_vendor_mock/observations/google_search_console/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/observations/google_analytics/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-79
+crates/connect_vendor_mock/tests/fixtures/observations/acme_form/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-8
+crates/connect_registry/apps/sentry/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_vendor_mock/observations/coda/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-11
+connect/docs/monorepo.md
+  s_14f62d5bc05eb7::t_00b406d88a78d1 129,137,165-179
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-128,130-136,138-164
+crates/connect_accounts/src/domain/ports.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-92
+crates/connect_site/pages/slack.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-23
+crates/connect_accounts/src/domain/service/signup/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-214
+crates/connect_vendor_mock/profiles/slack.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-85
+crates/connect_vendor_mock/observations/attio/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_accounts/src/inbound/auth.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-127
+crates/connect_vendor_mock/observations/float/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_accounts/src/inbound.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-17
+crates/connect_gateway/src/inbound.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-8
+crates/connect_server/src/load_test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-419
+connect/tooling/macro-e2e.ts
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-488
+.github/workspace-dep-closures.json
+  s_14f62d5bc05eb7::t_150c19997d7992 5438-5464,5470-5517,5523,5525-5539,5546,5548-5574
+  h_659b58cf3b37bf 5518-5522,5524,5540-5545,5547
+crates/connect_api_connectors/src/domain/ports.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 8-9,12-13,18-47
+  h_659b58cf3b37bf 1-7,10-11,14-17,48-235
+crates/connect_connections/src/inbound/oauth.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-119
+crates/connect_vendor_mock/observations/quo/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-15
+crates/connect_vendor_mock/tests/fixtures/observations/acme_drive/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-7
+crates/connect_vendor_mock/observations/netlify/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-45
+connect/tasks/T017-integration-tests.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-128
+crates/connect_api_connectors/src/inbound.rs
+  h_659b58cf3b37bf 1-2,5,8
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 3-4,6-7
+crates/connect_store/src/slack_home_store.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-201
+crates/connect_connections/src/domain/oauth/grants/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_admin/src/inbound/admin/pages/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-150
+crates/connect_vendor_mock/observations/google_docs/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-81
+crates/connect_integration/src/mock_stack/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-79
+crates/connect_admin/templates/dashboard.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-43
+crates/connect_vendor_mock/observations/linear/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-57
+crates/connect_site/pages/llms.txt
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-118
+crates/connect_registry/apps/airtable/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+crates/connect_vendor_mock/observations/datadog/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-42
+connect/submissions/autodesk.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-114
+connect/submissions/slack.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-192
+crates/connect_site/templates/page.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/observations/google_docs/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-70
+crates/connect_server/src/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-1542
+crates/connect_vendor_mock/observations/highlevel/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-19
+crates/connect_vendor_mock/observations/apollo/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-15
+tooling/xtask/crates/xtask_workflows/src/workflows/connect_nightly.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-99
+crates/connect_connections/src/domain/oauth/authorize.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-403
+crates/connect_api_connectors/src/domain/slack_home/view.rs
+  h_659b58cf3b37bf 9
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-8,10-105
+crates/connect_vendor_mock/observations/monday/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-43
+crates/connect_site/pages/fonts/LICENSE.txt
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-189
+connect/tasks/T007-ci-covers-connect.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-84
+docs/development/service-urls.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 45-46
+crates/connect_integration/src/run.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-106
+connect/tasks/T020-users-dashboard.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-180
+crates/connect_vendor_mock/observations/datadog/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_registry/apps/zendesk/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-33
+crates/connect_connections/src/inbound/funnel/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-22
+connect/tooling/m6-readout.test.ts
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-117
+crates/connect_server/src/fuzz_test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-4049
+crates/connect_integration/Cargo.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-20
+crates/connect_registry/apps/figma/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+tooling/xtask/crates/xtask_ports/src/layout/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 45-47
+crates/connect_vendor_mock/profiles/sentry.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-54
+connect/tasks/T021-catalog-dcr-apps.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-142
+crates/connect_registry/apps/google_slides/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_vendor_mock/profiles/google_classroom.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-63
+crates/connect_registry/apps/coda/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+crates/connect_vendor_mock/observations/sentry/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/macro_tower_layers/src/lib.rs
+  h_659b58cf3b37bf 159-160,169-170
+crates/connect_server/src/funnel_test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-423
+crates/connect_vendor_mock/observations/notion/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+CLAUDE.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 21
+crates/connect_vendor_mock/profiles/apify.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-57
+crates/connect_registry/apps/trello/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-15
+crates/connect_registry/apps/quo/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-6
+crates/connect_gateway/Cargo.toml
+  h_659b58cf3b37bf 20,31,36,38-39,46,48-52
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-19,21-30,32-35,37,40-45,47,53
+crates/connect_vendor_mock/profiles/linear.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-65
+crates/connect_admin/src/domain/dashboard.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-103
+crates/connect_vendor_mock/observations/github/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-49
+crates/connect_accounts/templates/verification_confirmed.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-3
+crates/macro_tower_layers/src/test.rs
+  h_659b58cf3b37bf 504-513
+crates/connect_api_connectors/src/domain/highlevel/test.rs
+  h_659b58cf3b37bf 12-13,15,222,233
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-11,14,16-221,223-232,234-769
+crates/connect_registry/apps/google_search_console/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-22
+crates/connect_client/Cargo.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 20-21
+connect/tooling/test.sh
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-24
+connect/tooling/import/records/held.txt
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-5
+connect/submissions/zoom.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-168
+crates/connect_accounts/templates/verification_expired.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-6
+crates/connect_vendor_mock/observations/monday/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_vendor_mock/observations/apify/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/observations/datadog_us5/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_registry/apps/float/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+crates/connect_core/Cargo.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-30
+crates/connect_vendor_mock/src/server/mcp.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-253
+infra/stacks/macro-connect/deploy.sh
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-32
+crates/connect_registry/apps/gmail/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+connect/tooling/packages.sh
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-7
+connect/tasks/highlevel-api-connector.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-73
+crates/connect_vendor_mock/observations/stripe/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_connections/src/outbound/oauth/discovery/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-135
+crates/connect_connections/src/domain/ports.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-73
+crates/connect_vendor_mock/observations/datadog_us5/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-42
+connect/audits/2026-11-17-privacy-policy.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-562
+.agents/skills/connect-add-app/SKILL.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-31
+crates/connect_admin/src/inbound/admin/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-29
+crates/connect_server/src/signup_test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-841
+crates/connect_vendor_mock/profiles/calendly.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-75
+crates/connect_server/src/openapi.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-61
+connect/tooling/prepare-db.sh
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-25
+connect/docs/roadmap.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-646
+connect/tasks/T005-connections-store.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-129
+crates/connect_store/migrations/20261112040000_tenant_clients.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-37
+crates/connect_vendor_mock/observations/calendly/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_admin/src/domain.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_registry/apps/calendly/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+crates/connect_admin/Cargo.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-49
+crates/connect_admin/src/lib.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-11
+crates/connect_accounts/src/test_support.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-3
+crates/connect_vendor_mock/observations/google_tasks/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-70
+crates/connect_admin/src/inbound/operator_auth.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-41
+crates/connect_vendor_mock/src/server/drive.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-549
+crates/connect_vendor_mock/observations/zendesk/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-63
+crates/connect_connections/src/domain/oauth/models.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-397
+connect/STATUS.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-203
+crates/connect_vendor_mock/observations/klaviyo/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_registry/apps/google_chat/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_vendor_mock/observations/datadog/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-53
+crates/connect_vendor_mock/observations/google_calendar/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-89
+crates/connect_vendor_mock/observations/calendly/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-34
+connect/submissions/xero.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-115
+crates/connect_registry/apps/linear/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-6
+crates/connect_api_connectors/src/domain/google_forms/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-11,13-272
+  h_659b58cf3b37bf 12
+crates/connect_store/src/admin_store.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-335
+crates/connect_registry/apps/highlevel/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-58
+crates/connect_registry/apps/google_calendar/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+infra/packages/service/src/prebuilt-dockerfile.ts
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-28
+crates/connect_registry/apps/notion/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-26
+crates/connect_integration/src/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-1208
+crates/connect_vendor_mock/profiles/quo.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-60
+crates/connect_connections/src/domain/oauth/flow/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_vendor_mock/observations/trello/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-55
+crates/connect_store/migrations/20261111160000_connection_tenants.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-11
+crates/connect_registry/apps/jira/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-17
+connect/tooling/AGENTS.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-41
+crates/connect_vendor_mock/src/server/drive/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-17
+crates/connect_gateway/src/test_support.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-2
+  h_659b58cf3b37bf 3
+crates/connect_api_connectors/src/domain/google_forms.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9,11-240,243-387
+  h_659b58cf3b37bf 10,241-242
+crates/connect_registry/apps/attio/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-2
+connect/tooling/import/records/denylist.txt
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-23
+crates/connect_api_connectors/src/outbound.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-6,8
+  h_659b58cf3b37bf 7
+connect/tasks/dispatch.sh
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-51
+crates/connect_vendor_mock/observations/posthog/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-463
+crates/connect_vendor_mock/AGENTS.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-35
+crates/connect_connections/src/domain/oauth/clients.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-476
+connect/tooling/restore-rehearsal.sh
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-108
+crates/connect_api_connectors/src/domain/slack/test.rs
+  h_659b58cf3b37bf 10-11
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9,12-534
+tooling/xtask/crates/xtask_local/src/local/env_layer.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 11-12,211-223,275
+connect/tooling/lib/db.sh
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-51
+connect/docs/probing.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-52
+crates/connect_vendor_mock/tests/fixtures/observations/acme_ok/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+crates/connect_vendor_mock/src/server/oauth/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-39
+crates/connect_admin/templates/style.css
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-29
+crates/connect_vendor_mock/observations/jira/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-49
+crates/connect_vendor_mock/observations/highlevel/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-43
+crates/connect_registry/apps/gmail/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_vendor_mock/profiles/google_bigquery.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-63
+tooling/xtask/crates/xtask_local/src/local.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 25
+crates/connect_admin/src/inbound/admin.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-364
+crates/connect_store/queries/tenant_client.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-4
+docs/development/running-locally.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 330-364
+crates/connect_connections/src/domain/catalog/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-32
+crates/connect_vendor_mock/profiles/coda.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-57
+crates/connect_vendor_mock/observations/wispr_flow/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-44
+crates/connect_vendor_mock/profiles/README.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-72
+crates/connect_registry/apps/datadog/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-39
+crates/connect_vendor_mock/observations/google_tasks/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-65
+crates/connect_registry/apps/google_sheets/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-15
+crates/connect_vendor_mock/profiles/monday.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-56
+crates/connect_store/migrations/20261112000000_customer_billing.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-32
+crates/connect_vendor_mock/observations/granola/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-53
+crates/connect_vendor_mock/observations/google_search_console/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-70
+crates/connect_api_connectors/src/outbound/highlevel.rs
+  h_659b58cf3b37bf 22-28,44,55,57,69,101,113-118,128,164,173,198,203-206,209,212,217,224,232,255-315,317-319,330
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-21,29-43,45-54,56,58-68,70-100,102-112,119-127,129-163,165-172,174-197,199-202,207-208,210-211,213-216,218-223,225-231,233-254,316,320-329,331-337
+crates/connect_vendor_mock/observations/notion/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-69
+connect/docs/autodesk/overview.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-419
+crates/connect_vendor_mock/profiles/google_sheets.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-63
+crates/connect_store/migrations/20261104220000_customer_app_clients.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-17
+connect/tooling/import/records/records.py
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-649
+crates/connect_registry/apps/netlify/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-12
+crates/connect_registry/apps/hubspot/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+.github/workflows/connect_nightly.yml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-726
+crates/connect_vendor_mock/observations/mercury/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-46
+crates/connect_integration/src/acceptance.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-242
+crates/connect_admin/templates/page.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/observations/cloudflare/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-459
+connect/tasks/T012-deploy-stack.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-109
+tooling/xtask/crates/xtask_workflows/src/workflows/check_generated.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 26-27
+crates/connect_registry/apps/quo/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-15
+crates/connect_server/src/outbound/ses.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-123
+crates/connect_vendor_mock/src/server/http.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-158
+crates/connect_accounts/templates/verification_failed.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-2
+crates/connect_store/migrations/20261111220000_oauth_client_scopes.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-8
+crates/connect_connections/src/inbound/connections.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-236
+connect/docs/testing.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-415
+crates/connect_accounts/src/inbound/filters.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-32
+crates/connect_vendor_mock/observations/float/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-41
+crates/connect_accounts/src/inbound/accounts.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-401
+crates/connect_vendor_mock/observations/apollo/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-198
+infra/stacks/macro-connect/package.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_vendor_mock/observations/google_drive/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/observations/autodesk/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-60
+connect/tooling/import/records/paths.tsv
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-38
+connect/tooling/browser/record_frames.py
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-55
+crates/connect_accounts/src/domain/service/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-168
+crates/connect_store/migrations/20261030180344_create_connect_store.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-37
+deny.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 238-243
+crates/connect_admin/src/inbound/admin/pages.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-273
+crates/connect_site/src/inbound/security.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-140
+crates/connect_connections/src/domain/oauth/slack.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-50
+crates/connect_vendor_mock/observations/apify/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_connections/src/domain/trace/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-58
+crates/connect_vendor_mock/observations/attio/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-15
+tooling/xtask/crates/xtask_deps/src/main.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-2,17,36
+crates/connect_vendor_mock/tests/fixtures/observations/acme_drive/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-24
+connect/docs/catalog.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-840
+connect/tooling/import-from-macro-connect.sh
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-49
+crates/connect_integration/src/live.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-1116
+crates/connect_registry/apps/google_calendar/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_registry/apps/figma/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+connect/docs/building.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-49
+crates/connect_vendor_mock/observations/linear/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/observations/granola/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-59
+infra/stacks/macro-connect/AGENTS.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-50
+crates/connect_api_connectors/src/domain/google_tasks/test.rs
+  h_659b58cf3b37bf 12
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-11,13-356
+crates/connect_registry/apps/datadog_us5/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-23
+crates/connect_vendor_mock/observations/typeform/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-86
+crates/connect_server/src/pages_test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-195
+crates/connect_vendor_mock/observations/stripe/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-40
+crates/connect_server/src/slack_home_test.rs
+  h_659b58cf3b37bf 27,115,337-340
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-26,28-114,116-336,341-427
+crates/connect_gateway/src/domain/negotiation/test.rs
+  h_659b58cf3b37bf 1-57
+crates/connect_connections/src/domain/service.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-192
+crates/connect_registry/apps/zendesk/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_connections/Cargo.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-60
+crates/connect_api_connectors/src/domain/google_meet/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-298
+crates/connect_vendor_mock/profiles/google_slides.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-63
+crates/connect_accounts/src/inbound/axum_router.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-130
+crates/connect_registry/apps/discord/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+crates/connect_admin/templates/code.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/tests/it/control.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-320
+crates/connect_api_connectors/src/domain/google_drive.rs
+  h_659b58cf3b37bf 13-16,453,492,510,514,587,591,613,634,690,747,793,832,902,977,994,1081-1083
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-12,17-452,454-491,493-509,511-513,515-586,588-590,592-612,614-633,635-689,691-746,748-792,794-831,833-901,903-976,978-993,995-1080
+connect/docker-compose.yml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-18
+crates/connect_site/pages/copy.js
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+infra/stacks/macro-connect/Pulumi.prod.yaml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-165
+crates/connect_vendor_mock/observations/notion/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-57
+crates/connect_registry/apps/youtube/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-29
+crates/connect_server/src/cli.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-86
+crates/connect_vendor_mock/tests/fixtures/observations/acme_key/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/tests/it/oauth.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-448
+crates/connect_site/pages/terms.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-12
+crates/connect_core/src/domain/models.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-121
+crates/connect_vendor_mock/observations/google_meet/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_site/templates/onward.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_connections/src/domain/catalog.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-38
+crates/connect_api_connectors/src/domain/youtube/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10,12-251
+  h_659b58cf3b37bf 11
+docs/development/database.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 180-184
+crates/connect_registry/apps/highlevel/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_server/src/vendor_mocks.rs
+  h_659b58cf3b37bf 13
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-12,14-214
+crates/connect_admin/src/domain/sign_in.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-303
+crates/connect_vendor_mock/observations/netlify/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-50
+crates/connect_api_connectors/src/inbound/slack_home.rs
+  h_659b58cf3b37bf 1-114
+crates/connect_vendor_mock/profiles/notion.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-70
+crates/connect_vendor_mock/profiles/posthog.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-59
+crates/connect_admin/src/domain/sign_in/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-579
+connect/tasks/T010-macro-adapter.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-119
+crates/connect_server/src/config.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-5,7-12,133-176,179-200,206,213-217,219,221-223,225,242-245,252-253,257,259,263-272,276-278,282-283,287,290-292,296-299,301-303,307-308,312-314,318-323,325-333,335,337-338,340-341,343-346,349-367,369-382,384-402,404-409,411-412,414-442,445-459,463-479,492,494
+  h_659b58cf3b37bf 6,13-132,177-178,201-205,207-212,218,220,224,226-241,246-251,254-256,258,260-262,273-275,279-281,284-286,288-289,293-295,300,304-306,309-311,315-317,324,334,336,339,342,347-348,368,383,403,410,413,443-444,460-462,480-491,493,495-497
+crates/connect_vendor_mock/profiles/apollo.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-57
+connect/tooling/browser/cdp.ts
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-195
+connect/docs/autodesk/local-e2e.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-474
+crates/connect_store/src/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-359
+crates/connect_gateway/src/domain/ports.rs
+  h_659b58cf3b37bf 1-30
+crates/connect_integration/src/lib.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-19
+crates/connect_site/src/inbound/security/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-58
+crates/connect_api_connectors/src/inbound/mcp_server.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-2,5-18,25,28-29,31-32,37,40-41,73-83,85-119,121-146,149-168,170-173,175-177,185-189
+  h_659b58cf3b37bf 3-4,19-24,26-27,30,33-36,38-39,42-72,84,120,147-148,169,174,178-184
+crates/connect_vendor_mock/observations/trello/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-60
+crates/connect_vendor_mock/profiles/stripe.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-55
+connect/tooling/catalog-sync.ts
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-315
+crates/connect_vendor_mock/profiles/confluence.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-73
+connect/tooling/m6-readout.ts
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-333
+crates/connect_connections/src/domain.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-20
+crates/connect_registry/src/embedded.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-339
+crates/connect_vendor_mock/observations/supabase/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-15
+crates/connect_connections/src/test_support.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-8
+crates/connect_admin/src/test_support.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-4
+crates/connect_store/migrations/20261030181717_oauth_flow.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-56
+crates/connect_vendor_mock/profiles/typeform.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-60
+crates/connect_connections/src/domain/oauth/callback/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-31
+crates/connect_registry/apps/todoist/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_connections/src/outbound/oauth/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-351
+crates/connect_registry/apps/webflow/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-16
+crates/connect_vendor_mock/observations/confluence/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-49
+crates/connect_store/queries/customer_app_secret.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-3
+crates/connect_client/src/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 19-21,28-32,34-35,38-82,159,292-443
+crates/connect_connections/src/outbound/oauth.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-1265
+crates/connect_registry/apps/grafana/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_api_connectors/src/domain/service.rs
+  h_659b58cf3b37bf 1-167
+services/connect_service/README.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-37,40-42,44-48,52-109,111-113,115-142
+  h_659b58cf3b37bf 38-39,43,49-51,110,114
+crates/connect_vendor_mock/observations/hubspot/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-50
+crates/connect_registry/AGENTS.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-49
+crates/connect_store/migrations/20261104230000_admin_login.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-29
+crates/connect_vendor_mock/observations/google_bigquery/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_api_connectors/src/domain/models.rs
+  h_659b58cf3b37bf 1-2,5,16,18,20,27,29,31,33,42,44,46,49-189
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 3-4,6-15,17,19,21-26,28,30,32,34-41,43,45,47-48
+crates/connect_integration/src/cli.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-72
+crates/connect_accounts/src/domain/validation.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-51
+crates/connect_store/migrations/20261113010000_slack_home.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-23
+crates/connect_gateway/AGENTS.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10,16,18,21-23,27,36
+  h_659b58cf3b37bf 11-15,17,19-20,24-26,28-35
+connect/submissions/vercel.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-115
+tooling/xtask/crates/xtask_local/src/local/connect_local/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-269
+tooling/xtask/crates/xtask_workflows/src/workflows/deploy_pulumi_stack.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 98-103
+rules/ast-grep/rust-macro-connect-flag-in-policy.yml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 17-18
+crates/connect_registry/apps/paypal/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_gateway/src/domain/negotiation.rs
+  h_659b58cf3b37bf 1-62
+crates/connect_registry/apps/stripe/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_store/src/oauth_store.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-1623
+crates/connect_vendor_mock/observations/jira/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_registry/apps/confluence/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_vendor_mock/observations/quo/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_accounts/src/inbound/signup.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-173
+crates/connect_vendor_mock/observations/google_chat/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_api_connectors/src/lib.rs
+  h_659b58cf3b37bf 5-6
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-4,7-13
+crates/connect_vendor_mock/profiles/youtube.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-68
+crates/connect_connections/src/domain/trace.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-57
+connect/submissions/hubspot.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-37
+crates/connect_store/src/test_support.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-127
+crates/connect_vendor_mock/tests/fixtures/observations/acme_ok/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/observations/webflow/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_registry/apps/cloudflare/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-16
+crates/connect_admin/src/domain/totp.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-133
+crates/connect_registry/apps/paypal/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-16
+connect/tasks/T008-mcp-gateway.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-107
+crates/connect_store/AGENTS.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-47
+crates/connect_registry/apps/meta_ads/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_vendor_mock/observations/cloudflare/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_registry/apps/coda/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+connect/tooling/signup-check.test.ts
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-110
+crates/connect_registry/apps/recruitcrm/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-15
+crates/connect_core/src/domain/routes.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/observations/mercury/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-59
+connect/tasks/T004-press-kit-icons.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-66
+crates/connect_gateway/src/inbound/proxy.rs
+  h_659b58cf3b37bf 1-3,19-26,32-36,39,51-52,63-65,78,82-92,112,115,120-123,129,133-135,139-141,149,151-159,161-169,171-172,203-207
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 4-18,27-31,37-38,40-50,53-62,66-77,79-81,93-111,113-114,116-119,124-128,130-132,136-138,142-148,150,160,170,173-202,208-223
+crates/connect_vendor_mock/observations/meta_ads/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-52
+connect/tooling/integration.sh
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-49
+crates/connect_registry/apps/youtube/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_registry/apps/google_drive/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-31
+crates/connect_vendor_mock/observations/google_drive/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-67
+crates/connect_api_connectors/src/outbound/rest.rs
+  h_659b58cf3b37bf 1-186
+crates/connect_admin/src/domain/ports.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-65
+connect/AGENTS.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-47,49
+  s_14f62d5bc05eb7::t_8522e0c432bfd3 48
+crates/connect_site/src/render/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-260
+crates/connect_gateway/src/outbound/vendor_mcp/test.rs
+  h_659b58cf3b37bf 1-52
+crates/connect_vendor_mock/observations/paypal/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-37
+connect/docs/submissions.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-101
+connect/tooling/import/records/test_records.py
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-302
+crates/connect_vendor_mock/observations/autodesk_fusion/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+crates/connect_api_connectors/Cargo.toml
+  h_659b58cf3b37bf 17,30,38-39,41-42,44-45,47,49,54-58
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-16,18-29,31-37,40,43,46,48,50-53,59
+crates/connect_vendor_mock/observations/google_docs/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+.github/services-config.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 339-349
+crates/connect_vendor_mock/profiles/google_analytics.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-63
+crates/connect_connections/src/domain/oauth/funnel.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-94
+crates/connect_vendor_mock/observations/autodesk_fusion/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-69
+crates/connect_site/templates/head.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-5
+crates/connect_vendor_mock/observations/vercel/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-68
+crates/connect_store/migrations/20261122130000_api_key.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-12
+crates/connect_site/AGENTS.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-44
+crates/connect_store/migrations/20261105040000_revoke_demo_customer_key.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-6
+crates/connect_vendor_mock/observations/gmail/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_registry/apps/wispr_flow/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-16
+crates/connect_connections/src/domain/funnel/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-101
+crates/connect_vendor_mock/profiles/google_calendar.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-63
+crates/connect_vendor_mock/profiles/google_meet.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-68
+crates/connect_store/migrations/20261112051000_invoice_paid.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_vendor_mock/tests/fixtures/profiles/acme_drive.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-38
+crates/connect_registry/apps/todoist/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-8
+crates/connect_vendor_mock/profiles/google_chat.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-63
+crates/connect_core/src/outbound/vendor.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-45
+crates/connect_vendor_mock/profiles/meta_ads.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-61
+crates/connect_vendor_mock/tests/fixtures/observations/acme_cimd/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/tests/fixtures/observations/acme_key/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-7
+crates/connect_connections/src/domain/oauth/session.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-183
+crates/connect_vendor_mock/tests/fixtures/observations/acme_static/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-8
+crates/connect_vendor_mock/profiles/clickup.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-68
+crates/connect_core/src/domain/ports.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-108
+crates/connect_store/src/lib.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-57
+crates/connect_vendor_mock/observations/google_bigquery/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-78
+crates/connect_gateway/src/domain.rs
+  h_659b58cf3b37bf 1-14
+crates/connect_vendor_mock/observations/posthog/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-48
+crates/connect_vendor_mock/src/server/site/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-44
+connect/submissions/github.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-33
+crates/connect_vendor_mock/tests/it/tokens.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-858
+crates/connect_store/build.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-48
+connect/tasks/T011-reconnect-prompts.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-42
+connect/docs/runbooks/monorepo-cutover.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-8,11-170
+  s_14f62d5bc05eb7::t_8522e0c432bfd3 9-10
+crates/connect_vendor_mock/observations/float/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-40
+crates/connect_store/src/slack_home_store/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-150
+services/connect_service/AGENTS.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-34
+  h_659b58cf3b37bf 35-41
+connect/submissions/linkedin.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-43
+crates/connect_registry/apps/stripe/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_integration/src/load.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-396
+crates/connect_accounts/src/test_snapshot.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-11
+crates/connect_vendor_mock/profiles/pipedrive.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-60
+crates/connect_store/migrations/20261112020000_customer_invoices.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-11
+crates/connect_vendor_mock/tests/it/api_key.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-141
+crates/connect_registry/apps/google_analytics/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+connect/tooling/calibrate.sh
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-320
+crates/connect_registry/apps/google_analytics/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_registry/apps/google_ads/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-16
+connect/tooling/macro-e2e.test.ts
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-174
+crates/connect_connections/src/outbound/cipher.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-263
+crates/connect_vendor_mock/observations/meta_ads/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-13
+crates/connect_vendor_mock/observations/google_calendar/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-70
+crates/connect_site/src/render/catalog/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-156
+crates/connect_server/src/accounts_test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-969
+tooling/xtask/crates/xtask_ports/src/layout.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 135-137,161-164,168
+connect/submissions/zendesk.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-73
+crates/connect_registry/apps/netlify/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-15
+crates/connect_vendor_mock/profiles/attio.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-62
+crates/connect_vendor_mock/tests/it/main.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-15
+crates/connect_admin/AGENTS.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-47
+crates/connect_vendor_mock/tests/fixtures/observations/acme_form/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-12
+crates/connect_vendor_mock/observations/calendly/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-55
+crates/connect_vendor_mock/tests/fixtures/observations/acme_form/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-24
+crates/connect_vendor_mock/tests/fixtures/observations/acme_static/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_integration/src/mock_stack.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-800
+crates/connect_vendor_mock/profiles/webflow.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-68
+crates/connect_registry/apps/discord/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_vendor_mock/tests/fixtures/observations/acme_drive/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_gateway/src/domain/service.rs
+  h_659b58cf3b37bf 1-197
+crates/connect_server/src/gateway_test.rs
+  h_659b58cf3b37bf 395-522
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-394
+.agents/rules/infra/pulumi.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 27-28
+tooling/xtask/crates/xtask_workflows/src/workflows/connect_nightly/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-85
+.github/workflows/connect_tests.yml
+  s_1ecc7307c75830::t_816fdd9b30e5a5 16-18,20-22,25-27,29-34,36,39
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-15,19,23-24,28,35,37-38,40-1425
+crates/connect_vendor_mock/tests/fixtures/profiles/acme_key.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-35
+crates/connect_registry/apps/supabase/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_accounts/src/test_logs.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-48
+crates/connect_connections/src/inbound/customer.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-23
+crates/connect_accounts/AGENTS.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-41
+crates/connect_vendor_mock/profiles/jira.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-73
+crates/connect_api_connectors/src/domain/google_meet.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-6,8-227,229-344
+  h_659b58cf3b37bf 7,228
+crates/connect_vendor_mock/profiles/google_search_console.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-63
+connect/tasks/builder-brief.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-21
+services/connect_service/Cargo.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14,16-17,19-20
+  h_659b58cf3b37bf 15,18
+crates/connect_vendor_mock/observations/dropbox/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-46
+connect/docs/runbooks/bootstrap.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-126
+crates/connect_client/AGENTS.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-48
+crates/connect_vendor_mock/observations/google_classroom/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-70
+crates/connect_vendor_mock/observations/youtube/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-65
+.github/workflows/pr-ci.yml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 592
+crates/connect_registry/apps/slack/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-35
+crates/connect_vendor_mock/observations/airtable/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-75
+crates/connect_registry/apps/google_sheets/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+docs/README.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 14-16
+crates/connect_vendor_mock/observations/google_sheets/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-70
+crates/connect_vendor_mock/observations/zendesk/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-42
+connect/tooling/import/records/run
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-2
+crates/connect_registry/apps/asana/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_registry/apps/mercury/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_registry/apps/google_chat/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-19
+connect/tasks/T019-demo-app.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-142
+connect/docs/research/vendor-auth.csv
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-90
+crates/connect_vendor_mock/profiles/airtable.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-71
+crates/connect_vendor_mock/observations/confluence/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-88
+rules/ast-grep-tests/rust-connect-public-client-test.yml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14,16-17
+  h_659b58cf3b37bf 15
+crates/connect_vendor_mock/observations/meta_ads/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-57
+crates/connect_connections/src/domain/oauth/callback.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-385
+crates/connect_registry/apps/google_classroom/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_admin/src/domain/totp/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-53
+crates/connect_registry/apps/google_ads/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_vendor_mock/profiles/cloudflare.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-66
+crates/connect_registry/apps/webflow/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+.agents/rules/rust/db.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 43-46
+crates/macro_entrypoint/src/lib.rs
+  h_659b58cf3b37bf 105-106,117,199-205,217,233-234,311,352,553
+connect/tasks/T015-test-databases.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-90
+crates/connect_vendor_mock/observations/google_tasks/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_registry/apps/calendly/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_accounts/src/inbound/email_verification/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-12
+crates/connect_registry/apps/exa/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_site/pages/support.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-19
+infra/stacks/macro-connect/tsconfig.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-3
+crates/connect_gateway/src/inbound/axum_router.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-8,11-15,17-29,31,33,35,37-39,42,51-59
+  h_659b58cf3b37bf 9-10,16,30,32,34,36,40-41,43-50
+crates/connect_vendor_mock/observations/hubspot/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-12
+crates/connect_gateway/src/domain/models.rs
+  h_659b58cf3b37bf 1-93
+crates/connect_site/src/render/catalog.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-109
+crates/connect_site/src/render.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-270
+crates/connect_vendor_mock/observations/stripe/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-45
+crates/connect_server/src/admin_test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-1309
+crates/connect_vendor_mock/profiles/dropbox.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-57
+crates/connect_site/src/inbound/axum_router.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-170
+nix/cloud-storage.nix
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 100-108,132,607-610
+  s_14f62d5bc05eb7::t_565e6c3ee2dd9a 611
+crates/connect_vendor_mock/profiles/datadog_us5.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-56
+crates/connect_vendor_mock/src/fleet.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-109
+crates/connect_vendor_mock/observations/wispr_flow/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/observations/typeform/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+crates/connect_vendor_mock/observations/exa/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/profiles/grafana.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-52
+crates/connect_api_connectors/src/domain/youtube.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-7,9-249,251-262,265-441,443-447
+  h_659b58cf3b37bf 8,250,263-264,442
+tooling/xtask/crates/xtask_deps/src/boundary/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-46,48,50-52
+  h_659b58cf3b37bf 47,49
+crates/connect_vendor_mock/observations/youtube/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-70
+.agents/skills/connect-live-check/SKILL.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-93
+crates/connect_admin/src/inbound.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/observations/airtable/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+connect/tooling/import/records/redact.tsv
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-76
+crates/connect_registry/apps/granola/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-27
+crates/connect_connections/src/outbound.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-4
+crates/connect_vendor_mock/observations/youtube/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_server/src/conformance_test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-847
+crates/connect_vendor_mock/profiles/hubspot.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-53
+crates/connect_vendor_mock/observations/mercury/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+.github/workflows/deploy-pulumi-stack.yml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 54-59
+crates/connect_vendor_mock/observations/google_drive/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-70
+crates/connect_vendor_mock/Cargo.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-29
+crates/connect_store/migrations/20261112030000_grant_integrity.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-22
+connect/tooling/local.test.sh
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-31
+crates/connect_accounts/src/domain/service/verification/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-94
+crates/connect_connections/src/inbound/connect/pages/failed.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-2
+crates/connect_vendor_mock/observations/quo/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-62
+connect/submissions/raindrop.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-28
+crates/connect_connections/src/domain/models.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-254
+crates/connect_vendor_mock/profiles/wispr_flow.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-50
+crates/connect_server/src/run/test.rs
+  h_659b58cf3b37bf 1,3-7,9-20,22-44,46-62
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 2,8,21,45,63
+crates/connect_core/src/domain/error.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-38
+crates/connect_vendor_mock/observations/granola/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/observations/google_slides/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_registry/apps/cloudflare/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_registry/apps/google_forms/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-31
+crates/connect_registry/apps/autodesk_fusion/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+connect/tooling/browser/entrypoint.sh
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-48
+crates/connect_connections/src/inbound/connect/pages/expired.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-3
+crates/connect_vendor_mock/observations/jira/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-88
+crates/connect_registry/apps/posthog/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_store/migrations/20261118120000_vendor_account.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+crates/connect_vendor_mock/observations/google_bigquery/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-70
+crates/connect_gateway/src/inbound/proxy/headers/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-122
+crates/connect_registry/apps/apollo/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_store/migrations/20261205230000_slack_search_read_grants_current.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-19
+crates/connect_site/src/lib.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+crates/connect_registry/apps/google_classroom/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-20
+crates/connect_vendor_mock/src/observation/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-70
+crates/connect_registry/apps/float/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-3
+crates/connect_vendor_mock/src/server/http/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-11
+crates/connect_vendor_mock/profiles/supabase.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-66
+crates/connect_vendor_mock/src/profile.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-657
+services/connect_service/src/main.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-6,9-40,43-54,64,67-75,85,87
+  h_659b58cf3b37bf 7-8,41-42,55-63,65-66,76-84,86
+crates/connect_api_connectors/src/outbound/google_rest.rs
+  h_659b58cf3b37bf 10,13-16,19,30,34-35,40,49-51,53,55-58,63-69,73-74,80-87,90-91,97-104,108-109,111-119,168,173-182,187,192,199-204,212-218,226,228,230,232,234,236
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9,11-12,17-18,20-29,31-33,36-39,41-48,52,54,59-62,70-72,75-79,88-89,92-96,105-107,110,120-167,169-172,183-186,188-191,193-198,205-211,219-225,227,229,231,233,235,237-238
+crates/connect_registry/apps/apify/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-57
+crates/connect_vendor_mock/src/server/site.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-282
+crates/connect_vendor_mock/tests/fixtures/profiles/acme_dcr.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-45
+crates/connect_vendor_mock/observations/README.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-15
+connect/submissions/slack/beta-tester.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-111
+crates/connect_vendor_mock/observations/google_forms/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-65
+crates/connect_core/AGENTS.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-28
+crates/connect_vendor_mock/observations/pipedrive/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-75
+crates/connect_admin/templates/login.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-5
+crates/connect_registry/apps/google_slides/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_connections/src/inbound/connect/pages/installed.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-4
+docs/development/ci.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 265-285
+crates/connect_accounts/src/domain/service.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-176
+crates/connect_vendor_mock/profiles/vercel.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-54
+connect/submissions/highlevel.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-146
+crates/connect_vendor_mock/observations/paypal/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_connections/src/domain/oauth.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-138
+.agents/skills/connect-pm/SKILL.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-38
+crates/connect_connections/src/domain/oauth/setup/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-15
+tooling/xtask/crates/xtask_local/Cargo.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 31-32
+crates/connect_vendor_mock/observations/webflow/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-41
+crates/connect_server/src/outbound/ses/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-200
+crates/connect_registry/apps/hubspot/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_registry/apps/google_meet/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_connections/src/domain/oauth/flow.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-298
+crates/connect_api_connectors/src/domain/highlevel.rs
+  h_659b58cf3b37bf 11-13,16-19,532,539,542,565,582,590,609,645,688,715-719,756,758,769,808
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10,14-15,20-531,533-538,540-541,543-564,566-581,583-589,591-608,610-644,646-687,689-714,720-755,757,759-768,770-807,809-817
+crates/connect_connections/src/inbound/customer_clients.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-84
+connect/tooling/import/code/UPSTREAM
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_vendor_mock/observations/zendesk/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+connect/submissions/answers.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-29
+crates/connect_server/src/vendor_mocks/test.rs
+  h_659b58cf3b37bf 3-5
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-2,6-311
+connect/tasks/T006-oauth-flow.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-129
+crates/connect_registry/apps/monday/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+connect/docs/runbooks/prod.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-208
+crates/connect_vendor_mock/observations/posthog/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-8
+connect/tasks/T003-connect-api-skeleton.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-116
+tooling/xtask/crates/xtask_nextest_filter/src/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 53-94
+crates/connect_vendor_mock/observations/apollo/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/observations/gmail/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-97
+crates/connect_registry/apps/dropbox/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_connections/src/domain/oauth/urls.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-153
+crates/connect_vendor_mock/src/manifest.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-126
+crates/connect_registry/apps/shopify/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-7
+crates/connect_registry/apps/linear/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-23
+crates/connect_vendor_mock/profiles/github.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-78
+connect/submissions/google_ads.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-40
+crates/connect_registry/apps/posthog/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+.agents/skills/sqlx-query-validator/SKILL.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 74-75
+crates/connect_vendor_mock/observations/datadog_us5/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-53
+crates/connect_registry/apps/google_tasks/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+tooling/xtask/crates/xtask_local/src/local/gen_compose.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 30-31,100-102,118,200-203,973,982
+crates/connect_api_connectors/src/domain/connector/test.rs
+  h_659b58cf3b37bf 1-28
+connect/submissions/chatgpt_plugin.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-61
+Cargo.lock
+  h_659b58cf3b37bf 5629-5631,5640-5641,5738,5740,5743,5747,5750,5810-5813,5822,5824,5826,5844,5847
+  s_14f62d5bc05eb7::t_25a18d2a74aae0 5552-5628,5632-5639,5642-5648,5670-5737,5739,5741-5742,5744-5746,5748-5749,5751-5809,5814-5821,5823,5825,5827-5843,5845-5846,5848-5913,12026,16216,16758,18129,18149,18342,18380,19172,19174,19209,19211,25252,26291
+crates/connect_vendor_mock/src/server/oauth.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-819
+crates/connect_registry/apps/dropbox/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-15
+crates/connect_registry/apps/meta_ads/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-20
+crates/connect_vendor_mock/profiles/klaviyo.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-56
+crates/connect_site/src/inbound.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-6
+connect/tasks/T002-registry.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-94
+crates/connect_accounts/templates/signup_form.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-16
+crates/connect_store/queries/connected_tenant.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-2
+connect/tooling/import/records/UPSTREAM
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_vendor_mock/profiles/trello.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-72
+crates/connect_vendor_mock/observations/exa/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-51
+infra/stacks/macro-connect/Pulumi.restore.yaml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-12
+crates/connect_server/src/api_connector_test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-48,58-136,138-555,557-559,566-568,571-608
+  h_659b58cf3b37bf 49-57,137,556,560-565,569-570,609-669
+crates/connect_site/pages/privacy.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-42
+crates/connect_registry/apps/supabase/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+crates/connect_registry/apps/apify/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+crates/connect_registry/src/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-1005
+crates/connect_vendor_mock/observations/cloudflare/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-15
+crates/connect_integration/AGENTS.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-43
+crates/connect_vendor_mock/observations/klaviyo/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-66
+crates/connect_registry/apps/wispr_flow/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-8
+connect/tooling/import/records/MANIFEST
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-82
+crates/connect_registry/apps/clickup/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+crates/connect_vendor_mock/observations/google_sheets/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_api_connectors/src/test_support.rs
+  h_659b58cf3b37bf 3
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-2
+infra/stacks/macro-connect/Pulumi.yaml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-3
+crates/connect_vendor_mock/observations/highlevel/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-8
+crates/connect_accounts/src/domain.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-16
+crates/connect_api_connectors/src/outbound/autodesk.rs
+  h_659b58cf3b37bf 14,16-21,23-24,26-27,29-31,36,44,68-70,72,82,97-98,127-164
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-13,15,22,25,28,32-35,37-43,45-67,71,73-81,83-96,99-126
+connect/tooling/import/records/nopay.tsv
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-36
+connect/submissions/microsoft.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-24
+crates/connect_registry/Cargo.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-17
+crates/connect_vendor_mock/tests/it/support.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-197
+crates/connect_vendor_mock/tests/fixtures/observations/acme_dcr/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_gateway/src/outbound.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-4
+  h_659b58cf3b37bf 5
+connect/submissions/google.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-452
+crates/connect_vendor_mock/observations/grafana/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-43
+connect/tooling/browser/record.sh
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-13
+crates/connect_vendor_mock/README.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-102
+crates/connect_api_connectors/src/domain.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 3,11-12,17,19
+  h_659b58cf3b37bf 1-2,4-10,13-16,18,20
+connect/docs/test-accounts.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-82
+crates/connect_registry/apps/notion/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-7
+crates/connect_store/Cargo.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-35
+tooling/xtask/crates/xtask_local/src/local/connect_local.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-281
+crates/connect_store/migrations/20261031170401_list_customer_connections.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-3
+crates/connect_accounts/src/inbound/signup/page.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-60
+tooling/xtask/crates/xtask_workflows/src/workflows/connect_tests.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-54,56,58-171
+  s_e5dd35fcd7f420::t_c6d89620aeee11 55,57
+crates/macro_entrypoint/src/test.rs
+  h_659b58cf3b37bf 467-479
+crates/connect_registry/apps/google_forms/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_accounts/src/domain/service/signup.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-201
+crates/connect_connections/src/domain/funnel.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-302
+crates/connect_store/src/postgres_repository.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-504
+crates/connect_vendor_mock/observations/netlify/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_registry/apps/google_meet/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-21
+crates/connect_server/src/test_support.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-13
+crates/connect_vendor_mock/profiles/mercury.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-52
+connect/tooling/known-bugs.sh
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-72
+crates/connect_vendor_mock/observations/todoist/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-99
+crates/connect_api_connectors/src/domain/slack.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-15,17-372,374-391,393-409,411-515
+  h_659b58cf3b37bf 16,373,392,410
+crates/connect_connections/src/inbound/catalog.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-217
+crates/connect_api_connectors/src/domain/autodesk.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-13,18-421,423-433,435-454,456-508,510-523,525-553,555-573,575-605,607-631
+  h_659b58cf3b37bf 14-17,422,434,455,509,524,554,574,606
+crates/connect_vendor_mock/tests/fixtures/observations/acme_dcr/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-43
+crates/connect_registry/apps/recruitcrm/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-5
+crates/connect_accounts/src/domain/service/fakes.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-350
+crates/connect_vendor_mock/observations/klaviyo/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-41
+crates/connect_vendor_mock/tests/fixtures/observations/acme_static/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-37
+connect/tasks/T001-cargo-boundary.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-81
+connect/docs/agent-rules.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-39
+crates/connect_accounts/templates/signup_created.html
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-17
+crates/connect_vendor_mock/profiles/float.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-54
+crates/connect_vendor_mock/observations/google_classroom/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-92
+crates/connect_registry/apps/typeform/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+.agents/skills/query-review/SKILL.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 28
+crates/connect_vendor_mock/tests/fixtures/observations/acme_key/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-30
+crates/connect_vendor_mock/observations/wispr_flow/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-67
+crates/connect_server/src/vendor_mock_test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-3107
+crates/connect_admin/src/domain/operator.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-99
+crates/connect_site/src/test_support.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+crates/connect_server/Cargo.toml
+  h_659b58cf3b37bf 23-26,31-35
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-22,27-30,36-66
+connect/docs/setup/zendesk.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-52
+rules/ast-grep/rust-connect-public-client.yml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-21
+crates/connect_store/migrations/20261113000000_slack_bots.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-15
+crates/connect_server/src/run.rs
+  h_659b58cf3b37bf 20,24-25,27-33,36,39-55,63-69,71,73,79-82,85-95,121-122,124,145-151,171,173-187,198-202,206-209,211-212,216-220,222-226,229-231
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-19,21-23,26,34-35,37-38,56-62,70,72,74-78,83-84,96-120,123,125-144,152-170,172,188-197,203-205,210,213-215,221,227-228
+crates/connect_vendor_mock/observations/webflow/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-15
+connect/submissions/google-drive-application.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-51
+crates/connect_vendor_mock/observations/google_classroom/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/observations/autodesk/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+connect/tasks/T014-deny-wrappers.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-73
+crates/connect_accounts/src/domain/models.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-210
+crates/connect_vendor_mock/profiles/google_docs.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-63
+crates/connect_connections/src/inbound/connect/pages.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-252
+connect/submissions/discord.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-132
+crates/connect_vendor_mock/tests/fixtures/observations/acme_dcr/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-8
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/connect_query_data.sh
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-6
+connect/tooling/local.sh
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-208
+crates/connect_vendor_mock/tests/fixtures/observations/acme_cimd/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-30
+crates/connect_vendor_mock/src/server/aps.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-176
+crates/connect_registry/apps/datadog/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_registry/apps/attio/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_vendor_mock/tests/it/discovery.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-218
+crates/connect_vendor_mock/observations/dropbox/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-93
+crates/connect_registry/apps/trello/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_vendor_mock/observations/github/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-8
+crates/connect_vendor_mock/tests/it/zendesk.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-142
+crates/connect_vendor_mock/observations/autodesk/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-47
+crates/connect_vendor_mock/observations/coda/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-56
+connect/submissions/assets/google-drive-demo-narration.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-30
+crates/connect_integration/src/main.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-12
+crates/connect_vendor_mock/observations/sentry/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-59
+tooling/xtask/crates/xtask_workflows/src/workflows/connect_tests/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-67
+crates/connect_core/src/domain.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+crates/connect_vendor_mock/observations/google_meet/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-70
+crates/connect_connections/src/domain/oauth/disconnect.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-196
+crates/connect_vendor_mock/observations/clickup/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+tooling/xtask/crates/xtask_workflows/src/workflows.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 57-58,200-213
+crates/connect_vendor_mock/observations/github/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-56
+crates/connect_accounts/src/lib.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14
+crates/connect_vendor_mock/observations/highlevel/mcp_metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-355
+crates/connect_vendor_mock/observations/clickup/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-59
+crates/connect_connections/src/inbound.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-26
+crates/connect_registry/apps/github/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-22
+connect/submissions/meta.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-187
+crates/connect_connections/src/lib.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-13
+crates/connect_registry/apps/dialpad/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+crates/connect_vendor_mock/observations/google_analytics/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/observations/google_chat/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-87
+crates/connect_core/src/inbound.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-26
+crates/connect_integration/src/live/api_reads.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-161
+crates/connect_vendor_mock/observations/slack/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/tests/it/workers.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-147
+crates/connect_vendor_mock/observations/vercel/metadata.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-123
+connect/submissions/netlify.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-67
+crates/connect_store/src/postgres_repository/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-328
+crates/connect_vendor_mock/observations/monday/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-10
+crates/connect_store/migrations/20261123130000_refresh_by.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-7
+crates/connect_api_connectors/src/outbound/slack.rs
+  h_659b58cf3b37bf 12-18,55,63,79-81,87,89,95,106,109,115-116,127,134,138,149-234,236-237,242
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-11,19-54,56-62,64-78,82-86,88,90-94,96-105,107-108,110-114,117-126,128-133,135-137,139-148,235,238-241,243-244
+crates/connect_registry/apps/jira/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-31
+crates/connect_connections/src/domain/oauth/ports.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-390
+crates/connect_gateway/src/domain/service/test.rs
+  h_659b58cf3b37bf 1-464
+crates/connect_vendor_mock/observations/google_slides/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-70
+crates/connect_connections/src/inbound/connect.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-229
+crates/connect_vendor_mock/observations/linear/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-60
+crates/connect_registry/apps/canva/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-12
+crates/connect_store/src/account_store.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-438
+crates/connectors/src/outbound/macro_connect/source/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 25-28,30-33,40,52-53
+crates/connect_registry/apps/google_drive/app.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-21
+crates/connect_vendor_mock/observations/dropbox/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-8
+crates/connect_connections/AGENTS.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-48
+crates/connect_admin/src/domain/models.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-77
+crates/connect_api_connectors/src/domain/autodesk/test.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-14,17,19-871
+  h_659b58cf3b37bf 15-16,18
+crates/connect_store/migrations/20261113020000_signup_verification_and_card.sql
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-23
+connect/tasks/T013-dev-slice-infra.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-156
+crates/connect_vendor_mock/src/server/state.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-384
+connect/submissions/box.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-123
+crates/connect_vendor_mock/observations/confluence/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-9
+crates/connect_vendor_mock/profiles/netlify.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-53
+crates/connect_vendor_mock/tests/fixtures/profiles/acme_static.toml
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-38
+crates/connect_vendor_mock/observations/sentry/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+tooling/xtask/crates/xtask_local/src/local/stack.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 548-550
+crates/connect_connections/src/inbound/axum_router.rs
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-126
+crates/connect_vendor_mock/observations/todoist/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-58
+crates/connect_api_connectors/src/domain/service/test.rs
+  h_659b58cf3b37bf 1-485
+crates/connect_registry/apps/autodesk/icon.svg
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1
+crates/connect_vendor_mock/observations/supabase/token_error.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-8
+crates/connect_server/AGENTS.md
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-28
+  h_659b58cf3b37bf 29-46
+crates/connect_vendor_mock/tests/fixtures/observations/acme_cimd/docs.json
+  s_14f62d5bc05eb7::t_a91f1599fb5cec 1-7
+connect/CLAUDE.md
+  s_14f62d5bc05eb7::t_abfed03867140b 1
+connect/tooling/CLAUDE.md
+  s_14f62d5bc05eb7::t_a78793b17e2722 1
+crates/connect_accounts/CLAUDE.md
+  s_14f62d5bc05eb7::t_6894efe6d53237 1
+crates/connect_accounts/snapshots/signup_created.snap
+  s_14f62d5bc05eb7::t_d573bf186b8e91 1-32
+crates/connect_accounts/snapshots/signup_form.snap
+  s_14f62d5bc05eb7::t_521d08c8addcc6 1-31
+crates/connect_accounts/snapshots/signup_form_refused.snap
+  s_14f62d5bc05eb7::t_f1a1ce36a7b96b 1-31
+crates/connect_accounts/snapshots/verification_confirmed.snap
+  s_14f62d5bc05eb7::t_d4de768f37d707 1-17
+crates/connect_accounts/snapshots/verification_expired.snap
+  s_14f62d5bc05eb7::t_b1d128e5df96a9 1-20
+crates/connect_accounts/snapshots/verification_failed.snap
+  s_14f62d5bc05eb7::t_c4bf8cd49cbce0 1-16
+crates/connect_admin/CLAUDE.md
+  s_14f62d5bc05eb7::t_9e0210235ee7f7 1
+crates/connect_admin/snapshots/admin_code.snap
+  s_14f62d5bc05eb7::t_ea527dec89728d 1-20
+crates/connect_admin/snapshots/admin_code_failed.snap
+  s_14f62d5bc05eb7::t_be2a5d6e46d782 1-20
+crates/connect_admin/snapshots/admin_dashboard.snap
+  s_14f62d5bc05eb7::t_2fbdb7e1cb52eb 1-66
+crates/connect_admin/snapshots/admin_dashboard_empty.snap
+  s_14f62d5bc05eb7::t_300d2dd6c8ea95 1-63
+crates/connect_admin/snapshots/admin_login.snap
+  s_14f62d5bc05eb7::t_67c547dbadff31 1-16
+crates/connect_admin/snapshots/admin_page.snap
+  s_14f62d5bc05eb7::t_1cfd891ac34678 1-12
+crates/connect_api_connectors/CLAUDE.md
+  s_14f62d5bc05eb7::t_1b0e361e63305f 1
+crates/connect_connections/CLAUDE.md
+  s_14f62d5bc05eb7::t_49be049cdccca6 1
+crates/connect_core/CLAUDE.md
+  s_14f62d5bc05eb7::t_a71a5cdf2963f8 1
+crates/connect_core/src/domain/vendor/test.rs
+  s_14f62d5bc05eb7::t_581a9e3eec6478 1-124
+crates/connect_core/src/outbound/vendor/test.rs
+  s_14f62d5bc05eb7::t_6d55d452e2a5e4 1-18
+crates/connect_gateway/CLAUDE.md
+  s_14f62d5bc05eb7::t_0a19f87bdc51b0 1
+crates/connect_integration/CLAUDE.md
+  s_14f62d5bc05eb7::t_f649dc0af761b1 1
+crates/connect_registry/CLAUDE.md
+  s_14f62d5bc05eb7::t_8d13a9ded68e70 1
+crates/connect_server/CLAUDE.md
+  s_14f62d5bc05eb7::t_d58b95d5cc9d04 1
+crates/connect_site/CLAUDE.md
+  s_14f62d5bc05eb7::t_14d27944b8a935 1
+crates/connect_site/snapshots/bare.snap
+  s_14f62d5bc05eb7::t_2638a733c4ccae 1-15
+crates/connect_site/snapshots/catalog.snap
+  s_14f62d5bc05eb7::t_4fc4f994e1e822 1-28
+crates/connect_site/snapshots/connected.snap
+  s_14f62d5bc05eb7::t_42995c1da0fad7 1-15
+crates/connect_site/snapshots/connected_failed.snap
+  s_14f62d5bc05eb7::t_27fdc0d66d7ac2 1-15
+crates/connect_site/snapshots/connected_nothing.snap
+  s_14f62d5bc05eb7::t_8c35c4f1bf58e6 1-15
+crates/connect_site/snapshots/home_closed.snap
+  s_14f62d5bc05eb7::t_5ca2a35c1a8262 1-78
+crates/connect_site/snapshots/home_open.snap
+  s_14f62d5bc05eb7::t_c5d84aa008e580 1-78
+crates/connect_site/snapshots/llms_closed.snap
+  s_14f62d5bc05eb7::t_aee1ff7e4803e4 1-85
+crates/connect_site/snapshots/llms_open.snap
+  s_14f62d5bc05eb7::t_9a6a5723e99f60 1-117
+crates/connect_site/snapshots/onward.snap
+  s_14f62d5bc05eb7::t_3f874b9e851b6e 1-15
+crates/connect_site/snapshots/page.snap
+  s_14f62d5bc05eb7::t_e0fe2671aefa21 1-16
+crates/connect_site/snapshots/page_with_copy.snap
+  s_14f62d5bc05eb7::t_564fbb0564ca53 1-16
+crates/connect_site/snapshots/prose.snap
+  s_14f62d5bc05eb7::t_2d16477d78ae14 1-16
+crates/connect_store/.sqlx/query-00622fb6345dd5baad23c1e17eb04ae8a09ed1a0961de77b919680fca94fa96c.json
+  s_14f62d5bc05eb7::t_875a6bda4c14d9 1-22
+crates/connect_store/.sqlx/query-01978e6c290f935f10b39c257de7aabd9ab968103e4a2978fad9fb2e7d9a9f46.json
+  s_14f62d5bc05eb7::t_8fb1d9bef30ab9 1-93
+crates/connect_store/.sqlx/query-03177dc410ed433a4078ea0c8d870bd6879a97a8961ec7b912916897d5964aab.json
+  s_14f62d5bc05eb7::t_4119cff5519042 1-22
+crates/connect_store/.sqlx/query-05e8cc10d49ade9c70b5352690f5cb2fc097268b3a520736312af9b5bb4bdb3c.json
+  s_14f62d5bc05eb7::t_e157e19adfc995 1-15
+crates/connect_store/.sqlx/query-0841c78ddb746e5902466c35f57d2a3f05d0e4a09e0c45a663a3d80a8965a13b.json
+  s_14f62d5bc05eb7::t_3dff839708b871 1-18
+crates/connect_store/.sqlx/query-08f5969bb0f5dc685f4d07e342a0dbd8b1514e5bdbfe3faafa0174cd86a45af7.json
+  s_14f62d5bc05eb7::t_992f4dbe93ef37 1-29
+crates/connect_store/.sqlx/query-09ec965c0068623fc0e7d71b9534341086de638ef8cddddc06edb4d48db7e225.json
+  s_14f62d5bc05eb7::t_b95aa98707af63 1-21
+crates/connect_store/.sqlx/query-0a9db6608c67daf51cd265fda0cad41167d723f26cdc119d40eae46af5a2e75a.json
+  s_14f62d5bc05eb7::t_fef208fdfddb5a 1-15
+crates/connect_store/.sqlx/query-0d7509c3098c5c6eb8ecb45dba87de679f02622fd5f938409c00b71f055e4dd8.json
+  s_14f62d5bc05eb7::t_55006c771d65e8 1-20
+crates/connect_store/.sqlx/query-0f7618ee7abd381aeecc54fbd2ed1340e4a745a7d66850b988d0783f8621e963.json
+  s_14f62d5bc05eb7::t_df244f1fdb195c 1-25
+crates/connect_store/.sqlx/query-10d808259ab99c3aabce33bfee58ff91eb62491ab1fec72aa39c3258895cd47e.json
+  s_14f62d5bc05eb7::t_97851abf0f1e17 1-16
+crates/connect_store/.sqlx/query-1501c327b935627f753cd19db9664e56e1361050e346ac3547225ce7fa1726fe.json
+  s_14f62d5bc05eb7::t_f79c67f9b856bc 1-16
+crates/connect_store/.sqlx/query-15248e93cdcb6d35c09012d9df20905a60f070334ce6508c34ccb389889c9d25.json
+  s_14f62d5bc05eb7::t_ea000701e03ff2 1-54
+crates/connect_store/.sqlx/query-15c1eac142159502b5632062bc2baa8a21bf8a6ed18689ed6027f0479b073dac.json
+  s_14f62d5bc05eb7::t_5a62695d4032bd 1-15
+crates/connect_store/.sqlx/query-1a8b61cdd8a058b69f50dfe05f0624b378f6b0f116dfc789257afe2f72c71833.json
+  s_14f62d5bc05eb7::t_ee2bf90ac022d7 1-74
+crates/connect_store/.sqlx/query-1d442c0a3f9f72ff8996ad7b6c425861dc95b9526ae8ca6dfcb416a13a5b44e0.json
+  s_14f62d5bc05eb7::t_49d2778d7257c5 1-15
+crates/connect_store/.sqlx/query-20dc4b7c4981d7b8eefebe74ad131e47770550450b9a12c8bf8423249b60143c.json
+  s_14f62d5bc05eb7::t_e1a0c1681e8bb3 1-35
+crates/connect_store/.sqlx/query-2153f34fd8259b10794158b84b291c3fb3256c92a6377f77f7e81dfb9ffac02b.json
+  s_14f62d5bc05eb7::t_70c2112b65185a 1-12
+crates/connect_store/.sqlx/query-23b927510d74e7afe4a86c7683ee3d0f2bfe962d62200b7f799b91e7c0115034.json
+  s_14f62d5bc05eb7::t_845b10bf89b050 1-28
+crates/connect_store/.sqlx/query-24050e3ff2fc91b7d7076c8e73fefa7a001b8d3bcd97451c7bd51fa8a2706dda.json
+  s_14f62d5bc05eb7::t_be7e9487add31f 1-62
+crates/connect_store/.sqlx/query-257aa93c229ed1926c59d0f39f75d160dbd7534068ea367be0a10c8b6b7dc13e.json
+  s_14f62d5bc05eb7::t_c172e1a09c3233 1-19
+crates/connect_store/.sqlx/query-27429f0ef0b41fa88b051b5a88bfaeab11a02529e42e583e6b41c60fcb8c45ce.json
+  s_14f62d5bc05eb7::t_5711b51274eea6 1-16
+crates/connect_store/.sqlx/query-285a51af0d2f353a6def902b2e7cbfbb20692e250097241509b77c82a0b92d63.json
+  s_14f62d5bc05eb7::t_743949d8bda551 1-16
+crates/connect_store/.sqlx/query-2a4a9f460c301bd634e9e03cd1c79130d44a05369e0eaf5251460e66d91df650.json
+  s_14f62d5bc05eb7::t_18453bba9dafd8 1-38
+crates/connect_store/.sqlx/query-2de2387498e48f2d11e0f49b172031f66069ec366f043b0be21487467b00f4b8.json
+  s_14f62d5bc05eb7::t_25ab5d0557f922 1-130
+crates/connect_store/.sqlx/query-30181a577c08ba20b80f5b76f1139a2ee77e944b3ae7f2ee7a7a16776a5b699b.json
+  s_14f62d5bc05eb7::t_345ce8e2513f8c 1-14
+crates/connect_store/.sqlx/query-325d6df0423a101805a4e8ac8579f354a4143386c5d64eac02d094ebd0a6e13c.json
+  s_14f62d5bc05eb7::t_8faac3cbcaf10f 1-15
+crates/connect_store/.sqlx/query-36507222018f98d773272feadcf6d024a949a20b05eafbd2e37c6093a8588bd9.json
+  s_14f62d5bc05eb7::t_9fafaee3205dd4 1-130
+crates/connect_store/.sqlx/query-36dd88ed71368a0a595a3288b1e8dbf89252b92163c5c8a0b892b4385c2a8b1f.json
+  s_14f62d5bc05eb7::t_1bb6bde0b75121 1-17
+crates/connect_store/.sqlx/query-38ab4ed32ba5d5d0391e8d22121a361245566143abe3c4393396bfb75ba8c615.json
+  s_14f62d5bc05eb7::t_82d4e5302b7e22 1-22
+crates/connect_store/.sqlx/query-3994509a2ad3c1fef1842374ddade6b46de0d689981c6bd117e052f54e534153.json
+  s_14f62d5bc05eb7::t_9c0ab36ced6d02 1-22
+crates/connect_store/.sqlx/query-3b3f6590a419fdb913364d6519ab089b866e0d1738d3011ab6589ac6e0894dcc.json
+  s_14f62d5bc05eb7::t_03c3eace954e4d 1-15
+crates/connect_store/.sqlx/query-40a7e22aa08003d545135e608e137103dd1708380939b40a5c76bfd25a73e5e5.json
+  s_14f62d5bc05eb7::t_4740144c7bc29f 1-18
+crates/connect_store/.sqlx/query-40f3224d7452457ad8a18609d24dc95a9929dea0dfade953c0705d0e7234ea1c.json
+  s_14f62d5bc05eb7::t_07633176073a53 1-19
+crates/connect_store/.sqlx/query-41da56b6cbacf49409c45a1d5943aa4b005e36a137633205ea9ea1bf6de4e548.json
+  s_14f62d5bc05eb7::t_308006fed14784 1-56
+crates/connect_store/.sqlx/query-43c0dc54f0ec325e978eb4af38a430c4e333a09ff0cf3d6672277d9335cd7725.json
+  s_14f62d5bc05eb7::t_3188eed434c1b3 1-21
+crates/connect_store/.sqlx/query-43ddbc34352e90d08b736be463b5a77e4d1da87884188350431862aea838a5fb.json
+  s_14f62d5bc05eb7::t_2ec6218136cb3b 1-17
+crates/connect_store/.sqlx/query-46d584828b90c76aef9e44c50c962811f4f44ea79855fe0d5c7af87e927b9ff0.json
+  s_14f62d5bc05eb7::t_17527cfb8427d0 1-34
+crates/connect_store/.sqlx/query-5057aec7996df58cad3f40de96c75ca47b2972d706632b46a992d4205daf7bdf.json
+  s_14f62d5bc05eb7::t_ec422f83bdd420 1-53
+crates/connect_store/.sqlx/query-5099ad629e44e3c3e7e9233e1139addb891879c3bd27607c900c287ae8c918c2.json
+  s_14f62d5bc05eb7::t_10ada32b1b6bd2 1-46
+crates/connect_store/.sqlx/query-50ce9c9731f397a5f7ee25c9a0a8109a73fb667321d42719cb09bfa46560c45d.json
+  s_14f62d5bc05eb7::t_d63307acd6dfa1 1-14
+crates/connect_store/.sqlx/query-54d1541a539e9d464c37860f730800d84a2b794330c919204039a4020f3d6870.json
+  s_14f62d5bc05eb7::t_a4ee8ea7a567ea 1-91
+crates/connect_store/.sqlx/query-570afbf48009447450b20eb7543363c9b3abcf5a4ccd353f753a145e3e3354cd.json
+  s_14f62d5bc05eb7::t_7c8a21f5e7830e 1-16
+crates/connect_store/.sqlx/query-57c192ddd8570c5c0b102e2fedc5f68848e69bf6101739e8cc10785c49141031.json
+  s_14f62d5bc05eb7::t_9865e440dcf059 1-61
+crates/connect_store/.sqlx/query-58edff92307f2f3a8f6b8a7e29a19334f04020fcdf2be9a33a53e7027c0d8058.json
+  s_14f62d5bc05eb7::t_20b95853e86e8e 1-32
+crates/connect_store/.sqlx/query-5d592ffc834df523b6f57ee70b9e0f50542bb8bde614e660e910fc1f1c70cb65.json
+  s_14f62d5bc05eb7::t_9b0953b129d978 1-21
+crates/connect_store/.sqlx/query-5e0b569f93b10616a93b6032f02140feca0a6d918b4d4b6a65e4940b6104d772.json
+  s_14f62d5bc05eb7::t_290dee2760a25b 1-16
+crates/connect_store/.sqlx/query-5e89dbf7890dfced9903cf3303d36803787b323949118faa72c8b080cc28882e.json
+  s_14f62d5bc05eb7::t_716e76b9bfd6f5 1-15
+crates/connect_store/.sqlx/query-5effd77f11710d49f9ef02d27ed676230cfc89e02c18025f31d27ddf40185c30.json
+  s_14f62d5bc05eb7::t_0c2c992dede8b7 1-12
+crates/connect_store/.sqlx/query-631a3b42404a36eec9edf8dc07a503b1c1a88ae6ff7a33c5e641879d1c52373a.json
+  s_14f62d5bc05eb7::t_0abecc1e048da6 1-16
+crates/connect_store/.sqlx/query-658e5d5916ae7d8eae1567d6869cbcd987808d6029b2bee673ff48d35247e3d8.json
+  s_14f62d5bc05eb7::t_762f802c1b4502 1-25
+crates/connect_store/.sqlx/query-65fcacbce2c8a07c055087c19af489e61c82df6f678f46d588f2c29a722f9d18.json
+  s_14f62d5bc05eb7::t_d4287c35cfd8bc 1-15
+crates/connect_store/.sqlx/query-68470d1b7c1013946acd94f6e4b42d63802565854ad989bc1fadfa7def1f3069.json
+  s_14f62d5bc05eb7::t_5443fd3e765688 1-22
+crates/connect_store/.sqlx/query-69a93cee198d9b89fd361da6d08afeed5b0db60a0997e9b019bf89e5dfd588b2.json
+  s_14f62d5bc05eb7::t_9f5eb2579111d4 1-14
+crates/connect_store/.sqlx/query-6b09e4903a5cf9d93624ffe64ad320fa6e45d6623e3931a06b954da5219cab3c.json
+  s_14f62d5bc05eb7::t_7ea39492058495 1-15
+crates/connect_store/.sqlx/query-6e0980dfd8961dc8e76c829235cdc1dbe6044b67654fb782946d2de2e29d0177.json
+  s_14f62d5bc05eb7::t_d0b4bcecbba511 1-22
+crates/connect_store/.sqlx/query-6ef1d35a840e9991dc7d321876cff678dfb6802593bf237620910f7156263d8d.json
+  s_14f62d5bc05eb7::t_ba1127fc2d7528 1-46
+crates/connect_store/.sqlx/query-70679f6c3fdbd527b7c3b3aa6f52c2062f2bf488961991c110e19e3e863a6d32.json
+  s_14f62d5bc05eb7::t_88cb797b172200 1-16
+crates/connect_store/.sqlx/query-71e37d0896094470c23f8a89b4fa297079f89889511b7f0f317406ed83002a33.json
+  s_14f62d5bc05eb7::t_e9979d8af85e5a 1-18
+crates/connect_store/.sqlx/query-751f836dc8f78c330387456dd68a8803972c7b3e2b6a2b95c27f15068bed2ca5.json
+  s_14f62d5bc05eb7::t_e6b71d21283b1d 1-22
+crates/connect_store/.sqlx/query-7a0897939d0a0eff2617fa6e8b4499406f9f7f9b6691cb96ff6c337a2bfd144d.json
+  s_14f62d5bc05eb7::t_2e9c96e1d4f510 1-22
+crates/connect_store/.sqlx/query-7b0b4521a9c77732cd743fe43ccb7618645749b55e3260fe20bdd64b17f12b2d.json
+  s_14f62d5bc05eb7::t_19addf70430cbe 1-59
+crates/connect_store/.sqlx/query-82069947e7b80ae8539b18dcfda13544e7f0cca78bcba8f3b6f39ef053880ba8.json
+  s_14f62d5bc05eb7::t_8942dbcd78ee92 1-14
+crates/connect_store/.sqlx/query-84530737d09efaed3c026d4012f6a5947274b3290522c0c73e6850befb9b4826.json
+  s_14f62d5bc05eb7::t_47f046c4fe108a 1-35
+crates/connect_store/.sqlx/query-86391eb8f02969fa08331c0f7c74374c215f962fab35609f5c29ff9078bbf763.json
+  s_14f62d5bc05eb7::t_38ffd28613fb54 1-21
+crates/connect_store/.sqlx/query-8af10947de1e3843993b8bf0bec0bc54c1411bf106c60bac9bdbedb191b55c90.json
+  s_14f62d5bc05eb7::t_37ceef693c3d9a 1-96
+crates/connect_store/.sqlx/query-8af5b41ea7f7365aa0c5380d75fad09dbc570ae277f81d9d5e377cb59058fa4e.json
+  s_14f62d5bc05eb7::t_6ef3a57380ddb9 1-20
+crates/connect_store/.sqlx/query-8b6f0d60bf4b34919ac3b52873403dc84e44b3418c0d22d130333997a51fd622.json
+  s_14f62d5bc05eb7::t_4e6b6cdf01bc34 1-52
+crates/connect_store/.sqlx/query-8c58335f951343ff8a42ead0c0970a15d0b0cabad225f7aed48842d3a738221b.json
+  s_14f62d5bc05eb7::t_9d31888f889a0b 1-29
+crates/connect_store/.sqlx/query-8e2f59b9141c9a1d097b2cbd80550dff127a162d82ab5d28189bcc774954d162.json
+  s_14f62d5bc05eb7::t_7e82dfff511014 1-17
+crates/connect_store/.sqlx/query-9231a4668666ff234eee1a46e5fc4eee74ab5ae2bdbe0d9e5e616f588067a6f2.json
+  s_14f62d5bc05eb7::t_46ca06057e632e 1-24
+crates/connect_store/.sqlx/query-95b5516f65d31b72bdb58e1d35cf255e22f42c8e20a85c438c3476d20091a5ad.json
+  s_14f62d5bc05eb7::t_e3c9cc6736ca75 1-58
+crates/connect_store/.sqlx/query-961695cf699a3c1bb0f5436f7afd7f83d17192fbf8f4fe5a45ee5634f214b504.json
+  s_14f62d5bc05eb7::t_333c381f13e82c 1-31
+crates/connect_store/.sqlx/query-962b3e6ab1e464fd9904994331a1141b8d6500b33001ebcfdb011bb969e29913.json
+  s_14f62d5bc05eb7::t_80197115d7134f 1-23
+crates/connect_store/.sqlx/query-9701791d9c574acd3e3356baec0ec05a22c6e10d6f16ad0a450315f2f19102cb.json
+  s_14f62d5bc05eb7::t_3e92ea43ac5fab 1-66
+crates/connect_store/.sqlx/query-990a67d89e3b8ef93c6ffc23fc0ddfa492b9c86d3f9456465879e0084430ad39.json
+  s_14f62d5bc05eb7::t_f8476ad98ccf5e 1-28
+crates/connect_store/.sqlx/query-9f2fda7952a4b318c95d1dcd58081815585931afb7b68314b0bc63e24be8b86b.json
+  s_14f62d5bc05eb7::t_682c07c8c96cd6 1-15
+crates/connect_store/.sqlx/query-9f58c0eee8d900b5a9109b534d8f045f34af054e4cffc17a4ac1c6fff36f159c.json
+  s_14f62d5bc05eb7::t_b2a2bffc88a441 1-30
+crates/connect_store/.sqlx/query-a3ccd9ececa676b885758629db11be53b5cda2c8bfe852a27464baec157d9274.json
+  s_14f62d5bc05eb7::t_557943d3c0b203 1-32
+crates/connect_store/.sqlx/query-a6bf2449026f3596c6e7ead28216dde241733feeb1517d35db6c5209a0a138f4.json
+  s_14f62d5bc05eb7::t_c311be0c6aae8c 1-23
+crates/connect_store/.sqlx/query-ad3f612016eaf3f4885aa33faf8d644643b1ee64e20e84f37bd9a293b1362104.json
+  s_14f62d5bc05eb7::t_63e1e827656d5b 1-20
+crates/connect_store/.sqlx/query-b0f153989962be2afc4eb76980e1e1feaf62be43d13610ff420ecea5653db407.json
+  s_14f62d5bc05eb7::t_e1261c08d3ae35 1-64
+crates/connect_store/.sqlx/query-b1fd52fecaa9eb9a2b633c5174a9c5e256e4c236e0e495bab8a1aef4403dd5a6.json
+  s_14f62d5bc05eb7::t_bedfbc60f981d4 1-41
+crates/connect_store/.sqlx/query-b2bc7dd7972a06511dd03acb66a9afcf299791df03ae7beb40c174625a4fb1f5.json
+  s_14f62d5bc05eb7::t_8225cb76c7cd17 1-12
+crates/connect_store/.sqlx/query-b5a26e94fca0505c477a7323c23c8d5e21496d1283c4da969442d422aabdfbe3.json
+  s_14f62d5bc05eb7::t_c174d05e2f059b 1-18
+crates/connect_store/.sqlx/query-bab86896d5f77599455bfb4be6d19ccb0a84f632ae3adc3d1acc6e0ce1fe9d92.json
+  s_14f62d5bc05eb7::t_f6569c10f9bd41 1-21
+crates/connect_store/.sqlx/query-bb257cccf5c744255763a660db7ae83a30b2af6676ebce39356610b4a4cb3ad1.json
+  s_14f62d5bc05eb7::t_b2aa205997ff33 1-15
+crates/connect_store/.sqlx/query-bc88514d2b59a822d267c8dd2b34b84deaca19ecf20febb1e1958c54fc9eec33.json
+  s_14f62d5bc05eb7::t_0a67f6286166c7 1-54
+crates/connect_store/.sqlx/query-bd721748aa15750ccde7b06b54017067d321ebd9f38fd1a8c117b263b299500d.json
+  s_14f62d5bc05eb7::t_245ada876560d0 1-16
+crates/connect_store/.sqlx/query-be2e51703e1a05e9fcef0a5c3d118835de8e342bd7aee4f7573e279292931972.json
+  s_14f62d5bc05eb7::t_caf5dc69e51329 1-23
+crates/connect_store/.sqlx/query-bf0d5a89630b16d3910c7d863684800030771435082d33ff06e94a4b1fcd32b5.json
+  s_14f62d5bc05eb7::t_e3c695621f0f80 1-14
+crates/connect_store/.sqlx/query-c2a65e21037019f05515f883e9081cbc8fa77360f66cb50c3882896bc7d203a8.json
+  s_14f62d5bc05eb7::t_86aa2dbc430073 1-34
+crates/connect_store/.sqlx/query-c3af8b85c4bd7ede26300cf2a91945bb97ec245fcfa6ce6c98fceedb9f265ccd.json
+  s_14f62d5bc05eb7::t_582d833fde9179 1-54
+crates/connect_store/.sqlx/query-c52edeeeb67f593802272863d36768e0966c6412e6426da88111619fa4cc4d2a.json
+  s_14f62d5bc05eb7::t_0afadb9a538c07 1-21
+crates/connect_store/.sqlx/query-c8bb10a1b5712266205c5fbd2ede89a0ee8d99b675798bf2b571121fe2d917ce.json
+  s_14f62d5bc05eb7::t_17d9a172827013 1-14
+crates/connect_store/.sqlx/query-cb6194c2b38f94cd111a1cca38cd03a078b4eaebd0848c07bf3990ff70c106f6.json
+  s_14f62d5bc05eb7::t_3491b77a0720e7 1-23
+crates/connect_store/.sqlx/query-cc7f20ec9aaa184fd6a2c3920205402cda0dd2f88c5b9a73661e5f6b403dc2ce.json
+  s_14f62d5bc05eb7::t_a724f4b4d6cc6e 1-26
+crates/connect_store/.sqlx/query-cd3e7d04bd5a003568d4b708b6ac78024ecf52e325c21cc6085d95f645c5efdc.json
+  s_14f62d5bc05eb7::t_3f6fd9371f069c 1-14
+crates/connect_store/.sqlx/query-dd24f9fd7f5b71170fcb27d8440008b3c34093ffa77568b5b4353cedc1d1f1ff.json
+  s_14f62d5bc05eb7::t_51c55ed35c6865 1-17
+crates/connect_store/.sqlx/query-e14a2ebbf3893a63472ed1060e3af46fc72c8db673c1f7b6bf679a4de1fb6498.json
+  s_14f62d5bc05eb7::t_e87c7023909a2c 1-84
+crates/connect_store/.sqlx/query-e4bd3294447de5623992f5299039ed9d193b1f07f052b7c27c54d036d5a57e50.json
+  s_14f62d5bc05eb7::t_6a65a9db1a349d 1-46
+crates/connect_store/.sqlx/query-e5fbcf0af73d885dd81e64ff383666cb5854d745235c2cb6232b6922a2f0cf37.json
+  s_14f62d5bc05eb7::t_aadf852232305e 1-59
+crates/connect_store/.sqlx/query-e7c441756b51ebdd6b7168462ccd296e0e9ece6e3e0aec4a92b827492b3c85a9.json
+  s_14f62d5bc05eb7::t_d466ec7e7dc5bf 1-16
+crates/connect_store/.sqlx/query-e7c5ceaef579955feeea0bb709cffa741c3234c4c681bdb06b1ead87e685999f.json
+  s_14f62d5bc05eb7::t_f719738e491ed6 1-15
+crates/connect_store/.sqlx/query-eafa12e53251d84ffcda6689269610c93d133177de515b5fa21b074a54226ce3.json
+  s_14f62d5bc05eb7::t_b7a0f998336639 1-22
+crates/connect_store/.sqlx/query-ee5c6062153a4ef59948028bfb72f7575b016f05ed8875a83d829b43e5c40649.json
+  s_14f62d5bc05eb7::t_ba08f19c3b08cd 1-34
+crates/connect_store/.sqlx/query-f17aec2af67e28bac3d21a150548468b81051fb0e896ef1fa2a84babadbe990d.json
+  s_14f62d5bc05eb7::t_15b8f800e5b454 1-87
+crates/connect_store/.sqlx/query-f194f63453166775095a8224a3d44cacfd7fdab513b226905b26398d68d95a51.json
+  s_14f62d5bc05eb7::t_df2019c6b53849 1-60
+crates/connect_store/.sqlx/query-f36771695086445bfb5b2e223c6d153277022c0f36059d8d8f8bb4c8d3f8bc10.json
+  s_14f62d5bc05eb7::t_20e640d06847d4 1-34
+crates/connect_store/.sqlx/query-f3bd0fbdff937d570a85f4b04b4c91e64019b1e4fe142b59de54108ac6adbe00.json
+  s_14f62d5bc05eb7::t_818dbe205b392c 1-18
+crates/connect_store/.sqlx/query-f6912938586277c3752df07653377f50acb3a6d5f80a9dc47558788e9b8e77a9.json
+  s_14f62d5bc05eb7::t_d8a9e05f22b5f6 1-22
+crates/connect_store/.sqlx/query-f7d6fa1205038b79b81f5bf3da8aae17c12cc8e2a45d4cac09a6044c0c258cb9.json
+  s_14f62d5bc05eb7::t_2c8e940e374cb5 1-17
+crates/connect_store/.sqlx/query-f8212f42a7ec3e8ddb115abf2310dfdc10130c5e72dbe1b838abe4fa11ab52d2.json
+  s_14f62d5bc05eb7::t_f4b4e1df1d8f0b 1-12
+crates/connect_store/.sqlx/query-f88c94c4f927f104f5019da17c6b8a2618580fe74b38799b267aee7b850f3c97.json
+  s_14f62d5bc05eb7::t_706f90f11e8f27 1-16
+crates/connect_store/.sqlx/query-f9319b11e6f5b16a4ca772d0033a51a78aa6a70ce4d7f57bbc1947d295dcba6a.json
+  s_14f62d5bc05eb7::t_3adbaf3f47a5c8 1-44
+crates/connect_store/.sqlx/query-fa8c802ebfc4383c9a93c3b2f5cc23ca6f39d3be3f3ad1ba40dfd4db2918dc02.json
+  s_14f62d5bc05eb7::t_c25458c6b11cae 1-52
+crates/connect_store/CLAUDE.md
+  s_14f62d5bc05eb7::t_bfe494393e6ff6 1
+crates/connect_vendor_mock/CLAUDE.md
+  s_14f62d5bc05eb7::t_3f210dd8cee374 1
+infra/bun.lock
+  s_14f62d5bc05eb7::t_ee134b6c3b297d 180-190,482-483,812-813,962-963,1074-1077,1096-1097
+infra/stacks/macro-connect/CLAUDE.md
+  s_14f62d5bc05eb7::t_1269637e5e10a9 1
+services/connect_service/CLAUDE.md
+  s_14f62d5bc05eb7::t_cee10c47f78c50 1
+tooling/xtask/crates/xtask_workflows/checks.lock
+  s_14f62d5bc05eb7::t_39d0830f937e76 80-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ed78afdcef76339bbb731e5b6dec9b912c04add3",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  },
+  "sessions": {
+    "s_14f62d5bc05eb7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1bdfe1a-5cdb-4eb5-b78a-bcccb2769004",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    },
+    "s_1ecc7307c75830": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5dfb487f-5e95-4e34-b0de-cf60b3274ad9",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e5dd35fcd7f420": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ee3ba887-a67b-447d-8eb0-52410483dedb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

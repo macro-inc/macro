@@ -1,0 +1,55 @@
+checks/tests/test_cef_codecs_version.py
+  s_5112c4619e2dd5::t_c593b5b12a76ab 1-53
+checks/checks/python/cef_codecs_version.py
+  s_5112c4619e2dd5::t_9094cc3e3f1c03 1-41
+.github/workflows/pr-ci.yml
+  s_87c4d0e110a611::t_68392bd92a5ab4 512
+apps/web/tauri/desktop-cef/AGENTS.md
+  s_87c4d0e110a611::t_d97b8a1dc7c3e5 122-123
+checks/checks/python/native_build_inputs.py
+  s_747abc830a370a::t_5867c921bd53fe 76-78,215-217,407-421
+checks/tests/test_native_build_inputs.py
+  s_747abc830a370a::t_adc2826343299f 48-49,218-235
+tooling/xtask/crates/xtask_workflows/src/workflows/code_check_conventions.rs
+  s_3784f2633001a7::t_12ec650a2c1d7c 31-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f57cca350bdc3ad73ad3532407f6eb0dd282165a",
+  "prompts": {},
+  "sessions": {
+    "s_3784f2633001a7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d55ec949-6a3e-4d31-8ffe-d0f1dfe95e2f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_5112c4619e2dd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec1750de-f4f7-4d0c-9a79-ff29199bca9a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_747abc830a370a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f06fd9b9-6472-412d-a09c-e2ff1a9bea39",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_87c4d0e110a611": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "186eacb8-202b-4e9d-9655-349e29294aa9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

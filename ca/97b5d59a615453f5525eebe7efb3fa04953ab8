@@ -1,0 +1,41 @@
+packages/sdk/specs/cognition.json
+  s_2da78f966ebba4::t_846b7e25adce57 1143-1162,1230-1249,1320-1339,1422-1441,1532-1551,1641-1660,1750-1769,3418-3437,3526-3545,3637-3656,3756-3775,3874-3893,3992-4011,9111-9131,9134
+  s_2da78f966ebba4::t_2ab3aee99602ca 9132-9133
+apps/web/src/lib/service-clients/service-cognition/connectors.test.ts
+  s_2da78f966ebba4::t_f966aae9de5371 5,78-85
+packages/sdk/generated/cognition/types.gen.ts
+  s_2da78f966ebba4::t_846b7e25adce57 2839-2858,3687-3694,3720-3727,3761-3768,3804-3811,3847-3854,3893-3900,3936-3943,5009-5016,5048-5055,5095-5102,5142-5149,5192-5199,5239-5246
+apps/web/src/lib/service-clients/service-cognition/client.ts
+  s_2da78f966ebba4::t_3cba272fd7919f 17-20,204-206,217-219
+packages/sdk/generated/cognition/index.ts
+  s_2da78f966ebba4::t_846b7e25adce57 4
+apps/web/src/lib/service-clients/service-cognition/connector-errors.ts
+  s_2da78f966ebba4::t_3cba272fd7919f 1-32,36-44
+  s_2da78f966ebba4::t_aa01e77245733f 33-35
+apps/web/src/lib/service-clients/service-cognition/generated/client.ts
+  s_2da78f966ebba4::t_9b3cb2f86b2253 86,1308-1317,1324-1325,1386-1395,1405-1406,1458-1467,1475-1476,1558-1567,1577-1578,1644-1653,1663-1664,1736-1745,1756-1757,1829-1838,1849-1850,3911-3920,3930-3931,3999-4008,4019-4020,4090-4099,4110-4111,4184-4193,4204-4205,4281-4290,4301-4302,4378-4387,4398-4399
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/index.ts
+  s_2da78f966ebba4::t_3a115776dcb564 437-438
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/upstreamErrorCode.ts
+  s_2da78f966ebba4::t_ec291e24cd55b8 1-20
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/upstreamErrorResponse.ts
+  s_2da78f966ebba4::t_e32a75e4810c63 1-17
+apps/web/src/lib/service-clients/service-cognition/openapi.json
+  s_2da78f966ebba4::t_52c01c76bb2ff1 1143-1162,1230-1249,1320-1339,1422-1441,1532-1551,1641-1660,1750-1769,3418-3437,3526-3545,3637-3656,3756-3775,3874-3893,3992-4011,9111-9134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ca97b5d59a615453f5525eebe7efb3fa04953ab8",
+  "prompts": {},
+  "sessions": {
+    "s_2da78f966ebba4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f9b4b68b-e445-44b4-a2e6-d5470e62a44a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

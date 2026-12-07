@@ -1,0 +1,28 @@
+crates/connect_vendor_mock/src/profile.rs
+  s_f9a12e8bfe69d7::t_cd67449b0bbfd3 28,30,32,34,36,68,72,74,78,115,119,121,123,127,136,187,191,198,211,215,217,219,223,237,241,247,267,271,273,277,281,287,293,295,300,304,308,310-311,313,331,334,337,339,342,345,347,350-351,353-358
+crates/connect_vendor_mock/src/lib.rs
+  s_f9a12e8bfe69d7::t_b37c13bf6af892 1-2
+crates/connect_vendor_mock/src/manifest.rs
+  s_f9a12e8bfe69d7::t_71d1d048a1e54e 4
+  s_f9a12e8bfe69d7::t_cd67449b0bbfd3 33,40,43,59,61,63-64,78,94,102,106,110,114,116,120,124
+crates/connect_vendor_mock/src/fleet.rs
+  s_f9a12e8bfe69d7::t_84f6f0e78162a0 63
+crates/connect_vendor_mock/src/server.rs
+  s_f9a12e8bfe69d7::t_48bd4fdb799566 66,68,70,93,234,323
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "397a4a26c730462b56aa8c6e19bbf448e6f1c0cc",
+  "prompts": {},
+  "sessions": {
+    "s_f9a12e8bfe69d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6d08832a-3f5a-4551-8bbc-39d63165653f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

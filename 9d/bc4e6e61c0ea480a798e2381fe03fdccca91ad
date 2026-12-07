@@ -1,0 +1,353 @@
+.github/workflows/agent_language_check.yml
+  s_ed6f990f9fb697::t_f8cf858c55278d 1-746
+.github/workflows/agent_language_nightly.yml
+  s_ed6f990f9fb697::t_ad5d31444514a7 1-2217
+.github/workflows/pr-ci.yml
+  s_ed6f990f9fb697::t_61f34707fbc6ce 37,642-645,770-776,805
+Cargo.lock
+  s_ed6f990f9fb697::t_45d87b866d78ee 944-945,25177
+Cargo.toml
+  s_ed6f990f9fb697::t_6a589ca923d061 5,307
+crates/agent_language/.cargo/mutants.toml
+  s_ed6f990f9fb697::t_90a6ad24e18930 1-32
+crates/agent_language/AGENTS.md
+  s_ed6f990f9fb697::t_c65cd444058bc2 3-4,9,11,17-19,23-25,29-34,43-45,48-50
+crates/agent_language/Cargo.toml
+  s_ed6f990f9fb697::t_89941922104804 8-11,13,22-24
+crates/agent_language/TESTING.md
+  s_ed6f990f9fb697::t_8a52f305d65a23 1-205
+crates/agent_language/examples/generate.rs
+  s_ed6f990f9fb697::t_ed129724e989a9 1-117
+crates/agent_language/fuzz/.gitattributes
+  s_ed6f990f9fb697::t_2af69fc4d8edea 1-4
+crates/agent_language/fuzz/.gitignore
+  s_ed6f990f9fb697::t_bb1acf95cbb35c 1-7
+crates/agent_language/fuzz/Cargo.toml
+  s_ed6f990f9fb697::t_719a61b839732e 1-49
+crates/agent_language/fuzz/corpus/parse_bytes/seed-accept-binary-08
+  s_ed6f990f9fb697::t_334df03ce05cc2 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-accept-builtin-34
+  s_ed6f990f9fb697::t_e6c7beb00eb894 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-accept-production-21
+  s_ed6f990f9fb697::t_4324257b8ec124 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-accept-production-40
+  s_ed6f990f9fb697::t_908c55f1522ef1 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A01-hidden
+  s_ed6f990f9fb697::t_156a3bd2243cbc 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A02-index
+  s_ed6f990f9fb697::t_68da465bf625ae 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A03-computed-callee
+  s_ed6f990f9fb697::t_144c35f9147b9c 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A06-call-apply
+  s_ed6f990f9fb697::t_cc7c6ff0d68dc5 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A08-constructor
+  s_ed6f990f9fb697::t_6fe971052ebcaf 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A09-computed-constructor
+  s_ed6f990f9fb697::t_3b97350d66e3e9 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A11-import
+  s_ed6f990f9fb697::t_286b38ad8a588a 1-12
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A12-context
+  s_ed6f990f9fb697::t_80706bfe6008a5 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A17-thenable
+  s_ed6f990f9fb697::t_b5e51ea6bd320c 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A22-escaped-letter
+  s_ed6f990f9fb697::t_cbdc978cce627e 1-13
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A23-line-separator-comment
+  s_ed6f990f9fb697::t_fec9c9e28d17b5 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A24-asi
+  s_ed6f990f9fb697::t_cc50e664a48729 1-16
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A25-angles
+  s_ed6f990f9fb697::t_ef86034c57d9e1 1-12
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A26-push-sdk
+  s_ed6f990f9fb697::t_208ac9bd06ba1b 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A39-throw-catch
+  s_ed6f990f9fb697::t_96312d0078e12f 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-A42-new-class-this
+  s_ed6f990f9fb697::t_9b5fca895fac34 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-attack-hashbang-html-comment
+  s_ed6f990f9fb697::t_13f87d52d79bda 1-13
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-01
+  s_ed6f990f9fb697::t_3fc26ca957a94d 1-12
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-02
+  s_ed6f990f9fb697::t_c7b700a52b9b3d 1-21
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-03
+  s_ed6f990f9fb697::t_0bc08ba130be44 1-9
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-04
+  s_ed6f990f9fb697::t_817d5086d679a6 1-11
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-05
+  s_ed6f990f9fb697::t_4b3470dd99ab6a 1-28
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-06
+  s_ed6f990f9fb697::t_f0324fa47fbaf8 1-19
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-07
+  s_ed6f990f9fb697::t_7f0cb46df0be7b 1-8
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-08
+  s_ed6f990f9fb697::t_a4837183395ab8 1-8
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-09
+  s_ed6f990f9fb697::t_f7f4765fcbfb91 1-16
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-10
+  s_ed6f990f9fb697::t_c13a8a2e939282 1-12
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-11
+  s_ed6f990f9fb697::t_554df081741c60 1-15
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-12
+  s_ed6f990f9fb697::t_a7f8a201310a4a 1-12
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-13
+  s_ed6f990f9fb697::t_9e77d5bbecf493 1-15
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-14
+  s_ed6f990f9fb697::t_f6441403365acd 1-15
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-15
+  s_ed6f990f9fb697::t_5e59ebd535d9be 1-10
+crates/agent_language/fuzz/corpus/parse_bytes/seed-example-16
+  s_ed6f990f9fb697::t_8527cafc76642d 1-12
+crates/agent_language/fuzz/corpus/parse_bytes/seed-find-keyword-property-division
+  s_ed6f990f9fb697::t_137e56fe6b1a0a 1-5
+crates/agent_language/fuzz/corpus/parse_bytes/seed-find-nonnull-division
+  s_ed6f990f9fb697::t_96c305df30c1df 1-5
+crates/agent_language/fuzz/corpus/parse_bytes/seed-find-paren-object-computed-key
+  s_ed6f990f9fb697::t_d1eeb815a9d302 1-4
+crates/agent_language/fuzz/corpus/parse_bytes/seed-find-then-without-callback
+  s_ed6f990f9fb697::t_cbe0d7c1ca8876 1-4
+crates/agent_language/fuzz/corpus/parse_bytes/seed-grammar-angle-new-type-arguments-nested
+  s_ed6f990f9fb697::t_e71448670d967a 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-grammar-early-or-removed-03
+  s_ed6f990f9fb697::t_11ed10351bfed7 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-grammar-import-1
+  s_ed6f990f9fb697::t_50e69cdb089d19 1-4
+crates/agent_language/fuzz/corpus/parse_bytes/seed-grammar-production-12
+  s_ed6f990f9fb697::t_80a179f2d10d8b 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-grammar-production-18
+  s_ed6f990f9fb697::t_9d2dfc65a44a19 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-grammar-production-38
+  s_ed6f990f9fb697::t_1a4f51e0bf266e 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-reject-early-or-removed-03
+  s_ed6f990f9fb697::t_dbba0c24a2ea3a 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-reject-name-Deno
+  s_ed6f990f9fb697::t_2b7f2b414429ee 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-reject-regex-pattern
+  s_ed6f990f9fb697::t_23bc7c158749a6 1-3
+crates/agent_language/fuzz/corpus/parse_bytes/seed-reject-restricted-as
+  s_ed6f990f9fb697::t_fa23f3a3a4f81b 1-2
+crates/agent_language/fuzz/fuzz_targets/analyze_structured.rs
+  s_ed6f990f9fb697::t_4107026cf64366 1-72
+crates/agent_language/fuzz/fuzz_targets/parse_bytes.rs
+  s_ed6f990f9fb697::t_3462461bdbd5de 1-20
+crates/agent_language/fuzz/fuzz_targets/parse_structured.rs
+  s_ed6f990f9fb697::t_7c576e3fecd620 1-44
+crates/agent_language/fuzz/fuzz_targets/roundtrip.rs
+  s_ed6f990f9fb697::t_0453366aba2f56 1-130
+crates/agent_language/fuzz/src/lib.rs
+  s_ed6f990f9fb697::t_5463d4a338f3f0 1-130
+crates/agent_language/harness/README.md
+  s_ed6f990f9fb697::t_c04f7d23e83c18 97-98,101-131,148-159,165-189,200-207,209-211
+crates/agent_language/harness/cases/grammar.jsonl
+  s_ed6f990f9fb697::t_0ca3514ad7b823 160-161,165-212
+crates/agent_language/harness/deno-tree.ts
+  s_ed6f990f9fb697::t_0a3f6c5bce60bf 1,32
+crates/agent_language/harness/differential.ts
+  s_ed6f990f9fb697::t_4c803497bfb4b9 1,64-69
+crates/agent_language/harness/explain-tree-smoke.ts
+  s_ed6f990f9fb697::t_d01024f9da12ab 11-46
+crates/agent_language/harness/explain-tree.ts
+  s_ed6f990f9fb697::t_3317778556fa52 9-10,12,16,33,86-87,93-95,101-103,105-108,111-121,137-160
+crates/agent_language/harness/harness_test.ts
+  s_ed6f990f9fb697::t_21c93f7792ad47 5,74,79-164,229
+crates/agent_language/harness/oracle-checker-smoke.ts
+  s_ed6f990f9fb697::t_5b64c48b67bb2a 24,28,127-137,166
+crates/agent_language/harness/oracle-checker.ts
+  s_ed6f990f9fb697::t_ebfe0a50fca31c 10,15-55,61,63-67,71-159,184-194,234,236-237,241,344,359-370,413-415,497-516,544,549-560,569,581,590,628-633,641-644,654-673,718,720-725,727-747,763-770,772-782,784-787,789-798,801-806
+crates/agent_language/harness/reference.ts
+  s_ed6f990f9fb697::t_2a879edca14faf 224-225,246,250-254,266-271,295-299,301,307-309,322-334,375-380,392,437-439,482-486,515-519,645,669-678,742-751,776-784,826,828,844-851,865-868,870,876-890,895-898,905-908,919-928
+crates/agent_language/harness/tree.ts
+  s_ed6f990f9fb697::t_e42669bab58073 6,8,10,14,18,23-24,29,32,37-41,44,47,77-82,86-115,117-151
+crates/agent_language/src/generate.rs
+  s_ed6f990f9fb697::t_c03ff308e5678c 1-162
+crates/agent_language/src/generate/expression.rs
+  s_ed6f990f9fb697::t_ef3daba9b22937 1-924
+crates/agent_language/src/generate/generator.rs
+  s_ed6f990f9fb697::t_a137480ef8fad4 1-546
+crates/agent_language/src/generate/literal.rs
+  s_ed6f990f9fb697::t_fc69835471aa6a 1-380
+crates/agent_language/src/generate/mutate.rs
+  s_ed6f990f9fb697::t_25892fcc8bc9f1 1-489
+crates/agent_language/src/generate/sdk.rs
+  s_ed6f990f9fb697::t_1c929f185af90d 1-689
+crates/agent_language/src/generate/statement.rs
+  s_ed6f990f9fb697::t_56f994cd560abb 1-684
+crates/agent_language/src/generate/table.rs
+  s_ed6f990f9fb697::t_3bcaea2d222558 1-201
+crates/agent_language/src/generate/test.rs
+  s_ed6f990f9fb697::t_67f4ee9855f8cc 1-92
+crates/agent_language/src/generate/token.rs
+  s_ed6f990f9fb697::t_f737a3708562f1 1-284
+crates/agent_language/src/lib.rs
+  s_ed6f990f9fb697::t_d0de2cf71b8a93 25-26,39
+crates/agent_language/src/parser.rs
+  s_ed6f990f9fb697::t_5b658794b97e17 17,25,196-198,213-228,257
+crates/agent_language/src/parser/brackets.rs
+  s_ed6f990f9fb697::t_652aea01077a54 1-494
+crates/agent_language/src/parser/brackets/test.rs
+  s_ed6f990f9fb697::t_e5e33a25b59a36 1-228
+crates/agent_language/src/parser/expressions.rs
+  s_ed6f990f9fb697::t_0a20342975df26 3,375-377,385-392,394-406,408-414,909
+crates/agent_language/tests/analyzer_gaps.rs
+  s_ed6f990f9fb697::t_4b91ba791c3db6 1-479
+crates/agent_language/tests/fixtures/examples-typed/README.md
+  s_ed6f990f9fb697::t_b339c83e5073f1 1-17
+crates/agent_language/tests/fixtures/examples-typed/example01.ts
+  s_ed6f990f9fb697::t_b6fae732cc9cf2 1-12
+crates/agent_language/tests/fixtures/examples-typed/example02.ts
+  s_ed6f990f9fb697::t_d51974889acc5f 1-21
+crates/agent_language/tests/fixtures/examples-typed/example03.ts
+  s_ed6f990f9fb697::t_389861f386764a 1-9
+crates/agent_language/tests/fixtures/examples-typed/example04.ts
+  s_ed6f990f9fb697::t_9de6ea35cff364 1-11
+crates/agent_language/tests/fixtures/examples-typed/example05.ts
+  s_ed6f990f9fb697::t_55cbe3831125db 1-28
+crates/agent_language/tests/fixtures/examples-typed/example06.ts
+  s_ed6f990f9fb697::t_8de47d07db6148 1-19
+crates/agent_language/tests/fixtures/examples-typed/example07.ts
+  s_ed6f990f9fb697::t_b20f5d02a987de 1-8
+crates/agent_language/tests/fixtures/examples-typed/example08.ts
+  s_ed6f990f9fb697::t_14e3970e44f143 1-8
+crates/agent_language/tests/fixtures/examples-typed/example09.ts
+  s_ed6f990f9fb697::t_540a38bc9eb898 1-16
+crates/agent_language/tests/fixtures/examples-typed/example10.ts
+  s_ed6f990f9fb697::t_1fca328dae2d78 1-12
+crates/agent_language/tests/fixtures/examples-typed/example11.ts
+  s_ed6f990f9fb697::t_5969b6a9c777e0 1-15
+crates/agent_language/tests/fixtures/examples-typed/example12.ts
+  s_ed6f990f9fb697::t_4c2a733a9ee5ea 1-12
+crates/agent_language/tests/fixtures/examples-typed/example13.ts
+  s_ed6f990f9fb697::t_1b05113c4bcdf4 1-15
+crates/agent_language/tests/fixtures/examples-typed/example14.ts
+  s_ed6f990f9fb697::t_33a5ad52cdfc44 1-15
+crates/agent_language/tests/fixtures/examples-typed/example15.ts
+  s_ed6f990f9fb697::t_c2538830f1cd66 1-10
+crates/agent_language/tests/fixtures/examples-typed/example16.ts
+  s_ed6f990f9fb697::t_c2d247a0855813 1-12
+crates/agent_language/tests/generated.proptest-regressions
+  s_ed6f990f9fb697::t_5ed895e913ed89 1-7
+crates/agent_language/tests/generated.rs
+  s_ed6f990f9fb697::t_5395195c40fd46 1-300
+crates/agent_language/tests/productions/expressions.rs
+  s_ed6f990f9fb697::t_37c420469337f6 32,45-49,258-260,268-279
+crates/agent_language/tests/productions/functions.rs
+  s_ed6f990f9fb697::t_cdd2178ae87500 64-94
+crates/agent_language/tests/productions/limits.rs
+  s_ed6f990f9fb697::t_d27e7d37202902 112-175
+crates/agent_language/tests/productions/literals.rs
+  s_ed6f990f9fb697::t_c71de179b6c8f0 60-85,151,193
+crates/agent_language/tests/productions/main.rs
+  s_ed6f990f9fb697::t_837ff952935ae5 18
+crates/agent_language/tests/productions/members_calls.rs
+  s_ed6f990f9fb697::t_fac66247c11c02 26,114-115,157-160
+crates/agent_language/tests/productions/program.rs
+  s_ed6f990f9fb697::t_b3f215485ab271 22,67
+crates/agent_language/tests/productions/snapshots/productions__expressions__expressions_and_assignments.snap
+  s_ed6f990f9fb697::t_5b4d95e9baed98 3,77-116
+crates/agent_language/tests/productions/snapshots/productions__expressions__object_literals.snap
+  s_ed6f990f9fb697::t_c98c7d4f585a44 3,45-68
+crates/agent_language/tests/productions/snapshots/productions__literals__regular_expression_literals.snap
+  s_ed6f990f9fb697::t_f48ea95faade51 3,53-60
+crates/agent_language/tests/productions/snapshots/productions__members_calls__a_pending_angle_reaches_into_brackets.snap
+  s_ed6f990f9fb697::t_7eaee54c623160 3,77-108
+crates/agent_language/tests/productions/snapshots/productions__members_calls__angle_brackets_and_type_arguments.snap
+  s_ed6f990f9fb697::t_536243413652e5 3,108-123
+crates/agent_language/tests/productions/snapshots/productions__program__main_receives_only_the_context_names.snap
+  s_ed6f990f9fb697::t_f69c58d34ba1cd 3,13-20
+crates/agent_language/tests/productions/snapshots/productions__program__modules_and_items.snap
+  s_ed6f990f9fb697::t_a0e4987789917f 3,29-36
+crates/agent_language/tests/productions/snapshots/productions__statements__a_missing_semicolon_list_is_capped.snap
+  s_ed6f990f9fb697::t_0699ba86304122 3,12-19
+crates/agent_language/tests/productions/snapshots/productions__statements__expression_statements_and_semicolons.snap
+  s_ed6f990f9fb697::t_9400cb59d9b00c 3,60-75
+crates/agent_language/tests/productions/snapshots/productions__static_rules__built_in_names_only_in_their_forms.snap
+  s_ed6f990f9fb697::t_b63e9f83cafc44 3,37-44
+crates/agent_language/tests/productions/snapshots/productions__static_rules__names_resolve_statically-2.snap
+  s_ed6f990f9fb697::t_e896e61262bb13 3,20-27
+crates/agent_language/tests/productions/snapshots/productions__types__object_types.snap
+  s_ed6f990f9fb697::t_0624b0a2ae08c6 3,29-44
+crates/agent_language/tests/productions/spans.rs
+  s_ed6f990f9fb697::t_46a53831f1883c 1-94
+crates/agent_language/tests/productions/statements.rs
+  s_ed6f990f9fb697::t_f6fa09b997ea93 19,58-59,65,67-68
+crates/agent_language/tests/productions/static_rules.rs
+  s_ed6f990f9fb697::t_d3636297e2d718 47,80
+crates/agent_language/tests/productions/types.rs
+  s_ed6f990f9fb697::t_8a62766edb768f 3,45-68,127-128
+crates/agent_language/tests/routines.rs
+  s_ed6f990f9fb697::t_0aa6a8e7b2f510 177-180
+crates/agent_language/tests/snapshots/analyzer_gaps__array_from_mapper_needs_data_source.snap
+  s_ed6f990f9fb697::t_7fd04b1be92c57 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__data_method_takes_data.snap
+  s_ed6f990f9fb697::t_4ee66773e1ddef 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__data_reduce_result_must_fit.snap
+  s_ed6f990f9fb697::t_64fb88801ae104 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__data_replace_callback_returns_data.snap
+  s_ed6f990f9fb697::t_e9d356d27a70b6 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__data_unknown_method.snap
+  s_ed6f990f9fb697::t_c03c9d905c4310 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__fresh_list_assigned_with_a_wrong_element.snap
+  s_ed6f990f9fb697::t_8acbcc18d1767e 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__fresh_list_with_a_wrong_element.snap
+  s_ed6f990f9fb697::t_bb77eb4a5f472e 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__fresh_record_assigned_with_a_wrong_field.snap
+  s_ed6f990f9fb697::t_8c31b379e0905b 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__fresh_record_with_a_wrong_field.snap
+  s_ed6f990f9fb697::t_24b4b0b96ce18c 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__fresh_record_with_sdk_object_in_an_unlisted_field.snap
+  s_ed6f990f9fb697::t_c756e143588008 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__fresh_tuple_in_the_wrong_order.snap
+  s_ed6f990f9fb697::t_fe47d6849a10e7 1-16
+crates/agent_language/tests/snapshots/analyzer_gaps__fresh_tuple_of_the_wrong_length.snap
+  s_ed6f990f9fb697::t_aa71fc5f07da52 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__json_stringify_of_an_sdk_object.snap
+  s_ed6f990f9fb697::t_7fef2615bdb80a 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__list_callback_gets_the_element_kind.snap
+  s_ed6f990f9fb697::t_32fe42e7d377ca 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__list_flat_needs_a_list_of_lists.snap
+  s_ed6f990f9fb697::t_85c4b408f842a4 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__list_join_of_sdk_objects.snap
+  s_ed6f990f9fb697::t_031e849ca5ed2b 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__shared_list_is_not_fresh.snap
+  s_ed6f990f9fb697::t_98326df1dec8be 1-10
+crates/agent_language/tests/snapshots/analyzer_gaps__tuple_cannot_be_mutated.snap
+  s_ed6f990f9fb697::t_d6392bf28ed505 1-10
+crates/agent_language/tests/support/parentheses.rs
+  s_ed6f990f9fb697::t_00727786ae61ed 1-290
+crates/workspace-hack/Cargo.toml
+  s_ed6f990f9fb697::t_80c8a842c78833 22,199
+packages/sdk-mcp/scripts/kind-table.ts
+  s_ed6f990f9fb697::t_3c4b9bb39e4f17 449-451,570-571,619-621,1244-1246,1251-1253
+packages/sdk/AGENTS.md
+  s_ed6f990f9fb697::t_35445cce843ad3 33-34
+tooling/just/agent_language.just
+  s_ed6f990f9fb697::t_326dad116e31a8 14-87
+tooling/xtask/crates/xtask_workflows/checks.lock
+  s_ed6f990f9fb697::t_2bcd22143ef801 10-13,212
+tooling/xtask/crates/xtask_workflows/src/workflows.rs
+  s_ed6f990f9fb697::t_7e59bb934ee804 16-17,204-213
+tooling/xtask/crates/xtask_workflows/src/workflows/actions.rs
+  s_ed6f990f9fb697::t_10534d8b8b4d96 3840-3866
+tooling/xtask/crates/xtask_workflows/src/workflows/agent_language_check.rs
+  s_ed6f990f9fb697::t_d1034c47a46c26 1-96
+tooling/xtask/crates/xtask_workflows/src/workflows/agent_language_nightly.rs
+  s_ed6f990f9fb697::t_46ef77c8fef2a2 1-79
+tooling/xtask/crates/xtask_workflows/src/workflows/pr_ci.rs
+  s_ed6f990f9fb697::t_e81397f3098280 35-41,44-45,227-233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9dbc4e6e61c0ea480a798e2381fe03fdccca91ad",
+  "prompts": {},
+  "sessions": {
+    "s_ed6f990f9fb697": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1fdb9b98-b988-4901-9fa1-2713d9972986",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+.agents/skills/upgrade-model/SKILL.md
+  s_34d98d453415ce::t_c80c367319a9e1 40-47
+apps/web/src/features/agents-view/AGENTS.md
+  s_34d98d453415ce::t_516bd866eefa2e 58-59
+docs/agent-guide/ai-chat.md
+  s_4414d51b53012d::t_364b09847ae96f 317,669,2533-2535
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6e06bfe3b38fafbc8ffe3fa10d064098e3b844a4",
+  "prompts": {},
+  "sessions": {
+    "s_34d98d453415ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2efe168d-1b50-4ada-95de-b0f45f3c85c9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_4414d51b53012d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "49e68931-83fd-458d-a0c4-5554d5754281",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

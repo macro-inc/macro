@@ -1,0 +1,39 @@
+crates/agent_code_mode/src/domain/reviews/drafts.rs
+  s_1ca10a523b18cd::t_0c6f81c1f87051 52-53,66
+crates/agent_code_mode/src/inbound/reviews.rs
+  s_1ca10a523b18cd::t_f2e9f4384b3e91 42
+crates/import/AGENTS.md
+  s_1ca10a523b18cd::t_a15b1c59df0c52 7,18,681-718
+crates/import/src/inbound/toolset.rs
+  s_1ca10a523b18cd::t_7121e7a102a6b9 27,43,108
+crates/import/src/inbound/toolset/import_from_fusion.rs
+  s_36d005bdf2edd9::t_a951310dffd2ca 1-146
+crates/import/src/inbound/toolset/import_from_fusion/test.rs
+  s_36d005bdf2edd9::t_44f0b1d7664058 1-70
+crates/slack_integration/src/outbound/import_ledger.rs
+  s_1ca10a523b18cd::t_e5ce8cce2a9cbf 189
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d15252f9838a96fc28455dcbba037659bd0940e0",
+  "prompts": {},
+  "sessions": {
+    "s_1ca10a523b18cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "08628e1a-9935-47cf-97eb-862fcb753364",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_36d005bdf2edd9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "82c94c30-8b5c-4f0d-a629-3f9b400ce5ed",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

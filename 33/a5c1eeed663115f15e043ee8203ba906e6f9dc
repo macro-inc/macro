@@ -1,0 +1,21 @@
+apps/web/src/macrocn/stories/generated/core/BaseTool.story.tsx
+  s_9a2b9129a0ceed::t_14fdf813392c3c 1-41
+apps/web/src/macrocn/inventory.tsv
+  s_9a2b9129a0ceed::t_ed268e896612b1 66,120-121,446,3514,4757,5028,5125,5158,5163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "33a5c1eeed663115f15e043ee8203ba906e6f9dc",
+  "prompts": {},
+  "sessions": {
+    "s_9a2b9129a0ceed": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4d46dc2a-19e1-4bcb-96da-c59edb376b9d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

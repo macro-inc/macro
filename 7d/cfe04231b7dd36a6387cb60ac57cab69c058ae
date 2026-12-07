@@ -1,0 +1,171 @@
+.sqlx/query-2230f16fe2d3506b2215f9e499cc08ebf79c68968683e408311b0a825313da6e.json
+  s_35064523eca3b7::t_c0fe20fbbc1078 1-28
+Cargo.lock
+  s_35064523eca3b7::t_2fa44bb22daba3 13572
+crates/agent_code_mode/src/domain/gate.rs
+  s_210ad5ea55aad5::t_37ec394eaf7b0c 18-20,99-100,104,109,122,127,130-136,138,150,523-543
+crates/agent_code_mode/src/domain/gate/fake.rs
+  s_210ad5ea55aad5::t_f3eff6f9a48c00 10-12,99-100,115,120,125-131
+crates/agent_code_mode/src/domain/gate/test.rs
+  s_210ad5ea55aad5::t_2ff62cd0f9374a 4-5,7,28,38,42-43,49,59-64
+crates/agent_code_mode/src/domain/ports.rs
+  s_210ad5ea55aad5::t_362f9c54084def 35-37,42
+crates/agent_code_mode/src/domain/service.rs
+  s_210ad5ea55aad5::t_0b7ee488a8dfb3 5-7,241-243,246-247,270-273,349-354,372-385,394,443-444,797
+crates/agent_code_mode/src/domain/service/test.rs
+  s_088af639dfe27e::t_2d0867418d88fa 69,71,86,93
+crates/agent_code_mode/src/domain/service/test/permissions.rs
+  s_0a899b04421f3d::t_da1e0da705f33e 6-7,220-229,477-478
+crates/agent_code_mode/src/domain/user.rs
+  s_210ad5ea55aad5::t_56d1b7de936a38 25-26,32,195-197,251-252,311,317,323-324,407,440-443,479-480,482
+crates/agent_code_mode/src/domain/user/test.rs
+  s_210ad5ea55aad5::t_400a0beba1c036 15
+crates/agent_code_mode/src/inbound/toolset/permissions/test/language.rs
+  s_210ad5ea55aad5::t_a1b261d18d447a 358,371
+crates/agent_code_mode/src/inbound/toolset/test.rs
+  s_35064523eca3b7::t_8da1426f44820b 420,432
+crates/agent_egress/src/outbound/macro_mcp.rs
+  s_35064523eca3b7::t_510bdd15919303 22-24,326,362,396-412,429-432,444,462
+crates/agent_egress/src/outbound/macro_mcp/test.rs
+  s_35064523eca3b7::t_34cf83af407ab4 314
+crates/agent_permissions/AGENTS.md
+  s_35064523eca3b7::t_87a314ebfccc62 36-40
+crates/agent_permissions/Cargo.toml
+  s_35064523eca3b7::t_e0f8c450f9b9ca 11,29
+crates/agent_permissions/src/domain.rs
+  s_35064523eca3b7::t_93ae5ceae4a266 3
+crates/agent_permissions/src/domain/handle.rs
+  s_35064523eca3b7::t_68bbaaf0beee78 1-126
+crates/agent_permissions/src/domain/handle/test.rs
+  s_35064523eca3b7::t_b9173fd1ab7b68 1-90
+crates/agent_permissions/src/inbound.rs
+  s_35064523eca3b7::t_9530fea62a2d96 4
+crates/agent_permissions/src/inbound/handle_check.rs
+  s_35064523eca3b7::t_52dc37caf92d29 1-122
+crates/agent_permissions/src/inbound/handle_check/test.rs
+  s_35064523eca3b7::t_cbe69b0e6fcea5 1-169
+crates/agent_permissions/src/outbound.rs
+  s_35064523eca3b7::t_c335b54d1bc0b3 7-8
+crates/agent_permissions/src/outbound/pg_document_kinds.rs
+  s_35064523eca3b7::t_f0daf486996955 1-45
+crates/agent_permissions/src/outbound/pg_document_kinds/test.rs
+  s_35064523eca3b7::t_e19eb7d2980b1e 1-65
+crates/code_execution/AGENTS.md
+  s_35064523eca3b7::t_6318c332bda450 42,45-46
+crates/code_execution/README.md
+  s_35064523eca3b7::t_f1c584047d2e36 182-190,224-258,343-344
+crates/code_execution/src/domain/models.rs
+  s_35064523eca3b7::t_50df3a54eb6488 3,31-57,193-201,220-223,245-250,384-386
+crates/code_execution/src/domain/ports.rs
+  s_35064523eca3b7::t_a8545b31f0cb8b 1-3,32-53
+crates/code_execution/src/domain/service.rs
+  s_35064523eca3b7::t_58fe241bddc989 107,209-212,399-400,440-444,454-457
+crates/code_execution/src/domain/service/program.rs
+  s_35064523eca3b7::t_b6a13dfa398806 21,32-42,53,57-60,72-73
+crates/code_execution/src/domain/service/test.rs
+  s_35064523eca3b7::t_54440776295a4b 47,78,127,146,243,272,700,717
+crates/code_execution/src/outbound/deno.rs
+  s_35064523eca3b7::t_fe4cda930d6df6 24,287-295,409-414,420-421,511-514,594,711-714,765-850,860-863,868-869,884,911-912,936-942,959
+crates/code_execution/src/outbound/deno/backstop.mjs
+  s_35064523eca3b7::t_dff6e0304f39b0 1-340
+crates/code_execution/src/outbound/deno/bootstrap.mjs
+  s_35064523eca3b7::t_1c2f9710a89e4f 22-26,205-208,281-284,337-352,391-393
+crates/code_execution/src/outbound/deno/exit/test.rs
+  s_35064523eca3b7::t_1443bca4ec222d 214,224,275,285
+crates/code_execution/src/outbound/deno/module_egress.rs
+  s_35064523eca3b7::t_b19f1263389678 9-11,16,23-24,46-76,84-108,121,125-145,252-253,262-263,267,270,273,276,278-285,290-300,341,351,354,372,377-381,392,401,406-407,411,424-432,458-461,463,474,476,479,481,487-492,499,504-512,514,520,523,539,547-559,568,580,582-586,594-641
+crates/code_execution/src/outbound/deno/module_egress/test.rs
+  s_35064523eca3b7::t_ae930c728ee788 97-417
+crates/code_execution/src/outbound/deno/test.rs
+  s_35064523eca3b7::t_54bb9a5dba0f2a 3,54,73,189,288,345,413,621,863,892,1020,1067,1130,1432,1508,1765,1820,1880,1914,1941,1990,2048,2090
+crates/code_execution/src/outbound/deno/test/backstop.rs
+  s_35064523eca3b7::t_6f72a8ae77cc00 1-321
+crates/code_execution/src/outbound/deno/test/module.rs
+  s_35064523eca3b7::t_d1cb50ad2f9beb 42
+crates/macro_auth/src/macro_api_token.rs
+  s_35064523eca3b7::t_47772fdb01dc87 43-55,89-97,111
+crates/macro_auth/src/middleware/decode_jwt.rs
+  s_35064523eca3b7::t_6cef8152b0a21c 472
+crates/macro_auth/src/middleware/decode_jwt/agent_test.rs
+  s_35064523eca3b7::t_6d7b2d0d85c760 192-234
+crates/macro_authorization/Cargo.toml
+  s_35064523eca3b7::t_df35eae7a71632 12,35
+crates/macro_authorization/src/domain/ports.rs
+  s_35064523eca3b7::t_66120f89ba5e5a 191-197,219-224
+crates/macro_authorization/src/domain/service.rs
+  s_35064523eca3b7::t_ce202bb73217fe 172-175
+crates/macro_authorization/src/inbound.rs
+  s_35064523eca3b7::t_d48f4bf493a904 17-21
+crates/macro_authorization/src/inbound/axum.rs
+  s_35064523eca3b7::t_2f31dc2fc6bc7a 9,50
+crates/macro_authorization/src/inbound/axum/permission_gated.rs
+  s_35064523eca3b7::t_f4f83eab8c41c6 1-84
+crates/macro_authorization/src/inbound/axum/permission_gated/test.rs
+  s_35064523eca3b7::t_8de1c3999dd129 1-28
+crates/macro_authorization/src/lib.rs
+  s_35064523eca3b7::t_93965bdafedd2e 94-98
+crates/macro_authorization/src/outbound/macro_auth.rs
+  s_35064523eca3b7::t_24716e37f5a2f8 45-51
+crates/macro_authorization/src/outbound/macro_auth/test.rs
+  s_35064523eca3b7::t_290241f4c3d09f 146,173,197,216,238
+packages/code-mode-sdk/AGENTS.md
+  s_35064523eca3b7::t_bf206b159bf9fe 33-35
+packages/code-mode-sdk/scripts/generate.ts
+  s_35064523eca3b7::t_4ac8c74bafa765 16-20,43-44,46,76-116,260-270
+packages/sdk-mcp/scripts/kind-table.ts
+  s_35064523eca3b7::t_240599b7dff684 307-316,320,1108-1118,1201-1205
+services/agent_harness_service/src/code_mode.rs
+  s_210ad5ea55aad5::t_1ad15cda23fde1 240-241,269-270,315,334-338
+services/agent_harness_service/src/code_mode/test.rs
+  s_35064523eca3b7::t_1d66a74b70cfc5 968,979
+services/agent_harness_service/src/routine_code.rs
+  s_35064523eca3b7::t_6335720a1b8c0f 356
+services/agent_harness_service/src/routine_code/test.rs
+  s_210ad5ea55aad5::t_316bcbfead047f 1330
+services/document_storage_service/src/api.rs
+  s_35064523eca3b7::t_f3c4727678a844 228-238
+crates/agent_code_mode/src/inbound/toolset/permissions/prompt.md
+  s_210ad5ea55aad5::t_fde96bca1b0930 3
+docs/architecture/agent-permissions-gate.md
+  s_210ad5ea55aad5::t_8a96887c3d835d 49-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7dcfe04231b7dd36a6387cb60ac57cab69c058ae",
+  "prompts": {},
+  "sessions": {
+    "s_088af639dfe27e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28ced192-2f03-4383-b94d-1229ee96c4b7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_0a899b04421f3d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "63ab50f3-1cd3-42f3-a67e-75a1b4839bf2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_210ad5ea55aad5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0ae08915-fd7e-42b9-b81e-59743187a811",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_35064523eca3b7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "db72c3ed-9c57-4421-ae16-e4cca6fdfe2c",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

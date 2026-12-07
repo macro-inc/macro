@@ -1,0 +1,37 @@
+apps/web/src/components/app/split-layout/split-router/legacy-route.ts
+  s_e2d6609c3e16b5::t_4d939b1928ba97 23
+crates/private_links/src/domain/models/test.rs
+  s_e2d6609c3e16b5::t_4d939b1928ba97 16-18,67-72
+crates/entity_access/tests/beyond_public_link.rs
+  s_e2d6609c3e16b5::t_4d939b1928ba97 83-87,89-98
+crates/private_links/src/domain/service/test.rs
+  s_e2d6609c3e16b5::t_4d939b1928ba97 195,233-236,239-242
+apps/web/src/routes/routes.ts
+  s_e2d6609c3e16b5::t_4d939b1928ba97 51
+crates/private_links/src/inbound/axum_router.rs
+  s_e2d6609c3e16b5::t_4d939b1928ba97 69-73
+apps/web/src/components/app/split-layout/componentRegistry.tsx
+  s_e2d6609c3e16b5::t_4d939b1928ba97 15
+crates/private_links/src/outbound/postgres/test.rs
+  s_e2d6609c3e16b5::t_4d939b1928ba97 22
+crates/private_links/src/outbound/postgres.rs
+  s_e2d6609c3e16b5::t_4d939b1928ba97 118-119
+crates/private_links/src/domain/service.rs
+  s_e2d6609c3e16b5::t_4d939b1928ba97 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a6e5a8a946341bdd712ada17e7fe82dcabea9500",
+  "prompts": {},
+  "sessions": {
+    "s_e2d6609c3e16b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2b152770-060a-47ad-bcb2-722db37ff213",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

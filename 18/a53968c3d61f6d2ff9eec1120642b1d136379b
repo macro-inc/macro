@@ -1,0 +1,40 @@
+crates/testing/connectors_e2e/src/config.rs
+  s_f2840e18cf3cd5::t_4882fd507f8e2f 8,13-14,24,36-38,65
+crates/testing/connectors_e2e/src/api.rs
+  s_f2840e18cf3cd5::t_3227876ec9450d 25
+crates/testing/connectors_e2e/src/lib.rs
+  s_f2840e18cf3cd5::t_4882fd507f8e2f 3-4,20-21
+crates/testing/connectors_e2e/tests/connectors.rs
+  s_f2840e18cf3cd5::t_4882fd507f8e2f 12-13,87-89,91-92,96-97,103,195
+tooling/xtask/crates/xtask_workflows/src/workflows/vars.rs
+  s_f2840e18cf3cd5::t_3227876ec9450d 54-57,59,61
+crates/clients/AGENTS.md
+  s_f2840e18cf3cd5::t_31aa7e6c41043a 11
+crates/clients/services/AGENTS.md
+  s_f2840e18cf3cd5::t_31aa7e6c41043a 5
+crates/testing/connectors_e2e/AGENTS.md
+  s_f2840e18cf3cd5::t_3227876ec9450d 5,15,18-19,41
+tooling/xtask/crates/xtask_workflows/src/workflows/connectors_e2e.rs
+  s_f2840e18cf3cd5::t_3227876ec9450d 112-113
+  s_f2840e18cf3cd5::t_c13ddbe8c27c50 3-4
+crates/testing/connectors_e2e/Cargo.toml
+  s_f2840e18cf3cd5::t_3227876ec9450d 6
+.github/workflows/connectors_e2e.yml
+  s_f2840e18cf3cd5::t_90c7d2c02ba00b 422
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "18a53968c3d61f6d2ff9eec1120642b1d136379b",
+  "prompts": {},
+  "sessions": {
+    "s_f2840e18cf3cd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ab48ca1-2fb8-49ef-9d62-9db02dd396d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

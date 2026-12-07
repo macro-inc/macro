@@ -1,0 +1,58 @@
+crates/agent_code_mode/src/domain/gate.rs
+  s_1448bfc0b2c3bd::t_77bfe0a93f18ef 118,122-123
+crates/code_execution/src/domain/models.rs
+  s_1448bfc0b2c3bd::t_35923f4e5189d7 56-60,71-75,85
+crates/code_execution/src/domain/context.rs
+  s_1448bfc0b2c3bd::t_35923f4e5189d7 71-115,120-122,137-151
+  s_375f0ee26f032e::t_9da0cd9ba21a1f 152-158
+crates/code_execution/src/domain/service/test.rs
+  s_1448bfc0b2c3bd::t_77bfe0a93f18ef 469,576
+crates/code_execution/Cargo.toml
+  s_1448bfc0b2c3bd::t_35923f4e5189d7 18
+crates/agent_code_mode/src/domain/service.rs
+  s_1448bfc0b2c3bd::t_77bfe0a93f18ef 271,956-964
+Cargo.lock
+  s_1448bfc0b2c3bd::t_7e5647ed04826c 5035
+crates/code_execution/src/domain/context/test.rs
+  s_375f0ee26f032e::t_a1e4ef1583896d 1-34
+crates/code_execution/src/outbound/deno/test.rs
+  s_1448bfc0b2c3bd::t_671c440151a82e 166,326
+services/agent_harness_service/src/code_mode.rs
+  s_1448bfc0b2c3bd::t_2813ade8e128c8 284,358
+services/agent_harness_service/src/routine_code.rs
+  s_1448bfc0b2c3bd::t_48c7366fd7b58c 346
+.github/workspace-dep-closures.json
+  s_ce0993b834c385::t_cc9797fca549ad 561,1439,2460,4148,4396
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cca11947ea3409f7586b1b9f2aa4b84c94d9c940",
+  "prompts": {},
+  "sessions": {
+    "s_1448bfc0b2c3bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3f61309-144f-43f0-bd29-b0dcaef686ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_375f0ee26f032e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8d0d537c-cb3f-4afe-b8bc-eb30c999a195",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ce0993b834c385": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f4d8df13-a253-4782-9cca-124762e6b8b1",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

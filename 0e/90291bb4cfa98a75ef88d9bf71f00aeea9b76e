@@ -1,0 +1,29 @@
+apps/web/src/components/list/find/list-find-machine.ts
+  s_0a899b04421f3d::t_b37269ee3898a7 185-189,199,215-217
+apps/web/src/components/list/find/create-list-find-controller.test.ts
+  s_0a899b04421f3d::t_c355303f3022b0 279-282,287
+  s_0a899b04421f3d::t_9249f908235293 278,285-286
+apps/web/src/components/list/browser-test/list-find.tsx
+  s_0a899b04421f3d::t_b7c771ca8d4089 74-75,119,259
+apps/web/src/components/list/browser-test/list-find.browser.e2e.ts
+  s_0a899b04421f3d::t_b7c771ca8d4089 25,218,225-227,260,272-273,275
+apps/web/src/components/list/find/create-list-find-controller.ts
+  s_0a899b04421f3d::t_b37269ee3898a7 45-49,394-401,404,427,454-468,511,515-517,519
+  s_0a899b04421f3d::t_a7145ac2645496 44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0e90291bb4cfa98a75ef88d9bf71f00aeea9b76e",
+  "prompts": {},
+  "sessions": {
+    "s_0a899b04421f3d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "63ab50f3-1cd3-42f3-a67e-75a1b4839bf2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

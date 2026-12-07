@@ -1,0 +1,31 @@
+services/agent_harness_service/src/api/swagger.rs
+  s_4e6abbeb42ee3a::t_5a6c4694dd9c4b 29
+services/agent_harness_service/src/internal_mcp/test.rs
+  s_4e6abbeb42ee3a::t_5a6c4694dd9c4b 494-502
+crates/agent_session/src/testing.rs
+  s_4e6abbeb42ee3a::t_5a6c4694dd9c4b 106-107
+crates/agent_session/src/outbound/postgres/session_status.rs
+  s_4e6abbeb42ee3a::t_5a6c4694dd9c4b 30-33
+crates/agent_session/src/domain/service.rs
+  s_4e6abbeb42ee3a::t_5a6c4694dd9c4b 83
+crates/agent_session/src/inbound/axum_router/work_status.rs
+  s_4e6abbeb42ee3a::t_5a6c4694dd9c4b 106
+crates/agent_session/src/inbound/axum_router.rs
+  s_4e6abbeb42ee3a::t_5a6c4694dd9c4b 819-820
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e5b70cd2336b48839cdb965660b35a334ab6d4b8",
+  "prompts": {},
+  "sessions": {
+    "s_4e6abbeb42ee3a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "adf86f06-c594-4750-9115-49be82b46450",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

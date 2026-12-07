@@ -1,0 +1,21 @@
+apps/web/src/features/agent-permissions/queries/wire.ts
+  s_210ad5ea55aad5::t_09d57e535aeefa 68-76,78-81,175-183
+apps/web/src/features/agent-permissions/queries/wire.test.ts
+  s_210ad5ea55aad5::t_617d9dbc6165fa 100-113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f0b655d1f7a29bcf3f180d221cc41ac8e5cec810",
+  "prompts": {},
+  "sessions": {
+    "s_210ad5ea55aad5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0ae08915-fd7e-42b9-b81e-59743187a811",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

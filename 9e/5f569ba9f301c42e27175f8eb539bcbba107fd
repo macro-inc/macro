@@ -1,0 +1,32 @@
+crates/integrations/connector_fake/src/state.rs
+  s_2a3e5fa0ce1a19::t_e94f09bc0af719 17,40,54,57,167-189
+crates/integrations/connector_fake/src/config.rs
+  s_2a3e5fa0ce1a19::t_e94f09bc0af719 30-43,56
+crates/integrations/connector_fake/src/vendor.rs
+  s_2a3e5fa0ce1a19::t_657a2d8810a295 2-5,28,64-74,76-88
+crates/integrations/connector_fake/src/lib.rs
+  s_2a3e5fa0ce1a19::t_f8a53b7fad1006 257
+  s_2a3e5fa0ce1a19::t_657a2d8810a295 46-47,53,56-73,144,258-275
+crates/integrations/granola_sync/outbound/Cargo.toml
+  s_2a3e5fa0ce1a19::t_260f34e13d1e11 35-36
+crates/integrations/granola_sync/outbound/tests/connector_service.rs
+  s_2a3e5fa0ce1a19::t_260f34e13d1e11 1-6,13-15,22,35,42-43,53-57,84-95,98,100-128,132,135-137,147-153,160-162,169-174,256-258,263-264,270,292-293,295,306-310,313-323,325-347,373-374,380,383,387,394-398,400,409-411
+Cargo.lock
+  s_2a3e5fa0ce1a19::t_db1135ac288b47 14183-14184
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9e5f569ba9f301c42e27175f8eb539bcbba107fd",
+  "prompts": {},
+  "sessions": {
+    "s_2a3e5fa0ce1a19": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d5935845-3f33-4ef1-b990-2d178f7d49e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

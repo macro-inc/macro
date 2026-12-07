@@ -1,0 +1,33 @@
+crates/integrations/connectors/core/src/service_events.rs
+  s_2a3e5fa0ce1a19::t_3c96bc277b02c6 1-2,4-7,12,15,17-19,22-25,40-41,45-46,50,56-59
+crates/importers/import_notion/outbound/src/connected.rs
+  s_2a3e5fa0ce1a19::t_4a906727b96683 136-137
+crates/integrations/connectors/core/src/models.rs
+  s_2a3e5fa0ce1a19::t_14c78a931671a4 767-771
+  s_2a3e5fa0ce1a19::t_f021ae220b0f26 237-240,242-247,254,259-271,751-766,772,774-784,786-787,791,801,806-811,814,819-825,834,836-839,850-854,858
+  s_2a3e5fa0ce1a19::t_f57bbb5bcb95f1 213,218-222
+  s_2a3e5fa0ce1a19::t_7c196ab44d5003 773,1050-1057
+crates/integrations/connectors/core/src/tokens.rs
+  s_2a3e5fa0ce1a19::t_f6aba364cbffe6 1-2,8-10
+crates/integrations/connectors/core/src/ports.rs
+  s_2a3e5fa0ce1a19::t_f6aba364cbffe6 12-13,151-158,209-217,294-295
+crates/integrations/connectors/core/src/service.rs
+  s_2a3e5fa0ce1a19::t_f57bbb5bcb95f1 896-898
+  s_2a3e5fa0ce1a19::t_983e86650e4e49 10-11,149-154,655-656,948-957
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "afc17c8d5a43302f4d5e7739062bbf262db73575",
+  "prompts": {},
+  "sessions": {
+    "s_2a3e5fa0ce1a19": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d5935845-3f33-4ef1-b990-2d178f7d49e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

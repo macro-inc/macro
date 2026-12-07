@@ -1,0 +1,19 @@
+crates/connectors/src/outbound/macro_connect/source/test.rs
+  s_b463fef64282d1::t_436377c1bd7119 25-28,30-33,40,52-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3266b870b9b1fc2e088ff9eda7f4e3cdd7126481",
+  "prompts": {},
+  "sessions": {
+    "s_b463fef64282d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7ecd5c38-332c-4dfd-8c0a-58801a6714f9",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

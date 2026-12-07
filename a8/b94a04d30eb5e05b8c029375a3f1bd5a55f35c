@@ -1,0 +1,27 @@
+apps/web/src/features/channel/Call/LivekitJsCallController.ts
+  s_b2efb15e3e93c2::t_b689769873871a 70
+  s_b2efb15e3e93c2::t_1bc90100071ea7 397
+  s_b2efb15e3e93c2::t_0cd068f8e2fb42 257-263
+  s_b2efb15e3e93c2::t_1d31d5c09b4076 378-382
+apps/web/src/features/channel/Call/tests/livekit-js-call-controller.test.ts
+  s_b2efb15e3e93c2::t_678f6e57a863d9 21
+  s_b2efb15e3e93c2::t_32726afadafd96 64-69,104,197-200,243
+  s_b2efb15e3e93c2::t_c3b2f67453858e 105-111,209-242
+  s_b2efb15e3e93c2::t_c40298897e00f8 244
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a8b94a04d30eb5e05b8c029375a3f1bd5a55f35c",
+  "prompts": {},
+  "sessions": {
+    "s_b2efb15e3e93c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d41301be-4e49-40c9-a939-b95476d51557",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

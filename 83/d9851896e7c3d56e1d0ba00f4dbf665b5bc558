@@ -1,0 +1,21 @@
+apps/web/src/features/teammate-sidebar/queries/harness-people-source.ts
+  s_a051f8b1076a2c::t_d91322460f58dc 37,66,91,98
+apps/web/src/features/teammate-sidebar/browser-test/people-fixture.ts
+  s_a051f8b1076a2c::t_d91322460f58dc 59,80,111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "83d9851896e7c3d56e1d0ba00f4dbf665b5bc558",
+  "prompts": {},
+  "sessions": {
+    "s_a051f8b1076a2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "506661fb-151b-4ce9-97a1-3af26c622e11",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

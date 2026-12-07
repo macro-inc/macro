@@ -1,0 +1,23 @@
+apps/web/AGENTS.md
+  s_5679f1a348e98a::t_019147d307f0a7 516-523
+docs/agent-guide/navigation.md
+  s_5679f1a348e98a::t_019147d307f0a7 307
+apps/web/src/features/projects/core/project-menu.test.ts
+  s_5679f1a348e98a::t_a3982871639da0 22-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1c7aaac5804880ed2c50b36a0f825d70f5a03559",
+  "prompts": {},
+  "sessions": {
+    "s_5679f1a348e98a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e4ce236-d216-4abd-9eb6-480c9b08573f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

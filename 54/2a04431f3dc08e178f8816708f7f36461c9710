@@ -1,0 +1,23 @@
+connect/tooling/import/code/run
+  s_006bcf4bbb290c::t_c1598b0b2f8232 2-5,8-9
+services/connect_service/AGENTS.md
+  s_006bcf4bbb290c::t_ec71fdd4e67d29 38-40
+crates/connect_vendor_mock/AGENTS.md
+  s_006bcf4bbb290c::t_ec71fdd4e67d29 26-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "542a04431f3dc08e178f8816708f7f36461c9710",
+  "prompts": {},
+  "sessions": {
+    "s_006bcf4bbb290c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "aed4ae06-badc-470d-9a80-ba9ea5723ec2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

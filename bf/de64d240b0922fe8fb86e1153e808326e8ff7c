@@ -1,0 +1,19 @@
+apps/web/src/features/email-view/components/EmailDetailView.test.tsx
+  s_53427f8343ef78::t_60126a08e227f5 28-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bfde64d240b0922fe8fb86e1153e808326e8ff7c",
+  "prompts": {},
+  "sessions": {
+    "s_53427f8343ef78": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b83c7ae-d5df-4737-9140-707934476405",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

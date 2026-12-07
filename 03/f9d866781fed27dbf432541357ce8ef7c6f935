@@ -1,0 +1,1317 @@
+apps/web/src/macrocn/stories/generated/universal-input/email-draft.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-251
+apps/web/src/macrocn/stories/generated/block-md/markdown-header-parts.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/changes/ChangesControls.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-41
+apps/web/src/macrocn/stories/generated/email-view/email-tabs.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/features/crm/macrocn/generated/company-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-19
+apps/web/src/features/crm/macrocn/generated/company-group-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-86
+apps/web/src/macrocn/stories/generated/routines/routine-knob-entity.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 74,82-102
+  s_e6e5c676a1e603::t_2036c5cc1db0c5 75-81
+apps/web/src/macrocn/stories/generated/calendar/MonthPickerDateEntry.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/components/app/MobilePageActionRow.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-18
+apps/web/src/macrocn/stories/generated/external-chat/message-media.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-47
+apps/web/src/macrocn/stories/generated/calendar-view/CalendarSearch.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-24
+apps/web/src/macrocn/stories/generated/core/ShareDialogFrame.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 5,42-67
+apps/web/src/macrocn/stories/generated/projects/projects.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-29
+apps/web/src/macrocn/stories/generated/block-pdf/PageNumberInput.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/calendar/EventContent.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 144,310,532,698,920,1086,1308,1474
+apps/web/src/macrocn/stories/generated/core/ShareDialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 22-32
+apps/web/src/macrocn/stories/generated/time-tracking/over-limit-dialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 27-42
+apps/web/src/macrocn/stories/generated/drive-view/folder-composer.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-44
+apps/web/src/macrocn/stories/generated/channels-view/next-ChannelLabelRows.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-91
+apps/web/src/macrocn/stories/generated/agents-view/mobile-composer-root.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-74
+apps/web/src/macrocn/stories/generated/calendar/PhoneMenuTrigger.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-113
+apps/web/src/macrocn/stories/generated/calendar/MonthPickerGrid.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/ui/Tooltip.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 21-36,141-147
+apps/web/src/macrocn/stories/generated/components/view-shell/CreateMenuItem.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-69
+apps/web/src/macrocn/stories/generated/block-md/FormatTools.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 2-5,233-249
+  s_e6e5c676a1e603::t_575717f5217380 250-251
+apps/web/src/macrocn/stories/generated/onboarding/routines-step.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/agents-view/model-trigger-content.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-21
+apps/web/src/macrocn/stories/generated/calendar/ComposerDeclineMessage.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/database/shown-fields-picker.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-66
+apps/web/src/features/crm/macrocn/generated/copy-link-button.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-34
+apps/web/src/macrocn/stories/generated/usage/usage-info-dialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 16-22
+apps/web/src/macrocn/stories/generated/calendar/WhenTime.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/block-md/TableInsert.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-21
+apps/web/src/macrocn/stories/generated/components/gantt/gantt-rows.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-42
+apps/web/src/macrocn/stories/generated/block-fig/prototype-noodles.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-157
+apps/web/src/macrocn/stories/generated/agents-view/speed-button.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/routines/share-template-dialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 58,63,94-112
+  s_e6e5c676a1e603::t_b26c90efdb0687 30-57,59-62,64-93
+apps/web/src/macrocn/stories/generated/task-templates/shared-task-template-controls.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-223
+apps/web/src/macrocn/stories/generated/core/recent-background-images.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-37
+apps/web/src/macrocn/stories/generated/calendar/MobileComposerCalendar.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/channel/DropZone.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/block-md/TaskComposerPropertyEditor.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-174
+apps/web/src/macrocn/stories/generated/components/app/SplitLabel.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 4,42-61
+  s_e6e5c676a1e603::t_1f308404cfc152 62-64
+apps/web/src/macrocn/stories/generated/inbox/AdminConsentRequiredDialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 25-38
+apps/web/src/macrocn/stories/generated/block-md/MarkdownSidePanelSections.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-19
+apps/web/src/macrocn/stories/generated/ui/Dropdown.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 13-19,218-235,271-288,326-353,368-378,436-458
+  s_e6e5c676a1e603::t_e217d8e4851354 459-461
+apps/web/src/features/crm/macrocn/generated/merge-dialog.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-105
+apps/web/src/macrocn/stories/generated/home/HomeEmptyState.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/channel/ActiveCallPopover.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-21
+apps/web/src/features/crm/macrocn/generated/saved-views-menu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-32
+apps/web/src/macrocn/stories/generated/channel/CreateBotTokenDialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 19-27
+apps/web/src/macrocn/stories/generated/projects/project-row-content.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2-5,38-127
+  s_e6e5c676a1e603::t_6a9c15f0f52bb3 128-129
+apps/web/src/macrocn/stories/generated/block-pptx/spelling-menu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-30
+apps/web/src/macrocn/stories/generated/task-templates/template-picker.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 58-100,311-352
+apps/web/src/macrocn/stories/generated/channel/CallControls.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-36
+apps/web/src/features/crm/macrocn/generated/record-item-list.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-128
+apps/web/src/macrocn/stories/generated/routines/routine-editor-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/agent-reviews/import-report-details.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-206
+apps/web/src/macrocn/stories/generated/core/DragDrop.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/core/media-device-picker.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2-5,83-111,113-115
+  s_e6e5c676a1e603::t_638e3cec371443 112,116-117
+apps/web/src/features/crm/macrocn/generated/company-discussion-section.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-25
+apps/web/src/macrocn/stories/generated/property/CreatePropertyModal.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 24-35
+  s_e6e5c676a1e603::t_7082b9eb44c209 23
+apps/web/src/macrocn/stories/generated/core/GenerateAccessory.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-28
+apps/web/src/macrocn/stories/generated/email-view/email-saved-views.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-104
+apps/web/src/features/crm/macrocn/generated/add-to-pipeline.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 3-4,7,12-21,209-536
+  s_e6e5c676a1e603::t_575717f5217380 537-540
+apps/web/src/macrocn/stories/generated/block-md/markdown-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-23
+apps/web/src/macrocn/stories/generated/next-soup/list-property-value.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-24
+apps/web/src/macrocn/stories/generated/agents-view/model-selector-card.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-23
+apps/web/src/macrocn/stories/generated/block-pptx/views-pptx-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-29
+apps/web/src/macrocn/stories/generated/calendar/ComposerLocation.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/core/FloatingEquationMenu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/features/crm/macrocn/generated/company-list-membership.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-23
+apps/web/src/macrocn/stories/generated/channels-view/ChannelMuteMenu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-44
+apps/web/src/macrocn/stories/generated/channel/DefaultActions.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-156
+apps/web/src/macrocn/stories/generated/routine-suggestions/routine-suggestions-dialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 30-47
+apps/web/src/macrocn/stories/generated/email-view/EmailHeader.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-41
+apps/web/src/macrocn/stories/generated/next-soup/date-group-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-86
+apps/web/src/macrocn/stories/generated/block-project/ProjectSidePanelSections.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/drive-view/drive-filter-menu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/drive-view/drive-folder-actions.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-30
+apps/web/src/macrocn/stories/generated/block-canvas/canvas-inspector-parts.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/features/crm/macrocn/generated/company-row.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-156
+apps/web/src/macrocn/stories/generated/projects/mobile-add-project-tasks.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-72
+apps/web/src/macrocn/stories/generated/channel/MediaViewerDialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 44-77
+apps/web/src/macrocn/stories/generated/next-soup/search-ask-ai-button.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-21
+apps/web/src/macrocn/stories/generated/lib/core/ProviderDialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 26-38
+  s_e6e5c676a1e603::t_b05ce01bfa109b 25
+apps/web/src/macrocn/stories/generated/calendar/EventRsvpScopeDialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 28-41
+  s_e6e5c676a1e603::t_784edc63b379b4 27
+apps/web/src/macrocn/stories/generated/calendar-view/AgendaContent.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-18
+apps/web/src/macrocn/stories/generated/block-agent/AgentModelMenuItem.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-70
+apps/web/src/macrocn/stories/generated/entity-appearance/mobile-appearance-menu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-19
+apps/web/src/macrocn/stories/generated/notifications/SnoozePicker.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 44-73
+  s_e6e5c676a1e603::t_b0f339b4acd728 40-43
+apps/web/src/macrocn/stories/generated/calendar/ComposerTimeZone.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-18
+apps/web/src/macrocn/stories/generated/drive-view/drive-mobile-controls.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/calendar/EventRsvpError.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/block-md/CommentMargin.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/calendar/ComposerGuestSelect.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/home/HomeChatStart.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/components/gantt/gantt-sidebar.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 4-6,8,47-110
+apps/web/src/features/crm/macrocn/generated/views-add-to-pipeline.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-85
+apps/web/src/macrocn/stories/generated/block-md/CommentThreadDrawer.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/entity/BulkMoveToProjectView.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-32
+apps/web/src/macrocn/stories/generated/channel/DropOverlay.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-20
+apps/web/src/macrocn/stories/generated/calendar/EventRsvpScope.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/block-agent/ElicitationPart.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-66
+apps/web/src/macrocn/stories/generated/calendar-view/AgendaWindow.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-78
+apps/web/src/macrocn/stories/generated/import-jobs/views-import-jobs-tray.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-19
+apps/web/src/macrocn/stories/generated/agents-view/attachments.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/activity/entity-activity-section.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-184
+apps/web/src/macrocn/stories/generated/calendar/ComposerRecurrence.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-19
+apps/web/src/macrocn/stories/generated/calendar/RecurrenceFrequency.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/time-tracking/log-time-input.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 20-24,31
+apps/web/src/macrocn/stories/generated/calendar/ComposerClose.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/block-md/TaskDuplicateMatches.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-34
+apps/web/src/macrocn/stories/generated/block-pptx/other-tabs.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-61
+apps/web/src/macrocn/stories/generated/channel/AgentSessionLink.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/calendar/ComposerVisibility.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-19
+apps/web/src/macrocn/stories/generated/scheduling/owner-settings-section.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-586
+apps/web/src/macrocn/stories/generated/channel/BotDeleteDialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 24-36
+  s_e6e5c676a1e603::t_50a1ffe7b9805a 23
+apps/web/src/macrocn/stories/generated/tasks-view/TaskListHeader.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-23
+apps/web/src/macrocn/stories/generated/channel/Content.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/block-pptx/slide-master-tab.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-75
+apps/web/src/macrocn/stories/generated/channel/ActiveCallHeader.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-45
+apps/web/src/macrocn/stories/generated/core/ShareRecipientField.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-187
+apps/web/src/macrocn/stories/generated/block-pptx/home-tab.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-58
+apps/web/src/macrocn/stories/generated/routines/activate-template-dialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 47-48,50,52-54,65-99
+  s_e6e5c676a1e603::t_4e1e8e8697d7fc 49,51,55-64
+apps/web/src/macrocn/stories/generated/property/AddPropertyButton.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-48
+apps/web/src/macrocn/stories/generated/calendar-view/CalendarCreateItems.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-53
+apps/web/src/macrocn/stories/generated/core/ChatInput.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-618
+apps/web/src/macrocn/stories/generated/block-call/CallDetailMobileHeader.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-23
+apps/web/src/macrocn/stories/generated/block-md/DocumentDiscussion.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-25
+apps/web/src/macrocn/stories/generated/suggestions/suggestion-dialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 30,83-100
+  s_e6e5c676a1e603::t_bb6609b278fd00 29,31-82
+apps/web/src/macrocn/stories/generated/calendar-view/AgendaWindowList.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-23
+apps/web/src/macrocn/stories/generated/block-pptx/section-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-288
+apps/web/src/macrocn/stories/generated/block-pptx/chart-controls.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 4,103-135
+  s_e6e5c676a1e603::t_575717f5217380 136-139
+apps/web/src/macrocn/stories/generated/calendar-view/MonthGrid.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-1870
+apps/web/src/macrocn/stories/generated/components/view-shell/search-tips.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 81-98
+apps/web/src/macrocn/stories/generated/drive-view/drive-folder-hierarchy.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-29
+apps/web/src/macrocn/stories/generated/channel/AgentBadge.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/drive-view/FileDetailBreadcrumbItem.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-151
+apps/web/src/macrocn/stories/generated/email-view/EmailFilterDrawer.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/block-spreadsheet/TableGroupByDialog.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 44,82
+apps/web/src/macrocn/stories/generated/calendar/MobileComposerRecurrence.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/generated-render-errors.json
+  s_e6e5c676a1e603::t_575717f5217380 1220-1223,1460-1463
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 6-8,18-21,25-28,32-35,39-42,46-49,53-56,60-63,97-100,104-107,111-114,128-130,144-146,168-172,213,216-218,222-225,229-232,236-239,243-246,250-253,257-260,293-296,300-303,307-310,332-335,339-342,350-352,356-359,363-366,370,373-375,379-382,389-391,395-398,402-405,409-412,419-430,434,437-439,446-448,452-455,462-464,471-473,480-482,486,489-491,495,498-501,505,508-510,517-519,523-526,530-533,537-540,549-554,556,559-561,568-570,574,577-579,583-586,590-593,597-600,604,607-609,613-616,623-625,632-634,641-643,656-658,662-669,672-674,678-681,685-688,692-695,702-704,708-711,715-718,722-725,729-732,736-739,743-746,750-753,757-760,767-769,776-778,785-787,796-798,806-808,836-839,843-846,850-853,857-860,864-867,871-874,881-883,893-899,906-908,915-917,921-924,928-931,935-939,943,947-956,960,968-970,974-978,985-987,991-994,1002-1004,1008-1011,1023-1050,1071-1079,1081,1084-1086,1089-1090,1093-1108,1112,1115-1124,1128-1131,1135-1139,1143-1146,1150-1153,1157-1160,1168-1170,1178-1180,1184-1187,1198-1200,1207-1209,1213-1216,1227-1230,1238-1240,1251-1253,1256-1257,1262-1282,1284-1287,1291-1294,1298-1301,1305-1308,1312-1315,1322-1324,1331-1333,1342-1344,1352-1354,1358-1361,1365-1368,1372-1375,1379,1382-1384,1394-1397,1401-1404,1408-1411,1418-1420,1427-1429,1437-1439,1443,1446-1450,1452-1454,1456,1464-1466,1473,1476-1478,1482-1485,1489-1492,1499-1501,1509-1511,1515-1518,1525-1527,1535-1537,1541-1544,1548-1551,1555-1558,1571-1577,1579-1582,1586-1589,1593-1596,1600-1603,1607-1610,1625-1627,1634-1636,1643-1645,1652-1654,1658-1661,1665-1668,1677-1679,1689-1691,1695-1698,1702-1705,1709-1712,1716-1719,1723-1726,1730-1733,1741-1743,1750-1752,1774-1776,1780-1783,1787,1790-1792,1799-1801,1805-1808,1823-1825,1832-1834,1838-1841,1845-1848,1852,1857-1859,1863-1866,1870,1874-1876,1880-1883,1887-1890,1894-1897,1901-1905,1918-1920,1934-1945,1958-1969,1973,1976-1978,1981-1982,1984-1994,1998-2001,2005-2008,2012-2015,2023-2025,2041-2044,2059-2062
+  s_e6e5c676a1e603::t_cb8187c98ee618 1451,1455,1467
+apps/web/src/macrocn/stories/generated/next-soup/task-group-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-86
+apps/web/src/macrocn/stories/generated/runtime-sharing/AgentDmRuntimeStatus.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-24
+apps/web/src/macrocn/stories/generated/block-call/CallDetailView.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-96
+apps/web/src/features/crm/macrocn/generated/crm-add-to-pipeline.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-31
+apps/web/src/macrocn/stories/generated/tasks-view/task-saved-views.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-98
+apps/web/src/macrocn/stories/generated/block-pptx/deck-setup-controls.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-43
+apps/web/src/macrocn/stories/generated/property/ListPropertyValue.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-28
+apps/web/src/macrocn/stories/generated/components/app/SplitHeader.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 4,50-69
+  s_e6e5c676a1e603::t_00b24ed9e203e9 70-75
+apps/web/src/macrocn/stories/generated/database/column-menu-drawer.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 59-103
+  s_e6e5c676a1e603::t_b1bb353fec8f67 58
+apps/web/src/macrocn/stories/generated/calendar/CalendarComposerIdentity.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/notifications-inbox/notifications-none-selected.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-19
+apps/web/src/macrocn/stories/generated/calendar/MobileComposerGuestPicker.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-153
+apps/web/src/macrocn/stories/generated/calendar/ComposerDecline.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/channel/Attachments.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-64
+apps/web/src/macrocn/stories/generated/block-pptx/spell-squiggles.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-149
+apps/web/src/macrocn/stories/generated/agents-view/all-models-menu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-72
+apps/web/src/macrocn/stories/generated/universal-input/ai-draft.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-250
+apps/web/src/macrocn/stories/generated/universal-input/message-draft.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-251
+apps/web/src/macrocn/stories/generated/drive-view/drive-location-menu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-26
+apps/web/src/macrocn/stories/generated/block-pptx/effects-pane.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 184-185
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 2-5,23-183
+apps/web/src/macrocn/stories/generated/time-tracking/task-time-sheet.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-49
+apps/web/src/macrocn/stories/generated/calendar/DayDraftContent.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 61,227
+apps/web/src/macrocn/generated-report.tsv
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-2820,2822-2834,2836-3944
+  s_e6e5c676a1e603::t_5dadde4b0da404 2821,2835
+apps/web/src/macrocn/stories/generated/components/gantt/gantt-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-21
+apps/web/src/macrocn/stories/generated/ui/ActionDialogShell.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 71-88,124-141
+apps/web/src/macrocn/stories/generated/calendar/PhoneTime.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-43
+apps/web/src/macrocn/stories/generated/channels-view/ChannelOption.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-23
+apps/web/src/macrocn/stories/generated/block-channel/Top.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-264
+apps/web/src/macrocn/stories/generated/block-pdf/DefinitionsAccordion.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-54
+apps/web/src/macrocn/stories/generated/block-pptx/pptx-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-30
+apps/web/src/macrocn/stories/generated/next-soup/soup-filters-bar.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-34
+apps/web/src/macrocn/stories/generated/agent-work/dm-work.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/channel/Timestamp.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/scheduling/scheduling-filter-section.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-44
+apps/web/src/macrocn/stories/generated/time-tracking/running-timer-banner.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-23
+apps/web/src/macrocn/stories/generated/notifications/NotificationMuteMenu.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 3,10-58
+apps/web/src/macrocn/stories/generated/notifications-inbox/inbox-filter-menu.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 27-42
+apps/web/src/macrocn/stories/generated/block-call/CallSidePanelSections.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-95
+apps/web/src/macrocn/stories/generated/scheduling/availability-exception-dialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 36-43
+  s_e6e5c676a1e603::t_6fd9abccb9e07a 20-35
+apps/web/src/macrocn/stories/generated/block-pdf/FreeCommentPlaceable.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-92
+apps/web/src/macrocn/stories/generated/scheduling/event-editor-progress.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 42-55
+  s_e6e5c676a1e603::t_988c2fcce7f956 41
+apps/web/src/macrocn/stories/generated/calendar-view/CalendarMainSkeleton.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-67
+apps/web/src/macrocn/stories/generated/components/entity-detail/EntityDetailTopBar.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-29
+apps/web/src/macrocn/stories/generated/block-md/mobile-markdown-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-68
+apps/web/src/macrocn/stories/generated/block-md/InlinePropertyValue.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-34
+apps/web/src/macrocn/stories/generated/channel/CallParticipantsList.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-35
+apps/web/src/macrocn/stories/generated/components/gantt/gantt-chart.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/projects/add-project-tasks.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2,7,9,11-12,17-35
+apps/web/src/macrocn/stories/generated/email-thread/bottom-reply-buttons.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-96
+apps/web/src/macrocn/stories/generated/calendar/CopyAvailabilityDialog.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 20-28
+apps/web/src/macrocn/stories/generated/entity/BulkRenameEntitiesView.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-32
+apps/web/src/macrocn/stories/generated/components/app/SplitFileMenu.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2-5,9-117
+apps/web/src/macrocn/stories/generated/lib/core/NativeAppUpdateRequiredDialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 22-34
+apps/web/src/macrocn/stories/generated/drive-view/drive-filter-drawer.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/features/crm/macrocn/generated/create-contact.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/calendar-view/AgendaOccurrence.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-109
+apps/web/src/macrocn/stories/generated/agents-view/send.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-24
+apps/web/src/macrocn/stories/generated/block-md/FindAndReplace.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/agents-view/footer.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/features/crm/macrocn/generated/company-grid-layout.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-252
+apps/web/src/macrocn/stories/generated/next-soup/inbox-selector.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/core/EmojiMenu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-84
+apps/web/src/macrocn/stories/generated/calendar/PhoneWhen.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-20
+apps/web/src/macrocn/stories/generated/block-md/MarkdownDetailBreadcrumbItem.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-80
+apps/web/src/macrocn/stories/generated/task-templates/views-task-template-controls.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/core/ShareButton.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 32-47
+  s_e6e5c676a1e603::t_333227f7d9b371 31
+apps/web/src/macrocn/stories/generated/calendar-view/MonthDaySheet.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 46-50,85,89-90,94-95,99,104,107-128,130-134,169,173-174,178-179,183,188,191-212,214-218,253,257-258,262-263,267,281-314
+  s_e6e5c676a1e603::t_2f2c9c4b4f3079 45,51-84,86-88,91-93,96-98,100-103,105-106,129,135-168,170-172,175-177,180-182,184-187,189-190,213,219-252,254-256,259-261,264-266,268-280
+apps/web/src/macrocn/stories/generated/channel/ActionDrawer.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/agents-view/controls.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/calendar/RecurrenceWeekdays.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/drive-view/drive-sidebar.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-31
+apps/web/src/macrocn/stories/generated/calendar/ComposerHeaderKind.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-18
+apps/web/src/macrocn/stories/generated/settings/Team.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 20-26,51-61,65
+  s_e6e5c676a1e603::t_ab44e9acb36a5c 62-64
+apps/web/src/macrocn/stories/generated/property/EntityTagsSection.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-104
+apps/web/src/macrocn/stories/generated/projects/views-project-detail-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-263
+apps/web/src/macrocn/stories/generated/channel/CallMiniPlayer.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/core/ContextMenu.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2-9,13-261,269-283
+apps/web/src/macrocn/stories/generated/next-soup/group-dropdown.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 28-31,41-42,47,57,62,72,77,87,92,102,107,117,122,132
+apps/web/src/macrocn/stories/generated/components/gantt/gantt-create-area.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/database-query/sql-editor.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-169
+apps/web/src/macrocn/stories/generated/tasks-view/TaskListEntity.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 33,35-36,62,64-65,92,94-95,121,123-124,151,153-154,181,183-184,211,213-214,241,243-244
+apps/web/src/macrocn/stories/generated/channels-view/ResizableRailSection.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-100
+apps/web/src/macrocn/stories/generated/projects/project-title-menu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-305
+apps/web/src/macrocn/stories/generated/channel/CallRootLine.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-88
+apps/web/src/macrocn/stories/generated/channels-view/ChannelSectionMenu.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 5,49-64
+  s_e6e5c676a1e603::t_40e7eacb3ebfcb 65-67
+apps/web/src/features/crm/macrocn/generated/contact-row.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-155
+apps/web/src/macrocn/stories/generated/block-pptx/insert-tab.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 2-5,20-28
+  s_e6e5c676a1e603::t_575717f5217380 29
+apps/web/src/macrocn/stories/generated/core/FloatingLinkMenu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-29
+apps/web/src/macrocn/stories/generated/components/gantt/gantt-group-drag.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2-6,29-81
+apps/web/src/macrocn/stories/generated/settings/add-custom-mcp-dialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 19-27
+apps/web/src/macrocn/stories/generated/paywall/ai-usage-limit-dialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 26-39
+  s_e6e5c676a1e603::t_c8ba94afa4b226 25
+apps/web/src/macrocn/stories/generated/block-spreadsheet/SpreadsheetGoalSeekDialog.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 44-77
+apps/web/src/macrocn/stories/generated/block-pdf/UserHighlight.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-54
+apps/web/src/features/crm/macrocn/generated/contact-visibility-button.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/block-pptx/text-pane.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-928
+apps/web/src/macrocn/stories/generated/block-agent/AgentPreviewBanner.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-19
+apps/web/src/macrocn/stories/generated/external-chat/chat-details.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-62
+apps/web/src/macrocn/stories/generated/channel/ComposerAddMenu.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 422-523
+apps/web/src/macrocn/stories/generated/universal-input/search-draft.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-251
+apps/web/src/features/crm/macrocn/generated/import-companies.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/components/app/MobilePageCreateButton.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/block-pdf/PdfSplitToolbar.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-41
+apps/web/src/features/crm/macrocn/generated/empty-state.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/channel/CallControlsDefaultAndPanelRow.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-40
+apps/web/src/macrocn/stories/generated/channel/SenderName.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2-5,10-19
+apps/web/src/macrocn/stories/generated/core/FloatingTableMenu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-18
+apps/web/src/macrocn/stories/generated/core/FloatingFormatMenu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-39
+apps/web/src/macrocn/stories/generated/saved-views/saved-view-dialogs.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 38-62,82-103
+apps/web/src/macrocn/stories/generated/calendar/ComposerSubmit.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-32
+apps/web/src/macrocn/stories/generated/reviews-view/ReviewsListTopBar.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-19
+apps/web/src/macrocn/stories/generated/soup/SoupEntityActionsSheet.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 13-19
+apps/web/src/macrocn/stories/generated/ui/Dialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 21-30
+  s_e6e5c676a1e603::t_78b64738c1d4cf 20
+apps/web/src/macrocn/stories/generated/block-call/CallRecordingMobilePlayback.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-73
+apps/web/src/macrocn/stories/generated/property/EntityTagSubmenu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/block-call/CallTranscript.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 220-266
+apps/web/src/macrocn/stories/generated/next-soup/soup-view-tabs.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-60
+apps/web/src/macrocn/stories/generated/projects/project-picker.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-31
+apps/web/src/macrocn/stories/generated/agents-view/title.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/channel/ActiveCallMessage.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/routines/routine-add-step.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2-5,32-133
+  s_e6e5c676a1e603::t_8caa7c65dd9354 134-137
+apps/web/src/macrocn/stories/generated/calendar/ComposerKind.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/runtime-sharing/RuntimeShareDialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 45-77
+apps/web/src/macrocn/stories/generated/ui/ConfirmDialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 31-40
+  s_e6e5c676a1e603::t_a8c70b0db36915 22-30
+apps/web/src/macrocn/stories/generated/calendar/MobileComposerTimeZone.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/tasks-view/TasksMobileControls.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/block-pdf/views-pdf-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/block-spreadsheet/CellListMenu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 30-48
+apps/web/src/macrocn/stories/generated/calls-view/calls-sidebar.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-23
+apps/web/src/macrocn/stories/generated/channel/ParentMessage.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/features/crm/macrocn/generated/record-associations.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-55
+apps/web/src/macrocn/stories/generated/agent-conversations/agent-conversation-message.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 2-5,25-39
+  s_e6e5c676a1e603::t_575717f5217380 40-43
+apps/web/src/macrocn/stories/generated/block-chat/mobile-chat-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-24
+apps/web/src/macrocn/stories/generated/block-pptx/smartart-menu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-299
+apps/web/src/macrocn/stories/generated/projects/projects-project-description.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-27
+apps/web/src/macrocn/stories/generated/calendar/CalendarSettingsDropdown.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/components/view-shell/SidebarSectionDragHandle.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-55
+apps/web/src/macrocn/stories/generated/agents-view/desktop-model-selector.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/calendar/ComposerBusy.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/projects/project-detail-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-263
+apps/web/src/macrocn/stories/generated/block-write/docx-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-29
+apps/web/src/macrocn/stories/generated/paywall/paywall-dialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 22-32
+apps/web/src/macrocn/stories/generated/block-spreadsheet/TableMenu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 45-68
+  s_e6e5c676a1e603::t_101d4cc9c3b909 36-44
+apps/web/src/macrocn/stories/generated/channel/ChannelMessage.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-45
+apps/web/src/features/crm/macrocn/generated/export-companies.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-38
+apps/web/src/macrocn/stories/generated/components/gantt/gantt-hours.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-40
+apps/web/src/macrocn/stories/generated/calendar/PeriodSelector.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-23
+apps/web/src/macrocn/stories/generated/email-thread/message-container.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-441
+apps/web/src/macrocn/stories/generated/email-compose/draft-back-menu.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 25-38
+apps/web/src/macrocn/stories/generated/block-fig/design-system-view.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 2-5,9-866
+apps/web/src/macrocn/stories/generated/channel/CallDiscussionContent.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-32
+apps/web/src/macrocn/stories/generated/block-canvas/insert-menu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-35
+apps/web/src/macrocn/stories/generated/agents-view/model-trigger.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-20
+apps/web/src/macrocn/stories/generated/task-templates/task-template-controls.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2,7,9,11-14,18,21,23
+apps/web/src/macrocn/stories/generated/email-view/EmailControls.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/block-pdf/OpenRefInNewTabIcon.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-52
+apps/web/src/macrocn/stories/generated/components/app/SplitButtons.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 5,31-38
+  s_e6e5c676a1e603::t_95c9e88fcf8211 39-40
+apps/web/src/macrocn/stories/generated/next-soup/filter-menu.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2-8,12-266
+apps/web/src/macrocn/stories/generated/tasks-view/TasksControls.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/calls-view/calls-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-23
+apps/web/src/macrocn/stories/generated/calendar/EventRsvpRow.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-23
+apps/web/src/macrocn/stories/generated/channel/FromPill.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/block-psd/views-psd-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-27
+apps/web/src/macrocn/stories/generated/property/TagPicker.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 205-254
+apps/web/src/macrocn/stories/generated/components/app/DesktopTitleBar.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/channels-view/SectionSearchResults.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-43
+apps/web/src/macrocn/stories/generated/scheduling/event-details-view.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-84
+apps/web/src/macrocn/stories/generated/block-fig/instance-section.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-350
+apps/web/src/macrocn/stories/generated/calendar/DesktopOptionalField.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-25
+apps/web/src/macrocn/stories/generated/block-pptx/format-pane.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-934
+apps/web/src/macrocn/stories/generated/calendar/MonthPickerHeader.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/components/gantt/gantt-undated-chip.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-28
+apps/web/src/macrocn/stories/generated/drive-view/drive-breadcrumbs.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-45
+apps/web/src/macrocn/stories/generated/block-canvas/canvas-sheets.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 169-177
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 43-69,119-134,161-168
+apps/web/src/macrocn/stories/generated/meetings/incoming-call-notifications.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-19
+apps/web/src/macrocn/stories/generated/notifications/NotificationSettingsMenu.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 3,10-82
+apps/web/src/macrocn/stories/generated/channel/CallSettingsMenu.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 29-45
+apps/web/src/macrocn/stories/generated/channels-view/ChannelFavoriteRow.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-36
+apps/web/src/macrocn/stories/generated/block-md/InlineTaskTimeLogged.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/calendar/EventRsvpStatus.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/components/app/ConfirmDrawer.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 31-40
+  s_e6e5c676a1e603::t_6ed85f93009249 22-30
+apps/web/src/macrocn/stories/generated/time-tracking/entries-section.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-596
+apps/web/src/macrocn/stories/generated/channel/ActionMenu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-21
+apps/web/src/macrocn/stories/generated/components/gantt/gantt-drop-preview.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-27
+apps/web/src/macrocn/stories/generated/block-pr/PrAgentSessionsSection.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-48
+apps/web/src/macrocn/stories/generated/calendar-view/CalendarPeopleFilterSubmenu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-54
+apps/web/src/macrocn/stories/generated/email-compose/compose-subject.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/calendar/ComposerNotices.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/onboarding/tools-step.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-19
+apps/web/src/macrocn/stories/generated/channel/Reactions.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/calendar/DesktopWhen.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/channel/CallMediaPermissionHelp.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-30
+apps/web/src/features/crm/macrocn/generated/company-visibility-button.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/features/crm/macrocn/generated/company-domain-field.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-50
+apps/web/src/macrocn/stories/generated/channel/MessageTime.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 13
+apps/web/src/macrocn/stories/generated/components/view-shell/NavigationSheet.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/channel/SendAction.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-24
+apps/web/src/features/crm/macrocn/generated/company-emails-section.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/core/AssistantMessageParts.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-82
+apps/web/src/macrocn/stories/generated/block-agent/AgentSidePanelSections.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/universal-input/calendar-draft.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-251
+apps/web/src/macrocn/stories/generated/entity/PrAgentSessionsChip.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 4,35-58,60-62
+  s_e6e5c676a1e603::t_837b02934f345b 59,63-65
+apps/web/src/macrocn/stories/generated/scheduling/booking-page-leave-dialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 27-42
+  s_e6e5c676a1e603::t_6b69663e854aac 26
+apps/web/src/macrocn/stories/generated/block-pdf/MarkupToolbar.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/tasks-view/TasksHeader.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-30
+apps/web/src/macrocn/stories/generated/calendar/MobileComposerConference.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/calendar/RangeUnavailableBanner.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-19
+apps/web/src/macrocn/stories/generated/block-ai/mobile-ai-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-28
+apps/web/src/macrocn/stories/generated/block-pptx/review-tab.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/reminders/email-reminder-menu.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 26-40
+  s_e6e5c676a1e603::t_81bf76686913be 25
+apps/web/src/macrocn/stories/generated/block-md/DispatchAgentMenu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-21
+apps/web/src/macrocn/stories/generated/block-spreadsheet/SpreadsheetDraftMenu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 25-38
+apps/web/src/macrocn/stories/generated/agents-view/status.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/drive-view/DriveBreadcrumbs.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2-6,33-101,103-106
+  s_e6e5c676a1e603::t_38627f44c38c1f 102
+apps/web/src/macrocn/stories/generated/inbox/ShareInboxConflictDialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 29-43
+apps/web/src/macrocn/stories/generated/block-pptx/find-replace.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-3232
+apps/web/src/macrocn/stories/generated/block-pdf/SimpleSearch.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/calendar-view/Header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-31
+apps/web/src/macrocn/stories/generated/block-write/mobile-docx-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-30
+apps/web/src/macrocn/stories/generated/core/InlineFollowupMenu.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 19,24,30,36,41-43,54,59,65,71,76-78,89,94,100,106,111-113,124,129,135,141,146-148
+apps/web/src/macrocn/stories/generated/email-view/EmailEmptyState.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/components/gantt/gantt-clip.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-44
+apps/web/src/macrocn/stories/generated/channels-view/ChannelLabelRows.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-73
+apps/web/src/macrocn/stories/generated/entity-appearance/appearance-menu.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2,8,10-12,17-21
+apps/web/src/macrocn/stories/generated/projects/project-row.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-118
+apps/web/src/macrocn/stories/generated/calendar/ComposerCalendar.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-18
+apps/web/src/features/crm/macrocn/generated/company-list-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-23
+apps/web/src/macrocn/stories/generated/agents-view/model-selection-list.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-38
+apps/web/src/macrocn/stories/generated/block-canvas/canvas-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-29
+apps/web/src/macrocn/stories/generated/components/app/FileSidePanelSections.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 4-10,27-132
+  s_e6e5c676a1e603::t_ade7921589a69b 133
+apps/web/src/macrocn/stories/generated/whatsapp-linked/pairing-dialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 30-49
+apps/web/src/macrocn/stories/generated/block-md/SkillDescriptionField.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/agents-view/model-selector-model-row.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-21
+apps/web/src/features/crm/macrocn/generated/activity-section.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-35
+apps/web/src/macrocn/stories/generated/tasks-view/TasksFilterDrawer.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/database/board-card-title-picker.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-66
+apps/web/src/macrocn/stories/generated/email-thread/email-participants.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/saved-views/saved-view-dialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2-5,56-103
+  s_e6e5c676a1e603::t_1a2aae8d5c7c07 104-105
+apps/web/src/macrocn/stories/generated/email-compose/compose-recipients.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-27
+apps/web/src/macrocn/stories/generated/block-chat/ChatSidePanelSections.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/components/date-time-range/end-time.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/calendar-view/month-bars.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-1284
+apps/web/src/macrocn/stories/generated/block-call/call-recording-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-96
+apps/web/src/macrocn/stories/generated/reviews-view/ReviewContextMenu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-102
+apps/web/src/macrocn/stories/generated/soup/SoupEntityActionsDropdown.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 13-19
+apps/web/src/macrocn/stories/generated/home/HomeFilters.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-28
+apps/web/src/macrocn/stories/generated/channel/FormatRibbon.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-20
+apps/web/src/features/crm/macrocn/generated/contact-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-19
+apps/web/src/macrocn/stories/generated/channel/EditedIndicator.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/calendar/MonthPickerPopover.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 30-45
+  s_e6e5c676a1e603::t_6c5c9ec5039856 29
+apps/web/src/macrocn/stories/generated/channel/MobileCallIsland.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/components/date-time-range/start-time.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/calendar/ComposerTitle.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/routines/routine-code-step.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2-5,19-109
+  s_e6e5c676a1e603::t_478a9f35d24e72 110-111
+apps/web/src/macrocn/stories/generated/calendar/ComposerDescription.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/block-pdf/TextBox.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-62
+apps/web/src/macrocn/stories/generated/database-query/tool-query-results.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-418
+apps/web/src/macrocn/stories/generated/block-md/MediaSelector.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/onboarding/desktop-handoff-view.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-40
+apps/web/src/macrocn/stories/generated/components/gantt/gantt-zoom-controls.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/agents-view/trigger.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/reviews-view/ReviewsControls.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-1526
+apps/web/src/macrocn/stories/generated/block-pptx/table-tabs.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-118
+apps/web/src/macrocn/stories/generated/block-canvas/mobile-canvas-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-30
+apps/web/src/macrocn/stories/generated/projects/project-entity-action.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-80
+apps/web/src/macrocn/stories/generated/projects/project-breadcrumb.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-69
+apps/web/src/macrocn/stories/generated/block-md/InlineTaskGithubPullRequests.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/calendar-view/CalendarSidebar.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-30
+apps/web/src/macrocn/stories/generated/projects/project-saved-views.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2-6,17-43
+apps/web/src/macrocn/stories/generated/block-pr/PrSidePanelSections.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-28
+apps/web/src/macrocn/stories/generated/onboarding/plan-step.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-30
+apps/web/src/macrocn/stories/generated/routines/routine-steps.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 4,6,75-268
+apps/web/src/macrocn/stories/generated/next-soup/unified-filter-dropdown.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-87
+apps/web/src/macrocn/stories/generated/calendar/WhenDate.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-18
+apps/web/src/macrocn/stories/generated/whatsapp-linked/new-chat-dialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 24-36
+apps/web/src/macrocn/stories/generated/scheduling/schedule-editor-view.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-223
+apps/web/src/macrocn/stories/generated/channel/InputActions.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-73
+apps/web/src/macrocn/stories/generated/channel/channel-invite-modal.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-120
+apps/web/src/macrocn/stories/generated/core/TagsMenu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-84
+apps/web/src/macrocn/stories/generated/components/gantt/gantt-markers.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-89
+apps/web/src/macrocn/stories/generated/saved-views/saved-view-menu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-39
+apps/web/src/macrocn/stories/generated/core/NotificationsModal.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-119
+apps/web/src/macrocn/stories/generated/block-call/CallRecordingMobileActions.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-37
+apps/web/src/macrocn/stories/generated/channel/Message-Attachments.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/channel/Replies.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-21
+apps/web/src/macrocn/stories/generated/core/FloatingGifMenu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-35
+apps/web/src/macrocn/stories/generated/calendar-view/month-drawer.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-31
+apps/web/src/macrocn/stories/generated/channels-view/ChannelSectionDropZone.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-42
+apps/web/src/macrocn/stories/generated/channels-view/ChannelSortDropdown.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-46
+apps/web/src/macrocn/stories/generated/calendar/DesktopComposerFooter.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/block-email/EmailSidePanelSections.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-26
+apps/web/src/macrocn/stories/generated/components/app/PickerSheet.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 56-66
+apps/web/src/macrocn/stories/generated/activity/views-activity-timeline-row.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-57
+apps/web/src/macrocn/stories/generated/block-spreadsheet/DateFormatDialog.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 18
+apps/web/src/features/crm/macrocn/generated/email-sync-settings.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-18
+apps/web/src/macrocn/stories/generated/next-soup/search-more-chats.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-30
+apps/web/src/macrocn/stories/generated/calendar/ComposerReminderSelect.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/components/view-shell/MobileFilterDrawer.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 24-39
+apps/web/src/macrocn/stories/generated/lib/core/Discussion.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-127
+apps/web/src/features/crm/macrocn/generated/create-company.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-39
+apps/web/src/macrocn/stories/generated/calendar-view/calendar-sidebar.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-19
+apps/web/src/macrocn/stories/generated/block-agent/AgentComposer.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/dynamic-ui/AgentUpdates.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 28,35,42
+apps/web/src/macrocn/stories/generated/block-canvas/embedded-items.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-121
+apps/web/src/macrocn/stories/generated/block-ai/ai-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-27
+apps/web/src/macrocn/stories/generated/agents-view/content.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/channel/EmojiReactionPopover.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 26-33
+  s_e6e5c676a1e603::t_92489078f55ccc 19-25
+apps/web/src/macrocn/stories/generated/channels-view/ChannelRailItems.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 5,51-65
+  s_e6e5c676a1e603::t_b49e1d501ef311 66-69
+apps/web/src/macrocn/stories/generated/projects/project-assignment.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-29
+apps/web/src/macrocn/stories/generated/block-pptx/effects-menu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 10,12,242-285
+  s_e6e5c676a1e603::t_575717f5217380 286
+apps/web/src/macrocn/stories/generated/onboarding/plan-comparison-view.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-42
+apps/web/src/macrocn/stories/generated/calendar/MobileComposerGuestPermissions.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-18
+apps/web/src/macrocn/stories/generated/components/view-shell/ListDropdowns.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 113-116,205-206,211,300,305,394,399,488,493,582,587,676,681,770,817-820,824,849,854,858,887,891,920,924,953,957,986,990,1019,1023,1094-1097,1101,1126,1131,1135,1164,1168,1197,1201,1230,1234,1263,1267,1296,1300,1348-1359
+  s_e6e5c676a1e603::t_9bc28434a0acab 1360-1362
+apps/web/src/macrocn/stories/generated/block-pdf/Tabs.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/features/crm/macrocn/generated/contact-properties.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-104
+apps/web/src/macrocn/stories/generated/block-pptx/stage-context-menu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-55
+apps/web/src/macrocn/stories/generated/next-soup/soup-view-context-group.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-55
+apps/web/src/macrocn/stories/generated/agent-interactions/LiveElicitation.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 207-215
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 3,5,11-91,129-206
+apps/web/src/macrocn/stories/generated/projects/create-project.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-20
+apps/web/src/macrocn/stories/generated/core/AssistantMessage.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-71
+apps/web/src/macrocn/stories/generated/slack-import/import-dialog.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-28
+apps/web/src/macrocn/stories/generated/agents-view/model-speed-marker.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-19
+apps/web/src/macrocn/stories/generated/calendar/MobileComposerVisibility.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/home/HomeTabs.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/block-chat/chat-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-23
+apps/web/src/macrocn/stories/generated/channel/ChannelCallButton.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/agent-session-activity/agent-activity-section.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/block-pptx/animations-tab.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 26
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 2-5,17-25
+apps/web/src/macrocn/stories/generated/components/view-shell/ViewNavigationControls.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2-6,88-133
+apps/web/src/macrocn/stories/generated/entity-appearance/appearance-dialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 31-45
+apps/web/src/macrocn/stories/generated/property/TagEditorDialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 23-35
+apps/web/src/features/crm/macrocn/generated/record-details-section.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-19
+apps/web/src/macrocn/stories/generated/settings/computer-setup-dialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 3,64-202
+  s_e6e5c676a1e603::t_e9cd327c86995e 203-204
+apps/web/src/macrocn/stories/generated/calendar/DesktopDateGroup.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-19
+apps/web/src/macrocn/stories/generated/settings/claude-sign-in-flow.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-66
+apps/web/src/macrocn/stories/generated/video-tutorials/TutorialVideoDialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 49-86
+apps/web/src/macrocn/stories/generated/email-view/EmailInboxSelector.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-66
+apps/web/src/macrocn/stories/generated/components/view-shell/SidebarSectionHeader.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-25
+apps/web/src/macrocn/stories/generated/channel/CallParticipantTiles.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2-5,19,28,30-32,40,49,51-103
+apps/web/src/macrocn/stories/generated/calendar/PhoneComposerMenuRoot.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-25
+apps/web/src/macrocn/stories/generated/block-call/CallRecordingChat.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-232
+apps/web/src/macrocn/stories/generated/components/app/return-to-call-button.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/block-psd/psd-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-28
+apps/web/src/macrocn/stories/generated/soup/SoupEntityContextMenu.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 13-19
+apps/web/src/macrocn/stories/generated/core/MentionTooltip.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 17-23
+apps/web/src/macrocn/stories/generated/routines/routines-list-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-27
+apps/web/src/macrocn/stories/generated/block-spreadsheet/SpreadsheetDialogs.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 38-61,104-111
+  s_e6e5c676a1e603::t_575717f5217380 112-116
+apps/web/src/features/crm/macrocn/generated/contact-discussion-section.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-25
+apps/web/src/macrocn/stories/generated/calendar-view/AgendaSetup.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/next-soup/empty-states.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-94
+apps/web/src/macrocn/stories/generated/drive-view/drive-create-menu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-25
+apps/web/src/macrocn/stories/generated/calendar/ComposerRangeFeedback.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/components/date-time-range/start-date.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/block-pdf/PDFPopup.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-35
+apps/web/src/macrocn/stories/generated/block-pptx/picture-format-tab.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-68
+apps/web/src/macrocn/stories/generated/changes/ChangesTreeDrawer.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 11,26-33
+  s_e6e5c676a1e603::t_b9db31700854c5 34-39
+apps/web/src/macrocn/stories/generated/core/ShareDrawer.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 26-36
+apps/web/src/macrocn/stories/generated/sharing/share-status.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2-5,113-335
+  s_e6e5c676a1e603::t_9f3bd22adba35d 336-340
+apps/web/src/macrocn/stories/generated/time-tracking/week-cell.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-35
+apps/web/src/macrocn/stories/generated/home/home-agent-composer.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/onboarding/email-step.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-50
+apps/web/src/macrocn/stories/generated/calendar/MobileComposerPeoplePage.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-84
+apps/web/src/features/crm/macrocn/generated/contact-emails-section.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/routines/routine-trigger-menu.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 30-33,36,40,48,55,63,70,78,85,93,100,108,115,123,130
+apps/web/src/macrocn/stories/generated/channels-view/ChannelListViews.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-48
+apps/web/src/macrocn/stories/generated/core/Lightbox.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-45
+apps/web/src/macrocn/stories/generated/components/gantt/gantt-bar.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2,20-55
+  s_e6e5c676a1e603::t_4cb459c30d73fc 56-57
+apps/web/src/macrocn/stories/generated/calendar/MobileComposerGuests.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/block-call/mobile-call-recording-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-98
+apps/web/src/macrocn/stories/generated/core/LiveIndicators.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2-5,9-18
+apps/web/src/macrocn/stories/generated/calendar/RecurrenceEnds.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-16
+apps/web/src/macrocn/stories/generated/projects/mobile-project-row.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-101
+apps/web/src/macrocn/stories/generated/property/EntityCollectionProperty.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-47
+apps/web/src/macrocn/stories/generated/components/app/customize-sidebar-modal.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-40
+apps/web/src/macrocn/stories/generated/block-pdf/PdfSidePanelSections.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/calendar/MonthPickerFooter.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/local-runtime/local-runtime-setup-dialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 21-31
+apps/web/src/macrocn/stories/generated/tasks-view/TasksSidebar.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/onboarding/team-step.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-24
+apps/web/src/macrocn/stories/generated/core/DiffInsert.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-27
+apps/web/src/macrocn/stories/generated/channel/ActiveCallLink.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-18
+apps/web/src/macrocn/stories/generated/channel/PastCallLine.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 164
+apps/web/src/macrocn/stories/generated/command/MobileCreateSheet.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 31-33,40-41,53-66
+  s_e6e5c676a1e603::t_fbd330f4460d28 26-30,34-39,42-52
+apps/web/src/macrocn/stories/generated/calendar/DesktopComposerFields.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-31
+apps/web/src/macrocn/stories/generated/calendar/EventRsvpChoice.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-82
+apps/web/src/macrocn/stories/generated/universal-input/note-draft.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-249
+apps/web/src/macrocn/stories/generated/core/ChatMessages.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/property/PropertyEditorModal.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 39-61
+apps/web/src/macrocn/stories/generated/calendar/PhoneMenu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-128
+apps/web/src/features/crm/macrocn/generated/record-row.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-170
+apps/web/src/macrocn/stories/generated/next-soup/sort-dropdown.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 39-68
+apps/web/src/macrocn/stories/generated/block-pr/PrLinkedWorkSection.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-19
+apps/web/src/macrocn/stories/generated/components/gantt/gantt-settings.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/components/entity-detail/EntityDetailBreadcrumbItem.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-32
+apps/web/src/macrocn/stories/generated/calendar-view/CalendarComposerSurface.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-37
+apps/web/src/macrocn/stories/generated/projects/project-task-actions.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-42
+apps/web/src/macrocn/stories/generated/components/view-shell/ViewSidebar.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 304-343
+apps/web/src/macrocn/stories/generated/universal-input/task-draft.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-83
+apps/web/src/features/crm/macrocn/generated/email-privacy.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 2-6,10-21,37-45
+  s_e6e5c676a1e603::t_575717f5217380 46
+apps/web/src/macrocn/stories/generated/next-soup/mobile-filter-drawer.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-21
+apps/web/src/macrocn/stories/generated/calendar/MobileComposerTitle.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/channel/ParticipantsAddPanel.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-94
+apps/web/src/macrocn/stories/generated/block-spreadsheet/SpreadsheetDialog.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 23-32
+  s_e6e5c676a1e603::t_1a84b01bb90ee0 22
+apps/web/src/macrocn/stories/generated/channels-view/ChannelFavoriteRows.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-52
+apps/web/src/macrocn/stories/generated/entity-appearance/entity-appearance-appearance-menu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-24
+apps/web/src/macrocn/stories/generated/channel/Editor.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-21
+apps/web/src/macrocn/stories/generated/connector-import/import-dialog.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-102
+apps/web/src/macrocn/stories/generated/channel/ChannelDetail.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2-7,11-45,61-78
+apps/web/src/macrocn/stories/generated/calendar/ComposerGuests.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/agents-view/mobile-model-selector.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/next-soup/date-group-heading.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-30
+apps/web/src/macrocn/stories/generated/property/InlineNumberEditor.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/block-form/branding-panel.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-50
+apps/web/src/macrocn/stories/generated/block-agent/redesigned-session-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-72
+apps/web/src/macrocn/stories/generated/channel/SenderIcon.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/block-pptx/shape-geometry-menus.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-31
+apps/web/src/macrocn/stories/generated/calendar/MobileComposerDecline.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/entity/BulkDeleteView.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-32
+apps/web/src/macrocn/stories/generated/agents-view/drawer.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 20-30
+apps/web/src/macrocn/stories/generated/core/DateMention.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 18
+apps/web/src/macrocn/stories/generated/ui/RadioGroup.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 67-120
+apps/web/src/macrocn/stories/generated/block-md/InlineTaskProperties.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/sharing/bulk-share.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-31
+apps/web/src/macrocn/stories/generated/block-pdf/Signature.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 12,38-46
+  s_e6e5c676a1e603::t_575717f5217380 47-49
+apps/web/src/macrocn/stories/generated/onboarding/story-stage-view.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-70
+apps/web/src/macrocn/stories/generated/block-md/shared-markdown-header-parts.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-38
+apps/web/src/macrocn/stories/generated/time-tracking/running-timer-rail.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/core/ActionsMenu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-84
+apps/web/src/macrocn/stories/generated/drive-view/drive-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/database/column-type-menu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-36
+apps/web/src/macrocn/stories/generated/time-tracking/views-task-timer-button.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-23
+apps/web/src/macrocn/stories/generated/block-agent/agent-session-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-71
+apps/web/src/macrocn/stories/generated/calendar/MobileComposerCompactTitle.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-21
+apps/web/src/macrocn/stories/generated/core/DocumentPreviewSheet.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 31-50
+apps/web/src/macrocn/stories/generated/ui/DeleteDialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 30-39
+  s_e6e5c676a1e603::t_1cf9f780328ccc 22-29
+apps/web/src/macrocn/stories/generated/calendar/ComposerDescriptionEditor.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/calendar-view/calendar-main-skeleton.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-26
+apps/web/src/macrocn/stories/generated/time-tracking/edit-entry-dialog.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 38-64
+apps/web/src/macrocn/stories/generated/projects/project-property.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-51
+apps/web/src/macrocn/stories/generated/email-view/EmailSidebar.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-28
+apps/web/src/macrocn/stories/generated/database/timeline-context-menu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-50
+apps/web/src/macrocn/stories/generated/time-tracking/entry-list.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-75
+apps/web/src/macrocn/stories/generated/agents-view/model-selector-identity.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/calendar/ComposerCancel.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/components/date-time-range/date-time-range-fields.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2-5,48-101
+apps/web/src/features/crm/macrocn/generated/mobile-add-to-pipeline.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-85
+apps/web/src/features/crm/macrocn/generated/contact-list-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/projects/project-summary.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-317
+apps/web/src/features/crm/macrocn/generated/company-contacts-section.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/next-soup/TaskListHeader.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-23
+apps/web/src/macrocn/stories/generated/projects/views-project-row.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-101
+apps/web/src/macrocn/stories/generated/components/date-time-range/end-date.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/block-database/DatabaseSidePanelSections.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-33
+apps/web/src/macrocn/stories/generated/channel/ParticipantsActionSheet.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 25-39
+apps/web/src/macrocn/stories/generated/routines/routine-template-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-27
+apps/web/src/macrocn/stories/generated/agent-screen/hand-back-dialog.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 24-37
+apps/web/src/macrocn/stories/generated/settings/computer-purchase-dialog.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-258
+apps/web/src/macrocn/stories/generated/core/ModelCatalogPicker.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2-6,10-82,360-418
+apps/web/src/macrocn/stories/generated/block-pdf/ReferencesAccordion.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-38
+apps/web/src/macrocn/stories/generated/calendar/PhoneMenuPage.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-26
+apps/web/src/macrocn/stories/generated/email-compose/compose-body.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-15
+apps/web/src/macrocn/stories/generated/block-pdf/pdf-header.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-19
+apps/web/src/macrocn/stories/generated/next-soup/soup-view-context-sort.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-22
+apps/web/src/macrocn/stories/generated/next-soup/soup-view-search-bar.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 2-5,45-81
+  s_e6e5c676a1e603::t_2580d09a96c51c 82
+apps/web/src/macrocn/stories/generated/block-email/email-thread-parts.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 67
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 2-6,10-31,56-66
+apps/web/src/macrocn/stories/generated/block-pr/PrDetail.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-73
+apps/web/src/macrocn/stories/generated/block-md/HistoryToolbar.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-21
+apps/web/src/macrocn/stories/generated/soup/SoupEntityActionDrawer.story.tsx
+  s_e6e5c676a1e603::t_575717f5217380 95-175
+apps/web/src/macrocn/stories/generated/passwords/item-agent-requests.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-103
+apps/web/src/features/crm/macrocn/generated/company-properties-section.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-28
+apps/web/src/macrocn/stories/generated/block-fig/prototype-panel.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-163
+apps/web/src/macrocn/stories/generated/property/EditorPopover.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-21
+apps/web/src/macrocn/stories/generated/email-compose/compose-toolbar.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-17
+apps/web/src/macrocn/stories/generated/email-view/email-labels-section.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-19
+apps/web/src/macrocn/stories/generated/soup/SoupEntityActionsMenu.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-50
+apps/web/src/macrocn/stories/generated/calendar/MobileComposerReminders.story.tsx
+  s_e6e5c676a1e603::t_fa7a2d2d553c19 1-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "03f9d866781fed27dbf432541357ce8ef7c6f935",
+  "prompts": {},
+  "sessions": {
+    "s_e6e5c676a1e603": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f285cf7-b7a3-4f19-913f-5bf91b390acb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
