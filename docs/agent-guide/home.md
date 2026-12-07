@@ -361,54 +361,44 @@ each with its count: **Today** (everything that waits or runs), **To do** (the p
 (finished in the last day). Under them, **Routines** links **Ideas** (a dot
 when a routine was proposed since the last visit) and **Your routines**, both
 opening Agents → Routines. The page shows the chosen list under its name and
-the date as rows, each a card that starts closed with a 60px head: a tile in
-the suggestion's own colour holding its glyph, a title that stands out, and
-one light line, cut where the row ends (hover shows the rest). A row that
-waits or runs is filled a surface above the panel; any other row keeps only
-its border. Today sorts its rows into **High**, **Medium** and **Low**
-by how much each matters (the server's `importance`: 70 and up, 40 and up,
-the rest), each section under its name with how many of its rows wait, in
-the server's order; an empty section isn't shown. The sidebar's **Topics**
-lists areas of the person's work such as Security or Hiring with how many of
-their rows wait; choosing one shows its rows alone (`sN.forYou.topic`; one
-that groups nothing shows Today). A topic and the other lists are always
-flat.
+the date as rows, each a card: a tile in the suggestion's own colour holding
+its glyph and a title that stands out. A row that waits or runs is filled a
+surface above the panel; any other row keeps only its border. Today sorts
+its rows into **High**, **Medium** and **Low** by how much each matters (the
+server's `importance`: 70 and up, 40 and up, the rest), each section under
+its name with how many of its rows wait, in the server's order; an empty
+section isn't shown. The sidebar's **Topics** lists areas of the person's
+work such as Security or Hiring with how many of their rows wait; choosing
+one shows its rows alone (`sN.forYou.topic`; one that groups nothing shows
+Today). A topic and the other lists are always flat.
 
-A row that waits or runs opens in place when pressed (its caret, **Show
-more** / **Show less**, does the same): its whole summary, the items it is
-about as pills in one line that scrolls sideways (each opens), and **Open**,
-which opens the first of them. **Expand all** in the page's top bar opens
-every waiting row shown, and reads **Collapse all** once they are. The tile
-is the row's checkbox: pointing at it or focusing it swaps its glyph for
-what a press does, which finishes the row: **Mark done** where taking it up
-finishes it, else **Dismiss** (a run not started, a reply). A run under way
-and a routine idea keep the tile with nothing to press; a finished row shows
-a check. A To do row's age sits on the right, and pointing at the row
-or focusing in it swaps the age for a **…** menu.
+A row that waits or runs has one state. Under its title it shows its summary
+over up to three lines, what a run would post or send in full, how a run
+stands ("Running…", or that it didn't finish), "A reply is drafted" for a
+to-do with one, and the items it is about as pills in one line that scrolls
+sideways (each opens; a to-do's first pill also names who wrote). At its
+right, always in view: a to-do's age (dropped in a narrow pane), the row's
+one action (**Run**, **Open chat**, **Turn on**, **Retry**, **Open** or
+**Open draft**, or **Stop** while a run is under way), a **…** menu, and a
+cross that dismisses the row in one press. A routine idea, which leaves for
+good, and a running row have no cross: they are dismissed from the menu.
+The menu adds a look where there is one (**Edit in chat**, **Open session**,
+**Review routine**), **Mark done** where taking it up finishes it, and
+**Dismiss** (**Stop the run and dismiss** while it runs).
 
-Work Macro would do stays in view on a strip tucked under the card and
-narrower than it, open or closed:
-what a run sends first, then its prompt cut to one line (or when a routine
-runs, or the start of a drafted reply), and its button: **Run**, **Open
-chat**, **Turn on**, **Retry** or **Open draft**, or **Stop** while a run is
-under way. Pressing that line's text opens a dialog with the title and
-summary, what a run sends, the whole of what taking it up does (the prompt,
-the routine's sentence and when it runs, the drafted reply), the items it is
-about, and its actions: the main one as a button and the rest in its own
-**…** menu, the same ones the row's menu holds. Every action closes the
-dialog. The menus add a look where there is one (**Edit in chat**, **Open
-session**, **Review routine**), **Mark done** where taking it up finishes
-it, and **Dismiss** (**Stop the run and dismiss** while it runs). A reply
-with nothing drafted has no line: its **Open**, in the opened row, opens its
-thread and takes it up.
+Pressing the row opens a dialog with its title and summary, what a run
+sends, the whole of what taking it up does (the prompt, the routine's
+sentence and when it runs, the drafted reply), the items it is about, and
+its actions: the main one as a button and the rest in its own **…** menu,
+the same ones the row's menu holds. Every action closes the dialog.
 
 **Run** starts a background run at once (a run that posts or sends something
-says so at the start of its line, and first in the dialog), its prompt sent
-after a mention chip for each item the suggestion is about; the line reads
+says so on its row, in full, and first in the dialog), its prompt sent
+after a mention chip for each item the suggestion is about; the row reads
 "Running…", and **Stop** stops the run and keeps the suggestion ("Stopping…"
 until the server opens it again). A finished run stays in place for the
 visit with a green check, the one line its run reported, and **Open**, which
-opens its session; a failed run's line turns red and offers **Retry**.
+opens its session; a failed run says so in red, and its action is **Retry**.
 **Open chat** opens the composer with a prompt typed, unsent, after the items
 the suggestion is about as mention chips (in Auto, Chat and Code alike), and
 **Edit in chat** puts a run's prompt there the same way without starting it.
@@ -416,7 +406,7 @@ the suggestion is about as mention chips (in Auto, Chat and Code alike), and
 dot and when it runs, **Edit** and its switch, and a toast offers **View
 routine**. Switched off there, it reads "<name> is off" with a grey dot. A
 To do row names the item it is about, who wrote, and how long it has waited;
-a drafted reply is on the line under it. A reply stays open until the person replies on
+the row says when a reply is drafted. A reply stays open until the person replies on
 its thread, however often it is opened, and has no **Mark done**. A drafted
 reply deleted in Mail, from its composer or the Drafts list, stops showing as
 drafted at once, and one sent from Mail moves its row to Done once delivered,

@@ -5,12 +5,7 @@ import FileTextIcon from '@icon/system/regular/file-text.svg';
 import PaperPlaneIcon from '@icon/system/regular/paper-plane-tilt.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import { cn } from '@ui';
-import {
-  type Component,
-  type ComponentProps,
-  type JSX,
-  splitProps,
-} from 'solid-js';
+import { type Component, type ComponentProps, splitProps } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
 import { AppearanceGlyph } from '../../entity-appearance/components/appearance-glyph';
@@ -62,10 +57,7 @@ function suggestionLook(suggestion: Suggestion): Look {
  * A suggestion's glyph: the icon its generation picked, else its kind's. It
  * takes the surrounding ink.
  */
-export function SuggestionGlyph(props: {
-  suggestion: Suggestion;
-  class?: string;
-}) {
+function SuggestionGlyph(props: { suggestion: Suggestion; class?: string }) {
   return (
     <span
       aria-hidden="true"
@@ -95,7 +87,7 @@ function suggestionColor(suggestion: Suggestion): string | undefined {
  * A suggestion's own colour for what it wraps: the one its generation picked,
  * else its kind's. Grey once the suggestion is put aside.
  */
-export function SuggestionTint(
+function SuggestionTint(
   props: { suggestion: Suggestion; muted?: boolean } & ComponentProps<'span'>
 ) {
   const [local, rest] = splitProps(props, ['suggestion', 'muted', 'class']);
@@ -117,14 +109,12 @@ export function SuggestionTint(
 }
 
 /**
- * A suggestion's tile: a square washed with its colour, which tells one row
- * from the next at a glance. It holds the suggestion's glyph unless given
- * something else to hold.
+ * A suggestion's tile: a square washed with its colour and holding its
+ * glyph, which tells one row from the next at a glance.
  */
 export function SuggestionTile(props: {
   suggestion: Suggestion;
   muted?: boolean;
-  children?: JSX.Element;
 }) {
   return (
     <SuggestionTint
@@ -133,9 +123,7 @@ export function SuggestionTile(props: {
       class="size-8 rounded-lg bg-current/15"
       data-suggestion-tile
     >
-      {props.children ?? (
-        <SuggestionGlyph suggestion={props.suggestion} class="size-4" />
-      )}
+      <SuggestionGlyph suggestion={props.suggestion} class="size-4" />
     </SuggestionTint>
   );
 }

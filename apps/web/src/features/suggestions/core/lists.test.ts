@@ -1,17 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  backgroundSuggestion,
-  composerSuggestion,
-  replySuggestion,
-  reviewSuggestion,
-  routineSuggestion,
-} from '../tests/fixtures';
-import {
-  checkAction,
-  type FeedEntry,
-  groupByPriority,
-  type RowState,
-} from './lists';
+import { reviewSuggestion } from '../tests/fixtures';
+import { type FeedEntry, groupByPriority, type RowState } from './lists';
 import type { Suggestion } from './suggestion';
 
 function row(suggestion: Suggestion, state: RowState = 'open'): FeedEntry {
@@ -47,22 +36,5 @@ describe('groupByPriority', () => {
       ['medium', ['a', 'c']],
     ]);
     expect(groupByPriority([ranked('e', 39)])[0]?.priority).toBe('low');
-  });
-});
-
-describe('checkAction', () => {
-  it('marks done only what taking up finishes, and dismisses a run or a reply', () => {
-    expect(checkAction(row(reviewSuggestion))).toBe('done');
-    expect(checkAction(row(composerSuggestion))).toBe('done');
-    expect(checkAction(row(backgroundSuggestion))).toBe('dismiss');
-    expect(checkAction(row(backgroundSuggestion, 'failed'))).toBe('dismiss');
-    expect(checkAction(row(replySuggestion))).toBe('dismiss');
-  });
-
-  it('offers nothing for a run under way, a settled row, or a routine idea', () => {
-    expect(checkAction(row(backgroundSuggestion, 'running'))).toBeUndefined();
-    expect(checkAction(row(reviewSuggestion, 'markedDone'))).toBeUndefined();
-    expect(checkAction(row(reviewSuggestion, 'dismissed'))).toBeUndefined();
-    expect(checkAction(row(routineSuggestion))).toBeUndefined();
   });
 });

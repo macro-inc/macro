@@ -65,10 +65,11 @@ function FeedSkeleton() {
     <Skeleton.Root label={t('suggestions.loading')} class="flex flex-col gap-2">
       <For each={[0, 1, 2, 3, 4]}>
         {() => (
-          <div class="flex h-15.5 items-center gap-3 px-3.5">
+          <div class="flex h-22 items-start gap-3 px-3.5 py-3.5">
             <Skeleton.Box radius="lg" class="size-8" />
-            <div class="flex flex-1 flex-col gap-2">
+            <div class="flex flex-1 flex-col gap-2 py-1">
               <Skeleton.Box radius="full" class="h-3 w-2/5" />
+              <Skeleton.Box radius="full" class="h-2.5 w-4/5" />
               <Skeleton.Box radius="full" class="h-2.5 w-3/5" />
             </div>
           </div>
@@ -141,8 +142,7 @@ function priorityName(priority: Priority): string {
  * with their counts, links to the person's routines and the topics of
  * Today's rows, and the chosen list's rows under its name and the date.
  * Today's are grouped by priority; a chosen topic's rows are shown alone,
- * under its name. A row that waits opens in place, and the bar's Expand all
- * opens or closes every one shown.
+ * under its name.
  */
 export function ForYouView(props: {
   feed: SuggestionsFeed;
@@ -258,15 +258,8 @@ export function ForYouView(props: {
     );
   };
 
-  // The rows opened in place during this visit, by suggestion id.
-  const [expandedIds, setExpandedIds] = createSignal<string[]>([]);
-  const setExpanded = (id: string, expanded: boolean) =>
-    setExpandedIds((ids) => {
-      const others = ids.filter((other) => other !== id);
-
-      return expanded ? [...others, id] : others;
-    });
-  // The row whose dialog is open, held here for the same reason.
+  // The row whose dialog is open, held here so a row made anew when a feed
+  // read moves it to another section keeps it open.
   const [dialogId, setDialogId] = createSignal<string>();
   const setDialogOpen = (id: string, open: boolean) =>
     setDialogId((shown) => {
@@ -274,25 +267,6 @@ export function ForYouView(props: {
 
       return shown === id ? undefined : shown;
     });
-  // The rows shown that can open: the ones that wait or run.
-  const expandable = () =>
-    groups()
-      .flatMap((group) => group.entries)
-      .filter(waits)
-      .map((entry) => entry.suggestion.id);
-  const allExpanded = () =>
-    expandable().every((id) => expandedIds().includes(id));
-  // Only the rows shown: what was opened in another list stays as it was.
-  const toggleAll = () => {
-    const shown = expandable();
-    const open = !allExpanded();
-    setExpandedIds((ids) => {
-      const others = ids.filter((id) => !shown.includes(id));
-
-      return open ? [...others, ...shown] : others;
-    });
-  };
-
   // Rows are kept by suggestion id, so a feed read or a busy flag updates a
   // row in place: focus stays, and the scroll to the one asked for runs once.
   // A row that changes groups is made anew, and doesn't scroll again.
@@ -363,10 +337,6 @@ export function ForYouView(props: {
           const routineId = savedRoutineId(entry().suggestion);
           return routineId ? props.routines.enabled(routineId) : undefined;
         })()}
-        expanded={expandedIds().includes(entry().suggestion.id)}
-        onExpandedChange={(expanded) =>
-          setExpanded(entry().suggestion.id, expanded)
-        }
         dialogOpen={dialogId() === entry().suggestion.id}
         onDialogOpenChange={(open) =>
           setDialogOpen(entry().suggestion.id, open)
@@ -505,18 +475,6 @@ export function ForYouView(props: {
         <ViewShell.TopBar>
           <ViewSidebar.Title caret={false}>{name()}</ViewSidebar.Title>
           <div class="ml-auto flex items-center gap-2">
-            <Show when={expandable().length > 0}>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={toggleAll}
-                data-suggestions-expand-all
-              >
-                {allExpanded()
-                  ? t('suggestions.collapseAll')
-                  : t('suggestions.expandAll')}
-              </Button>
-            </Show>
             <ForYouRefresh refresh={props.refresh} />
           </div>
         </ViewShell.TopBar>
