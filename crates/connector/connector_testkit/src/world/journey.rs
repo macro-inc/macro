@@ -448,7 +448,7 @@ pub fn needed_config(def: &ProviderDef) -> BTreeSet<String> {
             credential: FormCredential::ClientCredentials { token_url },
             ..
         }) => templates.push(token_url),
-        Some(ConnectDef::Form { .. } | ConnectDef::McpOauth) | None => {}
+        Some(ConnectDef::Form { .. } | ConnectDef::McpOauth { .. }) | None => {}
     }
     for template in templates {
         keys.extend(placeholders(template));
@@ -461,7 +461,7 @@ fn config_fields(def: &ProviderDef) -> Vec<String> {
     let fields = match &def.connect {
         Some(ConnectDef::Oauth2Code { ask_first, .. }) => ask_first.as_slice(),
         Some(ConnectDef::Form { fields, .. }) => fields.as_slice(),
-        Some(ConnectDef::AppInstall { .. } | ConnectDef::McpOauth) | None => &[],
+        Some(ConnectDef::AppInstall { .. } | ConnectDef::McpOauth { .. }) | None => &[],
     };
     fields
         .iter()
