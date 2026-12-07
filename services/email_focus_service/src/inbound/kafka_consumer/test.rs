@@ -258,14 +258,15 @@ async fn a_recheck_under_way_finishes_though_its_work_is_dropped(pool: Pool<Post
         Enrolled::owner("owner@acme.example"),
     ));
     let shutdown = CancellationToken::new();
+    // Nothing listens there: no draft is asked for before the work drops.
     let ahead = AheadDrafts::new(
-        "http://127.0.0.1:9",
-        "internal-key",
+        email_service_rpc::client::EmailRpcClient::over_channel(
+            tonic::transport::Endpoint::from_static("http://127.0.0.1:9").connect_lazy(),
+        ),
         AheadRollout::Everyone,
         TaskTracker::new(),
         shutdown.clone(),
-    )
-    .unwrap();
+    );
     let rechecks = TaskTracker::new();
     let work = classification(
         service,

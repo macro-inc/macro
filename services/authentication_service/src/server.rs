@@ -715,11 +715,16 @@ async fn run_server() -> anyhow::Result<()> {
     let internal_key = config.service_internal_auth_key.to_string();
     let harness_url = service_urls::AgentHarnessServiceUrl::new()?.to_string();
     let scheduled_action_url = service_urls::ScheduledActionServiceUrl::new()?.to_string();
-    let agent_mailboxes = crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes::new(
-        &service_urls::EmailServiceUrl::new()?,
-        internal_key.clone(),
+    // This process's one client of the email service's internal API: agent
+    // mailboxes are made, deleted and read through it.
+    let email_rpc = email_service_rpc::client::EmailRpcClient::connect(
+        &service_urls::EmailServiceRpcUrl::new()?,
+        &service_urls::EmailServiceRpcIdentity::new()?,
+        &config.internal_rpc_credentials(),
     )
-    .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    .context("failed to build the email service gRPC client")?;
+    let agent_mailboxes =
+        crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes::new(email_rpc.clone());
     let agent_connections = crate::outbound::agent_connections::CognitionAgentConnections::new(
         &service_urls::DocumentCognitionServiceUrl::new()?,
         internal_key.clone(),
@@ -824,11 +829,7 @@ async fn run_server() -> anyhow::Result<()> {
     let team_agent_oversight = Arc::new(team_agents_core::oversight::AgentOversight::new(
         team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
         feature_flags.clone(),
-        team_agents_outbound::email_service_mail::EmailServiceMailReader::new(
-            &service_urls::EmailServiceUrl::new()?,
-            internal_key.clone(),
-        )
-        .map_err(|error| anyhow::anyhow!("{error:?}"))?,
+        team_agents_outbound::email_service_mail::EmailServiceMailReader::new(email_rpc),
         team_agents_outbound::billing_model_costs::BillingAgentModelCosts(
             ai_billing_outbound::PgUsageReader::new(db.clone()),
         ),

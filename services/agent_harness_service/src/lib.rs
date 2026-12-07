@@ -344,6 +344,10 @@ pub async fn run() -> anyhow::Result<()> {
     // API: AI billing settlement, the connectors' GitHub link and the email
     // tools' send-as lookups share its connection.
     let auth_rpc = config.auth_rpc_client()?;
+    // This process's one client of the email service's internal API: routine
+    // suggestions' recent mail, the operator's `mail` area and agent mail
+    // reads share its connection.
+    let email_rpc = config.email_rpc_client()?;
     let computer_fleet = config.computer_fleet()?;
     let non_user_owners = config.non_user_owners()?;
     let bot_id = BotId::new_from_uuid(config.harness_bot_id);
@@ -856,6 +860,7 @@ pub async fn run() -> anyhow::Result<()> {
         Arc::clone(&connectors_service),
         owner_zones,
         auth_rpc,
+        email_rpc.clone(),
     )
     .await?;
     let scheduling_router = scheduling_runtime.router.clone();
@@ -2505,6 +2510,7 @@ pub async fn run() -> anyhow::Result<()> {
     let runtime_operations = runtime_operations::router(
         &config,
         &pool,
+        email_rpc,
         computer_operator.clone(),
         proxy_admin,
         entity_access.clone(),

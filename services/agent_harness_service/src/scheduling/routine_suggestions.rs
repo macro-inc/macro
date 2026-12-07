@@ -5,11 +5,12 @@ use std::sync::Arc;
 
 use agent_loop::structured_output::{CompletionThinking, DynamicSchema};
 use crm_core::auth::CrmMemberAccess;
-use email_service_client::EmailServiceClient;
-use email_service_client::get_recent_inbox_messages::{InboxWindow, RecentMailFolder};
-use email_types::email::service::message::{
-    RecentInboxMessage, RecentInboxMessagesResponse, UnreadableMailboxReason,
+use email_service_rpc::RecentMail;
+use email_service_rpc::api::{
+    InboxWindow, RecentInboxMessage, RecentInboxMessagesResponse, RecentMailFolder, RecentRead,
+    UnreadableMailboxReason,
 };
+use email_service_rpc::client::EmailRpcClient;
 use entity_access_core::ports::AccessRepository;
 use macro_user_id::user_id::MacroUserIdStr;
 use scheduled_action_core::suggestions::ports::{InboxMessage, SuggestionSources, WorkModel};
@@ -26,31 +27,33 @@ use {
 /// body.
 const SNIPPET_CHARS: u16 = 500;
 
-/// The newest mail through email_service, which reads it from Gmail and
-/// Outlook, the apps the person has connected, and their
+/// The newest mail through email_service's internal gRPC API, which reads it
+/// from Gmail and Outlook, the apps the person has connected, and their
 /// team and its CRM access through their crates' ports.
-pub struct HarnessSuggestionSources<S, Teams, Crm> {
-    pub email: Arc<EmailServiceClient>,
+pub struct HarnessSuggestionSources<S, Teams, Crm, Mail = EmailRpcClient> {
+    pub email: Mail,
     pub apps: RoutineConnectedApps<S>,
     pub teams: Teams,
     pub crm: Crm,
 }
 
-impl<S, Teams, Crm> SuggestionSources for HarnessSuggestionSources<S, Teams, Crm>
+impl<S, Teams, Crm, Mail> SuggestionSources for HarnessSuggestionSources<S, Teams, Crm, Mail>
 where
     S: McpConnectionsService + ConnectionManagementService,
     Teams: AccessRepository,
     Crm: CrmMemberAccess + 'static,
+    Mail: RecentMail,
 {
     async fn inbox(
         &self,
         user: &MacroUserIdStr<'static>,
         limit: u16,
     ) -> anyhow::Result<Vec<InboxMessage>> {
-        let response = self
-            .email
-            .get_recent_inbox_messages_with_snippets(user.as_ref(), limit, Some(SNIPPET_CHARS))
-            .await?;
+        let read = RecentRead::Newest {
+            limit,
+            snippet_chars: Some(SNIPPET_CHARS),
+        };
+        let response = self.email.recent_messages(user.clone(), read).await?;
         Ok(inbox_messages(response))
     }
 
@@ -85,7 +88,7 @@ where
     }
 }
 
-impl<S, Teams, Crm> HarnessSuggestionSources<S, Teams, Crm> {
+impl<S, Teams, Crm, Mail: RecentMail> HarnessSuggestionSources<S, Teams, Crm, Mail> {
     /// The person's mail in `folder` over the last `days` days.
     async fn window(
         &self,
@@ -95,14 +98,14 @@ impl<S, Teams, Crm> HarnessSuggestionSources<S, Teams, Crm> {
         limit: u16,
         texts: u16,
     ) -> anyhow::Result<Vec<InboxMessage>> {
-        let window = InboxWindow {
+        let read = RecentRead::Window(InboxWindow {
             folder,
             days,
             limit,
             texts,
             snippet_chars: SNIPPET_CHARS,
-        };
-        let response = self.email.get_inbox_window(user.as_ref(), window).await?;
+        });
+        let response = self.email.recent_messages(user.clone(), read).await?;
         Ok(inbox_messages(response))
     }
 }

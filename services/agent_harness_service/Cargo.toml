@@ -32,6 +32,7 @@ required-features = ["brain-bench"]
 
 [dependencies]
 authentication_service_rpc = { workspace = true }
+email_service_rpc = { workspace = true }
 agent_wake = { workspace = true }
 clap = { workspace = true }
 computer_id = { workspace = true }

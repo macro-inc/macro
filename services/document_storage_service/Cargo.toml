@@ -45,6 +45,7 @@ location_check = []
 
 [dependencies]
 authentication_service_rpc = { workspace = true }
+email_service_rpc = { workspace = true }
 agent_mail_realtime_core = { workspace = true }
 agent_mail_realtime_inbound = { workspace = true }
 ai_billing_outbound = { workspace = true, default-features = false, features = ["pg-admission"] }

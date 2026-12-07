@@ -420,6 +420,9 @@ async fn run_server() -> anyhow::Result<()> {
     // This process's one client of the authentication service's internal
     // API: the connectors' GitHub link and Gmail send-as lookups share it.
     let auth_rpc = config.auth_rpc_client()?;
+    // This process's one client of the email service's internal API: team
+    // admins' agent mail reads go through it.
+    let email_rpc = config.email_rpc_client()?;
     // This process's one connectors composition: the agent API and the
     // Macro agent's tools read connections only through it. `None` where the
     // MCP credentials key is not configured.
@@ -3330,10 +3333,8 @@ async fn run_server() -> anyhow::Result<()> {
                     team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
                     Some(flags.clone()),
                     team_agents_outbound::email_service_mail::EmailServiceMailReader::new(
-                        &service_urls::EmailServiceUrl::new()?,
-                        config.internal_api_key.to_string(),
-                    )
-                    .map_err(|error| anyhow::anyhow!("{error:?}"))?,
+                        email_rpc,
+                    ),
                     team_agents_outbound::billing_model_costs::BillingAgentModelCosts(
                         ai_billing_outbound::PgUsageReader::new(db.clone()),
                     ),

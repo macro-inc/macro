@@ -95,16 +95,33 @@ pub type EmailRpcError = RpcError<EmailErrors>;
 pub trait CallError: std::error::Error + Send + Sync + 'static {
     /// The service's code, when it answered one.
     fn code(&self) -> Option<ErrorCode>;
+
+    /// The service's message with [`Self::code`], when it answered one.
+    fn message(&self) -> Option<&str>;
 }
 
 impl CallError for ErrorResponse {
     fn code(&self) -> Option<ErrorCode> {
         Some(self.code)
     }
+
+    fn message(&self) -> Option<&str> {
+        Some(&self.message)
+    }
 }
 
 impl CallError for EmailRpcError {
     fn code(&self) -> Option<ErrorCode> {
         RpcError::code(self)
+    }
+
+    fn message(&self) -> Option<&str> {
+        match self {
+            RpcError::Service { message, .. } => Some(message),
+            RpcError::DeadlineExceeded
+            | RpcError::Unavailable(_)
+            | RpcError::Status { .. }
+            | RpcError::InvalidAnswer(_) => None,
+        }
     }
 }

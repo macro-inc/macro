@@ -120,8 +120,8 @@ Rules every command keeps:
   never a presigned URL, a credential, mail or a prompt.
 - **Mail stays in email_service.** It holds the mail provider key and
   `agent_mailbox`. The harness forwards `AdminCommand::Mail` to email_service's
-  internal `POST /internal/admin/mail` (the same `MailCommand` type) at
-  `EmailServiceUrl`, injecting trace headers, so the operator still sees one
+  internal gRPC API (`email_service_rpc::MailAdmin`, the same commands) under
+  its mTLS identity, with the trace context, so the operator still sees one
   endpoint and the harness never holds the provider key. `teammates_admin`'s
   `mail` feature and its `DATABASE_URL` go away. `mail list` keeps reporting
   other environments' mailboxes on the shared provider account as

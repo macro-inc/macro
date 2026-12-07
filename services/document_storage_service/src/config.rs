@@ -273,17 +273,35 @@ impl Config {
     pub fn auth_rpc_client(
         &self,
     ) -> anyhow::Result<authentication_service_rpc::client::AuthRpcClient> {
-        let credentials = authentication_service_rpc::client::InternalRpcCredentials {
-            certificate_pem: self.internal_rpc_certificate.as_ref().to_owned(),
-            private_key_pem: self.internal_rpc_private_key.as_ref().to_owned().into(),
-            ca_bundle_pem: self.internal_rpc_ca_bundle.as_ref().to_owned(),
-        };
         authentication_service_rpc::client::AuthRpcClient::connect(
             &service_urls::AuthServiceRpcUrl::new()?,
             &service_urls::AuthServiceRpcIdentity::new()?,
-            &credentials,
+            &self.internal_rpc_credentials(),
         )
         .context("failed to build the authentication service gRPC client")
+    }
+
+    /// The email service's internal API, presenting this service's internal
+    /// gRPC identity. Makes no request; build one per process and share it.
+    pub fn email_rpc_client(&self) -> anyhow::Result<email_service_rpc::client::EmailRpcClient> {
+        email_service_rpc::client::EmailRpcClient::connect(
+            &service_urls::EmailServiceRpcUrl::new()?,
+            &service_urls::EmailServiceRpcIdentity::new()?,
+            &self.internal_rpc_credentials(),
+        )
+        .context("failed to build the email service gRPC client")
+    }
+
+    /// This service's internal gRPC identity: its certificate, its key and
+    /// the CA bundle the services it calls chain to.
+    fn internal_rpc_credentials(
+        &self,
+    ) -> authentication_service_rpc::client::InternalRpcCredentials {
+        authentication_service_rpc::client::InternalRpcCredentials {
+            certificate_pem: self.internal_rpc_certificate.as_ref().to_owned(),
+            private_key_pem: self.internal_rpc_private_key.as_ref().to_owned().into(),
+            ca_bundle_pem: self.internal_rpc_ca_bundle.as_ref().to_owned(),
+        }
     }
 
     /// The AI pricing every billing component is composed with. Every value

@@ -1,124 +1,47 @@
-//! An agent's mailbox, read only, through email_service's internal routes:
+//! An agent's mailbox, read only, through email_service's internal gRPC API:
 //! what the agent's team admins see of it. Never makes a mailbox.
 
-use std::time::Duration;
-
-use agent_mailbox_core::models::{
-    IndexPage, IndexedMessage, MessageList, OverseenMailMessage, SendState,
+use email_service_rpc::api::{
+    IndexCursor, IndexedMessage, InjectionRisk as RpcInjectionRisk, MailMessage, MailboxSetup,
+    MessageDirection, MessagePage, OverseenMessage, ProvisionFailure, SendState,
 };
-use agent_mailbox_core::wire::{
-    AgentMailboxErrorBody, AgentMailboxErrorCode, ExistingAgentMailboxResponse,
-};
-use macro_auth::constant::INTERNAL_API_KEY_HEADER;
+use email_service_rpc::client::EmailRpcClient;
+use email_service_rpc::{AgentMailboxes, CallError, ErrorCode};
+use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
-use rootcause::{Report, prelude::ResultExt};
-use service_urls::EmailServiceUrl;
 
 use team_agents_core::{
     models::TeamAgentError,
     oversight::{
-        AgentMailboxReader, MailList, MailPageRequest, TeamAgentMail, TeamAgentMailCursor,
-        TeamAgentMailDirection, TeamAgentMailEntry, TeamAgentMailIndexPage, TeamAgentMailSendState,
-        TeamAgentMailbox, TeamAgentMailboxFailure, TeamAgentMailboxSetup,
+        AgentMailboxReader, InjectionRisk, MailList, MailPageRequest, TeamAgentMail,
+        TeamAgentMailCursor, TeamAgentMailDirection, TeamAgentMailEntry, TeamAgentMailIndexPage,
+        TeamAgentMailSendState, TeamAgentMailbox, TeamAgentMailboxFailure, TeamAgentMailboxSetup,
     },
 };
 
 #[cfg(test)]
 mod test;
 
-/// How long one read may take.
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-
-/// Reads agent mailboxes through email_service.
+/// Reads agent mailboxes through email_service's [`AgentMailboxes`].
 #[derive(Clone)]
-pub struct EmailServiceMailReader {
-    client: reqwest::Client,
-    base_url: String,
-    internal_key: String,
+pub struct EmailServiceMailReader<Mailboxes = EmailRpcClient> {
+    mailboxes: Mailboxes,
 }
 
-impl EmailServiceMailReader {
-    /// A reader for email_service at `base_url`, authenticated with the
-    /// fleet-wide internal key.
-    pub fn new(base_url: &EmailServiceUrl, internal_key: String) -> Result<Self, Report> {
-        Ok(Self {
-            client: reqwest::Client::builder()
-                .timeout(REQUEST_TIMEOUT)
-                .redirect(reqwest::redirect::Policy::none())
-                .build()?,
-            base_url: base_url.as_str().trim_end_matches('/').to_owned(),
-            internal_key,
-        })
+impl<Mailboxes: AgentMailboxes> EmailServiceMailReader<Mailboxes> {
+    /// A reader over `mailboxes`, the process's email service client.
+    pub fn new(mailboxes: Mailboxes) -> Self {
+        Self { mailboxes }
     }
 }
 
-impl EmailServiceMailReader {
-    /// GET `path` under the agent's internal mailbox route, with trace
-    /// context and the internal key.
-    async fn read(
-        &self,
-        agent: &MacroUserIdStr<'_>,
-        path: &str,
-        query: &[(&str, String)],
-    ) -> Result<reqwest::Response, Report> {
-        let url = format!(
-            "{}/internal/agent-mailboxes/user/{}{path}",
-            self.base_url,
-            urlencoding::encode(agent.as_ref())
-        );
-        let mut trace_headers = reqwest::header::HeaderMap::new();
-        macro_tower_layers::inject_trace_headers(&mut trace_headers);
-        let response = self
-            .client
-            .get(url)
-            .query(query)
-            .headers(trace_headers)
-            .header(INTERNAL_API_KEY_HEADER, &self.internal_key)
-            .send()
-            .await
-            // The URL carries the agent's user id, an email: keep it out of
-            // the error, which is logged.
-            .map_err(reqwest::Error::without_url)
-            .context("email_service unreachable")?;
-        tracing::Span::current().record("http.status", response.status().as_u16());
-        Ok(response)
-    }
-
-    /// The typed refusal of a failed read, or an error when the answer
-    /// carries none: a bare `404` from a route that isn't deployed is an
-    /// outage, never "no mailbox" or "no such message".
-    async fn refusal(response: reqwest::Response) -> Result<AgentMailboxErrorCode, Report> {
-        let status = response.status();
-        let refused: AgentMailboxErrorBody = response
-            .json()
-            .await
-            .map_err(reqwest::Error::without_url)
-            .context("email_service refused an agent mailbox read without a reason")
-            .attach(format!("status: {status}"))?;
-        Ok(refused.code)
-    }
-
-    /// Read a JSON body, keeping the URL out of the error.
-    async fn json<Body: serde::de::DeserializeOwned>(
-        response: reqwest::Response,
-    ) -> Result<Body, Report> {
-        let status = response.status();
-        if !status.is_success() {
-            return Err(
-                rootcause::report!("email_service refused an agent mailbox read")
-                    .attach(format!("status: {status}")),
-            );
-        }
-        Ok(response
-            .json()
-            .await
-            .map_err(reqwest::Error::without_url)
-            .context("email_service answered an unreadable agent mailbox body")?)
-    }
+/// A failed read the reader has no answer of its own for: a refusal it does
+/// not expect, or email_service unreachable or failing.
+fn unavailable(error: impl CallError) -> TeamAgentError {
+    TeamAgentError::MailUnavailable(rootcause::Report::new(error).into_dynamic())
 }
 
-fn setup(setup: agent_mailbox_core::models::MailboxSetup) -> TeamAgentMailboxSetup {
-    use agent_mailbox_core::models::{MailboxSetup, ProvisionFailure};
+fn setup(setup: MailboxSetup) -> TeamAgentMailboxSetup {
     match setup {
         MailboxSetup::Ready { .. } => TeamAgentMailboxSetup::Ready,
         MailboxSetup::Pending => TeamAgentMailboxSetup::Pending,
@@ -144,22 +67,22 @@ fn setup(setup: agent_mailbox_core::models::MailboxSetup) -> TeamAgentMailboxSet
 }
 
 /// A message of a list; listings carry no bodies.
-fn listed_mail(message: agent_mailbox_core::models::MailMessage) -> TeamAgentMail {
-    mail(OverseenMailMessage {
+fn listed_mail(message: MailMessage) -> TeamAgentMail {
+    mail(OverseenMessage {
         message,
         html_body: None,
         replyless_html_body: None,
     })
 }
 
-fn mail(overseen: OverseenMailMessage) -> TeamAgentMail {
-    let OverseenMailMessage {
+fn mail(overseen: OverseenMessage) -> TeamAgentMail {
+    let OverseenMessage {
         message,
         html_body,
         replyless_html_body,
     } = overseen;
     TeamAgentMail {
-        id: message.id.0,
+        id: message.id,
         thread_id: message.thread_id,
         direction: direction(message.direction),
         from: message.from,
@@ -173,26 +96,24 @@ fn mail(overseen: OverseenMailMessage) -> TeamAgentMail {
     }
 }
 
-impl AgentMailboxReader for EmailServiceMailReader {
+impl<Mailboxes: AgentMailboxes> AgentMailboxReader for EmailServiceMailReader<Mailboxes> {
     #[tracing::instrument(
         name = "agent_mailbox.read_request",
         skip_all,
-        fields(operation = "mailbox", http.status = tracing::field::Empty),
+        fields(operation = "mailbox"),
         err
     )]
     async fn mailbox(
         &self,
         agent: &MacroUserIdStr<'_>,
     ) -> Result<TeamAgentMailbox, TeamAgentError> {
-        let response = self
-            .read(agent, "", &[])
-            .await
-            .map_err(TeamAgentError::MailUnavailable)?;
         // A null address is the agent having no mailbox yet; reading never
         // makes one.
-        let mailbox: ExistingAgentMailboxResponse = Self::json(response)
+        let mailbox = self
+            .mailboxes
+            .mailbox(agent.clone().into_owned())
             .await
-            .map_err(TeamAgentError::MailUnavailable)?;
+            .map_err(unavailable)?;
         Ok(TeamAgentMailbox {
             address: mailbox.address,
             notice: mailbox.notice,
@@ -203,7 +124,7 @@ impl AgentMailboxReader for EmailServiceMailReader {
     #[tracing::instrument(
         name = "agent_mailbox.read_request",
         skip_all,
-        fields(operation = "messages", http.status = tracing::field::Empty),
+        fields(operation = "messages"),
         err
     )]
     async fn messages(
@@ -211,32 +132,19 @@ impl AgentMailboxReader for EmailServiceMailReader {
         agent: &MacroUserIdStr<'_>,
         page: &MailPageRequest,
     ) -> Result<MailList, TeamAgentError> {
-        let mut query = Vec::new();
-        if let Some(cursor) = &page.cursor {
-            query.push(("cursor", cursor.clone()));
-        }
-        if let Some(limit) = page.limit {
-            query.push(("limit", limit.to_string()));
-        }
-        let response = self
-            .read(agent, "/messages", &query)
+        let page = MessagePage {
+            cursor: page.cursor.clone(),
+            limit: page.limit,
+        };
+        let list = self
+            .mailboxes
+            .messages(agent.clone().into_owned(), page)
             .await
-            .map_err(TeamAgentError::MailUnavailable)?;
-        if !response.status().is_success() {
-            let code = Self::refusal(response)
-                .await
-                .map_err(TeamAgentError::MailUnavailable)?;
-            // The host refuses a bad limit or cursor as `invalid`.
-            return Err(match code {
-                AgentMailboxErrorCode::Invalid => TeamAgentError::InvalidMailPage,
-                other => TeamAgentError::MailUnavailable(rootcause::report!(
-                    "email_service refused an agent mailbox read: {other}"
-                )),
-            });
-        }
-        let list: MessageList = Self::json(response)
-            .await
-            .map_err(TeamAgentError::MailUnavailable)?;
+            .map_err(|error| match error.code() {
+                // The host refuses a bad limit or cursor as invalid.
+                Some(ErrorCode::InvalidRequest) => TeamAgentError::InvalidMailPage,
+                _ => unavailable(error),
+            })?;
         Ok(MailList {
             messages: list.messages.into_iter().map(listed_mail).collect(),
             next_cursor: list.next_cursor,
@@ -246,7 +154,7 @@ impl AgentMailboxReader for EmailServiceMailReader {
     #[tracing::instrument(
         name = "agent_mailbox.read_request",
         skip_all,
-        fields(operation = "message", http.status = tracing::field::Empty),
+        fields(operation = "message"),
         err
     )]
     async fn message(
@@ -254,34 +162,20 @@ impl AgentMailboxReader for EmailServiceMailReader {
         agent: &MacroUserIdStr<'_>,
         message_id: &str,
     ) -> Result<Option<TeamAgentMail>, TeamAgentError> {
-        let path = format!("/messages/{}", urlencoding::encode(message_id));
-        let response = self
-            .read(agent, &path, &[])
+        match self
+            .mailboxes
+            .message(agent.clone().into_owned(), message_id.to_owned())
             .await
-            .map_err(TeamAgentError::MailUnavailable)?;
-        if !response.status().is_success() {
-            let code = Self::refusal(response)
-                .await
-                .map_err(TeamAgentError::MailUnavailable)?;
-            // `not_found`: not in the agent's mailbox, or it has none.
-            // `invalid`: not an id the provider would issue, so in no
-            // mailbox either.
-            return match code {
-                AgentMailboxErrorCode::NotFound | AgentMailboxErrorCode::Invalid => Ok(None),
-                other => Err(TeamAgentError::MailUnavailable(rootcause::report!(
-                    "email_service refused an agent mailbox read: {other}"
-                ))),
-            };
+        {
+            Ok(message) => Ok(Some(mail(message))),
+            Err(error) => absent(error),
         }
-        let message: OverseenMailMessage = Self::json(response)
-            .await
-            .map_err(TeamAgentError::MailUnavailable)?;
-        Ok(Some(mail(message)))
     }
+
     #[tracing::instrument(
         name = "agent_mailbox.read_request",
         skip_all,
-        fields(operation = "index", http.status = tracing::field::Empty),
+        fields(operation = "index"),
         err
     )]
     async fn index(
@@ -289,36 +183,23 @@ impl AgentMailboxReader for EmailServiceMailReader {
         agent: &MacroUserIdStr<'_>,
         after: Option<&TeamAgentMailCursor>,
     ) -> Result<TeamAgentMailIndexPage, TeamAgentError> {
-        let query = match after {
-            None => Vec::new(),
-            Some(after) => vec![
-                ("afterAt", after.at.to_rfc3339()),
-                ("afterId", after.message_id.clone()),
-            ],
-        };
-        let response = self
-            .read(agent, "/index", &query)
+        let after = after.map(|after| IndexCursor {
+            at: after.at,
+            message_id: after.message_id.clone(),
+        });
+        let page = self
+            .mailboxes
+            .indexed_messages(agent.clone().into_owned(), after)
             .await
-            .map_err(TeamAgentError::MailUnavailable)?;
-        if !response.status().is_success() {
-            let code = Self::refusal(response)
-                .await
-                .map_err(TeamAgentError::MailUnavailable)?;
-            return Err(match code {
-                AgentMailboxErrorCode::Invalid => TeamAgentError::InvalidMailPage,
-                other => TeamAgentError::MailUnavailable(rootcause::report!(
-                    "email_service refused an agent mailbox read: {other}"
-                )),
-            });
-        }
-        let page: IndexPage = Self::json(response)
-            .await
-            .map_err(TeamAgentError::MailUnavailable)?;
+            .map_err(|error| match error.code() {
+                Some(ErrorCode::InvalidRequest) => TeamAgentError::InvalidMailPage,
+                _ => unavailable(error),
+            })?;
         Ok(TeamAgentMailIndexPage {
             messages: page.messages.into_iter().map(entry).collect(),
             next: page.next.map(|next| TeamAgentMailCursor {
                 at: next.at,
-                message_id: next.message_id.0,
+                message_id: next.message_id,
             }),
         })
     }
@@ -326,7 +207,7 @@ impl AgentMailboxReader for EmailServiceMailReader {
     #[tracing::instrument(
         name = "agent_mailbox.read_request",
         skip_all,
-        fields(operation = "index_entry", http.status = tracing::field::Empty),
+        fields(operation = "index_entry"),
         err
     )]
     async fn index_entry(
@@ -334,40 +215,47 @@ impl AgentMailboxReader for EmailServiceMailReader {
         agent: &MacroUserIdStr<'_>,
         message_id: &str,
     ) -> Result<Option<TeamAgentMailEntry>, TeamAgentError> {
-        let path = format!("/index/{}", urlencoding::encode(message_id));
-        let response = self
-            .read(agent, &path, &[])
+        match self
+            .mailboxes
+            .indexed_message(agent.clone().into_owned(), message_id.to_owned())
             .await
-            .map_err(TeamAgentError::MailUnavailable)?;
-        if !response.status().is_success() {
-            let code = Self::refusal(response)
-                .await
-                .map_err(TeamAgentError::MailUnavailable)?;
-            return match code {
-                AgentMailboxErrorCode::NotFound | AgentMailboxErrorCode::Invalid => Ok(None),
-                other => Err(TeamAgentError::MailUnavailable(rootcause::report!(
-                    "email_service refused an agent mailbox read: {other}"
-                ))),
-            };
+        {
+            Ok(message) => Ok(Some(entry(message))),
+            Err(error) => absent(error),
         }
-        let message: IndexedMessage = Self::json(response)
-            .await
-            .map_err(TeamAgentError::MailUnavailable)?;
-        Ok(Some(entry(message)))
     }
 }
 
-fn direction(direction: agent_mailbox_core::models::MessageDirection) -> TeamAgentMailDirection {
-    use agent_mailbox_core::models::MessageDirection;
+/// A one-message read that failed. Not found: not in the agent's mailbox,
+/// or it has none. Invalid: not an id the provider would issue, so in no
+/// mailbox either. Anything else, a transport failure included, is an
+/// outage, never "no such message".
+fn absent<Found>(error: impl CallError) -> Result<Option<Found>, TeamAgentError> {
+    match error.code() {
+        Some(ErrorCode::NotFound | ErrorCode::InvalidRequest) => Ok(None),
+        _ => Err(unavailable(error)),
+    }
+}
+
+fn direction(direction: MessageDirection) -> TeamAgentMailDirection {
     match direction {
         MessageDirection::Inbound => TeamAgentMailDirection::Inbound,
         MessageDirection::Outbound => TeamAgentMailDirection::Outbound,
     }
 }
 
+fn injection_risk(risk: RpcInjectionRisk) -> InjectionRisk {
+    match risk {
+        RpcInjectionRisk::None => InjectionRisk::None,
+        RpcInjectionRisk::Low => InjectionRisk::Low,
+        RpcInjectionRisk::Medium => InjectionRisk::Medium,
+        RpcInjectionRisk::High => InjectionRisk::High,
+    }
+}
+
 fn entry(message: IndexedMessage) -> TeamAgentMailEntry {
     TeamAgentMailEntry {
-        message_id: message.message_id.0,
+        message_id: message.message_id,
         thread_id: message.thread_id,
         direction: direction(message.direction),
         from: message.from,
@@ -377,7 +265,7 @@ fn entry(message: IndexedMessage) -> TeamAgentMailEntry {
         preview: message.preview,
         text_body: message.text_body,
         at: message.at,
-        injection_risk: message.injection_risk,
+        injection_risk: injection_risk(message.injection_risk),
         send_state: message.send_state.map(|state| match state {
             SendState::Queued => TeamAgentMailSendState::Queued,
             SendState::Sending => TeamAgentMailSendState::Sending,

@@ -1,37 +1,60 @@
 use super::*;
+use email_service_rpc::ErrorResponse;
+use std::sync::Mutex;
+use std::time::Duration;
+use tokio::sync::Notify;
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
-    matchers::{header, method, path},
+    matchers::{method, path},
 };
+
+/// email_service's drafts ahead of time: remembers whose thread it was asked
+/// to draft and answers that it was skipped. While `held`, every request
+/// waits for it to be notified. Clones share what was asked.
+#[derive(Clone, Default)]
+struct FakeDrafts {
+    asked: Arc<Mutex<Vec<String>>>,
+    held: Option<Arc<Notify>>,
+}
+
+impl FakeDrafts {
+    fn asked(&self) -> Vec<String> {
+        self.asked.lock().unwrap().clone()
+    }
+}
+
+impl DraftReplies for FakeDrafts {
+    type Error = ErrorResponse;
+
+    async fn draft_ahead(
+        &self,
+        owner: MacroUserIdStr<'static>,
+        thread_id: Uuid,
+    ) -> Result<DraftAheadOutcome, ErrorResponse> {
+        self.asked
+            .lock()
+            .unwrap()
+            .push(format!("{} {thread_id}", owner.as_ref()));
+        if let Some(held) = &self.held {
+            held.notified().await;
+        }
+        Ok(DraftAheadOutcome::Skipped(
+            email_service_rpc::api::DraftSkipReason::AheadOff,
+        ))
+    }
+}
 
 #[tokio::test]
 async fn asks_the_email_service_to_draft_as_the_owner() {
-    let server = MockServer::start().await;
+    let drafts = FakeDrafts::default();
     let thread_id = Uuid::now_v7();
-    Mock::given(method("POST"))
-        .and(path(format!("/internal/threads/{thread_id}/draft-reply")))
-        .and(header(INTERNAL_API_KEY_HEADER, "internal-key"))
-        .and(header(
-            INTERNAL_MACRO_USER_ID_HEADER,
-            "macro|owner@example.com",
-        ))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "outcome": "skipped",
-            "draft_id": null,
-            "reason": "ahead_off",
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
     let tracker = TaskTracker::new();
     let ahead = AheadDrafts::new(
-        &server.uri(),
-        "internal-key",
+        drafts.clone(),
         AheadRollout::Everyone,
         tracker.clone(),
         CancellationToken::new(),
-    )
-    .unwrap();
+    );
 
     ahead.request(
         MacroUserIdStr::try_from_email("owner@example.com").unwrap(),
@@ -39,36 +62,37 @@ async fn asks_the_email_service_to_draft_as_the_owner() {
     );
     tracker.close();
     tracker.wait().await;
+
+    assert_eq!(
+        drafts.asked(),
+        vec![format!("macro|owner@example.com {thread_id}")]
+    );
 }
 
 #[tokio::test]
 async fn drops_a_request_while_too_many_wait() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(serde_json::json!({ "outcome": "created", "reason": null }))
-                .set_delay(Duration::from_millis(200)),
-        )
-        .expect(1)
-        .mount(&server)
-        .await;
+    let held = Arc::new(Notify::new());
+    let drafts = FakeDrafts {
+        asked: Arc::default(),
+        held: Some(Arc::clone(&held)),
+    };
     let tracker = TaskTracker::new();
     let ahead = AheadDrafts::with_pending_limit(
-        &server.uri(),
-        "internal-key",
+        drafts.clone(),
         AheadRollout::Everyone,
         tracker.clone(),
         CancellationToken::new(),
         1,
-    )
-    .unwrap();
+    );
     let owner = MacroUserIdStr::try_from_email("owner@example.com").unwrap();
 
     ahead.request(owner.clone(), Uuid::now_v7());
     ahead.request(owner, Uuid::now_v7());
+    held.notify_one();
     tracker.close();
     tracker.wait().await;
+
+    assert_eq!(drafts.asked().len(), 1);
 }
 
 #[tokio::test]
@@ -86,19 +110,6 @@ async fn asks_only_for_owners_with_draft_reply() {
         )
         .mount(&posthog)
         .await;
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(header(
-            INTERNAL_MACRO_USER_ID_HEADER,
-            "macro|ada@acme.example",
-        ))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(serde_json::json!({ "outcome": "created", "reason": null })),
-        )
-        .expect(1)
-        .mount(&server)
-        .await;
     let flags = PostHogLocalFeatureFlags::new(
         &posthog.uri(),
         "test-project-key",
@@ -108,19 +119,19 @@ async fn asks_only_for_owners_with_draft_reply() {
         macro_env::Environment::Production,
     )
     .unwrap();
+    let drafts = FakeDrafts::default();
     let tracker = TaskTracker::new();
     let ahead = AheadDrafts::new(
-        &server.uri(),
-        "internal-key",
+        drafts.clone(),
         AheadRollout::Flagged(flags),
         tracker.clone(),
         CancellationToken::new(),
-    )
-    .unwrap();
+    );
+    let thread_id = Uuid::now_v7();
 
     ahead.request(
         MacroUserIdStr::try_from_email("ada@acme.example").unwrap(),
-        Uuid::now_v7(),
+        thread_id,
     );
     ahead.request(
         MacroUserIdStr::try_from_email("owner@example.com").unwrap(),
@@ -129,6 +140,9 @@ async fn asks_only_for_owners_with_draft_reply() {
     tracker.close();
     tracker.wait().await;
 
-    // Only Ada's: the owner without the flag sent nothing at all.
-    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+    // Only Ada's: the owner without the flag asked for nothing at all.
+    assert_eq!(
+        drafts.asked(),
+        vec![format!("macro|ada@acme.example {thread_id}")]
+    );
 }

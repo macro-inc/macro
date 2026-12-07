@@ -8,7 +8,7 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 - `agent_api_keys`: The agent's own API key, minted with the user API key service.
 - `agent_git_repos`: Workspace repositories through agent_git_service's internal API.
 - `billing_model_costs`: Agent teammates' model cost per day, from AI billing's usage reader, so an agent's costs are priced exactly as…
-- `email_service_mail`: An agent's mailbox, read only, through email_service's internal routes: what the agent's team admins see of it.
+- `email_service_mail`: An agent's mailbox, read only, through email_service's internal gRPC API: what the agent's team admins see of it.
 - `hosted_runtimes_computers`: The agent's computer through hosted_runtimes' normal purchase path.
 - `http_proxy_prober`: Checks a residential proxy from Macro's side: a request to Macro's gateway through it.
 - `kms_proxy_credentials`: Encrypting residential proxies' sign-ins with AWS KMS.

@@ -32,6 +32,7 @@ return_passwordless_code = []
 
 [dependencies]
 authentication_service_rpc = { workspace = true }
+email_service_rpc = { workspace = true }
 macro_rpc = { workspace = true }
 agent_mailbox_outbound = { workspace = true, default-features = false }
 cursor_api_key = { workspace = true }

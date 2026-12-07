@@ -4,7 +4,6 @@ use anyhow::{Context, Result};
 use axum::Router;
 use bots_outbound::pg_bots_repo::PgBotsRepo;
 use connection_gateway_client::client::ConnectionGatewayClient;
-use email_service_client::EmailServiceClient;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use entity_registry_core::OwnerGrantPolicy;
@@ -13,7 +12,7 @@ use github_outbound::pg_installation_claims::PgGithubInstallationClaims;
 use jev_classifier_core::JevClassifier;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use macro_user_id::user_id::MacroUserIdStr;
-use service_urls::{ConnectionGatewayUrl, EmailServiceUrl, LexicalServiceUrl};
+use service_urls::{ConnectionGatewayUrl, LexicalServiceUrl};
 use {
     connectors_core::service::ConnectionManagementService,
     connectors_core::service::McpConnectionsService,
@@ -634,6 +633,7 @@ pub async fn build<Ingress, S>(
     connectors: Arc<S>,
     owner_zones: Arc<dyn crate::routine_code::OwnerTimeZones>,
     auth_rpc: authentication_service_rpc::client::AuthRpcClient,
+    email_rpc: email_service_rpc::client::EmailRpcClient,
 ) -> Result<SchedulingRuntime>
 where
     Ingress: notification_core::service::NotificationIngress,
@@ -1071,10 +1071,7 @@ where
             Arc::clone(&service),
             suggestion_repo,
             Arc::new(routine_suggestions::HarnessSuggestionSources {
-                email: Arc::new(EmailServiceClient::new(
-                    config.internal_api_key.to_string(),
-                    EmailServiceUrl::new()?.to_string(),
-                )),
+                email: email_rpc,
                 apps: crate::routine_sessions::RoutineConnectedApps::new(connectors),
                 teams: entity_access_outbound::PgAccessRepository::new(db.clone()),
                 crm: crm_outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),

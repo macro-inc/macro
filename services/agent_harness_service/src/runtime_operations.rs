@@ -5,12 +5,14 @@
 //! channels`), over MacroDB and the release catalog in
 //! `TEAMMATE_RUNTIME_BUCKET`, and, where this deployment drives a fleet, the
 //! computer operator. The control plane's `mail` area is forwarded to
-//! email_service, which holds the mail provider key. Internal callers only,
-//! so the operator needs neither database nor AWS access.
+//! email_service's internal gRPC API, which holds the mail provider key.
+//! Internal callers only, so the operator needs neither database nor AWS
+//! access.
 
 use std::sync::Arc;
 
 use axum::Router;
+use email_service_rpc::client::EmailRpcClient;
 use entity_access_core::ports::EntityAccessService;
 use hosted_runtimes_core::channel_admin::ChannelAdmin;
 use hosted_runtimes_core::computer_admin::ComputerAdmin;
@@ -26,7 +28,6 @@ use hosted_runtimes_outbound::pg::{PgComputerRepo, PgReleaseChannels};
 use hosted_runtimes_outbound::runtime_release_catalog::S3RuntimeReleaseCatalog;
 use macro_authorization_core::ports::MacroAuthorizationService;
 use macro_authorization_inbound::MacroAuthorizationState;
-use service_urls::EmailServiceUrl;
 use sqlx::PgPool;
 use team_agents_core::agent_admin::AgentAdmin;
 use team_agents_core::proxy_admin::ProxyAdmin;
@@ -49,6 +50,7 @@ use crate::config::Config;
 pub(crate) async fn router<Auth: MacroAuthorizationService, Access: EntityAccessService>(
     config: &Config,
     pool: &PgPool,
+    email: EmailRpcClient,
     operator: Option<Arc<Operator>>,
     proxies: Arc<BrowserProxies>,
     access: Arc<Access>,
@@ -77,18 +79,11 @@ pub(crate) async fn router<Auth: MacroAuthorizationService, Access: EntityAccess
                 computers: agent_computers(pool),
                 invites: AuthAgentInvites::new(&config.authentication_service_secret_key, access)?,
                 removals: AuthAgentRemovals::new(&config.authentication_service_secret_key)?,
-                mail: EmailServiceMailReader::new(
-                    &EmailServiceUrl::new()?,
-                    config.internal_api_key.clone(),
-                )
-                .map_err(|report| anyhow::anyhow!("{report}"))?,
+                mail: EmailServiceMailReader::new(email.clone()),
                 pool: proxies,
                 operations: operator.clone(),
             })
-            .with_mail(EmailServiceMail::new(
-                EmailServiceUrl::new()?.as_str(),
-                &config.internal_api_key,
-            )?)
+            .with_mail(EmailServiceMail::new(email))
             .with_images(ImageAdmin::new(
                 PgComputerRepo::new(pool.clone()),
                 SystemClock,

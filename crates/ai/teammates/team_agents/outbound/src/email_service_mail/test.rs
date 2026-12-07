@@ -1,177 +1,298 @@
-use macro_auth::constant::INTERNAL_API_KEY_HEADER;
-use macro_user_id::cowlike::CowLike;
-use wiremock::matchers::{header, method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use std::sync::Mutex;
+
+use email_service_rpc::EmailRpcError;
+use email_service_rpc::api::{ExistingMailbox, IndexPage, MessageList};
 
 use super::*;
 
+const AGENT: &str = "macro|ada-1@agents.macro.invalid";
+
 fn ada() -> MacroUserIdStr<'static> {
-    MacroUserIdStr::parse_from_str("macro|ada-1@agents.macro.invalid")
-        .unwrap()
-        .into_owned()
+    MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned()
 }
 
-async fn mailboxes(server: &MockServer) -> EmailServiceMailReader {
-    let url = EmailServiceUrl::from_owned(server.uri());
-    EmailServiceMailReader::new(&url, "internal-key".to_owned()).unwrap()
+/// How the fake email service answers every call.
+#[derive(Clone, Copy)]
+enum Answer {
+    /// Its fixed mail.
+    Mail,
+    /// A refusal with this code.
+    Refused(ErrorCode),
+    /// Nothing: the service cannot be reached.
+    Unreachable,
+}
+
+/// email_service's agent mailboxes: answers every call as `answer` and
+/// remembers what it was asked.
+struct FakeMailboxes {
+    answer: Answer,
+    asked: Mutex<Vec<String>>,
+}
+
+impl FakeMailboxes {
+    fn answering(answer: Answer) -> EmailServiceMailReader<Self> {
+        EmailServiceMailReader::new(Self {
+            answer,
+            asked: Mutex::default(),
+        })
+    }
+
+    fn answer<Value>(&self, asked: String, mail: Value) -> Result<Value, EmailRpcError> {
+        self.asked.lock().unwrap().push(asked);
+        match self.answer {
+            Answer::Mail => Ok(mail),
+            Answer::Refused(code) => Err(EmailRpcError::Service {
+                code,
+                message: "refused".to_owned(),
+            }),
+            Answer::Unreachable => Err(EmailRpcError::Unavailable("connection refused".to_owned())),
+        }
+    }
+}
+
+fn outbound() -> MailMessage {
+    MailMessage {
+        id: "msg-1".to_owned(),
+        thread_id: None,
+        direction: MessageDirection::Outbound,
+        from: "ada@example.net".to_owned(),
+        to: vec!["vendor@example.com".to_owned()],
+        cc: vec![],
+        subject: "Invoice".to_owned(),
+        text_body: Some("Attached.".to_owned()),
+        created_at: Some("2026-11-30T09:00:00Z".parse().unwrap()),
+        injection_risk: RpcInjectionRisk::None,
+    }
+}
+
+fn queued() -> IndexedMessage {
+    IndexedMessage {
+        message_id: "queued-k1".to_owned(),
+        thread_id: None,
+        direction: MessageDirection::Outbound,
+        from: "ada@example.net".to_owned(),
+        to: vec!["vendor@example.com".to_owned()],
+        cc: vec![],
+        subject: "Invoice".to_owned(),
+        preview: "Attached.".to_owned(),
+        text_body: None,
+        at: "2026-11-30T09:00:00Z".parse().unwrap(),
+        injection_risk: RpcInjectionRisk::Medium,
+        send_state: Some(SendState::Queued),
+        send_at: Some("2026-11-30T11:00:00Z".parse().unwrap()),
+    }
+}
+
+impl AgentMailboxes for FakeMailboxes {
+    type Error = EmailRpcError;
+
+    async fn mailbox(
+        &self,
+        agent: MacroUserIdStr<'static>,
+    ) -> Result<ExistingMailbox, EmailRpcError> {
+        self.answer(
+            format!("mailbox {}", agent.as_ref()),
+            ExistingMailbox {
+                address: None,
+                notice: None,
+                setup: MailboxSetup::Failed {
+                    reason: ProvisionFailure::MailboxLimit,
+                    attempts: 2,
+                    retry_at: "2026-12-02T10:00:00Z".parse().unwrap(),
+                },
+            },
+        )
+    }
+
+    async fn messages(
+        &self,
+        agent: MacroUserIdStr<'static>,
+        page: MessagePage,
+    ) -> Result<MessageList, EmailRpcError> {
+        self.answer(
+            format!("messages {} {page:?}", agent.as_ref()),
+            MessageList {
+                messages: vec![outbound()],
+                next_cursor: Some("next".to_owned()),
+            },
+        )
+    }
+
+    async fn message(
+        &self,
+        agent: MacroUserIdStr<'static>,
+        message_id: String,
+    ) -> Result<OverseenMessage, EmailRpcError> {
+        self.answer(
+            format!("message {} {message_id}", agent.as_ref()),
+            OverseenMessage {
+                message: outbound(),
+                html_body: Some("<p>Attached.</p><blockquote>Send it?</blockquote>".to_owned()),
+                replyless_html_body: Some("<p>Attached.</p>".to_owned()),
+            },
+        )
+    }
+
+    async fn indexed_messages(
+        &self,
+        agent: MacroUserIdStr<'static>,
+        after: Option<IndexCursor>,
+    ) -> Result<IndexPage, EmailRpcError> {
+        self.answer(
+            format!("index {} {after:?}", agent.as_ref()),
+            IndexPage {
+                messages: vec![queued()],
+                next: Some(IndexCursor {
+                    at: "2026-11-30T09:00:00Z".parse().unwrap(),
+                    message_id: "queued-k1".to_owned(),
+                }),
+            },
+        )
+    }
+
+    async fn indexed_message(
+        &self,
+        agent: MacroUserIdStr<'static>,
+        message_id: String,
+    ) -> Result<IndexedMessage, EmailRpcError> {
+        self.answer(format!("indexed {} {message_id}", agent.as_ref()), queued())
+    }
+
+    async fn provision(&self, _agent: MacroUserIdStr<'static>) -> Result<(), EmailRpcError> {
+        unreachable!("the reader never makes a mailbox")
+    }
+
+    async fn release(&self, _agent: MacroUserIdStr<'static>) -> Result<(), EmailRpcError> {
+        unreachable!("the reader never deletes a mailbox")
+    }
 }
 
 #[tokio::test]
-async fn an_agent_whose_mailbox_failed_reads_as_no_address_its_failure_and_no_message() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path(
-            "/internal/agent-mailboxes/user/macro%7Cada-1%40agents.macro.invalid",
-        ))
-        .and(header(INTERNAL_API_KEY_HEADER, "internal-key"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "address": null,
-            "notice": null,
-            "setup": {
-                "state": "failed",
-                "reason": "mailbox_limit",
-                "attempts": 2,
-                "retryAt": "2026-12-02T10:00:00Z",
-            },
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path(
-            "/internal/agent-mailboxes/user/macro%7Cada-1%40agents.macro.invalid/messages/msg-1",
-        ))
-        .and(header(INTERNAL_API_KEY_HEADER, "internal-key"))
-        .respond_with(ResponseTemplate::new(404).set_body_json(serde_json::json!({
-            "code": "not_found",
-            "message": "not found",
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-    let mailboxes = mailboxes(&server).await;
+async fn an_agent_whose_mailbox_failed_reads_as_no_address_and_its_failure() {
+    let mailboxes = FakeMailboxes::answering(Answer::Mail);
 
     let mailbox = AgentMailboxReader::mailbox(&mailboxes, &ada())
         .await
         .unwrap();
-    let message = mailboxes.message(&ada(), "msg-1").await.unwrap();
 
-    assert_eq!(mailbox.address, None);
     assert_eq!(
-        mailbox.setup,
-        TeamAgentMailboxSetup::Failed {
-            reason: TeamAgentMailboxFailure::MailboxLimit,
-            attempts: 2,
-            retry_at: "2026-12-02T10:00:00Z".parse().unwrap(),
+        mailbox,
+        TeamAgentMailbox {
+            address: None,
+            notice: None,
+            setup: TeamAgentMailboxSetup::Failed {
+                reason: TeamAgentMailboxFailure::MailboxLimit,
+                attempts: 2,
+                retry_at: "2026-12-02T10:00:00Z".parse().unwrap(),
+            },
         }
     );
-    assert_eq!(message, None);
+    assert_eq!(
+        *mailboxes.mailboxes.asked.lock().unwrap(),
+        vec![format!("mailbox {AGENT}")]
+    );
 }
 
-/// A route that isn't deployed answers a bare 404, which must never read as
-/// "no mailbox" or "no such message".
+/// A message outside the mailbox, or an id no mailbox could hold, is no
+/// message.
 #[tokio::test]
-async fn a_bare_404_is_an_outage_not_an_empty_mailbox() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .respond_with(ResponseTemplate::new(404))
-        .expect(3)
-        .mount(&server)
-        .await;
-    let mailboxes = mailboxes(&server).await;
+async fn a_message_not_found_or_invalid_is_none() {
+    for code in [ErrorCode::NotFound, ErrorCode::InvalidRequest] {
+        let mailboxes = FakeMailboxes::answering(Answer::Refused(code));
 
-    let mailbox = AgentMailboxReader::mailbox(&mailboxes, &ada()).await;
+        assert_eq!(mailboxes.message(&ada(), "msg-1").await.unwrap(), None);
+        assert_eq!(mailboxes.index_entry(&ada(), "msg-1").await.unwrap(), None);
+    }
+}
+
+/// An unreachable service or an unexpected refusal must never read as "no
+/// mailbox" or "no such message".
+#[tokio::test]
+async fn an_unreachable_service_or_another_refusal_is_an_outage() {
+    for answer in [Answer::Unreachable, Answer::Refused(ErrorCode::Internal)] {
+        let mailboxes = FakeMailboxes::answering(answer);
+
+        let mailbox = AgentMailboxReader::mailbox(&mailboxes, &ada()).await;
+        let page = mailboxes
+            .messages(&ada(), &MailPageRequest::default())
+            .await;
+        let message = mailboxes.message(&ada(), "msg-1").await;
+        let index = mailboxes.index(&ada(), None).await;
+        let entry = mailboxes.index_entry(&ada(), "msg-1").await;
+
+        assert!(matches!(mailbox, Err(TeamAgentError::MailUnavailable(_))));
+        assert!(matches!(page, Err(TeamAgentError::MailUnavailable(_))));
+        assert!(matches!(message, Err(TeamAgentError::MailUnavailable(_))));
+        assert!(matches!(index, Err(TeamAgentError::MailUnavailable(_))));
+        assert!(matches!(entry, Err(TeamAgentError::MailUnavailable(_))));
+    }
+}
+
+#[tokio::test]
+async fn a_refused_page_is_an_invalid_page() {
+    let mailboxes = FakeMailboxes::answering(Answer::Refused(ErrorCode::InvalidRequest));
+
     let page = mailboxes
         .messages(&ada(), &MailPageRequest::default())
         .await;
-    let message = mailboxes.message(&ada(), "msg-1").await;
+    let index = mailboxes.index(&ada(), None).await;
 
-    assert!(matches!(mailbox, Err(TeamAgentError::MailUnavailable(_))));
-    assert!(matches!(page, Err(TeamAgentError::MailUnavailable(_))));
-    assert!(matches!(message, Err(TeamAgentError::MailUnavailable(_))));
+    assert!(matches!(page, Err(TeamAgentError::InvalidMailPage)));
+    assert!(matches!(index, Err(TeamAgentError::InvalidMailPage)));
 }
 
 #[tokio::test]
-async fn reads_a_page_of_mail_through_the_internal_route() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path(
-            "/internal/agent-mailboxes/user/macro%7Cada-1%40agents.macro.invalid/messages",
-        ))
-        .and(wiremock::matchers::query_param("limit", "10"))
-        .and(header(INTERNAL_API_KEY_HEADER, "internal-key"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "messages": [{
-                "id": "msg-1",
-                "threadId": null,
-                "direction": "outbound",
-                "from": "ada@example.net",
-                "to": ["vendor@example.com"],
-                "cc": [],
-                "subject": "Invoice",
-                "textBody": "Attached.",
-                "createdAt": "2026-11-30T09:00:00Z",
-                "injectionRisk": "none",
-            }],
-            "nextCursor": "next",
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
+async fn reads_a_page_of_mail() {
+    let mailboxes = FakeMailboxes::answering(Answer::Mail);
 
-    let page = mailboxes(&server)
-        .await
+    let page = mailboxes
         .messages(
             &ada(),
             &MailPageRequest {
-                cursor: None,
+                cursor: Some("previous".to_owned()),
                 limit: Some(10),
             },
         )
         .await
         .unwrap();
 
-    assert_eq!(page.next_cursor.as_deref(), Some("next"));
-    assert_eq!(page.messages.len(), 1);
-    assert_eq!(page.messages[0].id, "msg-1");
-    assert_eq!(page.messages[0].direction, TeamAgentMailDirection::Outbound);
-    assert_eq!(page.messages[0].text_body.as_deref(), Some("Attached."));
+    assert_eq!(
+        page,
+        MailList {
+            messages: vec![TeamAgentMail {
+                id: "msg-1".to_owned(),
+                thread_id: None,
+                direction: TeamAgentMailDirection::Outbound,
+                from: "ada@example.net".to_owned(),
+                to: vec!["vendor@example.com".to_owned()],
+                cc: vec![],
+                subject: "Invoice".to_owned(),
+                text_body: Some("Attached.".to_owned()),
+                html_body: None,
+                replyless_html_body: None,
+                created_at: Some("2026-11-30T09:00:00Z".parse().unwrap()),
+            }],
+            next_cursor: Some("next".to_owned()),
+        }
+    );
+    assert_eq!(
+        *mailboxes.mailboxes.asked.lock().unwrap(),
+        vec![format!(
+            "messages {AGENT} {:?}",
+            MessagePage {
+                cursor: Some("previous".to_owned()),
+                limit: Some(10),
+            }
+        )]
+    );
 }
 
 #[tokio::test]
 async fn reads_one_message_with_its_html_body() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path(
-            "/internal/agent-mailboxes/user/macro%7Cada-1%40agents.macro.invalid/messages/msg-1",
-        ))
-        .and(header(INTERNAL_API_KEY_HEADER, "internal-key"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "id": "msg-1",
-            "threadId": null,
-            "direction": "inbound",
-            "from": "vendor@example.com",
-            "to": ["ada@example.net"],
-            "cc": [],
-            "subject": "Invoice",
-            "textBody": "Attached.",
-            "htmlBody": "<p>Attached.</p><blockquote>Send it?</blockquote>",
-            "replylessHtmlBody": "<p>Attached.</p>",
-            "createdAt": "2026-11-30T09:00:00Z",
-            "injectionRisk": "none",
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
+    let mailboxes = FakeMailboxes::answering(Answer::Mail);
 
-    let message = mailboxes(&server)
-        .await
-        .message(&ada(), "msg-1")
-        .await
-        .unwrap()
-        .unwrap();
+    let message = mailboxes.message(&ada(), "msg-1").await.unwrap().unwrap();
 
-    assert_eq!(message.text_body.as_deref(), Some("Attached."));
     assert_eq!(
         message.html_body.as_deref(),
         Some("<p>Attached.</p><blockquote>Send it?</blockquote>")
@@ -180,91 +301,54 @@ async fn reads_one_message_with_its_html_body() {
         message.replyless_html_body.as_deref(),
         Some("<p>Attached.</p>")
     );
+    assert_eq!(
+        *mailboxes.mailboxes.asked.lock().unwrap(),
+        vec![format!("message {AGENT} msg-1")]
+    );
 }
 
 #[tokio::test]
 async fn reads_the_index_after_a_message_with_send_states() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path(
-            "/internal/agent-mailboxes/user/macro%7Cada-1%40agents.macro.invalid/index",
-        ))
-        .and(wiremock::matchers::query_param(
-            "afterAt",
-            "2026-11-30T10:00:00+00:00",
-        ))
-        .and(wiremock::matchers::query_param("afterId", "msg-9"))
-        .and(header(INTERNAL_API_KEY_HEADER, "internal-key"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "messages": [{
-                "messageId": "queued-k1",
-                "threadId": null,
-                "direction": "outbound",
-                "from": "ada@example.net",
-                "to": ["vendor@example.com"],
-                "cc": [],
-                "subject": "Invoice",
-                "preview": "Attached.",
-                "textBody": null,
-                "at": "2026-11-30T09:00:00Z",
-                "injectionRisk": "none",
-                "sendState": "queued",
-                "sendAt": "2026-11-30T11:00:00Z",
-            }],
-            "next": { "at": "2026-11-30T09:00:00Z", "messageId": "queued-k1" },
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-
+    let mailboxes = FakeMailboxes::answering(Answer::Mail);
     let after = TeamAgentMailCursor {
         at: "2026-11-30T10:00:00Z".parse().unwrap(),
         message_id: "msg-9".to_owned(),
     };
-    let page = mailboxes(&server)
-        .await
-        .index(&ada(), Some(&after))
-        .await
-        .unwrap();
 
-    assert_eq!(page.messages.len(), 1);
-    let queued = &page.messages[0];
-    assert_eq!(queued.message_id, "queued-k1");
-    assert_eq!(queued.send_state, Some(TeamAgentMailSendState::Queued));
+    let page = mailboxes.index(&ada(), Some(&after)).await.unwrap();
+
     assert_eq!(
-        queued.send_at,
-        Some("2026-11-30T11:00:00Z".parse().unwrap())
+        page,
+        TeamAgentMailIndexPage {
+            messages: vec![TeamAgentMailEntry {
+                message_id: "queued-k1".to_owned(),
+                thread_id: None,
+                direction: TeamAgentMailDirection::Outbound,
+                from: "ada@example.net".to_owned(),
+                to: vec!["vendor@example.com".to_owned()],
+                cc: vec![],
+                subject: "Invoice".to_owned(),
+                preview: "Attached.".to_owned(),
+                text_body: None,
+                at: "2026-11-30T09:00:00Z".parse().unwrap(),
+                injection_risk: InjectionRisk::Medium,
+                send_state: Some(TeamAgentMailSendState::Queued),
+                send_at: Some("2026-11-30T11:00:00Z".parse().unwrap()),
+            }],
+            next: Some(TeamAgentMailCursor {
+                at: "2026-11-30T09:00:00Z".parse().unwrap(),
+                message_id: "queued-k1".to_owned(),
+            }),
+        }
     );
-    assert_eq!(queued.preview, "Attached.");
     assert_eq!(
-        page.next,
-        Some(TeamAgentMailCursor {
-            at: "2026-11-30T09:00:00Z".parse().unwrap(),
-            message_id: "queued-k1".to_owned(),
-        })
+        *mailboxes.mailboxes.asked.lock().unwrap(),
+        vec![format!(
+            "index {AGENT} {:?}",
+            Some(IndexCursor {
+                at: "2026-11-30T10:00:00Z".parse().unwrap(),
+                message_id: "msg-9".to_owned(),
+            })
+        )]
     );
-}
-
-#[tokio::test]
-async fn an_index_entry_outside_the_mailbox_is_none() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path(
-            "/internal/agent-mailboxes/user/macro%7Cada-1%40agents.macro.invalid/index/msg-1",
-        ))
-        .respond_with(ResponseTemplate::new(404).set_body_json(serde_json::json!({
-            "code": "not_found",
-            "message": "not found",
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-
-    let entry = mailboxes(&server)
-        .await
-        .index_entry(&ada(), "msg-1")
-        .await
-        .unwrap();
-
-    assert_eq!(entry, None);
 }

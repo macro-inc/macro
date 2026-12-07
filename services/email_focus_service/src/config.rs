@@ -17,6 +17,13 @@ env_vars! {
     /// `enable-email-focus` definition and evaluate it for each inbox's owner
     /// and the users it is linked to.
     pub struct PosthogFeatureFlagsSecureApiKey;
+    /// This service's internal-RPC certificate (PEM); its spiffe SAN names
+    /// the service to the services it calls.
+    pub struct InternalRpcCertificate;
+    /// The private key (PEM) of [`InternalRpcCertificate`].
+    pub struct InternalRpcPrivateKey;
+    /// What the services this one calls over internal RPC are trusted by (PEM).
+    pub struct InternalRpcCaBundle;
 }
 
 maybe_env_vars! {
@@ -47,6 +54,13 @@ pub struct Config {
     pub posthog_feature_flags_secure_api_key: PosthogFeatureFlagsSecureApiKey,
     /// PostHog host (optional).
     pub posthog_host: PosthogHost,
+    /// Internal-RPC certificate (see [`InternalRpcCertificate`]): the email
+    /// service's, whose Doppler config the worker shares.
+    pub internal_rpc_certificate: InternalRpcCertificate,
+    /// Internal-RPC private key (see [`InternalRpcPrivateKey`]).
+    pub internal_rpc_private_key: InternalRpcPrivateKey,
+    /// Internal-RPC trust (see [`InternalRpcCaBundle`]).
+    pub internal_rpc_ca_bundle: InternalRpcCaBundle,
     /// Seconds between sweeps for threads the event stream missed.
     #[macro_config_default(3600)]
     pub focus_sweep_interval_secs: u64,
@@ -67,5 +81,15 @@ impl Config {
     /// Load and validate the configuration from the environment.
     pub fn from_env() -> Result<Self, rootcause::Report> {
         Ok(macro_config::ConfigLoader::load::<Config>()?)
+    }
+
+    /// The worker's internal gRPC identity: its certificate, its key and the
+    /// CA bundle the services it calls chain to.
+    pub fn internal_rpc_credentials(&self) -> macro_rpc::tls::InternalRpcCredentials {
+        macro_rpc::tls::InternalRpcCredentials {
+            certificate_pem: self.internal_rpc_certificate.as_ref().to_owned(),
+            private_key_pem: self.internal_rpc_private_key.as_ref().to_owned().into(),
+            ca_bundle_pem: self.internal_rpc_ca_bundle.as_ref().to_owned(),
+        }
     }
 }
