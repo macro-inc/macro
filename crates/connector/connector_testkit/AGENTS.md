@@ -18,9 +18,6 @@ normal dependency of a shipped crate). Family guide: [`connector`](../connector/
 
 ## Gotchas
 
-- The service suites are red on purpose until the pipelines replace the
-  `todo!()` bodies in `connector_core::service` and `connector_core::catalog`;
-  the testkit's own tests and the contract suites must stay green.
 - Every fake secret comes from `Canaries`, so a scan can prove none left the core.
 - What the pipelines must do to satisfy `FakeVendor` (client IDs, secret key
   names, token request shape, callback parameters) is listed under "What the
@@ -39,5 +36,6 @@ normal dependency of a shipped crate). Family guide: [`connector`](../connector/
 
 ## Checks
 
-- `cargo test -p connector_testkit --lib --test contracts` (green)
-- `cargo test -p connector_testkit --no-fail-fast` (service suites red until implemented)
+- `cargo test -p connector_testkit` (every suite green)
+- `cargo test -p connector_testkit --test concurrency -- --ignored` (the
+  1,000-seed refresh race; slow, so not in the default run)
