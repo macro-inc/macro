@@ -27,6 +27,7 @@ in the process environment.
 | `CONNECTOR_CIMD_PARTITIONS` | no | JSON array of 32-hex per-customer CIMD partitions |
 | `CONNECTOR_SESSION_PREFIX` | no | what every session ID and OAuth `state` starts with (1–32 of `A-Z a-z 0-9 _ -`) |
 | `CONNECTOR_CALLBACK_FORWARD` | local and dev | `<key>:<port>` of dev's callback forward (below): every OAuth `state` starts `fwd.<key>.<port>.`; dev's deployment uses `connectordev:443`; refused in prod |
+| `CONNECTOR_EXTRA_CALLBACK_ORIGINS` | local and dev | JSON array of bare origins (`https://host[:port]`; `http` only locally or on localhost) a connect may return the browser to besides `AppServiceUrl`, e.g. a local Macro stack, or its loopback recorder, against dev's deployment; refused in prod |
 | `CONNECTOR_TOKEN_ISSUER`, `CONNECTOR_TOKEN_AUDIENCE` | yes | the connector token's `iss` and `aud` (`connector_token`), as Macro mints it: locally `local` and `connector-service-local`; dev and prod the authentication service's issuer and `connector-service-dev` / `-prod` |
 | `CONNECTOR_TOKEN_PUBLIC_KEYS` | yes | JSON array of `{kid, pem}` P-256 public keys the token is verified with; a `devtest-` kid (a dev test key for local stacks against deployed dev) is refused in prod |
 | `LOCAL_AWS_URL` | local only | LocalStack (`macro_aws_config`); refused unless local |

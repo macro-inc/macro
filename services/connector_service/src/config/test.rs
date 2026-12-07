@@ -22,6 +22,7 @@ const KEYS: &[&str] = &[
     "CONNECTOR_CIMD_PARTITIONS",
     "CONNECTOR_SESSION_PREFIX",
     "CONNECTOR_CALLBACK_FORWARD",
+    "CONNECTOR_EXTRA_CALLBACK_ORIGINS",
     "CONNECTOR_TOKEN_ISSUER",
     "CONNECTOR_TOKEN_AUDIENCE",
     "CONNECTOR_TOKEN_PUBLIC_KEYS",
@@ -357,6 +358,7 @@ fn local_config() -> Config {
         connector_cimd_partitions: Vec::new(),
         connector_session_prefix: None,
         connector_callback_forward: None,
+        connector_extra_callback_origins: Vec::new(),
         connector_token_issuer: "local".into(),
         connector_token_audience: "connector-service-local".into(),
         connector_token_public_keys: serde_json::from_str(&public_keys(&["local"])).expect("keys"),
@@ -612,4 +614,88 @@ fn a_dev_test_signing_key_loads_in_local_and_dev_and_is_refused_in_prod_naming_i
         ..hosted(Environment::Production)
     };
     assert!(production.settings().is_ok());
+}
+
+#[test]
+fn extra_callback_origins_load_in_local_and_dev_and_are_refused_in_prod() {
+    let env = Env::clear();
+    env.hosted_minimum();
+    env.set("ENVIRONMENT", "dev");
+    env.set(
+        "CONNECTOR_EXTRA_CALLBACK_ORIGINS",
+        r#"["https://stack.example.com:8443"]"#,
+    );
+    let settings = Config::from_env()
+        .expect("config loads")
+        .settings()
+        .expect("settings check");
+    let origins: Vec<String> = settings
+        .extra_callback_origins
+        .iter()
+        .map(|url| url.origin().ascii_serialization())
+        .collect();
+    assert_eq!(origins, vec!["https://stack.example.com:8443"]);
+
+    let unset = Config {
+        environment: Environment::Production,
+        connector_local_secrets_file: None,
+        connector_secret_ids: Some(vec!["connector/prod/service".to_owned()]),
+        ..local_config()
+    };
+    assert!(
+        unset
+            .settings()
+            .is_ok_and(|s| s.extra_callback_origins.is_empty())
+    );
+    let config = Config {
+        connector_extra_callback_origins: vec!["https://stack.example.com:8443".to_owned()],
+        ..unset
+    };
+    assert!(matches!(
+        config.settings(),
+        Err(ConfigError::ExtraCallbackOriginsInProduction)
+    ));
+
+    let local = Config {
+        connector_extra_callback_origins: vec!["http://localhost:3000".to_owned()],
+        ..local_config()
+    };
+    assert!(local.settings().is_ok());
+}
+
+#[test]
+fn an_extra_callback_origin_must_be_a_bare_origin() {
+    for bad in [
+        "https://stack.example.com/app",
+        "https://stack.example.com/?x=1",
+        "https://user@stack.example.com",
+        "stack.example.com",
+        "ftp://stack.example.com",
+        "",
+    ] {
+        let config = Config {
+            connector_extra_callback_origins: vec![bad.to_owned()],
+            ..local_config()
+        };
+        assert!(
+            matches!(config.settings(), Err(ConfigError::ExtraCallbackOrigin(ref t)) if t == bad),
+            "{bad:?}"
+        );
+    }
+    let dev_http = Config {
+        environment: Environment::Develop,
+        connector_local_secrets_file: None,
+        connector_secret_ids: Some(vec!["connector/dev/service".to_owned()]),
+        connector_extra_callback_origins: vec!["http://stack.example.com".to_owned()],
+        ..local_config()
+    };
+    assert!(matches!(
+        dev_http.settings(),
+        Err(ConfigError::ExtraCallbackOrigin(_))
+    ));
+    let dev_loopback = Config {
+        connector_extra_callback_origins: vec!["http://localhost:18999".to_owned()],
+        ..dev_http
+    };
+    assert!(dev_loopback.settings().is_ok());
 }

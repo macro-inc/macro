@@ -23,6 +23,7 @@ use connector_token::{KeyError, PublicKey, Verifier};
 pub use macro_env::Environment;
 use macro_env_var::env_vars;
 use serde::Deserialize;
+use service_urls::Url;
 
 env_vars! {
     /// The connector's own Postgres (not macrodb). A secret.
@@ -85,6 +86,13 @@ pub struct Config {
     /// own deployment uses `connectordev:443`). Refused when
     /// `ENVIRONMENT=prod`.
     pub connector_callback_forward: Option<String>,
+    /// Local development and dev only: more origins (besides
+    /// `AppServiceUrl`) a connect may send the browser back to, as a JSON
+    /// array of bare origins (`https://host[:port]`, no path), e.g. a local
+    /// Macro stack tested against dev's deployment. Unset is none. Refused
+    /// when `ENVIRONMENT=prod`.
+    #[macro_config_default(Vec::new())]
+    pub connector_extra_callback_origins: Vec<String>,
     /// The `iss` every caller's connector token must carry: the minting
     /// service's name (e.g. `authentication-service-dev.macro.com`).
     pub connector_token_issuer: String,
@@ -230,6 +238,9 @@ pub struct Settings {
     pub cimd_partitions: Vec<CimdPartition>,
     pub session_prefix: Option<SessionPrefix>,
     pub callback_forward: Option<CallbackForward>,
+    /// `CONNECTOR_EXTRA_CALLBACK_ORIGINS`, checked: callback origins besides
+    /// `AppServiceUrl` (never in production).
+    pub extra_callback_origins: Vec<Url>,
     /// Checks every caller's connector token.
     pub token_verifier: Verifier,
     pub session_ttl_secs: u64,
@@ -269,6 +280,16 @@ pub enum ConfigError {
     CallbackForwardInProduction,
     #[error("CONNECTOR_CALLBACK_FORWARD: {0}")]
     CallbackForward(#[from] connector_outbound::system::CallbackForwardError),
+    #[error(
+        "CONNECTOR_EXTRA_CALLBACK_ORIGINS is for local development and dev only and is refused \
+         in production"
+    )]
+    ExtraCallbackOriginsInProduction,
+    #[error(
+        "CONNECTOR_EXTRA_CALLBACK_ORIGINS: {0:?} is not a bare origin (https://host[:port], or \
+         http:// locally or on localhost; no path, query or credentials)"
+    )]
+    ExtraCallbackOrigin(String),
     #[error("{0} must be greater than zero")]
     Zero(&'static str),
     #[error(
@@ -308,6 +329,15 @@ impl Config {
             .clone()
             .map(CallbackForward::try_from)
             .transpose()?;
+
+        if production && !self.connector_extra_callback_origins.is_empty() {
+            return Err(ConfigError::ExtraCallbackOriginsInProduction);
+        }
+        let extra_callback_origins = self
+            .connector_extra_callback_origins
+            .iter()
+            .map(|text| bare_origin(text, self.environment))
+            .collect::<Result<Vec<_>, _>>()?;
 
         let every = |interval_secs: u64, batch: usize, names: (&'static str, &'static str)| {
             if interval_secs == 0 {
@@ -365,6 +395,7 @@ impl Config {
             cimd_partitions: self.connector_cimd_partitions.clone(),
             session_prefix,
             callback_forward,
+            extra_callback_origins,
             token_verifier,
             session_ttl_secs: self.session_ttl_secs,
             refresh_early_secs: self.refresh_early_secs,
@@ -413,4 +444,34 @@ const DEV_TEST_KID_PREFIX: &str = "devtest-";
 
 fn is_hosted(environment: Environment) -> bool {
     !matches!(environment, Environment::Local)
+}
+
+/// `text` as an origin: `https://host[:port]` (`http` only locally or on a
+/// loopback host) with
+/// nothing after it but an optional `/`.
+fn bare_origin(text: &str, environment: Environment) -> Result<Url, ConfigError> {
+    let refused = || ConfigError::ExtraCallbackOrigin(text.to_owned());
+    let url = Url::parse(text).map_err(|_| refused())?;
+    let scheme_ok = match url.scheme() {
+        "https" => true,
+        // A loopback listener (the `connector client connect` CLI) anywhere
+        // this is allowed; any http host only locally.
+        "http" => {
+            matches!(environment, Environment::Local)
+                || matches!(url.host_str(), Some("localhost" | "127.0.0.1"))
+        }
+        _ => false,
+    };
+    if !scheme_ok
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.path() != "/"
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || text.trim_end_matches('/') != url.origin().ascii_serialization()
+    {
+        return Err(refused());
+    }
+    Ok(url)
 }

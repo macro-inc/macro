@@ -245,7 +245,11 @@ fn service_config(settings: &Settings) -> Result<ServiceConfig, Report> {
         );
         hosted_origin
     });
-    let callback_origins: Vec<Url> = vec![AppServiceUrl::new()?.parse_url()?];
+    // Dev only (refused in production): e.g. a local Macro stack tested
+    // against dev's deployment.
+    let callback_origins: Vec<Url> = std::iter::once(AppServiceUrl::new()?.parse_url()?)
+        .chain(settings.extra_callback_origins.iter().cloned())
+        .collect();
 
     let alias_origins = if legacy_origin == public_origin {
         Vec::new()
