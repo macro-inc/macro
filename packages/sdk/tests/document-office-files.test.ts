@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { Macro } from '../src/macro';
+import { Macro, Presentation, PresentationChangedError } from '../src/macro';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {
@@ -12,12 +12,12 @@ const macro = () =>
     hosts: { storage: 'https://storage.example.test' },
   });
 
-/** Record each request and answer it with `body`. */
-function respondWith(body: unknown): Request[] {
+/** Record each request and answer it with `body` and `status`. */
+function respondWith(body: unknown, status = 200): Request[] {
   const requests: Request[] = [];
   globalThis.fetch = (async (input, init) => {
     requests.push(input instanceof Request ? input : new Request(input, init));
-    return Response.json(body);
+    return Response.json(body, { status });
   }) as typeof fetch;
   return requests;
 }
@@ -27,38 +27,68 @@ function target(request: Request): string {
   return `${request.method} ${url.pathname}${url.search}`;
 }
 
-test('readPresentation reads the requested slides as text', async () => {
-  const requests = respondWith({ content: 'Presentation: 3 slides' });
+test('a presentation reads the requested slides as structured data', async () => {
+  const structure = {
+    version: 4,
+    slideCount: 3,
+    width: 960,
+    height: 540,
+    layouts: [],
+    theme: { colors: [] },
+    slides: [],
+  };
+  const requests = respondWith(structure);
+  const client = macro();
 
-  const content = await macro()
-    .documents.byId('deck-1')
-    .readPresentation({ slides: [2, 3] });
+  const read = await client.documents
+    .presentation(client.documents.byId('deck-1'))
+    .read({ slides: [2, 3] });
 
-  expect(content).toBe('Presentation: 3 slides');
+  expect(read).toEqual(structure);
   expect(requests.map(target)).toEqual([
-    'GET /documents/deck-1/presentation?slide=2&slide=3',
+    'GET /documents/deck-1/presentation/structure?slide=2&slide=3',
   ]);
 });
 
-test('editPresentation sends the operations and returns what changed', async () => {
+test('a presentation describes the requested slides as text', async () => {
+  const requests = respondWith({ content: 'Presentation: 3 slides' });
+  const client = macro();
+
+  const content = await client.documents
+    .presentation(client.documents.byId('deck-1'))
+    .describe({ slides: [2] });
+
+  expect(content).toBe('Presentation: 3 slides');
+  expect(requests.map(target)).toEqual([
+    'GET /documents/deck-1/presentation?slide=2',
+  ]);
+});
+
+test('applyEdits sends the operations and expected version, and returns the new version', async () => {
   const requests = respondWith({
     documentId: 'deck-1',
     created: [{ slide: 257 }],
     structureChanged: true,
     changedSlides: 'Slide 2 (id 257): Appendix',
+    version: 5,
   });
+  const client = macro();
 
-  const outcome = await macro()
-    .documents.byId('deck-1')
-    .editPresentation([
-      { op: 'setText', slide: 256, shape: 2, text: 'Quarterly results' },
-      { op: 'addSlide', after: 256, title: 'Appendix' },
-    ]);
+  const edited = await client.documents
+    .presentation(client.documents.byId('deck-1'))
+    .applyEdits(
+      [
+        { op: 'setText', slide: 256, shape: 2, text: 'Quarterly results' },
+        { op: 'addSlide', after: 256, title: 'Appendix' },
+      ],
+      { expectedVersion: 4 },
+    );
 
-  expect(outcome).toEqual({
+  expect(edited).toEqual({
+    version: 5,
     created: [{ slide: 257 }],
     structureChanged: true,
-    changedSlides: 'Slide 2 (id 257): Appendix',
+    webUrl: 'https://macro.com/app/pptx/deck-1',
   });
   expect(requests.map(target)).toEqual([
     'POST /documents/deck-1/presentation/edits',
@@ -68,10 +98,27 @@ test('editPresentation sends the operations and returns what changed', async () 
       { op: 'setText', slide: 256, shape: 2, text: 'Quarterly results' },
       { op: 'addSlide', after: 256, title: 'Appendix' },
     ],
+    expectedVersion: 4,
   });
 });
 
-test('copyPresentation creates the edited copy and returns its handle', async () => {
+test('applyEdits on a deck that changed since the expected version throws PresentationChangedError', async () => {
+  respondWith(
+    { message: 'the presentation changed since version 4 (now 5)' },
+    409,
+  );
+  const client = macro();
+
+  const edit = client.documents
+    .presentation(client.documents.byId('deck-1'))
+    .applyEdits([{ op: 'setText', slide: 256, shape: 2, text: 'Stale' }], {
+      expectedVersion: 4,
+    });
+
+  await expect(edit).rejects.toBeInstanceOf(PresentationChangedError);
+});
+
+test('copyEdited creates the edited copy and returns its presentation', async () => {
   const requests = respondWith({
     documentId: 'deck-2',
     created: [],
@@ -82,14 +129,14 @@ test('copyPresentation creates the edited copy and returns its handle', async ()
   const project = client.projects.byId('project-1');
 
   const copy = await client.documents
-    .byId('deck-1')
-    .copyPresentation('Results (French)', {
+    .presentation(client.documents.byId('deck-1'))
+    .copyEdited('Results (French)', {
       project,
       operations: [{ op: 'setText', slide: 256, shape: 2, text: 'Résultats' }],
     });
 
-  expect(copy.document.id).toBe('deck-2');
-  expect(copy.changedSlides).toBe('Slide 1 (id 256): Résultats');
+  expect(copy.presentation).toBeInstanceOf(Presentation);
+  expect(copy.presentation.id).toBe('deck-2');
   expect(requests.map(target)).toEqual([
     'POST /documents/deck-1/presentation/copy',
   ]);
