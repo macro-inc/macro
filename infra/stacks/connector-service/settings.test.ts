@@ -36,6 +36,7 @@ describe('stack config', () => {
     expect([...dev.keys()].sort()).toEqual([
       'aws:allowedAccountIds',
       'aws:region',
+      'connector-service:deployPrincipalArn',
       'connector-service:privateHostname',
       'connector-service:publicHostnames',
       'connector-service:tokenIssuer',

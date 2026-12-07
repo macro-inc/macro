@@ -13,3 +13,8 @@ config:
   connector-service:privateHostname: connector.macro-internal.com
   # The `iss` of the Macro-minted tokens the service accepts.
   connector-service:tokenIssuer: authentication-service.macro.com
+  # The IAM principal CI deploys as (the AWS_ACCESS_KEY secret of the deploy
+  # workflows): the only principal besides break-glass allowed to change the
+  # connector keys' policies. Inferred from IAM (an Administrators user whose
+  # key CI uses); confirm before the first deploy.
+  connector-service:deployPrincipalArn: arn:aws:iam::569036502058:user/cdk-deploy-user
