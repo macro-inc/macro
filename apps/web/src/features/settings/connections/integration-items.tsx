@@ -2,7 +2,7 @@ import { SlackImport } from '@app/features/slack-import/slack-import';
 import { toast } from '@core/component/Toast/Toast';
 import { ConnectedAppIcon } from '@core/connectors/ConnectedAppIcon';
 import { createConnectAction } from '@core/connectors/connect-action';
-import { announceRemoval } from '@core/connectors/removal';
+import { announceTo } from '@core/connectors/removal';
 import { ENABLE_EMAIL } from '@core/constant/featureFlags';
 import { useEmailLinks } from '@core/email-link';
 import { BetaBadge } from '@core/email-link/BetaBadge';
@@ -218,11 +218,8 @@ export function useGithubItem(
   const startConnect = () => fireAndForget(connect(), 'github-settings');
   const disconnect = () =>
     remove.mutate(
-      { key: GITHUB_CONNECTOR_KEY },
-      {
-        onSuccess: (removed) => announceRemoval('GitHub', removed),
-        onError: () => toast.failure('Failed to disconnect GitHub'),
-      }
+      { key: GITHUB_CONNECTOR_KEY, announce: announceTo('GitHub') },
+      { onError: () => toast.failure('Failed to disconnect GitHub') }
     );
 
   function Actions() {
@@ -312,9 +309,9 @@ export function useGithubItem(
       return status();
     },
     get statusLabel() {
-      return capability()?.status === 'action-required'
-        ? 'Reconnect required'
-        : undefined;
+      const held = capability();
+      if (held?.status === 'action-required') return 'Reconnect required';
+      return held && connectedAccountStatus(held.status, held.accountLabel);
     },
     Actions,
   };

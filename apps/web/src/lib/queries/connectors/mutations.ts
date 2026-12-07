@@ -7,6 +7,7 @@ import { cognitionApiServiceClient } from '@service-cognition/client';
 import type {
   AddServerRequest,
   Connector,
+  RemovedConnector,
 } from '@service-cognition/generated/schemas';
 import { useMutation } from '@tanstack/solid-query';
 import {
@@ -85,12 +86,25 @@ export function useUpdateConnectorMutation() {
   }));
 }
 
-async function removeConnector(variables: Target) {
+type RemoveVariables = Target & {
+  /**
+   * Told what became of the grant once the removal lands. Runs with the
+   * mutation, not its caller: the row that asked is usually gone by then
+   * (the removal drops it at once), and with it any `mutate` callback.
+   */
+  announce?: (removed: RemovedConnector) => void;
+};
+
+async function removeConnector(variables: RemoveVariables) {
   return await Telemetry.span('connector.remove', async (span) => {
     span.setAttr('connector.kind', variables.key.split('/')[0] ?? '');
     span.setAttr('connector.managed', variables.account !== undefined);
+    const { key, account } = variables;
     const removed = await throwOnErr(
-      async () => await cognitionApiServiceClient.removeConnector(variables)
+      async () =>
+        await cognitionApiServiceClient.removeConnector(
+          account === undefined ? { key } : { key, account }
+        )
     );
     span.setAttr('connector.revocation', removed.revocation);
     return removed;
@@ -127,9 +141,17 @@ export function useRemoveConnectorMutation() {
   return useMutation(() => ({
     mutationFn: removeConnector,
     onMutate: applyRemove,
+    onSuccess: announceRemoved,
     onError: rollback,
     onSettled: settleRemove,
   }));
+}
+
+function announceRemoved(
+  removed: RemovedConnector,
+  variables: RemoveVariables
+) {
+  variables.announce?.(removed);
 }
 
 type AddVariables = AddServerRequest & { account?: string };

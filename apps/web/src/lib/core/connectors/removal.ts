@@ -30,6 +30,14 @@ export function removalNotice(
   };
 }
 
+/** {@link announceRemoval} for `app`, to hand a removal as its `announce`. */
+export function announceTo(
+  app: string,
+  words?: RemovalWords
+): (removed: RemovedConnector) => void {
+  return (removed) => announceRemoval(app, removed, words);
+}
+
 /** Toast {@link removalNotice} for a finished removal of `app`. */
 export function announceRemoval(
   app: string,

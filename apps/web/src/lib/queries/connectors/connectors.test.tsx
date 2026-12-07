@@ -196,6 +196,34 @@ describe('useConnectors', () => {
     );
     expect(mocks.invalidateSoup).toHaveBeenCalledOnce();
   });
+
+  it('tells the caller what became of the grant after the caller is gone', async () => {
+    // The row that asks is dropped from the list at once and unmounts
+    // before the answer: a `mutate` callback would never run.
+    let answer!: (
+      value: Awaited<ReturnType<typeof client.removeConnector>>
+    ) => void;
+    client.removeConnector.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      })
+    );
+    const announce = vi.fn();
+    const { connectors, remove } = renderConnectors();
+    await loaded(connectors);
+    remove.mutate({ key: 'app/linear', announce });
+    await vi.waitFor(() =>
+      expect(client.removeConnector).toHaveBeenCalledWith({ key: 'app/linear' })
+    );
+    dispose?.();
+    dispose = undefined;
+
+    answer(ok({ revocation: 'notRevocable' }));
+
+    await vi.waitFor(() =>
+      expect(announce).toHaveBeenCalledWith({ revocation: 'notRevocable' })
+    );
+  });
 });
 
 describe("a teammate's connectors", () => {

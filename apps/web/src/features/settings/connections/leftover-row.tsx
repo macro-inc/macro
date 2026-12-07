@@ -1,7 +1,7 @@
 import { toast } from '@core/component/Toast/Toast';
 import { ConnectedAppIcon } from '@core/connectors/ConnectedAppIcon';
 import { createConnectAction } from '@core/connectors/connect-action';
-import { announceRemoval } from '@core/connectors/removal';
+import { announceTo } from '@core/connectors/removal';
 import { fireAndForget } from '@core/util/fireAndForget';
 import PlugIcon from '@icon/system/regular/plug.svg';
 import {
@@ -59,12 +59,13 @@ export function LeftoverRow(props: { leftover: Leftover }) {
 
   const remove = (connected: boolean) =>
     removal.mutate(
-      { key: props.leftover.key },
       {
-        onSuccess: (removed) => {
-          // Only a connection held access worth revoking.
-          if (connected) announceRemoval(props.leftover.title, removed);
-        },
+        key: props.leftover.key,
+        // Only a connection held access worth revoking. The row is gone
+        // before the answer, so the mutation tells the user, not the row.
+        announce: connected ? announceTo(props.leftover.title) : undefined,
+      },
+      {
         onError: () =>
           toast.failure(
             connected ? 'Failed to disconnect' : 'Failed to remove'
