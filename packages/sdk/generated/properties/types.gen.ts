@@ -1159,9 +1159,9 @@ export type BulkUpdateEntityPropertyOptionsData = {
 
 export type BulkUpdateEntityPropertyOptionsErrors = {
     /**
-     * Invalid request, a property is not multi-select, or an option does not belong to its property
+     * Invalid request, invalid options, or DEPENDENCY_OPTION_DELTA_UNSUPPORTED for Blocked by/Blocking. Use PUT /properties/entities/{entity_type}/{entity_id}/{property_id} with add_ids/remove_ids for dependencies.
      */
-    400: unknown;
+    400: string;
     /**
      * No edit access to the entity
      */
@@ -1171,6 +1171,8 @@ export type BulkUpdateEntityPropertyOptionsErrors = {
      */
     500: unknown;
 };
+
+export type BulkUpdateEntityPropertyOptionsError = BulkUpdateEntityPropertyOptionsErrors[keyof BulkUpdateEntityPropertyOptionsErrors];
 
 export type BulkUpdateEntityPropertyOptionsResponses = {
     /**
@@ -1366,9 +1368,9 @@ export type BulkUpdateEntitiesPropertyOptionsData = {
 
 export type BulkUpdateEntitiesPropertyOptionsErrors = {
     /**
-     * Invalid request, the property is not multi-select, or an option does not belong to the property
+     * Invalid request, invalid options, or DEPENDENCY_OPTION_DELTA_UNSUPPORTED for Blocked by/Blocking. Use PUT /properties/entities/{entity_type}/{entity_id}/{property_id} with add_ids/remove_ids for dependencies.
      */
-    400: unknown;
+    400: string;
     /**
      * Unauthenticated
      */
@@ -1378,6 +1380,8 @@ export type BulkUpdateEntitiesPropertyOptionsErrors = {
      */
     500: unknown;
 };
+
+export type BulkUpdateEntitiesPropertyOptionsError = BulkUpdateEntitiesPropertyOptionsErrors[keyof BulkUpdateEntitiesPropertyOptionsErrors];
 
 export type BulkUpdateEntitiesPropertyOptionsResponses = {
     /**

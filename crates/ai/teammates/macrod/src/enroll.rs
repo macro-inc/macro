@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 use rootcause::prelude::ResultExt as _;
 use {
     hosted_runtimes_core::enrollment::Enrollment,
+    hosted_runtimes_core::enrollment::EnrollmentClaim,
     hosted_runtimes_core::enrollment::EnrollmentGeneration,
 };
 
@@ -148,7 +149,6 @@ async fn run_enroll_with_host<Guard>(
     };
     let marker = paths.at(ENROLLED_MARKER);
     let telemetry_env = paths.at(crate::telemetry::TELEMETRY_ENV);
-    let runtime_bucket = paths.at(RUNTIME_BUCKET_URL);
     let enrolled = read_marker(&marker)?;
     let read = read_enrollment(&options.from, &paths).await?;
     let exporter = read.as_ref().and_then(telemetry_exporter);
@@ -187,10 +187,6 @@ async fn run_enroll_with_host<Guard>(
         // Before the marker: once it is written a retry stops at "already
         // enrolled", so failed settings would never be written.
         write_telemetry_env(&telemetry_env, exporter.as_ref())?;
-        write_runtime_bucket_url(
-            &runtime_bucket,
-            enrollment.deployment.runtime_bucket_url.as_ref(),
-        )?;
         enroll(&options, host, &marker, &enrollment).await
     }
     .instrument(span.clone())
@@ -273,37 +269,6 @@ fn write_telemetry_env(
             _ => {}
         },
     }
-    Ok(())
-}
-
-/// Where the enrollment's teammate runtime bucket is recorded for the agent
-/// runtime updater (`nix/macro-box/files/agent-runtime-update`, which names
-/// the same path): the one origin it downloads bundles from. Root's, like
-/// the marker beside it; the updater runs as root.
-pub const RUNTIME_BUCKET_URL: &str = "/var/lib/macrod/runtime-bucket-url";
-
-/// Record the enrollment's runtime bucket, without a trailing slash, or
-/// remove the record when this enrollment names none (the updater then keeps
-/// the deployed bucket). Not a secret.
-fn write_runtime_bucket_url(path: &Path, url: Option<&service_urls::Url>) -> rootcause::Result<()> {
-    use std::os::unix::fs::PermissionsExt as _;
-    let Some(url) = url else {
-        return match std::fs::remove_file(path) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(rootcause::report!(
-                "could not remove {}: {error}",
-                path.display()
-            )),
-            _ => Ok(()),
-        };
-    };
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .context(format!("could not create {}", parent.display()))?;
-    }
-    std::fs::write(path, format!("{}\n", url.as_str().trim_end_matches('/')))
-        .context(format!("could not write {}", path.display()))?;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o644))
-        .context(format!("could not set the mode of {}", path.display()))?;
     Ok(())
 }
 
@@ -453,9 +418,18 @@ fn write_config(
 /// earlier enrollment's pairing is replaced.
 #[tracing::instrument(name = "macrod.enroll.claim", skip_all, fields(attempts = tracing::field::Empty), err)]
 async fn ensure_credentials(path: &Path, enrollment: &Enrollment) -> rootcause::Result<()> {
+    // An agent's computer runs the teammate guest daemon, which claims its
+    // own credential; its enrollment has no pairing for macrod.
+    let EnrollmentClaim::Person {
+        pairing_id,
+        device_secret,
+    } = &enrollment.claim
+    else {
+        rootcause::bail!("this enrollment is an agent teammate's computer's, which runs no macrod");
+    };
     let config = Config::load(path)?;
     if config.credentials.as_ref().is_some_and(|credentials| {
-        credentials.is_valid() && credentials.pairing_id == Some(enrollment.pairing_id)
+        credentials.is_valid() && credentials.pairing_id == Some(*pairing_id)
     }) {
         tracing::info!("credential already stored; skipping the claim");
         return Ok(());
@@ -467,13 +441,10 @@ async fn ensure_credentials(path: &Path, enrollment: &Enrollment) -> rootcause::
     loop {
         attempts += 1;
         tracing::Span::current().record("attempts", attempts);
-        match client
-            .claim(enrollment.pairing_id, enrollment.device_secret.expose())
-            .await
-        {
+        match client.claim(*pairing_id, device_secret.expose()).await {
             Ok(ClaimStatus::Claimed(credentials)) => {
                 let credentials = HarnessCredentials {
-                    pairing_id: Some(enrollment.pairing_id),
+                    pairing_id: Some(*pairing_id),
                     ..credentials
                 };
                 ConfigForm::load(path)?.persist_credentials(&credentials)?;

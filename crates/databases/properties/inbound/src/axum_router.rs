@@ -103,7 +103,8 @@ pub type PropertyTeamExtractor<A, Auth> = OptionalMacroUserTeamExtractorV2<Membe
 /// Map a domain [`PropertiesErr`] to the HTTP status code it represents.
 pub fn properties_err_status(e: &PropertiesErr) -> StatusCode {
     match e {
-        PropertiesErr::Validation(_)
+        PropertiesErr::DependencyOptionDeltaUnsupported
+        | PropertiesErr::Validation(_)
         | PropertiesErr::TaskCompletionBlocked
         | PropertiesErr::DependencyCycle
         | PropertiesErr::DependencySelfReference => StatusCode::BAD_REQUEST,

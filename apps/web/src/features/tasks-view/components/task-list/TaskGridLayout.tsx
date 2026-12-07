@@ -93,6 +93,7 @@ type TaskGridLayoutProps = Omit<LayoutProps, 'entity'> & {
   entity: TaskEntityWithProperties;
   onFilterByTag?: (optionId: string) => void;
   onFilterByAssignee?: (userId: string) => void;
+  onFilterByProject?: (projectId: string) => void;
   compact?: boolean;
   calendar: Accessor<DateBucketBoundaries>;
   referencePropertyIds?: readonly string[];
@@ -135,6 +136,11 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
         (column) => column.id === id
       )
     );
+
+  const propertyFilter = (id: TaskGridColumn['id']) => {
+    if (id === 'assignees') return props.onFilterByAssignee;
+    if (id === 'initiative') return props.onFilterByProject;
+  };
 
   const saveMutation = useBulkSaveEntityPropertiesMutation();
 
@@ -350,11 +356,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                     property={
                       propertyMap().get(col.defId) ?? buildStubProperty(col)
                     }
-                    onFilterByUser={
-                      col.id === 'assignees'
-                        ? props.onFilterByAssignee
-                        : undefined
-                    }
+                    onFilterByEntity={propertyFilter(col.id)}
                   />
                 </Entity.Slot>
               )}

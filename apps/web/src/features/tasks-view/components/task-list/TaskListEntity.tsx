@@ -62,6 +62,7 @@ type TaskListEntityProps = Omit<BaseListEntityProps, 'entity'> & {
   onFilterByTag?: (optionId: string) => void;
   /** Called when "Filter by" is clicked in an assignee's hover card. */
   onFilterByAssignee?: (userId: string) => void;
+  onFilterByProject?: (projectId: string) => void;
 };
 
 function MaybeEntityRow(props: {
@@ -142,6 +143,7 @@ export function TaskListEntity(props: TaskListEntityProps) {
     dependencyLoad: props.dependencyLoad,
     onFilterByTag: props.onFilterByTag,
     onFilterByAssignee: props.onFilterByAssignee,
+    onFilterByProject: props.onFilterByProject,
   });
 
   const draggable = createEntityDraggable({

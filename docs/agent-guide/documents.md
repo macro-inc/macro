@@ -3681,6 +3681,13 @@ from `apps/web`. In traces, `editor.undo` / `editor.redo` carry
 Loro's undo and the mirror read, and `editor.history.apply` lasts until the
 reconciled editor update commits.
 
+The same suite checks that focusing a collaborative editor with
+`CAN_UNDO_COMMAND`/`CAN_REDO_COMMAND` listeners registered commits once: one
+focus callback, at most two awareness updates and no `Maximum call stack`
+error. Code that runs inside an update listener reads
+`editor.getEditorState().read(fn, { editor })`, never `editor.read()`, which
+commits any pending update and runs every update listener again.
+
 For in-place collaborative edits, open a disposable Markdown document in two
 editors. Change an existing equation in one, then type alongside it in the
 other. Verify both editors show the new equation and the added text, and

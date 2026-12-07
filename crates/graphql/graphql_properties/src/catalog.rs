@@ -288,7 +288,8 @@ fn catalog_error(err: PropertiesErr) -> async_graphql::Error {
     };
     let code = match &err {
         PropertiesErr::Validation(_) | PropertiesErr::StatusActionUnavailable => "BAD_REQUEST",
-        PropertiesErr::DependencyCycle
+        PropertiesErr::DependencyOptionDeltaUnsupported
+        | PropertiesErr::DependencyCycle
         | PropertiesErr::DependencySelfReference
         | PropertiesErr::DependencyAccessDenied => {
             return crate::task_dependencies::task_property_error(

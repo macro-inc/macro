@@ -684,10 +684,21 @@ async fn task_status_policy_rejection_is_typed_and_retained_completion_succeeds(
         }
     }
     sqlx::query!(
-        "UPDATE entity_properties SET values = $1 WHERE entity_id = $2 AND property_definition_id = $3",
-        serde_json::json!({"type": "EntityReference", "value": [{"entity_type": "TASK", "entity_id": b.to_string()}]}),
-        a.to_string(), SystemPropertyKey::DEPENDS_ON_UUID,
-    ).execute(&pool).await?;
+        "INSERT INTO task_dependency_edges
+         (dependent_task_id, blocker_task_id, dependent_property_id, blocking_property_id)
+         SELECT $1, $2, dependent.id, blocker.id
+         FROM entity_properties dependent, entity_properties blocker
+         WHERE dependent.entity_id = $1::uuid::text AND dependent.entity_type = 'TASK'
+           AND dependent.property_definition_id = $3
+           AND blocker.entity_id = $2::uuid::text AND blocker.entity_type = 'TASK'
+           AND blocker.property_definition_id = $4",
+        a,
+        b,
+        SystemPropertyKey::DEPENDS_ON_UUID,
+        SystemPropertyKey::BLOCKING_UUID,
+    )
+    .execute(&pool)
+    .await?;
     let repo = PgSystemPropertiesRepository::new(pool.clone());
     let error = repo
         .update_task_status(&a.to_string(), StatusOption::Completed)

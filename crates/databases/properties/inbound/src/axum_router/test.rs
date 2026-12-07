@@ -636,6 +636,83 @@ fn properties_router(
 }
 
 #[tokio::test]
+async fn bulk_option_endpoints_reject_dependency_deltas_with_plain_text_code() {
+    use system_properties_core::model::SystemPropertyKey;
+
+    for property_id in [
+        SystemPropertyKey::DEPENDS_ON_UUID,
+        SystemPropertyKey::BLOCKING_UUID,
+    ] {
+        for (add_option_ids, remove_option_ids) in [
+            (vec![Uuid::from_u128(0xB2)], vec![]),
+            (vec![], vec![Uuid::from_u128(0xB3)]),
+        ] {
+            for entities in [
+                vec![],
+                vec![serde_json::json!({"entity_type": "DOCUMENT", "entity_id": "doc-denied"})],
+                vec![serde_json::json!({"entity_type": "DOCUMENT", "entity_id": "doc-granted"})],
+            ] {
+                let service = PropertiesServiceImpl::new(
+                    MockPropertiesRepo::new(),
+                    None::<MockPermissionService>,
+                    None::<MockNotificationService>,
+                );
+                let body = serde_json::json!({
+                    "entities": entities,
+                    "property_id": property_id,
+                    "add_option_ids": add_option_ids,
+                    "remove_option_ids": remove_option_ids,
+                });
+                let request = Request::builder()
+                    .method("POST")
+                    .uri("/options/bulk")
+                    .header(header::AUTHORIZATION, "Bearer valid")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(body.to_string()))
+                    .expect("request should be valid");
+                let response = properties_router(service, FakeEntityAccessService::default())
+                    .oneshot(request)
+                    .await
+                    .expect("request should complete");
+                assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+                let message = response_body(response).await;
+                assert!(message.starts_with("DEPENDENCY_OPTION_DELTA_UNSUPPORTED:"));
+                assert!(message.contains("add_ids/remove_ids"));
+            }
+
+            let service = PropertiesServiceImpl::new(
+                MockPropertiesRepo::new(),
+                None::<MockPermissionService>,
+                None::<MockNotificationService>,
+            );
+            let body = serde_json::json!({
+                "properties": [
+                    {"property_id": Uuid::from_u128(0xA1), "add_option_ids": [Uuid::from_u128(0xB1)]},
+                    {"property_id": property_id, "add_option_ids": add_option_ids, "remove_option_ids": remove_option_ids},
+                ],
+            });
+            let request = Request::builder()
+                .method("POST")
+                .uri("/entities/DOCUMENT/doc1/options/bulk")
+                .header(header::AUTHORIZATION, "Bearer valid")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .expect("request should be valid");
+            let response = properties_router(service, FakeEntityAccessService::default())
+                .oneshot(request)
+                .await
+                .expect("request should complete");
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+            assert!(
+                response_body(response)
+                    .await
+                    .starts_with("DEPENDENCY_OPTION_DELTA_UNSUPPORTED:")
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn bulk_options_across_entities_skips_denied_and_applies_granted() {
     use properties_core::model::EntityPropertyOptionSelection;
 
@@ -1157,6 +1234,10 @@ fn taken_names_and_values_are_conflicts_and_blank_values_bad_requests() {
     assert_eq!(
         properties_err_status(&PropertiesErr::DependencyAccessDenied),
         StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        properties_err_status(&PropertiesErr::DependencyOptionDeltaUnsupported),
+        StatusCode::BAD_REQUEST
     );
 }
 

@@ -31,6 +31,7 @@ live in `crates/importers/import`.
 - Import access tests run the real `ToolEntityCreator` → owning service →
   Postgres path (`src/tool_context/test/import_link_access.rs`); mock external
   endpoints, never permission resolution.
+- Keep `harnesses_core/test-utils` and `connectors_outbound/test-fakes` on dev-dependencies; standalone tests need both without enabling fakes in service builds.
 - Every host hands `ImportJobs` over at shutdown so running imports move to
   another process.
 

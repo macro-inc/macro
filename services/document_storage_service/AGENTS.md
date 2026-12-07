@@ -1,8 +1,7 @@
 # document_storage_service
 
-DSS composes document/item CRUD and cross-entity APIs. Soup GraphQL lives in
-`crates/graphql/graphql_soup`; mounted domains own policy. Content lives in
-`crates/documents/collab_surface` and `services/sync_service`.
+DSS composes document/item CRUD and cross-entity APIs; domains own policy.
+Soup GraphQL: `crates/graphql/graphql_soup`. Content: `crates/documents/collab_surface` and `services/sync_service`.
 
 ## Gotchas
 - Automated task-status delegation: [README](README.md#task-status-delegation).
@@ -14,13 +13,13 @@ DSS composes document/item CRUD and cross-entity APIs. Soup GraphQL lives in
 - GraphQL refuses programs and every agent-session scope; REST `/items` and
   `/search` hide Macro sign-in emails from programs. A new sharing field must
   join `agent_correlation::context::refuse_sharing`.
-- PR detail and Soup reads hydrate sync-owned native stacks from PostgreSQL,
-  resolving optional Macro record IDs within the source; never call GitHub to
-  populate a stack during a read.
+- PR detail/Soup hydrate sync-owned native stacks from PostgreSQL, resolving
+  optional Macro IDs at source; never call GitHub during reads.
 - PostHog gates fail closed (`enable-time-tracking`, `enable-passwords-v1`,
   `enable-programmatic-calls`, `enable-crm-thread-exclusions` on writes); a
   local stack turns time tracking and Passwords on without PostHog. The
   stream kill switch `disable-soup-sync-stream` fails open.
+  `enable-soup-source-items` is read only at startup.
 - Passwords: `OPENBAO_ADDRESS`, `PASSWORDS_JWT_ISSUER` and
   `PASSWORDS_JWT_SIGNING_KEY` go together (partial config fails startup);
   values stay in OpenBao; account or membership deletion never erases items.

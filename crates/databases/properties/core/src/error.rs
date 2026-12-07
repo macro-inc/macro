@@ -28,6 +28,12 @@ pub enum PropertiesErr {
     #[error("Access denied to task dependency endpoint")]
     DependencyAccessDenied,
 
+    /// Generic option deltas cannot write the canonical task dependency graph.
+    #[error(
+        "DEPENDENCY_OPTION_DELTA_UNSUPPORTED: Use PUT /properties/entities/{{entity_type}}/{{entity_id}}/{{property_id}} with add_ids/remove_ids for task dependencies"
+    )]
+    DependencyOptionDeltaUnsupported,
+
     /// Atomic storage admission rejected a blocked task's completion.
     #[error("Task is blocked")]
     TaskCompletionBlocked,

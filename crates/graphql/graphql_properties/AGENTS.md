@@ -13,12 +13,11 @@ depend on its service trait and models, never its adapters.
 - Forward `SetEntityPropertyInput.addIds`/`removeIds` as deltas while retaining legacy `value`; use transactional reciprocal IDs rather than pre/post reads.
 - Blocking writes use `set_task_blocking_with_effects` with a primary View receipt; Blocked by and ordinary setters retain Edit checks.
 - Project individual blocker facts only with View receipts; preserve aggregate `isBlocked` without exposing inaccessible blockers.
-- Map typed dependency contention to retryable `DEPENDENCY_BUSY`, endpoint denial to `DEPENDENCY_FORBIDDEN`, and completion rejection to `TASK_BLOCKED` through wrapped report contexts; do not classify display text.
+- Map wrapped dependency errors to `DEPENDENCY_BUSY` (retryable), `DEPENDENCY_FORBIDDEN`, `TASK_BLOCKED`, or `DEPENDENCY_OPTION_DELTA_UNSUPPORTED`; never classify display text.
 
-- Catalog mutations (`src/catalog.rs`) make the same properties-service call
-  as their REST route, with the same team receipt and managed-definition
-  guard (`properties::ManagedTeamDefinitions`). A new catalog write is a
-  `PropertyCatalogWriter` method with a refusing default.
+- Catalog mutations (`src/catalog.rs`) call the same properties-domain method
+  as REST, with the same team receipt and managed-definition policy. Add writes
+  through `PropertyCatalogWriter`, whose defaults refuse them.
 - Refusals carry `extensions.code` (`BAD_REQUEST`, `NOT_FOUND`, `CONFLICT`,
   `FORBIDDEN`, `INTERNAL`); a conflict names what it hit in
   `extensions.reason` (`RESERVED_NAME`, `NAME_TAKEN`, `OPTION_VALUE_TAKEN`).

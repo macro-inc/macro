@@ -10,6 +10,7 @@ import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { UserContextProvider } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { onElementConnect } from '@core/util/onElementConnect';
+import { mergeRegister } from '@lexical/utils';
 import { createLoroManager } from '@macro-inc/collaboration/collab/manager';
 import {
   type LiveSyncSource,
@@ -26,11 +27,15 @@ import {
   $getRoot,
   $isElementNode,
   $setSelection,
+  CAN_REDO_COMMAND,
+  CAN_UNDO_COMMAND,
+  COMMAND_PRIORITY_LOW,
   type LexicalEditor,
 } from 'lexical';
 import { okAsync } from 'neverthrow';
 import { createEffect, createSignal, onCleanup, Show } from 'solid-js';
 import { render } from 'solid-js/web';
+import { TableSelectionActionBar } from '../../component/misc/TableSelectionActionBar';
 import type { MarkdownEditorErrors } from '../../constants';
 import {
   createLexicalWrapper,
@@ -54,6 +59,14 @@ declare global {
       armUndoTimer: (expected: string) => void;
       /** The ms the armed timer measured. */
       undoTime: () => Promise<number>;
+      /**
+       * Focuses the editor while undo state listeners are registered, and
+       * counts the focus callback's runs and the awareness updates sent.
+       */
+      focusWithUndoStateListeners: () => Promise<{
+        callbacks: number;
+        awarenessPushes: number;
+      }>;
     };
   }
 }
@@ -74,12 +87,15 @@ function Fixture() {
   );
   const documentId = 'large-undo';
   const loroManager = createLoroManager(MARKDOWN_LORO_SCHEMA, { documentId });
+  let awarenessPushes = 0;
   const source: LiveSyncSource = {
     documentId,
     status: () => SyncSourceStatus.Connected,
     listen: (_listener: (event: SyncSourceEvent) => void) => () => {},
     pushUpdate: async () => true,
-    pushAwareness: () => {},
+    pushAwareness: () => {
+      awarenessPushes += 1;
+    },
     registerPeerId: () => {},
     requestUpdatesSince: () => okAsync(new Uint8Array()),
     requestSnapshot: () => okAsync(new Uint8Array()),
@@ -154,6 +170,36 @@ function Fixture() {
       });
     },
     undoTime: () => undoTime ?? Promise.reject(new Error('timer not armed')),
+    focusWithUndoStateListeners: () => {
+      const target = editor;
+      if (!target) throw new Error('no editor');
+      const unregister = mergeRegister(
+        target.registerCommand(
+          CAN_UNDO_COMMAND,
+          () => false,
+          COMMAND_PRIORITY_LOW
+        ),
+        target.registerCommand(
+          CAN_REDO_COMMAND,
+          () => false,
+          COMMAND_PRIORITY_LOW
+        )
+      );
+      const pushesBefore = awarenessPushes;
+      let callbacks = 0;
+      target.focus(() => {
+        callbacks += 1;
+      });
+      return new Promise((resolve) =>
+        setTimeout(() => {
+          unregister();
+          resolve({
+            callbacks,
+            awarenessPushes: awarenessPushes - pushesBefore,
+          });
+        }, 100)
+      );
+    },
   };
 
   return (
@@ -243,6 +289,8 @@ function Editor(props: {
           canEdit={() => true}
           editorError={editorError}
         />
+        {/* Its update listener reads the editor too, so the focus check covers it. */}
+        <TableSelectionActionBar />
       </div>
     </LexicalWrapperContext.Provider>
   );
