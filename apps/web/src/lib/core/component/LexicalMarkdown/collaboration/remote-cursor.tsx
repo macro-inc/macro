@@ -1,3 +1,4 @@
+import { usePaneLive } from '@components/app/split-layout/pane-activity';
 import { DEV_MODE_ENV } from '@core/constant/featureFlags';
 import { idToEmail } from '@core/user';
 import { createDOMRange, createRectsFromDOMRange } from '@lexical/selection';
@@ -17,6 +18,7 @@ import {
   type JSXElement,
   on,
   type Setter,
+  untrack,
 } from 'solid-js';
 import { For, Portal } from 'solid-js/web';
 import type { FloatingStyle } from '../plugins/find-and-replace';
@@ -207,7 +209,22 @@ export function useRemoteCursors(
     RemoteCursorWithStyle[]
   >([]);
 
+  // Placing a cursor reads layout; in a background tab that forces layout of
+  // the hidden editor on every collaborator keystroke. Place them once on show.
+  const live = usePaneLive();
+  let stale = false;
+  createEffect(
+    on(live, (isLive) => {
+      if (isLive && stale) refreshRemoteCursors();
+    })
+  );
+
   const refreshRemoteCursors = () => {
+    if (!untrack(live)) {
+      stale = true;
+      return;
+    }
+    stale = false;
     const remoteCursorState = props.awareness.remote();
     if (!remoteCursorState) {
       warn("couldn't get remote cursor state");

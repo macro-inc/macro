@@ -1,3 +1,4 @@
+import { usePaneShown } from '@components/app/split-layout/pane-activity';
 import {
   $convertLexicalSelectionToCursors,
   $createSelectionFromPeerAwareness,
@@ -216,6 +217,50 @@ export function CollabProvider(props: CollabProviderProps) {
     editor: props.editor,
     awareness: awareness,
   });
+
+  // A background desktop tab keeps the document mounted: collaborators would
+  // keep seeing this user's cursor in a document they aren't looking at.
+  // Withdraw it while parked and put it back, at the same place, on show.
+  const shown = usePaneShown();
+  let parkedSelection:
+    | { selection: LexicalSelectionAwareness; format: number }
+    | undefined;
+  createEffect(
+    on(
+      shown,
+      (isShown) => {
+        if (!isShown) {
+          const selection = awareness.local().selection;
+          if (!selection) return;
+          let format = 0;
+          props.editor.read(() => {
+            const current = $getSelection();
+            if ($isRangeSelection(current)) format = current.format;
+          });
+          parkedSelection = { selection, format };
+          awareness.updateLocalAwareness(undefined);
+          return;
+        }
+        const parked = parkedSelection;
+        parkedSelection = undefined;
+        if (!parked || !syncEngine.isRunning()) return;
+        awareness.updateLocalAwareness(parked.selection);
+        props.editor.update(() => {
+          $addUpdateTag(COLLAB_SELECTION_TAG);
+          $addUpdateTag(SKIP_SCROLL_INTO_VIEW_TAG);
+          if (!props.editorFocus()) $addUpdateTag(SKIP_DOM_SELECTION_TAG);
+          $createSelectionFromPeerAwareness(
+            loroManager,
+            props.editor,
+            parked.selection,
+            props.mappings,
+            parked.format
+          );
+        });
+      },
+      { defer: true }
+    )
+  );
 
   /**
    * Responsible for syncing incoming state from the loro manager to the lexical editor
