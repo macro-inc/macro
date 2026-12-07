@@ -316,14 +316,22 @@ function createCalendarPagerContext(props: CalendarPagerContextProps) {
   };
   const changeView = (view: CalendarGridPeriodView) => {
     if (periodView() === view) return;
-    const date = navigationDate();
-    todayTarget = undefined;
-    batch(() => {
-      setAnchor({ date, position: 0 });
-      pager.reset();
+    const interaction = beginInteraction('calendar.view', {
+      attributes: { 'calendar.view.from': periodView(), 'calendar.view.to': view },
     });
-    props.onNavigate();
-    props.onViewChange(view);
+    try {
+      const date = navigationDate();
+      todayTarget = undefined;
+      props.onNavigate();
+      // One update, so no grid moves to the new dates in the old view first.
+      batch(() => {
+        setAnchor({ date, position: 0 });
+        pager.reset();
+        props.onViewChange(view);
+      });
+    } finally {
+      interaction.end();
+    }
   };
   createEffect(() => {
     activePage()?.api();
