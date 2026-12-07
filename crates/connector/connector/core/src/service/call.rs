@@ -129,7 +129,7 @@ impl ConnectorService {
         let template = http::Request::from_parts(parts, body);
 
         // 3. Fresh: refresh early rather than wait for a 401.
-        let mut credential = self.open(&row).await?;
+        let mut credential = self.open_for_use(&row).await?;
         let mut version = row.version;
         let now = self.ports.clock.now();
         let due = row

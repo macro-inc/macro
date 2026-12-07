@@ -111,7 +111,7 @@ impl ConnectorService {
                 return Err(Error::NeedsReauth(id.clone()));
             }
             if latest.version != version {
-                let credential = self.open(&latest).await?;
+                let credential = self.open_for_use(&latest).await?;
                 return Ok(Fresh {
                     credential,
                     version: latest.version,
@@ -163,11 +163,26 @@ impl ConnectorService {
         res
     }
 
+    /// [`Self::open`] for a credential about to be used (a call, a
+    /// refresh): one that will never open marks the connection
+    /// `NeedsReauth` and tells Macro ([`Self::needs_reauth`], so not if the
+    /// row has moved on meanwhile), or Macro would go on showing a
+    /// connection no call can use. `Unavailable` changes nothing.
+    pub(super) async fn open_for_use(&self, row: &StoredConnection) -> Result<Credential> {
+        match self.open(row).await {
+            Err(Error::NeedsReauth(_)) => {
+                let (user, id) = (&row.connection.user, &row.connection.id);
+                Err(self.needs_reauth(user, id, row.version).await)
+            }
+            other => other,
+        }
+    }
+
     /// Opens a row's credential. A vault that can't answer now
     /// (`Unavailable`: KMS throttled or down) is `Unavailable`, safe to
     /// retry. A credential that doesn't open for any other reason can't be
-    /// used: the user has to connect again (`NeedsReauth`). Either way the
-    /// row is left as it is and Macro isn't told: neither is a revocation.
+    /// used: the user has to connect again (`NeedsReauth`). The row is left
+    /// as it is; [`Self::open_for_use`] marks it.
     pub(super) async fn open(&self, row: &StoredConnection) -> Result<Credential> {
         let (user, id) = (&row.connection.user, &row.connection.id);
         self.ports

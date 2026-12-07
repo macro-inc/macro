@@ -1,5 +1,6 @@
 //! `Vault` with real AES-256-GCM, bound to (user, connection).
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use aes_gcm::aead::{Aead, KeyInit, Payload};
@@ -44,10 +45,13 @@ const NONCE_DOMAIN: &[u8] = b"connector_testkit/FakeVault/nonce/v1\0";
 /// A value that doesn't open (sealed for another user or connection, under
 /// another key, tampered with, truncated, or of an unknown version) is
 /// `Error::NeedsReauth(id)` for the connection asked about: the stored
-/// credential is unusable and only a reconnect replaces it.
+/// credential is unusable and only a reconnect replaces it. While
+/// [`FakeVault::set_unavailable`] is on, every seal and open is
+/// `Error::Unavailable`, as when KMS is throttled or down.
 pub struct FakeVault {
     cipher: Aes256Gcm,
     nonces: Mutex<StdRng>,
+    unavailable: AtomicBool,
 }
 
 impl FakeVault {
@@ -57,7 +61,14 @@ impl FakeVault {
         FakeVault {
             cipher: Aes256Gcm::new(&key.into()),
             nonces: Mutex::new(StdRng::from_seed(derive(NONCE_DOMAIN, seed))),
+            unavailable: AtomicBool::new(false),
         }
+    }
+
+    /// Makes every seal and open `Error::Unavailable` (a retryable KMS
+    /// failure) until called with `false`.
+    pub fn set_unavailable(&self, on: bool) {
+        self.unavailable.store(on, Ordering::SeqCst);
     }
 
     fn nonce(&self) -> [u8; NONCE_LEN] {
@@ -91,6 +102,9 @@ fn associated_data(user: &MacroUserId, id: &ConnectionId) -> Vec<u8> {
 #[async_trait]
 impl Vault for FakeVault {
     async fn seal(&self, user: &MacroUserId, id: &ConnectionId, c: &Credential) -> Result<Sealed> {
+        if self.unavailable.load(Ordering::SeqCst) {
+            return Err(Error::Unavailable);
+        }
         let nonce = self.nonce();
         let plaintext = encoding::encode(c);
         let ciphertext = self
@@ -111,6 +125,9 @@ impl Vault for FakeVault {
     }
 
     async fn open(&self, user: &MacroUserId, id: &ConnectionId, s: &Sealed) -> Result<Credential> {
+        if self.unavailable.load(Ordering::SeqCst) {
+            return Err(Error::Unavailable);
+        }
         let unusable = || Error::NeedsReauth(id.clone());
         let (version, rest) = s.0.split_first().ok_or_else(unusable)?;
         if *version != SEAL_VERSION || rest.len() < NONCE_LEN + TAG_LEN {

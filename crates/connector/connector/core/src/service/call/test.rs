@@ -288,7 +288,7 @@ async fn another_users_connection_is_not_found_and_nothing_is_sent() {
 }
 
 #[tokio::test]
-async fn a_credential_that_does_not_open_is_needs_reauth_and_changes_nothing() {
+async fn a_credential_that_does_not_open_marks_reauth_and_tells_macro() {
     let h = Harness::new();
     let ada = user("ada");
     let id = h.stored(&ada, "c1", "alice-1", None).await;
@@ -297,8 +297,15 @@ async fn a_credential_that_does_not_open_is_needs_reauth_and_changes_nothing() {
     let res = h.service.call(&ada, &id, get("/v1/x")).await;
     assert_eq!(res.map(|r| r.status()), Err(Error::NeedsReauth(id.clone())));
     assert!(h.http.seen().is_empty());
-    assert_eq!(h.repo.row(&id).connection.status, Status::Active);
-    assert!(h.events().is_empty());
+    assert_eq!(h.repo.row(&id).connection.status, Status::NeedsReauth);
+    assert_eq!(
+        h.events(),
+        vec![Event::StatusChanged {
+            user: ada.clone(),
+            connection: id.clone(),
+            status: Status::NeedsReauth,
+        }]
+    );
 }
 
 #[tokio::test]

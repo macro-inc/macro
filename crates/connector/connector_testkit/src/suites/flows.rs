@@ -406,6 +406,74 @@ fn disconnect_revoke(start: usize) -> Option<String> {
         })
 }
 
+/// A stored credential that will never open (its key gone, the seal
+/// damaged) makes a call `NeedsReauth`, marks the connection needing
+/// reauth once and tells Macro, so Macro stops showing it connected;
+/// reconnecting the same account keeps its ConnectionId. A vault that
+/// can't answer now (KMS throttled) is `Unavailable` and changes nothing.
+pub async fn a_credential_that_wont_open_means_reauth_and_tells_macro(imp: &dyn Implementation) {
+    let world = world(imp, vec![modes::oauth_pkce_rotating()]).await;
+    let mode = world.mode("oauth_pkce_rotating").clone();
+    let ada = World::user("ada");
+    let conn = world.connect_ok(&ada, &mode, "alice").await;
+    let status_events = || {
+        world
+            .events
+            .events()
+            .into_iter()
+            .filter(|e| matches!(e, Event::StatusChanged { .. }))
+            .count()
+    };
+
+    world.vault.set_unavailable(true);
+    let res = world.call_api(&ada, &conn.id, &mode).await;
+    assert!(matches!(res, Err(Error::Unavailable)), "{res:?}");
+    assert_eq!(world.stored(&conn.id).connection.status, Status::Active);
+    assert_eq!(
+        status_events(),
+        0,
+        "a retryable failure tells Macro nothing"
+    );
+    world.vault.set_unavailable(false);
+
+    let row = world.stored(&conn.id);
+    let swapped = connector_core::ports::outbound::ConnectionRepo::swap_sealed(
+        &*world.connections,
+        &ada,
+        &conn.id,
+        row.version,
+        connector_core::model::Sealed(vec![1, 2, 3]),
+        row.expires_at,
+        row.issued_at,
+    )
+    .await;
+    assert_eq!(swapped, Ok(true));
+    for _ in 0..2 {
+        let res = world.call_api(&ada, &conn.id, &mode).await;
+        assert!(
+            matches!(&res, Err(Error::NeedsReauth(id)) if *id == conn.id),
+            "{res:?}"
+        );
+    }
+    assert_eq!(
+        world.stored(&conn.id).connection.status,
+        Status::NeedsReauth
+    );
+    assert_eq!(status_events(), 1, "marked once");
+    assert!(world.events.events().contains(&Event::StatusChanged {
+        user: ada.clone(),
+        connection: conn.id.clone(),
+        status: Status::NeedsReauth,
+    }));
+
+    let again = world.connect_ok(&ada, &mode, "alice").await;
+    assert_eq!(again.id, conn.id, "a reconnect keeps the ConnectionId");
+    assert_eq!(again.status, Status::Active);
+    let reply = world.call_api(&ada, &conn.id, &mode).await.expect("call");
+    assert_eq!(reply.status, 200);
+    world.assert_no_canary_leaked();
+}
+
 /// The parent and its alias: the alias's vendor is the parent's.
 async fn alias_world(imp: &dyn Implementation) -> (World, Mode, Mode) {
     let world = world(

@@ -236,7 +236,7 @@ impl ConnectorService {
             // Nothing can refresh it; keep it from crowding the sweep.
             return Ok(Swept::Stuck);
         }
-        let credential = self.open(row).await?;
+        let credential = self.open_for_use(row).await?;
         let fresh = self
             .refresh(&spec, row, row.version, &credential, Why::Due)
             .await?;
