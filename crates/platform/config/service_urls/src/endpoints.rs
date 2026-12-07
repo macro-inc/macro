@@ -72,6 +72,17 @@ service_url! {
 }
 
 service_url! {
+    /// The authentication service's internal gRPC API
+    /// (`authentication_service_rpc`): mTLS, reached inside the VPC through
+    /// an internal load balancer that passes TLS through.
+    pub struct AuthServiceRpcUrl {
+        local: "https://localhost:8445",
+        dev: "https://auth-rpc.dev.internal.macro.com:8445",
+        prod: "https://auth-rpc.internal.macro.com:8445",
+    }
+}
+
+service_url! {
     /// Calendar service API URL. The calendar write authority once
     /// `calendar_service` owns provider mutations; its API is mounted at
     /// the root and under the `/calendar` gateway prefix.

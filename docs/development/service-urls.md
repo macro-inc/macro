@@ -36,6 +36,14 @@ locally it is LocalStack's, path-style, over the
 plain-http origin a computer accepts, and only locally. Only Rust reads it, so
 it is not in the hand-copied table.
 
+## Internal gRPC addresses
+
+`AuthServiceRpcUrl` is the authentication service's internal gRPC API
+(`crates/clients/services/authentication_service_rpc`): an `https` mTLS
+address inside the VPC, behind an internal load balancer that passes TLS
+through. Only Rust services read it, so it is not in the hand-copied table;
+the infra stack that creates its DNS name copies it.
+
 ## Overrides
 
 `OVERRIDE_<SNAKE_NAME>` is read from the process environment, never from

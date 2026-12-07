@@ -9,6 +9,8 @@
 
 use std::time::Duration;
 
+use zeroize::Zeroizing;
+
 use macro_rpc::client::{
     ConnectError, Endpoint, Idempotency, Method, TracedChannel, traced, unary,
 };
@@ -42,6 +44,32 @@ const PROVIDER_TOKENS: &str = proto::provider_tokens_server::SERVICE_NAME;
 const ACCOUNT_LINKS: &str = proto::account_links_server::SERVICE_NAME;
 const AI_BILLING: &str = proto::ai_billing_server::SERVICE_NAME;
 
+/// How long a connect and TLS handshake may take.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// This service's internal-RPC identity: its certificate (whose spiffe SAN
+/// names it) and key, and what it trusts the authentication service by.
+/// Every calling service loads one at startup from its configuration.
+#[derive(Clone)]
+pub struct InternalRpcCredentials {
+    /// This service's PEM certificate.
+    pub certificate_pem: String,
+    /// Its PEM private key.
+    pub private_key_pem: Zeroizing<String>,
+    /// What the authentication service's certificate is checked against.
+    /// Until `macro_rpc` verifies a chain to the internal CA, this is the
+    /// authentication service's own certificate, which the channel pins.
+    pub trust_pem: String,
+}
+
+impl std::fmt::Debug for InternalRpcCredentials {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("InternalRpcCredentials")
+            .finish_non_exhaustive()
+    }
+}
+
 /// The authentication service's internal API over gRPC.
 #[derive(Clone)]
 pub struct AuthRpcClient {
@@ -61,6 +89,21 @@ impl std::fmt::Debug for AuthRpcClient {
 }
 
 impl AuthRpcClient {
+    /// A client of the authentication service at `url` (its
+    /// `AuthServiceRpcUrl`), presenting `credentials`. Makes no request.
+    pub fn connect(
+        url: &impl std::fmt::Display,
+        credentials: &InternalRpcCredentials,
+    ) -> Result<Self, ConnectError> {
+        Self::new(&Endpoint {
+            url: url.to_string(),
+            client_certificate_pem: credentials.certificate_pem.clone(),
+            client_key_pem: credentials.private_key_pem.clone(),
+            server_certificate_pem: credentials.trust_pem.clone(),
+            connect_timeout: CONNECT_TIMEOUT,
+        })
+    }
+
     /// A client for `endpoint`, whose client certificate identifies this
     /// service. Makes no request: it connects on the first call and
     /// reconnects as needed.
