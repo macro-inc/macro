@@ -50,6 +50,8 @@ serde_yaml = { workspace = true }
 dotenvy = { workspace = true }
 # Signal the frontend dev server's whole process group on shutdown.
 libc = { workspace = true }
+# Read the caller's trace id from `TRACEPARENT` (`local/telemetry.rs`).
+nom = { workspace = true }
 macro_env_var = { workspace = true }
 xtask_paths = { workspace = true }
 # Port windows, subnets and the machine-wide allocation registry.

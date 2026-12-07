@@ -9,6 +9,7 @@ use super::super::instance::Instance;
 use super::{
     BuildOutput, CargoUnit, RunKind, RunTelemetry, SccacheStats, ServiceHealth,
     fresh_cargo_timings, parse_cargo_timings, parse_cpuinfo_model, parse_meminfo_kib, step_name,
+    upstream_trace_id,
 };
 
 /// A `stop` exits as soon as it returns, so its run line must already be
@@ -429,4 +430,23 @@ const CONCURRENCY_DATA = [];
     assert!(report.exists());
     assert!(!ours.exists());
     assert!(older.exists());
+}
+
+#[test]
+fn upstream_trace_id_reads_a_w3c_traceparent() {
+    assert_eq!(
+        upstream_trace_id("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01").as_deref(),
+        Some("4bf92f3577b34da6a3ce929d0e0e4736")
+    );
+    for invalid in [
+        "",
+        "01-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "00-4BF92F3577B34DA6A3CE929D0E0E4736-00f067aa0ba902b7-01",
+        "00-00000000000000000000000000000000-00f067aa0ba902b7-01",
+        "00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000000-01",
+        "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01-extra",
+        "00-4bf92f3577b34da6a3ce929d0e0e473-00f067aa0ba902b7-01",
+    ] {
+        assert_eq!(upstream_trace_id(invalid), None, "{invalid}");
+    }
 }

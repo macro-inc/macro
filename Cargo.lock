@@ -31768,6 +31768,7 @@ dependencies = [
  "macro_env_var",
  "macro_event_topics",
  "macro_queues",
+ "nom 8.0.0",
  "rdkafka",
  "regex",
  "semver",
