@@ -1,7 +1,7 @@
 ---
-pr: 0
+pr: 14437
 title: "fix(calendar): keep the background backfill inside the served range after midnight"
-date: 2026-12-06
+date: 2026-12-07
 area: "calendar"
 crates:
   - "web"
@@ -17,7 +17,7 @@ source: written
 
 # fix(calendar): keep the background backfill inside the served range after midnight
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14437](https://github.com/macro-inc/macro/pull/14437), merged 2026-12-07.
 
 ## Symptom
 
