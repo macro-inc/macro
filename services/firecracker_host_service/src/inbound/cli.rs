@@ -126,8 +126,9 @@ pub enum ClientCommand {
         enrollment_file: PathBuf,
         #[arg(long)]
         generation: u32,
+        /// A person's computer's harness pairing.
         #[arg(long)]
-        pairing_id: PairingId,
+        pairing_id: Option<PairingId>,
     },
     /// Remove the enrollment.
     ClearEnrollment { computer_id: ComputerId },
@@ -311,8 +312,7 @@ async fn run_command(endpoint: PathBuf, command: ClientCommand) -> Result<i32, C
                 control_plane_id: ControlPlaneId::try_new(&control_plane_id)
                     .map_err(|error| rootcause::report!("{error}"))?,
                 generation: EnrollmentGeneration::new(generation),
-                pairing_id: pairing_id
-                    .unwrap_or_else(|| PairingId::new_from_uuid(uuid::Uuid::now_v7())),
+                pairing_id,
                 image: image_name(&image)?,
                 role: match role {
                     Role::Person => ComputerRole::Person,

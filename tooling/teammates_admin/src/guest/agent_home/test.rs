@@ -46,7 +46,7 @@ pub(in crate::guest) fn agent_home(directory: &Path, unit: FakeHomeManager) -> A
     AgentHome::new(config(directory), Box::new(unit))
 }
 
-fn config(directory: &Path) -> AgentHomeConfig {
+pub(in crate::guest) fn config(directory: &Path) -> AgentHomeConfig {
     let home = directory.join("agent");
     std::fs::create_dir_all(home.join("state")).unwrap();
     std::fs::create_dir_all(directory.join("gate")).unwrap();
@@ -468,7 +468,7 @@ fn without_a_clock_the_clipboard_holds_a_secret() {
     assert_eq!(clipboard::check(&config, None), ClipboardOutcome::Secret {});
 }
 
-fn write_status(directory: &Path, word: &str) -> PathBuf {
+pub(in crate::guest) fn write_status(directory: &Path, word: &str) -> PathBuf {
     let status = directory.join("agent/.local/state/macro-home/status");
     std::fs::create_dir_all(status.parent().unwrap()).unwrap();
     std::fs::write(&status, format!("{word}\n")).unwrap();

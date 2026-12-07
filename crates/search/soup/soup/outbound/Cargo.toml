@@ -29,6 +29,7 @@ serde_json = { workspace = true }
 soup_core = { workspace = true, default-features = false  }
 soup_types = {workspace = true, features = ["schema"]}
 sqlx = { workspace = true }
+strum = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
 activity_core = {workspace = true, default-features = false}

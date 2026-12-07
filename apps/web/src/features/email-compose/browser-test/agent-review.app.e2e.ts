@@ -78,6 +78,32 @@ async function serveReview(
       },
     })
   );
+  await page.route('**/email/links', (route) =>
+    route.fulfill({
+      json: {
+        links: [
+          {
+            id: 'inbox',
+            macro_id: initial.actingUser,
+            email_address: 'owner@macro.local',
+            provider: 'GMAIL',
+            is_primary: true,
+            is_own: true,
+            is_sync_active: true,
+            needs_reauth: false,
+            needs_calendar_permission: false,
+            calendar_disabled: false,
+            has_calendar_data: false,
+            fusionauth_user_id: 'owner',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+            sync_status: 'UP_TO_DATE',
+            settings: {},
+          },
+        ],
+      },
+    })
+  );
   await page.route('**/agent-sessions/*/reviews/*', async (route) => {
     const request = route.request();
     if (request.method() === 'GET') {
@@ -99,6 +125,106 @@ async function serveReview(
   });
   return server;
 }
+
+for (const [format, content] of [
+  ['Markdown', '**Hello**'],
+  [
+    'HTML',
+    Buffer.from('<body><p><strong>Hello</strong></p></body>').toString(
+      'base64url'
+    ),
+  ],
+]) {
+  test(`opening a ${format} review does not save until its body changes`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    let saves = 0;
+    const server = await serveReview(
+      page,
+      {
+        ...initial,
+        items: initial.items.map((item) => ({
+          ...item,
+          draft: { ...item.draft, body: content },
+        })),
+      },
+      async () => {
+        saves += 1;
+      }
+    );
+    await page.goto(
+      '/src/features/email-compose/browser-test/agent-review.html'
+    );
+    const body = page.locator('[contenteditable="true"]');
+    await expect(body).toHaveText('Hello');
+    // Initial editor callbacks and both edit debounces have settled.
+    await page.clock.runFor(1_000);
+    expect(saves).toBe(0);
+    expect(server.record.revision).toBe(1);
+    expect(server.record.items[0].draft.body).toBe(content);
+
+    await body.click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' edited');
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        response.url().includes('/reviews/')
+    );
+    await page.clock.runFor(1_000);
+    await saved;
+    expect(saves).toBe(1);
+    expect(
+      Buffer.from(server.record.items[0].draft.body, 'base64url').toString()
+    ).toContain('edited');
+    expect(server.record.revision).toBe(2);
+
+    await page.reload();
+    await expect(body).toHaveText('Hello edited');
+    await page.clock.runFor(1_000);
+    expect(saves).toBe(1);
+  });
+}
+
+test('sending an untouched review saves normalized HTML before submitting', async ({
+  page,
+}) => {
+  await page.clock.install();
+  const actions: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().includes('/reviews/'))
+      actions.push(request.postDataJSON().action);
+  });
+  const server = await serveReview(page, {
+    ...initial,
+    items: initial.items.map((item) => ({
+      ...item,
+      draft: { ...item.draft, body: '**Hello**' },
+    })),
+  });
+  await page.goto('/src/features/email-compose/browser-test/agent-review.html');
+  await expect(page.locator('[contenteditable="true"]')).toHaveText('Hello');
+  await page.clock.runFor(1_000);
+  expect(actions).toEqual([]);
+  const submitted = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.url().includes('/reviews/') &&
+      response.request().postDataJSON().action === 'submit'
+  );
+  await page.getByRole('button', { name: 'Send email', exact: true }).click();
+  await submitted;
+  expect(actions).toEqual(['edit', 'submit']);
+  expect(server.record.revision).toBe(3);
+  const html = Buffer.from(
+    server.record.items[0].draft.body,
+    'base64url'
+  ).toString();
+  expect(html).toContain('<strong');
+  expect(html).toContain('Hello');
+  expect(html).not.toContain('**Hello**');
+});
 
 test('a poll during an edit save keeps typing in the draft', async ({
   page,
@@ -145,14 +271,8 @@ test('a status saved elsewhere replaces the open draft card', async ({
   page,
 }) => {
   const server = await serveReview(page, initial);
-  // The composer saves its normalized draft once it mounts.
-  const mounted = page.waitForResponse(
-    (response) =>
-      response.request().method() === 'POST' &&
-      response.url().includes('/reviews/')
-  );
   await page.goto('/src/features/email-compose/browser-test/agent-review.html');
-  await mounted;
+  await expect(page.locator('[contenteditable="true"]')).toHaveText('Hello');
 
   server.record = {
     ...server.record,
@@ -171,14 +291,8 @@ test('a draft edited elsewhere replaces the open draft when nothing is unsaved',
   page,
 }) => {
   const server = await serveReview(page, initial);
-  // The composer saves its normalized draft once it mounts.
-  const mounted = page.waitForResponse(
-    (response) =>
-      response.request().method() === 'POST' &&
-      response.url().includes('/reviews/')
-  );
   await page.goto('/src/features/email-compose/browser-test/agent-review.html');
-  await mounted;
+  await expect(page.locator('[contenteditable="true"]')).toHaveText('Hello');
 
   server.record = {
     ...server.record,
@@ -227,27 +341,21 @@ test('an announced revision replaces the open card, and nothing else reads it', 
     if (request.method() === 'GET' && request.url().includes('/reviews/'))
       reads.push(request.url());
   });
-  // The composer saves its normalized draft once it mounts.
-  const mounted = page.waitForResponse(
-    (response) =>
-      response.request().method() === 'POST' &&
-      response.url().includes('/reviews/')
-  );
   await page.goto(
     '/src/features/email-compose/browser-test/agent-review.html?updates=announced'
   );
-  await mounted;
+  await expect(page.locator('[contenteditable="true"]')).toHaveText('Hello');
 
-  // The log announces the card's own save, then nothing for a while.
+  // Announcing the already loaded revision does not trigger another read.
   await page.evaluate(() =>
-    window.dispatchEvent(new CustomEvent('review-updated', { detail: 2 }))
+    window.dispatchEvent(new CustomEvent('review-updated', { detail: 1 }))
   );
   await page.clock.runFor(10_000);
   expect(reads).toHaveLength(1);
 
   server.record = {
     ...server.record,
-    revision: 3,
+    revision: 2,
     items: server.record.items.map((item) => ({
       ...item,
       status: 'dismissed',
@@ -259,7 +367,7 @@ test('an announced revision replaces the open card, and nothing else reads it', 
       response.url().includes('/reviews/')
   );
   await page.evaluate(() =>
-    window.dispatchEvent(new CustomEvent('review-updated', { detail: 3 }))
+    window.dispatchEvent(new CustomEvent('review-updated', { detail: 2 }))
   );
   await read;
 
