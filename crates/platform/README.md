@@ -55,6 +55,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`http/macro_axum_utils`](http/macro_axum_utils/AGENTS.md) |  |
 | [`http/macro_cors`](http/macro_cors/AGENTS.md) |  |
 | [`http/macro_middleware`](http/macro_middleware/AGENTS.md) | Belongs to shared infrastructure: a small grab bag of Axum middleware shared by several services, each piece gated behind its own Cargo feature. |
+| [`http/macro_rpc`](http/macro_rpc/AGENTS.md) | Typed RPC services: one error model, deadlines, and a gRPC server and client with pinned mTLS, health, reflection, limits and tracing. |
 | [`http/macro_tower_layers`](http/macro_tower_layers/AGENTS.md) |  |
 | [`http/pinned_tls`](http/pinned_tls/AGENTS.md) | Macro computers on Firecracker: mTLS between the control plane and each host agent, both with self-signed certificates. |
 | [`http/rate_limit`](http/rate_limit/AGENTS.md) | Part of shared infrastructure. |
