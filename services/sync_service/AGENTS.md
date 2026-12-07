@@ -15,10 +15,10 @@ legacy feature selection.
 
 ## Gotchas
 
-- Never `just deploy-dev`/`just deploy-prod` without explicit approval. Wait
-  five minutes after a manual deploy before publishing clients needing its
-  protocol (Durable Object code-update deferral). Deploy support for a new
-  frame (e.g. `PeerCommentUpdate`) before clients send it.
+- Never `just deploy-dev`/`just deploy-prod` without explicit approval. Deploy
+  support for a new frame (e.g. `PeerCommentUpdate`) before clients send it,
+  and keep it safe for active Durable Objects still on the old code for a few
+  minutes: an older worker must refuse an unknown frame without applying it.
 - Durable Object memory evicts after 10 s idle even with open sockets;
   `src/keepalive.rs` keeps it warm, not WebSocket traffic.
 - A room handles one request or message at a time (`mutation_barrier`): keep

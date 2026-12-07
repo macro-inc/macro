@@ -37,7 +37,6 @@ standard feature layering.
 From `apps/web`:
 
 - `bun run test -- src/features/notifications-inbox`
-- `bunx playwright test --config src/features/notifications-inbox/browser-test/playwright.config.ts`
 - `bun run check` (and `just check` from repo root)
 
 ## Related
