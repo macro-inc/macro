@@ -358,6 +358,10 @@ test-email-e2e-full-stack instance *ARGS:
 email-e2e-ledger *ARGS:
     bun tests/email-e2e/ledger/report.ts {{ARGS}}
 
+# The email CI job shards these browser fixtures alongside the full app.
+test-email-renderer-browser *ARGS:
+    env -u LD_LIBRARY_PATH bunx playwright test --config ../../packages/email-renderer/playwright.config.ts rendering.pw --grep-invert @known-bug --retries 2 {{ARGS}}
+
 test-email-rendering:
     bun run --cwd ../../packages/email-renderer test
     bun run --cwd ../../packages/email-renderer test:browser
