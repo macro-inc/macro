@@ -12,6 +12,7 @@ import {
   emailSenderBucket,
   makeMoveToProjectAction,
 } from '@app/features/next-soup/actions';
+import { removeTrashedEmailsFromHistory } from '@app/features/next-soup/email-trash-history';
 import { useMaybeSoup } from '@app/features/next-soup/soup-context';
 import {
   openEntityInSplitFromUnifiedList,
@@ -230,6 +231,7 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
         'email-thread-tools'
       );
     }
+    const releaseHistory = removeTrashedEmailsFromHistory([thread.db_id]);
 
     const toastId = toast.success('Moved to Trash', {
       dismissStyle: 'icon',
@@ -243,9 +245,10 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
             // A host that shows the thread again confirms the Undo; one
             // that left it restores it off screen.
             const undone = undoTrashWithNotice(handle, {
-              restored: props.onTrashUndone
-                ? undefined
-                : () => toast.success('Restored from Trash'),
+              restored: () => {
+                releaseHistory();
+                if (!props.onTrashUndone) toast.success('Restored from Trash');
+              },
               failed: () => toast.failure('Failed to restore from Trash'),
             });
             props.onTrashUndone?.(thread.db_id, undone);
@@ -259,6 +262,8 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
     });
 
     handle.done.catch(() => {
+      // A failed Trash puts the thread back, as Undo does.
+      releaseHistory();
       toast.failure('Failed to move to Trash');
     });
   };
