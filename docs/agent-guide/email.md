@@ -414,7 +414,7 @@ opens a **Search tips** sheet with the same operator list; Cancel clears the
 search and returns to the mailbox. Android Back (or `Escape` from a hardware
 keyboard) returns to the mailbox too but keeps what was typed: the next
 opening of the search page shows it again, selected, so typing replaces it
-(`createEmailMobileSearch`'s `leave`). Opening a result and coming back returns to the search page with
+(`createMobileListSearch`'s `leave`). Opening a result and coming back returns to the search page with
 its results. If the flag turns off, the tab changes to one that cannot be
 searched, or a view is picked before a word is typed while the page is open,
 the page closes and its search ends. The
