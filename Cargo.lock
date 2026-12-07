@@ -7687,8 +7687,27 @@ dependencies = [
 name = "connector_outbound"
 version = "0.1.0"
 dependencies = [
+ "aes-gcm 0.10.3",
  "async-trait",
+ "aws-sdk-kms",
+ "aws-sdk-secretsmanager",
+ "aws-types",
+ "base64 0.22.1",
  "connector_core",
+ "connector_testkit",
+ "getrandom 0.3.4",
+ "macro_auth",
+ "macro_aws_config",
+ "macro_kms",
+ "macro_user_id",
+ "macro_uuid",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
  "workspace-hack",
 ]
 

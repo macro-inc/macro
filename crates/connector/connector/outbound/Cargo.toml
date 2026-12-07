@@ -8,3 +8,29 @@ version = "0.1.0"
 async-trait = { workspace = true }
 connector_core = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+# Keys, secrets, tokens and system (seal, vault, secrets, tokens, system).
+aes-gcm = { workspace = true }
+aws-sdk-secretsmanager = { workspace = true }
+aws-types = { workspace = true }
+base64 = { workspace = true }
+getrandom = { workspace = true }
+macro_auth = { workspace = true }
+macro_kms = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+connector_testkit = { workspace = true }
+# Keys, secrets, tokens and system.
+aws-sdk-kms = { workspace = true }
+macro_auth = { workspace = true, features = ["testing"] }
+macro_aws_config = { workspace = true }
+macro_kms = { workspace = true, features = ["fake"] }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros", "net", "io-util", "rt"] }

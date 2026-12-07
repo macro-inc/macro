@@ -4,3 +4,9 @@
 pub use connector_core as core;
 
 pub mod seal;
+
+// Keys, secrets, tokens and system.
+pub mod secrets;
+pub mod system;
+pub mod tokens;
+pub mod vault;
