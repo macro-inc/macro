@@ -11,6 +11,7 @@ import { makeGroupComparator } from '@queries/soup/grouped/api';
 import type { GroupMeta } from '@queries/soup/grouped/types';
 import { describe, expect, it } from 'vitest';
 import { sortTasks } from '../constants';
+import { movedTask } from '../core/task-board-optimism';
 import {
   createDateBucketBoundaries,
   TASK_DUE_DATE_BUCKETS,
@@ -227,6 +228,32 @@ describe('board query projection', () => {
     }
   });
 
+  it('keeps the subtype hint separate when reopening a completed Status', () => {
+    const task = boardEntity('reopen', [
+      boardProperty(
+        SYSTEM_PROPERTY_IDS.STATUS,
+        { type: 'SelectOption', value: [PROPERTY_OPTION_IDS.STATUS.COMPLETED] },
+        'SELECT_STRING'
+      ),
+    ]);
+    const projected = toBoardTask(task);
+    expect(projected).toMatchObject({
+      subtypeCompleted: false,
+      completed: true,
+      closed: true,
+    });
+    const reopened = movedTask(projected, 'status', {
+      id: task.id,
+      fromLane: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+      toLane: PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
+    });
+    expect(reopened).toMatchObject({
+      subtypeCompleted: false,
+      completed: false,
+      closed: false,
+    });
+  });
+
   it('deduplicates multi-assignee search placements and preserves hit order when filtering', () => {
     const first = boardEntity('first', [
       boardProperty(SYSTEM_PROPERTY_IDS.ASSIGNEES, {
@@ -304,6 +331,7 @@ describe('board task drafts', () => {
       valueType: 'ENTITY' as const,
       refs: [{ entity_id: 'project', entity_type: 'INITIATIVE' as const }],
     };
+    const presets = new Map<string, Date | null | undefined>();
     for (const { id } of TASK_DUE_DATE_BUCKETS) {
       const draft = taskBoardComposerContext({
         grouping: 'due_date',
@@ -332,11 +360,12 @@ describe('board task drafts', () => {
         draft.initialPropertyValues?.[SYSTEM_PROPERTY_IDS.PROJECT]
       ).toEqual(project);
       expect(draft.visiblePropertyIds).toContain(SYSTEM_PROPERTY_IDS.DUE_DATE);
-      if (id === 'tomorrow') {
-        expect(dueDate.value?.toISOString()).toBe('2025-03-10T04:00:00.000Z');
-      }
-      if (id === 'no_due_date') expect(dueDate.value).toBeNull();
+      presets.set(id, dueDate.value);
     }
+    expect(presets.get('tomorrow')?.toISOString()).toBe(
+      '2025-03-10T04:00:00.000Z'
+    );
+    expect(presets.get('no_due_date')).toBeNull();
   });
 
   it('scopes dated drafts to their local day and timezone', () => {

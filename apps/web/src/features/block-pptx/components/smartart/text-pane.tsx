@@ -27,9 +27,6 @@ import type {
   SmartArtTarget,
 } from '../../primitives/create-smart-art';
 
-/** How long typing pauses before the text reaches the graphic. */
-const TYPING_DELAY = 150;
-
 export function SmartArtTextPane(props: {
   smartArt: SmartArtState;
   readonly: boolean;
@@ -69,36 +66,39 @@ export function SmartArtTextPane(props: {
   /** Typing not yet sent, with the graphic it was typed into. */
   const pending = new Map<
     string,
-    {
-      text: string;
-      at: SmartArtTarget | undefined;
-      timer: ReturnType<typeof setTimeout>;
-    }
+    { text: string; at: SmartArtTarget | undefined }
   >();
-  /** Sends a node's text now (`text`, or what is pending) if it changed. */
-  const commit = (id: string, text?: string) => {
+  /** Nodes whose queued send has not started: it takes the latest typing. */
+  const queued = new Set<string>();
+  /** Applies a node's pending text, if it still differs. */
+  const sendPending = async (id: string) => {
+    queued.delete(id);
     const waiting = pending.get(id);
-    clearTimeout(waiting?.timer);
     pending.delete(id);
-    const value = text ?? waiting?.text;
-    if (value === undefined) return Promise.resolve();
-    const at = waiting?.at ?? s().target();
-    return enqueue(async () => {
-      if (lineOf(id)?.text === value) return;
-      await s().setText(id, value, at);
-    });
+    if (!waiting || lineOf(id)?.text === waiting.text) return;
+    await s().setText(id, waiting.text, waiting.at);
   };
+  /** Sends a node's text (`text`, or what is pending) after earlier edits. */
+  const commit = (id: string, text?: string) => {
+    if (text !== undefined)
+      pending.set(id, { text, at: pending.get(id)?.at ?? s().target() });
+    if (!pending.has(id)) return Promise.resolve();
+    return enqueue(() => sendPending(id));
+  };
+  /**
+   * Typing goes out at once; keys typed while it applies collapse into one
+   * send of the latest text.
+   */
   const schedule = (id: string, text: string) => {
-    clearTimeout(pending.get(id)?.timer);
-    pending.set(id, {
-      text,
-      at: s().target(),
-      timer: setTimeout(
-        () => fireAndForget(commit(id), 'pptx-editor'),
-        TYPING_DELAY
-      ),
-    });
+    pending.set(id, { text, at: s().target() });
+    if (queued.has(id)) return;
+    queued.add(id);
+    fireAndForget(
+      enqueue(() => sendPending(id)),
+      'pptx-editor'
+    );
   };
+  onCleanup(s().registerPending(() => chain));
   // Closing the pane (or deselecting the graphic) sends what was typed.
   onCleanup(() => {
     for (const id of [...pending.keys()])
@@ -147,7 +147,6 @@ export function SmartArtTextPane(props: {
         return;
       }
       case 'delete': {
-        clearTimeout(pending.get(action.node)?.timer);
         pending.delete(action.node);
         setDraft(action.node, undefined);
         await enqueue(() =>

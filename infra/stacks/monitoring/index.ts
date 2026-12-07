@@ -25,6 +25,7 @@ import './monitors/ai-providers';
 import './monitors/calls';
 import './monitors/computer-capacity';
 import './monitors/computers';
+import './monitors/event-streams';
 import './monitors/firecracker';
 import './monitors/graphql-soup';
 import './monitors/harness-presence';

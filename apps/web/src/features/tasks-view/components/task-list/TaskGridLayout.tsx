@@ -29,6 +29,7 @@ import {
   PropertiesProvider,
   type PropertySaveHandler,
 } from '@property/context/PropertiesContext';
+import type { TaskDependencyLoad } from '@property/context/task-dependency-load';
 import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
 import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
@@ -95,7 +96,11 @@ type TaskGridLayoutProps = Omit<LayoutProps, 'entity'> & {
   compact?: boolean;
   calendar: Accessor<DateBucketBoundaries>;
   referencePropertyIds?: readonly string[];
+
   statusCategories?: TaskStatusCategories;
+
+  dependencyLoad?: TaskDependencyLoad;
+
   showAssignees?: boolean;
 };
 
@@ -313,6 +318,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                     <EntityReferenceProperties
                       entity={props.entity}
                       propertyIds={ids()}
+                      dependencyLoad={props.dependencyLoad}
                       compact={false}
                     />
                   )}
@@ -377,7 +383,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
           </Entity.Layout>
         </Match>
       </Switch>
-      <Suspense>
+      <Suspense fallback={null}>
         <Modals />
       </Suspense>
     </PropertiesProvider>

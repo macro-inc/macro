@@ -2,7 +2,9 @@ import type { StatusCategory } from '@service-properties/generated/schemas/statu
 import { BUILTIN_TASK_STATUSES } from '../task-statuses.generated';
 import type { PropertyOption } from '../types';
 
-export type TaskStatusCategories = ReadonlyMap<string, StatusCategory>;
+export type TaskStatusCategory = StatusCategory;
+/** Authorized status IDs and semantic categories, including retained options. */
+export type TaskStatusCategories = ReadonlyMap<string, TaskStatusCategory>;
 
 /** Build once from the authorized catalog, including retained nonselectable statuses. */
 export function taskStatusCategories(
@@ -15,12 +17,16 @@ export function taskStatusCategories(
   }
   return categories;
 }
+
 /** Builtin metadata is generated from the backend, never inferred from a label. */
+export const BUILTIN_TASK_STATUS_CATEGORIES: TaskStatusCategories = new Map(
+  BUILTIN_TASK_STATUSES.map((status) => [status.id, status.category])
+);
+
 export function builtinStatusCategory(
   statusId: string | undefined
 ): StatusCategory | undefined {
-  return BUILTIN_TASK_STATUSES.find((status) => status.id === statusId)
-    ?.category;
+  return statusId ? BUILTIN_TASK_STATUS_CATEGORIES.get(statusId) : undefined;
 }
 
 export function isCompletedCategory(
@@ -40,9 +46,7 @@ export function taskStatusIdsForCategory(
   category: StatusCategory,
   categories?: TaskStatusCategories
 ): string[] {
-  const resolved = new Map<string, StatusCategory>(
-    BUILTIN_TASK_STATUSES.map((status) => [status.id, status.category])
-  );
+  const resolved = new Map(BUILTIN_TASK_STATUS_CATEGORIES);
   for (const [id, value] of categories ?? []) resolved.set(id, value);
   return [...resolved]
     .filter(([, value]) => value === category)

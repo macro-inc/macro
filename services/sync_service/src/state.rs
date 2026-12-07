@@ -289,6 +289,15 @@ impl DocumentState {
             .map(|(snapshot, _)| snapshot)
             .context("failed to export snapshot")
     }
+    /// The current state without history, and the version it holds.
+    pub fn export_current_state(&self) -> Result<(Vec<u8>, String)> {
+        let snapshot = self
+            .loro_doc
+            .export(ExportMode::StateOnly(None))
+            .context("failed to export state")?;
+        Ok((snapshot, self.version_id()))
+    }
+
     pub fn version_id(&self) -> String {
         self.loro_doc
             .state_frontiers()

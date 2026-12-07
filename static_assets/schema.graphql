@@ -427,6 +427,10 @@ type CompleteMutationRoot {
 	"""
 	setEntityProperty(input: SetEntityPropertyInput!): GraphqlProperty!
 	"""
+	Set a task property and return all dependency effects in one cache transaction.
+	"""
+	setTaskProperty(input: SetEntityPropertyInput!): TaskPropertyEffects!
+	"""
 	Add and remove options across one entity's multi-select properties.
 	"""
 	updateEntityPropertyOptions(input: UpdateEntityPropertyOptionsInput!): [GraphqlProperty!]!
@@ -851,7 +855,8 @@ type CompleteMutationRoot {
 
 """
 Root subscription object combining realtime Soup, notification,
-activity, work feed, notification inbox and agent mailbox adapters.
+activity, work feed, notification inbox, agent mailbox and AI usage
+adapters.
 """
 type CompleteSubscriptionRoot {
 	"""
@@ -935,6 +940,14 @@ type CompleteSubscriptionRoot {
 	error when the person loses the vault or falls behind.
 	"""
 	passwordVaultUpdates(vaultId: ID!): [PasswordVaultUpdate!]!
+	"""
+	The authenticated user's AI usage position each time it changes, from
+	now on: their usage or a teammate's on a shared account, credits,
+	settlement, billing settings, plan, or the period resetting. The first
+	position is not pushed; read the summary when the subscription starts
+	and again after a reconnect.
+	"""
+	aiUsageUpdates: GraphqlAiUsageUpdate!
 }
 
 """
@@ -3372,6 +3385,22 @@ type GraphqlAiResponseMetadata {
 	Response message identifier.
 	"""
 	messageId: String!
+}
+
+"""
+The subscriber's AI usage position, changed.
+"""
+type GraphqlAiUsageUpdate {
+	"""
+	The position, exactly as `GET /ai-billing/summary` answers it (its
+	snake_case fields), so a client replaces the summary it holds.
+	"""
+	snapshot: JSON!
+	"""
+	W3C `traceparent` of the server span that read it, joining the write
+	that changed it, for the client span that applies it.
+	"""
+	traceparent: String
 }
 
 """
@@ -6225,6 +6254,11 @@ type GraphqlEmailLink {
 	Inbox signature settings.
 	"""
 	settings: GraphqlEmailLinkSettings!
+	"""
+	Name in the From header of this inbox's own outgoing mail, when its
+	owner saved one. Only IMAP inboxes have one.
+	"""
+	senderName: String
 	"""
 	Whether this is the owner's primary inbox.
 	"""
@@ -11403,6 +11437,14 @@ type GraphqlSoupDocument implements GraphqlSoupEntity {
 	"""
 	appearance: JSON
 	"""
+	Dependency facts for tasks; ordinary documents do not have dependency state.
+	"""
+	taskDependencies: GraphqlTaskDependencyState
+	"""
+	One hop of authorized dependent states; ordinary documents return no states.
+	"""
+	dependentTasks: [GraphqlTaskDependencyState!]!
+	"""
 	User-visible display name.
 	"""
 	displayName: String
@@ -13161,6 +13203,36 @@ type GraphqlTaskAssignedMetadata {
 }
 
 """
+A task's dependency state, normalized by the task's canonical identity.
+"""
+type GraphqlTaskDependencyState {
+	"""
+	Canonical task identifier.
+	"""
+	id: ID!
+	"""
+	Whether any existing blocker is unfinished.
+	"""
+	isBlocked: Boolean!
+	"""
+	Whether the task owner's completion policy rejects blocked completion.
+	"""
+	completionPolicyEnabled: Boolean!
+	"""
+	Unfinished blockers that the viewer can read.
+	"""
+	openBlockerIds: [ID!]!
+	"""
+	Prerequisite IDs confirmed readable within the read budget, independent of status.
+	"""
+	visibleBlockerIds: [ID!]!
+	"""
+	Canonical Status, Depends On, and Blocking assignments.
+	"""
+	properties: [GraphqlProperty!]!
+}
+
+"""
 represents the task subtype fields
 """
 type GraphqlTaskSubType {
@@ -13450,6 +13522,10 @@ type GraphqlUser {
 	Stable id of the authenticated user.
 	"""
 	id: ID!
+	"""
+	Authorized dependency facts for a bounded page of task search results.
+	"""
+	taskDependencyStates(taskIds: [ID!]!): [GraphqlTaskDependencyState!]!
 	"""
 	A page filtered and ordered across the entire authorized table.
 	"""
@@ -15538,6 +15614,9 @@ input ReorderSavedViewsInput {
 	ids: [ID!]!
 }
 
+"""
+Snapshot of a planned session replaced by a stopped timer's entry.
+"""
 type ReplacedPlannedSession {
 	"""
 	The id the session had.
@@ -16010,6 +16089,14 @@ input SetEntityPropertyInput {
 	"""
 	value: GraphqlSetPropertyValue
 	"""
+	Task IDs to add without replacing unrelated relationships.
+	"""
+	addIds: [ID!]
+	"""
+	Task IDs to remove without replacing unrelated relationships.
+	"""
+	removeIds: [ID!]
+	"""
 	IANA time zone the writer picked a date in, such as
 	`America/Los_Angeles`. A whole-day Start or Due Date then compares with
 	the other by calendar day there, so a start at any time on a whole
@@ -16360,6 +16447,24 @@ type StopTimerPayload {
 	when the viewer can no longer see it.
 	"""
 	task: GraphqlSoupDocument
+}
+
+"""
+Committed task properties and dependency facts for every affected endpoint.
+"""
+type TaskPropertyEffects {
+	"""
+	The assignment directly edited by the caller.
+	"""
+	property: GraphqlProperty!
+	"""
+	Authoritative normalized task facts, including reciprocal assignments.
+	"""
+	tasks: [GraphqlTaskDependencyState!]!
+	"""
+	False means the write committed but dependency facts need a scoped reload.
+	"""
+	effectsComplete: Boolean!
 }
 
 """

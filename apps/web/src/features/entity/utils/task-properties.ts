@@ -1,5 +1,7 @@
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
+
 import { BUILTIN_TASK_STATUSES } from '@property/task-statuses.generated';
+
 import {
   builtinStatusCategory,
   isClosedCategory,
@@ -251,6 +253,8 @@ export const isTaskCompleted = (
   entity: TaskEntityWithProperties,
   categories?: TaskStatusCategories
 ): boolean => isCompletedCategory(getStatusCategory(entity, categories));
+
+/** Whether a task has a completed or canceled status. */
 
 export const isTaskClosed = (
   entity: TaskEntityWithProperties,

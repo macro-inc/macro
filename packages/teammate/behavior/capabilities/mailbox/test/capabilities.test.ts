@@ -9,6 +9,7 @@ import {
   replyToMyEmail,
   sendMyEmail,
 } from '../index.ts';
+import type { ContactPorts } from '../../approvals/contact.ts';
 import type { Mail, Mailbox, MailWithBody } from '../macro.ts';
 
 const inbound: Mail = {
@@ -82,13 +83,36 @@ const rig = ({
       cancelled.push(queuedId);
       return 'cancelled';
     },
+    expect: async () => {},
   };
   const receipts = {
     record: async (receipt: unknown) => {
       filed.push(receipt);
     },
   };
-  return { context: { mailbox, receipts }, sent, replied, cancelled, filed };
+  // Mail from person@example.org is in the mailbox; ada is on the team.
+  const used: { approval: string; danger: string }[] = [];
+  const contact: ContactPorts = {
+    team: async () => ({
+      ids: new Set(['macro|owner@example.com', 'macro|ada@example.com']),
+    }),
+    mine: async () => new Set<string>(),
+    mailedMe: async () => new Set(['person@example.org']),
+    others: async () => [],
+    posted: async () => new Set(),
+    useApproval: async (approval, danger) => {
+      used.push({ approval, danger });
+      return approval === 'approved-1';
+    },
+  };
+  return {
+    context: { mailbox, receipts, contact },
+    sent,
+    replied,
+    cancelled,
+    filed,
+    used,
+  };
 };
 
 test("the mailbox reads only the agent's own mailbox, with what senders claim kept apart", async () => {
@@ -272,4 +296,50 @@ test('the module tells the agent that its email is this mailbox, and never a con
   ]);
   expect(mailboxModule.summary).toMatch(/your (own )?email/i);
   expect(mailboxModule.docs).toContain('Never use macro.email');
+});
+
+test('a first email to someone outside the team asks first; mail to teammates and people who wrote goes', async () => {
+  const { context, sent, used } = rig();
+  const email = {
+    subject: 'Hello',
+    text: 'Hi there',
+    purpose: 'intro to a stranger',
+  };
+
+  await sendMyEmail(context, {
+    ...email,
+    to: ['ADA@example.com', 'person@example.org'],
+  });
+  await expect(
+    sendMyEmail(context, {
+      ...email,
+      to: ['ada@example.com'],
+      cc: ['stranger@example.net'],
+    })
+  ).rejects.toMatchObject({
+    name: 'DangerousAction',
+    danger: 'contact_outsider',
+    refusal: 'unapproved',
+  });
+  await expect(
+    sendMyEmail(context, {
+      ...email,
+      to: ['stranger@example.net'],
+      approval: 'declined-1',
+    })
+  ).rejects.toMatchObject({
+    danger: 'contact_outsider',
+    refusal: 'approval_unusable',
+  });
+  await sendMyEmail(context, {
+    ...email,
+    to: ['stranger@example.net'],
+    approval: 'approved-1',
+  });
+
+  expect(used).toEqual([
+    { approval: 'declined-1', danger: 'contact_outsider' },
+    { approval: 'approved-1', danger: 'contact_outsider' },
+  ]);
+  expect(sent).toHaveLength(2);
 });

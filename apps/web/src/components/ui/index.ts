@@ -198,6 +198,27 @@ export type { SendButtonProps } from './components/SendButton';
 export { SendButton } from './components/SendButton';
 export { SideNav } from './components/SideNav';
 export type {
+  SkeletonAspect,
+  SkeletonBoxProps,
+  SkeletonCalendarGridProps,
+  SkeletonCircleSize,
+  SkeletonDocPageVariant,
+  SkeletonEditorFrameProps,
+  SkeletonLineProps,
+  SkeletonLineSize,
+  SkeletonListProps,
+  SkeletonListVariant,
+  SkeletonPresetProps,
+  SkeletonRadius,
+  SkeletonRootProps,
+  SkeletonRowProps,
+  SkeletonRowVariant,
+  SkeletonTableProps,
+  SkeletonTextProps,
+  SkeletonWidth,
+} from './components/Skeleton';
+export { Skeleton } from './components/Skeleton';
+export type {
   SliderFillProps,
   SliderRootProps,
   SliderThumbProps,
@@ -241,6 +262,7 @@ export { Toolbar } from './components/Toolbar';
 export type { TooltipClassOptions } from './components/Tooltip';
 export { Tooltip, tooltipClasses } from './components/Tooltip';
 export { UserMessageBubble } from './components/UserMessageBubble';
+export { RowActionFade } from './RowActionFade';
 export { copyFromMenu } from './utils/announce-copied';
 export { cn } from './utils/classname';
 export type { CtrlJKMenuNavigationOptions } from './utils/menuKeyboardNavigation';

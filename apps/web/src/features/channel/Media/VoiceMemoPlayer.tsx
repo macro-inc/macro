@@ -3,8 +3,7 @@ import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import PauseIcon from '@icon/system/fill/pause-fill.svg?component-solid';
 import PlayIcon from '@icon/system/fill/play-fill.svg?component-solid';
-import SpinnerIcon from '@icon/system/regular/spinner-gap.svg?component-solid';
-import { Button, cn, Slider } from '@ui';
+import { Button, cn, Slider, Spinner } from '@ui';
 import { createSignal, type JSX, Show } from 'solid-js';
 
 /**
@@ -68,10 +67,9 @@ export function VoiceMemoPlayer(props: {
         when={props.src}
         fallback={
           <span class="flex size-8 shrink-0 items-center justify-center text-ink-muted">
-            <SpinnerIcon
-              class="size-4 animate-spin"
-              role="img"
-              aria-label={t('channelComposer.voiceMemoUploading')}
+            <Spinner
+              size="sm"
+              label={t('channelComposer.voiceMemoUploading')}
             />
           </span>
         }

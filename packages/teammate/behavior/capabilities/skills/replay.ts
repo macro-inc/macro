@@ -14,6 +14,7 @@ import type { LayerChange } from '../self/gates.ts';
 import type {
   Developed,
   Kit,
+  MailExpected,
   MailQuery,
   MemoryPolicy,
   Proof,
@@ -67,6 +68,7 @@ export type Recorded =
       readonly result: SecretItem;
     }
   | { readonly call: 'mailbox.address'; readonly result: string }
+  | { readonly call: 'mailbox.expect'; readonly expected: MailExpected }
   | {
       readonly call: 'mailbox.code';
       readonly query: MailQuery;
@@ -270,6 +272,9 @@ export const replay = async (
     },
     mailbox: {
       address: async () => take({ call: 'mailbox.address', result: '' }).result,
+      expect: async (expected) => {
+        take({ call: 'mailbox.expect', expected });
+      },
       code: async (query) =>
         take({ call: 'mailbox.code', query, result: undefined }).result,
       link: async (query) =>

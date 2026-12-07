@@ -1,0 +1,3 @@
+# Envelopes and the publisher generic over the broker port contain no I/O.
+[place]
+broker = "core"

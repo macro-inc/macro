@@ -47,19 +47,6 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 	position: relative;
 }
 
-/* Neighboring pages keep static loading feedback, without offscreen animation. */
-	.snap-pager-page[aria-hidden="true"] :is(.calendar-view, .phone-month-card) [data-calendar-loading-placeholder] {
-	animation: none;
-}
-@keyframes calendar-skeleton-pulse {
-	0%,
-	100% {
-		opacity: 0.55;
-	}
-	50% {
-		opacity: 1;
-	}
-}
 /* Commit real event layout under the skeletons, then reveal both layers together. */
 .calendar-view-host[data-calendar-loading-state="visible"] .fc-event:not(.fc-event-mirror):not(.calendar-multi-day-selection-preview-event),
 .phone-month-card[data-calendar-loading-state="visible"] :is(.phone-month-bar, .phone-month-overflow) {
@@ -77,9 +64,6 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 }
 
 @media (prefers-reduced-motion: no-preference) {
-	:is(.calendar-view, .phone-month-card) [data-calendar-loading-placeholder] {
-		animation: calendar-skeleton-pulse 1.8s ease-in-out infinite;
-	}
 	.calendar-view-host[data-calendar-loading-state="revealing"] .fc-event:not(.fc-event-mirror),
 	.phone-month-card[data-calendar-loading-state="revealing"] :is(.phone-month-bar, .phone-month-overflow) {
 		animation: calendar-event-enter 180ms ease-out;

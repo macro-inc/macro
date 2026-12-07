@@ -110,7 +110,8 @@ it.each([
     ).toBe(true);
     expect(board.columns()[1].tasks[0]).toMatchObject({
       closed,
-      subtypeCompleted: completed,
+      completed,
+      subtypeCompleted: true,
     });
   }
 );

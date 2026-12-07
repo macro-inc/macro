@@ -23,7 +23,9 @@ import {
 } from '@entity/composed/list-entity/shared';
 import type { EntityRowConfig } from '@entity/extractors-notification';
 import { EntityReferenceProperties } from '@entity/extractors-property/entity-reference-properties';
+import type { TaskDependencyLoad } from '@property/context/task-dependency-load';
 import type { TaskStatusCategories } from '@property/utils/task-status';
+
 import { enqueueDocumentWakeup, isWakeableDocument } from '@queries/preview';
 import {
   getStreamState,
@@ -55,6 +57,7 @@ type TaskListEntityProps = Omit<BaseListEntityProps, 'entity'> & {
   /** Show the Assignees column; on unless the host says every task has its assignee. */
   showAssignees?: boolean;
   referencePropertyIds?: readonly string[];
+  dependencyLoad?: TaskDependencyLoad;
   /** Called when "filter by tag" is clicked on an entity row tag. */
   onFilterByTag?: (optionId: string) => void;
   /** Called when "Filter by" is clicked in an assignee's hover card. */
@@ -136,6 +139,7 @@ export function TaskListEntity(props: TaskListEntityProps) {
     showProject: props.showProject,
     showAssignees: props.showAssignees,
     referencePropertyIds: props.referencePropertyIds,
+    dependencyLoad: props.dependencyLoad,
     onFilterByTag: props.onFilterByTag,
     onFilterByAssignee: props.onFilterByAssignee,
   });
@@ -197,6 +201,7 @@ export function TaskListEntity(props: TaskListEntityProps) {
                   <EntityReferenceProperties
                     entity={props.entity}
                     propertyIds={ids()}
+                    dependencyLoad={props.dependencyLoad}
                     compact
                   />
                 </div>

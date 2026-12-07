@@ -1,0 +1,23 @@
+[package]
+edition = "2024"
+name = "soup_realtime_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+macro_user_id = { workspace = true }
+entity_kind = { workspace = true }
+rootcause = { workspace = true }
+properties_core = { workspace = true, default-features = false }
+uuid = { workspace = true }
+soup_realtime_core = { workspace = true }
+tracing = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+entity_access_core = {workspace = true,  default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false}
+agent_session_core = {workspace = true, default-features = false}
+
+[dev-dependencies]
+macro_event_broker_outbound = { workspace = true, default-features = false }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util", "time"] }
