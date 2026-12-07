@@ -4,6 +4,7 @@ import { cn, Dropdown, InlineCheckbox, MenuLayer } from '@ui';
 import { type JSX, type ParentProps, Show } from 'solid-js';
 import { closeMenuWithoutCreatingEvent } from '../../../utils/open-event-outside-press';
 import { ComposerRowIconSlot, useComposerRowIcon } from '../rows/ComposerRow';
+import { composerSelectTriggerClasses } from './ComposerFieldRow';
 
 /**
  * The composer's one choice-field trigger: a value pill, or with `field` a
@@ -26,11 +27,13 @@ export function ComposerMenuTrigger(
     <Dropdown.Trigger
       variant="value"
       finish="flat"
-      size="select"
+      size="md"
       // No focus ring: an open menu shows itself; keyboard focus takes the hover fill.
-      class={cn(
-        'h-9 focus-visible:outline-none keyboard:focus-visible:ring-0 keyboard:popup-open:ring-0 not-touch:not-data-disabled:hover:bg-control not-touch:not-data-disabled:hover:overlay-button-tertiary-hover keyboard:focus-visible:overlay-button-tertiary-hover',
-        icon && 'gap-2 -ml-3 w-[calc(100%+--spacing(3))]'
+      class={composerSelectTriggerClasses(
+        cn(
+          'h-9 focus-visible:outline-none keyboard:focus-visible:ring-0 keyboard:popup-open:ring-0 not-touch:not-data-disabled:hover:bg-control not-touch:not-data-disabled:hover:overlay-button-tertiary-hover keyboard:focus-visible:overlay-button-tertiary-hover',
+          icon && 'gap-2 -ml-3 w-[calc(100%+--spacing(3))]'
+        )
       )}
       fullWidth={props.field}
       disabled={props.disabled}

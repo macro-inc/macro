@@ -76,11 +76,6 @@ pub struct Config {
     /// The port to listen for HTTP requests on.
     #[macro_config_default(8080)]
     pub port: usize,
-
-    /// The port the internal gRPC API listens on, beside [`Self::port`].
-    #[macro_config_default(8448)]
-    pub internal_rpc_port: u16,
-
     /// The Redis URI for the Redis this application should use.
     pub redis_uri: RedisUri,
 

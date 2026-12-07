@@ -1,4 +1,5 @@
 import '@app/index.css';
+import { MobileDiscussion } from '@app/components/discussion/mobile-discussion';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { ChannelInput } from '@channel/Input/ChannelInput';
@@ -12,15 +13,18 @@ import { MaybeTauriProvider } from '@macro/tauri';
 import { authKeys, type UserInfoData } from '@queries/auth/user-info';
 import { staticChannelDirectory } from '@queries/channel/directory';
 import { queryClient } from '@queries/client';
+import { messageKeys } from '@queries/messages/keys';
 import { getThreadRepliesQueryKey } from '@queries/messages/thread-replies';
+import type { MessageTimelineData } from '@queries/messages/timeline';
 import type {
   Message,
   MessageParent,
   MessageThread as ThreadData,
 } from '@service-storage/messages';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { createSignal } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
+import { EntityConversation } from '../EntityConversation';
 import { MessageThread, threadListItem } from '../MessageThread';
 import {
   MessageTransportProvider,
@@ -104,6 +108,51 @@ function updateReplies(update: (items: Message[]) => Message[]) {
   queryClient.setQueryData(getThreadRepliesQueryKey(parent, root.id), next);
 }
 
+function ConversationFixture() {
+  const canWrite = new URLSearchParams(location.search).has('canWrite');
+  const mobile = window.innerWidth < 640;
+  const addMessage = () => {
+    const data: MessageTimelineData = {
+      pages: [
+        {
+          entries: [
+            {
+              type: 'message',
+              message: threadListItem({
+                root: {
+                  ...root,
+                  kind: 'message',
+                  content: 'Shared discussion message',
+                },
+                replies: [],
+                state,
+              }),
+            },
+          ],
+        },
+      ],
+      pageParams: [null],
+    };
+    queryClient.setQueryData(messageKeys.messages(parent).queryKey, data);
+  };
+  return (
+    <>
+      <button onClick={addMessage}>Add saved message</button>
+      <EntityConversation parent={parent} canWrite={canWrite}>
+        {mobile
+          ? (conversation) => (
+              <MobileDiscussion
+                conversation={conversation}
+                parent={parent}
+                canWrite={canWrite}
+              />
+            )
+          : undefined}
+      </EntityConversation>
+    </>
+  );
+}
+
 function Fixture() {
   useHotKeyRoot();
   const [lastAction, setLastAction] = createSignal('');
@@ -171,49 +220,60 @@ function Fixture() {
                       <MessageViewerProvider viewerId={() => viewerId}>
                         <MessageTransportProvider value={transport}>
                           <main class="mx-auto flex h-screen max-w-[600px] flex-col bg-page p-4 text-ink">
-                            <output aria-label="Last action">
-                              {lastAction()}
-                            </output>
-                            <div class="min-h-0 flex-1 overflow-y-auto">
-                              <MessageThread
-                                data={threadListItem(thread())}
-                                canWrite
-                                expanded
-                                hideReplyInput
-                              />
-                            </div>
-                            <ChannelInput
-                              parent={parent}
-                              input={{
-                                id: 'guest-composer',
-                                mode: 'channel',
-                                placeholder: 'Message call',
-                              }}
-                              features={{
-                                mentions: false,
-                                createItems: false,
-                                gifs: false,
-                                richBlocks: false,
-                                attachments: false,
-                                dictation: false,
-                              }}
-                              onSend={async (snapshot) => {
-                                updateReplies((items) => [
-                                  ...items,
-                                  {
-                                    ...root,
-                                    id: `sent-${items.length}`,
-                                    kind: 'message',
-                                    sender_id: viewerId,
-                                    guest_name: 'Me',
-                                    imported_author: undefined,
-                                    content: snapshot.value,
-                                    thread_id: root.id,
-                                  },
-                                ]);
-                                setLastAction('compose');
-                              }}
-                            />
+                            <Show
+                              when={new URLSearchParams(location.search).has(
+                                'conversation'
+                              )}
+                              fallback={
+                                <>
+                                  <output aria-label="Last action">
+                                    {lastAction()}
+                                  </output>
+                                  <div class="min-h-0 flex-1 overflow-y-auto">
+                                    <MessageThread
+                                      data={threadListItem(thread())}
+                                      canWrite
+                                      expanded
+                                      hideReplyInput
+                                    />
+                                  </div>
+                                  <ChannelInput
+                                    parent={parent}
+                                    input={{
+                                      id: 'guest-composer',
+                                      mode: 'channel',
+                                      placeholder: 'Message call',
+                                    }}
+                                    features={{
+                                      mentions: false,
+                                      createItems: false,
+                                      gifs: false,
+                                      richBlocks: false,
+                                      attachments: false,
+                                      dictation: false,
+                                    }}
+                                    onSend={async (snapshot) => {
+                                      updateReplies((items) => [
+                                        ...items,
+                                        {
+                                          ...root,
+                                          id: `sent-${items.length}`,
+                                          kind: 'message',
+                                          sender_id: viewerId,
+                                          guest_name: 'Me',
+                                          imported_author: undefined,
+                                          content: snapshot.value,
+                                          thread_id: root.id,
+                                        },
+                                      ]);
+                                      setLastAction('compose');
+                                    }}
+                                  />
+                                </>
+                              }
+                            >
+                              <ConversationFixture />
+                            </Show>
                           </main>
                         </MessageTransportProvider>
                       </MessageViewerProvider>

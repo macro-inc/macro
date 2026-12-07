@@ -676,7 +676,6 @@ impl Stack {
                     crate::focus::POSTHOG_PROJECT_KEY.to_owned(),
                 );
             }
-            env.insert("INTERNAL_RPC_PORT".to_owned(), rpc_port.to_string());
             env.insert(
                 "OVERRIDE_EMAIL_SERVICE_RPC_URL".to_owned(),
                 format!("https://localhost:{rpc_port}"),

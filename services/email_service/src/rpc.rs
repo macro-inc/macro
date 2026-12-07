@@ -17,7 +17,9 @@ use email_service_rpc::api::{
     DraftAheadOutcome, DraftSkipReason, MacroUserIdStr, RecentInboxMessagesResponse, RecentRead,
 };
 use email_service_rpc::{ErrorCode, ErrorResponse};
+use macro_env::Environment;
 use macro_rpc::tls::InternalRpcCredentials;
+use service_urls::EmailServiceRpcUrl;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use uuid::Uuid;
@@ -43,6 +45,21 @@ const INTERNAL_RPC_MAX_CONNECTION_AGE: Duration = Duration::from_secs(30 * 60);
 /// longest deadline a caller sets (`mail`, 120 s), so ageing never cuts a call
 /// that is sent only once.
 const INTERNAL_RPC_MAX_CONNECTION_AGE_GRACE: Duration = Duration::from_secs(120);
+
+/// The port the internal gRPC API listens on: its typed address's. Locally
+/// that honours `OVERRIDE_EMAIL_SERVICE_RPC_URL`, so parallel end-to-end
+/// stacks each listen on their own (`:0` picks a free one).
+pub(crate) fn listen_port(environment: Environment) -> anyhow::Result<u16> {
+    let url = if matches!(environment, Environment::Local) {
+        EmailServiceRpcUrl::new_for_environment(environment)?
+    } else {
+        EmailServiceRpcUrl::default_for_environment(environment)
+    };
+    url.parse_url()
+        .context("the email service's RPC URL is invalid")?
+        .port()
+        .context("the email service's RPC URL names no port")
+}
 
 /// Recent mail and drafts ahead of time, over this service's own domain
 /// services.
@@ -195,6 +212,7 @@ impl InternalRpcServer {
         let listener = tokio::net::TcpListener::bind(("0.0.0.0", port))
             .await
             .with_context(|| format!("failed to bind the internal gRPC port {port}"))?;
+        let port = listener.local_addr()?.port();
         tracing::info!(port, "internal gRPC API listening");
 
         let tasks = TaskTracker::new();

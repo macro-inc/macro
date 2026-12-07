@@ -65,6 +65,7 @@ export function TaskBoardView(props: {
     setState,
     calendar,
     filterByAssignee,
+    filterByProject,
   } = useTasksView();
   const grouping = () => toTaskBoardGrouping(state.groupBy);
   const scope = () =>
@@ -181,10 +182,11 @@ export function TaskBoardView(props: {
                   !readOnly() && props.data.canEditProperty(task().id, id)
                 }
                 iconOnly={iconOnly}
-                onFilterByUser={
-                  id === SYSTEM_PROPERTY_IDS.ASSIGNEES
-                    ? filterByAssignee
-                    : undefined
+                onFilterByEntity={
+                  {
+                    [SYSTEM_PROPERTY_IDS.ASSIGNEES]: filterByAssignee,
+                    [SYSTEM_PROPERTY_IDS.PROJECT]: filterByProject,
+                  }[id]
                 }
                 dueDateUrgency={
                   id === SYSTEM_PROPERTY_IDS.DUE_DATE
