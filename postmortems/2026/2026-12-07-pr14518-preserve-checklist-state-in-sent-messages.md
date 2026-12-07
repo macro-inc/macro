@@ -51,7 +51,9 @@ Shared email postprocessing adds visible ☑/☐ marker spans and suppresses ord
 checklist bullets. Editor import restores state from their data attribute and
 removes the spans. Authored sanitization preserves the lowercase list marker;
 received mail still strips editor metadata. Both email text exports retain
-checkbox glyphs, and the browser includes all top-level body blocks.
+checkbox glyphs, and the browser includes all top-level body blocks. Browser
+plain text separates sibling and nested list items and excludes quoted styles
+without changing the HTML output.
 
 ## How it was found
 
@@ -65,7 +67,8 @@ Shared helper tests cover nesting, idempotence, ordinary lists, and unchanged
 clipboard export. Service and composer regressions fail when marker conversion
 is disabled; the composer test reimports sanitized state and exports again. A quoted-reply
 regression fails with duplicate glyphs when its separate editable import omits
-marker restoration.
+marker restoration. Reply/forward regressions keep CSS out of plain text;
+sibling and nested list regressions pin item separators.
 Sanitizer tests pin list metadata preservation, script stripping, and visible
 markers without editor metadata in received mail. The checklist-type assertion
 failed before the allowlist correction.

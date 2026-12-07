@@ -525,6 +525,14 @@ export function prepareEmailBodyFromHtml(
   const bodyHtml = html;
   // Preserve quoted styles in HTML, but exclude CSS from the plain-text part.
   for (const style of parsed.body.querySelectorAll('style')) style.remove();
+  // Keep list-item boundaries when textContent discards the HTML structure.
+  // Lexical nests lists either inside a labeled item or in a wrapper item.
+  for (const list of parsed.body.querySelectorAll('ul, ol')) {
+    for (const item of Array.from(list.children).slice(1)) item.before('\n');
+    if (list.parentElement?.tagName === 'LI' && list.previousSibling) {
+      list.before('\n');
+    }
+  }
   // A checklist can follow an introductory block; include every body block.
   const bodyText = Array.from(parsed.body.childNodes)
     .map((node) => node.textContent ?? '')

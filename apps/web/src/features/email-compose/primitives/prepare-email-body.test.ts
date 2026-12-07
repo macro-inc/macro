@@ -126,6 +126,24 @@ describe('prepareEmailBodyFromHtml', () => {
     }
   );
 
+  it.each([
+    {
+      list: '<ul __lexicalListType="check"><li aria-checked="true">Done</li><li aria-checked="false">Todo</li></ul>',
+      text: '☑ Done\n☐ Todo',
+    },
+    {
+      list: '<ul __lexicalListType="check"><li aria-checked="true">Parent<ul __lexicalListType="check"><li aria-checked="false">Child</li><li aria-checked="true">Sibling</li></ul></li><li aria-checked="false">Todo</li></ul>',
+      text: '☑ Parent\n☐ Child\n☑ Sibling\n☐ Todo',
+    },
+    {
+      list: '<ul __lexicalListType="check"><li aria-checked="true">Parent</li><li><ul __lexicalListType="check"><li aria-checked="false">Child</li></ul></li><li aria-checked="false">Todo</li></ul>',
+      text: '☑ Parent\n☐ Child\n☐ Todo',
+    },
+  ])('separates checklist lines in plain text: $text', ({ list, text }) => {
+    const prepared = prepareEmailBodyFromHtml(`<p>Agenda</p>${list}`);
+    expect(prepared.bodyText).toBe(`Agenda\n${text}`);
+  });
+
   it('does not count an export marker as authored content', () => {
     const prepared = prepareEmailBodyFromHtml(
       '<ul __lexicalListType="check"><li aria-checked="false"></li></ul>'
