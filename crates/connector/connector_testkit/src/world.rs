@@ -50,6 +50,9 @@ pub const CALLBACK_PATH: &str = "/v1/oauth/callback";
 /// The Client ID Metadata Document's path, under the public origin. Its URL
 /// is the service's client ID at every CIMD authorization server.
 pub const CLIENT_METADATA_PATH: &str = "/v1/oauth/client-metadata.json";
+/// Where partitioned clients' metadata documents live, under the public
+/// origin: `{this}/{partition}/client-metadata.json`.
+pub const CLIENT_PARTITIONS_PATH: &str = "/v1/oauth/clients";
 
 /// Macro's web app: the only origin `ConnectOptions::callback_url` may use.
 pub const WEB_ORIGIN: &str = "https://macro.com";
@@ -248,13 +251,29 @@ impl World {
         // Authorization servers fetch the service's own document, as they
         // would over the internet. Weak: the vendor is inside the service.
         let weak = Arc::downgrade(&service);
+        // A partitioned client's document is at
+        // `{origin}/v1/oauth/clients/{partition}/client-metadata.json`.
         vendor.set_client_metadata(Arc::new(move |url: &Url| {
-            if !metadata_urls.iter().any(|m| m == url.as_str()) {
-                return None;
-            }
+            let partition = if metadata_urls.iter().any(|m| m == url.as_str()) {
+                None
+            } else {
+                let served = metadata_urls.iter().any(|m| {
+                    m.strip_suffix(CLIENT_METADATA_PATH)
+                        .is_some_and(|origin| url.as_str().starts_with(origin))
+                });
+                let p = url
+                    .path()
+                    .strip_prefix(CLIENT_PARTITIONS_PATH)?
+                    .strip_prefix('/')?
+                    .strip_suffix("/client-metadata.json")?;
+                if !served || url.query().is_some() || p.contains('/') {
+                    return None;
+                }
+                Some(p.to_owned())
+            };
             let host = url.host_str()?;
             weak.upgrade()
-                .and_then(|s| s.client_metadata_document(host).ok())
+                .and_then(|s| s.client_metadata_document(host, partition.as_deref()).ok())
         }));
 
         World {

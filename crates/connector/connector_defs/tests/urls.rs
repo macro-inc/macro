@@ -484,7 +484,7 @@ async fn each_host_serves_connects_client_metadata_document() {
             host(origin),
             "client-metadata.json",
         ]));
-        let served = world.service.client_metadata_document(host(origin));
+        let served = world.service.client_metadata_document(host(origin), None);
         assert_eq!(
             served.map(|b| String::from_utf8_lossy(&b).into_owned()),
             Ok(want),
@@ -518,7 +518,7 @@ async fn dev_serves_both_hosts_their_own_client_metadata_document() {
             host(origin),
             "client-metadata.json",
         ]));
-        let served = world.service.client_metadata_document(host(origin));
+        let served = world.service.client_metadata_document(host(origin), None);
         assert_eq!(
             served.map(|b| String::from_utf8_lossy(&b).into_owned()),
             Ok(want),
