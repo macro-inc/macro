@@ -106,7 +106,6 @@ export function RoutineApps(props: {
             onChange={props.onChange}
             connectedSlugs={connectors.connectedApps}
             connectionsReady={connectors.ready}
-            connectContainer={dialog}
           />
         </Popover.Content>
       </Popover.Portal>
@@ -119,23 +118,16 @@ export function RoutineApps(props: {
  * row shows it connected once it is.
  */
 export function RoutineConnectApp(props: { app: RoutineApp }) {
-  let anchor: HTMLSpanElement | undefined;
-  // Mount Connect inside the enclosing dialog so its focus trap allows it.
-  const dialog = () =>
-    anchor?.closest<HTMLElement>('[role="dialog"]') ?? undefined;
   const { connect, busy } = createConnectAction({
     key: () => appConnectorKey(props.app.app_slug),
     name: () => props.app.server_name,
-    container: dialog,
   });
   return (
-    <span ref={anchor} class="contents">
-      <ConnectAction
-        label="Connect"
-        ariaLabel={`Connect ${props.app.server_name}`}
-        loading={busy()}
-        onClick={() => fireAndForget(connect(), 'routines')}
-      />
-    </span>
+    <ConnectAction
+      label="Connect"
+      ariaLabel={`Connect ${props.app.server_name}`}
+      loading={busy()}
+      onClick={() => fireAndForget(connect(), 'routines')}
+    />
   );
 }

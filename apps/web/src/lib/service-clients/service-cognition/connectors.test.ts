@@ -51,6 +51,8 @@ describe('connector routes', () => {
     await cognitionApiServiceClient.completeConnectorConnect({
       account: AGENT,
       key: 'app/linear',
+      session: 'sess_fixture',
+      confirm: 'code_fixture',
     });
     await cognitionApiServiceClient.updateConnector({
       account: AGENT,
@@ -75,7 +77,16 @@ describe('connector routes', () => {
         },
       ],
       [`${TEAMMATE_BASE}/app/linear/connect`, { method: 'POST' }],
-      [`${TEAMMATE_BASE}/app/linear/complete`, { method: 'POST' }],
+      [
+        `${TEAMMATE_BASE}/app/linear/complete`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            session: 'sess_fixture',
+            confirm: 'code_fixture',
+          }),
+        },
+      ],
       [
         `${TEAMMATE_BASE}/server/aHR0cHM6Ly94`,
         { method: 'PATCH', body: JSON.stringify({ enabled: false }) },

@@ -194,3 +194,22 @@ describe('teammate People telemetry', () => {
     );
   });
 });
+
+describe('connector callback telemetry', () => {
+  it('redacts the session and confirm code, plain or in a login redirect', () => {
+    expect(
+      redactLinkTokens(
+        'https://app.example.com/app/connectors/callback/app/linear?session=sess_1&confirm=code_1'
+      )
+    ).toBe(
+      'https://app.example.com/app/connectors/callback/app/linear?session=:connectCode&confirm=:connectCode'
+    );
+    expect(
+      redactLinkTokens(
+        '/login?redirect=%2Fapp%2Fconnectors%2Fcallback%2Fapp%2Flinear%3Fsession%3Dsess_1%26confirm%3Dcode_1'
+      )
+    ).toBe(
+      '/login?redirect=%2Fapp%2Fconnectors%2Fcallback%2Fapp%2Flinear%3Fsession%3D:connectCode%26confirm%3D:connectCode'
+    );
+  });
+});

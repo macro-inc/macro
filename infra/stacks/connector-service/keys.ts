@@ -249,12 +249,16 @@ function accountKeyStatements(
 export function macroSignerRoleArns(
   stackName: string
 ): pulumi.Output<string>[] {
-  const harness = new pulumi.StackReference('agent-harness-service', {
-    name: `macro-inc/agent-harness-service/${stackName}`,
-  });
-  const documentStorage = new pulumi.StackReference('cloud-storage-service', {
-    name: `macro-inc/cloud-storage-service/${stackName}`,
-  });
+  const harness = new pulumi.StackReference(
+    'token-signer-agent-harness-service',
+    {
+      name: `macro-inc/agent-harness-service/${stackName}`,
+    }
+  );
+  const documentStorage = new pulumi.StackReference(
+    'token-signer-cloud-storage-service',
+    { name: `macro-inc/cloud-storage-service/${stackName}` }
+  );
   return [
     harness.requireOutput(
       'agentHarnessServiceRoleArn'

@@ -32,6 +32,12 @@ import type { UpdateConnectorRequest } from './generated/schemas/updateConnector
 
 const dcsHost: string = SERVER_HOSTS['cognition-service'];
 
+/** The hosted connect flow's return, which `/complete` confirms with. */
+type CompleteConnectorConnectRequest = {
+  session: string;
+  confirm: string;
+};
+
 type WithChatId = { chat_id: string };
 
 function dcsFetch(
@@ -204,15 +210,19 @@ export const cognitionApiServiceClient = {
   },
 
   /**
-   * Record the connection the user just made. Fails with `NOT_FOUND` until
-   * it exists, so callers poll it while the connect page is open.
+   * Record the connection a hosted connect flow made, with the session and
+   * one-time confirm code it returned to the connector callback page. Only
+   * the signed-in user who began the flow can complete it.
    */
-  async completeConnectorConnect(args: ConnectorArgs) {
+  async completeConnectorConnect(
+    args: ConnectorArgs & CompleteConnectorConnectRequest
+  ) {
+    const { key, account, ...body } = args;
     return (
-      await dcsFetch<Connector>(
-        `${connectorsPath(args.account)}/${args.key}/complete`,
-        { method: 'POST' }
-      )
+      await dcsFetch<Connector>(`${connectorsPath(account)}/${key}/complete`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      })
     ).map((result) => result);
   },
 

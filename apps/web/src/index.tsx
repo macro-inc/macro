@@ -1,3 +1,6 @@
+// First: takes a connector callback's bearer values out of the address bar
+// before anything else can read or report the URL.
+import './lib/core/connectors/capture-callback';
 import { initializeBrowserObservability } from './observability/browser';
 import './index.css';
 

@@ -33,13 +33,6 @@ const OPEN_URL = {
   url: 'https://connect.example.com/start?x=1',
 } as const satisfies ConnectStep;
 
-const EMBEDDED_DIALOG = {
-  type: 'embeddedDialog',
-  token: 'ctok_1',
-  expiresAt: '2026-11-22T00:00:00Z',
-  link: 'https://connect.example.com/link',
-} as const satisfies ConnectStep;
-
 const CATALOG_PAGE = {
   apps: [
     {
@@ -90,10 +83,10 @@ describe('the generated connector types match what the server sends', () => {
     );
   });
 
-  it('ConnectStep, both steps', () => {
-    expect(schema('ConnectStep').oneOf?.map(propertyKeys)).toEqual(
-      expect.arrayContaining([keys(OPEN_URL), keys(EMBEDDED_DIALOG)])
-    );
+  it('ConnectStep, a page to open', () => {
+    expect(schema('ConnectStep').oneOf?.map(propertyKeys)).toEqual([
+      keys(OPEN_URL),
+    ]);
   });
 
   it('CatalogPage and CatalogApp', () => {

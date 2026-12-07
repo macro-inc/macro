@@ -198,10 +198,13 @@ export function invalidateConnectors(account?: string) {
   });
 }
 
-/** The viewer's connectors, read fresh, for a decision made on a click. */
-export async function readConnectors(): Promise<Connector[]> {
+/**
+ * The viewer's connectors, or a managed `account`'s, read fresh for a
+ * decision made on a click; every reader's list gets the answer too.
+ */
+export async function readConnectors(account?: string): Promise<Connector[]> {
   return await queryClient.fetchQuery({
-    ...connectorsQueryOptions(),
+    ...connectorsQueryOptions(account),
     staleTime: 0,
   });
 }

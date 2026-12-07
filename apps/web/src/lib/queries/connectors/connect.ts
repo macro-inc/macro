@@ -1,12 +1,14 @@
-import { SERVER_HOSTS } from '@core/constant/servers';
 import {
-  openPipedreamConnectUI,
-  type PipedreamConnectEvent,
-  type PipedreamConnectUI,
-} from '@core/pipedream/connect-ui';
-import { assignOauthUrl, reserveOauthPopup } from '@core/pipedream/oauth-popup';
+  type ConnectChannel,
+  type ConnectResult,
+  listenForConnectResult,
+  openConnectChannel,
+} from '@core/connectors/connect-channel';
+import { fireAndForget } from '@core/util/fireAndForget';
+import { reserveOauthPopup } from '@core/util/oauth-popup';
 import { isTauri } from '@core/util/platform';
-import { ThrownResultError, throwOnErr } from '@core/util/result';
+import { throwOnErr } from '@core/util/result';
+import { openExternalUrl } from '@core/util/url';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { authKeys } from '@queries/auth/keys';
 import type { UserInfoData } from '@queries/auth/user-info';
@@ -14,15 +16,15 @@ import { queryClient } from '@queries/client';
 import { cognitionApiServiceClient } from '@service-cognition/client';
 import type {
   Connector,
-  ConnectStep,
+  ConnectorStatus,
 } from '@service-cognition/generated/schemas';
-import { Result } from 'neverthrow';
-import { match } from 'ts-pattern';
-import { invalidateConnectors, upsertConnector } from './connectors';
+import { readConnectors } from './connectors';
+import { connectorListKey } from './keys';
 
 /**
  * `connected` once the connection exists (every reader's list already holds
- * it); `closed` when the user left the flow without finishing.
+ * it); `closed` when the user left the flow without finishing, or when the
+ * flow went on in this same tab.
  */
 export type ConnectOutcome = 'connected' | 'closed';
 
@@ -35,67 +37,83 @@ type ConnectArgs = {
    * to the vendor, with whichever vendor account they choose.
    */
   account?: string;
-  /**
-   * Where an embedded connect dialog mounts; `document.body` by default. A
-   * surface inside a modal passes the modal's content so the dialog stays
-   * usable under its focus trap.
-   */
-  container?: HTMLElement;
 };
 
-/** How often a connect page that cannot report back is checked on. */
-const COMPLETE_POLL_MS = 2000;
+/** The browser and platform pieces a connect uses; tests pass their own. */
+export type ConnectDeps = {
+  /** Open a tab inside the click; null in the native apps or when blocked. */
+  reserveTab: () => Window | null;
+  /** Whether this is a native app, whose pages open in the system browser. */
+  native: () => boolean;
+  openExternal: (url: string) => void;
+  /** Same-tab navigation, for a page no tab could be reserved for. */
+  navigate: (url: string) => void;
+  /** Where the callback page's result arrives; none without BroadcastChannel. */
+  channel: () => ConnectChannel | undefined;
+};
+
+const BROWSER: ConnectDeps = {
+  reserveTab: reserveOauthPopup,
+  native: isTauri,
+  openExternal: openExternalUrl,
+  navigate: (url) => window.location.assign(url),
+  channel: openConnectChannel,
+};
+
 // Matches the server's pending-connection lifetime.
-const COMPLETE_TIMEOUT_MS = 10 * 60 * 1000;
-/** How long a dialog that reported success may take to show the connection. */
-const CONFIRM_ATTEMPTS = 5;
-/** Polls left once the tab has closed, if the one that would see it failed. */
-const CLOSED_RETRIES = 3;
+const CONNECT_TIMEOUT_MS = 10 * 60 * 1000;
+/** How often the consent tab is checked for having closed. */
+const TAB_CHECK_MS = 1000;
+/**
+ * How long a closed consent tab's result may take to arrive: the callback
+ * page announces it, then closes.
+ */
+const CLOSED_GRACE_MS = 2000;
 
 function currentUserId() {
   return queryClient.getQueryData<UserInfoData>(authKeys.userInfo.queryKey)?.id;
 }
 
-/** A catalog app's key, as opposed to a server added by URL. */
-const isAppKey = (key: string) => key.startsWith('app/');
-
-const sleep = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** The cached status of `key`, before the flow starts; unknown when not loaded. */
+function cachedStatus(args: ConnectArgs): ConnectorStatus | undefined {
+  return queryClient
+    .getQueryData<Connector[]>(connectorListKey(args.account))
+    ?.find((connector) => connector.key === args.key)?.status;
+}
 
 /**
  * Connect an app, or sign in to a server added by URL: ask the server how,
- * do what it answers, then have it record the connection.
+ * then open the page it answers with (the connector service's hosted connect
+ * page, or for GitHub's account link the app's own `/app/connect/github`).
  *
- * The server answers with a page to open (consent in a popup on the web, the
- * system browser in the native apps; its completion is polled, because the
- * page cannot message this tab) or an embedded dialog with a short-lived
- * token (Pipedream's Connect UI, in an iframe on the web and the system
- * browser in the native apps). The web never chooses between them, for
- * GitHub either: when GitHub's connection is the account link, the page the
- * server answers with is the app's own `/app/connect/github`, which starts it.
+ * The hosted flow ends on the app's connector callback page, which confirms
+ * the connection with the server and tells this tab over a BroadcastChannel.
+ * The page opens in a tab reserved inside the click; in the native apps in
+ * the system browser, whose callback page cannot reach the app, so a return
+ * to the window reads the list again; with no tab (a blocked popup) this tab
+ * goes to the page itself, and the callback page brings the user back to
+ * Settings → Integrations.
  *
  * Rejects when the server refuses or the connection fails.
  */
 export async function connectConnector(
-  args: ConnectArgs
+  args: ConnectArgs,
+  overrides: Partial<ConnectDeps> = {}
 ): Promise<ConnectOutcome> {
-  // The server may answer with a page to open, which Safari only allows from
-  // a tab opened inside the click: reserve one now (none in the native apps),
-  // and close it again unless the answer needs it. An app's page (Connect's
-  // consent, the vendor it sends to, the app's own GitHub link page) keeps
-  // the link to this tab, so `finishTab` can still retire it from another
-  // origin; a server added by URL picks its own authorization page, which
-  // must not be able to navigate Macro.
-  const popup = reserveOauthPopup({ keepOpener: isAppKey(args.key) });
+  const deps = { ...BROWSER, ...overrides };
+  // Safari only allows a tab opened inside the click: reserve one now (none
+  // in the native apps), and close it again unless the answer needs it.
+  const popup = deps.reserveTab();
   return await Telemetry.span('connector.connect', async (span) => {
     // An app's slug is public catalog data; a server's key holds its URL.
     span.setAttr('connector.kind', args.key.split('/')[0] ?? '');
-    if (isAppKey(args.key))
+    if (args.key.startsWith('app/'))
       span.setAttr('connector.app_slug', args.key.slice('app/'.length));
-    span.setAttr('connector.native', isTauri());
+    span.setAttr('connector.native', deps.native());
     span.setAttr('connector.managed', args.account !== undefined);
     try {
       const userId = currentUserId();
+      const before = cachedStatus(args);
       const step = await span.span(
         'connector.start',
         async () =>
@@ -111,7 +129,13 @@ export async function connectConnector(
         popup?.close();
         return 'closed';
       }
-      const outcome = await followStep(args, step, popup, span, userId);
+      span.setAttr('connector.step', step.type);
+      const outcome = await openAndWait(args, step.url, popup, {
+        span,
+        userId,
+        before,
+        deps,
+      });
       span.setAttr('connector.outcome', outcome);
       return outcome;
     } catch (error) {
@@ -123,190 +147,125 @@ export async function connectConnector(
   });
 }
 
-async function followStep(
+type WaitContext = {
+  span: Span;
+  userId: string | undefined;
+  before: ConnectorStatus | undefined;
+  deps: ConnectDeps;
+};
+
+async function openAndWait(
   args: ConnectArgs,
-  step: ConnectStep,
+  url: string,
   popup: Window | null,
-  span: Span,
-  userId: string | undefined
+  context: WaitContext
 ): Promise<ConnectOutcome> {
-  return await match(step)
-    .with({ type: 'openUrl' }, async (page) => {
-      span.setAttr('connector.step', 'openUrl');
-      // Without a reserved tab (native apps, or a blocked popup) the page
-      // opens in the system browser or a new window.
-      assignOauthUrl(popup, page.url);
-      return await span.span(
-        'connector.consent',
-        async () => await pollCompletion(args, popup, userId, span)
-      );
-    })
-    .with({ type: 'embeddedDialog' }, async (dialog) => {
-      span.setAttr('connector.step', 'embeddedDialog');
-      popup?.close();
-      return await connectInDialog(args, dialog, span, userId);
-    })
-    .exhaustive(() => {
-      throw new Error('The server answered with an unknown connect step');
-    });
+  const { span, deps } = context;
+  if (popup) {
+    // The user closed the reserved tab before the server answered.
+    if (popup.closed) return 'closed';
+    span.setAttr('connector.opened_in', 'tab');
+    popup.location.href = url;
+  } else if (deps.native()) {
+    span.setAttr('connector.opened_in', 'system-browser');
+    deps.openExternal(url);
+  } else {
+    // A blocked popup, or a browser that opens none: go there in this tab.
+    // The callback page confirms and brings the user back to Integrations.
+    span.setAttr('connector.opened_in', 'same-tab');
+    deps.navigate(url);
+    return 'closed';
+  }
+  return await span.span(
+    'connector.consent',
+    async (wait) => await waitForResult(args, popup, { ...context, span: wait })
+  );
 }
 
+type Settled =
+  | { kind: 'result'; result: ConnectResult }
+  | { kind: 'listed' }
+  | { kind: 'closed' };
+
 /**
- * Ask the server to record the connection until it exists, the consent tab
- * is closed, the session expires, or another user signs in. Setup can take
- * minutes and hundreds of polls, so a failed poll doesn't end it; only the
- * last answer counts. When it ends, `finishTab` retires the tab.
+ * Wait for the callback page's result for this connector. Also ends when the
+ * consent tab closes without one, when a return to the window finds the
+ * connection made (the native apps' system browser cannot announce it), when
+ * another user signs in, or at the server's session lifetime.
  */
-async function pollCompletion(
+async function waitForResult(
   args: ConnectArgs,
   tab: Window | null,
-  userId: string | undefined,
-  span: Span
+  context: WaitContext
 ): Promise<ConnectOutcome> {
-  const deadline = Date.now() + COMPLETE_TIMEOUT_MS;
-  let closedRetries = CLOSED_RETRIES;
-  let failure: ConstructorParameters<typeof ThrownResultError>[0] | undefined;
-  while (Date.now() < deadline && currentUserId() === userId) {
-    const closed = tab?.closed ?? false;
-    const result = await cognitionApiServiceClient.completeConnectorConnect({
-      key: args.key,
-      account: args.account,
-    });
-    if (result.isOk()) {
-      if (currentUserId() !== userId) return 'closed';
-      finishTab(tab, 'connected', span);
-      return await recordConnected(result.value, args.account);
+  const { span, userId } = context;
+  const { promise, resolve } = Promise.withResolvers<Settled>();
+  const stopListening = listenForConnectResult(
+    { key: args.key, account: args.account, traceparent: span.traceparent() },
+    (result) => resolve({ kind: 'result', result }),
+    context.deps.channel()
+  );
+  let checking = false;
+  /** A fresh list read: settles when it shows the connection newly made. */
+  const checkList = async (settleOtherwise: boolean) => {
+    if (checking) return;
+    checking = true;
+    try {
+      const connector = await freshConnector(args);
+      if (connector?.status === 'connected' && context.before !== 'connected')
+        resolve({ kind: 'listed' });
+      else if (settleOtherwise) resolve({ kind: 'closed' });
+    } catch {
+      if (settleOtherwise) resolve({ kind: 'closed' });
+    } finally {
+      checking = false;
     }
-    failure = result.error.some((error) => error.code === 'NOT_FOUND')
-      ? undefined
-      : result.error;
-    if (closed && (!failure || closedRetries-- <= 0)) break;
-    await sleep(COMPLETE_POLL_MS);
-  }
-  finishTab(tab, 'error', span);
-  if (failure && currentUserId() === userId)
-    throw new ThrownResultError(failure);
-  return 'closed';
-}
-
-/**
- * Take the consent tab off the vendor's page: send it to the page that closes
- * itself or tells the user to. The browser allows this from another origin
- * only while this tab is the consent tab's opener, so a server's tab, whose
- * opener was cut, stays where it is once it has left Macro's origins.
- */
-function finishTab(
-  tab: Window | null,
-  status: 'connected' | 'error',
-  span: Span
-) {
-  if (!tab || tab.closed) return;
-  // A refusal throws a SecurityError, which must not fail the connect.
-  const retired = navigateTab(
-    tab,
-    `${SERVER_HOSTS['cognition-service']}/pipedream/mcp/connect/callback?status=${status}`
-  );
-  span.setAttr('connector.tab_retired', retired.isOk());
-}
-
-const navigateTab = Result.fromThrowable(
-  (tab: Window, url: string) => {
-    tab.location.href = url;
-  },
-  () => ({ kind: 'navigation-refused' as const })
-);
-
-/** The recorded connector, or none while the server has nothing to record. */
-async function completeOnce(args: ConnectArgs): Promise<Connector | undefined> {
-  const result = await cognitionApiServiceClient.completeConnectorConnect({
-    key: args.key,
-    account: args.account,
-  });
-  if (result.isOk()) return result.value;
-  if (result.error.some((error) => error.code === 'NOT_FOUND')) return;
-  throw new ThrownResultError(result.error);
-}
-
-async function recordConnected(
-  connector: Connector,
-  account: string | undefined
-): Promise<ConnectOutcome> {
-  upsertConnector(connector, account);
-  await invalidateConnectors(account);
-  if (connector.status !== 'connected')
-    throw new Error('The connection was recorded but is not usable');
-  return 'connected';
-}
-
-const parseUrl = Result.fromThrowable(
-  (link: string) => new URL(link),
-  () => ({ kind: 'invalid-url' as const })
-);
-
-type DialogResult = Exclude<PipedreamConnectEvent, { type: 'error' }>;
-
-/** The app the dialog's own link names (a vendor slug), else the key's slug. */
-function dialogApp(key: string, link: string): string {
-  const parsed = parseUrl(link);
-  const fromLink = parsed.isOk() ? parsed.value.searchParams.get('app') : null;
-  return fromLink ?? key.slice(key.indexOf('/') + 1);
-}
-
-/**
- * Run the embedded connect dialog with the server's token. A dialog can close
- * without reporting success although the account was made (an OAuth provider
- * severs its consent popup's opener), so a close also asks the server once.
- */
-async function connectInDialog(
-  args: ConnectArgs,
-  dialog: Extract<ConnectStep, { type: 'embeddedDialog' }>,
-  span: Span,
-  userId: string | undefined
-): Promise<ConnectOutcome> {
-  const openDialog = isTauri()
-    ? (await import('@core/pipedream/connect-native'))
-        .openNativePipedreamConnectUI
-    : openPipedreamConnectUI;
-  if (currentUserId() !== userId) return 'closed';
-  let ui: PipedreamConnectUI | undefined;
-  const result = await span.span(
-    'connector.dialog',
-    async () =>
-      await new Promise<DialogResult>((resolve) => {
-        ui = openDialog({
-          token: dialog.token,
-          app: dialogApp(args.key, dialog.link),
-          container: args.container,
-          // 'error' events are shown inside the dialog itself; the user can
-          // retry there or close, so they don't settle the flow.
-          onEvent: (event) => {
-            if (event.type !== 'error') resolve(event);
-          },
-        });
-      })
-  );
+  };
+  const onFocus = () => fireAndForget(checkList(false), 'connector-connect');
+  window.addEventListener('focus', onFocus);
+  let closedAt: number | undefined;
+  const deadline = Date.now() + CONNECT_TIMEOUT_MS;
+  const ticker = setInterval(() => {
+    if (currentUserId() !== userId || Date.now() >= deadline) {
+      resolve({ kind: 'closed' });
+      return;
+    }
+    if (!tab?.closed) return;
+    closedAt ??= Date.now();
+    if (Date.now() - closedAt >= CLOSED_GRACE_MS)
+      fireAndForget(checkList(true), 'connector-connect');
+  }, TAB_CHECK_MS);
   try {
+    const settled = await promise;
+    span.setAttr('connector.settled_by', settled.kind);
     if (currentUserId() !== userId) return 'closed';
-    span.setAttr('connector.dialog_result', result.type);
-    const connector =
-      result.type === 'success'
-        ? await confirmConnection(args)
-        : await completeOnce(args);
-    if (!connector || currentUserId() !== userId) return 'closed';
-    return await recordConnected(connector, args.account);
+    if (settled.kind === 'closed') return 'closed';
+    // The fresh read already put it in every reader's list.
+    if (settled.kind === 'listed') return 'connected';
+    if (settled.result.traceparent)
+      span.setAttr('connector.callback_trace', settled.result.traceparent);
+    if (settled.result.outcome === 'failed')
+      throw new Error('The connection could not be made');
+    return await recordConnected(args);
   } finally {
-    ui?.close();
+    clearInterval(ticker);
+    window.removeEventListener('focus', onFocus);
+    stopListening();
   }
 }
 
-/** After the dialog reports success, wait briefly for the server to see it. */
-async function confirmConnection(
+/** The connector as the server lists it now, if the user holds it. */
+async function freshConnector(
   args: ConnectArgs
 ): Promise<Connector | undefined> {
-  for (let attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt++) {
-    const connector = await completeOnce(args);
-    if (connector) return connector;
-    await sleep(COMPLETE_POLL_MS);
-  }
-  return undefined;
+  const list = await readConnectors(args.account);
+  return list.find((connector) => connector.key === args.key);
+}
+
+/** After the callback page confirmed: read the connection the server made. */
+async function recordConnected(args: ConnectArgs): Promise<ConnectOutcome> {
+  const connector = await freshConnector(args);
+  if (connector?.status !== 'connected')
+    throw new Error('The connection was recorded but is not usable');
+  return 'connected';
 }

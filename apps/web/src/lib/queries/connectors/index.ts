@@ -1,3 +1,4 @@
+export { type CallbackOutcome, confirmConnectorCallback } from './callback';
 export {
   type ConnectorCatalogSearch,
   createConnectorCatalogSearch,

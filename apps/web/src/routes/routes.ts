@@ -76,6 +76,7 @@ import { URL_PARAMS as PDF_URL_PARAMS } from '@block-pdf/constants';
 import { pdfDetailSearch } from '@block-pdf/pdf-route';
 import { decodeLegacyPair } from '@components/app/split-layout/split-router/legacy-route';
 import { uuidRouteReference } from '@components/app/split-layout/split-router/mention-links';
+import { CONNECTOR_CALLBACK_SEGMENT } from '@core/connectors/callback-params';
 import { DEV_MODE_ENV, LOCAL_ONLY } from '@core/constant/featureFlags';
 import {
   settingsSlugToTab,
@@ -188,6 +189,18 @@ export const loginPopupSuccessRoute = defineRoute({
 export const githubConnectRoute = defineRoute({
   id: 'github-connect',
   path: 'connect/github',
+  externalSearch: '*',
+});
+
+/**
+ * Where the connector service's hosted connect flow returns: records the
+ * connection for the signed-in user (`/app/connectors/callback/{kind}/{id}`,
+ * plus `/{account}` for a managed teammate). `index.tsx` takes the session
+ * and its one-time code out of the address bar before anything runs.
+ */
+export const connectorCallbackRoute = defineRoute({
+  id: 'connector-callback',
+  path: `${CONNECTOR_CALLBACK_SEGMENT}/:kind/:id/:account?`,
   externalSearch: '*',
 });
 

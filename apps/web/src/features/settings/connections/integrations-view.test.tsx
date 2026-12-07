@@ -475,7 +475,6 @@ describe('unified Integrations page', () => {
     await waitFor(() =>
       expect(mocks.connect).toHaveBeenCalledWith({
         key: linear.key,
-        container: undefined,
       })
     );
   });
@@ -506,7 +505,6 @@ describe('unified Integrations page', () => {
     await waitFor(() =>
       expect(mocks.connect).toHaveBeenCalledWith({
         key: tools.key,
-        container: undefined,
       })
     );
   });
