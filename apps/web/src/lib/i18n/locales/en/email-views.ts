@@ -37,6 +37,7 @@ export default {
   renameNamedLabel: 'Rename label {{name}}',
   labelName: 'Label name',
   labelSyncPending: 'Change saved. Waiting to sync.',
+  refreshLabels: 'Refresh labels',
   createLabel: 'Create',
   manageLabelsDescription: 'Create and manage labels in your email account.',
   threadLabelsDescription:

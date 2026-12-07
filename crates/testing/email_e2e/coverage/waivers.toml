@@ -78,10 +78,6 @@ entry = "provider gmail:messages.import"
 reason = "served by the emulator, never called by the product: sending is messages.send; nothing posts to messages/import"
 
 [[entry_point]]
-entry = "provider gmail:labels.update"
-reason = "served by the emulator, never called by the product: the Gmail label adapter lists, creates and deletes; nothing sends a PUT or PATCH"
-
-[[entry_point]]
 entry = "provider outlook:messages.copy"
 reason = "served by the emulator, never called by the product: archive and move use /move; no Graph request ends in /copy"
 
@@ -441,3 +437,8 @@ reason = "Draft reply (F-198): its text comes from the agent harness and a model
 [[deferred]]
 entry = "http PUT /email/draft-reply/settings"
 reason = "Draft reply (F-198): its text comes from the agent harness and a model, which the stack does not run"
+
+[[entry_point]]
+entry = "http PATCH /email/labels/{id}"
+provider = "outlook"
+reason = "Outlook category display names are immutable; the endpoint rejects Outlook renames before a provider write. The label lifecycle scenario asserts the rejection."

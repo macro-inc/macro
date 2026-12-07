@@ -1,6 +1,6 @@
 # email_service
 
-The `/email` API and `pubsub_workers` (sync, backfill, labels, links, attachments, CRM).
+The `/email` API and `pubsub_workers`.
 Policy lives in `crates/email`; see [architecture](../../docs/architecture/email-backend.md).
 
 ## Checks
@@ -12,10 +12,10 @@ Policy lives in `crates/email`; see [architecture](../../docs/architecture/email
 
 ## Gotchas
 
-- `PATCH /email/labels/{id}` survives cancellation; `synchronized: false`
-  means accepted by the provider, awaiting catalog refresh.
+- `PATCH /email/labels/{id}` survives cancellation; `synchronized: false` means
+  durable catalog work. `run_label_refresh` resumes refresh/reindex without pushes.
 - Gmail and Graph calls take a request-gate permit. Gates fail closed;
-  consumers requeue a refused message, never drop it.
+  consumers requeue refusals.
 - Inbox sync and link-manager maintenance use `RateBudget::Sync`: the live
   window, refused at once, one slot fewer than live so the owner's writes find
   one (the last slot once Gmail's learned cap is 1). Refused `Live`/`Sync`

@@ -380,3 +380,24 @@ pub async fn run_transfers<R, G>(
         }
     }
 }
+
+/// Each turn processes one catalog or one bounded reindex page. A cancelled
+/// turn leaves its lease to expire; the database retains the last safe cursor.
+pub async fn run_label_refresh<A, R, G, Q>(
+    service: email_core::mailbox::label_rename::LabelRenameService<A, R, G, Q>,
+    cancellation: CancellationToken,
+) where
+    A: email_core::mailbox::label_rename::LabelRenameAccess,
+    R: email_core::mailbox::label_rename::LabelRenameRecords,
+    G: email_core::mailbox::label_rename::LabelRenameGateway,
+    Q: email_core::mailbox::inbox_sync::ThreadReindexQueue,
+{
+    loop {
+        let worked = tokio::select! {biased; _ = cancellation.cancelled() => return,
+        result = service.execute_once() => reported(result)};
+        if !worked {
+            tokio::select! {biased; _ = cancellation.cancelled() => return,
+            _ = tokio::time::sleep(Duration::from_secs(1)) => {}}
+        }
+    }
+}

@@ -306,12 +306,18 @@ These rules came from the email crate's agent guide; the guide now links here.
 
 Gmail label renames enter `mailbox/label_rename`: the domain verifies inbox
 management and a stored user label, changes the provider name, and reconciles
-the renamed label from a fresh catalog. It preserves the local ID and queues
-thread reindexing before storing the new name. One read stops at 1,001 labelled
-messages; labels with more than 1,000 messages await normal background catalog
-sync. This request never reconciles unrelated labels or catalog deletions.
-Provider acceptance survives a failed refresh; the API reports whether local
-publication is synchronized. Outlook category display names are immutable.
+the renamed label from a fresh catalog. After provider acceptance it persists
+`email_label_refresh_work`, reserving a lease for immediate publication. The
+existing label update, projection event, and transition to reindex work commit
+together. The worker resumes failed refreshes and queues keyset pages of at most
+1,000 messages; a cursor advances only after queue acceptance. A crash retries
+the page, and a later rename supersedes older leases by revision. No incoming
+mail or history push is required. Deleting the label cascades its work. This
+request never reconciles unrelated labels or catalog deletions. Durable work
+retains the request traceparent, which parents each recovery/reindex turn. The API reports
+whether the accepted name is visible locally; a failed initial work insertion
+returns an error so an idempotent rename can be retried. Outlook category display
+names are immutable.
 
 Backfill and inbox sync share the domain's catalog, contact and pending-label
 rules; inbox sync and link manager share notification-recipient selection.

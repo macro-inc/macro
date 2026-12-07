@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO email_label_refresh_work\n                (label_id,link_id,provider_label_id,owner_id,traceparent,sync_generation,grant_generation,lease_id,lease_until,next_run_at)\n            SELECT id,link_id,provider_label_id,$4,$8,$5,$6,$7,now()+interval '3 minutes',now()+interval '3 minutes'\n            FROM email_labels WHERE id=$1 AND link_id=$2 AND provider_label_id=$3 AND type='User'\n            AND EXISTS(SELECT 1 FROM email_links WHERE id=$2 AND macro_id=$4)\n            ON CONFLICT(label_id) DO UPDATE SET\n                owner_id=EXCLUDED.owner_id,traceparent=EXCLUDED.traceparent,sync_generation=EXCLUDED.sync_generation,grant_generation=EXCLUDED.grant_generation,\n                revision=email_label_refresh_work.revision+1,refresh_catalog=true,\n                after_message_id='00000000-0000-0000-0000-000000000000',\n                lease_id=EXCLUDED.lease_id,lease_until=EXCLUDED.lease_until,next_run_at=EXCLUDED.next_run_at\n            RETURNING revision\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4966582b92cb7e4696d5d557bef2da5664238f8997149f5f1f5bcaf5eff746b4"
+}

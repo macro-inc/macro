@@ -7,7 +7,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 #[cfg(test)]
 mod test;
 
-async fn authorized(
+pub(super) async fn authorized(
     tx: &mut sqlx::PgConnection,
     actor: &MacroUserIdStr<'_>,
     link: Uuid,
@@ -74,7 +74,10 @@ async fn upsert_label(
     label.created_at = row.created_at;
     Ok(label)
 }
-async fn changed(tx: &mut sqlx::PgConnection, mailbox: MailboxKey) -> Result<(), MailboxError> {
+pub(super) async fn changed(
+    tx: &mut sqlx::PgConnection,
+    mailbox: MailboxKey,
+) -> Result<(), MailboxError> {
     sqlx::query!(r#"INSERT INTO email_projection_outbox(id,link_id,generation,payload) VALUES($1,$2,$3,'{"kind":"link_changed"}')"#,
         macro_uuid::generate_uuid_v7(),mailbox.link_id,mailbox.sync_generation).execute(tx).await.map_err(db_error)?;
     Ok(())
@@ -94,24 +97,14 @@ impl PgMailboxSync {
         if authorized(&mut tx, actor, mailbox.key.link_id).await?.key != mailbox.key {
             return Err(MailboxError::Stale);
         }
-        let updated = sqlx::query_scalar!(
-            r#"UPDATE email_labels l SET name=$4
-            WHERE l.id=$1 AND l.link_id=$2 AND l.provider_label_id=$3 AND l.type='User'
-            AND NOT EXISTS(SELECT 1 FROM email_mailbox_settings_work w
-                WHERE w.link_id=l.link_id AND w.kind='delete_label'
-                AND w.resource_key=l.provider_label_id AND w.completed_revision<w.revision)
-            RETURNING l.id"#,
-            label_id,
+        write_label_name(
+            &mut tx,
             mailbox.key.link_id,
+            label_id,
             provider_label_id,
-            name
+            name,
         )
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(db_error)?;
-        if updated.is_none() {
-            return Err(MailboxError::Stale);
-        }
+        .await?;
         changed(&mut tx, mailbox.key).await?;
         tx.commit().await.map_err(db_error)
     }
@@ -502,4 +495,33 @@ impl MailboxSettingsRepository for PgMailboxSync {
             tx.commit().await.map_err(db_error)
         }
     }
+}
+
+/// Update-only label publication shared by immediate and durable refreshes.
+pub(super) async fn write_label_name(
+    tx: &mut sqlx::PgConnection,
+    link_id: Uuid,
+    label_id: Uuid,
+    provider_label_id: &str,
+    name: &str,
+) -> Result<(), MailboxError> {
+    let updated = sqlx::query_scalar!(
+        r#"UPDATE email_labels l SET name=$4
+        WHERE l.id=$1 AND l.link_id=$2 AND l.provider_label_id=$3 AND l.type='User'
+        AND NOT EXISTS(SELECT 1 FROM email_mailbox_settings_work w
+        WHERE w.link_id=l.link_id AND w.kind='delete_label'
+        AND w.resource_key=l.provider_label_id AND w.completed_revision<w.revision)
+        RETURNING l.id"#,
+        label_id,
+        link_id,
+        provider_label_id,
+        name
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db_error)?;
+    if updated.is_none() {
+        return Err(MailboxError::Stale);
+    }
+    Ok(())
 }

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE email_label_refresh_work SET refresh_catalog=false,\n            after_message_id='00000000-0000-0000-0000-000000000000',lease_id=NULL,lease_until=NULL,next_run_at=now()\n            WHERE label_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d44af9dca44750424121be9f9cbe76e024fb085e1daaa15670476839a09216fa"
+}

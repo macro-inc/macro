@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH candidate AS (\n                SELECT label_id FROM email_label_refresh_work WHERE next_run_at<=now()\n                ORDER BY next_run_at,label_id LIMIT 1 FOR UPDATE SKIP LOCKED\n            )\n            UPDATE email_label_refresh_work w SET lease_id=$1,lease_until=now()+interval '3 minutes',next_run_at=now()+interval '3 minutes'\n            FROM candidate c WHERE w.label_id=c.label_id\n            RETURNING w.label_id,w.link_id,w.provider_label_id,w.owner_id,w.traceparent,w.sync_generation,w.grant_generation,\n                w.revision,w.refresh_catalog,w.after_message_id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "label_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "link_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "provider_label_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "owner_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "traceparent",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "sync_generation",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "grant_generation",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 7,
+        "name": "revision",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 8,
+        "name": "refresh_catalog",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 9,
+        "name": "after_message_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "ea978c598844343167ca9c546b4802498de4967e713007dd163ab44d7245e3af"
+}

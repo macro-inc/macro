@@ -281,9 +281,12 @@ export function EmailLabelManager(props: {
         </p>
       </Show>
       <Show when={waiting()}>
-        <p role="status" class="text-sm text-ink-muted">
-          {t('emailViews.labelSyncPending')}
-        </p>
+        <div class="flex items-center justify-between gap-2 text-sm text-ink-muted">
+          <p role="status">{t('emailViews.labelSyncPending')}</p>
+          <Button variant="ghost" onClick={props.onRetry}>
+            {t('emailViews.refreshLabels')}
+          </Button>
+        </div>
       </Show>
     </div>
   );

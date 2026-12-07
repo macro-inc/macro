@@ -56,13 +56,14 @@ impl LabelRenameRecords for PgLabelRenameAccess {
         &self,
         link: Uuid,
         provider_id: &str,
+        after: Uuid,
         limit: u16,
     ) -> Result<Vec<email_core::mailbox::inbox_sync::LabelledMessage>, MailboxError> {
         Ok(email_db_client::labels::get::fetch_labelled_messages_page(
             &self.db,
             link,
             provider_id,
-            Uuid::nil(),
+            after,
             i64::from(limit),
         )
         .await
@@ -74,16 +75,32 @@ impl LabelRenameRecords for PgLabelRenameAccess {
         })
         .collect())
     }
-    async fn store_name(
+    async fn begin_refresh(
         &self,
         actor: &MacroUserIdStr<'_>,
-        mailbox: email_core::mailbox::settings::SettingsMailbox,
-        id: Uuid,
-        provider_id: &str,
+        inbox: &LabelRenameInbox,
+        label: &Label,
+    ) -> Result<LabelRefreshLease, MailboxError> {
+        self.mailbox.begin_label_refresh(actor, inbox, label).await
+    }
+    async fn claim_refresh(&self) -> Result<Option<LabelRefreshLease>, MailboxError> {
+        self.mailbox.claim_label_refresh().await
+    }
+    async fn publish_refresh(
+        &self,
+        lease: &LabelRefreshLease,
         name: &str,
     ) -> Result<(), MailboxError> {
-        self.mailbox
-            .publish_label_name(actor, mailbox, id, provider_id, name)
-            .await
+        self.mailbox.publish_label_refresh(lease, name).await
+    }
+    async fn defer_refresh(&self, lease: &LabelRefreshLease) -> Result<(), MailboxError> {
+        self.mailbox.defer_label_refresh(lease).await
+    }
+    async fn advance_refresh(
+        &self,
+        lease: &LabelRefreshLease,
+        after: Option<Uuid>,
+    ) -> Result<(), MailboxError> {
+        self.mailbox.advance_label_refresh(lease, after).await
     }
 }

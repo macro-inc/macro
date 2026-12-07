@@ -474,3 +474,115 @@ async fn label_rename_updates_only_an_existing_label_and_refuses_stale_or_deleti
             .is_none()
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn label_refresh_keeps_reindex_progress_and_refuses_superseded_publication(db: PgPool) {
+    use email_core::mailbox::label_rename::LabelRenameInbox;
+    let (repo, link) = super::super::test::fixture(&db).await;
+    let id = category(&db, link).await;
+    let mailbox = repo.accessible(&actor(), link).await.unwrap();
+    let inbox = LabelRenameInbox {
+        mailbox,
+        owner: actor(),
+    };
+    let label = email_db_client::labels::get::fetch_label_by_id(&db, id, link)
+        .await
+        .unwrap()
+        .unwrap();
+    let outsider = MacroUserIdStr::parse_from_str("macro|other@example.com").unwrap();
+    assert!(
+        repo.begin_label_refresh(&outsider, &inbox, &label)
+            .await
+            .is_err()
+    );
+    let old = repo
+        .begin_label_refresh(&actor(), &inbox, &label)
+        .await
+        .unwrap();
+    assert!(repo.claim_label_refresh().await.unwrap().is_none());
+    let current = repo
+        .begin_label_refresh(&actor(), &inbox, &label)
+        .await
+        .unwrap();
+    assert!(current.revision > old.revision);
+    assert!(repo.publish_label_refresh(&old, "Stale").await.is_err());
+    assert_eq!(
+        email_db_client::labels::get::fetch_label_by_id(&db, id, link)
+            .await
+            .unwrap()
+            .unwrap()
+            .name
+            .as_deref(),
+        Some("Projects")
+    );
+    repo.advance_label_refresh(&old, None).await.unwrap();
+    repo.publish_label_refresh(&current, "Renamed")
+        .await
+        .unwrap();
+    let page = repo.claim_label_refresh().await.unwrap().unwrap();
+    assert!(!page.refresh_catalog);
+    assert_eq!(page.after, Uuid::nil());
+    assert_eq!(
+        email_db_client::labels::get::fetch_label_by_id(&db, id, link)
+            .await
+            .unwrap()
+            .unwrap()
+            .name
+            .as_deref(),
+        Some("Renamed")
+    );
+    let cursor = Uuid::from_u128(1000);
+    repo.advance_label_refresh(&page, Some(cursor))
+        .await
+        .unwrap();
+    let next = repo.claim_label_refresh().await.unwrap().unwrap();
+    assert_eq!(next.after, cursor);
+    repo.advance_label_refresh(&page, None).await.unwrap();
+    repo.defer_label_refresh(&next).await.unwrap();
+    assert!(repo.claim_label_refresh().await.unwrap().is_none());
+    // Expired leases are recovered at their persisted cursor after a process dies.
+    sqlx::query!("UPDATE email_label_refresh_work SET next_run_at=now()-interval '1 second',lease_until=now()-interval '1 second' WHERE label_id=$1",id).execute(&db).await.unwrap();
+    let retry = repo.claim_label_refresh().await.unwrap().unwrap();
+    assert_eq!(retry.after, cursor);
+    repo.advance_label_refresh(&retry, None).await.unwrap();
+    assert!(repo.claim_label_refresh().await.unwrap().is_none());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn label_refresh_cannot_publish_across_generation_change_or_pending_deletion(db: PgPool) {
+    use email_core::mailbox::label_rename::LabelRenameInbox;
+    let (repo, link) = super::super::test::fixture(&db).await;
+    let id = category(&db, link).await;
+    let mailbox = repo.accessible(&actor(), link).await.unwrap();
+    let inbox = LabelRenameInbox {
+        mailbox,
+        owner: actor(),
+    };
+    let label = email_db_client::labels::get::fetch_label_by_id(&db, id, link)
+        .await
+        .unwrap()
+        .unwrap();
+    let mut lease = repo
+        .begin_label_refresh(&actor(), &inbox, &label)
+        .await
+        .unwrap();
+    lease.mailbox.key.grant_generation += 1;
+    assert!(repo.publish_label_refresh(&lease, "Stale").await.is_err());
+    lease.mailbox = mailbox;
+    repo.delete_label(&actor(), link, id).await.unwrap();
+    assert!(
+        repo.publish_label_refresh(&lease, "Deleting")
+            .await
+            .is_err()
+    );
+    let deletion = repo
+        .claim_settings(Uuid::now_v7(), true, true)
+        .await
+        .unwrap()
+        .unwrap();
+    repo.finish_settings(&deletion, true, 0, None)
+        .await
+        .unwrap();
+    assert!(repo.publish_label_refresh(&lease, "Deleted").await.is_err());
+    assert!(repo.claim_label_refresh().await.unwrap().is_none());
+}

@@ -16,7 +16,8 @@ async function open(page: Page, coldCatalog = false) {
     const url = new URL(route.request().url());
     // The dev server proxies this prefix to the hosted dev backend.
     if (
-      url.hostname !== 'localhost' ||
+      url.origin !==
+        `http://localhost:${process.env.EMAIL_FOCUS_ROWS_TEST_PORT ?? '3049'}` ||
       url.pathname.startsWith('/__macro_dev/')
     ) {
       await route.fallback();
@@ -30,6 +31,24 @@ async function open(page: Page, coldCatalog = false) {
   await expect(
     page.getByTestId('one-inbox').getByText('Customers', { exact: true })
   ).toBeVisible({ timeout: 180_000 });
+}
+
+function catalogResponse(labels: Record<string, unknown>[]) {
+  return {
+    data: {
+      user: {
+        __typename: 'GraphqlUser',
+        id: 'viewer',
+        emailLabels: labels.map((label) => ({
+          __typename: 'GraphqlSoupEmailLabel',
+          createdAt: '2026-01-01T00:00:00Z',
+          labelListVisibility: 'label_show',
+          messageListVisibility: 'show',
+          ...label,
+        })),
+      },
+    },
+  };
 }
 
 const SCREENSHOT_DIR = process.env.SIDEBAR_LABELS_SCREENSHOT_DIR;
@@ -131,9 +150,13 @@ for (const size of SIZES) {
       await page.route('**/*', async (route) => {
         const request = route.request();
         const url = new URL(request.url());
+        if (
+          url.pathname.includes('/items/soup/graphql') &&
+          request.postDataJSON().query.includes('query EmailUserLabels')
+        )
+          return route.fulfill({ json: catalogResponse(labels) });
         if (!url.pathname.includes('/email/labels')) return route.abort();
         const method = request.method();
-        if (method === 'GET') return route.fulfill({ json: { labels } });
         const body = request.postDataJSON();
         writes.push({
           method,
@@ -222,7 +245,7 @@ test('thread labels load without a warm cache, apply and remove, and expose retr
   let fail = false;
   const writes: unknown[] = [];
   const label = {
-    __typename: 'GraphqlEmailLabel',
+    __typename: 'GraphqlSoupEmailLabel',
     id: 'customers',
     linkId: 'work',
     name: 'Customers',
@@ -317,15 +340,17 @@ test('sidebar Retry recovers the catalog without requesting a thread', async ({
   const threadRequests: string[] = [];
   await page.route('**/*', async (route) => {
     const url = route.request().url();
-    if (url.includes('/items/soup/graphql')) {
+    if (!url.includes('/items/soup/graphql')) return route.abort();
+    if (
+      !route.request().postDataJSON().query.includes('query EmailUserLabels')
+    ) {
       threadRequests.push(url);
       return route.abort();
     }
-    if (!url.includes('/email/labels')) return route.abort();
     return route.fulfill(
       fail
         ? { status: 400, json: { error: 'Catalog unavailable' } }
-        : { json: { labels: [] } }
+        : { json: catalogResponse([]) }
     );
   });
   await open(page, true);
@@ -340,4 +365,54 @@ test('sidebar Retry recovers the catalog without requesting a thread', async ({
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   await expect(dialog.getByText('No labels found')).toBeVisible();
   expect(threadRequests).toEqual([]);
+});
+
+test('an accepted rename can refresh its catalog without repeating the write', async ({
+  page,
+}) => {
+  let ready = false;
+  let writes = 0;
+  await page.route('**/*', async (route) => {
+    const request = route.request();
+    if (
+      !request.url().includes('/email/labels') &&
+      !request.url().includes('/items/soup/graphql')
+    )
+      return route.abort();
+    if (request.method() === 'PATCH') {
+      writes += 1;
+      return route.fulfill({ json: { synchronized: false } });
+    }
+    return route.fulfill({
+      json: catalogResponse([
+        {
+          id: 'customers',
+          linkId: 'work',
+          providerLabelId: 'customers',
+          name: ready ? 'Roadmap' : 'Customers',
+          type: 'user',
+        },
+      ]),
+    });
+  });
+  await open(page);
+  await page
+    .getByTestId('one-inbox')
+    .getByRole('button', { name: 'Manage labels' })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await dialog
+    .getByRole('button', { name: 'Rename label Customers', exact: true })
+    .click();
+  await dialog
+    .getByRole('textbox', { name: 'Label name', exact: true })
+    .fill('Roadmap');
+  await dialog.getByRole('button', { name: 'Rename', exact: true }).click();
+  await expect(
+    dialog.getByRole('button', { name: 'Refresh labels' })
+  ).toBeVisible();
+  ready = true;
+  await dialog.getByRole('button', { name: 'Refresh labels' }).click();
+  await expect(dialog.getByText('Roadmap', { exact: true })).toBeVisible();
+  expect(writes).toBe(1);
 });

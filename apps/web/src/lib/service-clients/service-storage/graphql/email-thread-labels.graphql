@@ -19,3 +19,20 @@ mutation UpdateEmailThreadLabel($input: UpdateEmailThreadLabelInput!) {
 		...SoupItemPreviewFields
 	}
 }
+
+query EmailUserLabels {
+  user {
+    id
+    emailLabels {
+      __typename
+      id
+      linkId
+      providerLabelId
+      name
+      createdAt
+      type
+      messageListVisibility
+      labelListVisibility
+    }
+  }
+}

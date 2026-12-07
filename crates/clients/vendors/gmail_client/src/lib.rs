@@ -396,7 +396,7 @@ impl GmailClient {
     }
 
     /// Renames a label, retaining its immutable ID and other settings.
-    #[tracing::instrument(skip_all, err)]
+    #[tracing::instrument(skip_all)]
     pub async fn rename_label(
         &self,
         access_token: &str,

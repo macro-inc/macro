@@ -57,7 +57,7 @@ const label = (
   }) as ApiLabel;
 
 // Nine Gmail labels Gmail lists, one it hides, a nested pair, and Gmail's own,
-// filtered as `useEmailInboxLabels` filters `GET /email/labels`.
+// filtered as `useEmailInboxLabels` filters the normalized inbox catalog.
 const RAW_LABELS = [
   label('customers', 'work', 'Customers'),
   label('larkspur', 'work', 'Customers/Larkspur'),

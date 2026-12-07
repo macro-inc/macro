@@ -227,10 +227,12 @@ panel, which the phone's Info sheet shares. Someone a thread is shared with sees
 none of the owner's labels: the server leaves out labels of inboxes the reader
 doesn't own or manage. In an owned or managed thread, **More → Labels** opens
 the inbox's user labels, including hidden ones. Check or uncheck a label to
-apply or remove it for the thread. The same dialog creates and deletes labels;
+apply or remove it for the thread. Offline changes retain their checked state
+until the queued write succeeds or rolls back. The same dialog creates and deletes labels;
 Gmail labels also have Rename. Deleting a label asks for confirmation and keeps
 the emails. A failed write keeps the entered name for retry; an accepted change
-still syncing says so. Outlook category names cannot be renamed through its API.
+still syncing says so and offers **Refresh labels** to reload the catalog.
+Outlook category names cannot be renamed through its API.
 
 Mail lists can be filtered by a Gmail label or Outlook category of the
 viewer's own or managed inboxes (the `Label` condition). A label in an inbox

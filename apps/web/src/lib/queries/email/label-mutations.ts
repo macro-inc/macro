@@ -1,17 +1,27 @@
 import { beginInteraction } from '@app/observability/flow';
-import { throwOnErr } from '@core/util/result';
+import { catchToResult, throwOnErr } from '@core/util/result';
+import { recordExternalWrite } from '@graphql-cache/exchange/external-writes';
 import {
   optimisticMutationContext,
   optimisticMutationDispositionOf,
+  prependUnique,
+  remove,
+  select,
+  update,
 } from '@graphql-cache/exchange/optimistic';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { Telemetry } from '@macro-inc/observability';
 import { emailClient } from '@service-email/client';
 import {
   EmailThreadLabelsDocument,
   UpdateEmailThreadLabelDocument,
 } from '@service-storage/graphql/generated/graphql';
-import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
+import {
+  getGraphqlCacheHost,
+  getGraphqlSoupClient,
+} from '@service-storage/graphql-soup';
 import { useMutation } from '@tanstack/solid-query';
+import { err, ok } from 'neverthrow';
 import {
   assertQueryAccount,
   isCurrentQueryAccount,
@@ -19,6 +29,7 @@ import {
 } from '../auth/account-scope';
 import { useQueryAccount } from '../auth/use-query-account';
 import { queryClient } from '../client';
+import { mapGraphqlThreadError } from './graphql/thread';
 import { emailKeys } from './keys';
 import { getEmailListRevalidations } from './list-revalidations';
 
@@ -67,9 +78,26 @@ export function useEmailLabelMutation() {
               return result.synchronized ? 'saved' : 'pending';
             }
             if (change.kind === 'delete') {
+              const generation = cacheSessionGeneration.capture();
+              const cache = getGraphqlCacheHost();
               await throwOnErr(() =>
                 emailClient.deleteLabel(change.linkId, change.labelId)
               );
+              if (
+                cache &&
+                isCurrentQueryAccount(mutationQueryAccount(context)) &&
+                cacheSessionGeneration.isCurrent(generation)
+              ) {
+                recordExternalWrite(cache, ['GraphqlSoupEmailLabel']);
+                // The provider accepted deletion; a failed cache cleanup must not
+                // turn that success into an invitation to repeat the write.
+                await catchToResult(() =>
+                  cache.deleteRecords(
+                    [`GraphqlSoupEmailLabel:${change.labelId}`],
+                    generation
+                  )
+                );
+              }
               return 'saved';
             }
             span.setAttr('email.thread.id', change.threadId);
@@ -84,8 +112,27 @@ export function useEmailLabelMutation() {
                   },
                 },
                 optimisticMutationContext(
-                  {},
                   {
+                    updateEmailThreadLabel: {
+                      __typename: 'GraphqlSoupEmailThread',
+                      id: change.threadId,
+                    },
+                  },
+                  {
+                    updates: [
+                      update(
+                        select(EmailThreadLabelsDocument, {
+                          threadId: change.threadId,
+                        })
+                          .field('user')
+                          .field('emailThread')
+                          .field('labels'),
+                        (change.value ? prependUnique : remove)({
+                          __typename: 'GraphqlSoupEmailLabel',
+                          id: change.labelId,
+                        })
+                      ),
+                    ],
                     revalidations: [
                       ...getEmailListRevalidations(),
                       {
@@ -99,11 +146,21 @@ export function useEmailLabelMutation() {
               .toPromise();
             const disposition = optimisticMutationDispositionOf(result);
             if (disposition?.kind === 'queued') return 'pending';
-            if (disposition?.kind === 'permanently-failed')
-              throw disposition.error;
-            if (result.error) throw result.error;
-            if (!result.data?.updateEmailThreadLabel)
-              throw new Error('Label update returned no thread');
+            await throwOnErr(async () => {
+              const error =
+                disposition?.kind === 'permanently-failed'
+                  ? disposition.error
+                  : result.error;
+              if (error) return err(mapGraphqlThreadError(error).errors);
+              if (!result.data?.updateEmailThreadLabel)
+                return err([
+                  {
+                    code: 'MISSING_THREAD',
+                    message: 'Label update returned no thread',
+                  },
+                ]);
+              return ok(undefined);
+            });
             return 'saved';
           })
         )

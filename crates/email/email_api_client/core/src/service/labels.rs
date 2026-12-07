@@ -60,7 +60,7 @@ where
     L: ProviderRequestGate,
 {
     /// Renames a provider label under the mailbox's write quota.
-    #[tracing::instrument(skip_all, fields(%link_id), err)]
+    #[tracing::instrument(skip_all, fields(%link_id))]
     pub async fn rename_label(
         &self,
         link_id: Uuid,
@@ -73,6 +73,9 @@ where
                 .await
         })
         .await
+        .inspect_err(|_| {
+            tracing::warn!(error_kind = "provider_label_rename", "label rename failed")
+        })
     }
 }
 

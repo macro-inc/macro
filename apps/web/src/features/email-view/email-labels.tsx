@@ -44,7 +44,7 @@ function EmailLabelsDialog(props: ManagedDialogProps & EmailLabelsOptions) {
       class="w-[90%] max-w-110"
       visibleScrim
     >
-      <div class="flex min-h-0 flex-col gap-4 p-5">
+      <div class="flex max-h-[80dvh] min-h-0 flex-col gap-4 overflow-y-auto p-5">
         <div class="flex flex-col gap-1">
           <Dialog.Title class="text-base font-semibold">
             {props.threadId

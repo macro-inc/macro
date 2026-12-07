@@ -513,6 +513,12 @@ async fn main() -> anyhow::Result<()> {
             worker_cancellation_token.clone(),
         ));
     }
+    worker_tracker.spawn(email_service::composition::workers::run_label_refresh(
+        db.clone(),
+        email_api_live.clone(),
+        sqs_client.clone(),
+        worker_cancellation_token.clone(),
+    ));
     worker_tracker.spawn(email_service::mailbox_sync_worker::run_settings(
         email_core::mailbox::settings::MailboxSettingsService::new(
             mailbox_repository.clone(),

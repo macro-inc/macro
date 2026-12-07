@@ -30,6 +30,8 @@ const policies = {
   SetEmailThreadArchived: 'resolver',
   SetEmailThreadFolderStates: 'resolver',
   SetEmailThreadsArchived: 'resolver',
+  UpdateEmailThreadLabel:
+    'custom: relative label links preserve queued assignment intent and roll back on rejection',
   UpdateNotifications: 'resolver',
   RenameEntities: 'resolver',
   SetEntityAppearance: 'resolver',

@@ -157,3 +157,21 @@ pub fn read_receipts(
         email_core::read_receipts::PixelUrlPrefix::new(base.as_str()),
     ))
 }
+
+/// Compose label publication once for the API or its durable refresh worker.
+pub(crate) fn label_rename(
+    db: sqlx::PgPool,
+    gmail: GmailApi,
+    queue: sqs_client::SQS,
+) -> crate::outbound::label_rename::RenameLabels {
+    let repository = crate::outbound::label_rename::PgLabelRenameAccess {
+        mailbox: PgMailboxSync::new(db.clone(), email_core::models::UserProvider::Gmail),
+        db,
+    };
+    email_core::mailbox::label_rename::LabelRenameService {
+        access: repository.clone(),
+        repository,
+        gateway: crate::outbound::label_rename::GmailLabelRename(gmail),
+        queue: crate::outbound::inbox_lifecycle::inbox_sync::InboxSyncSqs(queue),
+    }
+}

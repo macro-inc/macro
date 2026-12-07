@@ -624,6 +624,59 @@ async fn own_label_from_creation_to_deletion(provider: Provider) -> Result<(), R
             .contains(&provider_label)
     );
 
+    let final_name = if provider == Provider::Gmail {
+        inbox
+            .patch(
+                &format!("/email/labels/{label_id}"),
+                Some(&json!({"label_name":"Customers"})),
+            )
+            .await?
+            .ok()?;
+        eventually(
+            "the renamed label to preserve its identity and assignment",
+            DEFAULT_TIMEOUT,
+            async || {
+                let labels = ada.get("/email/labels").await?.ok()?;
+                let same = labels["labels"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|label| {
+                        label["id"] == label_id.as_str()
+                            && label["providerLabelId"] == provider_label.as_str()
+                            && label["name"] == "Customers"
+                    });
+                let provider_named = stack
+                    .provider_labels(&inbox)
+                    .await?
+                    .iter()
+                    .any(|name| name == "Customers");
+                Ok((same
+                    && provider_named
+                    && thread_label_ids(&inbox, &thread)
+                        .await?
+                        .contains(&provider_label))
+                .then_some(()))
+            },
+        )
+        .await?;
+        assert!(
+            inbox
+                .provider_message(&message.id)?
+                .is_some_and(|at| on_message(&at))
+        );
+        "Customers"
+    } else {
+        let refused = inbox
+            .patch(
+                &format!("/email/labels/{label_id}"),
+                Some(&json!({"label_name":"Customers"})),
+            )
+            .await?;
+        assert_eq!(refused.status, 400);
+        "Clients"
+    };
+
     // Off again, through GraphQL.
     let taken_off = ada
         .graphql(
@@ -661,7 +714,7 @@ async fn own_label_from_creation_to_deletion(provider: Provider) -> Result<(), R
                 .provider_labels(&inbox)
                 .await?
                 .iter()
-                .any(|name| name == "Clients"))
+                .any(|name| name == final_name))
             .then_some(()))
         },
     )

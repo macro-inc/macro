@@ -21,6 +21,7 @@ mod drafts;
 mod gmail_history;
 mod imap_notifications;
 mod ingest;
+mod label_refresh;
 mod leases;
 mod lifecycle;
 mod mutation_claims;

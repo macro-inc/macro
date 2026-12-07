@@ -143,7 +143,7 @@ pub async fn delete_gmail_label(
 }
 
 /// Renames a Gmail label without changing its color or visibility.
-#[tracing::instrument(skip_all, err)]
+#[tracing::instrument(skip_all)]
 pub async fn rename_label(
     client: &GmailClient,
     access_token: &str,
