@@ -656,6 +656,9 @@ export function NotificationsView(props: NotificationsViewProps) {
     const row = selection.selected();
     if (!row) return false;
     dropMove();
+    // The list's focus may have moved off the shown row with the pointer; it
+    // moves on from the row the done takes, as the preview does.
+    if (rowsById().has(row.id)) list.focus.set(row.id);
     markDone([row]);
     return true;
   };

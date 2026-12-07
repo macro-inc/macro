@@ -72,6 +72,9 @@ test.describe('desktop', () => {
     await openInbox(page);
     await page.locator('#dm-ana').click();
     await expect.poll(() => shownRow(page)).toBe('dm-ana');
+    // On its way to the preview the pointer passes over another row.
+    await page.locator('#dm-mara').hover();
+    await expect.poll(() => focusedRow(page)).toBe('dm-mara');
 
     // As an email's checkmark in its top bar.
     await page.getByRole('button', { name: 'Mark dm-ana done' }).click();
