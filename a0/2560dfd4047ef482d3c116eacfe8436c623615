@@ -1,0 +1,30 @@
+crates/connector/connector/core/src/ports/inbound.rs
+  s_849bd55d69b38b::t_d1bc0f1bf1bbdd 26-38,40-42
+  s_6b5a95a12a273f::t_4b3cd6db563696 39
+crates/connector/connector/AGENTS.md
+  s_849bd55d69b38b::t_d1bc0f1bf1bbdd 35-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a02560dfd4047ef482d3c116eacfe8436c623615",
+  "prompts": {},
+  "sessions": {
+    "s_6b5a95a12a273f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d4b8f81b-57bd-4bc0-b9ac-04c334e8a002",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_849bd55d69b38b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c95e18cf-c7b8-442f-950d-834f0f1ec191",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
