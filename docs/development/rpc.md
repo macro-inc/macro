@@ -72,3 +72,14 @@ available through the transition.
 The proto → `convert.rs` (+ a round trip and a refusal in its tests) → the
 service trait → the server adapter → the client → the service's
 implementation → an over-the-wire test through the client.
+
+## Document storage cleanup
+
+The authentication service uses the cleanup listener on port 8447. The
+private load balancer accepts only its security group, and DSS authorizes
+each RPC against its certificate identity. For a local DSS process, set
+`OVERRIDE_DOCUMENT_STORAGE_SERVICE_RPC_URL` to select the listener port.
+
+Provision the internal PKI leaf before deploying the listener. Once DSS
+tasks listen on the port, enable `cloud-storage-service:register_rpc_targets`
+in each environment and verify the target group before rolling out callers.
