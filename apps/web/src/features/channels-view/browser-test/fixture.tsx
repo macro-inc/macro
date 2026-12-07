@@ -41,6 +41,14 @@ const [routeData] = createResource(route, (value) =>
     ? 0
     : new Promise<number>((resolve) => setTimeout(() => resolve(value), 120))
 );
+// Reading this inside the sidebar shows its fallback, detaching the sections,
+// until the value arrives.
+const [hold, setHold] = createSignal(0);
+const [held] = createResource(hold, (value) =>
+  value === 0
+    ? 0
+    : new Promise<number>((resolve) => setTimeout(() => resolve(value), 120))
+);
 const pending = new Set<Promise<void>>();
 
 async function forget(done: Promise<void>) {
@@ -104,9 +112,12 @@ function App() {
       >
         <Show when={root()}>
           {(scrollRoot) => (
-            <For each={[0, 1, 2]}>
-              {(index) => <Section index={index} root={scrollRoot()} />}
-            </For>
+            <Suspense fallback={<div>Loading</div>}>
+              <span data-held={held()} />
+              <For each={[0, 1, 2]}>
+                {(index) => <Section index={index} root={scrollRoot()} />}
+              </For>
+            </Suspense>
           )}
         </Show>
       </div>
@@ -170,6 +181,7 @@ declare global {
       ids: (section: number) => string[];
       setRows: (section: number, ids: string[], transition: boolean) => void;
       setStatusHeight: (section: number, height: number) => void;
+      suspend: () => void;
       settle: () => Promise<void>;
       layoutProblems: () => string[];
     };
@@ -198,6 +210,7 @@ window.sidebar = {
     fireAndForget(forget(done), 'channels-view');
   },
   setStatusHeight,
+  suspend: () => setHold((value) => value + 1),
   settle: async () => {
     while (pending.size) await Promise.all(pending);
     await new Promise((resolve) => setTimeout(resolve, 300));

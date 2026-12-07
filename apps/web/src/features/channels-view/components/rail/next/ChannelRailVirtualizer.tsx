@@ -9,6 +9,7 @@ import {
   type Range,
 } from '@tanstack/solid-virtual';
 import {
+  batch,
   createEffect,
   createMemo,
   createSignal,
@@ -185,29 +186,42 @@ function VirtualRows<K extends string>(
   // A row that resizes while a transition is pending is measured against the
   // pending keys: its resize is dropped when its index is past their end, and
   // later measurements without a resize reuse the cached size. Once the keys
-  // are committed, read every attached row that shows its own key again.
+  // are committed, read every attached row that shows its own key again: all
+  // heights first, then every change in one batch.
+  const remeasureShownRows = () => {
+    if (!rows?.isConnected) return;
+
+    const shown: { element: HTMLDivElement; index: number; height: number }[] =
+      [];
+    for (const element of rows.children) {
+      if (!(element instanceof HTMLDivElement)) continue;
+
+      const index = Number(element.dataset.index);
+      if (element.dataset.key !== virtualizer.options.getItemKey(index)) {
+        continue;
+      }
+      shown.push({ element, index, height: element.offsetHeight });
+    }
+
+    batch(() => {
+      for (const { element, index, height } of shown) {
+        const key = virtualizer.options.getItemKey(index);
+        if (virtualizer.elementsCache.get(key) !== element) {
+          virtualizer.measureElement(element);
+        }
+        if (virtualizer.itemSizeCache.get(key) !== height) {
+          virtualizer.resizeItem(index, height);
+        }
+      }
+    });
+  };
   createEffect(
     on(
       () => props.keys,
-      () =>
-        queueMicrotask(() => {
-          if (!rows?.isConnected) return;
-
-          for (const element of rows.children) {
-            if (!(element instanceof HTMLDivElement)) continue;
-
-            const index = Number(element.dataset.index);
-            const key = virtualizer.options.getItemKey(index);
-            if (element.dataset.key !== key) continue;
-
-            if (virtualizer.elementsCache.get(key) !== element) {
-              virtualizer.measureElement(element);
-            }
-            if (virtualizer.itemSizeCache.get(key) !== element.offsetHeight) {
-              virtualizer.resizeItem(index, element.offsetHeight);
-            }
-          }
-        }),
+      () => {
+        if (!rows) return;
+        onElementConnect(rows, () => queueMicrotask(remeasureShownRows));
+      },
       { defer: true }
     )
   );
@@ -243,8 +257,10 @@ function VirtualRows<K extends string>(
                 element.dataset.index = String(index);
                 // A transition that is redone leaves rows it built but never
                 // attached. Measuring one would size its key at zero and stop
-                // observing the attached row with that key.
-                if (element.isConnected) virtualizer.measureElement(element);
+                // observing the attached row with that key, so measure a row
+                // once it is attached.
+                const row = element;
+                onElementConnect(row, () => virtualizer.measureElement(row));
               }
             )
           );

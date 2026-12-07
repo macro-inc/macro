@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
 const webDirectory = fileURLToPath(new URL('../../../../', import.meta.url));
-const port = Number(process.env.CHAT_SIDEBAR_TEST_PORT ?? 3007);
+const port = Number(process.env.CHAT_SIDEBAR_TEST_PORT ?? 3133);
 
 export default defineConfig({
   testDir: directory,
@@ -14,10 +14,10 @@ export default defineConfig({
   reporter: 'line',
   use: { baseURL: `http://127.0.0.1:${port}`, trace: 'retain-on-failure' },
   webServer: {
-    command: `bunx vite --config src/features/channels-view/browser-test/vite.config.ts --port ${port}`,
+    command: `bunx vite --config src/features/channels-view/browser-test/vite.config.ts --port ${port} --strictPort`,
     cwd: webDirectory,
     url: `http://127.0.0.1:${port}`,
-    reuseExistingServer: true,
+    reuseExistingServer: false,
   },
   projects: [
     {
