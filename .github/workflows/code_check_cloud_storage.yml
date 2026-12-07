@@ -67,10 +67,14 @@ jobs:
               - '.github/actions/setup-nix-dev-shell/**'
               - '.github/actions/teardown-nix/**'
               - '.github/actions/setup-sccache/**'
+              - 'infra/stacks/internal-pki/**'
               - '.github/services-config.json'
               - .github/workflows/code_check_cloud_storage.yml
             doppler_candidates:
+              - 'infra/stacks/internal-pki/**'
               - '.github/services-config.json'
+              - '**/src/**/config.rs'
+              - 'Cargo.lock'
               - '**/src/config.rs'
               - '**/src/doppler_config.rs'
               - '**/Cargo.toml'
@@ -1629,19 +1633,15 @@ jobs:
           } >> "$GITHUB_OUTPUT"
         shell: bash
       - name: validate Doppler configs
-        if: steps.doppler-bins.outputs.doppler_config_bins != ''
         run: |
           set -euo pipefail
-
-          if [ -z "${DOPPLER_TOKEN:-}" ]; then
-            echo "DOPPLER_TOKEN secret is required to validate Doppler configs" >&2
-            exit 1
-          fi
 
           if [ -z "${RUSTC_WRAPPER:-}" ]; then
             echo "RUSTC_WRAPPER is required so Doppler config binaries build through sccache" >&2
             exit 1
           fi
+
+          cargo run --locked --manifest-path tooling/xtask/Cargo.toml -- doppler-bins --validate-rpc /tmp/changed-files
 
           bins=()
           cargo_args=(build --locked --all-features)
@@ -1657,6 +1657,11 @@ jobs:
           if [ "${#bins[@]}" -eq 0 ]; then
             echo "No Doppler config binaries to validate"
             exit 0
+          fi
+
+          if [ -z "${DOPPLER_TOKEN:-}" ]; then
+            echo "DOPPLER_TOKEN secret is required to validate Doppler configs" >&2
+            exit 1
           fi
 
           echo "Building affected Doppler config binaries with RUSTC_WRAPPER=$RUSTC_WRAPPER"

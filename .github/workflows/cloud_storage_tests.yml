@@ -79,10 +79,14 @@ jobs:
               - '.github/actions/setup-nix-dev-shell/**'
               - '.github/actions/teardown-nix/**'
               - '.github/actions/setup-sccache/**'
+              - 'infra/stacks/internal-pki/**'
               - '.github/services-config.json'
               - .github/workflows/code_check_cloud_storage.yml
             doppler_candidates:
+              - 'infra/stacks/internal-pki/**'
               - '.github/services-config.json'
+              - '**/src/**/config.rs'
+              - 'Cargo.lock'
               - '**/src/config.rs'
               - '**/src/doppler_config.rs'
               - '**/Cargo.toml'

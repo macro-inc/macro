@@ -25,8 +25,11 @@ fn doppler_gate_covers_the_bin_triggers() {
     let filters = serde_json::to_string(&paths_filter("").step().value.with).unwrap();
     for glob in [
         "**/src/config.rs",
+        "**/src/**/config.rs",
         "**/src/doppler_config.rs",
         "**/Cargo.toml",
+        "Cargo.lock",
+        "infra/stacks/internal-pki/**",
     ] {
         assert!(filters.contains(glob), "missing {glob}: {filters}");
     }
@@ -44,6 +47,18 @@ fn doppler_work_is_off_path_check_and_check() {
     let job = serde_json::to_string(&doppler_config()).unwrap();
     assert!(job.contains("doppler-bins") && job.contains("validate Doppler configs"));
     assert!(job.contains("steps.doppler-bins.outputs.doppler_config_bins"));
+}
+
+#[test]
+fn rpc_validation_runs_even_without_a_service_config_bin() {
+    let step = serde_json::to_value(validate_doppler_configs()).unwrap();
+    assert!(step.get("if").is_none());
+    let script = step["run"].as_str().unwrap();
+    let rpc_check = script.find("--validate-rpc").unwrap();
+    let no_bins = script
+        .find("No Doppler config binaries to validate")
+        .unwrap();
+    assert!(rpc_check < no_bins);
 }
 
 /// The shared binary cache is only mounted for same-repo PRs.

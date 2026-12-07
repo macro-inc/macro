@@ -550,10 +550,14 @@ const FILTERS: &str = indoc::indoc! {r#"
                   - '.github/actions/setup-nix-dev-shell/**'
                   - '.github/actions/teardown-nix/**'
                   - '.github/actions/setup-sccache/**'
+                  - 'infra/stacks/internal-pki/**'
                   - '.github/services-config.json'
                   - .github/workflows/code_check_cloud_storage.yml
                 doppler_candidates:
+                  - 'infra/stacks/internal-pki/**'
                   - '.github/services-config.json'
+                  - '**/src/**/config.rs'
+                  - 'Cargo.lock'
                   - '**/src/config.rs'
                   - '**/src/doppler_config.rs'
                   - '**/Cargo.toml'
@@ -601,13 +605,11 @@ fn compute_nextest_filter() -> Step<Run> {
         .shell("bash")
 }
 
-/// Build and run the Doppler config binaries affected by this PR. Namespace's
-/// remote sccache needs no AWS credentials; only the assertion that
-/// `RUSTC_WRAPPER` is wired stays.
+/// Validate internal RPC credentials and then run the affected service config
+/// binaries. Namespace's remote sccache needs no AWS credentials.
 fn validate_doppler_configs() -> Step<Run> {
     Step::new("validate Doppler configs")
         .run(include_str!("scripts/validate_doppler_configs.sh"))
-        .if_condition(DOPPLER_BINS.outputs.doppler_config_bins.read().ne(""))
         .add_env((
             "DOPPLER_CONFIG_BINS",
             DOPPLER_BINS.outputs.doppler_config_bins.read(),
