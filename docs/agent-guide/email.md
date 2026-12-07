@@ -171,7 +171,7 @@ delegated inbox still drops its row and shows its immediate confirmation.
 In the initiating session, a successful owned removal stays disabled even if
 an older server or cached catalog does not yet report its removal state. If
 the sender disappears while Send is saving the draft, the composer preserves
-the text, stops that send and asks the person to choose an inbox and try again;
+the text, stops that send and asks the person to reconnect it to send the draft;
 it never substitutes another connected inbox.
 The original sender stays selected even when it was chosen implicitly. A saved
 draft whose inbox is unavailable keeps the existing sender-switch restriction:

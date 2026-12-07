@@ -91,7 +91,11 @@ describe('standalone compose controller', () => {
         });
         await vi.advanceTimersByTimeAsync(0);
         expect(context.delivery.sendMessage).not.toHaveBeenCalled();
-        expect(context.notices.feedback.failure).toHaveBeenCalledOnce();
+        expect(
+          context.notices.feedback.failure
+        ).toHaveBeenCalledExactlyOnceWith('Failed to send email', {
+          subtext: 'Inbox disconnected. Reconnect it to send this draft.',
+        });
         expect(
           root.editor.getEditorState().read(() => $getRoot().getTextContent())
         ).toBe('Keep this authored message');

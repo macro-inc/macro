@@ -33,7 +33,7 @@ const SEND_REFUSAL_SUBTEXT: Record<SendRefusal, string> = {
     'Wait for images and videos to finish uploading, or remove them.',
   'draft-not-saved': 'Draft not saved',
   'draft-not-confirmed': 'Draft still syncing, try again',
-  'inbox-changed': 'Sending inbox changed. Choose an inbox and try again.',
+  'inbox-changed': 'Inbox disconnected. Reconnect it to send this draft.',
   'attachment-not-uploaded': 'Attachment not uploaded',
   'files-uploading': 'Files are still uploading',
 };
