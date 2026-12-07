@@ -425,6 +425,39 @@ const groupWeekly = () => {
   return item;
 };
 
+// Thursday 13:00 to 14:00, New York time: someone else's weekly meeting the
+// viewer is invited to on their own calendar, whose organizer doesn't let
+// guests modify it, with no capability from the server (an inbox it can't tie
+// to the viewer), not even the answer.
+const guestWeekly = () => {
+  const item = organizedEvent({
+    id: 'event-guest-weekly',
+    title: 'Design sync',
+    startsAt: '2030-01-03T18:00:00Z',
+    endsAt: '2030-01-03T19:00:00Z',
+    recurrenceLines: ['RRULE:FREQ=WEEKLY'],
+  });
+  item.event.organizerEmail = 'alex@example.com';
+  item.event.attendees = ['alex@example.com', 'viewer@example.com'].map(
+    (email, index) => ({
+      email,
+      isOrganizer: index === 0,
+      isOptional: false,
+      isSelf: false,
+      responseStatus: 'accepted',
+    })
+  );
+  item.event.viewerCan = {
+    editDetails: false,
+    inviteGuests: false,
+    removeGuests: false,
+    setGuestPolicy: false,
+    rsvp: false,
+    organize: false,
+  };
+  return item;
+};
+
 // A missing permission is the reason even on a repeating event.
 const LOCKED = {
   'Team lunch': en.calendar.timeLockCancelled,
@@ -432,6 +465,7 @@ const LOCKED = {
   'Payroll check': en.calendar.timeLockReadOnly,
   'Board prep': en.calendar.timeLockOrganizerOnly,
   'All hands': en.calendar.timeLockOrganizerOnly,
+  'Design sync': en.calendar.timeLockOrganizerOnly,
   'Weekly review': en.calendar.timeLockRepeating,
   Offsite: en.calendar.timeLockOpenEvent,
 };
@@ -444,6 +478,7 @@ async function openLockedGrid(page: Page) {
       readOnlyWeekly(),
       guestMeeting(),
       groupWeekly(),
+      guestWeekly(),
       weeklyReview(),
       offsite(),
       cancelledLunch(),
