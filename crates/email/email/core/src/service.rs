@@ -78,8 +78,7 @@ pub struct EmailServiceImpl<T, U, E, CS, Eam, B = NoopMacroEventBroker> {
     pub(crate) sender_provider: std::sync::Arc<dyn crate::senders::EmailSenderProvider>,
     pub(crate) shared_thread_replies:
         std::sync::Arc<dyn crate::shared_thread_replies::SharedThreadReplyAccess>,
-    pub(crate) markdown_renderer:
-        std::sync::Arc<dyn crate::markdown_body::MarkdownBodyRenderer>,
+    pub(crate) markdown_renderer: std::sync::Arc<dyn crate::markdown_body::MarkdownBodyRenderer>,
 }
 
 /// Every part of an [`EmailServiceImpl`], so the adapter crates' tests can

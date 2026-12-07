@@ -71,7 +71,9 @@ fn service(repo: FakeUserRepo) -> EmailServiceImpl<FakeUserRepo, (), (), (), (),
         entity_access_management_service: (),
         macro_event_broker: (),
         sent_undo_delay_secs: 0,
-        markdown_renderer: std::sync::Arc::new(crate::markdown_body::UnavailableMarkdownBodyRenderer),
+        markdown_renderer: std::sync::Arc::new(
+            crate::markdown_body::UnavailableMarkdownBodyRenderer,
+        ),
         sender_provider: Arc::new(crate::senders::UnavailableEmailSenderProvider),
         shared_thread_replies: Arc::new(crate::shared_thread_replies::NoSharedThreadReplies),
     }
