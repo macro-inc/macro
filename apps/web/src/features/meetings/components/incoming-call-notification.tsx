@@ -35,23 +35,23 @@ export function IncomingCallNotification(props: {
   const remainingSeconds = () => Math.ceil(props.remainingMs / 1000);
   const callerInfo = () => (
     <>
-      <div class="flex size-12 shrink-0 items-center justify-center rounded-full">
+      <span class="flex size-12 shrink-0 items-center justify-center rounded-full">
         {props.avatar}
-      </div>
-      <div class="min-w-0 flex-1">
+      </span>
+      <span class="block min-w-0 flex-1">
         <TruncatedLine
           text={props.callerName}
-          as="h2"
-          class="text-base font-semibold text-ink"
+          as="span"
+          class="block text-base font-semibold text-ink"
           withTooltip={!props.open}
         />
         <TruncatedLine
           text={props.detail}
-          as="p"
-          class="text-sm text-ink-muted"
+          as="span"
+          class="block text-sm text-ink-muted"
           withTooltip={!props.open}
         />
-      </div>
+      </span>
     </>
   );
 
@@ -146,7 +146,7 @@ export function IncomingCallNotification(props: {
  */
 function TruncatedLine(props: {
   text: string;
-  as: 'h2' | 'p';
+  as: 'span';
   class: string;
   withTooltip: boolean;
 }) {
