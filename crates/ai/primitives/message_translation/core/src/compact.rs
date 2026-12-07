@@ -4,9 +4,10 @@
 //! Text, formatting tags, `<a i='N'>label</a>` for links and empty
 //! `<x i='N'/>` placeholders, with no other attribute. Client keys, `span[k]`
 //! atoms (mentions, code, line breaks, excluded email parts) and URLs in text
-//! become indexed placeholders; whitespace runs collapse; formatting wrappers
-//! with no text or nested in the same tag drop. Restoring goes by index, never
-//! by order, so a translation may reorder words.
+//! become indexed placeholders; whitespace runs collapse (line breaks stay,
+//! since plain-text email renders them); formatting wrappers with no text or
+//! nested in the same tag drop. Restoring goes by index, never by order, so a
+//! translation may reorder words, but each placeholder stays in its link.
 use nom::{
     IResult, Parser,
     branch::alt,
@@ -21,8 +22,8 @@ use super::validation::parse;
 /// What one index restores.
 #[derive(Debug, PartialEq)]
 enum Slot {
-    /// A placeholder: the original atom or URL text.
-    Placeholder(String),
+    /// A placeholder: the original atom or URL text, and its enclosing link's index.
+    Placeholder(String, Option<usize>),
     /// A link's opening tag.
     Link(String),
 }
@@ -35,6 +36,7 @@ pub(crate) struct Compacted {
     /// False when no letter is left outside URLs and placeholders.
     pub has_letters: bool,
     slots: Vec<Slot>,
+    link: Option<usize>,
 }
 
 /// Compact a block that already passed `source_contains`.
@@ -44,6 +46,7 @@ pub(crate) fn compact(block: &str) -> Option<Compacted> {
         html: String::new(),
         has_letters: false,
         slots: Vec::new(),
+        link: None,
     };
     let mut open = Vec::new();
     for child in html.root_element().children() {
@@ -64,9 +67,11 @@ impl Compacted {
                         let index = self.slots.len();
                         self.slots.push(Slot::Link(format!("<a k=\"{key}\">")));
                         self.html.push_str(&format!("<a i='{index}'>"));
+                        let outer = self.link.replace(index);
                         for child in node.children() {
                             self.node(child, open);
                         }
+                        self.link = outer;
                         self.html.push_str("</a>");
                     }
                     name => {
@@ -98,20 +103,33 @@ impl Compacted {
 
     fn placeholder(&mut self, original: String) {
         let index = self.slots.len();
-        self.slots.push(Slot::Placeholder(original));
+        self.slots.push(Slot::Placeholder(original, self.link));
         self.html.push_str(&format!("<x i='{index}'/>"));
     }
 
-    /// Collapse ASCII whitespace runs and lift URLs out as placeholders.
+    /// Collapse ASCII whitespace runs to their line breaks, or else one space,
+    /// and lift URLs out as placeholders.
     fn text(&mut self, text: &str) {
         let mut collapsed = String::with_capacity(text.len());
-        for value in text.chars() {
-            if !value.is_ascii_whitespace() {
+        let mut run = None;
+        for value in text.chars().chain(std::iter::once('\0')) {
+            if value.is_ascii_whitespace() {
+                let breaks = run.get_or_insert(0_usize);
+                *breaks += usize::from(value == '\n');
+                continue;
+            }
+            match run.take() {
+                Some(0)
+                    if !(collapsed.ends_with(' ')
+                        || collapsed.is_empty() && self.html.ends_with(' ')) =>
+                {
+                    collapsed.push(' ');
+                }
+                Some(breaks) => collapsed.extend(std::iter::repeat_n('\n', breaks)),
+                None => {}
+            }
+            if value != '\0' {
                 collapsed.push(value);
-            } else if !(collapsed.ends_with(' ')
-                || self.html.ends_with(' ') && collapsed.is_empty())
-            {
-                collapsed.push(' ');
             }
         }
         for (url, part) in url_split(&collapsed) {
@@ -125,22 +143,37 @@ impl Compacted {
     }
 
     /// Put the originals back into a reply. `None` unless every index appears
-    /// exactly once in its own kind of element.
+    /// exactly once in its own kind of element, each placeholder in its link.
     pub(crate) fn restore(&self, reply: &str) -> Option<String> {
         let mut used = vec![false; self.slots.len()];
+        let mut links = Vec::new();
         let mut output = String::with_capacity(reply.len() * 2);
         let mut rest = reply;
         while !rest.is_empty() {
-            if let Ok((next, (link, index))) = indexed(rest) {
-                let slot = self.slots.get(index)?;
-                let restored = match slot {
-                    Slot::Link(open) if link => open,
-                    Slot::Placeholder(original) if !link => original,
-                    _ => return None,
+            if let Ok((next, token)) = token(rest) {
+                let restored = match token {
+                    Token::Close => {
+                        links.pop();
+                        "</a>"
+                    }
+                    Token::Link(index) | Token::Placeholder(index) => {
+                        if std::mem::replace(used.get_mut(index)?, true) {
+                            return None;
+                        }
+                        match (self.slots.get(index)?, token) {
+                            (Slot::Link(open), Token::Link(_)) => {
+                                links.push(index);
+                                open.as_str()
+                            }
+                            (Slot::Placeholder(original, link), Token::Placeholder(_))
+                                if *link == links.last().copied() =>
+                            {
+                                original.as_str()
+                            }
+                            _ => return None,
+                        }
+                    }
                 };
-                if std::mem::replace(used.get_mut(index)?, true) {
-                    return None;
-                }
                 output.push_str(restored);
                 rest = next;
             } else {
@@ -153,8 +186,19 @@ impl Compacted {
     }
 }
 
-/// `<x i='N'/>`, `<x i='N'></x>` or `<a i='N'>`, either quote: whether it is a link, and N.
-fn indexed(input: &str) -> IResult<&str, (bool, usize)> {
+/// An element in a reply that restoring maps or tracks.
+#[derive(Clone, Copy)]
+enum Token {
+    Placeholder(usize),
+    Link(usize),
+    Close,
+}
+
+/// `<x i='N'/>`, `<x i='N'></x>`, `<a i='N'>` (either quote) or `</a>`.
+fn token(input: &str) -> IResult<&str, Token> {
+    if let Ok((rest, _)) = tag::<_, _, nom::error::Error<&str>>("</a>").parse(input) {
+        return Ok((rest, Token::Close));
+    }
     let quoted = || {
         alt(((tag("'"), digit1, tag("'")), (tag("\""), digit1, tag("\""))))
             .map(|(_, index, _)| index)
@@ -169,7 +213,8 @@ fn indexed(input: &str) -> IResult<&str, (bool, usize)> {
     let link = (tag("<a i="), quoted(), tag(">")).map(|(_, index, _)| (true, index));
     let (rest, (link, index)) = alt((placeholder, link)).parse(input)?;
     match index.parse::<usize>() {
-        Ok(index) => Ok((rest, (link, index))),
+        Ok(index) if link => Ok((rest, Token::Link(index))),
+        Ok(index) => Ok((rest, Token::Placeholder(index))),
         Err(_) => Err(nom::Err::Error(nom::error::Error::new(
             input,
             nom::error::ErrorKind::Digit,
@@ -187,8 +232,10 @@ fn url_start(input: &str) -> IResult<&str, &str> {
     .parse(input)
 }
 
-/// Split text into `(is_url, part)` runs. A URL is a word, after opening
-/// punctuation, that starts with a scheme or `www.`, minus closing punctuation.
+/// Split text into `(is_url, part)` runs. A URL starts a word, after opening
+/// punctuation, with a scheme or `www.`, and runs over printable ASCII other
+/// than quotes and angle brackets, minus closing punctuation, so text joined
+/// to it (as in CJK) stays visible.
 fn url_split(text: &str) -> Vec<(bool, &str)> {
     let mut parts = Vec::new();
     let mut plain = 0;
@@ -200,7 +247,12 @@ fn url_split(text: &str) -> Vec<(bool, &str)> {
         let start = text[position..word_end]
             .find(|value: char| !matches!(value, '(' | '[' | '<' | '"' | '\''))
             .map_or(word_end, |offset| position + offset);
-        let end = text[start..word_end]
+        let run = text[start..word_end]
+            .find(|value: char| {
+                !value.is_ascii_graphic() || matches!(value, '<' | '>' | '"' | '\'' | '`')
+            })
+            .map_or(word_end, |offset| start + offset);
+        let end = text[start..run]
             .trim_end_matches(|value: char| ".,;:!?)]>\"'".contains(value))
             .len()
             + start;

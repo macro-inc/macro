@@ -327,7 +327,12 @@ impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
 }
 
 /// The reply with every index restored, when it keeps the original's key tree.
+/// An unchanged copy is the original itself, so it still reads as already in
+/// the target language.
 fn restored(compacted: &Compacted, original: &str, reply: &str) -> Option<String> {
+    if reply == compacted.html {
+        return Some(original.to_owned());
+    }
     compacted
         .restore(reply)
         .filter(|value| valid_translation(original, value))
