@@ -1,6 +1,6 @@
 # macro_rpc
 
-Role model for `rpc-pattern`; keep it exemplary, change the skill when you change the shape.
+Role model for the `pattern-rpc` skill; keep it exemplary, change the skill when you change the shape.
 
 What every typed RPC service shares: one error model (`ErrorCodes` → gRPC
 code + `ErrorInfo`, `RpcError` on the client), deadlines, conversion helpers,
