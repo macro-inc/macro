@@ -323,9 +323,6 @@ function ConferencePill() {
         value={form.state().conference}
         provider={form.capabilities()?.conferenceProvider}
         macroCallsEnabled={form.props.macroCallsEnabled}
-        canKeepExisting={
-          form.controller.initialConferenceChoice() === 'existing'
-        }
         keepOrRemoveOnly={form.conferenceLocked()}
         onChange={(conference) =>
           form.controller.setField('conference', conference)

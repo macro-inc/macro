@@ -198,3 +198,83 @@ async fn recovery_maps_ids_and_search_errors_without_sending() {
         Err(email_api_client_core::models::EmailApiError::RateLimited { .. })
     ));
 }
+
+/// Gmail receives `build_mime`'s From line verbatim: a non-ASCII account name
+/// arrives as unquoted encoded-words that decode back to the name.
+#[tokio::test]
+async fn a_non_ascii_sender_name_reaches_gmail_as_encoded_words() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/users/me/messages/send"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            include_str!("fixtures/sent_message.json"),
+            "application/json",
+        ))
+        .mount(&server)
+        .await;
+    let name = "Zoë Ångström, \"Z\" 山田";
+    let request = SendRequest {
+        message_id: None,
+        message: MessageToSend {
+            db_id: None,
+            provider_id: None,
+            replying_to_id: None,
+            provider_thread_id: None,
+            thread_db_id: None,
+            link_id: Uuid::nil(),
+            subject: "Adapter subject".to_string(),
+            to: Some(vec![ContactInfo {
+                email: "recipient@example.com".to_string(),
+                name: None,
+                photo_url: None,
+            }]),
+            cc: None,
+            bcc: None,
+            body_text: Some("Adapter body".to_string()),
+            body_html: None,
+            body_macro: None,
+            attachments: None,
+            headers_json: None,
+            send_time: None,
+        },
+        from: ContactInfo {
+            email: "sender@example.com".to_string(),
+            name: Some(name.to_string()),
+            photo_url: None,
+        },
+        parent_message_id: None,
+        references: None,
+    };
+
+    repository(&server)
+        .send_message(&AccessToken::new("access-token"), &request, None)
+        .await
+        .unwrap();
+
+    let requests = server.received_requests().await.unwrap();
+    let payload: Value = serde_json::from_slice(&requests[0].body).unwrap();
+    let mime = URL_SAFE_NO_PAD
+        .decode(payload["raw"].as_str().unwrap())
+        .unwrap();
+    let parsed = mailparse::parse_mail(&mime).unwrap();
+    let from: Vec<_> = parsed
+        .headers
+        .iter()
+        .filter(|header| header.get_key_ref().eq_ignore_ascii_case("from"))
+        .collect();
+    assert_eq!(from.len(), 1, "exactly one From header");
+    let raw = String::from_utf8(from[0].get_value_raw().to_vec()).unwrap();
+    assert!(raw.starts_with("=?utf-8?B?"), "{raw}");
+    assert!(!raw.contains('"'), "encoded-words are never quoted: {raw}");
+    match mailparse::addrparse_header(from[0])
+        .unwrap()
+        .into_inner()
+        .as_slice()
+    {
+        [mailparse::MailAddr::Single(info)] => {
+            assert_eq!(info.display_name.as_deref(), Some(name));
+            assert_eq!(info.addr, "sender@example.com");
+        }
+        other => panic!("From is one mailbox: {other:?}"),
+    }
+}

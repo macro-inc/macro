@@ -169,6 +169,13 @@ impl<Access: EntityAccessService> EntityAccessService for ViewOnlyAccess<Access>
         self.0.merged_crm_contact_ids(contact_ids).await
     }
 
+    async fn merged_crm_history_ids(
+        &self,
+        entities: &[(EntityType, String)],
+    ) -> Result<entity_access_core::models::MergedCrmIds, AccessError> {
+        self.0.merged_crm_history_ids(entities).await
+    }
+
     async fn get_users_by_entity(
         &self,
         entity_id: &str,

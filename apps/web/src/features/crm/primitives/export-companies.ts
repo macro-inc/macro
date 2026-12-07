@@ -46,7 +46,10 @@ export function createCrmExport(
       const definition = 'definition' in entry ? entry.definition : entry;
       if (definition.is_metadata) return [];
       return [
-        { id: `property:${definition.id}`, label: definition.display_name },
+        {
+          id: `property:${definition.id}`,
+          label: definition.display_name,
+        },
       ];
     }),
   ]);

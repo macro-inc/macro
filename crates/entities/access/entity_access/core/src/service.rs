@@ -1256,6 +1256,14 @@ where
         self.repo.get_merged_crm_contact_ids(contact_ids).await
     }
 
+    #[tracing::instrument(err(level = Level::DEBUG), skip_all)]
+    async fn merged_crm_history_ids(
+        &self,
+        entities: &[(EntityType, String)],
+    ) -> Result<crate::models::MergedCrmIds, AccessError> {
+        self.repo.get_merged_crm_history_ids(entities).await
+    }
+
     #[tracing::instrument(err(level = Level::DEBUG), skip(self))]
     async fn get_users_by_entity(
         &self,

@@ -58,7 +58,7 @@ source: written
 
 # fix(calendar): show event schedules in the interface language
 
-[#13652](https://github.com/macro-inc/macro/pull/13652), merged YYYY-MM-DD.
+[#13652](https://github.com/macro-inc/macro/pull/13652), merged 2026-12-04.
 
 ## Symptom
 

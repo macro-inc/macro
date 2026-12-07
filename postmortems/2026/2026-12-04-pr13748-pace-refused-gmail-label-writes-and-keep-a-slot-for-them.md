@@ -40,7 +40,7 @@ source: written
 
 # fix(email): pace refused Gmail label writes and keep a slot for them
 
-[#13748](https://github.com/macro-inc/macro/pull/13748), merged YYYY-MM-DD.
+[#13748](https://github.com/macro-inc/macro/pull/13748), merged 2026-12-04.
 
 ## Symptom
 
