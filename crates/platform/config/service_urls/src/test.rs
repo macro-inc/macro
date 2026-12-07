@@ -861,7 +861,19 @@ fn connect_api_url_parses() {
 fn connector_urls_parse() {
     assert_parses_for_all_environments(ConnectorPublicUrl::default_for_environment);
     assert_parses_for_all_environments(ConnectorLegacyPublicUrl::default_for_environment);
+    assert_parses_for_all_environments(ConnectorHostedUrl::default_for_environment);
     assert_parses_for_all_environments(ConnectorEventsUrl::default_for_environment);
+}
+
+#[test]
+fn connector_hosted_url_is_the_public_url_until_overridden() {
+    for environment in ENVS {
+        assert_eq!(
+            ConnectorHostedUrl::default_for_environment(environment).as_ref(),
+            ConnectorPublicUrl::default_for_environment(environment).as_ref(),
+            "{environment:?}"
+        );
+    }
 }
 
 #[test]

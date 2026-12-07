@@ -19,6 +19,7 @@ const KEYS: &[&str] = &[
     "CONNECTOR_SECRET_IDS",
     "CONNECTOR_LOCAL_SECRETS_FILE",
     "CONNECTOR_CIMD_PARTITIONS",
+    "CONNECTOR_SESSION_PREFIX",
     "LOCAL_AWS_URL",
     "SESSION_TTL_SECS",
     "REFRESH_EARLY_SECS",
@@ -127,6 +128,7 @@ fn the_hosted_minimum_loads_with_defaults() {
         SecretsSource::Aws(vec!["connector/dev/service".to_owned()])
     );
     assert!(settings.cimd_partitions.is_empty());
+    assert_eq!(settings.session_prefix, None);
     assert_eq!(
         settings.refresh,
         Every {
@@ -192,6 +194,35 @@ fn cimd_partitions_are_32_lowercase_hex() {
     }
 }
 
+#[test]
+fn a_session_prefix_loads_and_a_bad_one_is_refused_naming_it() {
+    let env = Env::clear();
+    env.hosted_minimum();
+    env.set("CONNECTOR_SESSION_PREFIX", "lcl-eric_1");
+    let settings = Config::from_env()
+        .expect("config loads")
+        .settings()
+        .expect("settings check");
+    assert_eq!(
+        settings.session_prefix.as_ref().map(SessionPrefix::as_str),
+        Some("lcl-eric_1")
+    );
+
+    for bad in ["a.b", "a b", ""] {
+        let config = Config {
+            connector_session_prefix: Some(bad.to_owned()),
+            ..local_config()
+        };
+        let error = config.settings().err().map(|e| e.to_string());
+        assert!(
+            error
+                .as_deref()
+                .is_some_and(|e| e.starts_with("CONNECTOR_SESSION_PREFIX: ")),
+            "{bad:?}: {error:?}"
+        );
+    }
+}
+
 /// A config as loaded locally from a secrets file, for the checks below.
 fn local_config() -> Config {
     Config {
@@ -205,6 +236,7 @@ fn local_config() -> Config {
         connector_secret_ids: None,
         connector_local_secrets_file: Some(PathBuf::from("secrets.example.json")),
         connector_cimd_partitions: Vec::new(),
+        connector_session_prefix: None,
         local_aws_url: None,
         session_ttl_secs: 600,
         refresh_early_secs: 120,

@@ -3,8 +3,8 @@
 //! boot with an error naming it.
 //!
 //! Stable URLs are not here: they are typed in `service_urls`
-//! (`ConnectorPublicUrl`, `ConnectorLegacyPublicUrl`, `ConnectorEventsUrl`,
-//! `AppServiceUrl`). Macro token verification reads `macro_auth`'s own
+//! (`ConnectorPublicUrl`, `ConnectorLegacyPublicUrl`, `ConnectorHostedUrl`,
+//! `ConnectorEventsUrl`, `AppServiceUrl`). Macro token verification reads `macro_auth`'s own
 //! variables (`AUDIENCE`, `ISSUER`, `MACRO_API_TOKEN_ISSUER`,
 //! `JWT_SECRET_KEY`, `MACRO_API_TOKEN_PUBLIC_KEY`), and `macro_aws_config`
 //! reads `LOCAL_AWS_URL`.
@@ -15,6 +15,7 @@ mod test;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use connector_outbound::system::SessionPrefix;
 pub use macro_env::Environment;
 use macro_env_var::env_vars;
 use serde::Deserialize;
@@ -63,6 +64,10 @@ pub struct Config {
     /// of 32-hex strings. Unset is none.
     #[macro_config_default(Vec::new())]
     pub connector_cimd_partitions: Vec<CimdPartition>,
+    /// What every session ID, and so every OAuth `state`, starts with: 1 to
+    /// 32 of `A-Z a-z 0-9 _ -`. For a run behind dev's state forward, which
+    /// sends a callback here when its `state` starts with this. Unset is none.
+    pub connector_session_prefix: Option<String>,
     /// `macro_aws_config`'s LocalStack endpoint. Read here only to refuse it
     /// unless `ENVIRONMENT=local`.
     pub local_aws_url: Option<String>,
@@ -159,6 +164,7 @@ pub struct Settings {
     pub kms_key_id: String,
     pub secrets: SecretsSource,
     pub cimd_partitions: Vec<CimdPartition>,
+    pub session_prefix: Option<SessionPrefix>,
     pub session_ttl_secs: u64,
     pub refresh_early_secs: u64,
     pub refresh_horizon_secs: u64,
@@ -186,6 +192,8 @@ pub enum ConfigError {
     NoSecretsSource,
     #[error("CONNECTOR_CIMD_PARTITIONS: {0:?} is not 32 lowercase hex characters")]
     CimdPartition(String),
+    #[error("CONNECTOR_SESSION_PREFIX: {0}")]
+    SessionPrefix(#[from] connector_outbound::system::SessionPrefixError),
     #[error("{0} must be greater than zero")]
     Zero(&'static str),
     #[error("PORT and PUBLIC_PORT must differ: the private API never shares the public listener")]
@@ -204,6 +212,11 @@ impl Config {
         }
 
         let secrets = self.secrets_source()?;
+        let session_prefix = self
+            .connector_session_prefix
+            .clone()
+            .map(SessionPrefix::try_from)
+            .transpose()?;
 
         let every = |interval_secs: u64, batch: usize, names: (&'static str, &'static str)| {
             if interval_secs == 0 {
@@ -244,6 +257,7 @@ impl Config {
             kms_key_id: self.connector_kms_key_id.as_ref().to_owned(),
             secrets,
             cimd_partitions: self.connector_cimd_partitions.clone(),
+            session_prefix,
             session_ttl_secs: self.session_ttl_secs,
             refresh_early_secs: self.refresh_early_secs,
             refresh_horizon_secs: self.refresh_horizon_secs,

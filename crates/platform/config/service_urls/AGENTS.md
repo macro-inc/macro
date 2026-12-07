@@ -25,3 +25,5 @@ copy a new URL needs.
 - `ConnectorPublicUrl` and `ConnectorLegacyPublicUrl` are the connector
   service's registered OAuth identities (vendors hold its callback and CIMD
   URLs); the legacy one equals the public one except in dev.
+  `ConnectorHostedUrl` (the hosted page's origin) equals the public one in
+  every environment; only a local run behind dev's state forward overrides it.

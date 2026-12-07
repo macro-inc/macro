@@ -141,6 +141,21 @@ service_url! {
 }
 
 service_url! {
+    /// Where the connector service links its hosted connect page
+    /// (`/connect/{session}`). Equal to `ConnectorPublicUrl` everywhere; it
+    /// exists only to be overridden (`OVERRIDE_CONNECTOR_HOSTED_URL`) by a
+    /// local run tested against real vendors through dev's state forward,
+    /// whose public origin is dev's registered host while the page is its
+    /// own. Never set in a deployed environment. Not in the hand-copied
+    /// tables: only that binary reads it.
+    pub struct ConnectorHostedUrl {
+        local: "http://localhost:18080",
+        dev: "https://connect.dev.macro.com",
+        prod: "https://connect.macro.com",
+    }
+}
+
+service_url! {
     /// The connector service's public origin: hosted connect pages, the
     /// OAuth callback (`/v1/oauth/callback`) and the CIMD client IDs, which
     /// vendors hold byte for byte. `local` is the callback registered for

@@ -85,6 +85,41 @@ async fn begin_makes_a_session_on_the_hosted_page() {
     assert!(matches!(stored.outcome, SessionOutcome::Pending));
 }
 
+/// A local run behind dev's state forward: the page is the local run's, the
+/// vendor still gets the public origin's (or alias's) callback.
+#[tokio::test]
+async fn a_hosted_origin_moves_only_the_page() {
+    const LOCAL: &str = "https://laptop.example.ts.net:18080";
+    let h = Harness::with(Setup {
+        hosted_origin: Some(Url::parse(LOCAL).unwrap()),
+        ..Setup::default()
+    });
+    let session = begin(&h, &user("ada")).await;
+    assert_eq!(
+        session.url.as_str(),
+        format!("{LOCAL}/connect/{}", session.id.0)
+    );
+    let at = to_vendor(&h, &session).await;
+    assert_eq!(at["redirect_uri"], format!("{ORIGIN}/v1/oauth/callback"));
+    let screen = h.service.callback(back(&at, "alice-1")).await.unwrap();
+    assert_back_to_macro(&screen, &session);
+    let installed = BTreeMap::from([("code".to_owned(), "alice-1".to_owned())]);
+    match h.service.callback(installed).await {
+        Ok(Screen::Done { redirect }) => {
+            assert_eq!(redirect.as_str(), format!("{ORIGIN}/installed"))
+        }
+        other => panic!("{other:?}"),
+    }
+
+    let aliased = Harness::with(Setup {
+        hosted_origin: Some(Url::parse(LOCAL).unwrap()),
+        alias_for_acme: true,
+        ..Setup::default()
+    });
+    let at = to_vendor(&aliased, &begin(&aliased, &user("ada")).await).await;
+    assert_eq!(at["redirect_uri"], format!("{ALIAS}/v1/oauth/callback"));
+}
+
 #[tokio::test]
 async fn begin_refuses_bad_callbacks_bad_scopes_and_unknown_providers() {
     let h = Harness::new();

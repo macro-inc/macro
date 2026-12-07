@@ -837,6 +837,7 @@ pub struct Setup {
     pub refresher: bool,
     pub revoker: bool,
     pub alias_for_acme: bool,
+    pub hosted_origin: Option<Url>,
 }
 
 impl Default for Setup {
@@ -847,6 +848,7 @@ impl Default for Setup {
             refresher: true,
             revoker: true,
             alias_for_acme: false,
+            hosted_origin: None,
         }
     }
 }
@@ -940,6 +942,7 @@ impl Harness {
                 vec![]
             },
         }];
+        config.hosted_origin = setup.hosted_origin;
         Harness {
             service: ConnectorService::new(ports, Arc::new(OneProvider(spec)), config),
             http,

@@ -35,9 +35,23 @@ const SESSION_ID_BYTES: usize = 32;
 
 /// [`Ids`] from the OS random number generator. Connection IDs are UUIDv7
 /// (`macro_uuid`), time-ordered for storage; session IDs and tokens are
-/// URL-safe base64 of OS random bytes.
+/// URL-safe base64 of OS random bytes. With a [`SessionPrefix`], every
+/// session ID starts with it, and so does every OAuth `state` (which starts
+/// with the session ID: `connector_core::conventions`).
 #[derive(Debug, Default)]
-pub struct OsIds;
+pub struct OsIds {
+    session_prefix: Option<SessionPrefix>,
+}
+
+impl OsIds {
+    /// Session IDs `{prefix}sess_{random}`: lets dev's state forward tell a
+    /// callback for this run from its own by the `state` alone.
+    pub fn with_session_prefix(prefix: SessionPrefix) -> Self {
+        OsIds {
+            session_prefix: Some(prefix),
+        }
+    }
+}
 
 impl Ids for OsIds {
     fn connection_id(&self) -> ConnectionId {
@@ -45,13 +59,53 @@ impl Ids for OsIds {
     }
 
     fn session_id(&self) -> SessionId {
-        SessionId(format!("sess_{}", random(SESSION_ID_BYTES)))
+        let prefix = self
+            .session_prefix
+            .as_ref()
+            .map_or("", SessionPrefix::as_str);
+        SessionId(format!("{prefix}sess_{}", random(SESSION_ID_BYTES)))
     }
 
     fn token(&self, bytes: usize) -> String {
         random(bytes)
     }
 }
+
+/// The longest [`SessionPrefix`].
+pub const SESSION_PREFIX_MAX_LEN: usize = 32;
+
+/// What every session ID [`OsIds`] makes starts with: 1 to
+/// [`SESSION_PREFIX_MAX_LEN`] of `A-Z a-z 0-9 _ -`. Never a `.`, which ends
+/// the session ID in an OAuth `state`; always safe in a URL path and query.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SessionPrefix(String);
+
+impl SessionPrefix {
+    /// The prefix as it starts a session ID.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for SessionPrefix {
+    type Error = SessionPrefixError;
+
+    fn try_from(text: String) -> Result<Self, SessionPrefixError> {
+        let allowed = text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'));
+        if text.is_empty() || text.len() > SESSION_PREFIX_MAX_LEN || !allowed {
+            return Err(SessionPrefixError(text));
+        }
+        Ok(SessionPrefix(text))
+    }
+}
+
+/// A session prefix that isn't 1 to [`SESSION_PREFIX_MAX_LEN`] of
+/// `A-Z a-z 0-9 _ -`.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("a session prefix is 1 to {SESSION_PREFIX_MAX_LEN} of A-Z a-z 0-9 _ -, got {0:?}")]
+pub struct SessionPrefixError(pub String);
 
 /// `bytes` OS random bytes, URL-safe base64 without padding.
 fn random(bytes: usize) -> String {

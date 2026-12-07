@@ -25,6 +25,10 @@ Submodules are listed in each module's `//!` docs.
 
 ## Deployment notes
 
+- `ServiceConfig::hosted_origin` moves only the hosted page link
+  `Connect::begin` returns; the callback, CIMD client ID, documents and
+  `/installed` stay on the public and alias origins. Set only by a local run
+  behind dev's state forward; `None` everywhere deployed.
 - Partitioned CIMD clients (`ServiceConfig::cimd_partitions`) get only a
   metadata document; there is no `/v1/oauth/callback/{partition}` route. New
   consents use the shared callback and registrations; migrated grants on

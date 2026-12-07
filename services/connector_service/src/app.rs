@@ -28,7 +28,8 @@ use macro_kms::{AwsKms, KmsKeyId};
 use rootcause::{Report, report};
 use secretsmanager_client::SecretsManagerClient;
 use service_urls::{
-    AppServiceUrl, ConnectorEventsUrl, ConnectorLegacyPublicUrl, ConnectorPublicUrl, Url,
+    AppServiceUrl, ConnectorEventsUrl, ConnectorHostedUrl, ConnectorLegacyPublicUrl,
+    ConnectorPublicUrl, Url,
 };
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -69,7 +70,16 @@ pub(crate) async fn run(settings: Settings) -> Result<(), Report> {
     let (secrets, service_secrets) = secrets(&settings.secrets, &aws).await?;
     let sealer: Arc<dyn Sealer> = Arc::new(AesSealer::new(&service_secrets.sealer)?);
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
-    let ids: Arc<dyn Ids> = Arc::new(OsIds);
+    let ids: Arc<dyn Ids> = Arc::new(match &settings.session_prefix {
+        Some(prefix) => {
+            tracing::warn!(
+                prefix = prefix.as_str(),
+                "session IDs and OAuth states start with a prefix (dev's state forward)"
+            );
+            OsIds::with_session_prefix(prefix.clone())
+        }
+        None => OsIds::default(),
+    });
     let vault = KmsVault::new(
         AwsKms::new(&aws),
         KmsKeyId::new(settings.kms_key_id.clone())?,
@@ -190,6 +200,16 @@ async fn macro_tokens(
 fn service_config(settings: &Settings) -> Result<ServiceConfig, Report> {
     let public_origin = ConnectorPublicUrl::new()?.parse_url()?;
     let legacy_origin = ConnectorLegacyPublicUrl::new()?.parse_url()?;
+    // Differs only when overridden, for a local run behind dev's state forward.
+    let hosted_origin = ConnectorHostedUrl::new()?.parse_url()?;
+    let hosted_origin = (hosted_origin != public_origin).then(|| {
+        tracing::warn!(
+            hosted_origin = %hosted_origin,
+            public_origin = %public_origin,
+            "hosted pages are linked on another origin than the public one (local testing only)"
+        );
+        hosted_origin
+    });
     let callback_origins: Vec<Url> = vec![AppServiceUrl::new()?.parse_url()?];
 
     let alias_origins = if legacy_origin == public_origin {
@@ -206,6 +226,7 @@ fn service_config(settings: &Settings) -> Result<ServiceConfig, Report> {
 
     Ok(ServiceConfig {
         public_origin,
+        hosted_origin,
         alias_origins,
         callback_origins,
         session_ttl_secs: settings.session_ttl_secs,

@@ -160,7 +160,12 @@ impl Connect for ConnectorService {
                 .clock
                 .now()
                 .saturating_add(self.config.session_ttl_secs);
-            let mut url = self.config.public_origin.clone();
+            let mut url = self
+                .config
+                .hosted_origin
+                .as_ref()
+                .unwrap_or(&self.config.public_origin)
+                .clone();
             url.set_path(&format!("{HOSTED_PAGE_PATH}/{}", id.0));
             url.set_query(None);
             url.set_fragment(None);

@@ -66,10 +66,19 @@ pub struct Ports {
 #[derive(Clone, Debug)]
 pub struct ServiceConfig {
     /// The service's public origin, e.g. `https://connect.macro.com`. The hosted
-    /// page (`/connect/{session}`), the OAuth callback (`/v1/oauth/callback`)
-    /// and the Client ID Metadata Document (`/v1/oauth/client-metadata.json`)
-    /// live under it; vendors hold those URLs byte for byte.
+    /// page (`/connect/{session}`, unless `hosted_origin` is set), the OAuth
+    /// callback (`/v1/oauth/callback`) and the Client ID Metadata Document
+    /// (`/v1/oauth/client-metadata.json`) live under it; vendors hold those
+    /// URLs byte for byte.
     pub public_origin: Url,
+    /// Where `Connect::begin` sends the browser for the hosted page
+    /// (`{this}/connect/{session}`) instead of the public origin. For local
+    /// testing against real vendors: the public origin is then dev's
+    /// registered host (vendors are sent its callback, and dev forwards the
+    /// callback here), while the page itself is served by the local run.
+    /// The callback, CIMD client ID and documents keep the public and alias
+    /// origins. `None` (every deployed environment): the public origin.
+    pub hosted_origin: Option<Url>,
     /// Other public hosts the same deployment answers on. Dev serves both
     /// `connect.dev.macro.com` and the legacy `connect-dev.macro.com`, and
     /// some vendors hold the legacy callback.
@@ -103,6 +112,7 @@ impl ServiceConfig {
     pub fn new(public_origin: Url, callback_origins: Vec<Url>) -> Self {
         ServiceConfig {
             public_origin,
+            hosted_origin: None,
             alias_origins: Vec::new(),
             callback_origins,
             session_ttl_secs: 600,
