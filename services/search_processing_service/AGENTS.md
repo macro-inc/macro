@@ -1,9 +1,7 @@
 # search_processing_service (sps)
 
-The search-event pipeline that indexes calls, agent sessions, documents,
-emails, channels and more into OpenSearch, plus backfill routes. The
-[README](README.md) is the authoritative guide (Kafka delivery contract, email
-indexing fence, rollout, backfills): read it before changing this.
+Indexes calls, agent sessions, documents, emails and channels in OpenSearch.
+Read [README](README.md) for delivery, indexing fences, rollout and backfills.
 
 ## Checks
 
@@ -13,8 +11,7 @@ indexing fence, rollout, backfills): read it before changing this.
 
 ## Gotchas
 
-- Preserve authoritative categories for status-type properties across entity types, initial indexing, updates, and backfills; leave unknown, malformed, and foreign-definition selections unresolved, and verify mappings/backfill before category search activation.
-
+- Index stored status categories on every entity and indexing path. Keep unknown, malformed and foreign selections unresolved; verify mappings/backfill before category search.
 - Deploys never create OpenSearch indices or aliases; provision them first.
 - Offsets commit on in-memory handoff (a crash can lose events; backfills
   recover). A handler returns its error, never logs and succeeds, or the
