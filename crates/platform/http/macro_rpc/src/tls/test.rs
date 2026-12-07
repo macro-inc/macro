@@ -10,7 +10,43 @@ use tonic_health::pb::health_check_response::ServingStatus;
 use tonic_health::pb::health_client::HealthClient;
 
 use crate::client::{Credentials, Endpoint};
-use crate::server::{ServerBuilder, ServerSettings};
+use crate::server::{PeerIdentity, ServerBuilder, ServerSettings};
+
+/// A service that answers every call `OK` with a `caller` header: the
+/// [`PeerIdentity`] the server gave the request, or empty.
+#[derive(Debug, Clone)]
+struct Caller;
+
+impl tonic::server::NamedService for Caller {
+    const NAME: &'static str = "test.Caller";
+}
+
+impl tower::Service<http::Request<tonic::body::Body>> for Caller {
+    type Response = http::Response<tonic::body::Body>;
+    type Error = std::convert::Infallible;
+    type Future = std::future::Ready<Result<Self::Response, Self::Error>>;
+
+    fn poll_ready(
+        &mut self,
+        _context: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
+        std::task::Poll::Ready(Ok(()))
+    }
+
+    fn call(&mut self, request: http::Request<tonic::body::Body>) -> Self::Future {
+        let caller = request
+            .extensions()
+            .get::<PeerIdentity>()
+            .map(|peer| peer.as_str().to_owned())
+            .unwrap_or_default();
+        std::future::ready(Ok(http::Response::builder()
+            .header("content-type", "application/grpc")
+            .header("grpc-status", "0")
+            .header("caller", caller)
+            .body(tonic::body::Body::empty())
+            .unwrap()))
+    }
+}
 
 /// A certificate authority: what signs leaves, and its PEM certificate.
 struct Ca {
@@ -74,6 +110,7 @@ async fn serve(
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let rpc = ServerBuilder::new(ServerSettings::default())
+        .add_service(Caller)
         .build()
         .await
         .unwrap();
@@ -122,6 +159,32 @@ async fn answered_as(
 
 async fn answered(address: std::net::SocketAddr, ca_bundle: &str, client: &Leaf) -> bool {
     answered_as(address, ca_bundle, client, SERVER).await
+}
+
+/// Who the server at `address` says `client` is.
+async fn caller(address: std::net::SocketAddr, ca_bundle: &str, client: &Leaf) -> String {
+    use tower::ServiceExt;
+
+    let channel = crate::client::channel(&Endpoint {
+        url: format!("https://{address}"),
+        credentials: Credentials::CaSigned {
+            ca_bundle_pem: ca_bundle.to_owned(),
+            certificate_pem: client.certificate.clone(),
+            key_pem: client.key.clone().into(),
+            server_identity: SERVER.to_owned(),
+        },
+        connect_timeout: Duration::from_secs(5),
+    })
+    .unwrap();
+    let request = http::Request::builder()
+        .method(http::Method::POST)
+        .uri("/test.Caller/Who")
+        .header("content-type", "application/grpc")
+        .header("te", "trailers")
+        .body(tonic::body::Body::empty())
+        .unwrap();
+    let response = channel.oneshot(request).await.unwrap();
+    response.headers()["caller"].to_str().unwrap().to_owned()
 }
 
 #[tokio::test]
@@ -178,6 +241,31 @@ async fn a_client_refuses_a_server_that_names_another_service() {
     );
     // The leaf names no host: the URL's (127.0.0.1) is never checked.
     assert!(answered(address, &ours.certificate, &client_leaf(&ours)).await);
+}
+
+#[tokio::test]
+async fn the_server_hands_each_request_the_callers_identity() {
+    let ours = ca();
+    let tasks = TaskTracker::new();
+    let shutdown = CancellationToken::new();
+    let address = serve(&ours.certificate, &server_leaf(&ours), &tasks, &shutdown).await;
+    let mut unnamed = CertificateParams::new(Vec::<String>::new()).unwrap();
+    unnamed
+        .subject_alt_names
+        .push(SanType::URI(CLIENT.try_into().unwrap()));
+    unnamed.subject_alt_names.push(SanType::URI(
+        "spiffe://macro.com/test/other".try_into().unwrap(),
+    ));
+
+    assert_eq!(
+        caller(address, &ours.certificate, &client_leaf(&ours)).await,
+        CLIENT
+    );
+    // Two identities in one leaf name nobody.
+    assert_eq!(
+        caller(address, &ours.certificate, &leaf(&ours, unnamed)).await,
+        ""
+    );
 }
 
 #[test]

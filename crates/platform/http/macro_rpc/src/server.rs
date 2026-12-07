@@ -13,7 +13,10 @@
 //! connection, and a service bounds its own expensive work.
 //!
 //! [`RpcServer::serve_tls`] is the mTLS accept loop: every handshake,
-//! connection and stream runs on the caller's `TaskTracker`, and a stop
+//! connection and stream runs on the caller's `TaskTracker`. The client
+//! certificate's URI SAN, when it names one, is the caller's
+//! [`PeerIdentity`] on every request of its connection, and `rpc.caller` on
+//! each call's span. A stop
 //! signal lets calls in flight finish. A stream that lasts as long as its
 //! caller wants (an exec) is ended by the stop signal instead, through
 //! [`Draining`] and [`end_on_drain`], so a stop never waits on it.
@@ -235,8 +238,14 @@ impl RpcServer {
                         }
                     },
                 };
+                let peer = stream
+                    .get_ref()
+                    .1
+                    .peer_certificates()
+                    .and_then(<[_]>::first)
+                    .and_then(|leaf| PeerIdentity::of_certificate(leaf.as_ref()));
                 server
-                    .serve_connection(stream, connection_tasks, shutdown)
+                    .serve_connection_from(stream, peer, connection_tasks, shutdown)
                     .await;
             });
         }
@@ -250,7 +259,7 @@ impl RpcServer {
 
     /// Serve one connection (already authenticated) until it closes; on
     /// `shutdown` it takes no new calls and ends once the ones in flight
-    /// have.
+    /// have. Its requests carry no [`PeerIdentity`].
     pub async fn serve_connection<Io>(
         &self,
         io: Io,
@@ -259,8 +268,28 @@ impl RpcServer {
     ) where
         Io: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
+        self.serve_connection_from(io, None, tasks, shutdown).await;
+    }
+
+    /// [`Self::serve_connection`], every request carrying `peer`: the
+    /// identity the connection's authentication established.
+    pub async fn serve_connection_from<Io>(
+        &self,
+        io: Io,
+        peer: Option<PeerIdentity>,
+        tasks: TaskTracker,
+        shutdown: CancellationToken,
+    ) where
+        Io: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
         let draining = Draining(shutdown.clone());
         let service = ServiceBuilder::new()
+            .map_request(move |mut request: http::Request<hyper::body::Incoming>| {
+                if let Some(peer) = &peer {
+                    request.extensions_mut().insert(peer.clone());
+                }
+                request
+            })
             .layer(crate::telemetry::server_layer())
             .map_request(move |mut request: http::Request<hyper::body::Incoming>| {
                 request.extensions_mut().insert(draining.clone());
@@ -290,6 +319,40 @@ impl RpcServer {
         if let Err(error) = result {
             tracing::debug!(error = %error, "rpc connection ended");
         }
+    }
+}
+
+/// Who called: the URI SAN of the caller's verified client certificate, e.g.
+/// `spiffe://macro.com/prd/email-service`. On every request of a connection
+/// whose certificate names exactly one; a service decides what each
+/// identity may call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PeerIdentity(String);
+
+impl PeerIdentity {
+    /// An identity as a certificate would carry it, for a test that serves
+    /// a connection as a given caller ([`RpcServer::serve_connection_from`]).
+    pub fn new(identity: impl Into<String>) -> Self {
+        Self(identity.into())
+    }
+
+    /// The single URI SAN of a DER certificate; none when it has none or
+    /// several.
+    pub(crate) fn of_certificate(certificate: &[u8]) -> Option<Self> {
+        match crate::tls::uri_names(certificate).as_slice() {
+            [identity] => Some(Self(identity.clone())),
+            _ => None,
+        }
+    }
+
+    /// The caller of `request`; `None` when its connection established none.
+    pub fn of<Message>(request: &tonic::Request<Message>) -> Option<&Self> {
+        request.extensions().get::<Self>()
+    }
+
+    /// The identity, e.g. `spiffe://macro.com/prd/email-service`.
+    pub fn as_str(&self) -> &str {
+        &self.0
     }
 }
 
