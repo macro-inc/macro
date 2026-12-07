@@ -461,6 +461,39 @@ const dopplerEcsEnvironment = new DopplerEcsEnvironment(pulumi.getProject(), {
   tags,
 });
 
+// Classifies signal threads for the Focus view. It reads mail only for inboxes
+// whose owner has the enable-email-focus PostHog flag (POSTHOG_API_KEY in
+// Doppler), and idles while TYPESAFE_API_KEY is unset.
+const emailFocusWorker = new EmailFocusWorker('email-focus-worker', {
+  vpc: coparse_api_vpc,
+  tags,
+  ecsClusterArn: cloudStorageClusterArn,
+  role: emailServiceRole,
+  platform: { family: 'linux', architecture: 'amd64' },
+  containerEnvVars,
+  dopplerEcsEnvironment,
+});
+
+// The services that call the internal RPC API. The Focus worker drafts replies
+// ahead of time; the others read and manage agent teammates' mailboxes and
+// read recent mail.
+const rpcCallerSecurityGroups: Record<string, pulumi.Input<string>> = {
+  'email-focus-worker': emailFocusWorker.serviceSg.id,
+  ...Object.fromEntries(
+    [
+      'authentication-service',
+      'cloud-storage-service',
+      'agent-harness-service',
+    ].map((caller) => [
+      caller,
+      aws.ec2.getSecurityGroupOutput({
+        vpcId: coparse_api_vpc.vpcId,
+        name: `${caller}-sg-${stack}`,
+      }).id,
+    ])
+  ),
+};
+
 const emailService = new EmailService('email-service', {
   vpc: coparse_api_vpc,
   tags,
@@ -472,6 +505,9 @@ const emailService = new EmailService('email-service', {
   platform: { family: 'linux', architecture: 'amd64' },
   containerEnvVars,
   dopplerEcsEnvironment,
+  rpcCallerSecurityGroups,
+  // Enable after this environment runs the email image with RPC on 8448.
+  registerRpcTargets: config.getBoolean('register_rpc_targets') ?? false,
 });
 
 export const emailServiceUrl = pulumi.interpolate`${emailService.domain}`;
@@ -481,19 +517,6 @@ new EmailPubSubWorkers('email-pubsub-workers', {
   tags,
   ecsClusterArn: cloudStorageClusterArn,
   clusterName: cloudStorageClusterName,
-  role: emailServiceRole,
-  platform: { family: 'linux', architecture: 'amd64' },
-  containerEnvVars,
-  dopplerEcsEnvironment,
-});
-
-// Classifies signal threads for the Focus view. It reads mail only for inboxes
-// whose owner has the enable-email-focus PostHog flag (POSTHOG_API_KEY in
-// Doppler), and idles while TYPESAFE_API_KEY is unset.
-new EmailFocusWorker('email-focus-worker', {
-  vpc: coparse_api_vpc,
-  tags,
-  ecsClusterArn: cloudStorageClusterArn,
   role: emailServiceRole,
   platform: { family: 'linux', architecture: 'amd64' },
   containerEnvVars,
