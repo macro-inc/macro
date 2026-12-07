@@ -150,7 +150,7 @@ export const enableEntityAppearance = defineFlag({
   default: onInDev,
 });
 
-/** Browser-style tabs in the macOS desktop title bar; each tab holds a split layout. */
+/** Browser-style window tabs in the macOS and Linux desktop apps; each tab holds a split layout. */
 export const enableDesktopTabs = defineFlag({
   key: 'enable-desktop-tabs',
   env: 'ENABLE_DESKTOP_TABS',

@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { globalTabManager } from '@app/signal/tabLayout';
 import { TOKENS } from '@core/hotkey/tokens';
+import { hasOverlayTitleBar } from '@core/util/platform';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import SquareSplitIcon from '@icon/system/regular/square-split-horizontal.svg';
 import XIcon from '@icon/system/regular/x.svg';
@@ -112,6 +113,23 @@ export function DesktopTabStrip() {
           <div data-tauri-drag-region class="h-full min-w-4 flex-1" />
         </div>
       )}
+    </Show>
+  );
+}
+
+/**
+ * The tab strip as its own row, for desktop apps whose native title bar has no
+ * room for it (Linux). Renders nothing while tabs are off.
+ */
+export function DesktopTabRow() {
+  return (
+    <Show when={!hasOverlayTitleBar() && globalTabManager()}>
+      <div
+        data-desktop-tab-row
+        class="flex h-[40px] shrink-0 items-center select-none"
+      >
+        <DesktopTabStrip />
+      </div>
     </Show>
   );
 }
