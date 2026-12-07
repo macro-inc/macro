@@ -82,8 +82,19 @@ async function openEmails(page: Page, mailbox: Mailbox, contactId: string) {
 /** The CRM's page of Settings, with the lists of excluded domains. */
 async function openPrivacy(page: Page, mailbox: Mailbox) {
   await mailbox.open('/app/mail/~/settings/crm');
-  await expect(page.getByText('Blocked domains', { exact: true })).toHaveCount(1);
-  await expect(page.getByText('Blocked domains', { exact: true })).toBeVisible();
+  await expect(page.getByText('Blocked domains', { exact: true })).toHaveCount(
+    1
+  );
+  const navigation = page.getByRole('button', {
+    name: 'Show navigation',
+    exact: true,
+  });
+  if (await navigation.isVisible()) await navigation.click();
+  await page.getByRole('searchbox').fill('blocked');
+  await page.getByRole('button', { name: /^Blocked domains/ }).click();
+  await expect(
+    page.locator('[data-settings-target="blocked-domains"]')
+  ).toBeFocused();
 }
 
 for (const provider of PROVIDERS) {
@@ -100,11 +111,14 @@ for (const provider of PROVIDERS) {
       mailbox,
     }) => {
       const { team, grace, contact } = await teamWithContact(mailbox);
-      const emails = await openEmails(page, mailbox, contact.id);
+      await mailbox.open(`/app/companies/contact/${contact.id}`);
       await expect(
-        page.getByRole('heading', { name: 'Grace', exact: true })
-          .locator('..').getByText('Team', { exact: true })
+        page
+          .getByRole('heading', { name: 'Grace', exact: true })
+          .locator('..')
+          .getByText('Team', { exact: true })
       ).toBeVisible();
+      const emails = await openEmails(page, mailbox, contact.id);
       await expect(
         emails.getByText('No emails with this contact yet.')
       ).toBeVisible();
