@@ -132,6 +132,48 @@ impl MessageReadRepository for Repository {
     }
 }
 
+/// No share, channel or team grant: the caller sees only their inboxes.
+struct NoGrant;
+
+impl SharedThreadReads for NoGrant {
+    async fn shared_thread_messages(
+        &self,
+        _caller: &str,
+        _thread_id: Uuid,
+        _offset: i64,
+        _limit: i64,
+    ) -> anyhow::Result<Option<Vec<ParsedMessage>>> {
+        Ok(None)
+    }
+}
+
+/// A grant (e.g. the thread posted in a channel) whose reads are recorded.
+#[derive(Default)]
+struct Grant {
+    page: Option<Vec<ParsedMessage>>,
+    fail: bool,
+    calls: Mutex<Vec<(String, Uuid, i64, i64)>>,
+}
+
+impl SharedThreadReads for Grant {
+    async fn shared_thread_messages(
+        &self,
+        caller: &str,
+        thread_id: Uuid,
+        offset: i64,
+        limit: i64,
+    ) -> anyhow::Result<Option<Vec<ParsedMessage>>> {
+        self.calls
+            .lock()
+            .expect("calls")
+            .push((caller.into(), thread_id, offset, limit));
+        if self.fail {
+            anyhow::bail!("grant lookup failed");
+        }
+        Ok(self.page.clone())
+    }
+}
+
 fn message(id: Uuid, inbox: Uuid) -> ParsedMessage {
     ParsedMessage {
         draft_generation: 7,
@@ -329,6 +371,7 @@ async fn public_pagination_rejects_each_invalid_bound_before_querying() {
                     offset,
                     limit,
                 },
+                &NoGrant,
             )
             .await
             .expect_err("invalid bounds");
@@ -363,6 +406,7 @@ async fn public_thread_queries_inboxes_first_and_filters_after_pagination() {
                     offset,
                     limit,
                 },
+                &NoGrant,
             )
             .await
             .expect("page");
@@ -394,7 +438,8 @@ async fn public_thread_queries_inboxes_first_and_filters_after_pagination() {
                         thread_id: THREAD,
                         offset: None,
                         limit: None
-                    }
+                    },
+                    &NoGrant
                 )
                 .await,
             Err(ThreadReadError::Unauthorized)
@@ -666,7 +711,8 @@ async fn query_failures_keep_their_stage_and_stop_subsequent_calls() {
                     thread_id: THREAD,
                     offset: None,
                     limit: None
-                }
+                },
+                &NoGrant
             )
             .await,
         Err(ThreadReadError::Inboxes(TestError))
@@ -684,7 +730,8 @@ async fn query_failures_keep_their_stage_and_stop_subsequent_calls() {
                     thread_id: THREAD,
                     offset: None,
                     limit: None
-                }
+                },
+                &NoGrant
             )
             .await,
         Err(ThreadReadError::Messages(TestError))
@@ -730,4 +777,83 @@ async fn query_failures_keep_their_stage_and_stop_subsequent_calls() {
             ));
         }
     }
+}
+
+#[tokio::test]
+async fn thread_outside_the_callers_inboxes_reads_through_a_grant() {
+    let service = MessageReadService {
+        repository: Repository {
+            messages: vec![message(MESSAGE, FOREIGN)],
+            inboxes: vec![OWN],
+            ..Default::default()
+        },
+    };
+    let grant = Grant {
+        page: Some(vec![message(MESSAGE, FOREIGN)]),
+        ..Default::default()
+    };
+    let result = service
+        .thread_messages(
+            CALLER,
+            ThreadMessagesRequest {
+                thread_id: THREAD,
+                offset: Some(2),
+                limit: Some(10),
+            },
+            &grant,
+        )
+        .await
+        .expect("shared page");
+    assert_eq!(
+        result.iter().map(|m| m.db_id).collect::<Vec<_>>(),
+        vec![MESSAGE]
+    );
+    assert_eq!(
+        *grant.calls.lock().expect("calls"),
+        vec![(CALLER.to_owned(), THREAD, 2, 10)]
+    );
+
+    let failing = Grant {
+        fail: true,
+        ..Default::default()
+    };
+    assert!(matches!(
+        service
+            .thread_messages(
+                CALLER,
+                ThreadMessagesRequest {
+                    thread_id: THREAD,
+                    offset: None,
+                    limit: None,
+                },
+                &failing,
+            )
+            .await,
+        Err(ThreadReadError::Shared(_))
+    ));
+}
+
+#[tokio::test]
+async fn thread_in_the_callers_inboxes_never_asks_for_a_grant() {
+    let service = MessageReadService {
+        repository: Repository {
+            messages: vec![message(MESSAGE, OWN)],
+            inboxes: vec![OWN],
+            ..Default::default()
+        },
+    };
+    let grant = Grant::default();
+    service
+        .thread_messages(
+            CALLER,
+            ThreadMessagesRequest {
+                thread_id: THREAD,
+                offset: None,
+                limit: None,
+            },
+            &grant,
+        )
+        .await
+        .expect("own page");
+    assert!(grant.calls.lock().expect("calls").is_empty());
 }

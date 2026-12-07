@@ -78,6 +78,21 @@ pub trait MessageReadRepository: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<String>, Self::Err>> + Send;
 }
 
+/// Reads a thread page through a grant other than the caller's own or
+/// delegated inboxes: a share, a channel the thread was posted in, a team or
+/// project. The app opens such threads through the same grant.
+pub trait SharedThreadReads: Send + Sync {
+    /// The page the caller may view, without the owner's drafts, or `None`
+    /// when no grant lets the caller view the thread.
+    fn shared_thread_messages(
+        &self,
+        caller: &str,
+        thread_id: Uuid,
+        offset: i64,
+        limit: i64,
+    ) -> impl Future<Output = anyhow::Result<Option<Vec<ParsedMessage>>>> + Send;
+}
+
 /// A public message lookup or its caller-scoped access check failed.
 #[derive(Debug, thiserror::Error)]
 pub enum MessageReadError<E> {
@@ -107,7 +122,11 @@ pub enum ThreadReadError<E> {
     /// The parsed-message page lookup failed.
     #[error("message lookup failed: {0}")]
     Messages(#[source] E),
-    /// The page contains no accessible messages, including an empty page.
+    /// The read through a share or other grant failed.
+    #[error("shared thread lookup failed: {0}")]
+    Shared(#[source] anyhow::Error),
+    /// The page has no message in the caller's inboxes and no grant lets the
+    /// caller view the thread.
     #[error("Unauthorized")]
     Unauthorized,
 }
@@ -219,11 +238,15 @@ impl<R: MessageReadRepository> MessageReadService<R> {
         Ok(accessible_messages)
     }
 
-    /// Reject invalid public bounds, then filter the stored page by accessible inboxes.
+    /// Reject invalid public bounds, then filter the stored page by accessible
+    /// inboxes. A page with none of the caller's messages falls back to
+    /// `shared`, so a thread the caller can open in the app (shared directly
+    /// or through a channel) reads the same way here.
     pub async fn thread_messages(
         &self,
         caller: &str,
         request: ThreadMessagesRequest,
+        shared: &impl SharedThreadReads,
     ) -> Result<Vec<ParsedMessage>, ThreadReadError<R::Err>> {
         let (offset, limit) = public_page(&request).map_err(ThreadReadError::Validation)?;
         let inboxes: HashSet<_> = self
@@ -242,10 +265,14 @@ impl<R: MessageReadRepository> MessageReadService<R> {
             .into_iter()
             .filter(|msg| inboxes.contains(&msg.link_id))
             .collect();
-        if accessible_messages.is_empty() {
-            return Err(ThreadReadError::Unauthorized);
+        if !accessible_messages.is_empty() {
+            return Ok(accessible_messages);
         }
-        Ok(accessible_messages)
+        shared
+            .shared_thread_messages(caller, request.thread_id, offset, limit)
+            .await
+            .map_err(ThreadReadError::Shared)?
+            .ok_or(ThreadReadError::Unauthorized)
     }
 
     /// Read one message without an acting-user inbox restriction.

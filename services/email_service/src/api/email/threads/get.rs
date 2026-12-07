@@ -1,4 +1,5 @@
 use crate::api::context::{ApiContext, AuthorizationService};
+use crate::outbound::shared_thread_reads::GrantedThreadReads;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -97,6 +98,10 @@ pub async fn get_thread_messages_handler(
                 offset: query_params.offset,
                 limit: query_params.limit,
             },
+            &GrantedThreadReads {
+                access: ctx.entity_access_service.as_ref(),
+                email: ctx.email_thread_state.service.as_ref(),
+            },
         )
         .await
         .map_err(|error| match error {
@@ -104,6 +109,9 @@ pub async fn get_thread_messages_handler(
                 GetThreadError::ValidationError(error.to_string())
             }
             ThreadReadError::Unauthorized => GetThreadError::Unauthorized,
+            ThreadReadError::Shared(error) => {
+                GetThreadError::DatabaseError(error.context("Failed to read a shared thread"))
+            }
             ThreadReadError::Inboxes(error) => {
                 GetThreadError::DatabaseError(error.into_inner().context("Failed to fetch links"))
             }
