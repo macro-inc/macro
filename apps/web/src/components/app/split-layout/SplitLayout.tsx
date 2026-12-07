@@ -35,6 +35,7 @@ import {
 } from './layoutManager';
 import { createMobilePaneStack } from './mobile/createMobilePaneStack';
 import { MobileSplitContainer } from './mobile/MobileSplitContainer';
+import { type PaneActivity, PaneActivityContext } from './pane-activity';
 import {
   consumeSplitBelowIntent,
   installSplitBelowIntentTracker,
@@ -44,7 +45,6 @@ import {
   resolveContentLocation,
   splitContentFromLocation,
 } from './split-router/legacy-route';
-import { type PaneActivity, PaneActivityContext } from './pane-activity';
 import { createSplitFocusTracker } from './splitFocusTracker';
 import { TiledSplits } from './TiledSplits';
 
@@ -173,44 +173,46 @@ export function SplitLayout() {
         data-pane-parked={live() ? undefined : ''}
       >
         <PaneActivityContext.Provider value={activity}>
-        <TiledSplits
-          layout={tiles}
-          panes={layerPanes}
-          gutter={useBentoLayout() ? 6 : 1}
-          showDividers={!useBentoLayout()}
-          onResize={(path, shares) => {
-            if (live()) router.resizeLayout(path, shares);
-          }}
-          onArea={setArea}
-        >
-          {(pane, index) => {
-            const id = splitOf(pane);
+          <TiledSplits
+            layout={tiles}
+            panes={layerPanes}
+            gutter={useBentoLayout() ? 6 : 1}
+            showDividers={!useBentoLayout()}
+            onResize={(path, shares) => {
+              if (live()) router.resizeLayout(path, shares);
+            }}
+            onArea={setArea}
+          >
+            {(pane, index) => {
+              const id = splitOf(pane);
 
-            return (
-              <Show when={splitManager.getSplit(id)}>
-                {(handle) => (
-                  <Show when={splitManager.splitState(id)}>
-                    {(split) => (
-                      <Suspense
-                        fallback={<Skeleton.Pane label={t('common.loading')} />}
-                      >
-                        <SplitPanel
-                          split={split()}
-                          handle={handle()}
-                          active={activeSplitSelector(id)}
-                          setPanelRef={(panelRef) =>
-                            panelRefs.set(id, panelRef)
+              return (
+                <Show when={splitManager.getSplit(id)}>
+                  {(handle) => (
+                    <Show when={splitManager.splitState(id)}>
+                      {(split) => (
+                        <Suspense
+                          fallback={
+                            <Skeleton.Pane label={t('common.loading')} />
                           }
-                          index={index()}
-                        />
-                      </Suspense>
-                    )}
-                  </Show>
-                )}
-              </Show>
-            );
-          }}
-        </TiledSplits>
+                        >
+                          <SplitPanel
+                            split={split()}
+                            handle={handle()}
+                            active={activeSplitSelector(id)}
+                            setPanelRef={(panelRef) =>
+                              panelRefs.set(id, panelRef)
+                            }
+                            index={index()}
+                          />
+                        </Suspense>
+                      )}
+                    </Show>
+                  )}
+                </Show>
+              );
+            }}
+          </TiledSplits>
         </PaneActivityContext.Provider>
       </div>
     );
