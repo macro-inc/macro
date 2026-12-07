@@ -63,6 +63,7 @@ pub struct StripeConsumers<Roles, Teams, Billing, Gtm, Repo, Reader> {
     pub billing: Arc<Billing>,
     pub gtm: Arc<Gtm>,
     pub analytics: Arc<AnalyticsClient>,
+    pub(crate) plan_analytics: crate::outbound::plan_analytics::PlanAnalytics,
     pub stripe: Arc<stripe::Client>,
 }
 
@@ -378,6 +379,7 @@ where
                 .await
                 .map_err(retry)?;
         }
+        self.plan_analytics.observe(user);
         Ok(())
     }
 
@@ -474,6 +476,15 @@ where
             None => Ok(()),
         };
 
+        // Ordinary invoices preserve seat tiers. Refresh the roster only when
+        // billing changes scope. Renewed seat changes report the affected member.
+        let refresh_roster = self.plan_analytics.enabled()
+            && (!update.paying
+                || replaced
+                || update.start.is_some()
+                || self.plan_analytics.team_was_paying(update.team_id).await
+                    != Some(update.paying));
+
         self.teams
             .patch_team_subscription_id(&team_id, &update.subscription_id)
             .await
@@ -491,6 +502,10 @@ where
                 .await
                 .map_err(retry)?;
         }
+        if refresh_roster {
+            self.plan_analytics.observe_team(update.team_id);
+        }
+
         match update.owner.as_ref() {
             Some(owner) => self.sync_periods(owner, update.period, Vec::new()).await?,
             None => tracing::warn!("team subscription without owner; skipping period sync"),

@@ -71,6 +71,8 @@ maybe_env_vars! {
     pub struct MetaTestEventCode;
     pub struct PosthogApiKey;
     pub struct PosthogHost;
+    /// Dedicated key for signed billing analytics.
+    pub struct PlanAnalyticsSigningKey;
     pub struct LoopsApiKey;
     /// JSON array of exact email addresses allowed to sign up in Develop.
     pub struct DevelopmentSignupAllowlistJson;
@@ -211,6 +213,8 @@ pub struct Config {
     pub posthog_api_key: PosthogApiKey,
     /// PostHog host (optional)
     pub posthog_host: PosthogHost,
+    /// Optional during independent producer and destination rollout.
+    pub plan_analytics_signing_key: PlanAnalyticsSigningKey,
     /// Loops API key (optional). When set, Macro sign-ups are added to our
     /// Loops audience.
     pub loops_api_key: LoopsApiKey,

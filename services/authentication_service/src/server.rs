@@ -478,8 +478,26 @@ async fn run_server() -> anyhow::Result<()> {
         writes: ContactListWrites::new(config.environment, feature_flags.clone()),
     });
     let contacts_enqueuer = ContactsIngressEnqueuer::new(contacts_ingress.clone());
-    let team_analytics = AnalyticsClientTeamAnalytics::new(analytics_client.clone());
     let event_broker_tracker = TaskTracker::new();
+    let entitlements = ai_billing_outbound::RolesTeamsEntitlementSource::new(
+        user_roles_and_permissions_service.clone(),
+        teams_repo_impl.clone(),
+    );
+    let plan_analytics = crate::outbound::plan_analytics::PlanAnalytics::new(
+        analytics_client.clone(),
+        entitlements.clone(),
+        teams_repo_impl.clone(),
+        event_broker_tracker.clone(),
+        config
+            .plan_analytics_signing_key
+            .value()
+            .filter(|key| matches!(config.environment, Environment::Production) && key.len() >= 32)
+            .map(str::to_owned),
+    );
+    let team_analytics = crate::outbound::plan_analytics::TeamPlanAnalytics {
+        events: AnalyticsClientTeamAnalytics::new(analytics_client.clone()),
+        plans: plan_analytics.clone(),
+    };
     let macro_event_broker = MacroEventBrokerService::new(
         KafkaEventPublisher::new(config.kafka_brokers.as_ref())
             .context("failed to create kafka event publisher")?,
@@ -644,10 +662,7 @@ async fn run_server() -> anyhow::Result<()> {
     ));
     let subscription_status = Arc::new(
         crate::service::subscription_status::SubscriptionStatusService::new(
-            ai_billing_outbound::RolesTeamsEntitlementSource::new(
-                user_roles_and_permissions_service.clone(),
-                teams_repo_impl.clone(),
-            ),
+            entitlements,
             plan_gateway,
             feature_flags
                 .clone()
@@ -939,6 +954,7 @@ async fn run_server() -> anyhow::Result<()> {
         teams: teams_service.clone(),
         billing: ai_billing_service.clone(),
         gtm: gtm_invite_service.clone(),
+        plan_analytics: plan_analytics.clone(),
         analytics: analytics_client.clone(),
         stripe: stripe_client.clone(),
     });
@@ -1078,6 +1094,7 @@ async fn run_server() -> anyhow::Result<()> {
             subscription_checkout,
             subscription_plan,
             subscription_status,
+            plan_analytics,
             document_storage_service_client,
             static_file_service_client,
             static_file_public_url,

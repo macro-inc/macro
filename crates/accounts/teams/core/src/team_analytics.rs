@@ -34,8 +34,10 @@ pub enum TeamAnalyticsEvent {
     TeamJoined {
         /// The id of the team that the user joined.
         team_id: uuid::Uuid,
-        /// The id of the team invite that the user accepted.
-        team_invite_id: uuid::Uuid,
+        /// The accepted email invite, absent for invite links and domain joins.
+        team_invite_id: Option<uuid::Uuid>,
+        /// Name from the team record when available.
+        team_name: Option<String>,
         /// The macro user id of the user who joined the team.
         member_id: MacroUserIdStr<'static>,
         /// The role granted to the user who joined the team.
@@ -58,6 +60,9 @@ pub enum TeamAnalyticsEvent {
 pub trait TeamAnalytics: Clone + Send + Sync + 'static {
     /// Error type returned by the analytics implementation.
     type Err: std::fmt::Display + std::fmt::Debug + Send;
+
+    /// A committed seat-plan change may affect this member’s effective tier.
+    fn member_plan_changed(&self, _member: &MacroUserIdStr<'_>) {}
 
     /// Track one team analytics event.
     fn track_team_event(

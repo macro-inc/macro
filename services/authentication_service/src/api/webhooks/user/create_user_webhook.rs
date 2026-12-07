@@ -405,6 +405,7 @@ async fn create_user_webhook(ctx: &ApiContext, req: FusionAuthUserWebhook) -> an
     let stored_user_data = req.event.user.data.clone();
     tokio::spawn({
         let analytics_client = ctx.analytics_client.clone();
+        let plan_analytics = ctx.plan_analytics.clone();
         let macro_cache_client = ctx.macro_cache_client.clone();
         let db = ctx.db.clone();
         let fusionauth_user_id = fusionauth_user_id.clone();
@@ -444,6 +445,10 @@ async fn create_user_webhook(ctx: &ApiContext, req: FusionAuthUserWebhook) -> an
                 .await
                 .inspect(|_| tracing::info!("tracked PostHog sign_up event"))
                 .inspect_err(|e| tracing::warn!(error=?e, "failed to track PostHog sign_up event"));
+
+            if !is_agent && let Ok(user) = MacroUserIdStr::parse_from_str(&user_id) {
+                plan_analytics.observe(&user);
+            }
 
             // Ad platforms optimize toward people who create an account.
             // Develop, staging, and local must not send the production pixel.

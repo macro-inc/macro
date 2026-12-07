@@ -26,7 +26,8 @@ async fn no_op_team_analytics_accepts_all_event_variants() {
         },
         TeamAnalyticsEvent::TeamJoined {
             team_id,
-            team_invite_id,
+            team_invite_id: Some(team_invite_id),
+            team_name: None,
             member_id: macro_user_id("macro|member@example.com"),
             role: TeamRole::Member,
         },

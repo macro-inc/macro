@@ -5645,7 +5645,8 @@ async fn join_team_enterprise_bypasses_billing_and_preserves_membership_side_eff
         *events.lock().unwrap(),
         vec![TeamAnalyticsEvent::TeamJoined {
             team_id,
-            team_invite_id: invite_id,
+            team_invite_id: Some(invite_id),
+            team_name: Some(team_repository.team_name.clone()),
             member_id: user_id.clone().into_owned(),
             role: TeamRole::Member,
         }]
@@ -6302,11 +6303,13 @@ async fn team_analytics_join_team_emits_joined_event_with_team_id() {
         TeamAnalyticsEvent::TeamJoined {
             team_id: event_team_id,
             team_invite_id,
+            team_name,
             member_id,
             role,
         } => {
             assert_eq!(*event_team_id, team_id);
-            assert_eq!(*team_invite_id, invite_id);
+            assert_eq!(*team_invite_id, Some(invite_id));
+            assert_eq!(team_name.as_deref(), Some("Test Team"));
             assert_eq!(member_id.as_ref(), user_id.as_ref());
             assert_eq!(*role, TeamRole::Member);
         }
@@ -7646,7 +7649,16 @@ async fn try_join_team_by_domain_enterprise_bypasses_billing_and_preserves_side_
         *crm_enqueuer.populated.lock().unwrap(),
         vec![user_id.as_ref().to_string()]
     );
-    assert!(events.lock().unwrap().is_empty());
+    assert_eq!(
+        *events.lock().unwrap(),
+        vec![TeamAnalyticsEvent::TeamJoined {
+            team_id,
+            team_invite_id: None,
+            team_name: Some(team_repository.team_name.clone()),
+            member_id: user_id.clone().into_owned(),
+            role: TeamRole::Member,
+        }]
+    );
     let published_events = event_broker.events();
     assert_eq!(published_events.len(), 1);
     assert_eq!(
@@ -7707,7 +7719,16 @@ async fn try_join_team_by_domain_enterprise_joins_past_former_plan_limit() {
         *crm_enqueuer.populated.lock().unwrap(),
         vec![user_id.as_ref().to_string()]
     );
-    assert!(events.lock().unwrap().is_empty());
+    assert_eq!(
+        *events.lock().unwrap(),
+        vec![TeamAnalyticsEvent::TeamJoined {
+            team_id,
+            team_invite_id: None,
+            team_name: Some(team_repository.team_name.clone()),
+            member_id: user_id.clone().into_owned(),
+            role: TeamRole::Member,
+        }]
+    );
 }
 
 #[tokio::test]

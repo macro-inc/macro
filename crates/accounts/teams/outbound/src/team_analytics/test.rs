@@ -28,7 +28,8 @@ fn test_events() -> Vec<TeamAnalyticsEvent> {
         },
         TeamAnalyticsEvent::TeamJoined {
             team_id,
-            team_invite_id,
+            team_invite_id: Some(team_invite_id),
+            team_name: None,
             member_id: macro_user_id("macro|member@example.com"),
             role: TeamRole::Member,
         },
@@ -116,7 +117,8 @@ fn maps_team_joined_context() {
     let posthog_event =
         PostHogTeamAnalyticsEvent::from_team_event(TeamAnalyticsEvent::TeamJoined {
             team_id: uuid::Uuid::from_u128(1),
-            team_invite_id: uuid::Uuid::from_u128(2),
+            team_invite_id: Some(uuid::Uuid::from_u128(2)),
+            team_name: None,
             member_id: macro_user_id("macro|member@example.com"),
             role: TeamRole::Member,
         });
@@ -133,6 +135,21 @@ fn maps_team_joined_context() {
             "role": "member",
         })
     );
+}
+
+#[test]
+fn direct_join_names_the_workspace_without_an_email_invite() {
+    let joined = PostHogTeamAnalyticsEvent::from_team_event(TeamAnalyticsEvent::TeamJoined {
+        team_id: uuid::Uuid::from_u128(1),
+        team_invite_id: None,
+        team_name: Some("Acme".to_owned()),
+        member_id: macro_user_id("macro|member@example.com"),
+        role: TeamRole::Member,
+    });
+    let properties = serde_json::to_value(joined.properties).unwrap();
+    assert_eq!(joined.event_name, "team_join");
+    assert_eq!(properties["team_name"], "Acme");
+    assert!(properties.get("team_invite_id").is_none());
 }
 
 #[test]

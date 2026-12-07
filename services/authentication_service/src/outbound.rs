@@ -10,6 +10,7 @@ mod internal_cleanup;
 pub mod invite_rewards;
 pub mod microsoft;
 pub mod paid_plan;
+pub(crate) mod plan_analytics;
 pub mod stripe_audit;
 pub mod stripe_consumers;
 pub mod stripe_identity;

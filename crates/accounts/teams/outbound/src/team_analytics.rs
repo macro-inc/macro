@@ -108,13 +108,15 @@ impl PostHogTeamAnalyticsEvent {
             TeamAnalyticsEvent::TeamJoined {
                 team_id,
                 team_invite_id,
+                team_name,
                 member_id,
                 role,
             } => Self {
                 distinct_id: member_id.as_ref().to_owned(),
                 event_name: "team_join",
                 properties: TeamAnalyticsProperties {
-                    team_invite_id: Some(team_invite_id),
+                    team_invite_id,
+                    team_name,
                     member_id: Some(member_id.as_ref().to_owned()),
                     role: Some(role.to_string()),
                     ..TeamAnalyticsProperties::new(team_id)

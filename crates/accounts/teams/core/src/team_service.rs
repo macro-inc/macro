@@ -388,8 +388,9 @@ where
         .await?;
 
         let teammate_ids = self.welcome_member(&team_member).await;
-        // NOTE: no TeamJoined analytics event here - that event is tied to
-        // the team invite that was accepted, and a direct join has none.
+        if !matches!(&join_method, TeamJoinMethod::TeamAgent { .. }) {
+            self.track_member_joined(&team_member, None).await;
+        }
         self.publish_team_event(&TeamMacroEvent::member_joined(TeamMemberJoinedMetadata {
             team_id,
             member_id: team_member.user_id.clone().into_owned(),
@@ -521,6 +522,12 @@ where
             self.stamp_seat_roles(&member, &roles)
                 .await
                 .map_err(RestorePermissionsForTeamMembersError::AddRolesToUserError)?;
+            if renewed
+                .iter()
+                .any(|(user, _)| user == member.user_id.as_ref())
+            {
+                self.team_analytics.member_plan_changed(&member.user_id);
+            }
         }
 
         if !renewed.is_empty()
@@ -1171,6 +1178,25 @@ where
         drop(self.event_broker.send_event(event).inspect_err(|error| {
             tracing::error!(error = ?error, "failed to schedule team event");
         }));
+    }
+
+    async fn track_member_joined(&self, member: &TeamMember<'_>, invite_id: Option<uuid::Uuid>) {
+        let name = self
+            .team_repository
+            .get_team_name(&member.team_id)
+            .await
+            .inspect_err(|error| {
+                tracing::warn!(?error, "could not resolve workspace name for analytics")
+            })
+            .ok();
+        self.track_team_analytics_event(TeamAnalyticsEvent::TeamJoined {
+            team_id: member.team_id,
+            team_invite_id: invite_id,
+            team_name: name,
+            member_id: member.user_id.clone().into_owned(),
+            role: member.role,
+        })
+        .await;
     }
 
     async fn track_team_analytics_event(&self, event: TeamAnalyticsEvent) {
@@ -2022,13 +2048,8 @@ where
         )
         .await;
 
-        self.track_team_analytics_event(TeamAnalyticsEvent::TeamJoined {
-            team_id: team_member.team_id,
-            team_invite_id: accepted_invite.invite.id,
-            member_id: team_member.user_id.clone().into_owned(),
-            role: team_member.role,
-        })
-        .await;
+        self.track_member_joined(&team_member, Some(accepted_invite.invite.id))
+            .await;
         self.publish_team_event(&TeamMacroEvent::member_joined(TeamMemberJoinedMetadata {
             team_id: team_member.team_id,
             member_id: team_member.user_id.clone().into_owned(),
@@ -2424,6 +2445,7 @@ where
             "moved team member seat plan"
         );
 
+        self.team_analytics.member_plan_changed(user_id);
         Ok(TeamMember { plan, ..member })
     }
 
