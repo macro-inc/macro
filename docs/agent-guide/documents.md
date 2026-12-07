@@ -328,8 +328,9 @@ between picks. Shift+Cmd/Ctrl+H applies the account's last highlight color, or
 removes it when the selection already has it. **Align** sets left, center or
 right on every paragraph and heading the selection touches (Shift+Cmd/Ctrl+L,
 E, R) and is disabled when it touches neither. Each pick is its own undo step.
-Colors, highlights and alignment are saved in the Markdown and survive reload
-and other collaborators' views.
+Colors, highlights and alignment are saved with the document and survive reload
+and other collaborators' views. Copied or exported Markdown keeps them on
+ordinary text but drops color and highlight on inline code.
 
 ## Create a task from a Markdown selection
 
