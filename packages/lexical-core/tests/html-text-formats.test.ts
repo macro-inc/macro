@@ -748,6 +748,63 @@ describe('text color and highlight Markdown', () => {
     }
   });
 
+  it('preserves a literal import token lookalike before code and a named highlight', () => {
+    const specs: TextSpec[] = [
+      { formats: [], text: '!\uFDD0700\uFDD1! prefix ' },
+      { formats: ['code'], text: 'a\\\\b' },
+      {
+        formats: ['highlight'],
+        style: 'background-color: var(--md-highlight-blue);',
+        text: 'end',
+      },
+    ];
+    const editor = createEditorFromText(specs);
+    const expected = specs.map(({ formats, text }) => ({ formats, text }));
+    for (const exporters of EXPORT_SETS) {
+      const markdown = exportMarkdown(editor, exporters);
+      for (const importers of new Set([exporters, ALL_TRANSFORMERS])) {
+        expect(
+          readTextSpecs(importMarkdown(markdown, importers)),
+          markdown
+        ).toEqual(expected);
+      }
+    }
+  });
+
+  it('keeps shared bold around bold-italic code and a named highlight', () => {
+    const editor = createEditorFromText([
+      { formats: ['bold'], text: 'left*' },
+      {
+        formats: ['bold', 'code', 'italic'],
+        style: 'color: var(--md-text-red);',
+        text: 'code',
+      },
+      {
+        formats: ['bold', 'highlight'],
+        style: 'background-color: var(--md-highlight-blue);',
+        text: '*right',
+      },
+    ]);
+    for (const exporters of EXPORT_SETS) {
+      const markdown = exportMarkdown(editor, exporters);
+      for (const importers of new Set([exporters, ALL_TRANSFORMERS])) {
+        const imported = importMarkdown(markdown, importers);
+        expect(readTextSpecs(imported), markdown).toEqual([
+          { formats: ['bold'], text: 'left*' },
+          { formats: ['bold', 'code', 'italic'], text: 'code' },
+          { formats: ['bold', 'highlight'], text: '*right' },
+        ]);
+        expect(
+          imported.read(() => $getRoot().getAllTextNodes()[2].getStyle())
+        ).toBe(
+          exporters === EXTERNAL_TRANSFORMERS
+            ? ''
+            : 'background-color: var(--md-highlight-blue);'
+        );
+      }
+    }
+  });
+
   it('skips native highlight delimiters inside inline code', () => {
     for (const transformers of EXPORT_SETS) {
       expect(

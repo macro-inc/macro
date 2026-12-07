@@ -141,6 +141,8 @@ const PRESERVED_CODE = /!\uFDD0\d+\uFDD1!/;
 function preserveAdjacentCode(wrapper: TextNode, match: RegExpMatchArray) {
   const start = match.index ?? 0;
   const input = match.input ?? '';
+  // A literal lookalike could hide the generated match or impersonate it.
+  if (/[\uFDD0\uFDD1]/.test(input)) return;
   const parent = wrapper.getParentOrThrow();
   const neighbors = [
     {
@@ -172,11 +174,8 @@ function preserveAdjacentCode(wrapper: TextNode, match: RegExpMatchArray) {
       replacements = new Map();
       preservedCode.set(parent, replacements);
     }
-    let token: string;
-    do {
-      // Punctuation at each edge behaves like a backtick for emphasis.
-      token = `!\uFDD0${nextCodeId++}\uFDD1!`;
-    } while (input.includes(token));
+    // Punctuation at each edge behaves like a backtick for emphasis.
+    const token = `!\uFDD0${nextCodeId++}\uFDD1!`;
     replacements.set(token, span[2]);
     node.setTextContent(
       source.slice(0, codeStart) + token + source.slice(codeEnd)
@@ -417,11 +416,33 @@ function exportHtmlFormattedText(
         )
         .replace(/[\\*_~\x60[\]]/g, (char) => '&#' + char.charCodeAt(0) + ';')
     : protectedText;
-  // The selected text has already been sliced. Styled wrappers carry only
-  // this node's own emphasis, independent of surrounding native delimiters.
+  const previous = node.getPreviousSibling();
+  const beforeCode = previous?.getPreviousSibling();
+  // When code adds italic inside an existing bold run, closing both before
+  // a wrapper can produce an ambiguous ***. Let native export close bold.
+  const continueBold =
+    wrapper !== undefined &&
+    !/^\s/.test(raw) &&
+    node.hasFormat('bold') &&
+    !node.hasFormat('italic') &&
+    !node.hasFormat('strikethrough') &&
+    $isTextNode(previous) &&
+    previous.hasFormat('code') &&
+    previous.hasFormat('bold') &&
+    previous.hasFormat('italic') &&
+    !previous.hasFormat('strikethrough') &&
+    !previous.hasFormat('highlight') &&
+    /^\S(?:[\s\S]*\S)?$/.test($readExportText(previous)) &&
+    $isTextNode(beforeCode) &&
+    beforeCode.hasFormat('bold') &&
+    !beforeCode.hasFormat('italic') &&
+    !beforeCode.hasFormat('strikethrough') &&
+    /\S$/.test($readExportText(beforeCode));
   const view = new Proxy(node, {
     get(target, key, receiver) {
-      if (wrapper && key === 'hasFormat') return () => false;
+      if (wrapper && key === 'hasFormat') {
+        return (format: TextFormatType) => continueBold && format === 'bold';
+      }
       if (key === 'isSelected') return () => false;
       if (key === 'getTextContent') return () => content;
       return Reflect.get(target, key, receiver);
@@ -429,8 +450,9 @@ function exportHtmlFormattedText(
   });
   const markdown = exportFormat(view, content);
   if (wrapper) {
-    const formats = STYLED_TEXT_FORMATS.filter(({ format }) =>
-      node.hasFormat(format)
+    const formats = STYLED_TEXT_FORMATS.filter(
+      ({ format }) =>
+        node.hasFormat(format) && !(continueBold && format === 'bold')
     );
     return wrapInsideMarkdownTags(
       markdown,
