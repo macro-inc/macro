@@ -44,8 +44,8 @@ use calendar_events_core::{
         EventStatus, EventTime, EventTransparency, EventType, EventVisibility,
         GOOGLE_CALENDAR_SCOPES, GoogleCalendarSyncSnapshot, GoogleScopeSet, GoogleWatchChannel,
         GuestPolicy, MeetingCopy, OccurrenceException, OccurrenceListing, OccurrenceRange,
-        OwnedInbox, ProviderCalendar, StoredGoogleCalendar, TeamOutOfOffice, ViewerCapabilities,
-        VisibleCalendar, is_google_subscription, is_system_calendar,
+        OwnedInbox, ProviderCalendar, ProviderEventSource, StoredGoogleCalendar, TeamOutOfOffice,
+        ViewerCapabilities, VisibleCalendar, is_google_subscription, is_system_calendar,
     },
     ports::{
         CalendarBackfillRepository, CalendarEventChange, CalendarEventWrite,
@@ -1074,6 +1074,9 @@ impl CalendarRepository for PgCalendarRepository {
         };
         if provider_sync {
             source_access::invalidate_account_freshness(&mut tx, source.account_id).await?;
+        }
+        if let CalendarEventSource::Google(google) = &upsert.source {
+            retire_replaced_google_copy(&mut tx, event_id, source_id, google).await?;
         }
 
         // Content follows the canonical copy. The schedule follows whichever
@@ -4015,6 +4018,73 @@ async fn retry_failed_backfills_tx(
     Ok(jobs)
 }
 
+/// A Google calendar holds one copy of a meeting. A calendar invited to
+/// only some occurrences of a series has no master, and an occurrence stands
+/// in for it (`provider_recurring_event_id` names the series). When the
+/// calendar is invited to the whole series, or another occurrence takes the
+/// stand-in's place, the row just written replaces the earlier one, which
+/// would otherwise keep ranking as the meeting's copy on that calendar. As
+/// for any retired copy, a schedule the earlier row wrote goes back to the
+/// canonical copy.
+async fn retire_replaced_google_copy(
+    tx: &mut Transaction<'_, Postgres>,
+    event_id: Uuid,
+    source_id: Uuid,
+    source: &ProviderEventSource,
+) -> Result<(), Report> {
+    let replaced = sqlx::query!(
+        r#"
+        DELETE FROM calendar_event_sources source
+        WHERE source.event_id = $1
+          AND source.calendar_id = $2
+          AND source.source_kind = 'google'
+          AND source.id <> $3
+          AND (source.provider_recurring_event_id IS NOT NULL OR $4::text IS NOT NULL)
+        RETURNING
+            source.provider_event_id AS "provider_event_id!",
+            source.id IS NOT DISTINCT FROM (
+                SELECT event.schedule_source_id FROM calendar_events event WHERE event.id = $1
+            ) AS "held_schedule!"
+        "#,
+        event_id,
+        source.calendar_id,
+        source_id,
+        source.provider_recurring_event_id.as_deref(),
+    )
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(report)?;
+    if replaced.is_empty() {
+        return Ok(());
+    }
+    let held_schedule = replaced.iter().any(|copy| copy.held_schedule);
+    // The row just written is new to Macro, so as the canonical copy it
+    // takes the schedule itself.
+    if held_schedule
+        && let Some(canonical) = canonical_copy(tx, event_id).await?
+        && canonical.id != source_id
+    {
+        apply_canonical_projection(
+            tx,
+            event_id,
+            canonical.id,
+            &canonical.projection,
+            &canonical.source_kind,
+            canonical.calendar_id,
+        )
+        .await?;
+    }
+    tracing::info!(
+        %event_id,
+        calendar_id = %source.calendar_id,
+        provider_event_id = %source.provider_event_id,
+        replaced = ?replaced.iter().map(|copy| copy.provider_event_id.as_str()).collect::<Vec<_>>(),
+        held_schedule,
+        "a Google copy replaced the calendar's earlier copy of its series"
+    );
+    Ok(())
+}
+
 /// Record one provider copy with its own content. Returns the source row's
 /// id when the write landed, or `None` when the per-source freshness guard
 /// rejected it as stale.
@@ -4533,6 +4603,44 @@ async fn apply_canonical_projection(
     rebuild_entity_reminder_firings(tx, event_id, calendar_id).await
 }
 
+/// The copy an entity mirrors, with its stored content.
+struct CanonicalCopy {
+    id: Uuid,
+    source_kind: String,
+    projection: StoredSourceProjection,
+    calendar_id: Option<Uuid>,
+}
+
+async fn canonical_copy(
+    tx: &mut Transaction<'_, Postgres>,
+    event_id: Uuid,
+) -> Result<Option<CanonicalCopy>, Report> {
+    let Some(source) = sqlx::query!(
+        r#"
+        SELECT
+            source.id,
+            source.source_kind,
+            source.normalized_payload,
+            source.calendar_id
+        FROM calendar_event_sources source
+        WHERE source.id = calendar_event_canonical_source_id($1)
+        "#,
+        event_id,
+    )
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(report)?
+    else {
+        return Ok(None);
+    };
+    Ok(Some(CanonicalCopy {
+        id: source.id,
+        source_kind: source.source_kind,
+        projection: serde_json::from_value(source.normalized_payload).map_err(report)?,
+        calendar_id: source.calendar_id,
+    }))
+}
+
 /// Rewrite an event from its next-best remaining source, or delete it when no
 /// source on a live calendar is left, reporting which happened.
 ///
@@ -4567,22 +4675,7 @@ async fn restore_best_source_or_delete(
     .await
     .map_err(report)?;
 
-    let source = sqlx::query!(
-        r#"
-        SELECT
-            source.id,
-            source.source_kind,
-            source.normalized_payload,
-            source.calendar_id
-        FROM calendar_event_sources source
-        WHERE source.id = calendar_event_canonical_source_id($1)
-        "#,
-        event_id,
-    )
-    .fetch_optional(&mut **tx)
-    .await
-    .map_err(report)?;
-    let Some(source) = source else {
+    let Some(source) = canonical_copy(tx, event_id).await? else {
         sqlx::query!("DELETE FROM calendar_events WHERE id = $1", event_id)
             .execute(&mut **tx)
             .await
@@ -4599,13 +4692,11 @@ async fn restore_best_source_or_delete(
         }));
     };
 
-    let projection: StoredSourceProjection =
-        serde_json::from_value(source.normalized_payload).map_err(report)?;
     apply_canonical_projection(
         tx,
         event_id,
         source.id,
-        &projection,
+        &source.projection,
         &source.source_kind,
         source.calendar_id,
     )
