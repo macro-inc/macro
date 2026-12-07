@@ -15,6 +15,11 @@ import {
 const HINT_LINGER_MS = 1500;
 /** The reason's fade, and the event's spring back to its slot (`calendar.css`). */
 const SETTLE_MS = 150;
+/**
+ * How long the status line stays empty before a reason, so a reason repeated
+ * right after the last is read out again.
+ */
+const ANNOUNCE_GAP_MS = 100;
 /** How far a finger moves before a long press becomes a scroll. */
 const TOUCH_SLOP_PX = 10;
 /** Long enough after a release for its click to arrive. */
@@ -75,26 +80,31 @@ export function LockedEventDragFeedback(props: {
 }) {
   const [hint, setHint] = createSignal<{
     anchor: HTMLElement;
-    message: string;
+    lock: CalendarEventTimeLock;
   }>();
   const [fading, setFading] = createSignal(false);
   const [announcement, setAnnouncement] = createSignal('');
   let lingerTimer: ReturnType<typeof setTimeout> | undefined;
   let fadeTimer: ReturnType<typeof setTimeout> | undefined;
+  let announceTimer: ReturnType<typeof setTimeout> | undefined;
   let endAttempt: (() => void) | undefined;
 
   const clearHintTimers = () => {
     clearTimeout(lingerTimer);
     clearTimeout(fadeTimer);
+    clearTimeout(announceTimer);
   };
-  const showHint = (anchor: HTMLElement, message: string) => {
+  const showHint = (anchor: HTMLElement, lock: CalendarEventTimeLock) => {
     clearHintTimers();
     setFading(false);
-    setHint({ anchor, message });
-    // A live region only speaks on a change, so the same reason again is
-    // cleared first.
+    setHint({ anchor, lock });
+    // A live region only speaks on a change it sees, so the same reason again
+    // is cleared first, for long enough that the change is noticed.
     setAnnouncement('');
-    queueMicrotask(() => setAnnouncement(message));
+    announceTimer = setTimeout(
+      () => setAnnouncement(calendarEventTimeLockMessage(lock)),
+      ANNOUNCE_GAP_MS
+    );
   };
   const hideHint = () => {
     clearHintTimers();
@@ -121,15 +131,20 @@ export function LockedEventDragFeedback(props: {
     // The check the calendar picks its phone layout by: a phone says why in
     // a toast, everything else (touch screens included) beside the event.
     const phone = isMobile();
-    const message = calendarEventTimeLockMessage(lock);
     let pulled = false;
     let longPress: ReturnType<typeof setTimeout> | undefined;
 
     const lift = () => {
       pulled = true;
       chip.dataset.lockedDrag = 'pulled';
-      if (phone) toast.custom({ title: message });
-      else showHint(chip, message);
+      // Read when drawn, so the text follows the interface language.
+      if (phone)
+        toast.custom({
+          get title() {
+            return calendarEventTimeLockMessage(lock);
+          },
+        });
+      else showHint(chip, lock);
     };
     const offset = (event: PointerEvent) => ({
       x: event.clientX - press.clientX,
@@ -246,7 +261,7 @@ export function LockedEventDragFeedback(props: {
                   fading() && 'opacity-0'
                 )}
               >
-                {current().message}
+                {calendarEventTimeLockMessage(current().lock)}
               </div>
             </PopupPositioner>
           </Portal>
