@@ -400,7 +400,7 @@ export const workspaceFeatures: Record<string, WorkspaceFeature> = {
       },
       {
         q: 'Can one agent’s work trigger another routine?',
-        a: 'No. Changes made by agents and bots don’t trigger routines.',
+        a: 'Yes. Changes made by agents, bots and other routines trigger routines like a person’s do, except that a routine never sets itself off, and an agent working for you never starts your own routines.',
       },
     ],
   },

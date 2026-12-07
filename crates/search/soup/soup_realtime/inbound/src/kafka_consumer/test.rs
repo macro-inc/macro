@@ -877,6 +877,7 @@ fn posted(
     mentions: Vec<SimpleMention>,
 ) -> MessagePostedMetadata {
     MessagePostedMetadata {
+        silent: false,
         parent,
         message_id,
         thread_id: None,
@@ -972,6 +973,7 @@ fn attachment_events_update_referenced_documents_for_channel_members() {
     let channel_id = Uuid::now_v7();
     let message_id = Uuid::now_v7();
     let event = MessageTopicEvent::AttachmentCreated(MessageAttachmentCreatedMetadata {
+        triggered_by: None,
         parent: MessageParent::Channel(channel_id),
         message_id,
         thread_id: None,
