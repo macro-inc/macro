@@ -9,7 +9,11 @@
 //! - [`browser`]: [`Browser`], which drives the hosted connect page against it.
 //! - [`modes`]: one provider definition and vendor profile per auth mode.
 //! - [`defs`]: reading definition files.
-//! - [`world`]: [`World`], a `ConnectorService` wired to all of the above.
+//! - [`world`]: [`Env`](world::Env), all of the above; the
+//!   [`Implementation`](world::Implementation) factory that builds the
+//!   service on it; [`World`], one implementation on one environment.
+//! - [`suites`]: the service suites, generic over the implementation, and
+//!   the macros that expand them into tests.
 
 pub mod adapters;
 pub mod browser;
@@ -19,6 +23,7 @@ pub mod contracts;
 pub mod defs;
 pub mod ids;
 pub mod modes;
+pub mod suites;
 pub mod vendor;
 pub mod world;
 
