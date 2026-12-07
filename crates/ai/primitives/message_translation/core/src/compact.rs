@@ -152,8 +152,9 @@ impl Compacted {
         while !rest.is_empty() {
             if let Ok((next, token)) = token(rest) {
                 let restored = match token {
+                    // Source blocks never nest links, so neither may a reply.
                     Token::Close => {
-                        links.pop();
+                        links.pop()?;
                         "</a>"
                     }
                     Token::Link(index) | Token::Placeholder(index) => {
@@ -161,7 +162,7 @@ impl Compacted {
                             return None;
                         }
                         match (self.slots.get(index)?, token) {
-                            (Slot::Link(open), Token::Link(_)) => {
+                            (Slot::Link(open), Token::Link(_)) if links.is_empty() => {
                                 links.push(index);
                                 open.as_str()
                             }
@@ -176,13 +177,17 @@ impl Compacted {
                 };
                 output.push_str(restored);
                 rest = next;
+            } else if stray_link(rest) {
+                // Any other spelling of a link tag would parse differently
+                // from what the checks above tracked.
+                return None;
             } else {
                 let length = rest.chars().next().map_or(1, char::len_utf8);
                 output.push_str(&rest[..length]);
                 rest = &rest[length..];
             }
         }
-        used.iter().all(|used| *used).then_some(output)
+        (links.is_empty() && used.iter().all(|used| *used)).then_some(output)
     }
 }
 
@@ -220,6 +225,21 @@ fn token(input: &str) -> IResult<&str, Token> {
             nom::error::ErrorKind::Digit,
         ))),
     }
+}
+
+/// A link tag in any spelling: `<a`, `</a`, either case, then no name character.
+fn stray_link(input: &str) -> bool {
+    alt((
+        tag_no_case::<_, _, nom::error::Error<&str>>("</a"),
+        tag_no_case("<a"),
+    ))
+    .parse(input)
+    .is_ok_and(|(rest, _)| {
+        !rest
+            .chars()
+            .next()
+            .is_some_and(|value| value.is_ascii_alphanumeric() || value == '-')
+    })
 }
 
 fn url_start(input: &str) -> IResult<&str, &str> {
