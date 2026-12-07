@@ -772,7 +772,6 @@ async fn connecting_goes_through_the_source_that_counts() {
     let connectors = world.connectors();
     let opened = |step: ConnectStep| match step {
         ConnectStep::OpenUrl(url) => url.query().unwrap_or_default().to_owned(),
-        ConnectStep::EmbeddedDialog { .. } => panic!("fake sources open URLs"),
     };
 
     let flagged = connectors

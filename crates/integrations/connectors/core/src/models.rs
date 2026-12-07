@@ -206,15 +206,6 @@ impl Surfaces {
 pub enum ConnectStep {
     /// Open this page in the browser.
     OpenUrl(Url),
-    /// Open the embedded connect dialog with this short-lived token.
-    EmbeddedDialog {
-        /// The token the dialog opens with.
-        token: String,
-        /// RFC 3339 expiry of the token.
-        expires_at: String,
-        /// A page that opens the same flow in a browser tab.
-        link: Url,
-    },
 }
 
 /// Whose connection is being made: the signed-in account's own, or a managed
