@@ -21,6 +21,7 @@ databases_core = {workspace = true,  default-features = false}
 databases_outbound = {workspace = true,  default-features = false}
 
 [dev-dependencies]
+databases_outbound = { workspace = true, features = ["postgres"] }
 entity_access_outbound = { workspace = true, default-features = true }
 macro_db_migrator = { workspace = true }
 macro_user_id = { workspace = true }
