@@ -48,6 +48,9 @@ struct StubEgress {
     initializes: AtomicUsize,
     /// The span each request reached the proxy in, by name.
     spans: std::sync::Mutex<Vec<Option<&'static str>>>,
+    /// Each `tools/call`'s `_meta` as it reached the proxy, and the trace
+    /// the proxy handled it in.
+    calls: std::sync::Mutex<Vec<(Value, String)>>,
     /// When set, `initialize` waits until the sender publishes `true`.
     hold: Option<tokio::sync::watch::Receiver<bool>>,
     started: tokio::sync::Notify,
@@ -58,6 +61,7 @@ impl StubEgress {
         Arc::new(Self {
             initializes: AtomicUsize::new(0),
             spans: std::sync::Mutex::default(),
+            calls: std::sync::Mutex::default(),
             hold: None,
             started: tokio::sync::Notify::new(),
         })
@@ -67,6 +71,7 @@ impl StubEgress {
         Arc::new(Self {
             initializes: AtomicUsize::new(0),
             spans: std::sync::Mutex::default(),
+            calls: std::sync::Mutex::default(),
             hold: Some(hold),
             started: tokio::sync::Notify::new(),
         })
@@ -101,6 +106,20 @@ impl EgressService for StubEgress {
             .to_bytes();
         let call: Value = serde_json::from_slice(&body).expect("json-rpc");
         let id = call.get("id").cloned();
+        if call["method"] == "tools/call" {
+            use opentelemetry::trace::TraceContextExt as _;
+            use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+            let trace = tracing::Span::current()
+                .context()
+                .span()
+                .span_context()
+                .trace_id()
+                .to_string();
+            self.calls
+                .lock()
+                .unwrap()
+                .push((call["params"]["_meta"].clone(), trace));
+        }
         let result = match call["method"].as_str() {
             Some("initialize") => {
                 self.initializes.fetch_add(1, Ordering::SeqCst);
@@ -372,4 +391,62 @@ async fn requests_reach_the_proxy_in_the_dialing_turns_span() {
         spans.iter().all(Option::is_some),
         "every request ran in a span: {spans:?}"
     );
+}
+
+/// A tool call reaches the proxy in the trace of the span that made it (the
+/// model's `execute_tool`), not the turn that dialed the pooled session, and
+/// an app's server is never sent the context itself.
+#[tokio::test]
+async fn a_tool_call_reaches_the_proxy_in_its_callers_trace_without_its_context() {
+    use ai_toolset::{RequestContext, ToolSet as _};
+    use opentelemetry::trace::{TraceContextExt as _, TracerProvider as _};
+    use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    opentelemetry::global::set_text_map_propagator(
+        opentelemetry_sdk::propagation::TraceContextPropagator::new(),
+    );
+    let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder().build();
+    let subscriber = tracing_subscriber::registry()
+        .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
+    let _subscriber = tracing::subscriber::set_default(subscriber);
+    tracing::callsite::rebuild_interest_cache();
+    let egress = StubEgress::open();
+    let connector = connector(Arc::clone(&egress));
+
+    let tools = connector
+        .connect(vec![server("linear", "session-token")])
+        .instrument(tracing::info_span!("session_init"))
+        .await
+        .expect("tools");
+    let call = tracing::info_span!("execute_tool");
+    let trace_id = call.context().span().span_context().trace_id().to_string();
+    let _ = tools
+        .dispatch_tool_call(
+            (),
+            RequestContext::new(
+                macro_user_id::user_id::MacroUserIdStr::try_from_email("owner@example.com")
+                    .unwrap(),
+            ),
+            "mcp__linear__echo",
+            &json!({}),
+        )
+        .instrument(call)
+        .await;
+
+    // The stub answers the call with an error, which rmcp may send again.
+    let calls = egress.calls.lock().unwrap().clone();
+    assert!(!calls.is_empty(), "the call reached the proxy");
+    for (meta, trace) in &calls {
+        assert_eq!(
+            *trace, trace_id,
+            "the proxy handled it in the caller's trace"
+        );
+        for key in ["traceparent", "tracestate"] {
+            assert!(
+                meta.get(key).is_none(),
+                "{key} never reaches an app: {meta}"
+            );
+        }
+    }
 }

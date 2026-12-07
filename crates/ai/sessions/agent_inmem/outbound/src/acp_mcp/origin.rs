@@ -1,10 +1,13 @@
-//! Running a pooled session's requests in its caller's span.
+//! Running a pooled session's requests in the span that issued them.
 //!
 //! rmcp sends from its own task, outside any span, so a request the egress
-//! proxy serves in process (the handshake, a listing, a tool call to an app,
-//! which carries no `_meta` trace context) would start a trace of its own.
-//! [`InSpan`] runs each request in the span of the turn that last took the
-//! session from the pool ([`Origin`]).
+//! proxy serves in process would start a trace of its own. A tool call
+//! carries its caller's context in `_meta` (SEP-414; the toolset is told to
+//! propagate to every server): [`InSpan`] sends it in a span parented there
+//! (the model's `execute_tool`), and for any server but Macro's own takes the
+//! keys out first, so nothing of the trace reaches an app. A request without
+//! one (the handshake, a listing) runs in the span of the turn that last
+//! took the session from the pool ([`Origin`]).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -42,11 +45,56 @@ impl Origin {
     }
 }
 
-/// `inner` with every request run in `origin`'s span.
+/// `inner` with every request run in the span that issued it, or else in
+/// `origin`'s span.
 #[derive(Clone)]
 pub(super) struct InSpan<Client> {
     pub(super) inner: Client,
     pub(super) origin: Origin,
+    /// Whether the server reads the trace context itself (Macro's own), so
+    /// `_meta` keeps it; any other server's requests lose it here.
+    pub(super) server_reads_context: bool,
+}
+
+/// The `_meta` keys a caller's trace context rides in (SEP-414), and the
+/// content-withholding mark beside them.
+const TRACE_META_KEYS: [&str; 3] = ["traceparent", "tracestate", "macro.dev/withhold-content"];
+
+impl<Client> InSpan<Client> {
+    /// The span to send `message` in, and the message as it leaves: parented
+    /// on its `_meta` context when it has one (the keys taken out unless the
+    /// server reads them), else the session's origin.
+    fn span_for(&self, message: ClientJsonRpcMessage) -> (tracing::Span, ClientJsonRpcMessage) {
+        let Ok(mut value) = serde_json::to_value(&message) else {
+            return (self.origin.span(), message);
+        };
+        let Some(meta) = value
+            .pointer_mut("/params/_meta")
+            .and_then(serde_json::Value::as_object_mut)
+        else {
+            return (self.origin.span(), message);
+        };
+        if !meta.contains_key(TRACE_META_KEYS[0]) {
+            return (self.origin.span(), message);
+        }
+        let span = tracing::info_span!("agent.mcp.request");
+        genai_telemetry::propagation::set_parent_from_mcp(&span, meta);
+        if self.server_reads_context {
+            return (span, message);
+        }
+        for key in TRACE_META_KEYS {
+            meta.remove(key);
+        }
+        match serde_json::from_value(value) {
+            Ok(stripped) => (span, stripped),
+            // A message that just serialized rebuilds; were it not to, the
+            // call still goes, unchanged, rather than fail.
+            Err(_) => {
+                tracing::warn!("could not take the trace context out of an MCP request");
+                (span, message)
+            }
+        }
+    }
 }
 
 impl<Client: StreamableHttpClient + Send + Sync> StreamableHttpClient for InSpan<Client> {
@@ -60,9 +108,10 @@ impl<Client: StreamableHttpClient + Send + Sync> StreamableHttpClient for InSpan
         auth_header: Option<String>,
         custom_headers: HashMap<HeaderName, HeaderValue>,
     ) -> Result<StreamableHttpPostResponse, StreamableHttpError<Self::Error>> {
+        let (span, message) = self.span_for(message);
         self.inner
             .post_message(uri, message, session_id, auth_header, custom_headers)
-            .instrument(self.origin.span())
+            .instrument(span)
             .await
     }
 
@@ -75,6 +124,7 @@ impl<Client: StreamableHttpClient + Send + Sync> StreamableHttpClient for InSpan
         custom_headers: HashMap<HeaderName, HeaderValue>,
         max_sse_event_size: usize,
     ) -> Result<StreamableHttpPostResponse, StreamableHttpError<Self::Error>> {
+        let (span, message) = self.span_for(message);
         self.inner
             .post_message_with_max_sse_event_size(
                 uri,
@@ -84,7 +134,7 @@ impl<Client: StreamableHttpClient + Send + Sync> StreamableHttpClient for InSpan
                 custom_headers,
                 max_sse_event_size,
             )
-            .instrument(self.origin.span())
+            .instrument(span)
             .await
     }
 

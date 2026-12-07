@@ -402,13 +402,11 @@ fn listed_from(cached: &CachedServer) -> ListedServer {
         name: cached.name.clone(),
         client: Arc::clone(&cached.client),
         tools: cached.tools.clone(),
-        // Only the harness's own server is dialed under this name
-        // (`dialable_servers`), so its code executions join the turn's trace.
-        trace_context: if cached.name == MACRO_INTERNAL_MCP_NAME {
-            TraceContext::Propagate
-        } else {
-            TraceContext::Withhold
-        },
+        // Every call carries the caller's context: the session's client
+        // (`origin::InSpan`) sends it in a span parented there, and takes it
+        // out of the request unless the server is the harness's own
+        // (`server_reads_context`), whose code executions join the turn.
+        trace_context: TraceContext::Propagate,
     }
 }
 
@@ -446,6 +444,9 @@ where
         InSpan {
             inner: client.clone(),
             origin: origin.clone(),
+            // Only the harness's own server is dialed under this name
+            // (`dialable_servers`).
+            server_reads_context: name == MACRO_INTERNAL_MCP_NAME,
         },
         config,
     );

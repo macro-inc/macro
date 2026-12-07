@@ -17,7 +17,7 @@ runtime. Opening and authenticating sessions belongs to `connectors`.
   agent loop waits for running tools on cancel, and a server may hold a call
   (owner approval). Dropping the rmcp call sends `notifications/cancelled`.
 - `TraceContext::Propagate` puts the caller's W3C context in each call's
-  `_meta` (SEP-414 keys); `agent_inmem` sets it only for the harness's own
-  `macro_internal`. Every other server, and every `ConnectedServer`, gets
-  `Withhold`: this toolset adds nothing to its requests (egress proxy calls
-  get context from the proxy's own upstream exchange).
+  `_meta` (SEP-414 keys). `agent_inmem` sets it for every server: its client
+  sends each call in a span parented there and takes the keys out for any
+  server but `macro_internal`, so no app sees them. Every `ConnectedServer`
+  gets `Withhold`: this toolset adds nothing to its requests.

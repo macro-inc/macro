@@ -21,6 +21,7 @@ futures = { workspace = true }
 http = { workspace = true }
 http-body-util = { workspace = true }
 macro_uuid = { workspace = true }
+genai_telemetry = { workspace = true }
 mcp_toolset = { workspace = true }
 model_owner = { workspace = true }
 non_empty = { workspace = true }
@@ -53,7 +54,10 @@ futures = { workspace = true }
 macro_db_migrator = { workspace = true }
 macro_user_id = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util"] }
+opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry_sdk = { workspace = true, features = ["trace"] }
 tokio-util = { workspace = true }
+tracing-opentelemetry = { workspace = true }
 tracing-subscriber = { workspace = true }
 trigger_context = { workspace = true }
 uuid = { workspace = true }
