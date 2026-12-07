@@ -226,8 +226,8 @@ phone (`rows/composer-summary-text.ts`). On a guest's copy, every row the organi
 owns, including the date, renders dimmed and inert; guests and calendar settings
 stay live when the guest policy allows them. While an edit saves, every row dims.
 On desktop the open calendar group shows calendar, reminder, visibility, and busy as
-compact menus with a caret, sized to their value, with no fill until hovered, pressed,
-or open; the phone shows them as full-width rows. On desktop every row's icon sits in
+menus with a caret across the value column, lined up with the fields above, with no
+fill until hovered, pressed, or open; the phone shows them as full-width rows. On desktop every row's icon sits in
 its own column, outside the control and its fill. On a guest's copy, Guests lists the
 organizer, every guest and the viewer with their responses, under one short line when
 the viewer can't change the list (`Only the organizer can invite guests.` or `Guest

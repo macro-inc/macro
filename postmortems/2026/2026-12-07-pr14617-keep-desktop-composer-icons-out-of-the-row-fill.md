@@ -60,7 +60,7 @@ viewer-and-organizer case rendered no list and only the restriction text.
 `ComposerRow` keeps the icon in its own column and the value's control, fill
 and hover in the value column; a two-line control reports itself so the icon
 stays on its first line, and resets when it unmounts. The four calendar
-settings use a compact row trigger sized to its value. The composer lists and
+settings use a row trigger across the value column with no fill at rest. The composer lists and
 counts `shownComposerGuests` (the chosen guests plus the viewer's own row)
 without changing what a save sends, under one short note.
 
@@ -71,8 +71,9 @@ Review of the desktop composer against its layout spec.
 ## Prevention
 
 Browser tests in `composer.browser.e2e.ts` for a guest's copy with one and
-two guests on desktop and phone, and for a row's icon staying on the first
-line after its summary opens; unit tests for `shownComposerGuests`.
+two guests on desktop and phone, for a row's icon staying on the first
+line after its summary opens, and for the calendar settings spanning their
+value column with no fill until hovered; unit tests for `shownComposerGuests`.
 
 ## Prior art
 

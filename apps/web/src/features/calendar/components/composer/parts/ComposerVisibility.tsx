@@ -40,7 +40,7 @@ export function ComposerVisibility() {
         <ComposerMenuTrigger
           label={t('calendar.visibility')}
           disabled={model.visibilityIsDisabled()}
-          compact
+          plain
         >
           {label()}
         </ComposerMenuTrigger>

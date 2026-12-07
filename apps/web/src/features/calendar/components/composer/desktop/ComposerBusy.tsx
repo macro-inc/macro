@@ -15,7 +15,7 @@ export function ComposerBusy() {
       <ComposerMenuTrigger
         label={t('calendar.composerAvailability')}
         disabled={model.transparencyIsDisabled()}
-        compact
+        plain
       >
         {model.transparency() === 'transparent'
           ? t('calendar.free')

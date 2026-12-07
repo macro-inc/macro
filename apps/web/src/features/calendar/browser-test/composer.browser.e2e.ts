@@ -1310,6 +1310,37 @@ test.describe("the guests of a meeting the viewer can't change", () => {
 });
 
 test.describe('a desktop composer row', () => {
+  // Class web-cal-composer-rows: when this fails, a calendar setting stops
+  // lining up with the fields above it, or fills before it's hovered.
+  test('spans its value column with no fill until hovered', async ({
+    page,
+  }) => {
+    await answerCalendar(page, { events: [weeklyReview()] });
+    const composer = await editWeeklyReview(page);
+    for (const name of ['Reminder', 'Availability', 'Visibility']) {
+      const control = composer.getByRole('button', { name, exact: true });
+      const fit = await control.evaluate((button) => {
+        // The row's value column is the icon column's next sibling.
+        let value: Element | null = button;
+        while (value && !value.previousElementSibling?.querySelector('svg'))
+          value = value.parentElement;
+        const column = value?.getBoundingClientRect();
+        const box = button.getBoundingClientRect();
+        return column
+          ? { left: box.left - column.left, right: column.right - box.right }
+          : null;
+      });
+      expect(fit, name).toEqual({ left: 0, right: 0 });
+      const fill = () =>
+        control.evaluate((button) => getComputedStyle(button).backgroundColor);
+      expect(await fill(), name).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+      await control.hover();
+      await expect
+        .poll(fill, { message: name })
+        .not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    }
+  });
+
   // Class web-cal-composer-rows: when this fails, a row's icon stays where
   // its two-line summary put it after the summary opens into one-line
   // fields, and sits above the field it labels.

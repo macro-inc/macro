@@ -19,7 +19,7 @@ export function ComposerCalendar() {
       <ComposerMenuTrigger
         label={t('calendar.composerCalendar')}
         disabled={readOnly()}
-        compact
+        plain
         leading={
           <Show when={selected()}>
             {(calendar) => <CalendarSwatch color={calendar().color} />}

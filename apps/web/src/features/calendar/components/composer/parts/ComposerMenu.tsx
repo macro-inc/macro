@@ -7,15 +7,15 @@ import { composerSelectTriggerClasses } from './ComposerFieldRow';
 
 /**
  * The composer's one choice-field trigger: a value pill; with `field` a
- * full-width value field that lists several chosen values; with `compact` a
- * row's value sized to it, with no fill until it's hovered, pressed or open.
+ * full-width value field that lists several chosen values; with `plain` a
+ * row's full-width value with no fill until it's hovered, pressed or open.
  */
 export function ComposerMenuTrigger(
   props: ParentProps<{
     label: string;
     disabled?: boolean;
     field?: boolean;
-    compact?: boolean;
+    plain?: boolean;
     describedBy?: string;
     /** A mark before the value, such as a calendar's color. */
     leading?: JSX.Element;
@@ -23,28 +23,26 @@ export function ComposerMenuTrigger(
 ) {
   return (
     <Dropdown.Trigger
-      variant={props.compact ? 'row' : 'value'}
+      variant={props.plain ? 'row' : 'value'}
       finish="flat"
       size="md"
       // No focus ring: an open menu shows itself; keyboard focus takes the hover fill.
       class={composerSelectTriggerClasses(
         cn(
           'h-9 focus-visible:outline-none keyboard:focus-visible:ring-0 keyboard:popup-open:ring-0',
-          props.compact
-            ? 'max-w-full self-start justify-start gap-2'
+          props.plain
+            ? 'gap-2'
             : 'not-touch:not-data-disabled:hover:bg-control not-touch:not-data-disabled:hover:overlay-button-tertiary-hover keyboard:focus-visible:overlay-button-tertiary-hover'
         )
       )}
-      fullWidth={props.field}
+      fullWidth={props.field || props.plain}
       disabled={props.disabled}
       aria-label={props.label}
       aria-describedby={props.describedBy}
     >
       {props.leading}
-      <Show when={props.field || props.compact} fallback={props.children}>
-        <span class={cn('min-w-0 truncate text-left', props.field && 'flex-1')}>
-          {props.children}
-        </span>
+      <Show when={props.field || props.plain} fallback={props.children}>
+        <span class="min-w-0 flex-1 truncate text-left">{props.children}</span>
       </Show>
       <CaretDownIcon class="size-3.5 shrink-0 text-ink-extra-muted" />
     </Dropdown.Trigger>
