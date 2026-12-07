@@ -15,17 +15,16 @@ import { WhenDate } from '../when/WhenDate';
 import { WhenMonth } from '../when/WhenMonth';
 import { WhenTime } from '../when/WhenTime';
 
-function DatePicker(props: { endpoint: 'start' | 'end' }) {
-  const [preferences] = useCalendarPreferences();
+function DateControl(props: { endpoint: 'start' | 'end' }) {
   const model = useCalendarComposer();
-  const when = useCalendarComposer().when;
-  let anchor: HTMLDivElement | undefined;
+  const [preferences] = useCalendarPreferences();
   const key = () => (props.endpoint === 'start' ? 'start-date' : 'end-date');
+  let anchor: HTMLDivElement | undefined;
   return (
     <Popover
-      open={when.state.active === key()}
-      onOpenChange={(value) => {
-        if (!value) when.close(key());
+      open={model.when.state.active === key()}
+      onOpenChange={(open) => {
+        if (!open) model.when.close(key());
       }}
       anchorRef={() => anchor}
       placement="bottom-start"
@@ -34,7 +33,7 @@ function DatePicker(props: { endpoint: 'start' | 'end' }) {
       <div ref={anchor}>
         <WhenDate endpoint={props.endpoint} desktop />
       </div>
-      <Show when={when.state.active === key()}>
+      <Show when={model.when.state.active === key()}>
         <ScopedPortal scope="local">
           <MenuLayer>
             <Popover.Content
@@ -53,8 +52,8 @@ function DatePicker(props: { endpoint: 'start' | 'end' }) {
                   new Date()
                 }
                 onChange={(date) => {
-                  when.chooseDate(props.endpoint, date);
-                  when.close(key());
+                  model.when.chooseDate(props.endpoint, date);
+                  model.when.close(key());
                 }}
               />
             </Popover.Content>
@@ -65,42 +64,40 @@ function DatePicker(props: { endpoint: 'start' | 'end' }) {
   );
 }
 
-export function DesktopDateGroup(props: { pinned?: boolean }) {
+export function ComposerDateGroup(props: { pinned?: boolean }) {
   const model = useCalendarComposer();
-  const when = useCalendarComposer().when;
   const differentDay = () =>
     model.state().start.slice(0, 10) !== model.state().end.slice(0, 10);
   return (
     <div class="flex flex-col gap-2">
       <div
-        class="flex min-h-8 items-center gap-2"
+        class="flex min-h-9 items-center gap-2"
         classList={{ 'flex-wrap': props.pinned, 'flex-nowrap': !props.pinned }}
       >
-        <DatePicker endpoint="start" />
+        <DateControl endpoint="start" />
         <Show when={!model.state().allDay}>
           <WhenTime endpoint="start" compact />
         </Show>
         <ArrowIcon class="size-4 shrink-0 text-ink-muted" />
         <Show when={model.state().allDay || differentDay()}>
-          <DatePicker endpoint="end" />
+          <DateControl endpoint="end" />
         </Show>
         <Show when={!model.state().allDay}>
           <WhenTime endpoint="end" compact />
         </Show>
       </div>
-      <div class="flex min-h-8 items-center gap-2">
+      <div class="flex min-h-9 items-center gap-2">
         <ToggleSwitch
-          size="compact"
           label={t('calendar.allDay')}
           labelClass="text-sm text-ink-muted"
           checked={model.state().allDay}
           disabled={model.fieldIsDisabled('allDay')}
-          onChange={when.allDay}
+          onChange={model.when.allDay}
         />
-        <ComposerTimeZone size="md" />
+        <ComposerTimeZone />
       </div>
-      <div>
-        <ComposerRecurrence size="md" />
+      <div class="flex">
+        <ComposerRecurrence />
       </div>
       <ComposerRangeFeedback />
     </div>
