@@ -41,7 +41,7 @@ Grids/composer. Route: `../calendar-view/`; legacy: `../block-calendar/`.
   bottom bar floats over the column's end.
 - Seed async defaults only into untouched drafts. Calendar/Settings use interface
   language (`utils/time-format.ts`); `inEnglishWhen`/`InEnglish`, `formatDuration`
-  without labels, and `formatClockTime` without locale (incl. `time-options.ts`) stay English.
+  with `english`, and `formatClockTime` without locale (incl. `time-options.ts`) stay English.
 
 ## Checks (from `apps/web`)
 

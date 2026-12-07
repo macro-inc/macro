@@ -5,9 +5,8 @@ date: 2026-12-06
 area: "tasks"
 crates:
   - "web"
-  - "docs"
-  - "postmortems"
 paths:
+  - "apps/web/src/features/calendar/AGENTS.md"
   - "apps/web/src/features/property/editors/selectors/StartDueSelector.test.tsx"
   - "apps/web/src/features/property/editors/selectors/StartDueTimes.tsx"
   - "docs/agent-guide/tasks.md"
@@ -23,8 +22,8 @@ source: written
 ## Symptom
 
 In German, Japanese or any other non-English interface language, a task's due
-times showed translated lengths ("1 Std.", "1時間") inside a date picker that is
-otherwise English: "Set due time…", "Change day", "Remove time", "Clear date".
+times showed translated lengths ("1 Std.", "1時間") beside the picker's English
+labels: "Set due time…", "Change day", "Remove time", "Clear date".
 
 ## Root cause
 
@@ -37,7 +36,7 @@ surfaces, but its `taskDates` messages exist only in English.
 ## Fix
 
 `StartDueTimes` passes `english` to `endTimeOptions`, so its lengths stay
-English beside its English labels. The tasks agent guide says so.
+English beside its English labels. The tasks and calendar agent guides say so.
 
 ## How it was found
 
@@ -46,8 +45,8 @@ times open in the task composer.
 
 ## Prevention
 
-`StartDueSelector.test.tsx` renders the due times in German and expects English
-lengths; it fails without the flag. Translating `taskDates` should remove the
+`StartDueSelector.test.tsx` renders the due times once German is loaded and
+expects English lengths; it fails without the flag. Translating `taskDates` should remove the
 flag in the same change, as Settings → Calendar's pass removed its English pins.
 
 ## Prior art

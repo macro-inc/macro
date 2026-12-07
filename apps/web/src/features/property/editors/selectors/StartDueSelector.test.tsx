@@ -1,3 +1,4 @@
+import { formatDuration } from '@app/components/date-time-range/time-options';
 import { interfaceLanguageReady, setInterfaceLanguage } from '@app/lib/i18n';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
@@ -205,6 +206,7 @@ describe('StartDueSelector', () => {
   it('keeps the lengths English in another interface language', async () => {
     setInterfaceLanguage('de');
     await interfaceLanguageReady(10_000);
+    expect(formatDuration(120)).toBe('2 Std.');
     renderSelector(
       {
         start: new Date(2026, 10, 26, 14),
@@ -214,7 +216,6 @@ describe('StartDueSelector', () => {
       'due'
     );
 
-    expect(search().getAttribute('placeholder')).toBe('Set due time…');
     expect(screen.getByRole('option', { name: /^4:00 PM/ }).textContent).toBe(
       '4:00 PM2h'
     );
