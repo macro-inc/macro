@@ -95,7 +95,9 @@ function elementInterface(spec: ElementSpec): string {
   const methods = Object.entries(spec.methods ?? {}).map(
     ([name, text]) => `${doc(text, '  ')}\n  ${name}(): void;`
   );
-  return `${doc(body)}\nexport interface ${interfaceName(spec.tag)} {\n${[
+  // Extending `HTMLElement` makes the SDK's type check refuse a property
+  // that would replace one every element has (`scroll`, `prefix`).
+  return `${doc(body)}\nexport interface ${interfaceName(spec.tag)} extends HTMLElement {\n${[
     ...members,
     ...methods,
   ].join('\n')}\n}`;

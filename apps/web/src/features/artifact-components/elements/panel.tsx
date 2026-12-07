@@ -17,7 +17,7 @@ export function definePanel() {
         <Show when={hasContent(toolbar())}>
           <Panel.Toolbar>{place('toolbar')}</Panel.Toolbar>
         </Show>
-        <Panel.Body scroll={props.scroll}>{place()}</Panel.Body>
+        <Panel.Body scroll={props.scrollable}>{place()}</Panel.Body>
         <Show when={hasContent(footer())}>
           <Panel.Footer>{place('footer')}</Panel.Footer>
         </Show>

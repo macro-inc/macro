@@ -14,7 +14,7 @@
  * <macro-button variant="accent" tooltip="Saves the draft">Save</macro-button>
  * ```
  */
-export interface MacroButtonElement {
+export interface MacroButtonElement extends HTMLElement {
   /**
    * `primary` (default) for solid emphasis, `accent` for the theme color, `secondary`/`outline`/`ghost` for quieter actions, `danger` for destructive ones. Attribute `variant`.
    */
@@ -86,7 +86,7 @@ export interface MacroButtonElement {
  * <macro-badge variant="success">Live</macro-badge>
  * ```
  */
-export interface MacroBadgeElement {
+export interface MacroBadgeElement extends HTMLElement {
   /**
    * Its color. Default `ghost`. Attribute `variant`.
    */
@@ -114,7 +114,7 @@ export interface MacroBadgeElement {
  * <macro-tooltip content="Updated hourly"><span>Revenue</span></macro-tooltip>
  * ```
  */
-export interface MacroTooltipElement {
+export interface MacroTooltipElement extends HTMLElement {
   /**
    * The tooltip text. Attribute `content`.
    */
@@ -153,7 +153,7 @@ export interface MacroTooltipElement {
  * </macro-menu>
  * ```
  */
-export interface MacroMenuElement {
+export interface MacroMenuElement extends HTMLElement {
   /**
    * The trigger button's text, or its accessible name when the `trigger` slot holds an icon. Attribute `label`.
    */
@@ -229,7 +229,7 @@ export interface MacroMenuElement {
  * </macro-dialog>
  * ```
  */
-export interface MacroDialogElement {
+export interface MacroDialogElement extends HTMLElement {
   /**
    * Shown. Set it to open; it clears when the person closes it. Attribute `open`. The element writes it back when the person changes it.
    */
@@ -270,7 +270,7 @@ export interface MacroDialogElement {
  * </macro-select>
  * ```
  */
-export interface MacroSelectElement {
+export interface MacroSelectElement extends HTMLElement {
   /**
    * The chosen option's `value`. Changes as the person picks one. Attribute `value`. The element writes it back when the person changes it.
    */
@@ -308,7 +308,7 @@ export interface MacroSelectElement {
  * <macro-switch checked>Read receipts</macro-switch>
  * ```
  */
-export interface MacroSwitchElement {
+export interface MacroSwitchElement extends HTMLElement {
   /**
    * On. Changes as the person toggles it. Attribute `checked`. The element writes it back when the person changes it.
    */
@@ -349,7 +349,7 @@ export interface MacroSwitchElement {
  * </macro-button-group>
  * ```
  */
-export interface MacroButtonGroupElement {
+export interface MacroButtonGroupElement extends HTMLElement {
   /**
    * The frame's and every segment's variant. Default `secondary`. Attribute `variant`.
    */
@@ -404,7 +404,7 @@ export interface MacroButtonGroupElement {
  * <macro-hold-button variant="danger" duration="2000">Hold to delete</macro-hold-button>
  * ```
  */
-export interface MacroHoldButtonElement {
+export interface MacroHoldButtonElement extends HTMLElement {
   /**
    * How long it must be held, in milliseconds. Default 1500. Attribute `duration`.
    */
@@ -472,7 +472,7 @@ export interface MacroHoldButtonElement {
  * <macro-pill-button>Create a project</macro-pill-button>
  * ```
  */
-export interface MacroPillButtonElement {
+export interface MacroPillButtonElement extends HTMLElement {
   /**
    * `cta` (default) is solid with strong ink; `subtle` is the quieter secondary look. Attribute `tone`.
    */
@@ -515,7 +515,7 @@ export interface MacroPillButtonElement {
  * </macro-confirm-dialog>
  * ```
  */
-export interface MacroConfirmDialogElement {
+export interface MacroConfirmDialogElement extends HTMLElement {
   /**
    * Shown. Set it to ask; it clears when the person answers. Attribute `open`. The element writes it back when the person changes it.
    */
@@ -570,7 +570,7 @@ export interface MacroConfirmDialogElement {
  * </macro-delete-dialog>
  * ```
  */
-export interface MacroDeleteDialogElement {
+export interface MacroDeleteDialogElement extends HTMLElement {
   /**
    * Shown. Set it to ask; it clears when the person answers. Attribute `open`. The element writes it back when the person changes it.
    */
@@ -619,7 +619,7 @@ export interface MacroDeleteDialogElement {
  * </macro-hover-card>
  * ```
  */
-export interface MacroHoverCardElement {
+export interface MacroHoverCardElement extends HTMLElement {
   /**
    * Where the card opens. Default `bottom`. Attribute `placement`.
    */
@@ -661,7 +661,7 @@ export interface MacroHoverCardElement {
  * </macro-notification-stack>
  * ```
  */
-export interface MacroNotificationStackElement {
+export interface MacroNotificationStackElement extends HTMLElement {
   /**
    * Accessible name of the stack. Default `Notifications`. Attribute `label`.
    */
@@ -679,7 +679,7 @@ export interface MacroNotificationStackElement {
  * <macro-avatar size="lg" name="Ada Lovelace"></macro-avatar>
  * ```
  */
-export interface MacroAvatarElement {
+export interface MacroAvatarElement extends HTMLElement {
   /**
    * The image URL. Attribute `src`.
    */
@@ -715,7 +715,7 @@ export interface MacroAvatarElement {
  * </macro-avatar-group>
  * ```
  */
-export interface MacroAvatarGroupElement {
+export interface MacroAvatarGroupElement extends HTMLElement {
   /**
    * Overlap and ring size. Default `sm`; give every `<macro-avatar>` inside the same size. Attribute `size`.
    */
@@ -741,7 +741,7 @@ export interface MacroAvatarGroupElement {
  * </macro-card>
  * ```
  */
-export interface MacroCardElement {
+export interface MacroCardElement extends HTMLElement {
   /**
    * `outlined` (default) a muted edge, `filled` the surface color with an edge, `raised` an elevated surface for a card standing on the page, `ghost` no frame. Attribute `variant`.
    */
@@ -773,7 +773,7 @@ export interface MacroCardElement {
  * </macro-item>
  * ```
  */
-export interface MacroItemElement {
+export interface MacroItemElement extends HTMLElement {
   /**
    * `ghost` (default) no frame, `outlined` a muted edge, `filled` the surface color with an edge. Attribute `variant`.
    */
@@ -802,17 +802,17 @@ export interface MacroItemElement {
  * - `footer`: A row along the bottom.
  *
  * ```html
- * <macro-panel scroll style="display:block;height:320px">
+ * <macro-panel scrollable style="display:block;height:320px">
  *   <strong slot="header">Activity</strong>
  *   <p>…</p>
  * </macro-panel>
  * ```
  */
-export interface MacroPanelElement {
+export interface MacroPanelElement extends HTMLElement {
   /**
-   * The body scrolls, with Macro's scrollbar, when its content is taller. Without it, overflow is cut off. Attribute `scroll`.
+   * The body scrolls, with Macro's scrollbar, when its content is taller. Without it, overflow is cut off. Attribute `scrollable`.
    */
-  scroll: boolean;
+  scrollable: boolean;
 }
 
 /**
@@ -826,7 +826,7 @@ export interface MacroPanelElement {
  * <macro-empty-state centered heading="No results" description="Try a different search." style="display:block;height:300px"></macro-empty-state>
  * ```
  */
-export interface MacroEmptyStateElement {
+export interface MacroEmptyStateElement extends HTMLElement {
   /**
    * The headline. Attribute `heading`.
    */
@@ -848,7 +848,7 @@ export interface MacroEmptyStateElement {
  * <macro-spinner label="Loading results"></macro-spinner>
  * ```
  */
-export interface MacroSpinnerElement {
+export interface MacroSpinnerElement extends HTMLElement {
   /**
    * `sm` 16px, `md` 20px (default), `lg` 32px. Attribute `size`.
    */
@@ -870,7 +870,7 @@ export interface MacroSpinnerElement {
  * <macro-progress-pill value="2" max="4" label="2 of 4 done"></macro-progress-pill>
  * ```
  */
-export interface MacroProgressPillElement {
+export interface MacroProgressPillElement extends HTMLElement {
   /**
    * How many are done. Default 0. Attribute `value`.
    */
@@ -896,7 +896,7 @@ export interface MacroProgressPillElement {
  * <macro-progress-ring value="0.6" size="lg" label="Upload"></macro-progress-ring>
  * ```
  */
-export interface MacroProgressRingElement {
+export interface MacroProgressRingElement extends HTMLElement {
   /**
    * The completed fraction, 0 to 1. Unset: indeterminate, a spinning arc. Attribute `value`.
    */
@@ -918,7 +918,7 @@ export interface MacroProgressRingElement {
  * <macro-tag-dot fill="var(--color-green)"></macro-tag-dot> Shipped
  * ```
  */
-export interface MacroTagDotElement {
+export interface MacroTagDotElement extends HTMLElement {
   /**
    * Its CSS color, e.g. `var(--color-green)` or `#e11d48`. Default a muted gray. Attribute `fill`.
    */
@@ -940,7 +940,7 @@ export interface MacroTagDotElement {
  * <macro-hotkey shortcut="cmd+k" theme="muted"></macro-hotkey>
  * ```
  */
-export interface MacroHotkeyElement {
+export interface MacroHotkeyElement extends HTMLElement {
   /**
    * Keys joined by `+`: modifiers `cmd`/`meta`, `ctrl`, `shift`, `opt`, then the key, e.g. `cmd+shift+k`, `enter`, `arrowup`. Attribute `shortcut`.
    */
@@ -981,7 +981,7 @@ export interface MacroHotkeyElement {
  * <script>more.onclick = () => (details.open = !details.open);</script>
  * ```
  */
-export interface MacroCollapseElement {
+export interface MacroCollapseElement extends HTMLElement {
   /**
    * Shown. Default closed. Attribute `open`.
    */
@@ -1004,7 +1004,7 @@ export interface MacroCollapseElement {
  * </macro-scroll>
  * ```
  */
-export interface MacroScrollElement {
+export interface MacroScrollElement extends HTMLElement {
   /**
    * Which ways it scrolls. Default `vertical`. Attribute `orientation`.
    */
@@ -1034,7 +1034,7 @@ export interface MacroScrollElement {
  * </macro-toolbar>
  * ```
  */
-export interface MacroToolbarElement {
+export interface MacroToolbarElement extends HTMLElement {
   /**
    * Default `horizontal`. Attribute `orientation`.
    */
@@ -1060,7 +1060,7 @@ export interface MacroToolbarElement {
  * </macro-side-nav>
  * ```
  */
-export interface MacroSideNavElement {}
+export interface MacroSideNavElement extends HTMLElement {}
 
 /**
  * `<macro-side-nav-group>`: A labelled set of rows in a `<macro-side-nav>`.
@@ -1074,7 +1074,7 @@ export interface MacroSideNavElement {}
  * </macro-side-nav-group>
  * ```
  */
-export interface MacroSideNavGroupElement {
+export interface MacroSideNavGroupElement extends HTMLElement {
   /**
    * The small heading above the rows. Attribute `label`.
    */
@@ -1095,7 +1095,7 @@ export interface MacroSideNavGroupElement {
  * <macro-side-nav-item active>Overview</macro-side-nav-item>
  * ```
  */
-export interface MacroSideNavItemElement {
+export interface MacroSideNavItemElement extends HTMLElement {
   /**
    * The current section: highlighted. Attribute `active`.
    */
@@ -1120,7 +1120,7 @@ export interface MacroSideNavItemElement {
  * </macro-invert>
  * ```
  */
-export interface MacroInvertElement {}
+export interface MacroInvertElement extends HTMLElement {}
 
 /**
  * `<macro-input>`: A one-line text field with no visible label. Use `<macro-text-field>` when it needs a label, a hint or an error.
@@ -1135,7 +1135,7 @@ export interface MacroInvertElement {}
  * <macro-input name="q" type="search" placeholder="Search" label="Search"></macro-input>
  * ```
  */
-export interface MacroInputElement {
+export interface MacroInputElement extends HTMLElement {
   /**
    * The text. The attribute is the starting text (a form reset goes back to it); the property follows what the person types. Attribute `value`.
    */
@@ -1195,7 +1195,7 @@ export interface MacroInputElement {
  * <macro-text-field name="project" label="Project name" description="Shown to everyone on the team."></macro-text-field>
  * ```
  */
-export interface MacroTextFieldElement {
+export interface MacroTextFieldElement extends HTMLElement {
   /**
    * The text. The attribute is the starting text (a form reset goes back to it); the property follows what the person types. Attribute `value`.
    */
@@ -1269,7 +1269,7 @@ export interface MacroTextFieldElement {
  * </macro-input-group>
  * ```
  */
-export interface MacroInputGroupElement {
+export interface MacroInputGroupElement extends HTMLElement {
   /**
    * The text. The attribute is the starting text (a form reset goes back to it); the property follows what the person types. Attribute `value`.
    */
@@ -1333,7 +1333,7 @@ export interface MacroInputGroupElement {
  * <macro-secret-input name="token" label="Access token" placeholder="Paste a token"></macro-secret-input>
  * ```
  */
-export interface MacroSecretInputElement {
+export interface MacroSecretInputElement extends HTMLElement {
   /**
    * What the person has typed so far. Never put a stored secret here. Attribute `value`.
    */
@@ -1382,10 +1382,10 @@ export interface MacroSecretInputElement {
  * Takes part in a `<form>` under its `name`, follows a disabled `<fieldset>` and resets with the form.
  *
  * ```html
- * <macro-api-key-input name="key" label="API key" prefix="sk-"></macro-api-key-input>
+ * <macro-api-key-input name="key" label="API key" key-prefix="sk-"></macro-api-key-input>
  * ```
  */
-export interface MacroApiKeyInputElement {
+export interface MacroApiKeyInputElement extends HTMLElement {
   /**
    * What the person has typed so far. Never put a stored secret here. Attribute `value`.
    */
@@ -1415,9 +1415,9 @@ export interface MacroApiKeyInputElement {
    */
   label: string | undefined;
   /**
-   * The key’s public prefix, such as `sk-ant-`: the placeholder reads `sk-ant-…`, or `sk-ant-••••` once `saved`. Attribute `prefix`.
+   * The key’s public prefix, such as `sk-ant-`: the placeholder reads `sk-ant-…`, or `sk-ant-••••` once `saved`. Attribute `key-prefix`.
    */
-  prefix: string | undefined;
+  keyPrefix: string | undefined;
 }
 
 /**
@@ -1435,7 +1435,7 @@ export interface MacroApiKeyInputElement {
  * <macro-checkbox name="terms" required>I accept the terms</macro-checkbox>
  * ```
  */
-export interface MacroCheckboxElement {
+export interface MacroCheckboxElement extends HTMLElement {
   /**
    * Checked. The attribute is the starting state (a form reset goes back to it); the property follows the person. Attribute `checked`.
    */
@@ -1488,7 +1488,7 @@ export interface MacroCheckboxElement {
  * </macro-radio-group>
  * ```
  */
-export interface MacroRadioGroupElement {
+export interface MacroRadioGroupElement extends HTMLElement {
   /**
    * The chosen option's `value`. The attribute is the starting choice (a form reset goes back to it); the property follows the person. Attribute `value`.
    */
@@ -1536,7 +1536,7 @@ export interface MacroRadioGroupElement {
  * <macro-slider name="volume" label="Volume" value="40" show-value></macro-slider>
  * ```
  */
-export interface MacroSliderElement {
+export interface MacroSliderElement extends HTMLElement {
   /**
    * The number. The attribute is the starting value (a form reset goes back to it); the property follows the thumb. Default `min`. Attribute `value`.
    */
@@ -1584,7 +1584,7 @@ export interface MacroSliderElement {
  * <macro-number-unit-input name="duration" label="Duration" unit="min" value="30" min="0" max="120" step="5" controls></macro-number-unit-input>
  * ```
  */
-export interface MacroNumberUnitInputElement {
+export interface MacroNumberUnitInputElement extends HTMLElement {
   /**
    * The number, unset while empty. The attribute is the starting value (a form reset goes back to it); the property follows the person. Attribute `value`.
    */
@@ -1647,7 +1647,7 @@ export interface MacroNumberUnitInputElement {
  * <macro-date-picker name="due" label="Due date" value="2026-11-12"></macro-date-picker>
  * ```
  */
-export interface MacroDatePickerElement {
+export interface MacroDatePickerElement extends HTMLElement {
   /**
    * The picked day as `YYYY-MM-DD`; empty when none. Changes as the person picks or clears one. Attribute `value`. The element writes it back when the person changes it.
    */
@@ -1698,7 +1698,7 @@ export interface MacroDatePickerElement {
  * <macro-calendar name="day" value="2026-11-12" min="2026-11-01"></macro-calendar>
  * ```
  */
-export interface MacroCalendarElement {
+export interface MacroCalendarElement extends HTMLElement {
   /**
    * The picked day as `YYYY-MM-DD`. Changes as the person picks one. The calendar opens on its month, or on today’s when empty. Attribute `value`. The element writes it back when the person changes it.
    */
@@ -1737,7 +1737,7 @@ export interface MacroCalendarElement {
  * <macro-color-picker name="accent" value="#2563eb"></macro-color-picker>
  * ```
  */
-export interface MacroColorPickerElement {
+export interface MacroColorPickerElement extends HTMLElement {
   /**
    * The color as hex: `#rrggbb`, or `#rrggbbaa` when not fully opaque. Accepts any hex color when set. Updates live while the person drags. Default `#000000`. Attribute `value`. The element writes it back when the person changes it.
    */
@@ -1778,7 +1778,7 @@ export interface MacroColorPickerElement {
  * </macro-chip-combobox>
  * ```
  */
-export interface MacroChipComboboxElement {
+export interface MacroChipComboboxElement extends HTMLElement {
   /**
    * The chosen values, as an array of strings in the order added, e.g. `["design","web"]` (the attribute is JSON). Changes as the person adds or removes chips. Default `[]`. Attribute `value`. The element writes it back when the person changes it.
    */
@@ -1828,7 +1828,7 @@ export interface MacroChipComboboxElement {
  * </macro-tabs>
  * ```
  */
-export interface MacroTabsElement {
+export interface MacroTabsElement extends HTMLElement {
   /**
    * The chosen option's `value`. Changes as the person picks one. Attribute `value`. The element writes it back when the person changes it.
    */
@@ -1879,7 +1879,7 @@ export interface MacroTabsElement {
  * </macro-tab-selector>
  * ```
  */
-export interface MacroTabSelectorElement {
+export interface MacroTabSelectorElement extends HTMLElement {
   /**
    * The selected panel's `data-tab`. Changes as the person picks a tab. Default: the first panel. Attribute `value`. The element writes it back when the person changes it.
    */
@@ -1904,7 +1904,7 @@ export interface MacroTabSelectorElement {
  * <!-- script: setup.step = setup.step + 1 -->
  * ```
  */
-export interface MacroStepperElement {
+export interface MacroStepperElement extends HTMLElement {
   /**
    * Index of the step shown, from 0. Default 0. An index with no step shows nothing. Attribute `step`.
    */
@@ -1925,7 +1925,7 @@ export interface MacroStepperElement {
  * <macro-file-tree label="Files" items='["src/app.ts","src/lib/util.ts","README.md"]'></macro-file-tree>
  * ```
  */
-export interface MacroFileTreeElement {
+export interface MacroFileTreeElement extends HTMLElement {
   /**
    * The file paths, `/`-separated, as an array of strings, e.g. `["src/app.ts","src/lib/util.ts","README.md"]` (the attribute is JSON). Folders come from the paths; a folder with a single subfolder shows as one row (`src/lib`). Folders start open. Attribute `items`.
    */

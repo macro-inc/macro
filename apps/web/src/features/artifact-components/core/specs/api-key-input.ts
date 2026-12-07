@@ -10,7 +10,7 @@ export const API_KEY_INPUT_SPEC = elementSpec({
   formAssociated: true,
   properties: {
     ...SECRET_PROPERTIES,
-    prefix: {
+    keyPrefix: {
       kind: 'string',
       description:
         'The key’s public prefix, such as `sk-ant-`: the placeholder reads `sk-ant-…`, or `sk-ant-••••` once `saved`.',
@@ -18,5 +18,5 @@ export const API_KEY_INPUT_SPEC = elementSpec({
   },
   events: TEXT_FIELD_EVENTS,
   example:
-    '<macro-api-key-input name="key" label="API key" prefix="sk-"></macro-api-key-input>',
+    '<macro-api-key-input name="key" label="API key" key-prefix="sk-"></macro-api-key-input>',
 });

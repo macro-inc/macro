@@ -23,7 +23,7 @@ export function defineApiKeyInput() {
           ref={control}
           value={props.value ?? ''}
           onValueChange={(text) => set('value', text)}
-          prefix={props.prefix}
+          prefix={props.keyPrefix}
           saved={props.saved}
           size={props.size}
           disabled={props.disabled || formDisabled()}

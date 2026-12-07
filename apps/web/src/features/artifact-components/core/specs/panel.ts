@@ -6,7 +6,7 @@ export const PANEL_SPEC = elementSpec({
   summary:
     'A bordered pane filling the height you give it: a header, a toolbar and a footer, each 40px high and divided off, around a body that takes the rest. Size it (e.g. `style="display:block;height:400px"`).',
   properties: {
-    scroll: {
+    scrollable: {
       kind: 'boolean',
       description:
         "The body scrolls, with Macro's scrollbar, when its content is taller. Without it, overflow is cut off.",
@@ -19,5 +19,5 @@ export const PANEL_SPEC = elementSpec({
     footer: 'A row along the bottom.',
   },
   example:
-    '<macro-panel scroll style="display:block;height:320px">\n  <strong slot="header">Activity</strong>\n  <p>…</p>\n</macro-panel>',
+    '<macro-panel scrollable style="display:block;height:320px">\n  <strong slot="header">Activity</strong>\n  <p>…</p>\n</macro-panel>',
 });
