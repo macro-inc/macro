@@ -505,7 +505,7 @@ pub(super) fn create_request(generation: u32, start: bool) -> CreateComputer {
     CreateComputer {
         control_plane_id: ControlPlaneId::try_new("dev").unwrap(),
         generation: EnrollmentGeneration::new(generation),
-        pairing_id: PairingId::new_from_uuid(Uuid::from_u128(9)),
+        pairing_id: Some(PairingId::new_from_uuid(Uuid::from_u128(9))),
         image: GuestImage::try_new("macro-box/2026-11-17").unwrap(),
         role: firecracker_host_api::ComputerRole::Person,
         resources: ComputerResources {
@@ -765,6 +765,58 @@ async fn clearing_the_enrollment_keeps_it_out_of_later_boots() {
             .unwrap()
             .enrollment_present
     );
+}
+
+/// A running guest's replaced enrollment restarts the daemon that claims
+/// it: macrod's enrollment on a person's computer, the teammate guest
+/// daemon on an agent's, whose enrollment has no pairing.
+#[tokio::test]
+async fn a_replaced_enrollment_restarts_the_claiming_daemon_of_the_computers_role() {
+    for (role, pairing_id, restart) in [
+        (
+            firecracker_host_api::ComputerRole::Person,
+            Some(PairingId::new_from_uuid(Uuid::from_u128(10))),
+            "systemctl restart macrod-enroll.service macrod.service",
+        ),
+        (
+            firecracker_host_api::ComputerRole::Agent,
+            None,
+            "systemctl restart teammate-guest.service",
+        ),
+    ] {
+        let host = host_with(FakeStore::default(), FakeMachines::default(), 2).await;
+        host.service
+            .create(
+                computer_id(),
+                CreateComputer {
+                    role,
+                    pairing_id: None,
+                    ..create_request(1, true)
+                },
+            )
+            .await
+            .unwrap();
+        host.machines.guest_runs.lock().unwrap().clear();
+
+        let enrolled = host
+            .service
+            .set_enrollment(
+                computer_id(),
+                firecracker_host_api::SetEnrollment {
+                    generation: EnrollmentGeneration::new(1),
+                    pairing_id,
+                    enrollment: EnrollmentDocument(serde_json::json!({})),
+                },
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(enrolled.pairing_id, pairing_id);
+        assert_eq!(
+            *host.machines.guest_runs.lock().unwrap(),
+            vec![restart.to_owned()]
+        );
+    }
 }
 
 #[tokio::test]

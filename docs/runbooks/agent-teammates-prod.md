@@ -545,6 +545,12 @@ Never delete a host's durable disk or its pool: it holds every computer.
   bump: a harness sets aside names it doesn't know (the connect span's
   `unknown_capabilities`) and sends them nothing, so only a removed or
   changed shape needs this order.
+- **Host agents before a harness that enrolls agents without a pairing.**
+  From the release that dropped agent computers' harness pairings, the
+  harness creates an agent computer with no `pairingId`. A Firecracker host
+  agent from before it refuses that create, so roll the host agents first;
+  they also restart `teammate-guest.service`, not macrod's units, when an
+  unclaimed agent computer is enrolled again.
 - **Stored daemon state changes need a recreate.** The guest daemon keeps its
   credential, generation and deployment under `/home/.system/teammate-guest/`,
   which an image upgrade keeps, and there is no compatibility shim. An image
