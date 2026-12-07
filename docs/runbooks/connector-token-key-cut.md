@@ -28,6 +28,11 @@ Prod needs the approver's go-ahead. The on-call engineer runs it.
   Macro call reaches the connector: agents' tool calls to connected apps, the
   connections list and new connects all fail in Macro. The callers log `the
   bearer token could not be minted` (`crates/connector/connector_client/src/lib.rs`).
+- The signers call `Sign` with the key id in their
+  `CONNECTOR_TOKEN_KMS_KEY_ID` (`KmsSigner`,
+  `crates/integrations/connectors/outbound/src/connector_tokens/kms.rs`) and
+  cache each token until a minute before it expires. A refused `Sign` shows as
+  a `connector_token.kms_sign` span with `kms.outcome = failed`.
 - The connector itself keeps running: the hosted pages, token refreshes and
   events delivery go on. No credential is touched.
 - What fires: the stack's `connector-key-change-<stack>` CloudWatch alarm on
