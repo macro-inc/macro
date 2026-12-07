@@ -1,6 +1,7 @@
 import { FloatRegions } from '@components/app/mobile/float-regions/float-region-state';
 import { MobileDockButton } from '@components/app/mobile/MobileDockButton';
 import { MobileDockIsland } from '@components/app/mobile/MobileDockIsland';
+import { mobilePromptReach } from '@core/component/Toast/mobile-prompt-reach';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import ArrowDown from '@icon/system/regular/arrow-down.svg?component-solid';
 import { Layer } from '@ui';
@@ -49,7 +50,9 @@ export function ScrollToBottomOverlay(props: ScrollToBottomOverlayProps) {
           <div
             data-scroll-to-bottom
             class="absolute z-10 right-(--mobile-chrome-gutter)"
-            style={{ bottom: `${FloatRegions.hostHeight() + 12}px` }}
+            style={{
+              bottom: `${FloatRegions.hostHeight() + mobilePromptReach() + 12}px`,
+            }}
           >
             <MobileDockIsland>
               <MobileDockButton

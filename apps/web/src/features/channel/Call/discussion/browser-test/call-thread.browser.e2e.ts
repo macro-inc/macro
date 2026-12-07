@@ -79,6 +79,7 @@ type Scenario = {
   unread?: boolean;
   theme?: string;
   headerWidth?: number;
+  prompt?: boolean;
 };
 
 async function open(
@@ -173,7 +174,7 @@ async function open(
     ? PATH.replace('call-thread.html', 'call-overlay.html')
     : PATH;
   await page.goto(
-    `${path}?view=${view}&shell=${scenario.shell ?? ''}&chat=${scenario.chat ?? 'on'}&baseline=${scenario.baseline ? 'main' : 'branch'}&unread=${scenario.unread ?? false}&theme=${scenario.theme ?? 'dark'}${scenario.headerWidth ? `&headerWidth=${scenario.headerWidth}` : ''}`
+    `${path}?view=${view}&shell=${scenario.shell ?? ''}&chat=${scenario.chat ?? 'on'}&baseline=${scenario.baseline ? 'main' : 'branch'}&unread=${scenario.unread ?? false}&theme=${scenario.theme ?? 'dark'}&prompt=${scenario.prompt ?? false}${scenario.headerWidth ? `&headerWidth=${scenario.headerWidth}` : ''}`
   );
   // Let the cold entry-module graph mount before timing an interaction.
   await page.getByRole('main').waitFor({ state: 'attached', timeout: 60_000 });
@@ -395,6 +396,76 @@ test('the popup counts outside messages and swaps to the channel at the latest',
 
   await expect(page.getByTestId('messages-tab')).toBeVisible();
   await expect(page.getByText('Posted outside the call')).toBeInViewport();
+});
+
+test('the latest message and Jump to latest stay clear of a phone prompt', async ({
+  page,
+}, testInfo) => {
+  // Desktop and tablet prompts sit in the bottom-right corner instead.
+  test.skip(testInfo.project.name !== 'phone');
+  await open(page, 'messages', {
+    status: {
+      state: 'ended',
+      ended_at: new Date().toISOString(),
+      duration_ms: 60_000,
+    },
+    outside: true,
+    historyCount: 40,
+    prompt: true,
+  });
+
+  const prompt = page.locator('[data-macro-toast]', {
+    hasText: 'Update your time zone?',
+  });
+  const latest = page
+    .locator('[data-message-id="00000000-0000-7000-8000-000000000a01"]')
+    .first();
+  await expect(prompt).toBeVisible({ timeout: 30_000 });
+  await expect(latest).toBeVisible({ timeout: 30_000 });
+
+  // The channel opens at its latest message; once the prompt settles, the
+  // list ends above it, so that message's bottom edge takes a press.
+  const latestBottomOverPrompt = async () => {
+    const promptBox = await prompt.boundingBox();
+    const latestBox = await latest.boundingBox();
+    if (!promptBox || !latestBox) return Number.POSITIVE_INFINITY;
+    return latestBox.y + latestBox.height - promptBox.y;
+  };
+  await expect.poll(latestBottomOverPrompt).toBeLessThanOrEqual(0);
+  expect(
+    await latest.evaluate((row) => {
+      const box = row.getBoundingClientRect();
+      return row.contains(
+        document.elementFromPoint(box.left + box.width / 2, box.bottom - 4)
+      );
+    })
+  ).toBe(true);
+
+  // Scrolled back, Jump to latest sits above the prompt and takes a tap.
+  await latest.evaluate((row) => {
+    let scroller = row.parentElement;
+    while (scroller && scroller.scrollHeight <= scroller.clientHeight)
+      scroller = scroller.parentElement;
+    scroller?.scrollTo({ top: 0 });
+  });
+  const jump = page.getByRole('button', { name: 'Jump to latest' });
+  await expect(jump).toBeVisible();
+  const promptTop = (await prompt.boundingBox())!.y;
+  const jumpBox = (await jump.boundingBox())!;
+  expect(jumpBox.y + jumpBox.height).toBeLessThanOrEqual(promptTop);
+  await jump.tap();
+  await expect(jump).toBeHidden();
+  await expect.poll(latestBottomOverPrompt).toBeLessThanOrEqual(0);
+
+  // Answered, the prompt gives the room back: the latest message moves down.
+  await prompt.getByRole('button', { name: 'Not now' }).tap();
+  await expect(prompt).toHaveCount(0);
+  await expect
+    .poll(async () => {
+      const box = await latest.boundingBox();
+      return box ? box.y + box.height : 0;
+    })
+    .toBeGreaterThan(promptTop);
 });
 
 for (const shell of ['docked', 'overlay'] as const) {

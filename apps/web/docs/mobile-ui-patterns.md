@@ -133,8 +133,10 @@ read their code, and follow that pattern rather than inventing a new one.
   on screen under it, adds `mobilePromptReach()`
   (`@core/component/Toast/mobile-prompt-reach`, how far above the dock the
   phone's prompts reach, 0 while none shows) to its scroller's end, as the
-  phone Calendar settings pages do (`CalendarSettingsScroll`), so the rows can
-  scroll out from under it. `ToastRegion` sets it once a prompt has settled,
+  phone Calendar settings pages (`CalendarSettingsScroll`) and a channel's
+  thread list (its end inset) do, so the rows can scroll out from under it.
+  A button floating over that end, such as the channel's Jump to latest, rises
+  by the same amount. `ToastRegion` sets it once a prompt has settled,
   never per animation frame; keep it off `<html>`, whose custom properties
   restyle every element. Touch tablets put prompts in the desktop stack's
   corner, which it does not cover.

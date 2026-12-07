@@ -48,6 +48,7 @@ import {
 } from '@core/component/EntityLoadGate';
 import { FindBar } from '@core/component/FindBar';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
+import { mobilePromptReach } from '@core/component/Toast/mobile-prompt-reach';
 import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_CALLS } from '@core/constant/featureFlags';
 import {
@@ -249,14 +250,22 @@ export function Channel(props: ChannelProps) {
   // Full-frame mobile/tablet: the thread list spans the whole screen and messages
   // scroll behind the floating header islands (top) and the floating
   // input + dock (bottom). contentOffsetTop already includes the safe area.
-  const threadListScrollInsets = () =>
-    isTouchDevice()
-      ? {
-          start: splitPanel?.contentOffsetTop() ?? 0,
-          // '4' here is a magic offset so that the ThreadRail correctly hits the the curved edge of the floating input. Not idea, but low impact and it works.
-          end: FloatRegions.hostHeight() - 4,
-        }
-      : { start: 0, end: 0 };
+  // While a phone prompt shows above the dock, the list ends 1rem above the
+  // prompt instead, so its last messages can scroll out from under it. A
+  // call's panel is a sheet, which covers the prompt.
+  const threadListScrollInsets = () => {
+    if (!isTouchDevice()) return { start: 0, end: 0 };
+
+    const promptReach = callPanel ? 0 : mobilePromptReach();
+    return {
+      start: splitPanel?.contentOffsetTop() ?? 0,
+      end:
+        promptReach > 0
+          ? FloatRegions.hostHeight() + promptReach + 16
+          : // '4' here is a magic offset so that the ThreadRail correctly hits the the curved edge of the floating input. Not idea, but low impact and it works.
+            FloatRegions.hostHeight() - 4,
+    };
+  };
 
   const sendMessageMutation = useSendMessageMutation();
   const patchMessageMutation = usePatchMessageMutation();
