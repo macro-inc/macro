@@ -4,7 +4,6 @@ title: "fix(ci): update the tests that keep Main Tests red on main"
 date: 2026-12-04
 area: "ci"
 crates:
-  - "agent_code_mode_core"
   - "agent_tools"
   - "agent_harness_service"
   - "soup-filter-cache-adapter"
@@ -18,7 +17,6 @@ paths:
   - "apps/web/src/features/agent-screen/browser-test/stubs/channels.ts"
   - "apps/web/src/features/onboarding/browser-test/onboarding.browser.e2e.ts"
   - "apps/web/src/lib/i18n/browser-test/menus.tsx"
-  - "crates/ai/code_mode/agent_code_mode/core/src/documentation/test.rs"
   - "crates/ai/primitives/agent_tools/src/tool_context/test/import_link_access.rs"
   - "crates/local_cache/soup_filter_cache_adapter/src/mail/test/viewer_inboxes.rs"
   - "docs/development/ci.md"
@@ -135,7 +133,9 @@ tests and the two `senderName` query fixtures on `main`, and #14332 the
 signing test, the same way. #11844 described `ReplacedPlannedSession`,
 classified `email.expectAgentMailboxMail` as no-send, and made a run that
 sends nothing refuse `email.createAgentMailSnapshot` and
-`storage.resumeCallRecording`, which this PR had classified as no-send. This
+`storage.resumeCallRecording`, which this PR had classified as no-send.
+#14214 sets the attached skill budget test's budgets from the real
+generated docs, so the SDK growing no longer moves it. This
 PR keeps `main`'s copies of them.
 
 ## How it was found
