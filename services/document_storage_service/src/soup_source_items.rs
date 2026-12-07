@@ -19,13 +19,12 @@ pub(crate) const SOURCE_ITEMS_FLAG: &str = "enable-soup-source-items";
 const FLAG_CONTEXT: ServiceContext = ServiceContext::new("document-storage-service");
 
 /// How many times startup tries to read the flag before falling back to off.
+/// Each try is bounded by the adapter's timeout, so a PostHog outage delays
+/// startup by about a second.
 const ATTEMPTS: u32 = 3;
 
 /// The pause between failed tries.
 const RETRY_DELAY: Duration = Duration::from_millis(500);
-
-/// The bound on each try; startup can wait longer than an interactive check.
-pub(crate) const READ_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Read the flag once, at startup. Off when the flag is missing, off, or
 /// cannot be read.

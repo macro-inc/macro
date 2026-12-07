@@ -167,7 +167,9 @@ Reads follow the PostHog flag `enable-soup-source-items`, evaluated for the
 service distinct id `document-storage-service` with the person property
 `environment` (`dev`, `prod` or `local`). Each document storage task reads it
 once at startup and keeps that value until it restarts; a task that cannot
-read it (after three tries) reads the item tables.
+read it (after three tries) reads the item tables. It replaced the
+`SOUP_SOURCE_ITEMS_ENABLED` Doppler variable (still named in the enable
+migration's header), which nothing reads any more.
 
 Canary: add a release condition `environment = prod` at 100%, then stop one
 document storage task; its replacement starts reading `source_items` while the

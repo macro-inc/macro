@@ -498,16 +498,7 @@ async fn run_server() -> anyhow::Result<()> {
     .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
     // Read once here and fixed for this task's lifetime; a flip reaches the
     // listings at the next start.
-    let soup_source_items_enabled = crate::soup_source_items::read_at_startup(
-        &feature_flags_outbound::posthog::PostHogFeatureFlags::new(
-            config.posthog_host.value().unwrap_or(DEFAULT_POSTHOG_HOST),
-            config.posthog_api_key.as_ref().to_owned(),
-            crate::soup_source_items::READ_TIMEOUT,
-            config.environment,
-        )
-        .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?,
-    )
-    .await;
+    let soup_source_items_enabled = crate::soup_source_items::read_at_startup(&flags).await;
     let sync_stream_switch = Arc::new(
         crate::api::graphql_soup::stream::switch::SyncStreamSwitch::new(
             config.environment,
