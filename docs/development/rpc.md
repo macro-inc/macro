@@ -30,8 +30,9 @@ Firecracker host agent's (`firecracker_host_rpc`, #12888).
    the trait with `unary` and `bidirectional`, marking only idempotent calls
    `Idempotent`.
 6. `COMPRESSION` and message limits on both generated sides.
-7. In-process tests: `RpcServer::serve_connection` over `tokio::io::duplex`.
-   Tests that watch spans across the wire need a binary of their own (`tests/`):
+7. In-process tests: `RpcServer::serve_connection` over `tokio::io::duplex`;
+   a per-method policy test serves the connection as a given caller with
+   `serve_connection_from(io, Some(PeerIdentity::new(...)), ...)`. Tests that watch spans across the wire need a binary of their own (`tests/`):
    tracing caches callsite interest process-wide.
 
 ## Transport security
@@ -42,8 +43,13 @@ leaves of their environment's private CA (`CaSigned`, `macro_rpc::tls`): the
 leaf's URI SAN is the service's identity (`spiffe://macro.com/<env>/<service>`),
 the client checks the server's, and the server hands each request the
 caller's as a `PeerIdentity` for the service's own per-method policy. Report
-the leaf's expiry at startup (`report_certificate_expiry`); behind a layer-4
-load balancer, set `max_connection_age` so connections re-spread.
+the leaf's expiry at startup (`report_certificate_expiry`) and keep the value
+it returns for the service's life: dropping it stops the expiry gauge. Behind
+a layer-4 load balancer, set `max_connection_age` so connections re-spread.
+An aged connection is dropped `max_connection_age_grace` (30 s by default)
+after its GOAWAY, streams in flight included, and `bidirectional` does not
+reopen a stream: a service with long-lived streams sets the grace to cover
+them, or its client reopens (and resumes) a stream the drop ends.
 
 ## Add an RPC
 
