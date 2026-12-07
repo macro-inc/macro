@@ -37,7 +37,7 @@ calendar account metadata and other conferencing providers keep their original U
 - Desktop trackpads and phone swipes use the same native horizontal scroll track.
   Seven stable, fully laid-out frames recycle during movement, and the month/year
   heading follows the viewport centre. Phone snap stops are one page. If a fast
-  touch fling outruns those frames, it stops at the last complete frame while the
+  touch fling outruns those frames, it stops at the last frame in the window while the
   window and lookahead extend, never waiting for settlement or event data.
   Desktop wheel and mouse gestures that stop between pages align to the nearest
   page only after motion is quiet; phone swipes retain native mandatory snapping.
@@ -380,11 +380,15 @@ response and a failed write followed by another click.
 Grid views mount seven stable slots on a wide virtual track. Slots leaving the
 three-page buffer are assigned new dates during scrolling, without changing
 scrollLeft. No finite-ring edge or settlement-only mount queue gates a swipe.
-Every slot renders its real dated grid throughout gestures and loading. FullCalendar
+When the calendar opens only the visible slot builds its grid; the others follow
+one per idle moment while the pager is still, nearest first. Next, Previous and
+Today build their slot before it paints; a swipe builds a slot on the first
+scroll sample that shows any of it. Every built
+slot renders its real dated grid throughout gestures and loading. FullCalendar
 instances survive recycled date assignments and are replaced only when the view type
 changes. Phone Month uses MonthGrid without a hidden FullCalendar. Scroll position
 stays shared. No projected page or separate shared live grid sits behind the real grid.
-Ten exact data ranges stay warm: seven mounted periods and three ahead of the pool.
+Ten exact data ranges stay warm: the seven slots' periods and three ahead of the pool.
 The pool already retains three periods behind the viewport for a reversal. Reversing direction swaps the lookahead; obsolete observers
 release reads unless another consumer needs them. Only idle movement near the
 virtual track's distant boundary recentres its coordinates. Pending
