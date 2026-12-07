@@ -21,12 +21,18 @@ or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inboun
   (`POST /connectors/events`, applied once per event id). A hosted flow is
   stored only after `complete` with the browser's `{session, confirm}`.
 - Every request to the service carries a fresh connector token
-  (`ConnectorTokens`); never log one. Provider ids map to app slugs in
-  `outbound/src/connector_service/apps.rs`; an app's MCP and REST providers
-  answer as one connection.
+  (`ConnectorTokens`); never log one. `upstream` takes the caller's
+  `CallContext`: egress's token names the session's agent and session.
+  Provider ids map to app slugs in `outbound/src/connector_service/apps.rs`;
+  an app's MCP and REST providers answer as one connection.
 - Every call to a user's server goes through `McpHttp`
   (`outbound/guarded_http.rs`), which refuses non-public addresses on the
-  address actually connected to; the egress proxy shares it.
+  address actually connected to; the egress proxy shares it. The one
+  exception is the service itself: its upstream is `Upstream::macro_service`,
+  which egress dials pinned to exactly `ConnectorServiceUrl`'s origin.
+- The catalog always offers overlaid apps and GitHub, named in
+  `outbound/src/app_directory/names.rs`; where the service lists an app,
+  its entry wins.
 - Call `build`/`compose` once per process: the flag, overlay and catalog
   caches live in what it returns.
 - Only a person in the app manages another account's connections; account

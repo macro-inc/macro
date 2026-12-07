@@ -30,7 +30,13 @@ socket. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outb
   (`agent_session.bot_id`), never one from the request; cache credentials by
   owner, agent and session.
 - Outbound clients come from `connectors::guarded_http::client_builder` and
-  check IP-literal URLs: a custom server's URL is user input.
+  check IP-literal URLs: a custom server's URL is user input. The one
+  exception, Macro's connector service, is a `TrustedService`
+  (`ConnectorServiceUrl`): only an upstream the connectors mark as the
+  service and on exactly its origin becomes a trusted call, sent through
+  `pinned_client_builder`; http only on a local stack.
+- Connector-service tokens name the session's agent and session
+  (`CallContext` from `McpCaller`), never the request's.
 - Refusals (`EgressError::is_refusal`) log at `info` and never mark spans as
   errors; never put `err` on a route's or resolver's `#[tracing::instrument]`.
   Spans record sizes and outcomes, never MCP arguments or results.
