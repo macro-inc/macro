@@ -1,14 +1,25 @@
 # Internal RPC PKI
 
 The `dev` and `prod` Pulumi stacks issue separate roots and populate the
-Doppler `dev` and `prd` configs respectively. The CA private key stays in
-encrypted Pulumi state. Services receive a leaf certificate, its private key,
-and the public CA bundle via their existing Doppler sync.
+Doppler `dev` and `prd` configs respectively. Each CA uses a protected
+P-256 signing key held in AWS KMS. KMS signs the five-year root and each
+one-year service certificate. Pulumi stores the public root and encrypts
+the leaf private keys in state. Services receive their leaf certificate,
+key, and CA bundle via the existing Doppler sync.
 
 ## Rollout
 
 Use the repository’s Pulumi backend. Initialize the `dev` and `prod` stacks
-with `pulumi stack init <stack>` on their first rollout.
+with `pulumi stack init <stack>` on their first rollout. Run the program with
+Node.js and install dependencies with Bun. Set the existing deployment IAM
+role or user for each environment with
+`pulumi config set signingPrincipalArn <iam-arn> --stack <stack>`. The key policy
+grants that principal `kms:GetPublicKey` and certificate signing with
+`ECDSA_SHA_256`. Use the same AWS credentials or profile for Pulumi's AWS
+provider and the Node SDK so the applies and signing calls use that principal.
+The deployment principal also needs permission to manage the key and its
+policy and update the Doppler configs.
+[Pulumi TypeScript runtime guide](https://www.pulumi.com/docs/iac/languages-sdks/javascript/).
 
 1. Before deploying the gRPC-enabled authentication image in an environment,
    run `pulumi up --stack dev` or `pulumi up --stack prod` from this
@@ -41,7 +52,20 @@ increases and that newly started tasks can connect. Run this maintenance
 before the 30-day paging threshold. CI also checks credentials for callers
 that have yet to emit the expiry gauge.
 
-Plan CA rotation before the five-year root expires. Distribute a bundle with
-both roots and roll the workloads before issuing leaves under the new root.
-Remove the old root from the bundle only after the workloads use the new
-leaves. The CA resources are protected against accidental deletion.
+Start CA rotation while the root still has more than a year of validity. A leaf
+must have a full year of CA validity. Rotation needs staged stack changes
+to provision another protected key and root, and to publish both roots as
+the trust bundle. Roll the workloads before issuing leaves under the new
+KMS key. Remove the old root from the bundle only after the workloads use
+the new leaves. Both the root certificate and the signing key are protected.
+
+## Certificate tests
+
+`bun run --cwd infra test:internal-pki` tests issuance and renewal with an
+in-memory signer. From the repository root, pipe fresh test credentials to
+the Rust mTLS test.
+
+```sh
+bun infra/stacks/internal-pki/interop-fixture.ts |
+  cargo test -p macro_rpc --lib kms_provider_leaf_round_trip -- --ignored
+```
