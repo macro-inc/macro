@@ -1,5 +1,5 @@
 use super::*;
-use email::domain::mailbox::imap_settings::ImapSettingsAccessRepository;
+use email_core::mailbox::imap_settings::ImapSettingsAccessRepository;
 
 fn name(raw: &str) -> SenderDisplayName {
     SenderDisplayName::parse(raw).unwrap().unwrap()

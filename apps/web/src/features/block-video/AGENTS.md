@@ -4,7 +4,7 @@ The review player video files open in, in the `video` block and Drive's detail
 pane. People comment at a moment, on a region of a paused frame, or on the whole
 video, through Macro's shared comments (`video` thread anchor: `timeMs`,
 optional `region`). Not here: thread and composer UI (`lib/core/messages`,
-`features/channel/Input`); anchor validation (`crates/messages`).
+`features/channel/Input`); anchor validation (`crates/comms/messages`).
 
 ## Start here
 
@@ -46,5 +46,3 @@ optional `region`). Not here: thread and composer UI (`lib/core/messages`,
 From `apps/web`:
 
 - `bun run test -- src/features/block-video`
-- `bunx playwright test --config src/features/block-video/browser-test/playwright.config.ts`
-  (not run in CI; run it before you push)

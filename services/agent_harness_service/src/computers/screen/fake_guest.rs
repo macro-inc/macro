@@ -3,10 +3,8 @@
 
 use std::sync::{Arc, Mutex};
 
-use hosted_runtimes::domain::guest::command::{
-    GuestCommandError, GuestCommands, SharedGuestCommands,
-};
-use hosted_runtimes::domain::ids::ComputerId;
+use hosted_runtimes_core::guest::command::{GuestCommandError, GuestCommands, SharedGuestCommands};
+use hosted_runtimes_core::ids::ComputerId;
 use teammate_guest_protocol::command::{Capability, GuestCommand, GuestOutcome};
 use teammate_guest_protocol::frame::{Envelope, Progress};
 use tokio::sync::mpsc::UnboundedSender;

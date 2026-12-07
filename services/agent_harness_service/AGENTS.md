@@ -3,7 +3,7 @@
 The single deployed agent backend: sessions, completions, public workspace
 MCP, routines, teammates' brain gateways, Macro computers and previews all run
 in this process, which only wires domain crates together (`src/lib.rs`
-`run()`). Domain logic lives in those crates; never query `crates/import`'s
+`run()`). Domain logic lives in those crates; never query `crates/importers/import`'s
 tables here.
 
 ## Gotchas
@@ -37,7 +37,7 @@ tables here.
   audited) beside the internal-key runtime routes; never answer a presigned URL.
 - Span-reading tests share `test_spans::exported_spans()`, the one subscriber.
 - `computers/guest.rs`: the only way to an agent computer (no macrod): presence,
-  first runtime, `agent.deliver`, commands via the runtime bus.
+  first runtime, `agent.deliver`, browser lease, commands via the runtime bus.
 
 ## Checks
 

@@ -1,0 +1,233 @@
+diff --git a/crates/comms/channel_labels/core/Cargo.toml b/crates/comms/channel_labels/core/Cargo.toml
+index ced171e1b2f..9d89235b046 100644
+--- a/crates/comms/channel_labels/core/Cargo.toml
++++ b/crates/comms/channel_labels/core/Cargo.toml
+@@ -5,13 +5,13 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-inbound = ["dep:utoipa", "entity_access/axum", "entity_access/inbound"]
++inbound = ["dep:utoipa", "entity_access_core/inbound"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ anyhow = { workspace = true }
+ chrono = { workspace = true, features = ["serde"] }
+-entity_access = { workspace = true, default-features = false, features = ["ports"] }
++entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
+ entity_kind = { workspace = true }
+ macro_user_id = { workspace = true }
+ serde = { workspace = true }
+diff --git a/crates/comms/channel_labels/core/src/models.rs b/crates/comms/channel_labels/core/src/models.rs
+index 25e2e91e5bd..8ff080fc357 100644
+--- a/crates/comms/channel_labels/core/src/models.rs
++++ b/crates/comms/channel_labels/core/src/models.rs
+@@ -4,7 +4,7 @@
+ mod test;
+ 
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole};
++use entity_access_core::models::{EntityAccessReceipt, MemberTeamRole};
+ use entity_kind::EntityType;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+diff --git a/crates/comms/channel_labels/core/src/service/test.rs b/crates/comms/channel_labels/core/src/service/test.rs
+index 9f41689cd7c..1c6cd48cf3a 100644
+--- a/crates/comms/channel_labels/core/src/service/test.rs
++++ b/crates/comms/channel_labels/core/src/service/test.rs
+@@ -483,7 +483,7 @@ fn cannot_use_another_users_team_receipt() {
+     let actor = MacroUserIdStr::try_from(USER_ID.to_owned()).unwrap();
+     let other = MacroUserIdStr::try_from("macro|other@macro.com".to_owned()).unwrap();
+     let access =
+-        entity_access::domain::models::EntityAccessReceipt::dangerously_assert_authenticated_user(
++        entity_access_core::models::EntityAccessReceipt::dangerously_assert_authenticated_user(
+             other,
+             &Uuid::now_v7().to_string(),
+             entity_kind::EntityType::Team,
+@@ -603,7 +603,7 @@ fn explicit_scope_requires_verified_team_membership() {
+     .unwrap();
+     assert!(matches!(personal.scope(), ChannelLabelsScope::User(id) if id == &actor));
+     let access =
+-        entity_access::domain::models::EntityAccessReceipt::dangerously_assert_authenticated_user(
++        entity_access_core::models::EntityAccessReceipt::dangerously_assert_authenticated_user(
+             actor.clone(),
+             &Uuid::now_v7().to_string(),
+             entity_kind::EntityType::Team,
+diff --git a/crates/comms/channel_labels/inbound/src/axum_router.rs b/crates/comms/channel_labels/inbound/src/axum_router.rs
+index daa599f7b0e..11be3a77b00 100644
+--- a/crates/comms/channel_labels/inbound/src/axum_router.rs
++++ b/crates/comms/channel_labels/inbound/src/axum_router.rs
+@@ -230,7 +230,7 @@ pub async fn list_channel_labels_handler<S, Eas, Auth>(
+     access: OptionalMacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
+     user: MacroAuthorizationExtractor<Auth, UserOnly>,
+     Query(scope): Query<ChannelLabelScopeQuery>,
+-) -> Result<Json<ChannelLabelsList>, ChannelLabelsError>
++) -> Result<Json<ChannelLabelsList>, ChannelLabelsApiError>
+ where
+     S: ChannelLabelsService,
+     Eas: EntityAccessService,
+@@ -274,7 +274,7 @@ pub async fn create_channel_label_handler<S, Eas, Auth>(
+     user: MacroAuthorizationExtractor<Auth, UserOnly>,
+     Query(scope): Query<ChannelLabelScopeQuery>,
+     Json(req): Json<CreateChannelLabelRequest>,
+-) -> Result<Json<ChannelLabel>, ChannelLabelsError>
++) -> Result<Json<ChannelLabel>, ChannelLabelsApiError>
+ where
+     S: ChannelLabelsService,
+     Eas: EntityAccessService,
+@@ -325,7 +325,7 @@ pub async fn rename_channel_label_handler<S, Eas, Auth>(
+     Query(scope): Query<ChannelLabelScopeQuery>,
+     Path(params): Path<ChannelLabelPathParams>,
+     Json(req): Json<RenameChannelLabelRequest>,
+-) -> Result<Json<ChannelLabel>, ChannelLabelsError>
++) -> Result<Json<ChannelLabel>, ChannelLabelsApiError>
+ where
+     S: ChannelLabelsService,
+     Eas: EntityAccessService,
+@@ -379,7 +379,7 @@ pub async fn delete_channel_label_handler<S, Eas, Auth>(
+     user: MacroAuthorizationExtractor<Auth, UserOnly>,
+     Query(scope): Query<ChannelLabelScopeQuery>,
+     Path(params): Path<ChannelLabelPathParams>,
+-) -> Result<StatusCode, ChannelLabelsError>
++) -> Result<StatusCode, ChannelLabelsApiError>
+ where
+     S: ChannelLabelsService,
+     Eas: EntityAccessService,
+@@ -422,7 +422,7 @@ pub async fn set_channel_label_handler<S, Eas, Auth>(
+     Query(scope): Query<ChannelLabelScopeQuery>,
+     Path(params): Path<ChannelLabelChannelPathParams>,
+     Json(req): Json<SetChannelLabelRequest>,
+-) -> Result<StatusCode, ChannelLabelsError>
++) -> Result<StatusCode, ChannelLabelsApiError>
+ where
+     S: ChannelLabelsService,
+     Eas: EntityAccessService,
+@@ -463,7 +463,7 @@ pub async fn preview_smart_tag_handler<S, Eas, Auth>(
+     user: MacroAuthorizationExtractor<Auth, UserOnly>,
+     Query(scope): Query<ChannelLabelScopeQuery>,
+     Json(rule): Json<ChannelLabelRule>,
+-) -> Result<Json<SmartTagPreview>, ChannelLabelsError>
++) -> Result<Json<SmartTagPreview>, ChannelLabelsApiError>
+ where
+     S: ChannelLabelsService,
+     Eas: EntityAccessService,
+@@ -497,7 +497,7 @@ pub async fn list_channel_sections_handler<S, Eas, Auth>(
+     access: OptionalMacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
+     user: MacroAuthorizationExtractor<Auth, UserOnly>,
+     Query(scope): Query<ChannelLabelScopeQuery>,
+-) -> Result<Json<ChannelLabelsList>, ChannelLabelsError>
++) -> Result<Json<ChannelLabelsList>, ChannelLabelsApiError>
+ where
+     S: ChannelLabelsService,
+     Eas: EntityAccessService,
+@@ -531,7 +531,7 @@ pub async fn create_channel_section_handler<S, Eas, Auth>(
+     user: MacroAuthorizationExtractor<Auth, UserOnly>,
+     Query(scope): Query<ChannelLabelScopeQuery>,
+     Json(req): Json<CreateChannelLabelRequest>,
+-) -> Result<Json<ChannelLabel>, ChannelLabelsError>
++) -> Result<Json<ChannelLabel>, ChannelLabelsApiError>
+ where
+     S: ChannelLabelsService,
+     Eas: EntityAccessService,
+@@ -566,7 +566,7 @@ pub async fn update_channel_section_handler<S, Eas, Auth>(
+     Query(scope): Query<ChannelLabelScopeQuery>,
+     Path(params): Path<ChannelLabelPathParams>,
+     Json(req): Json<RenameChannelLabelRequest>,
+-) -> Result<Json<ChannelLabel>, ChannelLabelsError>
++) -> Result<Json<ChannelLabel>, ChannelLabelsApiError>
+ where
+     S: ChannelLabelsService,
+     Eas: EntityAccessService,
+@@ -605,7 +605,7 @@ pub async fn delete_channel_section_handler<S, Eas, Auth>(
+     user: MacroAuthorizationExtractor<Auth, UserOnly>,
+     Query(scope): Query<ChannelLabelScopeQuery>,
+     Path(params): Path<ChannelLabelPathParams>,
+-) -> Result<StatusCode, ChannelLabelsError>
++) -> Result<StatusCode, ChannelLabelsApiError>
+ where
+     S: ChannelLabelsService,
+     Eas: EntityAccessService,
+@@ -639,7 +639,7 @@ pub async fn set_channel_section_handler<S, Eas, Auth>(
+     Query(scope): Query<ChannelLabelScopeQuery>,
+     Path(params): Path<ChannelLabelChannelPathParams>,
+     Json(req): Json<SetChannelLabelRequest>,
+-) -> Result<StatusCode, ChannelLabelsError>
++) -> Result<StatusCode, ChannelLabelsApiError>
+ where
+     S: ChannelLabelsService,
+     Eas: EntityAccessService,
+@@ -679,7 +679,7 @@ pub async fn preview_channel_section_handler<S, Eas, Auth>(
+     user: MacroAuthorizationExtractor<Auth, UserOnly>,
+     Query(scope): Query<ChannelLabelScopeQuery>,
+     Json(rule): Json<ChannelLabelRule>,
+-) -> Result<Json<SmartTagPreview>, ChannelLabelsError>
++) -> Result<Json<SmartTagPreview>, ChannelLabelsApiError>
+ where
+     S: ChannelLabelsService,
+     Eas: EntityAccessService,
+@@ -688,9 +688,26 @@ where
+     preview_smart_tag_handler(State(state), access, user, Query(scope), Json(rule)).await
+ }
+ 
+-impl IntoResponse for ChannelLabelsError {
++/// A channel labels domain error on its way out of an HTTP handler.
++#[derive(Debug)]
++pub struct ChannelLabelsApiError(pub ChannelLabelsError);
++
++impl std::fmt::Display for ChannelLabelsApiError {
++    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        self.0.fmt(formatter)
++    }
++}
++
++impl From<ChannelLabelsError> for ChannelLabelsApiError {
++    fn from(error: ChannelLabelsError) -> Self {
++        Self(error)
++    }
++}
++
++impl IntoResponse for ChannelLabelsApiError {
+     fn into_response(self) -> axum::response::Response {
+-        let status_code = match &self {
++        let ChannelLabelsApiError(error) = self;
++        let status_code = match &error {
+             ChannelLabelsError::NotFound(_) => StatusCode::NOT_FOUND,
+             ChannelLabelsError::NameTaken(_) => StatusCode::CONFLICT,
+             ChannelLabelsError::BadRequest(_) => StatusCode::BAD_REQUEST,
+@@ -698,9 +715,9 @@ impl IntoResponse for ChannelLabelsError {
+             ChannelLabelsError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+         };
+ 
+-        let message = match &self {
++        let message = match &error {
+             ChannelLabelsError::Internal(_) => {
+-                tracing::error!(error=?self, "channel labels internal server error");
++                tracing::error!(error=?error, "channel labels internal server error");
+                 "internal server error".to_string()
+             }
+             error => error.to_string(),
+diff --git a/crates/comms/channel_labels/outbound/src/lib.rs b/crates/comms/channel_labels/outbound/src/lib.rs
+index 9b938ba8ae6..c148bfbf959 100644
+--- a/crates/comms/channel_labels/outbound/src/lib.rs
++++ b/crates/comms/channel_labels/outbound/src/lib.rs
+@@ -3,6 +3,7 @@
+ //!
+ //! Driven adapters for channel labels.
+ 
++#[cfg(feature = "postgres")]
+ pub mod pg_channel_labels_repo;
+ #[cfg(feature = "notification_sections")]
+ pub mod section_membership;
+diff --git a/docs/guides/add-http-endpoint.md b/docs/guides/add-http-endpoint.md
+index 2bb990aea65..3ac2c6a596e 100644
+--- a/docs/guides/add-http-endpoint.md
++++ b/docs/guides/add-http-endpoint.md
+@@ -15,7 +15,7 @@ client plumbing. For an AI or MCP tool, use the
+ | Building | Copy |
+ | --- | --- |
+ | Read one entity by id, access-checked | `get_github_pull_request_handler` in `crates/integrations/github_pull_requests/inbound/src/axum_router.rs` |
+-| A new router in a domain crate: scoped CRUD, path and body types, mounted in DSS | `crates/comms/channel_labels/src/inbound/axum_router.rs` and its wiring in `services/document_storage_service/src/` |
++| A new router in a domain crate: scoped CRUD, path and body types, mounted in DSS | `crates/comms/channel_labels/inbound/src/axum_router.rs` and its wiring in `services/document_storage_service/src/` |
+ | A compatible change to an existing endpoint (optional query param, new response field) | `services/notification_service/src/api/unsubscribe/unsubscribe_item.rs` |
+ | Web query module for it | `apps/web/src/lib/queries/channel-labels/` (`keys.ts` + query/mutation file) |
+ 

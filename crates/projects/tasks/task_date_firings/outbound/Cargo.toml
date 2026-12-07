@@ -1,0 +1,21 @@
+[package]
+name = "task_date_firings_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+chrono = { workspace = true }
+rootcause = { workspace = true }
+sqlx = { workspace = true }
+task_date_firings_core = { workspace = true, default-features = false }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["v5", "v7"] }
+
+[dev-dependencies]
+task_date_firings_core = { workspace = true, features = ["test-utils"] }
+macro_db_migrator = { workspace = true }
+macro_user_id = { workspace = true }
+model_owner = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

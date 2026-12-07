@@ -16,7 +16,7 @@ past launches and their follow-up fixes are called out inline.
 
 | Building | Copy | Why |
 | --- | --- | --- |
-| Editor for a file type with a Rust engine | `block-psd` + `crates/psd_engine` + `apps/web/src/lib/core/psd-engine` | Newest full example: layered feature, worker-hosted wasm engine, feature flag, create flow, search parser, AI read tool, browser fixture |
+| Editor for a file type with a Rust engine | `block-psd` + `crates/engines/psd/psd_engine` + `apps/web/src/lib/core/psd-engine` | Newest full example: layered feature, worker-hosted wasm engine, feature flag, create flow, search parser, AI read tool, browser fixture |
 | Editor that takes over a type that used to download | `block-pptx`, `block-write` | Flag-off path keeps download-only; `write` shows how a type switches blocks behind a flag |
 | Entity that is not a document (own table and API) | `block-form` | Entity type, item type, previews, sharing, Quick Access, a public route, production composition split out (`form-context-production.tsx`) |
 | Feature layering in general | `features/activity`, `block-form` | The FE-33 reference and a block that follows it end to end |
@@ -156,19 +156,19 @@ in `block.ts`.
 
 ## 4. File type (file-backed blocks)
 
-Skip this section if the type already exists in `crates/model_file_type` and
+Skip this section if the type already exists in `crates/types/models/model_file_type` and
 you are only giving it an editor (as `pptx` and `docx` did).
 
 - **Backend enum.** Add a `generate_file_types!` row to
-  `crates/model_file_type/src/lib.rs`: variant, extension, MIME, app category.
-  Check `ContentTypeExt` in `crates/model/src/document/file_type.rs`: Photoshop
+  `crates/types/models/model_file_type/src/lib.rs`: variant, extension, MIME, app category.
+  Check `ContentTypeExt` in `crates/types/models/shared_types/src/document/file_type.rs`: Photoshop
   files carry an `image/` MIME and had to be excluded from `is_image`, or image
   pipelines would try to decode them.
 - **Generated clients.** The `FileType` enum reaches the storage, cognition, and
   search OpenAPI specs. Regenerate the web clients (`bun run gen-api` in
   `apps/web`) and the SDK (`just update-generated` in `packages/sdk`); CI's
   Generated Code Check fails on stale output. The `item_filters` snapshot
-  `crates/item_filters/src/ast/tests/other.json` also changes with each new
+  `crates/search/item_filters/src/ast/tests/other.json` also changes with each new
   type in a category it expands.
 - **Frontend mirror.** `apps/web/src/lib/service-clients/service-storage/fileTypeMap.ts`
   is a copy of the Rust enum that no codegen step refreshes. Generate the rows
@@ -192,12 +192,12 @@ you are only giving it an editor (as `pptx` and `docx` did).
   `fileTypeToBlockName` and `verifyBlockName` in `allBlocks.ts` as `write`
   does.
 - **Search.** Add the type to `is_searchable_file_type` in
-  `crates/models_search/src/unified.rs`, a parser in
+  `crates/search/search_types/src/unified.rs`, a parser in
   `services/search_processing_service/src/parsers/<type>.rs` (registered in
   `parsers/mod.rs`), and the dispatch in
   `services/search_processing_service/src/process/document/raw_document.rs`.
 - **AI tools.** To let agents read or edit the file, add a domain module and
-  toolset under `crates/documents` (`domain/photoshop.rs`,
+  toolset under `crates/documents/documents` (`domain/photoshop.rs`,
   `inbound/toolset/photoshop.rs`), route it in
   `inbound/toolset/read_content.rs`, and give attachments context in
   `inbound/attachment/service.rs`. Follow the
@@ -217,9 +217,9 @@ you are only giving it an editor (as `pptx` and `docx` did).
 
 ## 5. Entity type (entity-backed blocks)
 
-The backend entity comes first: `EntityType` in `crates/model-entity/src/lib.rs`,
-`crates/graphql_common/src/entity_type.rs`, access checks in
-`crates/entity_access`, and a domain crate. Use the
+The backend entity comes first: `EntityType` in `crates/types/models/entity_kind/src/lib.rs`,
+`crates/graphql/graphql_common/src/entity_type.rs`, access checks in
+`crates/entities/access/entity_access`, and a domain crate. Use the
 [database-core](../../.agents/skills/database-core/SKILL.md) and
 [collab-surface-core](../../.agents/skills/collab-surface-core/SKILL.md) skills
 when they apply. Then, on the web:
@@ -241,20 +241,20 @@ when they apply. Then, on the web:
   the Soup row actions in `apps/web/src/features/next-soup/actions/`. An entity
   outside Soup is invisible in Drive, search, and Cmd+K until each is wired;
   databases shipped missing from Drive and needed a follow-up for all of them.
-- Agent mentions: add the `blockName` to `crates/prompt/src/mentions.rs`, or
+- Agent mentions: add the `blockName` to `crates/ai/sessions/agent_prompts/src/mentions.rs`, or
   agents link the entity as a plain URL.
 
 ## 6. Wasm engine (blocks with a Rust engine)
 
 Engines are Rust crates in this repo, compiled to wasm for the browser and used
 natively by search and AI tools. The DOCX editor launched on an npm runtime and
-was moved onto `crates/docx_engine` the next day; start with a crate.
+was moved onto `crates/engines/docx/docx_engine` the next day; start with a crate.
 
 - **Crate.** `crates/<x>_engine`, a workspace member in the root `Cargo.toml`,
   and a `[profile.<x>-engine-wasm]` (`inherits = "release"`, `lto = "fat"`,
   `codegen-units = 1`). Add it to the wasm-safe exclusion list in
   `.config/hakari.toml`, then run `just hakari` and commit
-  `crates/workspace-hack` and `.github/workspace-dep-closures.json`.
+  `crates/workspace_hack` and `.github/workspace-dep-closures.json`.
 - **Build recipes** in `apps/web/justfile`: `build-<x>-engine-wasm` (wasm-pack
   into `src/lib/core/<x>-engine/wasm`) and `ensure-<x>-engine-wasm` (rebuild only
   when the crate, or a crate it depends on such as `fig_engine`, is newer than
@@ -324,10 +324,10 @@ was moved onto `crates/docx_engine` the next day; start with a crate.
   because the editor's standalone harness skips the block loader. Add a
   `definition.test.ts` that drives `load` the way the app does
   (`block-write/definition.test.ts`).
-- Engine editors get a browser fixture in `block-<name>/browser-test/`
-  (`vite.config.ts`, `playwright.config.ts`, `README.md`; see
-  `block-psd/browser-test/README.md`). These don't run in CI; run them before
-  you push.
+- Put automated browser coverage for engine editors under `apps/web/tests/`
+  and wire it into CI. Exercise the real engine and use explicit dependencies.
+  Verify block loading and editing in the running app using `just run_local`
+  or the `local-preview` skill.
 - Backend: tests beside each new parser, toolset, and domain module.
 
 ## 9. Agent guide
@@ -346,12 +346,11 @@ cd apps/web
 just ensure-<x>-engine-wasm                     # engine blocks
 bun run type-check
 bun run test -- src/features/block-<name> src/lib/core/constant src/features/command
-bunx playwright test --config src/features/block-<name>/browser-test/playwright.config.ts
 PORT=3003 bun run dev                           # any free port in 3000-3009
 ```
 
 ```sh
-cargo test -p <x>_engine -p documents -p search_processing_service -p model_file_type
+cargo test -p <x>_engine -p documents_core -p documents_inbound -p documents_outbound -p documents_cli -p search_processing_service -p model_file_type
 just check
 ```
 

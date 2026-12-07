@@ -1,4 +1,7 @@
-import type { SplitManager } from '@components/app/split-layout/layoutManager';
+import type {
+  SplitHandle,
+  SplitManager,
+} from '@components/app/split-layout/layoutManager';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { routineContent } from '../../routines/routine-navigation';
 import { agentsArchiveContent } from '../archive-navigation';
@@ -55,4 +58,30 @@ export function openAgentsPage(
   ) {
     split.replace({ next: content, mergeHistory: true });
   }
+}
+
+/**
+ * Back from a workspace page: a step back through the pane's history, or the
+ * conversation list when nothing is behind the page, as when a dock tap
+ * resumed it or a link opened it.
+ */
+export function leaveAgentsPage(
+  handle: Pick<SplitHandle, 'canGoBack' | 'goBack' | 'replace'>
+) {
+  if (handle.canGoBack()) {
+    handle.goBack();
+    return;
+  }
+
+  // The list shares the page's location, and the router ignores a navigation
+  // to the location already shown unless it hands over new params: a fresh
+  // request makes it a new visit.
+  handle.replace({
+    next: {
+      type: 'component',
+      id: 'agents',
+      params: { agentPageRequest: crypto.randomUUID() },
+    },
+    mergeHistory: true,
+  });
 }

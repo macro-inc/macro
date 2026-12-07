@@ -102,7 +102,7 @@ async function body(request: IncomingMessage): Promise<Buffer> {
  */
 export async function startFileStore(deck: string) {
   const deckBytes = readFileSync(
-    `${root}crates/pptx_engine/tests/corpus/${deck}`
+    `${root}crates/engines/pptx/pptx_engine/tests/corpus/${deck}`
   );
   const documents = new Map<string, Buffer[]>();
   const versions = (id: string) => {

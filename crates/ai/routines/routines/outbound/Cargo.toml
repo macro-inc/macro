@@ -1,0 +1,25 @@
+[package]
+name = "routines_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+chrono = { workspace = true }
+macro_tower_layers = { workspace = true }
+macro_user_id = { workspace = true }
+reqwest = { workspace = true }
+routines_core = { workspace = true, default-features = false }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+macro_auth = { workspace = true }
+
+[dev-dependencies]
+ai_toolset = { workspace = true }
+routine_program = { workspace = true }
+routines_inbound = { workspace = true, default-features = false }
+tokio = { workspace = true }

@@ -166,8 +166,7 @@ An empty worker startup error does not by itself establish that the tab is stale
 While a reply streams, the transcript follows its end. Pressing a disclosure in
 it (a tool group, a tool row, a thought) stops following, so what you open stays
 under the pointer while text keeps arriving below; scrolling back to the bottom
-or the jump-to-latest button follows again. The backend-free desktop/phone check
-is `bunx playwright test --config apps/web/src/features/block-agent/browser-test/playwright.config.ts transcript.browser.e2e.ts`.
+or the jump-to-latest button follows again.
 
 Repeat from Home, Agents, and the create menu with an already-ready session.
 The first prompt can be accepted before its destination mounts; navigating into
@@ -517,8 +516,7 @@ the shimmer.
   phone the section heads the Agents list and its rows and `+` open the DM,
   or the creator, as a page; for a viewer who can invite, that `+` is the
   list's one create control (no **New agent** bubble beside it). Teammates' DMs are listed here,
-  not in Chat. Backend-free regression:
-  `bunx playwright test --config src/features/agents-view/browser-test/teammate-agents/playwright.config.ts`.
+  not in Chat.
 
 - If session creation fails, the session view shows **Unable to start this agent**
   with the service's reason. Repository access requires a GitHub connection to
@@ -727,7 +725,7 @@ the shimmer.
   resumed after the change) runs on its replacement: Haiku 4.5 on Haiku 5.5,
   GPT-6.1 Sol, GPT-5.6 and GPT-5.5 on GPT-6.2 Sol, the minis on GPT-6 Luna,
   and Gemini 3.8 Flash on Gemini 4 Hydrogen
-  (`chat::domain::models::RETIRED_MODELS`, mirrored by the web's
+  (`ai_chat_core::models::RETIRED_MODELS`, mirrored by the web's
   `RETIRED_MODELS`).
   Selecting a model here selects
   the default runtime and applies that model to the next send, hiding the repository controls while keeping the mode bar visible.
@@ -915,7 +913,7 @@ the shimmer.
   This works in herdr 0.9 and in the herdr app (herdr-core, which names its `hc` in each terminal's `HC_BIN`),
   where session tabs open in macrod's space. Under herdr-core, Codex reports no
   status, so its permission prompts must be answered in Herdr; see "Herdr
-  versions" in `crates/coding_agent_worker/README.md`.
+  versions" in `crates/ai/teammates/macrod/README.md`.
   Native Herdr sessions offer `/compact`, `/init`, and `/fast` in the slash menu;
   Codex also offers `/ultrafast`. Macro confirms delivery of speed commands;
   check their result and any confirmation in Herdr. For Claude, use `/fast on`
@@ -2552,10 +2550,9 @@ must stay hidden; subsequent live messages must still appear.
   becomes the next user message in the transcript.
 - Keyboard: Up at the very start of the composer input opens the bottom
   (next-to-send) queue row for editing; further Up presses walk toward newer entries,
-  Down walks back and past the bottom row returns to the input. The queued-message
-  fixture at `apps/web/src/features/block-agent/browser-test/queued.html` renders
-  these rows over the real composer, with `?count=N` entries. With an empty composer the
-  busy action is Stop, and a plain Enter steers the top (newest) row, once per press;
+  Down walks back and past the bottom row returns to the input. With an empty
+  composer the busy action is Stop, and a plain Enter steers the top (newest)
+  row, once per press;
   otherwise the queue drains in order, oldest first,
   as each turn ends. Steer on a queued row is the interrupt for that one message. Each
   Steer shows its message as a pending bubble at once and drops its row; consecutive
@@ -2576,7 +2573,7 @@ must stay hidden; subsequent live messages must still appear.
   shows the agent's rule text as its tooltip. `More options` holds any further
   remembered choices with their full rule text. Native Herdr sessions (Claude
   Code or Codex in herdr) offer `Always allow` for recognized approval
-  dialogs; see `crates/coding_agent_worker/README.md`. Channel Magic Chips expose the same
+  dialogs; see `crates/ai/teammates/macrod/README.md`. Channel Magic Chips expose the same
   approval card in place of their loading state, alongside existing questions.
   Only authenticated users with **Edit** or **Owner** session access may answer;
   bot, harness, and internal-service credentials cannot approve on their behalf.
@@ -2929,6 +2926,10 @@ Multiple drafts appear as a deck with subtle card edges behind the active compos
 The position button opens a searchable list of recipients/subjects or event
 titles/times. Only the active composer is mounted. A single email or event has no
 deck header, position counter, navigation, or batch action.
+Opening an email review imports its body locally without saving an edit.
+Verify this with both Markdown and saved HTML: wait beyond the edit debounce,
+then reload; neither open should write. Typing still saves, and sending an
+untouched Markdown draft must save its rendered HTML before submission.
 Navigation and batch submission save the visible editor first. In an import plan,
 untick every source, tick them back, then approve immediately: the imported set
 must match the restored selections. Repeat while the exclusion save is still in
