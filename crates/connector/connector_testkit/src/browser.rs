@@ -178,8 +178,9 @@ impl Browser {
     }
 }
 
-/// `url` with any `code` value hidden: the vendor's, not the service's.
-fn redacted(url: &Url) -> Url {
+/// `url` with any `code` value hidden: the vendor's, not the service's. A
+/// vendor's redirect back to the service carries no other secret.
+pub(crate) fn redacted(url: &Url) -> Url {
     let mut out = url.clone();
     if url.query_pairs().any(|(k, _)| k == "code") {
         let pairs: Vec<(String, String)> = url

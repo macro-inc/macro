@@ -583,11 +583,163 @@ async fn the_wrong_client_auth_style_is_invalid_client() {
     assert_eq!(res.status(), 401);
     assert_eq!(body(&res)["error"], "invalid_client");
 
-    // Both at once, and a wrong secret, are refused too.
+    // Both at once (a Basic header and `client_secret` in the body) is
+    // refused whichever style the profile wants, even with the right secret.
+    for (r, url, code, form) in [
+        (
+            &notion,
+            NOTION_TOKEN,
+            notion.notion_code("alice"),
+            &form[..3],
+        ),
+        (&google, GOOGLE_TOKEN, google.google_code(), &form[..]),
+    ] {
+        let (id, secret) = r.client();
+        let mut both: Vec<(&str, &str)> = form.to_vec();
+        both[1] = ("code", &code);
+        both.extend([
+            ("client_id", id.as_str()),
+            ("client_secret", secret.as_str()),
+        ]);
+        let res = r.post_form(url, &both, &Auth::Basic(&id, &secret)).await;
+        assert_eq!(res.status(), 401, "{}: both styles at once", r.name);
+        assert_eq!(body(&res)["error"], "invalid_client", "{}", r.name);
+        assert_eq!(r.stats().code_exchanges, 0, "{}", r.name);
+    }
+
+    // The right style with a wrong secret is refused too.
     let res = google
         .post_form(GOOGLE_TOKEN, &form, &Auth::Post(&id, "wrong"))
         .await;
+    assert_eq!(res.status(), 401);
     assert_eq!(body(&res)["error"], "invalid_client");
+}
+
+/// Two refreshes of one rotating grant by a client without a lock: each
+/// reads the stored refresh token, sends it, and stores the answer. The
+/// vendor yields around its token endpoint, so on one thread the second
+/// read happens before the first refresh lands, and the second is refused.
+#[tokio::test]
+async fn refreshes_without_a_lock_race_even_on_one_thread() {
+    let r = rig_mode(modes::oauth_pkce_rotating());
+    let res = r.google_exchange(&r.google_code(), Some(VERIFIER)).await;
+    let stored = std::sync::Mutex::new(body(&res)["refresh_token"].as_str().unwrap().to_owned());
+    let refresh = || async {
+        let token = stored.lock().unwrap().clone();
+        let res = r.google_refresh(&token).await;
+        if let Some(fresh) = body(&res)["refresh_token"].as_str() {
+            *stored.lock().unwrap() = fresh.to_owned();
+        }
+        res.status().as_u16()
+    };
+    let (a, b) = tokio::join!(refresh(), refresh());
+    let mut statuses = [a, b];
+    statuses.sort_unstable();
+    assert_eq!(statuses, [200, 400], "one refresh sent a spent token");
+    let s = r.stats();
+    assert_eq!((s.refreshes, s.refused_refreshes), (1, 1));
+}
+
+#[tokio::test]
+async fn a_rotated_client_secret_is_invalid_client_while_grants_live_on() {
+    const NOTION_REVOKE: &str = "https://api.notion.com/v1/oauth/revoke";
+    // Basic style, with a retired client: code exchange, refresh and an
+    // authenticated revocation are all refused with the secret Macro holds.
+    let r = rig(modes::oauth_code().profile.retired_clients(1));
+    let (id, secret) = r.client();
+    let retired = r.secrets.clients.clone().unwrap().retired[0].clone();
+    let retired_secret = retired.secret.clone().unwrap().0;
+    let (access, refresh) = r.notion_tokens("alice").await;
+    let pending = r.notion_code("alice");
+    let before = r.stats();
+    r.controls().rotate_client_secret();
+
+    let res = r.notion_exchange(&pending).await;
+    assert_eq!(res.status(), 401, "code exchange");
+    assert_eq!(body(&res)["error"], "invalid_client");
+    let form = [
+        ("grant_type", "refresh_token"),
+        ("refresh_token", refresh.as_str()),
+    ];
+    for (client, client_secret) in [(&id, &secret), (&retired.id.0, &retired_secret)] {
+        let res = r
+            .post_form(NOTION_TOKEN, &form, &Auth::Basic(client, client_secret))
+            .await;
+        assert_eq!(res.status(), 401, "refresh as {client}");
+        assert_eq!(body(&res)["error"], "invalid_client", "{client}");
+    }
+    let res = r
+        .post_form(
+            NOTION_REVOKE,
+            &[("token", &refresh)],
+            &Auth::Basic(&id, &secret),
+        )
+        .await;
+    assert_eq!(res.status(), 401, "authenticated revocation");
+    assert_eq!(body(&res)["error"], "invalid_client");
+
+    assert_eq!(
+        r.notion_me(&access).await.status(),
+        200,
+        "the grant lives on"
+    );
+    let after = r.stats();
+    assert_eq!(
+        (
+            after.code_exchanges,
+            after.refreshes,
+            after.refused_refreshes,
+            after.revocations,
+            after.live_grants
+        ),
+        (
+            before.code_exchanges,
+            before.refreshes,
+            before.refused_refreshes,
+            before.revocations,
+            before.live_grants
+        ),
+        "nothing was exchanged, refreshed, refused as a grant or revoked"
+    );
+
+    // Body style: a refresh is refused the same way, not as a dead grant.
+    let g = rig_mode(modes::oauth_pkce_rotating());
+    let res = g.google_exchange(&g.google_code(), Some(VERIFIER)).await;
+    let tokens = body(&res);
+    let access = tokens["access_token"].as_str().unwrap().to_owned();
+    let refresh = tokens["refresh_token"].as_str().unwrap().to_owned();
+    g.controls().rotate_client_secret();
+    let res = g.google_refresh(&refresh).await;
+    assert_eq!(res.status(), 401);
+    assert_eq!(body(&res)["error"], "invalid_client");
+    assert_eq!(g.google_me(&access).await.status(), 200);
+    let s = g.stats();
+    assert_eq!((s.refreshes, s.refused_refreshes, s.live_grants), (0, 0, 1));
+
+    // An app: the installing user's sign-in is refused; installation tokens
+    // are minted with the app's key, not the client secret, and still are.
+    let a = rig_mode(modes::app_install());
+    let install = url_with(
+        "https://github.com/apps/connector-test/installations/new",
+        &[("state", "s1")],
+    );
+    let q = query(
+        &a.vendor
+            .browse(&install, &Consent::approve("alice"))
+            .unwrap(),
+    );
+    a.controls().rotate_client_secret();
+    let (id, secret) = a.client();
+    let res = a
+        .post_form(
+            "https://github.com/login/oauth/access_token",
+            &[("code", &q["code"])],
+            &Auth::Basic(&id, &secret),
+        )
+        .await;
+    assert_eq!(res.status(), 401, "the user's sign-in");
+    assert_eq!(body(&res)["error"], "invalid_client");
+    assert_eq!(mint(&a, &app_key_der(&a), "4200").await.status(), 201);
 }
 
 #[tokio::test]

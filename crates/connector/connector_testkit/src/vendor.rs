@@ -242,27 +242,48 @@ impl FakeVendor {
         state.stats(v)
     }
 
-    fn handle(&self, req: http::Request<Bytes>) -> Handled {
+    /// Answers one request. Around a request to a token endpoint (code
+    /// exchange, refresh, client credentials, an installation token, DCR)
+    /// the task yields twice: before the vendor reads the request's
+    /// credential and after it has spent it, so concurrent refreshes of one
+    /// grant interleave on every run, even on one thread, and a pipeline
+    /// that refreshes without its lock is caught. The vendor's own state
+    /// changes atomically under its lock, so the answers don't depend on
+    /// the interleaving.
+    async fn answer(&self, req: http::Request<Bytes>) -> Handled {
+        let seen = Self::seen(req);
+        let issues_tokens = self.lock().issues_tokens(&seen);
+        if issues_tokens {
+            // A scheduling point, not a wait: other tasks run here.
+            tokio::task::yield_now().await;
+        }
+        let handled = self.lock().handle(&seen);
+        if issues_tokens {
+            tokio::task::yield_now().await;
+        }
+        handled
+    }
+
+    fn seen(req: http::Request<Bytes>) -> Seen {
         let (parts, body) = req.into_parts();
         let text = parts.uri.to_string();
         let url = Url::parse(&text)
             .or_else(|_| Url::parse(&format!("relative:{text}")))
             .or_else(|_| Url::parse("relative:unparsable"))
             .expect("a fixed URL parses");
-        let seen = Seen {
+        Seen {
             method: parts.method,
             url,
             headers: parts.headers,
             body,
-        };
-        self.lock().handle(&seen)
+        }
     }
 }
 
 #[async_trait]
 impl Transport for FakeVendor {
     async fn send(&self, req: http::Request<Bytes>) -> Result<http::Response<Bytes>> {
-        match self.handle(req) {
+        match self.answer(req).await {
             Handled::Refused => Err(Error::Unavailable),
             Handled::Answer(res, _) => Ok(res),
         }
@@ -270,7 +291,7 @@ impl Transport for FakeVendor {
 
     /// Like `send`, with the body arriving as the vendor's [`StreamMode`] says.
     async fn stream(&self, req: http::Request<Bytes>) -> Result<http::Response<Body>> {
-        match self.handle(req) {
+        match self.answer(req).await {
             Handled::Refused => Err(Error::Unavailable),
             Handled::Answer(res, mode) => Ok(res.map(|b| wire::body(b, mode))),
         }
@@ -526,12 +547,16 @@ impl Controls {
     }
 
     /// The vendor changes the secret of its current client (and of every
-    /// retired one), so the secret Macro holds is refused at the token
-    /// endpoint with `401 invalid_client`: Macro's own credential is wrong,
-    /// not the user's grant. Grants and their tokens live on.
+    /// retired one, and of any client registered by DCR), so the secret
+    /// Macro holds is refused at the token endpoint with `401
+    /// invalid_client`: on code exchange, refresh, an app's user sign-in,
+    /// and revocation when it authenticates. Macro's own credential is
+    /// wrong, not the user's grant: grants and their tokens live on, and API
+    /// calls with a live token still work. A public client has no secret to
+    /// change, and a client-credentials form's client is the user's own,
+    /// so neither is touched.
     pub fn rotate_client_secret(&self) {
-        let _ = &self.vendor;
-        todo!("Controls::rotate_client_secret")
+        self.with(|s, v| s.rotate_client_secrets(v));
     }
 
     /// Turns refresh-token rotation on or off from now on.
