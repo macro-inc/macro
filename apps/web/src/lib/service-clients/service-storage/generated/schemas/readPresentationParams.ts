@@ -4,10 +4,11 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { SlideNumber } from './slideNumber';
 
 export type ReadPresentationParams = {
   /**
    * 1-based slide numbers to read; omit for the whole deck.
    */
-  slide?: number[];
+  slide?: SlideNumber[];
 };

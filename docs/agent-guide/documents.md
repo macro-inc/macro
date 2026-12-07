@@ -1839,8 +1839,20 @@ it changed the same way (not for `saveAs`). The model sees those images only
 in that turn; the conversation keeps only the stored renders' file ids. Their
 chat tool rows (**Looked at presentation**, **Edit presentation**) expand to
 the rendered slides, loaded from `GET /documents/{id}/presentation/renders/{fileId}`
-with the viewer's access to the deck. SDK programs render with
-`document.renderPresentation({ slides })`.
+with the viewer's access to the deck.
+
+Code Mode programs work on a deck through `macro.documents.presentation(document)`
+(also what `macro.documents.createPresentation({ name })` returns): `read({ slides? })`
+returns structured data from `GET /documents/{id}/presentation/structure`: the
+`version`, layouts with their placeholder types, theme, and each slide's shapes
+with the ids edit operations take. A read of several slides over 60,000 bytes is
+refused (400) with the slide ranges to read separately; one slide is always
+returned, however large. `applyEdits(operations, { expectedVersion? })`
+posts to `/presentation/edits` and returns the new `version` and `created` ids;
+with `expectedVersion`, a newer saved version answers 409 and a version that does
+not exist yet 400; neither saves anything. `describe()`
+is the text description, `render({ slides })` the PNGs, and `copyEdited(name, …)`
+an edited copy.
 
 New decks come from `POST /documents/create_presentation`
 (`{documentName, projectId?}` → `{documentId}`), `CreateDocument` with
