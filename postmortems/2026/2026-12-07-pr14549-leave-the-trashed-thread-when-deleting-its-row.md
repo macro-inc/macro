@@ -1,6 +1,6 @@
 ---
-pr: 0
-title: "fix(mail): follow the next thread after trashing its open row"
+pr: 14549
+title: "fix(mail): leave the trashed thread when deleting its row"
 date: 2026-12-07
 area: "mail"
 crates:
@@ -17,9 +17,9 @@ severity: user-facing
 source: written
 ---
 
-# fix(mail): follow the next thread after trashing its open row
+# fix(mail): leave the trashed thread when deleting its row
 
-[#0](https://github.com/macro-inc/macro/pull/0), not yet merged.
+[#14549](https://github.com/macro-inc/macro/pull/14549), not yet merged.
 
 ## Symptom
 
