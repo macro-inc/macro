@@ -185,6 +185,17 @@ describe('notificationMessageParts', () => {
     ]);
   });
 
+  it('keeps a sourced notification Cursor wrapped as its card, and one a person sent', () => {
+    const wrapped = `<timestamp>Monday</timestamp>\n${NOTIFICATION}\n<user_query>Review CI.</user_query>`;
+    expect(rows('user', wrapped)).toEqual([
+      { kind: 'text', text: NOTIFICATION },
+    ]);
+    expect(rows('person', NOTIFICATION)).toEqual([
+      { kind: 'text', text: NOTIFICATION },
+    ]);
+    expect(rows('person', wrapped)).toBeUndefined();
+  });
+
   it('never hides a prompt someone sent, even one shaped like a report', () => {
     expect(
       rows(

@@ -49,13 +49,16 @@ const NOTIFICATION_ONLY = new RegExp(
   String.raw`^\s*(?:${NOTIFICATION.source}\s*)+$`
 );
 const SOURCE = /(?:^|\s)source\s*=\s*"/;
+/** What Cursor puts around a prompt it writes: when, and what to do next. */
+const TIMESTAMP = /^\s*<timestamp>[^<]*<\/timestamp>/;
+const USER_QUERY =
+  /<user_query>(?:(?!<\/?user_query\b)[\s\S])*<\/user_query>\s*$/;
 /**
- * A report of finished work: Cursor's timestamp, a sourceless notification
- * and the follow-up it asks for. The notification runs to the last closing
- * tag, because a task's detail is its own output and may quote one.
+ * A report of finished work: a sourceless notification. It runs to the last
+ * closing tag, because a task's detail is its own output and may quote one.
  */
 const TASK_REPORT =
-  /^\s*(?:<timestamp>[^<]*<\/timestamp>\s*)?<system_notification>([\s\S]*)<\/system_notification>\s*(?:<user_query>(?:(?!<\/?user_query\b)[\s\S])*<\/user_query>\s*)?$/;
+  /^\s*<system_notification>([\s\S]*)<\/system_notification>\s*$/;
 const TASK_FIELD = /^(kind|status|title):[ \t]*(.*)$/;
 
 /** Cursor's status words, as the task statuses a report row knows. */
@@ -96,11 +99,15 @@ function taskRow(fields: Record<string, string>): MessagePart {
  * The rows for a notification's `<task>` reports. Only a task's fields
  * before `detail:` are read, and a task ends at a `</task>` line followed by
  * the next `<task>` or the end: the detail is the task's own output and may
- * quote either tag.
+ * quote either tag. Output that quotes a `</task>` line right before a
+ * `<task>` line still splits the report: the text alone cannot tell them
+ * apart, and the cost is one extra row.
  */
 function taskRows(body: string): MessagePart[] {
-  const lines = body.split('\n').map((line) => line.trim());
-  const next = (from: number) => lines.slice(from).find((line) => line !== '');
+  const lines = body
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
   const rows: MessagePart[] = [];
   let fields: Record<string, string> | undefined;
   let inDetail = false;
@@ -112,7 +119,7 @@ function taskRows(body: string): MessagePart[] {
       }
       continue;
     }
-    const after = next(index + 1);
+    const after = lines[index + 1];
     if (line === '</task>' && (after === undefined || after === '<task>')) {
       rows.push(taskRow(fields));
       fields = undefined;
@@ -139,14 +146,18 @@ function notificationParts(
   text: string,
   nobodySent: boolean
 ): MessagePart[] | undefined {
-  const report = nobodySent ? TASK_REPORT.exec(text) : null;
+  // Only Cursor's own prompt loses its wrapper: a person's query stays.
+  const body = nobodySent
+    ? text.replace(TIMESTAMP, '').replace(USER_QUERY, '')
+    : text;
+  const report = nobodySent ? TASK_REPORT.exec(body) : null;
   if (report) {
     const rows = taskRows(report[1]!);
     if (rows.length > 0) return rows;
   }
-  if (!NOTIFICATION_ONLY.test(text)) return undefined;
+  if (!NOTIFICATION_ONLY.test(body)) return undefined;
   const parts: MessagePart[] = [];
-  for (const [whole, attributes] of text.matchAll(NOTIFICATION)) {
+  for (const [whole, attributes] of body.matchAll(NOTIFICATION)) {
     if (!SOURCE.test(attributes!)) return undefined;
     parts.push({ kind: 'text', text: whole });
   }
