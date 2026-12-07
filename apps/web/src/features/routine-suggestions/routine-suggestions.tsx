@@ -484,10 +484,17 @@ function RoutinesDiscoverPage(props: {
   const templatesOnly = () => !suggestionsEnabled() || list.source.failed();
   const all = () => (templatesOnly() ? list.templates() : loaded());
   // Every pick is on this page, so the ones loaded while it's open are seen.
+  // The query updates the array in place, so read the picks while tracking.
   createEffect(
-    on(list.source.suggestions, (suggestions) => {
-      if (suggestions) props.onShown(forYouPicks(suggestions));
-    })
+    on(
+      () => {
+        const suggestions = list.source.suggestions();
+        return suggestions && forYouPicks(suggestions);
+      },
+      (picks) => {
+        if (picks) props.onShown(picks);
+      }
+    )
   );
   const [area, setArea] = createSignal<AreaFilter>('all');
   const areas = createMemo(() => {

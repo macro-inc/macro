@@ -11,6 +11,7 @@ import {
 } from '@components/app/mobile/MobileListSearchField';
 import { PillTabs } from '@components/app/mobile/PillTabs';
 import { MobileHeader } from '@components/app/mobile-header/mobile-header';
+import { useSplitBackInterceptor } from '@components/app/split-layout/back-interceptor';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { triggerFocusInput } from '@core/directive/focusInput';
 import { useAndroidBackNavigation } from '@core/mobile/androidBack';
@@ -36,6 +37,13 @@ function RoutineSearchField(props: {
   let input: HTMLInputElement | undefined;
   let selectOnFocus = untrack(() => props.restored);
   useMobileListSearchEscape({ input: () => input, onLeave: props.onLeave });
+  // Back in a split pane leaves the search before it leaves Routines.
+  const panel = useSplitPanel();
+  useSplitBackInterceptor(() => {
+    if (panel?.isPanelActive() === false) return false;
+    props.onLeave();
+    return true;
+  });
   const keepFocus = (event: Event) => event.preventDefault();
 
   return (
