@@ -54,6 +54,7 @@ macro_db_migrator = { workspace = true }
 macro_user_id = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util"] }
 tokio-util = { workspace = true }
+tracing-subscriber = { workspace = true }
 trigger_context = { workspace = true }
 uuid = { workspace = true }
 agent_fold_core = {workspace = true, default-features = false}

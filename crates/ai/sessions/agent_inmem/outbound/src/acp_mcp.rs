@@ -25,8 +25,11 @@ use tracing::Instrument as _;
 
 use agent_inmem_core::mcp::{MACRO_INTERNAL_MCP_NAME, McpToolConnector};
 
+mod origin;
 #[cfg(test)]
 mod test;
+
+use origin::{InSpan, Origin};
 
 /// Where one advertised header goes on the rmcp transport.
 #[derive(Debug, PartialEq, Eq)]
@@ -239,6 +242,8 @@ struct CachedServer {
     name: String,
     client: Arc<McpServer>,
     tools: Vec<Tool>,
+    /// The span its requests run in: the turn that last took it.
+    origin: Origin,
 }
 
 /// What distinguishes one pooled session from another.
@@ -422,6 +427,8 @@ fn take_ready(state: &mut PoolState, key: &ServerKey) -> Option<ListedServer> {
         return None;
     };
     *touched = Instant::now();
+    // This turn's requests to it join this turn's trace.
+    cached.origin.set_current();
     Some(listed_from(cached))
 }
 
@@ -434,7 +441,14 @@ async fn open_server<Client>(
 where
     Client: StreamableHttpClient + Send + Sync,
 {
-    let transport = StreamableHttpClientTransport::with_client(client.clone(), config);
+    let origin = Origin::current();
+    let transport = StreamableHttpClientTransport::with_client(
+        InSpan {
+            inner: client.clone(),
+            origin: origin.clone(),
+        },
+        config,
+    );
     let running = match client_info()
         .serve(transport)
         .instrument(tracing::info_span!("agent.mcp.initialize", server = %name))
@@ -457,6 +471,7 @@ where
             name: name.to_owned(),
             client: Arc::new(running),
             tools,
+            origin,
         })),
         Err(error) => {
             tracing::warn!(server = %name, error = ?error, "failed to list tools; skipping the server");

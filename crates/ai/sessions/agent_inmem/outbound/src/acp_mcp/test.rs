@@ -46,6 +46,8 @@ fn json_response(status: StatusCode, body: Value) -> ProxyResponse {
 /// open so two callers overlap.
 struct StubEgress {
     initializes: AtomicUsize,
+    /// The span each request reached the proxy in, by name.
+    spans: std::sync::Mutex<Vec<Option<&'static str>>>,
     /// When set, `initialize` waits until the sender publishes `true`.
     hold: Option<tokio::sync::watch::Receiver<bool>>,
     started: tokio::sync::Notify,
@@ -55,6 +57,7 @@ impl StubEgress {
     fn open() -> Arc<Self> {
         Arc::new(Self {
             initializes: AtomicUsize::new(0),
+            spans: std::sync::Mutex::default(),
             hold: None,
             started: tokio::sync::Notify::new(),
         })
@@ -63,6 +66,7 @@ impl StubEgress {
     fn held(hold: tokio::sync::watch::Receiver<bool>) -> Arc<Self> {
         Arc::new(Self {
             initializes: AtomicUsize::new(0),
+            spans: std::sync::Mutex::default(),
             hold: Some(hold),
             started: tokio::sync::Notify::new(),
         })
@@ -80,6 +84,10 @@ impl EgressService for StubEgress {
         _target: EgressTarget,
         request: ProxyRequest,
     ) -> Result<ProxyResponse, EgressError> {
+        self.spans
+            .lock()
+            .unwrap()
+            .push(tracing::Span::current().metadata().map(|meta| meta.name()));
         if *request.method() != http::Method::POST {
             let mut response = http::Response::new(empty_body());
             *response.status_mut() = StatusCode::METHOD_NOT_ALLOWED;
@@ -339,5 +347,29 @@ async fn pool_evicts_oldest_when_at_capacity() {
             .lock()
             .entries
             .contains_key(&prepare(&server("bounded", "token-0")).0)
+    );
+}
+
+/// rmcp sends from its own task, outside any span; each request still
+/// reaches the proxy in the span of the turn that dialed or took the
+/// session, so the proxy's spans join that turn's trace.
+#[tokio::test]
+async fn requests_reach_the_proxy_in_the_dialing_turns_span() {
+    let _subscriber = tracing::subscriber::set_default(tracing_subscriber::registry());
+    tracing::callsite::rebuild_interest_cache();
+    let egress = StubEgress::open();
+    let connector = connector(Arc::clone(&egress));
+
+    connector
+        .connect(vec![server("hubspot", "session-token")])
+        .instrument(tracing::info_span!("turn"))
+        .await
+        .expect("tools");
+
+    let spans = egress.spans.lock().unwrap().clone();
+    assert!(!spans.is_empty());
+    assert!(
+        spans.iter().all(Option::is_some),
+        "every request ran in a span: {spans:?}"
     );
 }

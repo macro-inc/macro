@@ -20,12 +20,18 @@ use tracing::Instrument as _;
 use {connectors_outbound::guarded_http, connectors_outbound::guarded_http::AddressPolicy};
 
 mod traced_client;
-use traced_client::TracedClient;
+use traced_client::{Origin, TracedClient};
 #[cfg(test)]
 mod test;
 
 type Client = rmcp::service::RunningService<rmcp::RoleClient, ClientConfig>;
-type Connection = Arc<OnceCell<Arc<Client>>>;
+/// A pooled session, and the span its requests run in.
+struct Pooled {
+    client: OnceCell<Arc<Client>>,
+    origin: Origin,
+}
+
+type Connection = Arc<Pooled>;
 
 #[derive(Hash, PartialEq, Eq)]
 struct AccountSession {
@@ -51,7 +57,7 @@ impl HttpActorMcpTransport {
         let client = with_timeouts(guarded_http::client_builder(policy))?;
         Ok(Self {
             policy,
-            client: TracedClient(client),
+            client: TracedClient::new(client),
             trusted: None,
             sessions: Mutex::new(lru::LruCache::new(
                 NonZeroUsize::new(128).expect("pool capacity is positive"),
@@ -65,7 +71,7 @@ impl HttpActorMcpTransport {
     /// only its host and follows no redirect.
     pub fn with_trusted_service(mut self, service: TrustedService) -> Result<Self, EgressError> {
         let client = with_timeouts(guarded_http::pinned_client_builder(service.host()))?;
-        self.trusted = Some((service, TracedClient(client)));
+        self.trusted = Some((service, TracedClient::new(client)));
         Ok(self)
     }
 
@@ -120,32 +126,43 @@ impl HttpActorMcpTransport {
                 EgressError::Internal(rootcause::report!("MCP session pool poisoned"))
             })?;
             if let Some(connection) = sessions.get(&key)
-                && !connection.get().is_some_and(|client| client.is_closed())
+                && !connection
+                    .client
+                    .get()
+                    .is_some_and(|client| client.is_closed())
             {
                 Arc::clone(connection)
             } else {
-                let cell = Arc::new(OnceCell::new());
-                sessions.put(key, Arc::clone(&cell));
-                cell
+                let pooled = Arc::new(Pooled {
+                    client: OnceCell::new(),
+                    origin: Origin::default(),
+                });
+                sessions.put(key, Arc::clone(&pooled));
+                pooled
             }
         };
-        cell.get_or_try_init(|| {
-            async {
-                let transport = StreamableHttpClientTransport::with_client(client, config);
-                let client = tokio::time::timeout(
-                    std::time::Duration::from_secs(30),
-                    mcp_toolset::client_info().serve(transport),
-                )
-                .await
-                .map_err(|error| EgressError::Upstream(rootcause::report!(error).into()))?
-                .map_err(|error| EgressError::Upstream(rootcause::report!(error).into()))?;
-                Ok(Arc::new(client))
-            }
-            // A new upstream session's handshake, apart from the call it serves.
-            .instrument(tracing::info_span!("connected_app.mcp_connect"))
-        })
-        .await
-        .cloned()
+        // The session's requests, its handshake and listings included, join
+        // this exchange's trace.
+        cell.origin.set_current();
+        let client = client.for_session(cell.origin.clone());
+        cell.client
+            .get_or_try_init(|| {
+                async {
+                    let transport = StreamableHttpClientTransport::with_client(client, config);
+                    let client = tokio::time::timeout(
+                        std::time::Duration::from_secs(30),
+                        mcp_toolset::client_info().serve(transport),
+                    )
+                    .await
+                    .map_err(|error| EgressError::Upstream(rootcause::report!(error).into()))?
+                    .map_err(|error| EgressError::Upstream(rootcause::report!(error).into()))?;
+                    Ok(Arc::new(client))
+                }
+                // A new upstream session's handshake, apart from the call it serves.
+                .instrument(tracing::info_span!("connected_app.mcp_connect"))
+            })
+            .await
+            .cloned()
     }
 }
 
