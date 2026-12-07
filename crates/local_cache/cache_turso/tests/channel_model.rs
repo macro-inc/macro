@@ -2,11 +2,11 @@
 //! storage, reopened on every reload.
 #![cfg(not(target_arch = "wasm32"))]
 
-#[path = "../../cache-core/tests/support/channel_device.rs"]
+#[path = "../../cache_core/tests/support/channel_device.rs"]
 mod channel_device;
-#[path = "../../cache-core/tests/support/channel_model.rs"]
+#[path = "../../cache_core/tests/support/channel_model.rs"]
 mod channel_model;
-#[path = "../../cache-core/tests/support/channel_server.rs"]
+#[path = "../../cache_core/tests/support/channel_server.rs"]
 mod channel_server;
 
 use cache_turso::{TursoFileDatabase, TursoStorage, TursoStorageCloseOutcome};
