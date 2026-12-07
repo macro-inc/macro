@@ -1,0 +1,69 @@
+infra/k8s/observability/cluster/manifests/prod/forgejo/NetworkPolicy-forgejo.yaml
+  s_0c44685a1c8918::t_bff6f9cbde7509 1-54
+infra/k8s/observability/cluster/README.md
+  s_0c44685a1c8918::t_203d26b4101ba2 918-921
+  s_0c44685a1c8918::t_0c5896df789efe 956
+  s_0c44685a1c8918::t_1257f184acbc46 19
+  s_0c44685a1c8918::t_89951f06ce98f3 130-134,141,145,852-861,865-891,893-917,922-933,939,946-949,951
+  s_0c44685a1c8918::t_9480d3e9999003 29,37,862-864,934-938,940-945,950,952
+  s_0c44685a1c8918::t_0102411d18790f 892,953-955
+infra/k8s/observability/cluster/manifests/prod/apps/Application-forgejo.yaml
+  s_0c44685a1c8918::t_bff6f9cbde7509 1-23
+infra/k8s/observability/cluster/env/prod.nix
+  s_0c44685a1c8918::t_14d77e5094719f 93-102
+infra/k8s/observability/cluster/manifests/prod/forgejo/Service-forgejo-http.yaml
+  s_0c44685a1c8918::t_bff6f9cbde7509 1-24
+infra/k8s/observability/cluster/modules/forgejo.nix
+  s_0c44685a1c8918::t_f45d118d8b163f 493-495,611
+  s_0c44685a1c8918::t_08a6c9684debfc 515-517
+  s_0c44685a1c8918::t_0a5e6c84a2beee 1-102,105-264,274-276,278-434,438-476,480-492,496-514,518-609,612-651,653-749
+  s_0c44685a1c8918::t_25ee9120d7bbe5 265-273,277
+  s_0c44685a1c8918::t_64dae236f853a0 435-437,477-479
+  s_0c44685a1c8918::t_14d77e5094719f 103-104
+  s_0c44685a1c8918::t_bff6f9cbde7509 610
+  s_0c44685a1c8918::t_1f80e7ae67449f 652
+  s_0c44685a1c8918::t_1ce5e7594d7b0b 750
+infra/k8s/observability/cluster/manifests/prod/forgejo/ConfigMap-forgejo-rds-ca.yaml
+  s_0c44685a1c8918::t_bff6f9cbde7509 1-83
+infra/k8s/observability/cluster/modules/platform/reloader.nix
+  s_0c44685a1c8918::t_f27879de2f846b 1-12,17-23,57-58
+  s_0c44685a1c8918::t_dfbd595915da29 28-36,44-46,50-54
+  s_0c44685a1c8918::t_1f80e7ae67449f 37-43,47-49
+infra/k8s/observability/cluster/manifests/prod/forgejo/ServiceAccount-forgejo.yaml
+  s_0c44685a1c8918::t_bff6f9cbde7509 1-14
+infra/k8s/observability/cluster/modules/default.nix
+  s_0c44685a1c8918::t_14d77e5094719f 17-18
+infra/k8s/observability/cluster/manifests/prod/forgejo/NetworkPolicy-allow-dns.yaml
+  s_0c44685a1c8918::t_bff6f9cbde7509 1-22
+infra/k8s/observability/cluster/manifests/prod/forgejo/Secret-forgejo-inline-config.yaml
+  s_0c44685a1c8918::t_bff6f9cbde7509 1-81
+infra/k8s/observability/cluster/manifests/prod/forgejo/Namespace-forgejo.yaml
+  s_0c44685a1c8918::t_bff6f9cbde7509 1-11
+infra/k8s/observability/cluster/AGENTS.md
+  s_0c44685a1c8918::t_89951f06ce98f3 24
+  s_0c44685a1c8918::t_2cdeb56cefffe4 25
+infra/k8s/observability/cluster/manifests/prod/forgejo/Secret-forgejo-init.yaml
+  s_0c44685a1c8918::t_bff6f9cbde7509 1-41
+infra/k8s/observability/cluster/manifests/prod/forgejo/Secret-forgejo.yaml
+  s_0c44685a1c8918::t_bff6f9cbde7509 1-186
+infra/k8s/observability/cluster/manifests/prod/forgejo/Deployment-forgejo.yaml
+  s_0c44685a1c8918::t_bff6f9cbde7509 1-282
+infra/k8s/observability/cluster/manifests/prod/forgejo/NetworkPolicy-default-deny.yaml
+  s_0c44685a1c8918::t_bff6f9cbde7509 1-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0c146aca7273b5eb8013b931b2f5644f6893f00d",
+  "prompts": {},
+  "sessions": {
+    "s_0c44685a1c8918": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4063b88b-4cc7-49d6-aa2e-6d3f8f5628d2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
