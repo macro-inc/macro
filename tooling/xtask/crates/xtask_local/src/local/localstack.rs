@@ -6,6 +6,7 @@ use anyhow::{Context, Result};
 use aws_sdk_dynamodb::types as ddb_types;
 use aws_sdk_s3::types as s3_types;
 
+use super::connector::{self, KmsKey};
 use super::instance::{Instance, Port};
 use super::resources;
 
@@ -13,14 +14,15 @@ use super::resources;
 /// up a Tokio runtime so the orchestrator stays synchronous.
 pub fn provision(instance: &Instance) -> Result<()> {
     let url = format!("http://localhost:{}/", instance.port(Port::LocalStack));
+    let connector_key = connector::kms_key(instance)?;
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .context("building tokio runtime")?;
-    rt.block_on(provision_async(&url))
+    rt.block_on(provision_async(&url, &connector_key))
 }
 
-async fn provision_async(url: &str) -> Result<()> {
+async fn provision_async(url: &str, connector_key: &KmsKey) -> Result<()> {
     let cfg = macro_aws_config::local_aws_config(url).await;
 
     let sqs = aws_sdk_sqs::Client::new(&cfg);
@@ -37,7 +39,7 @@ async fn provision_async(url: &str) -> Result<()> {
         create_queues(&sqs),
         create_tables(&ddb),
         create_buckets(&s3),
-        create_kms_keys(&kms)
+        create_kms_keys(&kms, connector_key)
     );
     q?;
     t?;
@@ -69,7 +71,11 @@ async fn provision_async(url: &str) -> Result<()> {
 /// `InvalidCiphertextException`, exactly as real KMS does. So the binding that
 /// stops one user's ciphertext decrypting under another user's id is live
 /// locally too, and a local stack is a fair test of it.
-async fn create_kms_keys(kms: &aws_sdk_kms::Client) -> Result<()> {
+///
+/// The connector's key is the exception: it is made from the instance's fixed
+/// id and material ([`connector::kms_key`]), so after a restart the alias
+/// resolves to the same key and connections sealed before it still open.
+async fn create_kms_keys(kms: &aws_sdk_kms::Client, connector_key: &KmsKey) -> Result<()> {
     let existing = kms
         .list_aliases()
         .send()
@@ -116,12 +122,13 @@ async fn create_kms_keys(kms: &aws_sdk_kms::Client) -> Result<()> {
         {
             continue;
         }
-        let key = kms
-            .create_key()
-            .description(description)
-            .send()
-            .await
-            .context("creating local kms key")?;
+        let mut create = kms.create_key().description(description);
+        if alias == resources::CONNECTOR_KMS_ALIAS {
+            for tag in connector_key_tags(connector_key)? {
+                create = create.tags(tag);
+            }
+        }
+        let key = create.send().await.context("creating local kms key")?;
         let key_id = key
             .key_metadata()
             .map(|metadata| metadata.key_id())
@@ -137,6 +144,25 @@ async fn create_kms_keys(kms: &aws_sdk_kms::Client) -> Result<()> {
         )?;
     }
     Ok(())
+}
+
+/// LocalStack's tags for a key with a given id and material (stripped from
+/// the key's visible tags). LocalStack accepts a second `CreateKey` with an
+/// id that exists, so the alias check above is what keeps it to one.
+fn connector_key_tags(key: &KmsKey) -> Result<Vec<aws_sdk_kms::types::Tag>> {
+    [
+        ("_custom_id_", &key.id),
+        ("_custom_key_material_", &key.material),
+    ]
+    .into_iter()
+    .map(|(name, value)| {
+        aws_sdk_kms::types::Tag::builder()
+            .tag_key(name)
+            .tag_value(value)
+            .build()
+            .context("building a kms tag")
+    })
+    .collect()
 }
 
 async fn create_queues(sqs: &aws_sdk_sqs::Client) -> Result<()> {

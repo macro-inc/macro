@@ -3,7 +3,8 @@
 //! It runs like every other Rust service (runtime image, binary mounted at
 //! `/app/out`) with the stack's own infrastructure: a `connector` database on
 //! the stack's Postgres (created here, migrated by the service at boot) and
-//! the vault key [`resources::CONNECTOR_KMS_ALIAS`] in the stack's LocalStack.
+//! the vault key [`resources::CONNECTOR_KMS_ALIAS`] in the stack's LocalStack,
+//! made from the same id and material at every bring-up ([`kms_key`]).
 //! Its settings are the ones its own local run uses
 //! (`services/connector_service/local/run.sh`, README): the same secrets file
 //! rules, the same token issuer and audience, the same callback-forward
@@ -445,6 +446,58 @@ fn token_keys(instance: &Instance) -> Result<TokenKeys> {
         private_pem: std::fs::read_to_string(&private)?,
         public_keys_json,
     })
+}
+
+/// The connector's vault key in the stack's LocalStack: a fixed key id and
+/// key material, so the key behind [`resources::CONNECTOR_KMS_ALIAS`] is the
+/// same after a restart (LocalStack keeps no KMS state) and the rows the
+/// connector sealed before it still open.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KmsKey {
+    /// The key id (LocalStack's `_custom_id_` tag).
+    pub id: String,
+    /// 32 bytes, base64 (LocalStack's `_custom_key_material_` tag).
+    pub material: String,
+}
+
+/// The instance's vault key, its material made once in its artifact dir.
+pub fn kms_key(instance: &Instance) -> Result<KmsKey> {
+    let dir = instance.ensure_artifact_dir()?.join("connector");
+    kms_key_in(&dir)
+}
+
+/// [`kms_key`] for the material file in `dir`: made when missing, kept
+/// otherwise. The id is derived from the material, so each instance's key
+/// differs, and new material is a new key rather than the old id opening
+/// nothing.
+fn kms_key_in(dir: &Path) -> Result<KmsKey> {
+    std::fs::create_dir_all(dir)?;
+    let file = dir.join("kms-key-material");
+    if !file.exists() {
+        let output = Command::new("openssl")
+            .args(["rand", "-base64", "32"])
+            .output()
+            .context("generating the local connector KMS key material (run inside nix develop)")?;
+        if !output.status.success() {
+            bail!("openssl failed generating the local connector KMS key material");
+        }
+        std::fs::write(&file, &output.stdout)
+            .with_context(|| format!("writing {}", file.display()))?;
+    }
+    let material = std::fs::read_to_string(&file)
+        .with_context(|| format!("reading {}", file.display()))?
+        .trim()
+        .to_owned();
+    // 32 bytes are 44 base64 characters, one `=` of padding.
+    if material.len() != 44 || !material.ends_with('=') || material.ends_with("==") {
+        bail!(
+            "{} is not 32 bytes of base64; delete it to make a new key (rows sealed under the old one won't open)",
+            file.display()
+        );
+    }
+    let digest = Sha256::digest(material.as_bytes());
+    let id = uuid::Uuid::from_slice(&digest[..16])?.to_string();
+    Ok(KmsKey { id, material })
 }
 
 /// The connector's compose service, over the generic Rust service `service`

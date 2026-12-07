@@ -296,3 +296,37 @@ fn every_user_is_on_the_connector_service_unless_turned_off() {
     write_env(&instance, &off, &Secrets::example(), &mut env).unwrap();
     assert_eq!(env[ROLLOUT_VAR], "false");
 }
+
+#[test]
+fn the_kms_key_is_made_once_and_kept() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let first = kms_key_in(dir.path()).unwrap();
+    let again = kms_key_in(dir.path()).unwrap();
+
+    assert_eq!(first, again);
+    assert_eq!(first.material.len(), 44, "32 bytes of base64");
+    assert!(uuid::Uuid::parse_str(&first.id).is_ok(), "{}", first.id);
+}
+
+#[test]
+fn each_instance_gets_its_own_kms_key() {
+    let one = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+
+    let one = kms_key_in(one.path()).unwrap();
+    let other = kms_key_in(other.path()).unwrap();
+
+    assert_ne!(one.material, other.material);
+    assert_ne!(one.id, other.id);
+}
+
+#[test]
+fn a_damaged_kms_key_material_file_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("kms-key-material"), "not-a-key\n").unwrap();
+
+    let error = kms_key_in(dir.path()).unwrap_err().to_string();
+
+    assert!(error.contains("not 32 bytes"), "{error}");
+}

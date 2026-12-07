@@ -441,7 +441,10 @@ services, with its own settings from `xtask_local`'s `connector.rs`:
 
 - **Database and key:** a `connector` database on the stack's Postgres, created
   at every start and migrated by the service at boot, and the vault key
-  `alias/connector-local` in the stack's LocalStack.
+  `alias/connector-local` in the stack's LocalStack. LocalStack keeps no KMS
+  state, so the key is remade at every start from a fixed id and material made
+  once per instance (`infra/local/generated/<instance>/connector/kms-key-material`):
+  connections sealed before a stop still open after the next start.
 - **Ports:** the private API on the instance's connector port (`18081` on the
   default instance; the ready summary prints it as `connector api`), which
   Macro's services call in-network through `OVERRIDE_CONNECTOR_SERVICE_URL`
