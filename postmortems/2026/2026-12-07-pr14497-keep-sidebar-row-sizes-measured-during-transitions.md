@@ -6,12 +6,6 @@ area: "channels"
 crates:
   - "web"
 paths:
-  - "apps/web/src/features/channels-view/AGENTS.md"
-  - "apps/web/src/features/channels-view/browser-test/fixture.tsx"
-  - "apps/web/src/features/channels-view/browser-test/index.html"
-  - "apps/web/src/features/channels-view/browser-test/pending.browser.e2e.ts"
-  - "apps/web/src/features/channels-view/browser-test/playwright.config.ts"
-  - "apps/web/src/features/channels-view/browser-test/vite.config.ts"
   - "apps/web/src/features/channels-view/components/rail/next/ChannelRailVirtualizer.test.ts"
   - "apps/web/src/features/channels-view/components/rail/next/ChannelRailVirtualizer.tsx"
   - "postmortems/2026/2026-12-07-pr14497-keep-sidebar-row-sizes-measured-during-transitions.md"
@@ -56,16 +50,18 @@ observed again and re-read from the DOM when its cached size differs.
 
 ## How it was found
 
-A user report with a screenshot. A Chromium fixture that drives the real
+A user report with a screenshot. A local Chromium harness that drove the real
 virtualizer through pending transitions, scrolling, and resizes reproduced
 both paths; a random walk over those steps with size checks found the dropped
-resize.
+resize. The harness was not kept: browser harnesses no longer live under
+`apps/web/src/` (FE-81).
 
 ## Prevention
 
 `ChannelRailVirtualizer.test.ts` covers a row resized while a transition
-removes a row above it, and `channels-view/browser-test` checks row layout
-after pending moves, adds, removals, scrolls, and status resizes in Chromium.
+removes a row above it; it fails without the fix. No test fails on the
+detached-row path: it needs Solid to redo a transition, which neither jsdom
+nor the harness forced on demand.
 
 ## Prior art
 
