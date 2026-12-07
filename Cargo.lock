@@ -8011,7 +8011,6 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "bytes",
- "chrono",
  "connector_client",
  "connector_core",
  "connector_testkit",
@@ -8040,10 +8039,8 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "url",
  "uuid",
- "wiremock",
  "workspace-hack",
 ]
 
