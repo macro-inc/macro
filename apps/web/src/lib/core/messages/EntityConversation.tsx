@@ -238,6 +238,11 @@ export function EntityConversation(props: EntityConversationProps) {
           {t('common.loadNewerMessages')}
         </button>
       </Show>
+      <Show when={!props.canWrite && !unavailable() && query.isSuccess}>
+        <p class="mt-4 text-xs text-ink-muted">
+          {t('common.discussionViewOnly')}
+        </p>
+      </Show>
     </StaticMarkdownContext>
   );
   return (
@@ -247,6 +252,7 @@ export function EntityConversation(props: EntityConversationProps) {
         <Show
           when={
             !props.hideWhenEmpty ||
+            !props.canWrite ||
             messages().length > 0 ||
             query.isError ||
             unavailable()
