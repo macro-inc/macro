@@ -148,6 +148,8 @@ export function registerCreatedDatabaseUndo(
   const creations = new Set<string>();
   const trashed = new Set<string>();
   const cards = new Map<NodeKey, DatabaseEmbed>();
+  /** Cards that copy a creation's mention: never the creation. */
+  const copies = new Set<NodeKey>();
   let step: HistoryStep | undefined;
   let canUndo = false;
   let canRedo = false;
@@ -237,9 +239,15 @@ export function registerCreatedDatabaseUndo(
                   }
                 : undefined;
             // Only history brings a creation back; a pasted copy keeps its
-            // mention but is an embed of its own.
-            if (after && !historic && creations.has(after.embed))
+            // mention but is an embed of its own, also when Redo restores it.
+            const copy =
+              !before &&
+              !!after &&
+              (copies.has(key) || (!historic && creations.has(after.embed)));
+            if (after && copy) {
+              copies.add(key);
               after.embed = embedIdentity(key);
+            }
             if (
               before?.databaseId === after?.databaseId &&
               before?.embed === after?.embed

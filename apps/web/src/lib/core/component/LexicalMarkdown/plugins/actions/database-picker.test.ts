@@ -10,9 +10,11 @@ import {
 import {
   $createParagraphNode,
   $createTextNode,
+  $getNodeByKey,
   $getRoot,
   CAN_UNDO_COMMAND,
   createEditor,
+  HISTORY_MERGE_TAG,
   type LexicalEditor,
   REDO_COMMAND,
   UNDO_COMMAND,
@@ -332,6 +334,43 @@ describe('trashing a created database on undo', () => {
       editor.read(() => $getRoot().getChildren().filter($isDocumentCardNode))
     ).toHaveLength(0);
     expect(trash).not.toHaveBeenCalled();
+  });
+
+  it('keeps the database when Undo removes a pasted copy again after Redo', () => {
+    const { editor, trash, created } = tracked();
+    created.add('db-1', addCard(editor, 'db-1', undefined, 'embed-1'));
+    removeCards(editor);
+    addCard(editor, 'db-1', undefined, 'embed-1');
+    const cardCount = () =>
+      editor.read(
+        () => $getRoot().getChildren().filter($isDocumentCardNode).length
+      );
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    expect(cardCount()).toBe(0);
+    editor.dispatchCommand(REDO_COMMAND, undefined);
+    expect(cardCount()).toBe(1);
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    expect(
+      editor.read(() => $getRoot().getChildren().filter($isDocumentCardNode))
+    ).toHaveLength(0);
+    expect(trash).not.toHaveBeenCalled();
+  });
+
+  it('keeps tracking a creation card that a nearby edit updated', () => {
+    const { editor, trash, created } = tracked();
+    const key = addCard(editor, 'db-1', undefined, 'embed-1');
+    created.add('db-1', key);
+    editor.update(
+      () => {
+        $getNodeByKey(key)?.getWritable();
+      },
+      { discrete: true, tag: HISTORY_MERGE_TAG }
+    );
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    expect(
+      editor.read(() => $getRoot().getChildren().filter($isDocumentCardNode))
+    ).toHaveLength(0);
+    expect(trash).toHaveBeenCalledWith('db-1');
   });
 
   it('keeps the database when Undo of an expand leaves its mention', () => {
