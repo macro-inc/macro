@@ -319,7 +319,9 @@ impl ConnectorServiceSource {
                 "the confirmed connection's provider is no app"
             ));
         };
-        let announce = self.store(user, &connected, &connection, &providers).await?;
+        let announce = self
+            .store(user, &connected, &connection, &providers)
+            .await?;
 
         let connection = self
             .connection(
