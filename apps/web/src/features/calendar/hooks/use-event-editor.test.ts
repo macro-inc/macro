@@ -1512,6 +1512,7 @@ describe('closing once a save is queued', () => {
       expect(mocks.failure).toHaveBeenCalledExactlyOnceWith(
         'This event was deleted or cancelled.'
       );
+      expect(hook.saveError()).toBe('This event was deleted or cancelled.');
       expect(saved).not.toHaveBeenCalled();
     } finally {
       dispose();

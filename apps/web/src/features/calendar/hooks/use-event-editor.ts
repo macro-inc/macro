@@ -719,9 +719,16 @@ export function useEventEditor(props: UseEventEditorProps) {
       operation.span.error('Calendar call save failed');
       operation.span.setAttr('calendar.call.outcome', 'failed');
       const subtext = error instanceof Error ? error.message : undefined;
+      const gone = !calendarSaved && event && isCalendarEventGone(error);
       setSaveError(
-        subtext ??
-          t(event ? 'calendar.updateEventFailed' : 'calendar.createEventFailed')
+        gone
+          ? t('calendar.previewEventGone')
+          : (subtext ??
+              t(
+                event
+                  ? 'calendar.updateEventFailed'
+                  : 'calendar.createEventFailed'
+              ))
       );
       if (calendarSaved && event) {
         if (existingMeetingUrl)
