@@ -51,11 +51,20 @@ function change(before: number, after: number): string {
   return `${percent > 0 ? '+' : ''}${percent.toFixed(0)}%`;
 }
 
+const sameConfig =
+  JSON.stringify(baseline.config) === JSON.stringify(candidate.config);
+
 const lines: string[] = [
   `# Desktop tabs: ${baseline.label} → ${candidate.label}`,
   '',
   `Load average at start: ${baseline.machine.loadAverageAtStart[0]} → ${candidate.machine.loadAverageAtStart[0]}`,
   '',
+  ...(sameConfig
+    ? []
+    : [
+        '**The runs used different settings (repeats, phase length, cycles or scenario); the numbers are not comparable.**',
+        '',
+      ]),
 ];
 for (const phase of baseline.phases) {
   const other = candidate.phases.find((entry) => entry.name === phase.name);
