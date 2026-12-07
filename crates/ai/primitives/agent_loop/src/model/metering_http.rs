@@ -120,7 +120,7 @@ impl<H> MeteredHttpClient<H> {
     }
 
     /// Run one Gemini turn's requests through private signature replay.
-    pub(super) fn with_gemini_replay(mut self, replay: GeminiReplaySession) -> Self {
+    pub(crate) fn with_gemini_replay(mut self, replay: GeminiReplaySession) -> Self {
         self.gemini_replay = Some(replay);
         self
     }

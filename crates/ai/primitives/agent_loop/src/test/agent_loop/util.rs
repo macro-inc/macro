@@ -12,13 +12,19 @@ use crate::Session;
 use crate::error::AgentError;
 use crate::stream::{ChatCompletionStream, StreamPart, ToolCall, ToolResponse};
 use ai_toolset::{AsyncTool, AsyncToolCollection, ToolAnnotated, ToolSet as AiToolSet};
+use bytes::Bytes;
 use futures::StreamExt;
 use macro_user_id::user_id::MacroUserIdStr;
 use rig_core::completion::{CompletionModel, GetTokenUsage};
+use rig_core::http_client::{
+    self, HttpClientExt, LazyBody, MultipartForm, Request, Response, StreamingResponse,
+};
 use rig_core::message::Message;
 use schemars::JsonSchema;
 use serde::Serialize;
-use std::sync::Arc;
+use serde_json::Value;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
 use {
     ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::UsageEvent,
     ai_usage_core::UsageRecorder,
@@ -184,4 +190,95 @@ pub(crate) async fn drive(session: &mut Session, prompt: &str) -> Collected {
         .await
         .expect("send_message should start the stream");
     collect(stream).await
+}
+
+/// A provider stand-in: records each request's URL and body, and answers each
+/// with the next scripted SSE body, or fails the request once the script runs
+/// out.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ScriptedProvider {
+    requests: Arc<Mutex<Vec<(String, Value)>>>,
+    responses: Arc<Mutex<VecDeque<String>>>,
+}
+
+impl ScriptedProvider {
+    pub(crate) fn new(responses: impl IntoIterator<Item = String>) -> Self {
+        let provider = Self::default();
+        provider.script(responses);
+        provider
+    }
+
+    /// Queue more answers after the ones already scripted.
+    pub(crate) fn script(&self, responses: impl IntoIterator<Item = String>) {
+        self.responses.lock().unwrap().extend(responses);
+    }
+
+    /// How many scripted answers no request has taken yet.
+    pub(crate) fn unanswered(&self) -> usize {
+        self.responses.lock().unwrap().len()
+    }
+
+    /// Each request's URL and body, in the order sent.
+    pub(crate) fn requests(&self) -> Vec<(String, Value)> {
+        self.requests.lock().unwrap().clone()
+    }
+
+    /// Each request's body, in the order sent.
+    pub(crate) fn bodies(&self) -> Vec<Value> {
+        self.requests().into_iter().map(|(_, body)| body).collect()
+    }
+}
+
+impl HttpClientExt for ScriptedProvider {
+    fn send<T, U>(
+        &self,
+        _: Request<T>,
+    ) -> impl Future<Output = http_client::Result<Response<LazyBody<U>>>> + Send + 'static
+    where
+        T: Into<Bytes> + Send,
+        U: From<Bytes> + Send + 'static,
+    {
+        std::future::ready(Err(http_client::Error::StreamEnded))
+    }
+
+    fn send_multipart<U>(
+        &self,
+        _: Request<MultipartForm>,
+    ) -> impl Future<Output = http_client::Result<Response<LazyBody<U>>>> + Send + 'static
+    where
+        U: From<Bytes> + Send + 'static,
+    {
+        std::future::ready(Err(http_client::Error::StreamEnded))
+    }
+
+    async fn send_streaming<T>(&self, request: Request<T>) -> http_client::Result<StreamingResponse>
+    where
+        T: Into<Bytes> + Send,
+    {
+        let url = request.uri().to_string();
+        let body = serde_json::from_slice(&request.into_body().into()).unwrap();
+        self.requests.lock().unwrap().push((url, body));
+        let Some(sse) = self.responses.lock().unwrap().pop_front() else {
+            return Err(http_client::Error::StreamEnded);
+        };
+        let stream = futures::stream::iter([Ok(Bytes::from(sse))]);
+        Ok(Response::builder()
+            .header("content-type", "text/event-stream")
+            .body(Box::pin(stream) as http_client::sse::BoxedStream)
+            .unwrap())
+    }
+}
+
+/// Server-sent events named by each event's `type`, as Anthropic and the
+/// Responses API send them.
+pub(crate) fn sse(events: &[Value]) -> String {
+    events
+        .iter()
+        .map(|event| {
+            format!(
+                "event: {}\ndata: {event}\n\n",
+                event["type"].as_str().unwrap()
+            )
+        })
+        .collect()
 }

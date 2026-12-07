@@ -8,6 +8,7 @@ mod util;
 mod test_cooperative_cancellation;
 mod test_eager_tools;
 mod test_prompt_cache;
+mod test_prompt_prefix;
 mod test_streamed_tool_calls;
 mod test_telemetry;
 mod test_text_tool_calls;
