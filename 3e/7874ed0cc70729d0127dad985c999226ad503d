@@ -1,0 +1,67 @@
+crates/integrations/connectors/inbound/src/test_support.rs
+  s_7b204123dc5663::t_48de86153e29f9 137-171,175-176
+apps/web/src/features/onboarding/core/tools.ts
+  s_7b204123dc5663::t_403f300d98ca52 7,14-80
+crates/integrations/connectors/outbound/src/composition.rs
+  s_7b204123dc5663::t_e92ae2165b8f86 241,246,248-254,271
+crates/integrations/connectors/outbound/src/composition/test.rs
+  s_7b204123dc5663::t_737b10c1d01dff 74,85,99,104-110
+apps/web/src/features/onboarding/primitives/tools.test.ts
+  s_7b204123dc5663::t_fcece88a00872e 7,11-13,19,26,29-32,41,48,58
+packages/sdk/generated/cognition/types.gen.ts
+  s_7b204123dc5663::t_746a2b2d45713b 3718-3723
+apps/web/src/features/onboarding/queries/tool-catalog.test.ts
+  s_7b204123dc5663::t_a9baefa7fd3344 46-49
+  s_7b204123dc5663::t_fcece88a00872e 3,24,51-53,60,67
+  s_7b204123dc5663::t_7954bfc2621f8a 29-42
+apps/web/src/features/onboarding/queries/tool-catalog.ts
+  s_7b204123dc5663::t_360c73e321d950 9-13,30-34
+  s_7b204123dc5663::t_6cfc563c169f25 3,5-8,15-17
+crates/integrations/connectors/inbound/src/toolset.rs
+  s_7b204123dc5663::t_e92ae2165b8f86 12,187-193
+packages/sdk/specs/cognition.json
+  s_7b204123dc5663::t_746a2b2d45713b 1248-1256
+crates/integrations/connectors/inbound/src/axum_router.rs
+  s_7b204123dc5663::t_e92ae2165b8f86 21,437-441
+crates/integrations/connectors/core/src/discovery.rs
+  s_7b204123dc5663::t_e92ae2165b8f86 35-45,111-112,116,134,142,150-151,154,159-165,173,180-184
+apps/web/src/lib/queries/connectors/index.ts
+  s_7b204123dc5663::t_44e05955da7e58 2
+crates/integrations/connectors/inbound/src/dto.rs
+  s_7b204123dc5663::t_e92ae2165b8f86 367-371
+crates/integrations/connectors/inbound/src/axum_router/test.rs
+  s_7b204123dc5663::t_48de86153e29f9 579-597
+apps/web/src/features/onboarding/primitives/tools.ts
+  s_7b204123dc5663::t_a9baefa7fd3344 2
+  s_7b204123dc5663::t_360c73e321d950 7,10
+apps/web/src/lib/queries/connectors/catalog.ts
+  s_7b204123dc5663::t_44e05955da7e58 31-42,48,57-58,60,62,71-74,109,112-113,119
+crates/integrations/connectors/outbound/src/fake/discovery_test.rs
+  s_7b204123dc5663::t_8b2b7fce5852d9 171,175-179,192-209
+  s_7b204123dc5663::t_018a2068f0b483 210-211
+apps/web/src/lib/queries/connectors/keys.ts
+  s_7b204123dc5663::t_44e05955da7e58 7-8
+apps/web/src/features/onboarding/core/tools.test.ts
+  s_7b204123dc5663::t_fcece88a00872e 1,3-25
+  s_7b204123dc5663::t_a9baefa7fd3344 2
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/browseConnectorCatalogParams.ts
+  s_7b204123dc5663::t_590f344064ac4c 22-27
+apps/web/src/lib/service-clients/service-cognition/openapi.json
+  s_7b204123dc5663::t_e15a5239af7ccb 1248-1256
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3e7874ed0cc70729d0127dad985c999226ad503d",
+  "prompts": {},
+  "sessions": {
+    "s_7b204123dc5663": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6f78a29-564f-41da-a541-a42eda33f1a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
