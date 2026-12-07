@@ -1,6 +1,7 @@
 import * as aws from '@pulumi/aws';
 import type * as pulumi from '@pulumi/pulumi';
 import {
+  CERTIFICATE_VALIDATION_TIMEOUT,
   HTTP_PORT,
   PUBLIC_PATHS,
   PUBLIC_PORT,
@@ -119,23 +120,21 @@ export function webAclRules(name: string): aws.types.input.wafv2.WebAclRule[] {
 /**
  * The public edge, serving only the hosted pages: an internet-facing ALB in
  * the public subnets behind a WAF web ACL, one ACM certificate for every name
- * in `hostnames` (validated in the macro.com zone), HTTP redirected to HTTPS,
+ * in `hostnames` (validated by records it doesn't own), HTTP redirected to HTTPS,
  * and only PUBLIC_PATHS forwarded to the tasks' PUBLIC_PORT; anything else is
  * a 404 at the listener.
  *
- * It creates no DNS record for the hostnames themselves (only the
- * certificate's validation records): which names point here, and when, is a
- * separate cutover step, so the stack works with any hostname list.
+ * It creates no DNS record at all for the hostnames: not their own (which
+ * names point here, and when, is a separate cutover step) and not the
+ * certificate's validation records (they exist already; see below).
  */
 export function createPublicEdge(args: {
   name: string;
   network: Network;
   hostnames: string[];
-  /** The public `macro.com` zone. */
-  zoneId: pulumi.Input<string>;
   tags: Record<string, string>;
 }): PublicEdge {
-  const { name, network, hostnames, zoneId, tags } = args;
+  const { name, network, hostnames, tags } = args;
   const [primary, ...aliases] = hostnames;
 
   const certificate = new aws.acm.Certificate(`${name}-public`, {
@@ -144,31 +143,29 @@ export function createPublicEdge(args: {
     validationMethod: 'DNS',
     tags,
   });
-  const validationRecords = hostnames.map((host) => {
-    const option = certificate.domainValidationOptions.apply((options) => {
-      const match = options.find((o) => o.domainName === host);
-      if (!match) {
-        throw new Error(`no ACM validation option for ${host}`);
-      }
-      return match;
-    });
-    return new aws.route53.Record(`${name}-public-validation-${host}`, {
-      zoneId,
-      name: option.resourceRecordName,
-      type: option.resourceRecordType,
-      records: [option.resourceRecordValue],
-      ttl: 300,
-      // The record is the same for every certificate in this account for the
-      // name, so an older stack's certificate may already have made it.
-      allowOverwrite: true,
-    });
-  });
+  // No validation records here: ACM's validation CNAME for a name is the same
+  // for every certificate in the account, and these names' records already
+  // exist, owned by the stack that serves the hosts today (old Macro Connect,
+  // `macro-connect-<stack>`). Making them again would fight that stack over
+  // one record (and `allowOverwrite` would let this stack's destroy delete
+  // it). The validation only waits for the existing records, and fails in
+  // minutes, not ACM's 75, if one is missing (README: Public edge).
   const validatedCertificate = new aws.acm.CertificateValidation(
     `${name}-public`,
     {
       certificateArn: certificate.arn,
-      validationRecordFqdns: validationRecords.map((record) => record.fqdn),
-    }
+      validationRecordFqdns: certificate.domainValidationOptions.apply(
+        (options) =>
+          hostnames.map((host) => {
+            const match = options.find((o) => o.domainName === host);
+            if (!match) {
+              throw new Error(`no ACM validation option for ${host}`);
+            }
+            return match.resourceRecordName;
+          })
+      ),
+    },
+    { customTimeouts: { create: CERTIFICATE_VALIDATION_TIMEOUT } }
   );
 
   const securityGroup = new aws.ec2.SecurityGroup(`${name}-alb-sg`, {

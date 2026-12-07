@@ -22,16 +22,19 @@ The connector service (`services/connector_service`) in its own VPC in the main 
 | Key | dev | prod |
 | --- | --- | --- |
 | `connector-service:vpcCidr` | `10.42.0.0/16` | `10.43.0.0/16` |
-| `connector-service:publicHostnames` | `[connector.dev.macro.com]` | `[connector.macro.com]` |
+| `connector-service:publicHostnames` | `[connect.dev.macro.com, connect-dev.macro.com]` | `[connect.macro.com]` |
 | `connector-service:privateHostname` | `connector.dev.macro-internal.com` | `connector.macro-internal.com` |
 | `connector-service:tokenIssuer` | `authentication-service-dev.macro.com` | `authentication-service.macro.com` |
 
-`publicHostnames` lists the primary public origin's host first, then any legacy alias
-hosts. Any list works: one ACM certificate covers every name (SANs), validated in the
-`macro.com` zone. **The stack never creates the hosts' own DNS records**, only the
-certificate's validation records: pointing a name at the ALB (`publicLoadBalancerDnsName`,
-`publicLoadBalancerZoneId`) is a separate, deliberate cutover step. The private hostname's
-alias record (to the PrivateLink consumer endpoint) is made here.
+`publicHostnames` are the service's public origins, the OAuth identity vendors hold
+byte for byte (redirect URI, CIMD client IDs, hosted links): `ConnectorPublicUrl`'s
+host first, then `ConnectorLegacyPublicUrl`'s (`crates/platform/config/service_urls`;
+`settings.test.ts` fails when they differ). One ACM certificate covers every name
+(SANs). **The stack makes no DNS record in `macro.com`**: not the hosts' own (pointing
+a name at the ALB, `publicLoadBalancerDnsName` / `publicLoadBalancerZoneId`, is a
+separate, deliberate cutover step) and not the certificate's validation records (see
+Public edge). The private hostname's alias record (to the PrivateLink consumer
+endpoint) is made here.
 
 ## Network
 
@@ -60,7 +63,18 @@ everything except `/connect/*`, `/v1/oauth/*`, `/installed` (a marketplace insta
 8081. WAF: AWS IP reputation, Bot Control (common; non-browser, HTTP-library and
 data-center signals only counted, since authorization servers fetch the client metadata
 document), known bad inputs, SQLi, and a rate limit of 300 requests per IP per 5 minutes
-on `/connect/` and `/v1/oauth/`. Blocked and challenged requests are logged (query string
+on `/connect/` and `/v1/oauth/`.
+
+**Certificate validation.** These names are served today by the old Macro Connect
+stack (`macro-connect-<stack>`, same account), whose certificates' DNS-validation
+CNAMEs (`_<hash>.connect.dev.macro.com` etc.) are already in the `macro.com` zone. ACM
+gives every certificate in an account the same validation record for a name, so
+this stack's certificate validates against those records and creates none: creating
+them again would put one record in two stacks (and with `allowOverwrite`, destroying
+this stack would delete the other's record). The validation waits at most 15 minutes,
+so a missing record fails the deploy fast. Before the old stack is destroyed, move
+the records into this one (`pulumi import aws:route53/record:Record ...`) or drop
+them from its state; deleting them stops both certificates from renewing. Blocked and challenged requests are logged (query string
 and credentials redacted) to `aws-waf-logs-connector-service-<stack>` and on to Datadog.
 
 ## Service
@@ -79,6 +93,27 @@ line still goes to Datadog.
 **Alarms** to the CloudTrail SNS topic: failed deployment, CPU and memory above 80%,
 public target 5xx, and unhealthy targets in either target group (the NLB passes TCP and
 sees no HTTP status).
+
+## Callers
+
+agent_harness_service and document_storage_service sign connector tokens with the
+token key, and the harness receives the connector's signed events. The stack is the
+single source of what they need, writing it into their Doppler projects' `<dev|prd>`
+config with its own (`doppler.ts`, `callerDopplerValues`):
+
+| Key | `connector-service` | `agent-harness-service` | `cloud-storage-service` (DSS) |
+| --- | --- | --- | --- |
+| `CONNECTOR_TOKEN_KMS_KEY_ID`: the token key's bare key ID, the `kid` in `CONNECTOR_TOKEN_PUBLIC_KEYS` | (as that list) | yes | yes |
+| `CONNECTOR_EVENTS_SIGNING_SECRET`: the events HMAC key, a `RandomPassword` made once (`protect`) | yes | yes | |
+
+The token `aud` follows from `ENVIRONMENT`; the `iss` is each caller's own
+`MACRO_API_TOKEN_ISSUER`. The token key's policy names the two task roles
+(`agent-harness-service-role-<env>`, `cloud-storage-service-role-<env>`) by the ARNs
+their stacks export, read when this stack deploys: **replacing either role needs a
+redeploy of this stack**, or its signing is refused. Neither role has a permissions
+boundary or an IAM deny, the account is the organization's management account (no
+SCPs), and the shared VPC has no KMS endpoint whose policy could interfere (checked
+2026-12-07), so the key policy alone grants `kms:Sign`.
 
 ## Migrations
 
@@ -115,7 +150,12 @@ releases skip it until then.
    `prod`; it manages every project's `dev` and `prd` configs):
    `gh workflow run deploy-pulumi-stack.yml -f environment=prod -f pulumi-service-name=doppler-projects`.
    It creates the `connector-service` project and the `/doppler-sync/connector-service/<env>`
-   secret the task reads. Before step 3, `aws secretsmanager describe-secret --secret-id
+   secret the task reads. The stack's own Doppler token: `pulumi config set --secret
+   doppler:dopplerToken <token> -s macro-inc/connector-service/<env>` (as
+   `agent-harness-service` has; add the key to `settings.test.ts`'s pinned list). It
+   writes three projects' `<dev|prd>` configs: `connector-service`, and its callers'
+   `agent-harness-service` and `cloud-storage-service` (see Callers), so a token
+   scoped to one project isn't enough. Before step 3, `aws secretsmanager describe-secret --secret-id
    /doppler-sync/connector-service/<env>/doppler` must succeed (the program reads it at
    start); if it doesn't, set one value in the Doppler config (e.g. `RUST_LOG=info`) to
    trigger the sync.
@@ -130,7 +170,8 @@ releases skip it until then.
    migration task, then the service. Takes 30-60 minutes (RDS Multi-AZ, NAT).
    The tasks fail their boot check until step 4: the deploy doesn't wait for a
    steady state, so it still succeeds.
-4. **Secret values.** An operator fills `connector/<env>/service` and each
+4. **Secret values.** An operator fills `connector/<env>/service` (only the
+   `service.sealer` keys; the events signing key is the stack's, in Doppler) and each
    `connector/<env>/provider/<id>` with `aws secretsmanager put-secret-value
    --secret-id <name> --secret-string file:///dev/stdin` (never on the command
    line), then `aws ecs update-service --force-new-deployment` on the service.
@@ -139,8 +180,9 @@ releases skip it until then.
    `curl -H 'Host: <public host>' https://<albDnsName>/health` and
    `/v1/oauth/client-metadata.json` (no public DNS record exists yet: pointing the
    public hostname at `albDnsName` is a separate, approved change).
-6. **Callers.** agent_harness_service and document_storage_service sign
-   connector tokens with `alias/connector-token-<env>`; the token public key is
-   already in the connector's Doppler config.
+6. **Callers.** The stack already wrote what they read (Callers, above); they pick
+   it up on their next deploy or `aws ecs update-service --force-new-deployment`.
+   Check their `MACRO_API_TOKEN_ISSUER` equals `connector-service:tokenIssuer` (both
+   are set by hand today and do).
 7. **Monitoring.** The approver applies `infra/stacks/monitoring`.
 8. After prod's first deploy, a one-line PR removes `bootstrap_pending`.

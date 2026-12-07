@@ -9,7 +9,8 @@ const ACCOUNT = '569036502058';
 const DEPLOY = `arn:aws:iam::${ACCOUNT}:user/example-deploy`;
 const BREAK_GLASS = `arn:aws:iam::${ACCOUNT}:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_ConnectorBreakGlass_*`;
 const VAULT_KEY = `arn:aws:kms:us-east-1:${ACCOUNT}:key/mrk-vault`;
-const TOKEN_KEY = `arn:aws:kms:us-east-1:${ACCOUNT}:key/token`;
+const TOKEN_KEY_ID = '1234abcd-12ab-34cd-56ef-1234567890ab';
+const TOKEN_KEY = `arn:aws:kms:us-east-1:${ACCOUNT}:key/${TOKEN_KEY_ID}`;
 const SYNC_SECRET = `arn:aws:secretsmanager:us-east-1:${ACCOUNT}:secret:/doppler-sync/connector-service/dev/doppler-abc`;
 
 const DB_ADDRESS = 'connector-dev.example.us-east-1.rds.amazonaws.com';
@@ -129,7 +130,8 @@ beforeAll(async () => {
   writeDopplerConfig({
     databaseUrl: database.url,
     vaultKeyArn: VAULT_KEY,
-    tokenPublicKeys: pulumi.output([{ kid: 'token', pem: 'PEM' }]),
+    tokenKeyId: TOKEN_KEY_ID,
+    tokenPublicKeys: pulumi.output([{ kid: TOKEN_KEY_ID, pem: 'PEM' }]),
     secretArns,
     tokenIssuer: 'authentication-service-dev.macro.com',
   });
@@ -465,13 +467,15 @@ describe('backups', () => {
 });
 
 describe('doppler', () => {
-  test('writes exactly what the binary reads, and none of the retired token variables', async () => {
-    const secrets = ofType('doppler:index/secret:Secret');
+  /** The values written to one Doppler project, by key. */
+  async function written(project: string): Promise<Record<string, string>> {
+    const secrets = ofType('doppler:index/secret:Secret').filter(
+      (secret) => secret.inputs.project === project
+    );
     for (const secret of secrets) {
-      expect(secret.inputs.project).toBe('connector-service');
       expect(secret.inputs.config).toBe('dev');
     }
-    const values = Object.fromEntries(
+    return Object.fromEntries(
       await Promise.all(
         secrets.map(async (secret) => [
           secret.inputs.name,
@@ -479,8 +483,27 @@ describe('doppler', () => {
         ])
       )
     );
+  }
+
+  test("writes only its own and its two callers' projects", () => {
+    expect(
+      [
+        ...new Set(
+          ofType('doppler:index/secret:Secret').map((s) => s.inputs.project)
+        ),
+      ].sort()
+    ).toEqual([
+      'agent-harness-service',
+      'cloud-storage-service',
+      'connector-service',
+    ]);
+  });
+
+  test('writes exactly what the binary reads, and none of the retired token variables', async () => {
+    const values = await written('connector-service');
     expect(Object.keys(values).sort()).toEqual([
       'CONNECTOR_DATABASE_URL',
+      'CONNECTOR_EVENTS_SIGNING_SECRET',
       'CONNECTOR_KMS_KEY_ID',
       'CONNECTOR_SECRET_IDS',
       'CONNECTOR_TOKEN_AUDIENCE',
@@ -499,13 +522,38 @@ describe('doppler', () => {
       CONNECTOR_TOKEN_ISSUER: 'authentication-service-dev.macro.com',
     });
     expect(JSON.parse(values.CONNECTOR_TOKEN_PUBLIC_KEYS)).toEqual([
-      { kid: 'token', pem: 'PEM' },
+      { kid: TOKEN_KEY_ID, pem: 'PEM' },
     ]);
     const ids = JSON.parse(values.CONNECTOR_SECRET_IDS);
     expect(ids).toHaveLength(25);
     expect(ids).toContain(
       `arn:aws:secretsmanager:us-east-1:${ACCOUNT}:secret:connector/dev/service`
     );
+  });
+
+  test("gives the callers the token key's ID and the harness the events secret it shares with the connector", async () => {
+    const connector = await written('connector-service');
+    const harness = await written('agent-harness-service');
+    const documentStorage = await written('cloud-storage-service');
+    expect(harness).toEqual({
+      CONNECTOR_TOKEN_KMS_KEY_ID: TOKEN_KEY_ID,
+      CONNECTOR_EVENTS_SIGNING_SECRET:
+        connector.CONNECTOR_EVENTS_SIGNING_SECRET,
+    });
+    expect(documentStorage).toEqual({
+      CONNECTOR_TOKEN_KMS_KEY_ID: TOKEN_KEY_ID,
+    });
+    // The kid the connector trusts is the ID the signers name.
+    expect(JSON.parse(connector.CONNECTOR_TOKEN_PUBLIC_KEYS)[0].kid).toBe(
+      harness.CONNECTOR_TOKEN_KMS_KEY_ID
+    );
+  });
+
+  test('the events secret is generated, 64 alphanumerics', () => {
+    const [password] = ofType(
+      'random:index/randomPassword:RandomPassword'
+    ).filter((r) => r.name === 'connector-events-signing-secret');
+    expect(password.inputs).toMatchObject({ length: 64, special: false });
   });
 
   test('names the config prod writes to', async () => {

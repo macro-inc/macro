@@ -17,8 +17,12 @@ the internet sees only the hosted pages, through an ALB behind WAF.
 
 - Sizes, counts, retention and protections are constants (`constants.ts`), never stack
   config; `settings.test.ts` pins the config key set. Never branch on the stack name.
-- Public hostnames are config, primary first; one certificate covers them all. The stack
-  makes their validation records only, never the hosts' own records (a cutover step).
+- Public hostnames are the service's public origins (`ConnectorPublicUrl` first, then the
+  legacy host; `settings.test.ts` reads the Rust table). One certificate covers them all.
+  The stack makes no `macro.com` record: the hosts' own are a cutover step, and their
+  validation records belong to the old Macro Connect stack (README, Public edge).
+- The stack is the single source of its callers' config: it writes the token key ID and
+  the events signing secret into the harness's and DSS's Doppler projects (`doppler.ts`).
 - Never reorder `ZONES` or rename the NAT EIPs (`protect`): vendors allowlist them.
 - The consumer endpoint's group (shared VPC) is the private API's access control; the
   NLB skips its inbound rules for PrivateLink traffic.

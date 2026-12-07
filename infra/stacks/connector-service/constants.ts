@@ -20,6 +20,8 @@ export const PUBLIC_PATHS = [
 export const RATE_LIMITED_PATH_PREFIXES = ['/connect/', '/v1/oauth/'] as const;
 export const RATE_LIMIT_PER_5_MINUTES = 300;
 export const WAF_LOG_RETENTION_DAYS = 90;
+/** How long the public certificate waits for its (pre-existing) validation records. */
+export const CERTIFICATE_VALIDATION_TIMEOUT = '15m';
 
 /** Fargate task size (vCPU units and MiB) and the service container's share. */
 export const TASK_CPU = 1024;

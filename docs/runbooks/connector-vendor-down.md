@@ -111,8 +111,10 @@ outbox (`crates/connector/connector/outbound/src/events.rs`). Every minute for
 - Until Macro's receiver is deployed, every delivery fails and this alert
   fires: that is expected, and it is why the alert only notifies.
 - Otherwise check the receiver (document-cognition-service): its 4xx means the
-  signature or the shared signing key disagrees (`webhook_signing_key` in
-  `connector/<stack>/service` against Macro's copy); 5xx or timeouts mean
+  signature or the shared signing key disagrees (`CONNECTOR_EVENTS_SIGNING_SECRET`
+  in the `connector-service` and `agent-harness-service` Doppler configs: the
+  stack writes both from one value, so a mismatch means one side was edited by
+  hand or hasn't restarted since a change); 5xx or timeouts mean
   the receiver is down.
 
 Verify: the dashboard's "Events delivered and failed" shows deliveries again

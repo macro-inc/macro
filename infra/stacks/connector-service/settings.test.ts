@@ -51,6 +51,59 @@ describe('stack config', () => {
   });
 });
 
+/** A `service_url!` struct's URL for an environment, read from the Rust table. */
+function serviceUrl(struct: string, env: 'dev' | 'prod'): string {
+  const table = readFileSync(
+    join(
+      __dirname,
+      '../../../crates/platform/config/service_urls/src/endpoints.rs'
+    ),
+    'utf8'
+  );
+  const body = new RegExp(`pub struct ${struct} \\{([^}]*)\\}`).exec(table);
+  const url = body && new RegExp(`\\b${env}: "([^"]+)"`).exec(body[1]);
+  if (!url) {
+    throw new Error(`no ${env} URL for ${struct} in endpoints.rs`);
+  }
+  return url[1];
+}
+
+/** `publicHostnames` of a stack file, in order. */
+function publicHosts(stackName: string): string[] {
+  return parsePublicHostnames(
+    (stackConfig(stackName).get('connector-service:publicHostnames') ?? '')
+      .split(' ')
+      .filter((word) => word !== '-')
+  );
+}
+
+describe('public hostnames are the service origins', () => {
+  // The binary's OAuth identity (redirect_uri, CIMD client IDs, hosted links)
+  // is on these origins: the certificate must cover them, primary first.
+  for (const env of ['dev', 'prod'] as const) {
+    test(`${env}: ConnectorPublicUrl first, then the legacy and hosted hosts`, () => {
+      const host = (struct: string) => new URL(serviceUrl(struct, env)).host;
+      const primary = host('ConnectorPublicUrl');
+      const expected = [
+        ...new Set([
+          primary,
+          host('ConnectorLegacyPublicUrl'),
+          host('ConnectorHostedUrl'),
+        ]),
+      ];
+      expect(publicHosts(env)).toEqual(expected);
+    });
+  }
+
+  test('pins the origins themselves', () => {
+    expect(publicHosts('dev')).toEqual([
+      'connect.dev.macro.com',
+      'connect-dev.macro.com',
+    ]);
+    expect(publicHosts('prod')).toEqual(['connect.macro.com']);
+  });
+});
+
 describe('settings', () => {
   test('takes a 10.x.0.0/16 other than the shared VPC', () => {
     expect(parseVpcCidr('10.42.0.0/16')).toBe('10.42');

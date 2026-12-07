@@ -1,6 +1,6 @@
 // Vendor OAuth client secrets, kept out of the shared Doppler workspace: one
 // Secrets Manager secret per provider that needs its own OAuth client, and one
-// for the service's own section (sealer keys, webhook signing key). The stack
+// for the service's own section (the sealer keys). The stack
 // creates them empty; their values are filled out of band and never pass
 // through Pulumi. Each holds one fragment of the binary's secrets JSON
 // (`connector_outbound::secrets`); CONNECTOR_SECRET_IDS lists them all.
@@ -121,7 +121,7 @@ export function createProviderSecrets(args: {
   const serviceSecret = secret(
     'connector-service-secret',
     serviceSecretName(stack),
-    'connector-service: the service section (sealer keys, webhook signing key)'
+    'connector-service: the service section (sealer keys)'
   );
   const providerSecrets = PROVIDER_SECRET_IDS.map((provider) =>
     secret(

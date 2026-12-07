@@ -7,11 +7,7 @@ import * as pulumi from '@pulumi/pulumi';
 const resources: pulumi.runtime.MockResourceArgs[] = [];
 const IMAGE_URI =
   '569036502058.dkr.ecr.us-east-1.amazonaws.com/connector-service-dev@sha256:abc';
-const PUBLIC_HOSTS = [
-  'connector.dev.macro.com',
-  'connect.dev.macro.com',
-  'connect-dev.macro.com',
-];
+const PUBLIC_HOSTS = ['connect.dev.macro.com', 'connect-dev.macro.com'];
 
 beforeAll(async () => {
   pulumi.runtime.setAllConfig({ 'aws:region': 'us-east-1' });
@@ -120,7 +116,6 @@ beforeAll(async () => {
     name,
     network,
     hostnames: PUBLIC_HOSTS,
-    zoneId: 'Z-macro',
     tags,
   });
   const role = (roleName: string) =>
@@ -265,15 +260,19 @@ describe('public edge', () => {
     });
   });
 
-  test("makes validation records only, never the hosts' own records", () => {
-    const records = ofType('aws:route53/record:Record').filter(
-      (record) => record.inputs.zoneId === 'Z-macro'
+  test('makes no record in macro.com: it waits on the existing validation records', async () => {
+    expect(
+      ofType('aws:route53/record:Record').filter(
+        (record) => record.inputs.zoneId !== 'Z-internal'
+      )
+    ).toEqual([]);
+    const validation = one(
+      'aws:acm/certificateValidation:CertificateValidation',
+      'connector-service-dev-public'
     );
-    expect(records).toHaveLength(PUBLIC_HOSTS.length);
-    for (const record of records) {
-      expect(record.inputs.type).toBe('CNAME');
-      expect(record.inputs.name.startsWith('_v.')).toBe(true);
-    }
+    expect(await resolved(validation.validationRecordFqdns)).toEqual(
+      PUBLIC_HOSTS.map((host) => `_v.${host}`)
+    );
   });
 
   test('forwards only the connect, OAuth and health paths; the rest is a 404', () => {

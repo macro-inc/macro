@@ -59,6 +59,12 @@ aws kms put-key-policy --key-id "$KEY" --policy-name default --policy "file://to
 
 The token key is single-Region: there is no replica to cut.
 
+The policy names the two roles by the ARNs their stacks exported when the
+connector stack last deployed. If either role is replaced (its stack recreates
+it, even under the same name), its `Sign` is refused as if cut until the
+connector stack is deployed again: redeploy it right after any change that
+replaces `agent-harness-service-role-<stack>` or `cloud-storage-service-role-<stack>`.
+
 To cut one signer only, edit `token-$STACK.json` by hand instead: remove that
 role's ARN from `AllowMacroSigners`' `Principal.AWS` (and leave
 `DenySignToOthers` as it is), then `put-key-policy` it.

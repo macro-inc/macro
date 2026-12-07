@@ -26,10 +26,6 @@ const tags = { environment: stack, project: 'connector-service' };
 /** Prefix of every named resource: `connector-service-<stack>`. */
 const name = `connector-service-${stack}`;
 const sharedVpc = get_coparse_api_vpc();
-const macroZone = aws.route53.getZoneOutput({
-  name: 'macro.com',
-  privateZone: false,
-});
 const internalZone = aws.route53.getZoneOutput({
   name: 'macro-internal.com',
   privateZone: false,
@@ -122,6 +118,7 @@ createKeyAlerts({
 const doppler = writeDopplerConfig({
   databaseUrl: database.url,
   vaultKeyArn: keys.vaultKey.arn,
+  tokenKeyId: keys.tokenKey.keyId,
   tokenPublicKeys: keys.tokenPublicKeys,
   secretArns: providerSecrets.secretArns,
   tokenIssuer: settings.tokenIssuer,
@@ -141,7 +138,6 @@ const publicEdge = createPublicEdge({
   name,
   network,
   hostnames: settings.publicHostnames,
-  zoneId: macroZone.zoneId,
   tags,
 });
 const service = createService({
