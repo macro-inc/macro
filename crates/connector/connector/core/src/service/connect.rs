@@ -345,7 +345,7 @@ impl ConnectorService {
                 // The callback was this flow's own (its `state` matched): the
                 // provider declined, or the exchange failed. Either way the
                 // flow is over.
-                tracing::info!(error = ?e, "connector.connect_failed");
+                tracing::info!(error = super::error_kind(&e), "connector.connect_failed");
                 self.fail(&session, failure_reason(&e)).await
             }
             Err(e) => {
@@ -376,7 +376,7 @@ impl ConnectorService {
         let identity = match spec.identify.identify(&upstream, &config).await {
             Ok(identity) => identity,
             Err(e) => {
-                tracing::info!(error = ?e, "connector.identify_refused");
+                tracing::info!(error = super::error_kind(&e), "connector.identify_refused");
                 if let Some(fields) = form {
                     // A typed credential that doesn't work: ask again. The
                     // session keeps the state from before the submit.

@@ -58,7 +58,10 @@ impl ConnectorService {
         let spec = match self.catalog.get(&row.connection.provider, &config).await {
             Ok(spec) => spec,
             Err(e) => {
-                tracing::warn!(error = ?e, "connector.revoke_spec_unavailable");
+                tracing::warn!(
+                    error = super::error_kind(&e),
+                    "connector.revoke_spec_unavailable"
+                );
                 return false;
             }
         };
@@ -74,7 +77,7 @@ impl ConnectorService {
         {
             Ok(()) => true,
             Err(e) => {
-                tracing::warn!(error = ?e, "connector.revoke_failed");
+                tracing::warn!(error = super::error_kind(&e), "connector.revoke_failed");
                 false
             }
         }

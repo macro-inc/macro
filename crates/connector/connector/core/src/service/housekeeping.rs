@@ -36,7 +36,7 @@ impl Housekeeping for ConnectorService {
                     Ok(true) => refreshed += 1,
                     Ok(false) => {}
                     Err(e) => {
-                        tracing::info!(connection = %id.0, error = ?e, "connector.refresh_due_failed");
+                        tracing::info!(connection = %id.0, error = super::error_kind(&e), "connector.refresh_due_failed");
                     }
                 }
             }

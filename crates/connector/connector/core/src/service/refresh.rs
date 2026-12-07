@@ -114,7 +114,7 @@ impl ConnectorService {
             .open(user, id, &row.sealed)
             .await
             .map_err(|e| {
-                tracing::warn!(connection = %id.0, error = ?e, "connector.vault_open_failed");
+                tracing::warn!(connection = %id.0, error = super::error_kind(&e), "connector.vault_open_failed");
                 Error::NeedsReauth(id.clone())
             })
     }
@@ -139,7 +139,7 @@ impl ConnectorService {
                     .await;
             }
             Err(e) => {
-                tracing::warn!(connection = %id.0, error = ?e, "connector.set_status_failed");
+                tracing::warn!(connection = %id.0, error = super::error_kind(&e), "connector.set_status_failed");
             }
         }
         Error::NeedsReauth(id.clone())

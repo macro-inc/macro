@@ -123,3 +123,17 @@ impl ConnectorService {
 fn origin_text(origin: &Url) -> String {
     origin.origin().ascii_serialization()
 }
+
+/// An error's kind, for logs and span fields: never its message, which can
+/// quote a provider's answer or what a user typed.
+fn error_kind(e: &crate::model::Error) -> &'static str {
+    use crate::model::Error;
+    match e {
+        Error::NotFound => "not_found",
+        Error::NeedsReauth(_) => "needs_reauth",
+        Error::MissingScope { .. } => "missing_scope",
+        Error::RateLimited { .. } => "rate_limited",
+        Error::Invalid(_) => "invalid",
+        Error::Unavailable => "unavailable",
+    }
+}

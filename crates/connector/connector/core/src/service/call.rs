@@ -66,12 +66,7 @@ impl Proxy for ConnectorService {
             .await;
         let outcome = match &res {
             Ok(_) => "answered",
-            Err(Error::NotFound) => "not_found",
-            Err(Error::NeedsReauth(_)) => "needs_reauth",
-            Err(Error::MissingScope { .. }) => "missing_scope",
-            Err(Error::RateLimited { .. }) => "rate_limited",
-            Err(Error::Invalid(_)) => "invalid",
-            Err(Error::Unavailable) => "unavailable",
+            Err(e) => super::error_kind(e),
         };
         span.record("outcome", outcome);
         res
@@ -98,7 +93,9 @@ impl ConnectorService {
             .catalog
             .get(&row.connection.provider, &config)
             .await
-            .inspect_err(|e| tracing::warn!(error = ?e, "connector.spec_unavailable"))?;
+            .inspect_err(|e| {
+                tracing::warn!(error = super::error_kind(e), "connector.spec_unavailable")
+            })?;
 
         // 2. Route: a path under the base URL, or an absolute URL on an
         //    allowed host; never anywhere else.
