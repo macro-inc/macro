@@ -1,6 +1,6 @@
 //! Macro's own code on the content domain: the runtime stub every page gets,
-//! the stylesheet a page may link, and the frame document that holds each
-//! page.
+//! the stylesheet and components script a page may load, and the frame
+//! document that holds each page.
 
 use crate::domain::models::RuntimeVersion;
 
@@ -36,6 +36,34 @@ pub fn font(name: &str) -> Option<&'static [u8]> {
         "inter-latin-1.woff2" => Some(include_bytes!("assets/inter-latin-1.woff2")),
         _ => None,
     }
+}
+
+/// Macro's components for pages (`<macro-button>`, `<macro-dialog>`, ...),
+/// by file name under
+/// [`COMPONENTS_PATH_PREFIX`](crate::domain::origins::COMPONENTS_PATH_PREFIX).
+/// One classic script that defines every element and carries their styles,
+/// built from the web app's own components by
+/// `apps/web/scripts/artifact-components/build.ts`, which also writes its
+/// gzip: the content domain is served outside the service's compression.
+/// Like the stylesheet, each file is a contract with the pages that load it:
+/// it only gains elements, attributes and events, and a breaking change is a
+/// new file.
+pub fn components_script(name: &str) -> Option<ComponentsScript> {
+    match name {
+        "1.js" => Some(ComponentsScript {
+            source: include_str!("assets/components-1.js"),
+            gzip: include_bytes!("assets/components-1.js.gz"),
+        }),
+        _ => None,
+    }
+}
+
+/// A components script, as written and gzipped.
+pub struct ComponentsScript {
+    /// The script.
+    pub source: &'static str,
+    /// The script, gzipped.
+    pub gzip: &'static [u8],
 }
 
 /// The runtime stub for `runtime`, as the page loads it.

@@ -6,6 +6,8 @@
 //! - `<document id>.<content host>/__macro/runtime/<n>.js`: the runtime stub.
 //! - `<document id>.<content host>/__macro/styles/<n>.css` and
 //!   `/__macro/fonts/<name>`: the stylesheet a page may link, and its fonts.
+//! - `<document id>.<content host>/__macro/components/<n>.js`: the components
+//!   script a page may load.
 //! - `<document id>.<content host>/t/<token>/<path>`: a version's files.
 //!
 //! The token is never recorded: spans carry the document, version, file path
@@ -27,7 +29,8 @@ use crate::domain::assets;
 use crate::domain::error::ArtifactError;
 use crate::domain::models::RuntimeVersion;
 use crate::domain::origins::{
-    ContentHost, FONTS_PATH_PREFIX, RUNTIME_PATH_PREFIX, STYLES_PATH_PREFIX,
+    COMPONENTS_PATH_PREFIX, ContentHost, FONTS_PATH_PREFIX, RUNTIME_PATH_PREFIX,
+    STYLES_PATH_PREFIX,
 };
 use crate::domain::policy::{self, Header};
 
@@ -98,6 +101,47 @@ fn script(body: &'static str) -> Response {
     asset("text/javascript; charset=utf-8", body)
 }
 
+/// The components script, gzipped for every client that takes gzip.
+fn components(name: &str, headers: &HeaderMap) -> Response {
+    let Some(script_file) = assets::components_script(name) else {
+        return refused(StatusCode::NOT_FOUND);
+    };
+    let mut response = if accepts_gzip(headers) {
+        let mut response = asset("text/javascript; charset=utf-8", script_file.gzip);
+        response
+            .headers_mut()
+            .insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+        response
+    } else {
+        script(script_file.source)
+    };
+    response
+        .headers_mut()
+        .insert(header::VARY, HeaderValue::from_static("accept-encoding"));
+    response
+}
+
+/// Whether `Accept-Encoding` takes gzip (and does not refuse it with `q=0`).
+fn accepts_gzip(headers: &HeaderMap) -> bool {
+    headers
+        .get_all(header::ACCEPT_ENCODING)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .any(|coding| {
+            let mut parts = coding.split(';');
+            let name = parts.next().unwrap_or_default().trim();
+            let refused = parts.any(|parameter| {
+                parameter
+                    .trim()
+                    .strip_prefix("q=")
+                    .and_then(|quality| quality.trim().parse::<f32>().ok())
+                    .is_some_and(|quality| quality == 0.0)
+            });
+            name.eq_ignore_ascii_case("gzip") && !refused
+        })
+}
+
 fn serve_frame<T: ArtifactsApi>(service: &T, path: &str, headers: &HeaderMap) -> Response {
     if path == assets::FRAME_SCRIPT_PATH {
         return script(assets::FRAME_SCRIPT);
@@ -142,6 +186,9 @@ async fn serve_artifact<T: ArtifactsApi>(
             Some(sheet) => asset("text/css; charset=utf-8", sheet),
             None => refused(StatusCode::NOT_FOUND),
         };
+    }
+    if let Some(name) = path.strip_prefix(COMPONENTS_PATH_PREFIX) {
+        return components(name, headers);
     }
     if let Some(name) = path.strip_prefix(FONTS_PATH_PREFIX) {
         return match assets::font(name) {

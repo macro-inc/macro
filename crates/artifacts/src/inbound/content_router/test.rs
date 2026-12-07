@@ -328,6 +328,50 @@ async fn the_stylesheet_and_its_font_are_served_on_every_artifact_origin() {
 }
 
 #[tokio::test]
+async fn the_components_script_is_served_on_every_artifact_origin() {
+    let response = get(&artifact_host(), "/__macro/components/1.js", &[]).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let headers = response.headers();
+    assert_eq!(
+        headers[header::CONTENT_TYPE],
+        "text/javascript; charset=utf-8"
+    );
+    assert_eq!(headers["content-security-policy"], "default-src 'none'");
+    assert_eq!(headers[header::VARY], "accept-encoding");
+    assert!(!headers.contains_key(header::CONTENT_ENCODING));
+    let body = to_bytes(response.into_body(), 4 * 1024 * 1024).await.unwrap();
+    let source = String::from_utf8(body.to_vec()).unwrap();
+    assert!(source.contains("macro-button"));
+
+    // A client that takes gzip gets the same script gzipped.
+    let gzipped = get(
+        &artifact_host(),
+        "/__macro/components/1.js",
+        &[("accept-encoding", "br, gzip;q=0.8")],
+    )
+    .await;
+    assert_eq!(gzipped.headers()[header::CONTENT_ENCODING], "gzip");
+    let body = to_bytes(gzipped.into_body(), 4 * 1024 * 1024).await.unwrap();
+    assert!(body.starts_with(&[0x1f, 0x8b]));
+    assert!(body.len() < source.len() / 3);
+
+    let refused = get(
+        &artifact_host(),
+        "/__macro/components/1.js",
+        &[("accept-encoding", "gzip;q=0")],
+    )
+    .await;
+    assert!(!refused.headers().contains_key(header::CONTENT_ENCODING));
+
+    assert_eq!(
+        get(&artifact_host(), "/__macro/components/2.js", &[])
+            .await
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
 async fn the_frame_document_holds_only_its_artifact() {
     let response = get(
         "frame.artifacts.example.com",

@@ -24,3 +24,8 @@ packages/sdk-mcp/src/__snapshots__/** linguist-generated=true
 # Firecracker's CI kernel config merged with macro-box's fragment; regenerated
 # by nix/macro-box/kernel/update.sh.
 nix/macro-box/kernel/firecracker-x86_64.config linguist-generated=true
+
+# The artifact components bundle, built from the web app's components by
+# `bun run gen-artifact-components` in apps/web.
+crates/artifacts/src/domain/assets/components-*.js linguist-generated=true
+crates/artifacts/src/domain/assets/components-*.js.gz binary linguist-generated=true

@@ -585,7 +585,7 @@ const ESBUILD_BROWSERS: Record<string, string> = {
 };
 
 /** Converts the `browser >= version` floors in package.json `browserslist` to esbuild targets. */
-function esbuildTargets(queries: readonly string[]): string[] {
+export function esbuildTargets(queries: readonly string[]): string[] {
   return queries.map((query) => {
     const match = /^(\w+) >= (\d+(?:\.\d+)?)$/.exec(query);
     const browser = match ? ESBUILD_BROWSERS[match[1]] : undefined;

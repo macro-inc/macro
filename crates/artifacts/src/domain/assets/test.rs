@@ -155,3 +155,18 @@ fn the_frame_relays_theme_tokens() {
     assert!(runtime_1.contains("data-macro-tokens"));
     assert!(runtime_script(RuntimeVersion::V2).contains("data-macro-tokens"));
 }
+
+#[test]
+fn the_components_rank_above_macros_stylesheet_and_below_the_page() {
+    let script = components_script("1.js").unwrap();
+    // The script names Macro's layers and then its own, first in the page,
+    // and keeps every rule of its stylesheet inside its own layer.
+    assert!(
+        script
+            .source
+            .contains("@layer macro-defaults, macro-tokens, macro, macro-components;")
+    );
+    assert!(script.source.contains("\"@layer macro-components{"));
+    assert!(script.gzip.starts_with(&[0x1f, 0x8b]));
+    assert!(components_script("2.js").is_none());
+}
