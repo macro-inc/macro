@@ -63,6 +63,18 @@ new datadog.SpansMetric('connector-refresh-backed-off', {
   groupBies: [ENV],
 });
 
+/** `connector.refresh_due`'s `oldest_due_age_seconds`: how long the oldest due token has been due, per round. */
+new datadog.SpansMetric('connector-refresh-oldest-due-age', {
+  name: 'macro.connector.refresh_due.oldest_due_age_seconds',
+  filter: { query: `${SPANS} resource_name:connector.refresh_due` },
+  compute: {
+    aggregationType: 'distribution',
+    path: '@oldest_due_age_seconds',
+    includePercentiles: false,
+  },
+  groupBies: [ENV],
+});
+
 /** `connector.events.deliver_due`'s `failed` and `delivered`: events per delivery round. */
 for (const outcome of ['failed', 'delivered'] as const) {
   new datadog.SpansMetric(`connector-events-${outcome}`, {
@@ -210,16 +222,16 @@ export const CONNECTOR_ALERTS: ConnectorAlert[] = [
   {
     key: 'connector-housekeeping-lag',
     title: 'Connector due tokens waiting over 10 minutes',
-    // Proxy for the oldest due token's age: every refresh round in 10
-    // minutes had tokens backed off after a failed refresh.
+    // The oldest due token has been due for over 10 minutes in every
+    // refresh round of the last 5 minutes.
     series: (env) =>
-      `default_zero(max:macro.connector.refresh_due.backed_off{env:${env}})`,
-    window: 'min(last_10m)',
+      `default_zero(max:macro.connector.refresh_due.oldest_due_age_seconds{env:${env}})`,
+    window: 'min(last_5m)',
     comparator: '>',
-    critical: '0',
+    critical: '600',
     pages: false,
     description:
-      'For 10 minutes every token refresh round has had due tokens waiting out a failed refresh, so some tokens are close to expiring unrefreshed. See the refresh failure graph for which provider.',
+      'A token has been due for refresh for over 10 minutes, so it is close to expiring unrefreshed. See the refresh failure graph for which provider.',
     runbook: 'docs/runbooks/connector-vendor-down.md#token-refresh-lagging',
   },
   {

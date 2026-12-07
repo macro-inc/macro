@@ -17,7 +17,8 @@
 //   - `connector.refresh` (core/src/service/refresh.rs): `provider`,
 //     `outcome` (`refreshed`, `reused`, `revoked`, `deferred`, `failed`).
 //   - `connector.refresh_due` (core/src/service/housekeeping.rs):
-//     `backed_off`, the due tokens waiting out a failed refresh.
+//     `backed_off`, the due tokens waiting out a failed refresh, and
+//     `oldest_due_age_seconds`, how long the oldest due token has been due.
 //   - `connector.events.deliver_due` (outbound/src/events/delivery.rs):
 //     `failed`, `delivered`.
 //   - `connector.begin`, `connector.hosted.page`, `connector.hosted.callback`,
@@ -35,11 +36,8 @@
 //   `connector-service-<env>*` on `cloud-storage-cluster-<env>`, NAT gateways
 //   by their `project`/`environment` tags.
 //
-// Not measured yet, because the service emits no metric for it: the age of
-// the oldest due token. `connector-housekeeping-lag` approximates it with
-// the backed-off count; a gauge `connector.housekeeping.oldest_due_age_seconds`
-// from `refresh_due` would replace it. The key-policy and IAM-change alerts
-// are CloudWatch alarms in the connector stack (`events.ts`), not here.
+// The key-policy and IAM-change alerts are CloudWatch alarms in the
+// connector stack (`events.ts`), not here.
 //
 // Apply after the service runs in an environment: before that, every
 // monitor reads no data and stays quiet.
