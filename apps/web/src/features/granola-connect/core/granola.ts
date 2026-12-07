@@ -3,9 +3,6 @@ import { match } from 'ts-pattern';
 
 /** Granola's catalog app; connecting it is all the setup call import needs. */
 export const GRANOLA_APP_SLUG = 'granola';
-/** The directory's logo for Granola (proxied by `ConnectorIcon`). */
-export const GRANOLA_ICON_URL =
-  'https://assets.pipedream.net/s.v0/app_YMhwDy/logo/orig';
 
 export type GranolaConnectionStatus =
   | 'connected'

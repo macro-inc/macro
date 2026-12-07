@@ -10,24 +10,24 @@ valid:
   - |
     import { enableDesktopTabs } from '@core/constant/featureFlags';
   - |
-    const id = 'macro-connection-1';
+    const id = 'connector-service-1';
 invalid:
   - |
-    import { isFeatureEnabled, macroConnect } from '@core/constant/featureFlags';
+    import { isFeatureEnabled, connectorService } from '@core/constant/featureFlags';
   - |
-    const on = flags.isEnabled('macro-connect');
+    const on = flags.isEnabled('connector-service');
   - |
     const servers = await cognitionApiServiceClient.listMcpServers();
   - |
-    await cognitionApiServiceClient.listPipedreamConnections();
+    await cognitionApiServiceClient.listMcpConnections();
   - |
     const all = await cognitionApiServiceClient.listConnectors();
   - |
     const step = await cognitionApiServiceClient.startConnect({ key });
   - |
-    import type { PipedreamConnectionResponse } from '@service-cognition/client';
+    import type { McpConnectionResponse } from '@service-cognition/client';
   - |
-    import { PIPEDREAM_DISABLED } from '@service-cognition/client';
+    import { CONNECTORS_DISABLED } from '@service-cognition/client';
   - |
     import type { ConnectStep } from '@service-cognition/client';
   - |
@@ -35,4 +35,4 @@ invalid:
   - |
     import type { Connector } from '@service-cognition/generated/schemas/connector';
   - |
-    import type { PipedreamCatalogResponse } from '@service-cognition/generated/schemas/pipedreamCatalogResponse';
+    import type { McpCatalogResponse } from '@service-cognition/generated/schemas/mcpCatalogResponse';

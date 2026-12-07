@@ -42,9 +42,13 @@ describe('onboarding directory adapter', () => {
       expect(
         orderOnboardingTools(catalog.entries()).map((tool) => tool.slug)
       ).toEqual([...ONBOARDING_PRIORITY_TOOLS.map(([slug]) => slug), 'mysql']);
+      // A featured app's logo comes from the directory once it lists it.
+      expect(
+        catalog.entries().find((tool) => tool.slug === 'stripe')?.iconUrl
+      ).toBe('https://example.com/stripe.png');
       expect(
         catalog.entries().find((tool) => tool.slug === 'posthog')?.iconUrl
-      ).toBe('https://assets.pipedream.net/s.v0/app_mo7h7A/logo/orig');
+      ).toBeNull();
       catalog.loadMore();
       expect(fetchNextPage).toHaveBeenCalledOnce();
       expect(catalog.hasMore()).toBe(true);

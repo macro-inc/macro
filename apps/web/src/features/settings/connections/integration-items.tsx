@@ -1,6 +1,6 @@
 import { SlackImport } from '@app/features/slack-import/slack-import';
 import { toast } from '@core/component/Toast/Toast';
-import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
+import { ConnectedAppIcon } from '@core/connectors/ConnectedAppIcon';
 import { createConnectAction } from '@core/connectors/connect-action';
 import { ENABLE_EMAIL } from '@core/constant/featureFlags';
 import { useEmailLinks } from '@core/email-link';
@@ -26,10 +26,7 @@ import type { Link as EmailLink } from '@service-email/generated/schemas/link';
 import { SyncStatus } from '@service-email/generated/schemas/syncStatus';
 import { type Accessor, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
-import {
-  GRANOLA_APP_SLUG,
-  GRANOLA_ICON_URL,
-} from '../../granola-connect/core/granola';
+import { GRANOLA_APP_SLUG } from '../../granola-connect/core/granola';
 import { createGranolaConnection } from '../../granola-connect/primitives/create-granola-connection';
 import { useConnectInbox } from '../Email';
 import { GITHUB_APP_INSTALL_URL, useGithubAccountLink } from '../GitHub';
@@ -200,8 +197,8 @@ export function useEmailItems(
 /**
  * One GitHub row for the account link (pull requests, reviews, repositories)
  * and the agent tools, which are managed from its menu. Whether GitHub is
- * connected is the connectors list's answer: for someone on Macro Connect a
- * linked account does not count. The link supplies only the username and
+ * connected is the connectors list's answer: when GitHub connects through the
+ * connector service, a linked account does not count. The link supplies only the username and
  * the GitHub App setup.
  */
 export function useGithubItem(
@@ -472,13 +469,7 @@ export function useGranolaItem(): IntegrationItem {
     id: 'granola',
     name: 'Granola',
     kind: 'native',
-    icon: (
-      <ConnectorIcon
-        appSlug={GRANOLA_APP_SLUG}
-        iconUrl={GRANOLA_ICON_URL}
-        class="size-5"
-      />
-    ),
+    icon: <ConnectedAppIcon appSlug={GRANOLA_APP_SLUG} class="size-5" />,
     description:
       'Import Granola meetings into Calls to make transcripts available to agents and team-level memory.',
     categories: ['Meetings'],

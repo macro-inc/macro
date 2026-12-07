@@ -22,8 +22,7 @@ const ConnectorImportDialogHost = lazyNamed(
 
 /**
  * A view sidebar's prompt to import this category from other apps, and the
- * dialog it opens. Applies once connector import is rolled out to the user
- * and the Pipedream connector stack is on.
+ * dialog it opens. Applies once connector import is rolled out to the user.
  */
 export function ConnectorImportSidebar(props: {
   category: ImportCategory;
@@ -38,9 +37,8 @@ export function ConnectorImportSidebar(props: {
 }
 
 /**
- * The card and dialog behind the host's own gate. Connector rows need the
- * Pipedream stack; with none available and a single alternative, the card
- * opens it directly.
+ * The card and dialog behind the host's own gate. With no connector rows
+ * available and a single alternative, the card opens it directly.
  */
 export function ConnectorImportPromotion(props: {
   category: ImportCategory;

@@ -48,9 +48,9 @@ world and the recorded analytics through `window.onboardingFixture`, and change
 it in place with its `update` (the routines test streams suggestions in that
 way). Set `PROOF_DIR` to save that test's screenshots there.
 
-Connector logos under `public/connector-icons` are snapshots from Pipedream's
-public app directory. `../tests/connector-icons.json` records each original page
-and image URL.
+Connector logos under `public/connector-icons` are snapshots of each app's
+public logo, taken from a former third-party app directory;
+`../tests/connector-icons.json` records where each image came from.
 The fixture uses these real logos locally, so browser tests need no image network
 access. Production uses verified featured metadata and each live directory
 response's `icon_url`. The fake flow is not proof of a working third-party OAuth

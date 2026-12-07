@@ -44,7 +44,7 @@ test('connects GitHub natively, then hands its import to the agent', async ({
   );
 });
 
-test('hands a connected Pipedream provider to the agent', async ({ page }) => {
+test('hands a connected app to the agent', async ({ page }) => {
   const sidebar = page.getByRole('complementary', { name: 'tasks sidebar' });
   await sidebar
     .getByRole('button', { name: 'Import tasks', exact: true })

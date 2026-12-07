@@ -1,20 +1,20 @@
 id: tsx-connection-state-through-connectors-queries
 snapshots:
   ? |
-    await cognitionApiServiceClient.listPipedreamConnections();
+    await cognitionApiServiceClient.listMcpConnections();
   : labels:
-    - source: cognitionApiServiceClient.listPipedreamConnections
+    - source: cognitionApiServiceClient.listMcpConnections
       style: primary
       start: 6
-      end: 56
+      end: 50
     - source: cognitionApiServiceClient
       style: secondary
       start: 6
       end: 31
-    - source: listPipedreamConnections
+    - source: listMcpConnections
       style: secondary
       start: 32
-      end: 56
+      end: 50
   ? |
     const all = await cognitionApiServiceClient.listConnectors();
   : labels:
@@ -31,12 +31,12 @@ snapshots:
       start: 44
       end: 58
   ? |
-    const on = flags.isEnabled('macro-connect');
+    const on = flags.isEnabled('connector-service');
   : labels:
-    - source: '''macro-connect'''
+    - source: '''connector-service'''
       style: primary
       start: 27
-      end: 42
+      end: 46
   ? |
     const servers = await cognitionApiServiceClient.listMcpServers();
   : labels:
@@ -98,35 +98,35 @@ snapshots:
       start: 0
       end: 80
   ? |
-    import type { PipedreamCatalogResponse } from '@service-cognition/generated/schemas/pipedreamCatalogResponse';
+    import type { McpCatalogResponse } from '@service-cognition/generated/schemas/mcpCatalogResponse';
   : labels:
-    - source: '''@service-cognition/generated/schemas/pipedreamCatalogResponse'''
+    - source: '''@service-cognition/generated/schemas/mcpCatalogResponse'''
       style: primary
-      start: 46
-      end: 109
-    - source: import type { PipedreamCatalogResponse } from '@service-cognition/generated/schemas/pipedreamCatalogResponse';
+      start: 40
+      end: 97
+    - source: import type { McpCatalogResponse } from '@service-cognition/generated/schemas/mcpCatalogResponse';
       style: secondary
       start: 0
-      end: 110
+      end: 98
   ? |
-    import type { PipedreamConnectionResponse } from '@service-cognition/client';
+    import type { McpConnectionResponse } from '@service-cognition/client';
   : labels:
-    - source: PipedreamConnectionResponse
+    - source: McpConnectionResponse
       style: primary
       start: 14
-      end: 41
+      end: 35
     - source: '''@service-cognition/client'''
       style: secondary
-      start: 49
-      end: 76
-    - source: import type { PipedreamConnectionResponse } from '@service-cognition/client';
+      start: 43
+      end: 70
+    - source: import type { McpConnectionResponse } from '@service-cognition/client';
       style: secondary
       start: 0
-      end: 77
-    - source: PipedreamConnectionResponse
+      end: 71
+    - source: McpConnectionResponse
       style: secondary
       start: 14
-      end: 41
+      end: 35
   ? |
     import type { ServerResponse } from '../../service-clients/service-cognition/client';
   : labels:
@@ -147,32 +147,32 @@ snapshots:
       start: 14
       end: 28
   ? |
-    import { PIPEDREAM_DISABLED } from '@service-cognition/client';
+    import { CONNECTORS_DISABLED } from '@service-cognition/client';
   : labels:
-    - source: PIPEDREAM_DISABLED
+    - source: CONNECTORS_DISABLED
       style: primary
       start: 9
-      end: 27
+      end: 28
     - source: '''@service-cognition/client'''
       style: secondary
-      start: 35
-      end: 62
-    - source: import { PIPEDREAM_DISABLED } from '@service-cognition/client';
+      start: 36
+      end: 63
+    - source: import { CONNECTORS_DISABLED } from '@service-cognition/client';
       style: secondary
       start: 0
-      end: 63
-    - source: PIPEDREAM_DISABLED
+      end: 64
+    - source: CONNECTORS_DISABLED
       style: secondary
       start: 9
-      end: 27
+      end: 28
   ? |
-    import { isFeatureEnabled, macroConnect } from '@core/constant/featureFlags';
+    import { isFeatureEnabled, connectorService } from '@core/constant/featureFlags';
   : labels:
-    - source: macroConnect
+    - source: connectorService
       style: primary
       start: 27
-      end: 39
-    - source: macroConnect
+      end: 43
+    - source: connectorService
       style: secondary
       start: 27
-      end: 39
+      end: 43
