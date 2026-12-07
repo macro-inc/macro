@@ -1,6 +1,7 @@
 import { type Accessor, createMemo, createSignal } from 'solid-js';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import type { PropertyDefinitionDomain } from '../types';
+import { propertyNameMatches } from '../utils/transforms';
 
 export function usePropertySelection(
   existingPropertyIds: () => string[],
@@ -41,7 +42,10 @@ export function usePropertySelection(
 
     return filtered.filter((property) => {
       const name = property.displayName.toLowerCase();
-      if (name.includes(query)) {
+      if (
+        name.includes(query) ||
+        propertyNameMatches(property.id, property.displayName, query)
+      ) {
         return true;
       }
 

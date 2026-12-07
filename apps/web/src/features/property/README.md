@@ -243,10 +243,11 @@ it again would clear its value.
 button, not the editor modal; the task composer passes `onClick` and keeps the
 editor dialog. Its first step searches the definitions the
 entity takes and doesn't show (`usePropertySelection`, without
-`selectorHiddenDefinitionIds`; a provider with `pinnedPropertyIds` offers its
-unpinned properties, so picking one pins it), the ones added most recently first
-(`recent-properties.ts`, per user and device), and ends with **Create "…"** when
-no loaded definition has the typed name (the server refuses a taken one). Picking adds the
+`selectorHiddenDefinitionIds`; a provider with `pinnedPropertyIds` and
+`onPropertyPinned` offers its unpinned properties, so picking one pins it), the
+ones added most recently first (`recent-properties.ts`, per user and device),
+and ends with **Create "…"** when no loaded definition has the typed name, or
+the dependency property's earlier name (the server refuses a taken one). Picking adds the
 property through `addDefinitions(ids, { openValueEditor: true })`: the provider
 asks the chip of that definition to open its value editor once it shows
 (`core/value-editor-request.ts`, claimed by `Property.Root`, which clicks the

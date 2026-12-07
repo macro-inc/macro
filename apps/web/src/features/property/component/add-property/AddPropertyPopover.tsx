@@ -23,8 +23,10 @@ import type { PropertyDefinitionDomain } from '../../types';
 import { useSearchInputFocus } from '../../utils/focus';
 import { PropertyDataTypeIcon } from '../../utils/PropertyDataTypeIcon';
 import { propertyTypeLabel } from '../../utils/property-data-type';
+import { propertyNameMatches } from '../../utils/transforms';
 import { CreatePropertyForm, type CreateStep } from './CreatePropertyForm';
 import { createRecentProperties, sortByRecent } from './recent-properties';
+import { takenDefinitionIds } from './taken-definitions';
 
 /** Rows show before the list scrolls; each row is 32px. */
 const VISIBLE_ROWS = 8;
@@ -204,18 +206,12 @@ function ChooseStep(props: {
     () => true,
     () => ctx.entityType
   );
-  // A row that pins properties offers its unpinned ones again, to pin them.
-  const shownProperties = () => {
-    const pinned = ctx.pinnedPropertyIds?.();
-    const properties = ctx.properties();
-    return pinned
-      ? properties.filter((property) => pinned.includes(property.propertyId))
-      : properties;
-  };
-  const takenIds = () => [
-    ...shownProperties().map((property) => property.propertyDefinitionId),
-    ...ctx.selectorHiddenDefinitionIds(),
-  ];
+  const takenIds = () =>
+    takenDefinitionIds(ctx.properties(), {
+      pinnedPropertyIds: ctx.pinnedPropertyIds?.(),
+      canPin: ctx.onPropertyPinned !== undefined,
+      hiddenDefinitionIds: ctx.selectorHiddenDefinitionIds(),
+    });
   const { filteredProperties } = usePropertySelection(
     takenIds,
     allProperties,
@@ -225,8 +221,8 @@ function ChooseStep(props: {
   const name = () => props.query.trim();
   const exactMatch = () => {
     const typed = name().toLowerCase();
-    return allProperties().some(
-      (property) => property.displayName.trim().toLowerCase() === typed
+    return allProperties().some((property) =>
+      propertyNameMatches(property.id, property.displayName, typed)
     );
   };
   const rows = createMemo<Row[]>(() => {
