@@ -4,6 +4,7 @@ use std::{sync::Arc, time::Duration};
 
 use anyhow::Context as _;
 use macro_rpc::server::{ServerBuilder, ServerSettings};
+use macro_rpc::tls::InternalRpcCredentials;
 use search_processing_rpc::{BackfillError, BackfillStatus, Backfills, ChannelBackfill, JobId};
 use tokio::net::TcpListener;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -99,26 +100,16 @@ pub(super) struct Listener {
 
 impl Listener {
     pub(super) async fn start(state: &ApiContext, stop: CancellationToken) -> anyhow::Result<Self> {
-        let config = &state.config;
-        let leaf = config
-            .internal_rpc_certificate
-            .as_ref()
-            .context("missing INTERNAL_RPC_CERTIFICATE")?
-            .as_ref();
-        let key = config
-            .internal_rpc_private_key
-            .as_ref()
-            .context("missing INTERNAL_RPC_PRIVATE_KEY")?
-            .as_ref();
-        let ca = config
-            .internal_rpc_ca_bundle
-            .as_ref()
-            .context("missing INTERNAL_RPC_CA_BUNDLE")?
-            .as_ref();
+        let credentials = InternalRpcCredentials::load()?;
+        let leaf = &credentials.certificate_pem;
         let certificate_expiry = macro_rpc::tls::report_certificate_expiry(leaf)
             .context("invalid internal RPC certificate")?;
-        let tls = macro_rpc::tls::server_config(ca, leaf, key)
-            .context("invalid internal RPC TLS configuration")?;
+        let tls = macro_rpc::tls::server_config(
+            &credentials.ca_bundle_pem,
+            leaf,
+            &credentials.private_key_pem,
+        )
+        .context("invalid internal RPC TLS configuration")?;
         let builder = ServerBuilder::new(ServerSettings {
             max_connection_age: Some(Duration::from_secs(300)),
             ..Default::default()

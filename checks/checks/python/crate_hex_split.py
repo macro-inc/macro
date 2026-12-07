@@ -126,6 +126,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/clients/vendors/opensearch_client": "client",
     "crates/clients/vendors/opensearch_query_builder": "client",
     "crates/local_cache/predicate_index": "not_hexagonal",
+    "crates/clients/services/search_processing_rpc": "client",
     "crates/clients/services/search_service_client": "client",
     "crates/clients/services/static_file_service_client": "client",
     "crates/clients/vendors/stripe_sdk_types": "types",

@@ -13,12 +13,6 @@ env_vars! {
     pub struct BackfillJobsTable;
     /// Comma-separated Kafka bootstrap servers for live search-index events.
     pub struct KafkaBrokers;
-    /// The PEM leaf of the environment's internal RPC CA.
-    pub struct InternalRpcCertificate;
-    /// The PEM key matching the RPC leaf.
-    pub struct InternalRpcPrivateKey;
-    /// PEM bundle of the trusted internal RPC CAs.
-    pub struct InternalRpcCaBundle;
 }
 
 maybe_env_vars! {
@@ -100,13 +94,6 @@ pub struct Config {
     /// The port to listen for HTTP requests on.
     #[macro_config_default(8080)]
     pub port: usize,
-
-    /// Certificate for the internal gRPC listener.
-    pub internal_rpc_certificate: Option<InternalRpcCertificate>,
-    /// Key for the internal gRPC listener.
-    pub internal_rpc_private_key: Option<InternalRpcPrivateKey>,
-    /// CA bundle used to authenticate gRPC peers.
-    pub internal_rpc_ca_bundle: Option<InternalRpcCaBundle>,
 
     /// Enable RPC when running a local process. The generated local stack
     /// enables it, while isolated HTTP-only test processes keep their own port.

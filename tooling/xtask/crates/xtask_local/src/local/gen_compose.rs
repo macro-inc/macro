@@ -207,7 +207,9 @@ pub fn generate(
         services.insert(svc.compose_name.to_string(), Some(s));
     }
     // The opt-in worker keeps its static Compose build and profile.
-    if let Some(credentials) = internal_rpc.get(&RpcService::SlackImportWorker) {
+    if mode == Mode::Local
+        && let Some(credentials) = internal_rpc.get(&RpcService::SlackImportWorker)
+    {
         services.insert(
             SLACK_IMPORT_WORKER_CONTAINER.to_owned(),
             Some(dct::Service {

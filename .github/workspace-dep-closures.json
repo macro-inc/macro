@@ -20448,6 +20448,11 @@
       "crates/workspace_hack"
     ],
     "macro_rpc": [
+      "crates/platform/config/macro_config",
+      "crates/platform/config/macro_config_derive",
+      "crates/platform/config/macro_env",
+      "crates/platform/config/macro_env_var",
+      "crates/platform/config/remote_env_var",
       "crates/platform/http/macro_rpc",
       "crates/platform/http/macro_tower_layers",
       "crates/platform/http/pinned_tls",
@@ -23720,8 +23725,11 @@
     ],
     "search_processing_rpc": [
       "crates/clients/services/search_processing_rpc",
+      "crates/platform/config/macro_config",
+      "crates/platform/config/macro_config_derive",
       "crates/platform/config/macro_env",
       "crates/platform/config/macro_env_var",
+      "crates/platform/config/remote_env_var",
       "crates/platform/config/service_urls",
       "crates/platform/http/macro_rpc",
       "crates/platform/http/macro_rpc_build",

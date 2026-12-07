@@ -7,9 +7,9 @@ use macro_rpc::client::{
 };
 use macro_rpc::convert::invalid;
 use macro_rpc::error::RpcError;
+use macro_rpc::tls::InternalRpcCredentials;
 use service_urls::{SearchProcessingRpcIdentity, SearchProcessingRpcUrl};
 use tonic::transport::Channel;
-use zeroize::Zeroizing;
 
 use crate::{
     BackfillErrors, BackfillStatus, Backfills, ChannelBackfill, JobId, MAX_MESSAGE_BYTES,
@@ -34,16 +34,14 @@ impl SearchProcessingRpcClient {
     pub fn connect(
         url: &SearchProcessingRpcUrl,
         identity: &SearchProcessingRpcIdentity,
-        certificate_pem: String,
-        key_pem: Zeroizing<String>,
-        ca_bundle_pem: String,
+        credentials: &InternalRpcCredentials,
     ) -> Result<Self, ConnectError> {
         let channel = macro_rpc::client::channel(&Endpoint {
             url: url.to_string(),
             credentials: Credentials::CaSigned {
-                certificate_pem,
-                key_pem,
-                ca_bundle_pem,
+                certificate_pem: credentials.certificate_pem.clone(),
+                key_pem: credentials.private_key_pem.clone(),
+                ca_bundle_pem: credentials.ca_bundle_pem.clone(),
                 server_identity: identity.to_string(),
             },
             connect_timeout: CONNECT_TIMEOUT,
