@@ -12,7 +12,7 @@ depend on its service trait and models, never its adapters.
 - Forward `SetEntityPropertyInput.addIds`/`removeIds` as deltas while retaining legacy `value`; use transactional reciprocal IDs rather than pre/post reads.
 - Blocking writes use `set_task_blocking_with_effects` with a primary View receipt; Blocked by and ordinary setters retain Edit checks.
 - Project individual blocker facts only with View receipts; preserve aggregate `isBlocked` without exposing inaccessible blockers.
-- Map typed dependency contention to retryable `DEPENDENCY_BUSY`, endpoint denial to `DEPENDENCY_FORBIDDEN`, and completion rejection to `TASK_BLOCKED` through wrapped report contexts; do not classify display text.
+- Map wrapped dependency errors to `DEPENDENCY_BUSY` (retryable), `DEPENDENCY_FORBIDDEN`, `TASK_BLOCKED`, or `DEPENDENCY_OPTION_DELTA_UNSUPPORTED`; never classify display text.
 
 - Catalog mutations (`src/catalog.rs`) make the same properties-service call
   as their REST route, with the same team receipt and managed-definition

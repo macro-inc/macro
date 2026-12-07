@@ -324,10 +324,10 @@ was moved onto `crates/engines/docx/docx_engine` the next day; start with a crat
   because the editor's standalone harness skips the block loader. Add a
   `definition.test.ts` that drives `load` the way the app does
   (`block-write/definition.test.ts`).
-- Engine editors get a browser fixture in `block-<name>/browser-test/`
-  (`vite.config.ts`, `playwright.config.ts`, `README.md`; see
-  `block-psd/browser-test/README.md`). These don't run in CI; run them before
-  you push.
+- Put automated browser coverage for engine editors under `apps/web/tests/`
+  and wire it into CI. Exercise the real engine and use explicit dependencies.
+  Verify block loading and editing in the running app using `just run_local`
+  or the `local-preview` skill.
 - Backend: tests beside each new parser, toolset, and domain module.
 
 ## 9. Agent guide
@@ -346,7 +346,6 @@ cd apps/web
 just ensure-<x>-engine-wasm                     # engine blocks
 bun run type-check
 bun run test -- src/features/block-<name> src/lib/core/constant src/features/command
-bunx playwright test --config src/features/block-<name>/browser-test/playwright.config.ts
 PORT=3003 bun run dev                           # any free port in 3000-3009
 ```
 
