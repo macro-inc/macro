@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-07-pr14614-draw-the-model-selector-s-search-as-one-field.md
+  s_eb216fa9926120::t_3dd16cc02f6b04 1-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b20231b9a02c9445cc6e940b96ace2335c322f74",
+  "prompts": {},
+  "sessions": {
+    "s_eb216fa9926120": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a47c7860-19ca-4226-967b-1c854fd1b2a8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
