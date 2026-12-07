@@ -26,6 +26,13 @@ and the [access model](../crates/platform/events/event_access/ACCESS_MODEL.md).
 
 Billing: the [Stripe event inbox](architecture/stripe-event-inbox.md).
 
+Connector service: the [threat model](architecture/connector-threat-model.md) and
+runbooks for [mass revocation](runbooks/connector-mass-revocation.md), the
+[KMS grant cut](runbooks/connector-kms-grant-cut.md), the
+[token-key cut](runbooks/connector-token-key-cut.md),
+[rollback](runbooks/connector-rollback.md), [restore](runbooks/connector-restore.md)
+and [a vendor down](runbooks/connector-vendor-down.md).
+
 Macro computers: [architecture](architecture/macro-computers.md), the
 [setup trace runbook](runbooks/computer-setup-traces.md), the
 [Firecracker security model](architecture/firecracker-computers-security.md), the
