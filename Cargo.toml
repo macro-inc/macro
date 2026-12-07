@@ -456,6 +456,7 @@ members = [
   "crates/platform/events/user_events",
   "crates/platform/http/egress_guard",
   "crates/platform/http/macro_rpc",
+  "crates/platform/http/macro_rpc_build",
   "crates/platform/http/pinned_tls",
   "crates/platform/http/rate_limit/core",
   "crates/platform/http/rate_limit/inbound",
@@ -903,6 +904,7 @@ tokio-util = "0.7.13"
 tokio-vsock = "0.7.2"
 tonic = { version = "0.14.6", default-features = false }
 tonic-health = { version = "0.14.6", default-features = false }
+tonic-prost-build = { version = "0.14.6", default-features = false }
 tonic-reflection = { version = "0.14.6", default-features = false }
 tonic-types = "0.14.6"
 tower = { version = "0.5.1", features = ["util"] }

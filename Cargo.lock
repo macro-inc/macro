@@ -18269,6 +18269,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "macro_rpc_build"
+version = "0.1.0"
+dependencies = [
+ "pretty_assertions",
+ "prost 0.14.3",
+ "protox",
+ "tempfile",
+ "tonic-prost-build",
+ "workspace-hack",
+]
+
+[[package]]
 name = "macro_sha_count_client"
 version = "0.1.0"
 dependencies = [
@@ -28804,6 +28816,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tonic-build"
+version = "0.14.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ac6d916d206ed7bdda1778ddff9bda43303789c258877e7bc22fb44ee5c984b4"
+dependencies = [
+ "prettyplease",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.117",
+]
+
+[[package]]
 name = "tonic-health"
 version = "0.14.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -28825,6 +28849,22 @@ dependencies = [
  "bytes",
  "prost 0.14.3",
  "tonic",
+]
+
+[[package]]
+name = "tonic-prost-build"
+version = "0.14.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ea216ddc448e08e7839ab09e20e60b06b6a1c32745ccb212c0ebd161c199f1b"
+dependencies = [
+ "prettyplease",
+ "proc-macro2",
+ "prost-build 0.14.3",
+ "prost-types 0.14.3",
+ "quote",
+ "syn 2.0.117",
+ "tempfile",
+ "tonic-build",
 ]
 
 [[package]]
@@ -31662,6 +31702,7 @@ dependencies = [
  "ipnet",
  "itertools 0.12.1",
  "itertools 0.13.0",
+ "itertools 0.14.0",
  "lazy_static",
  "libc",
  "libz-sys",
