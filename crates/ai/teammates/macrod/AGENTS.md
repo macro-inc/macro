@@ -24,12 +24,10 @@ shows them in a terminal panel. See `docs/architecture/macro-computers.md`.
   `ControlRequest.action_id` through retries; external chat replies need it.
 - Paired credentials stay scope-free; resolve webhook scope from current
   `shared_team_ids`.
-- Enrollment writes only config, credential and markers (`/etc` is read-only
-  on the guest), never agent credentials: those arrive over the socket
-  (`ApplyAgent`). It also writes the deployment's `runtime_bucket_url` to
-  `/var/lib/macrod/runtime-bucket-url` (one line, no trailing slash; removed
-  when none), the only origin `nix/macro-box/files/agent-runtime-update`
-  downloads bundles from.
+- Enrollment writes only config, credential, `telemetry.env` and the marker
+  (`/etc` is read-only on the guest). macrod runs only on a person's
+  computer; an agent's runs the teammate guest daemon (`teammates_admin
+  guest`) instead, so nothing here handles agents.
 - Bump `FORMAT_VERSION` in `src/handoff.rs` when `HandoffState` changes.
 - Updates wait for idle; only tagged release builds update, never `macrod
   service`.
