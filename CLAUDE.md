@@ -30,10 +30,16 @@ root. `python3 checks/run.py` verifies placement and boundaries.
 
 ## Read when relevant
 
-- **Backend & DB:** [Rust dev](docs/development/rust.md) · [Database dev](docs/development/database.md) · [New service](docs/guides/new-service.md) · Skills: `pattern-database`, `pattern-collab-surface`, `review`, `pattern-feature-flags`, `pattern-observability`
+- **Backend & DB:** [Rust dev](docs/development/rust.md) · [Database dev](docs/development/database.md) · [New service](docs/guides/new-service.md) · Skills: `review`
 - **Frontend & Mobile:** [Web guide](apps/web/AGENTS.md) · [Web testing rule](.agents/rules/web/testing.md) · [iOS releases](apps/web/docs/ios-releases.md) · [Android dev](docs/development/android.md) · [Email renderer](packages/email-renderer/README.md) · Skills: `writing-typescript-unit-tests`, `perf-investigation`
 - **Local, Cloud & Browser:** [Running locally](docs/development/running-locally.md) · [Cursor Cloud](docs/development/cursor-cloud.md) · [App agent guide](docs/agent-guide/README.md) · [MCP servers](docs/development/mcp-servers.md) · Skills: `local-preview`, `agent-session-analysis`
 - **CI, SDK & Infra:** [PR CI](docs/development/ci.md) (`git` skill) · [SDK rule](.agents/rules/sdk.md) (`add-sdk-endpoint` skill) · [SDK release](packages/sdk/RELEASING.md) (`release-sdk` skill) · [Infrastructure](docs/development/infrastructure.md)
+- **Pattern skills** (`pattern-<topic>`): ai-tool, attachment, background-jobs,
+  cli, cloudflare-worker, collab-surface, config, connected-accounts, database,
+  encrypted-db, entity, external-provider, feature-flags, graphql, hex, http,
+  importer, lambda, metered-gateway, notifications, observability, pattern,
+  permissions, pure-machine, queues, realtime, redis, rpc, sqlx, testing,
+  typed-urls, web-data, webhooks.
 
 ## Rules
 

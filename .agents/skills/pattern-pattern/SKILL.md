@@ -1,6 +1,6 @@
 ---
 name: pattern-pattern
-description: How shared patterns are kept here — what a `pattern-*` skill is, when a shape stays a convention, gets a canonical crate, or is extracted and then linted, how role models work, the skill template, when to add or retire a pattern, and the index of every pattern skill. Load before adding, renaming, splitting or retiring a pattern skill, choosing or changing a role model, or when a change starts a shape the codebase will repeat.
+description: "How shared patterns are kept here — what a `pattern-*` skill is, when a shape stays a convention, gets a canonical crate, or is extracted and then linted, how role models work, the skill template, when to add or retire a pattern, and the index of every pattern skill. Load before adding, renaming, splitting or retiring a pattern skill, choosing or changing a role model, or when a change starts a shape the codebase will repeat."
 ---
 
 # Pattern pattern
@@ -31,15 +31,26 @@ carries the role-model line.
      deletes its line, so the allowlist is the remaining work and new copies
      fail at once.
 - **Role model.** Exactly one crate or file that is the best current example,
-  named by crate (crate paths move; see PR #10111). If it has an `AGENTS.md`
+  named by crate (crate paths move). If it has an `AGENTS.md`
   with room under its size budget, that gets one line: "Role model for
   `pattern-<name>`; keep it exemplary, change the skill when you change the
   shape." (or just "Role model for `pattern-<name>`." when space is tight).
   Don't add an `AGENTS.md` or overrun its budget for that line; the skill
   naming the crate is enough. If no existing crate is good enough, build or
   fix one first. A skill that only lists counter-examples isn't done.
-- **Template.** Frontmatter `name` (the directory name) and `description`
-  ("How X is done here … Load before …"). About 60–100 lines:
+- **Every pattern skill:**
+  - is named `pattern-<topic>`, in `.agents/skills/pattern-<topic>/SKILL.md`;
+  - has YAML frontmatter that parses: `name` (the directory name) and a
+    double-quoted or folded (`>-`) `description` ("How X is done here … Load
+    before …"), since a plain value cuts off at ` #` or fails at `: `;
+  - is a short, forward-looking standard: how to do it now, not how the code
+    got here or what is wrong with older code;
+  - names a role model in the code (below);
+  - is listed in the Index below and in the `Pattern skills` line of the root
+    `CLAUDE.md`. A pattern that lands in its own PR adds itself to both.
+    `checks/checks/python/pattern_skills.py` enforces the frontmatter and
+    that both lists name exactly the `pattern-*` directories.
+- **Template.** About 60–100 lines:
   1. a one-paragraph summary;
   2. `## Role model`: the one crate or file, why, and what not to copy; a
      planned but unbuilt crate gets one line ("Target: `x` crate, PR #n");
@@ -60,14 +71,15 @@ carries the role-model line.
 
 - **Add** a pattern when a change starts a shape that a second change will
   copy, or when review keeps correcting the same shape. Pick the role model in
-  the same change and add the skill to the index below. The index is the only
-  list: don't add `CLAUDE.md` rows; the description makes the skill findable.
+  the same change and add the skill to the Index below and the root
+  `CLAUDE.md` line.
 - **Change** the skill in the same PR that changes its role model's shape.
   Moving the role model to a better crate updates the old and new crates'
   `AGENTS.md` lines, where they have one.
 - **Retire** a pattern when the shape is gone or a canonical crate makes it
   one call: delete the skill, repoint every link (`git grep -w <name>`), and
-  drop its index row and its role model's `AGENTS.md` line, if it has one.
+  drop it from both lists and its role model's `AGENTS.md` line, if it has
+  one.
 - **Rename** with `git mv` and repoint every link and mention the same way.
 
 ## Index
@@ -77,6 +89,7 @@ carries the role-model line.
 | [pattern-ai-tool](../pattern-ai-tool/SKILL.md) | AI tools in a domain's inbound toolset |
 | [pattern-attachment](../pattern-attachment/SKILL.md) | Entities as AI attachments |
 | [pattern-background-jobs](../pattern-background-jobs/SKILL.md) | Workers, schedules, leases, outboxes |
+| `pattern-cli` | Rust CLIs: typed arguments, explicit targets, stable output |
 | [pattern-cloudflare-worker](../pattern-cloudflare-worker/SKILL.md) | Cloudflare Workers |
 | [pattern-collab-surface](../pattern-collab-surface/SKILL.md) | Collaborative markdown inside a feature |
 | [pattern-config](../pattern-config/SKILL.md) | Config values, secrets, service URLs, queue names |
@@ -87,13 +100,14 @@ carries the role-model line.
 | [pattern-external-provider](../pattern-external-provider/SKILL.md) | Calling a third-party API through a port |
 | [pattern-feature-flags](../pattern-feature-flags/SKILL.md) | Feature flags, web and backend |
 | [pattern-graphql](../pattern-graphql/SKILL.md) | GraphQL types, fields, loaders |
-| [pattern-hex](../pattern-hex/SKILL.md) | Rust crate layout: domain, inbound, outbound |
+| [pattern-hex](../pattern-hex/SKILL.md) | Rust crate families: core, inbound, outbound packages |
 | [pattern-http](../pattern-http/SKILL.md) | HTTP endpoints and clients |
 | [pattern-importer](../pattern-importer/SKILL.md) | Importing data from another product |
 | [pattern-lambda](../pattern-lambda/SKILL.md) | AWS Lambda handlers |
 | [pattern-metered-gateway](../pattern-metered-gateway/SKILL.md) | Paid upstream calls: admit, meter, bill |
 | [pattern-notifications](../pattern-notifications/SKILL.md) | Notifications to users |
 | [pattern-observability](../pattern-observability/SKILL.md) | Traces and spans |
+| [pattern-pattern](../pattern-pattern/SKILL.md) | This index and the rules every pattern skill follows |
 | [pattern-permissions](../pattern-permissions/SKILL.md) | Authentication, entity access, receipts |
 | [pattern-pure-machine](../pattern-pure-machine/SKILL.md) | Stateful logic as a pure state machine with a thin async shell |
 | [pattern-queues](../pattern-queues/SKILL.md) | SQS jobs and Kafka events |
@@ -123,5 +137,6 @@ carries the role-model line.
 
 ## Test
 
-Every path a skill names exists (`git ls-files` or `ls`), every relative link
-resolves, every `name` matches its directory, and the `review` skill passes.
+`python3 checks/checks/python/pattern_skills.py` passes, every path a skill
+names exists (`git ls-files` or `ls`), every relative link resolves, and the
+`review` skill passes.
