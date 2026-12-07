@@ -1,0 +1,38 @@
+apps/web/src/features/meetings/components/incoming-call-notification.tsx
+  s_c545989ffd6d67::t_f283c9f958edfb 5-6,26-31,36-56,89-116,141-179
+  s_c545989ffd6d67::t_f8ed3f2ba64ec6 180
+apps/web/src/features/meetings/incoming-channel-calls.ts
+  s_c545989ffd6d67::t_2931003577e9a4 52-65,117-118
+  s_c545989ffd6d67::t_406764cb54699a 119-120
+apps/web/src/features/meetings/components/incoming-call-stack.tsx
+  s_c545989ffd6d67::t_972129fd7f334b 70-71
+apps/web/src/lib/i18n/locales/en/calls.ts
+  s_c545989ffd6d67::t_972129fd7f334b 66-67
+apps/web/src/features/meetings/views/incoming-channel-call-notification.tsx
+  s_c545989ffd6d67::t_2931003577e9a4 15,27-35,68-73
+apps/web/src/features/meetings/views/incoming-channel-call-notification.test.tsx
+  s_c545989ffd6d67::t_9b43eb29bb7555 29,43,58,76-95
+  s_c545989ffd6d67::t_9253772a552dad 96
+apps/web/src/index.css
+  s_c545989ffd6d67::t_8c2a5aefba283b 690-692
+apps/web/src/features/meetings/context/incoming-channel-calls.ts
+  s_c545989ffd6d67::t_2931003577e9a4 7-8
+apps/web/src/features/meetings/views/incoming-call-notifications.tsx
+  s_c545989ffd6d67::t_2931003577e9a4 145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5d673ca46964603ba43c43d732238584ee6a3573",
+  "prompts": {},
+  "sessions": {
+    "s_c545989ffd6d67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b899e8a7-95c5-46d6-aed2-b0e8875e04e7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
