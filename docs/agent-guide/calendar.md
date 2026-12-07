@@ -450,7 +450,7 @@ This also applies to recurring instances and moved exceptions. Sync keeps the
 original provider dates without editing the Google event; reversed dates remain
 invalid. Verify that a calendar containing both such an all-day event and an
 ordinary timed event completes sync and shows both.
-The [calendar component fixture](media/calendar-import/one-day.png) shows a
+The [one-day screenshot](media/calendar-import/one-day.png) shows a
 normalized one-day occurrence beside a timed event on the same date.
 
 Imported timed events with identical start and end are points: they show a compact
@@ -823,9 +823,7 @@ change stops the rest.
 Planning keeps `time.session.plan` with `time.surface=calendar.drag`; due-date
 drops trace as `calendar.task.drop_due` with the task id and day/time target.
 All of this is desktop-only and under `useCalendarSessionsFlag`; due-date drops
-remain available when the page's planned-session reads fail. The calendar browser suite's
-`sessions.browser.e2e.ts` exercises both choices, keyboard focus, dismissals,
-past time, replaced due dates, repeated planning, all-day and Month drops.
+remain available when the page's planned-session reads fail.
 A planned or missed block of
 an open task moves by drag (long press on touch), resizes by its edges, and
 Option-drag plans a copy; logged blocks and a closed task's blocks don't move. A
@@ -1261,8 +1259,7 @@ does not silently send the invitation from another connected inbox. While the
 viewer has no calendar to write to, the draft has no calendar row, its preview
 asks for none, and its notice drops `or choose another calendar` (`Reconnect
 it.`, `Wait for it to sync.`); the row comes back with the first writable
-calendar. The calendar suite's
-`draft.browser.e2e.ts` checks this on desktop and phone.
+calendar.
 Failed calendar or account queries show `Could not load your calendars.` with
 `Try again`, rather than offering consent or presenting the failure as backfill.
 
@@ -1340,8 +1337,7 @@ left edge with its first word or icon: a choice's label, Connect another
 account's plus icon, each busy calendar's checkbox. A row that is one button is
 a `CalendarSettingsButtonRow`, never a button inside a `CalendarSettingsRow`,
 whose padding would add to the button's, and its inset follows the root font
-size as the other rows' does (`settings-rows.browser.e2e.ts` in the calendar
-browser suite checks the edge at a 16px and a 24px root). While a persistent prompt
+size as the other rows' does. While a persistent prompt
 such as Enable notifications shows, both pages leave room under their last row
 for it, so that row scrolls above the prompt instead of sitting under it.
 

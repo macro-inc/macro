@@ -46,5 +46,4 @@ Route: `../calendar-view/`; legacy: `../block-calendar/`.
 ## Checks (from `apps/web`)
 
 - `bun run test src/features/calendar src/features/calendar-view src/components/date-time-range`
-- `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts`
 - `just test-calendar-details-browser`
