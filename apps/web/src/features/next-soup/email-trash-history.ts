@@ -40,7 +40,7 @@ export function removeTrashedEmailsFromHistory(
     );
   };
 
-  async function removeAfterNavigation() {
+  const removeAfterNavigation = async () => {
     // Give the caller's leave navigation a chance to start. Removing entries
     // cancels navigation in flight, so wait for it to commit before pruning.
     await Promise.resolve();
@@ -54,7 +54,7 @@ export function removeTrashedEmailsFromHistory(
       if (threadId !== undefined) shownThreads.add(threadId);
     }
     globalRemoveFromSplitHistory(splitManager, predicate);
-  }
+  };
   fireAndForget(removeAfterNavigation(), 'email.trash.history');
 
   return () => {
