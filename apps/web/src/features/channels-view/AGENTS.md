@@ -42,6 +42,8 @@ From `apps/web`:
 
 - `bun run test src/features/channels-view src/lib/queries/channel src/lib/queries/soup/graphql/items.test.ts`
 - `bunx playwright test --config src/features/channel/Channel/browser-test/playwright.config.ts`
+- `bunx playwright test --config src/features/channels-view/browser-test/playwright.config.ts`
+  (sidebar rows under pending transitions, scrolling, and resizes)
 
 Docs: `docs/agent-guide/channels.md`,
 [channels e2e guide](../../../tests/channels-e2e/AGENTS.md).

@@ -181,6 +181,37 @@ function VirtualRows<K extends string>(
 
   onCleanup(() => props.ref?.(undefined));
 
+  let rows: HTMLDivElement | undefined;
+  // A row that resizes while a transition is pending is measured against the
+  // pending keys: its resize is dropped when its index is past their end, and
+  // later measurements without a resize reuse the cached size. Once the keys
+  // are committed, read every attached row that shows its own key again.
+  createEffect(
+    on(
+      () => props.keys,
+      () =>
+        queueMicrotask(() => {
+          if (!rows?.isConnected) return;
+
+          for (const element of rows.children) {
+            if (!(element instanceof HTMLDivElement)) continue;
+
+            const index = Number(element.dataset.index);
+            const key = virtualizer.options.getItemKey(index);
+            if (element.dataset.key !== key) continue;
+
+            if (virtualizer.elementsCache.get(key) !== element) {
+              virtualizer.measureElement(element);
+            }
+            if (virtualizer.itemSizeCache.get(key) !== element.offsetHeight) {
+              virtualizer.resizeItem(index, element.offsetHeight);
+            }
+          }
+        }),
+      { defer: true }
+    )
+  );
+
   createEffect(
     on(
       [
@@ -193,6 +224,7 @@ function VirtualRows<K extends string>(
 
   return (
     <div
+      ref={rows}
       class="relative w-full"
       style={{ height: `${virtualizer.getTotalSize()}px` }}
     >
@@ -209,7 +241,10 @@ function VirtualRows<K extends string>(
                 if (!element) return;
 
                 element.dataset.index = String(index);
-                virtualizer.measureElement(element);
+                // A transition that is redone leaves rows it built but never
+                // attached. Measuring one would size its key at zero and stop
+                // observing the attached row with that key.
+                if (element.isConnected) virtualizer.measureElement(element);
               }
             )
           );
