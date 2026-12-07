@@ -102,7 +102,6 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/billing/teammate_billing": "no_inbound",
     "crates/clients/vendors/analytics_client": "client",
     "crates/clients/vendors/anthropic": "client",
-    "crates/clients/services/authentication_service_client": "client",
     "crates/clients/services/authentication_service_rpc": "client",
     "crates/local_cache/cache_bench": "testing",
     "crates/local_cache/cache_core": "not_hexagonal",

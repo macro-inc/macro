@@ -27,7 +27,7 @@ mod test;
 
 /// Why a shared mailbox's grant was not relocated.
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum RelocateInboxGrantError {
+enum RelocateInboxGrantError {
     /// The owner holds no grant for the mailbox.
     #[error("owner holds no grant for mailbox")]
     NoOwnerGrant,
@@ -65,7 +65,7 @@ impl From<RelocateInboxGrantError> for ErrorResponse {
 /// `desired_user_id`, when set, is the id the dedicated user is created with, keeping the
 /// FusionAuth id aligned with the mailbox's minted `macro_user.id`.
 #[tracing::instrument(skip_all)]
-pub(crate) async fn relocate_inbox_grant(
+async fn relocate_inbox_grant(
     auth: &FusionAuthClient,
     email: &str,
     owner_fusionauth_user_id: &str,
@@ -230,7 +230,7 @@ pub(crate) async fn relocate_inbox_grant(
 
 /// Why a shared mailbox's dedicated user was not deleted.
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum DeleteInboxGrantUserError {
+enum DeleteInboxGrantUserError {
     /// The user is active, so not a mailbox stub.
     #[error("user is active; only deactivated mailbox stubs may be deleted")]
     Active,
@@ -256,7 +256,7 @@ impl From<DeleteInboxGrantUserError> for ErrorResponse {
 /// while real accounts are active, so the state doubles as a guard against a caller bug
 /// pointing this at a human's account. Idempotent on an already-deleted user.
 #[tracing::instrument(skip(auth))]
-pub(crate) async fn delete_inbox_grant_user(
+async fn delete_inbox_grant_user(
     auth: &FusionAuthClient,
     fusionauth_user_id: &str,
 ) -> Result<(), DeleteInboxGrantUserError> {

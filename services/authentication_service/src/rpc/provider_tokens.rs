@@ -22,7 +22,7 @@ pub(crate) const GMAIL_IDP_NAME: &str = "google_gmail";
 
 /// Why no Gmail access token was minted.
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum GoogleTokenError {
+enum GoogleTokenError {
     /// No such link (or no Gmail provider, or no such FusionAuth user): the
     /// caller treats it as a missing grant, not a fault.
     #[error("No {} link found for this user", GMAIL_IDP_NAME)]
@@ -64,7 +64,7 @@ impl From<GoogleTokenError> for ErrorResponse {
 /// per address; FusionAuth keeps Google's capitalization while Macro stores
 /// lowercase addresses, so the address matches case-insensitively.
 #[tracing::instrument(skip_all)]
-pub(crate) async fn google_access_token(
+async fn google_access_token(
     auth_client: &FusionAuthClient,
     fusionauth_user_id: &str,
     email: &str,
@@ -103,7 +103,7 @@ pub(crate) async fn google_access_token(
     })
 }
 
-pub(crate) fn provider_lookup_error(error: FusionAuthClientError) -> GoogleTokenError {
+fn provider_lookup_error(error: FusionAuthClientError) -> GoogleTokenError {
     // No Gmail identity provider configured (e.g. local / --no-doppler
     // stacks, or a deployment without the Google integration). This is
     // an expected "no grant" outcome, not a server fault: the email
@@ -120,10 +120,7 @@ pub(crate) fn provider_lookup_error(error: FusionAuthClientError) -> GoogleToken
     GoogleTokenError::ProviderLookup
 }
 
-pub(crate) fn links_error(
-    error: FusionAuthClientError,
-    fusionauth_user_id: &str,
-) -> GoogleTokenError {
+fn links_error(error: FusionAuthClientError, fusionauth_user_id: &str) -> GoogleTokenError {
     if let Some(upstream) = error.upstream() {
         return GoogleTokenError::Upstream(upstream);
     }
@@ -140,10 +137,7 @@ pub(crate) fn links_error(
     GoogleTokenError::Links
 }
 
-pub(crate) fn refresh_error(
-    error: FusionAuthClientError,
-    fusionauth_user_id: &str,
-) -> GoogleTokenError {
+fn refresh_error(error: FusionAuthClientError, fusionauth_user_id: &str) -> GoogleTokenError {
     if let Some(upstream) = error.upstream() {
         tracing::warn!(error=%error, "google token refresh failed upstream");
         return GoogleTokenError::Upstream(upstream);

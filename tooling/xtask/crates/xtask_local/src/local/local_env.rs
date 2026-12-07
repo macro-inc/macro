@@ -375,9 +375,8 @@ impl InfraEnv {
             "http://static-file-service:8080".into(),
         );
         // Same failure mode for the email connect flows: without these,
-        // first-inbox provisioning (auth-service → `/email/init`) and Gmail
-        // token fetches (email-service → `/internal/google_access_token`)
-        // fail with connection errors. (Plain `EMAIL_SERVICE_URL` in Doppler
+        // first-inbox provisioning (auth-service → `/email/init`) fails with
+        // connection errors. (Plain `EMAIL_SERVICE_URL` in Doppler
         // is ignored — service_urls only honors the `OVERRIDE_` prefix.)
         env.insert(
             "OVERRIDE_EMAIL_SERVICE_URL".into(),

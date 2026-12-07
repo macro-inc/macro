@@ -10,8 +10,6 @@ ai_admission = { workspace = true, default-features = false, features = ["http"]
 ai_billing_core = { workspace = true, default-features = false }
 axum = { workspace = true }
 chrono = { workspace = true }
-macro_user_id = { workspace = true, features = ["schema"] }
-macro_uuid = { workspace = true }
 serde = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }

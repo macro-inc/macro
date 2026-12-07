@@ -1063,7 +1063,7 @@ async fn run_server() -> anyhow::Result<()> {
         microsoft_auth: microsoft_auth.clone(),
         github: github_link_service.clone(),
         billing: ai_billing_service.clone(),
-        payments: ai_payment_gateway.clone(),
+        payments: ai_payment_gateway,
     });
     let internal_rpc_server = InternalRpcServer::start(
         &config.internal_rpc_credentials(),
@@ -1159,7 +1159,6 @@ async fn run_server() -> anyhow::Result<()> {
             analytics_client,
             stripe_prices,
             ai_billing_service,
-            ai_payment_gateway,
         },
         config.port,
     )

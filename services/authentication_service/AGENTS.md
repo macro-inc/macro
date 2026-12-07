@@ -23,8 +23,8 @@ FusionAuth `user.create` webhook, not the precheck routes. Docs:
   (`src/service/user/email_code_signup.rs`).
 - Signup denials never disclose allowlist addresses.
 - Third-party failures answer 502/503 (`UpstreamErrorResponse`), not 500;
-  refused grants stay 403 (`/internal/google_access_token`) and 401
-  (`/internal/microsoft_access_token`). A refused Microsoft refresh is
+  refused grants answer the internal gRPC API's `Forbidden` (Google) and
+  `ReauthorizationRequired` (Microsoft). A refused Microsoft refresh is
   recorded, never revoked. FusionAuth `UserDoesNotExist` means "not linked".
 - Microsoft refresh tokens keep their pre-`macro_kms` KMS context and associated
   data (`microsoft_token_cipher.rs`, pinned by its `test.rs`); never change either.

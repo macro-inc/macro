@@ -262,7 +262,6 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
         .merge(ai_billing_inbound::ai_billing_router(
             ai_billing_inbound::AiBillingRouterState {
                 service: state.ai_billing_service.clone(),
-                payments: state.ai_payment_gateway.clone(),
                 pricing: state.ai_billing_service.pricing(),
                 authorization_state: state.authorization_state.clone(),
             },

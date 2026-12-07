@@ -3,9 +3,6 @@
 //! [`AccountLinks`] and [`AiBilling`], which
 //! `authentication_service_rpc::server::add_services` serves.
 //!
-//! The logic of each call lives here; the old `/internal/*` REST handlers
-//! are thin wrappers over the same functions until they are removed.
-//!
 //! [`ProviderTokens`]: authentication_service_rpc::ProviderTokens
 //! [`AccountLinks`]: authentication_service_rpc::AccountLinks
 //! [`AiBilling`]: authentication_service_rpc::AiBilling

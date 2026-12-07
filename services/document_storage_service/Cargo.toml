@@ -94,7 +94,6 @@ document_sub_type = { workspace = true, default-features = true }
 doppler-config = { workspace = true }
 dynamodb_client = { workspace = true }
 gmail_client = { workspace = true }
-authentication_service_client = { workspace = true }
 embedding = { workspace = true }
 entity_access_outbound = { workspace = true, default-features = true }
 entity_mutation_core = { workspace = true }

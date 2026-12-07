@@ -107,7 +107,6 @@ imap_engine_outbound = { workspace = true }
 log = { workspace = true }
 mailparse = { workspace = true }
 anyhow = { workspace = true }
-authentication_service_client = { workspace = true }
 email_thread_id = { workspace = true }
 macro_aws_config = { workspace = true, features = ["s3", "sqs"] }
 aws-sdk-s3 = { workspace = true }

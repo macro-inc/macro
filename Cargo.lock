@@ -1203,7 +1203,6 @@ dependencies = [
  "async-stream",
  "async-trait",
  "attachment",
- "authentication_service_client",
  "authentication_service_rpc",
  "aws-sdk-dynamodb",
  "aws-sdk-s3",
@@ -2644,8 +2643,6 @@ dependencies = [
  "chrono",
  "macro_authorization_core",
  "macro_authorization_inbound",
- "macro_user_id",
- "macro_uuid",
  "serde",
  "serde_json",
  "tokio",
@@ -2659,13 +2656,11 @@ name = "ai_billing_outbound"
 version = "0.1.0"
 dependencies = [
  "ai_billing_core",
- "ai_billing_inbound",
  "ai_usage_core",
  "ai_usage_outbound",
  "anyhow",
  "async-stripe",
  "async-trait",
- "authentication_service_client",
  "authentication_service_rpc",
  "chrono",
  "futures",
@@ -2679,7 +2674,6 @@ dependencies = [
  "serde_json",
  "sqlx",
  "teams_outbound",
- "thiserror 2.0.18",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -4059,22 +4053,6 @@ dependencies = [
  "wiremock",
  "workspace-hack",
  "zeroize",
-]
-
-[[package]]
-name = "authentication_service_client"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "chrono",
- "model_error_response",
- "reqwest 0.13.4",
- "serde",
- "shared_types",
- "thiserror 2.0.18",
- "tracing",
- "uuid",
- "workspace-hack",
 ]
 
 [[package]]
@@ -6156,7 +6134,6 @@ dependencies = [
  "agent_correlation_inbound",
  "agent_correlation_outbound",
  "anyhow",
- "authentication_service_client",
  "authentication_service_rpc",
  "aws-sdk-secretsmanager",
  "aws-sdk-sqs",
@@ -7810,7 +7787,6 @@ dependencies = [
  "ai_toolset",
  "anyhow",
  "async-trait",
- "authentication_service_client",
  "authentication_service_rpc",
  "axum",
  "base64 0.22.1",
@@ -9873,7 +9849,6 @@ dependencies = [
  "attention_feed_core",
  "attention_feed_inbound",
  "attention_feed_outbound",
- "authentication_service_client",
  "authentication_service_rpc",
  "aws-sdk-dynamodb",
  "aws-sdk-s3",
@@ -11229,7 +11204,6 @@ dependencies = [
  "agent_attribution",
  "anyhow",
  "async-trait",
- "authentication_service_client",
  "authentication_service_rpc",
  "aws-sdk-s3",
  "base64 0.22.1",
@@ -11392,7 +11366,6 @@ dependencies = [
  "agent_mailbox_outbound",
  "anyhow",
  "async-trait",
- "authentication_service_client",
  "authentication_service_rpc",
  "aws-sdk-s3",
  "aws-sdk-secretsmanager",
@@ -13866,7 +13839,6 @@ name = "google_token"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "authentication_service_client",
  "authentication_service_rpc",
  "email_utils",
  "redis",

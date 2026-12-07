@@ -13,7 +13,7 @@ gmail_senders = [
   "gmail_token",
   "dep:gmail_client",
 ]
-gmail_token = ["dep:authentication_service_client", "dep:google_token", "dep:redis"]
+gmail_token = ["dep:google_token", "dep:redis"]
 http_client = ["dep:reqwest"]
 sqs = ["dep:sqs_client"]
 s3 = ["dep:aws-sdk-s3"]
@@ -22,7 +22,6 @@ s3 = ["dep:aws-sdk-s3"]
 authentication_service_rpc = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true }
-authentication_service_client = { workspace = true, optional = true }
 aws-sdk-s3 = { workspace = true, optional = true }
 chrono = { workspace = true, features = ["serde"] }
 doppleganger = { workspace = true, features = ["chrono", "uuid"] }

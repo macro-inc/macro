@@ -257,8 +257,9 @@ needs a few more failures to alert.
   failure, including another refresh of the same grant in flight (each
   replica refreshes once for its own cache, so a new grant's first seconds
   see a few); no status means the request never got an answer.
-- Check authentication-service: errors on
-  `GET /auth/internal/microsoft_access_token`, its recent deploys, and
+- Check authentication-service: errors on the gRPC
+  `ProviderTokens.GetMicrosoftAccessToken` (`rpc.server` spans with
+  `rpc.service:authentication_service.v1.ProviderTokens`), its recent deploys, and
   Microsoft's token endpoint (refresh failures in its logs).
 - Levers: roll back or fix authentication-service. Each failure defers its
   sync work for 30 seconds.

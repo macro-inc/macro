@@ -54,7 +54,6 @@ anyhow = { workspace = true }
 async-stream = { workspace = true }
 async-trait = { workspace = true }
 attachment = { workspace = true, features = ["provider"] }
-authentication_service_client = { workspace = true }
 aws-sdk-dynamodb = { workspace = true }
 macro_kms = { workspace = true }
 aws-sdk-s3 = { workspace = true }

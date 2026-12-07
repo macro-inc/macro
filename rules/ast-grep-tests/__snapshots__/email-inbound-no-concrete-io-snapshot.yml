@@ -57,12 +57,12 @@ snapshots:
       start: 4
       end: 29
   ? |
-    use authentication_service_client::Client;
+    use authentication_service_rpc::Client;
   : labels:
-    - source: authentication_service_client::Client
+    - source: authentication_service_rpc::Client
       style: primary
       start: 4
-      end: 41
+      end: 38
   ? |
     use aws_config::Client;
   : labels:
