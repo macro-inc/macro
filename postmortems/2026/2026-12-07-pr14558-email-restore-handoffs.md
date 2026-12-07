@@ -31,7 +31,7 @@ The local projection accepted an old server baseline that had never included the
 
 ## Fix
 
-Merge newly returned restored email keys into the local projection without replacing earlier local restores or exclusions. Before a valid local Mail projection exists, keep only previously shown restored emails across server-page replacement, under the same input and cache generation. A coherent local evaluation still decides membership, including genuine removals. Retained server rows never supply cache restore fields. Other entity lists and cache worker scheduling are unchanged.
+Merge newly returned restored email keys into the local projection without replacing earlier local restores or exclusions. Keep previously shown restored emails across successive server-page replacements under the same input and cache generation, and include them in the next local evaluation. Track the raw server baseline separately so releasing a restore hold cannot invalidate a completed local decision. A coherent local evaluation still decides membership, including genuine removals. Retained server rows never supply cache restore fields, while local pagination keeps ownership of its loading and error state. Other entity lists and cache worker scheduling are unchanged.
 
 ## How it was found
 
@@ -39,7 +39,7 @@ Fixture-only browser rechecks recorded row membership, scroll position, server r
 
 ## Prevention
 
-The list-query regressions block evaluation across persistence and across first mount, verify continuous restored membership, preserve unrelated removals/new-page ordering, and then verify a later coherent negative evaluation removes the row. Simultaneous restores retain local exclusions, and mixed-source rows remain ineligible as cache restore snapshots. An N/2N call-site regression bounds reads to the same visible window. The backend-free browser harness records every DOM membership transition with the real cache worker. Existing restore and stale-server regressions remain required.
+The list-query regressions block evaluation across persistence and across first mount, verify continuous restored membership, preserve unrelated removals/new-page ordering, and then verify a later coherent negative evaluation removes the row. Simultaneous restores retain local exclusions, and mixed-source rows remain ineligible as cache restore snapshots. An N/2N call-site regression bounds reads to the same visible window. The backend-free browser harness records every DOM membership transition with the real cache worker. The recording continues through completed local settlement, including final ordering and cache errors. Successive-page regressions cover positive, negative, and incomplete cache answers plus hold release; mixed-row pagination keeps background failures non-blocking. Existing restore and stale-server regressions remain required.
 
 ## Prior art
 

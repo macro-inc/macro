@@ -69,13 +69,17 @@ const api = {
     recording = true;
     recordRows();
   },
-  stopRecording() {
+  captureRecording() {
     recordRows();
-    recording = false;
     return {
       timeline: structuredClone(timeline),
       cacheErrors: [...cacheErrors],
     };
+  },
+  stopRecording() {
+    const result = api.captureRecording();
+    recording = false;
+    return result;
   },
 };
 declare global {

@@ -62,7 +62,7 @@ for (const direction of ['first-mount', 'server-to-local'] as const) {
     await expect(list).toHaveAttribute('data-pending-writes', '0');
     await expect(list).toHaveAttribute('data-source', 'network');
     const handoff = await page.evaluate(() =>
-      window.mailFlicker.stopRecording()
+      window.mailFlicker.captureRecording()
     );
     const firstReturned = handoff.timeline.findIndex((state) =>
       state.ids.includes(id(18))
@@ -77,16 +77,36 @@ for (const direction of ['first-mount', 'server-to-local'] as const) {
     await page.evaluate(() => window.mailFlicker.releaseLocalReads());
     await expect(list).toHaveAttribute('data-cache-maintained', 'true');
     // A completed current-baseline evaluation still decides membership.
-    await expect(rows).toHaveCount(
-      direction === 'first-mount' ? SERVER_IDS.length : returned.length
+    const expected = (direction === 'first-mount' ? SERVER_IDS : returned).map(
+      id
     );
+    await expect(rows).toHaveCount(expected.length);
+    expect(
+      await rows.evaluateAll((elements) =>
+        elements.map((element) => element.getAttribute('data-thread-id'))
+      )
+    ).toEqual(expected);
+    const settled = await page.evaluate(() =>
+      window.mailFlicker.stopRecording()
+    );
+    if (direction === 'server-to-local') {
+      const firstReturned = settled.timeline.findIndex((state) =>
+        state.ids.includes(id(18))
+      );
+      expect(firstReturned).toBeGreaterThanOrEqual(0);
+      expect(
+        settled.timeline
+          .slice(firstReturned)
+          .every((state) => state.ids.includes(id(18)))
+      ).toBe(true);
+    }
     const evidence = testInfo.outputPath('restore-handoff.json');
-    await writeFile(evidence, JSON.stringify(handoff, null, 2));
+    await writeFile(evidence, JSON.stringify({ handoff, settled }, null, 2));
     await testInfo.attach('restore-handoff', {
       path: evidence,
       contentType: 'application/json',
     });
-    expect(handoff.cacheErrors).toEqual([]);
+    expect(settled.cacheErrors).toEqual([]);
   });
 }
 

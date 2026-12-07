@@ -411,6 +411,9 @@ export function createSoupLiveQuery(
     input: GraphqlSoupInput;
     generation: number;
     baselineKeys: ReadonlySet<string>;
+    serverBaselineKeys: ReadonlySet<string>;
+    /** Baseline-only restore rows the engine could not yet decide. */
+    retainedRestoreKeys?: ReadonlySet<string>;
     displayedKeys: ReadonlySet<string>;
     withoutEmail: boolean;
     records: SoupLiveRecord[];
@@ -922,6 +925,40 @@ export function createSoupLiveQuery(
     () => new Set(serverRecords().map(soupItemKey))
   );
 
+  // A restored server row remains part of the next local evaluation even if
+  // another page replaces it first. The engine must decide its membership,
+  // including incomplete evidence, before the display can hand it over.
+  const restoreBaseline = createMemo<{
+    input: FirstPageInput | undefined;
+    generation: number;
+    records: GraphqlSoupItem[];
+  }>((previous) => {
+    const input = firstPageInput();
+    const records = serverRecords();
+    const current = { input, generation: cacheGeneration, records };
+    if (
+      !previous ||
+      previous.input !== input ||
+      previous.generation !== cacheGeneration ||
+      !input ||
+      !('initial' in input) ||
+      !isCachedMailView(input.initial?.emailView) ||
+      options().localReconciliation === 'without-email'
+    )
+      return current;
+    current.records = withRestoredEmailRows(
+      records,
+      previous.records,
+      restoredEmailKeys()
+    );
+    return current;
+  });
+  const reconciliationRecords = createMemo(
+    () => restoreBaseline().records,
+    undefined,
+    { equals: arrayEquals }
+  );
+
   const localSource = createMemo(() => {
     const input = firstPageInput();
     const queryOptions = options();
@@ -950,7 +987,7 @@ export function createSoupLiveQuery(
       ? serverRecords().filter(
           (record) => record.__typename !== 'GraphqlSoupEmailThread'
         )
-      : serverRecords();
+      : reconciliationRecords();
     const baseline = soupReconciliationBaseline(
       records.map((record) => {
         if (!mailView || record.__typename !== 'GraphqlSoupEmailThread')
@@ -964,6 +1001,10 @@ export function createSoupLiveQuery(
     return {
       input,
       records,
+      baselineKeys: new Set(records.map(soupItemKey)),
+      serverBaselineKeys: mailView
+        ? serverRecordKeys()
+        : new Set(records.map(soupItemKey)),
       withoutEmail,
       mailView,
       select: queryOptions.projection
@@ -1097,6 +1138,7 @@ export function createSoupLiveQuery(
       input,
       generation: cacheGeneration,
       baselineKeys,
+      serverBaselineKeys: baselineKeys,
       displayedKeys,
       withoutEmail,
       records,
@@ -1145,7 +1187,12 @@ export function createSoupLiveQuery(
       existing.generation === cacheGeneration &&
       existing.mail.revision === revision &&
       existing.mail.edge === edge &&
-      [...existing.baselineKeys].every((key) => serverRecordKeys().has(key)) &&
+      [...existing.serverBaselineKeys].every((key) =>
+        serverRecordKeys().has(key)
+      ) &&
+      [...existing.baselineKeys].every((key) =>
+        definition?.baselineKeys.has(key)
+      ) &&
       definition?.records.every(
         (record) =>
           existing.baselineKeys.has(soupItemKey(record)) ||
@@ -1298,7 +1345,17 @@ export function createSoupLiveQuery(
               setLocalProjection({
                 input: definition.input,
                 generation: requestGeneration,
-                baselineKeys: new Set(records.map(soupItemKey)),
+                baselineKeys: definition.baselineKeys,
+                serverBaselineKeys: definition.serverBaselineKeys,
+                retainedRestoreKeys: new Set(
+                  result.kind === 'mail-page'
+                    ? result.retainedKeys?.filter(
+                        (key) =>
+                          definition.baselineKeys.has(key) &&
+                          !definition.serverBaselineKeys.has(key)
+                      )
+                    : []
+                ),
                 displayedKeys,
                 heldOver:
                   result.kind === 'mail-page' &&
@@ -1375,8 +1432,31 @@ export function createSoupLiveQuery(
   // Retain same-query rows across revisions and page additions, not across a
   // query/generation change or removal of the baseline they were built from.
   // Publishing a replacement still requires all the revision checks above.
-  const displayLocalProjection = (): LocalProjection | undefined => {
+  const restoreProjection = createMemo(() => {
     const latest = localProjection();
+    const local = latest && (keptForRestore(latest) ?? latest);
+    if (!local?.retainedRestoreKeys?.size) return local;
+    const restored = restoredEmailKeys();
+    const serverKeys = serverRecordKeys();
+    const expired = new Set(
+      [...local.retainedRestoreKeys].filter(
+        (key) => !restored.has(key) && !serverKeys.has(key)
+      )
+    );
+    if (expired.size === 0) return local;
+    // A completed positive decision survives hold expiry. A row borrowed
+    // only from restore evidence does not, even if the next read stalls.
+    const records = local.records.filter(
+      (record) => !expired.has(soupItemKey(record))
+    );
+    return {
+      ...local,
+      records,
+      displayedKeys: new Set(records.map(soupItemKey)),
+    };
+  });
+  const currentLocalProjection = (): LocalProjection | undefined => {
+    const latest = restoreProjection();
     if (
       !latest ||
       latest.input !== firstPageInput() ||
@@ -1385,7 +1465,11 @@ export function createSoupLiveQuery(
         (options().localReconciliation === 'without-email')
     )
       return undefined;
-    const local = keptForRestore(latest) ?? latest;
+    return latest;
+  };
+  const displayLocalProjection = (): LocalProjection | undefined => {
+    const local = currentLocalProjection();
+    if (!local) return undefined;
     // A landed direct read's pages show alone: the cache's rows join them
     // only once its answer has replaced them, never beside them.
     if (cacheFirstEntities()) return landedDirect() ? undefined : local;
@@ -1403,7 +1487,7 @@ export function createSoupLiveQuery(
     const keys = serverRecordKeys();
     // A server page read before a restore must not take its thread away.
     const restored = local.mail ? restoredEmailKeys() : undefined;
-    const outdated = [...local.baselineKeys].some(
+    const outdated = [...local.serverBaselineKeys].some(
       (key) =>
         !keys.has(key) && !(restored?.has(key) && local.displayedKeys.has(key))
     );
@@ -1474,10 +1558,6 @@ export function createSoupLiveQuery(
       return current;
     const restored = restoredEmailKeys();
     if (restored.size === 0) return current;
-    // Once a valid local projection exists, the established authority rules
-    // protect it from stale server pages and honor its negative decisions.
-    if (displayLocalProjection()?.mail) return current;
-
     // Mail may mount after Undo with only a cached server page to show.
     // Until its first current-baseline evaluation, a server read started
     // before the restore cannot remove a row that already returned. Keep
@@ -1487,7 +1567,8 @@ export function createSoupLiveQuery(
     current.records = withRestoredEmailRows(
       current.records,
       previous.records,
-      restored
+      restored,
+      currentLocalProjection()?.baselineKeys
     );
     return current;
   });
@@ -1602,17 +1683,18 @@ export function createSoupLiveQuery(
       'soup-live-query'
     );
   };
+  // Mixed restore rows cannot supply snapshots, but the local cursor still
+  // owns pagination and its background server continuation is non-blocking.
+  const localMailPagination = () =>
+    !networkIsAuthoritative() && Boolean(displayLocalProjection()?.mail);
   const cachedMail = createMemo(
-    () =>
-      !mailWithServerRestores() &&
-      !networkIsAuthoritative() &&
-      Boolean(displayLocalProjection()?.mail)
+    () => !mailWithServerRestores() && localMailPagination()
   );
   const error = (): CombinedError | undefined => {
     const error = activeQueryError();
     // A local Mail list pages from the cache; the server page kept in step
     // behind it is retried on the next scroll and must not replace the list.
-    if (query.isFetchNextPageError && cachedMail()) return undefined;
+    if (query.isFetchNextPageError && localMailPagination()) return undefined;
     // A background transport failure must not replace usable current-query
     // cache results (including an empty result) with the full-screen error state.
     // A normalized page is usable before local reconciliation finishes. Keep
@@ -1718,7 +1800,8 @@ export function createSoupLiveQuery(
     isLoading,
     isFetching: () => query.isFetching,
     isFetchingNextPage: () =>
-      fetchingMailPage() || (!cachedMail() && query.isFetchingNextPage),
+      fetchingMailPage() ||
+      (!localMailPagination() && query.isFetchingNextPage),
     isFetchNextPageError: () => query.isFetchNextPageError,
     // Current-query cache results are usable data, not previous-tab
     // placeholders. In particular, local recomputation must not animate the
@@ -1817,8 +1900,20 @@ export function createSoupLiveQuery(
           setLocalProjection({
             ...local,
             baselineKeys: reconcile
-              ? new Set(definition.records.map(soupItemKey))
+              ? definition.baselineKeys
               : local.baselineKeys,
+            serverBaselineKeys: reconcile
+              ? definition.serverBaselineKeys
+              : local.serverBaselineKeys,
+            retainedRestoreKeys: reconcile
+              ? new Set(
+                  result.retainedKeys?.filter(
+                    (key) =>
+                      definition.baselineKeys.has(key) &&
+                      !definition.serverBaselineKeys.has(key)
+                  )
+                )
+              : local.retainedRestoreKeys,
             displayedKeys: new Set(keys),
             mail: {
               nextCursor: result.nextCursor,
