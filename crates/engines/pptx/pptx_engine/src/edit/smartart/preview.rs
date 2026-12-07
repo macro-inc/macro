@@ -16,6 +16,11 @@ use serde::{Deserialize, Serialize};
 
 /// One path of a preview.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(
+    feature = "typescript",
+    derive(specta::Type),
+    serde(rename = "SmartArtPreviewPath")
+)]
 #[serde(rename_all = "camelCase")]
 pub struct PreviewPath {
     /// SVG path data in preview coordinates.
@@ -34,6 +39,11 @@ pub struct PreviewPath {
 
 /// What to preview.
 #[derive(Clone, Debug, Default, Deserialize)]
+#[cfg_attr(
+    feature = "typescript",
+    derive(specta::Type),
+    serde(rename = "SmartArtPreviewSpec")
+)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PreviewSpec {
     /// Layout id, short id, or name.
@@ -228,6 +238,11 @@ pub fn preview(spec: &PreviewSpec) -> Option<Vec<PreviewPath>> {
 
 /// A layout in the catalog.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(
+    feature = "typescript",
+    derive(specta::Type),
+    serde(rename = "SmartArtCatalogLayout")
+)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogLayout {
     /// Full id.
@@ -243,6 +258,11 @@ pub struct CatalogLayout {
 
 /// A color variation or style in the catalog.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(
+    feature = "typescript",
+    derive(specta::Type),
+    serde(rename = "SmartArtCatalogItem")
+)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogItem {
     /// Full id.
@@ -257,6 +277,11 @@ pub struct CatalogItem {
 
 /// What the SmartArt galleries list.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(
+    feature = "typescript",
+    derive(specta::Type),
+    serde(rename = "SmartArtCatalog")
+)]
 #[serde(rename_all = "camelCase")]
 pub struct Catalog {
     /// Layouts the engine lays out, in gallery order.
