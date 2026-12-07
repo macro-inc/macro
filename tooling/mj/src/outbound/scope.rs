@@ -19,15 +19,12 @@ use std::os::fd::{AsRawFd, FromRawFd, RawFd};
 use std::path::Path;
 use std::process::Command;
 
-use crate::host::Pressure;
-use crate::key::Key;
-use crate::parsers;
-use crate::run;
-
-/// Environment variable holding the pipe fd the inner mj signals on.
-pub const READY_FD_ENV: &str = "MJ_SCOPE_READY_FD";
-/// Environment variable holding the scope's unit name, for the inner mj.
-pub const UNIT_ENV: &str = "MJ_SCOPE_UNIT";
+use crate::core::key::Key;
+use crate::core::measurement::{SCOPE_READY_FD_ENV, SCOPE_UNIT_ENV};
+use crate::core::parsers;
+use crate::core::report::CgroupUsage;
+use crate::outbound::host;
+use crate::outbound::process;
 
 const CGROUP_ROOT: &str = "/sys/fs/cgroup";
 
@@ -131,8 +128,8 @@ pub fn launch(unit: &str, mj_arguments: &[OsString]) -> Launch {
         ])
         .arg(current_exe)
         .args(mj_arguments)
-        .env(READY_FD_ENV, writer_fd.to_string())
-        .env(UNIT_ENV, unit);
+        .env(SCOPE_READY_FD_ENV, writer_fd.to_string())
+        .env(SCOPE_UNIT_ENV, unit);
 
     let child = command.spawn();
     drop(writer);
@@ -141,9 +138,9 @@ pub fn launch(unit: &str, mj_arguments: &[OsString]) -> Launch {
         Err(error) => return Launch::Failed(format!("cannot run systemd-run: {error}")),
     };
 
-    let status = run::wait_forwarding_signals(child);
+    let status = process::wait_forwarding_signals(child);
     if inner_started(&mut reader) {
-        return Launch::Ran(run::exit_code(status));
+        return Launch::Ran(process::exit_code(status));
     }
     Launch::Failed(format!("systemd-run did not start the scope ({status})"))
 }
@@ -176,37 +173,26 @@ pub fn own_cgroup() -> Option<String> {
 }
 
 /// What a scope's cgroup used, read before the scope goes away.
-#[derive(Debug, Clone, Copy)]
-pub struct CgroupUsage {
-    pub memory_peak_bytes: Option<u64>,
-    pub user_us: Option<u64>,
-    pub system_us: Option<u64>,
-    pub read_bytes: u64,
-    pub write_bytes: u64,
-    pub oom_kills: Option<u64>,
-    pub pressure: Option<Pressure>,
-}
+pub fn cgroup_usage(directory: &str) -> CgroupUsage {
+    let read = |file: &str| std::fs::read_to_string(format!("{directory}/{file}")).ok();
 
-impl CgroupUsage {
-    pub fn read(directory: &str) -> CgroupUsage {
-        let read = |file: &str| std::fs::read_to_string(format!("{directory}/{file}")).ok();
+    let memory_peak_bytes = read("memory.peak").and_then(|text| text.trim().parse().ok());
+    let cpu = read("cpu.stat").unwrap_or_default();
+    let cpu = parsers::space_separated_values(&cpu);
+    let events = read("memory.events").unwrap_or_default();
+    let events = parsers::space_separated_values(&events);
+    let (read_bytes, write_bytes) = parsers::io_stat_bytes(&read("io.stat").unwrap_or_default());
 
-        let memory_peak_bytes = read("memory.peak").and_then(|text| text.trim().parse().ok());
-        let cpu = read("cpu.stat").unwrap_or_default();
-        let cpu = parsers::space_separated_values(&cpu);
-        let events = read("memory.events").unwrap_or_default();
-        let events = parsers::space_separated_values(&events);
-        let (read_bytes, write_bytes) =
-            parsers::io_stat_bytes(&read("io.stat").unwrap_or_default());
-
-        CgroupUsage {
-            memory_peak_bytes,
-            user_us: parsers::value_of(&cpu, "user_usec"),
-            system_us: parsers::value_of(&cpu, "system_usec"),
-            read_bytes,
-            write_bytes,
-            oom_kills: parsers::value_of(&events, "oom_kill"),
-            pressure: Pressure::read(directory, ".pressure"),
-        }
+    CgroupUsage {
+        memory_peak_bytes,
+        user_us: parsers::value_of(&cpu, "user_usec"),
+        system_us: parsers::value_of(&cpu, "system_usec"),
+        read_bytes,
+        write_bytes,
+        oom_kills: parsers::value_of(&events, "oom_kill"),
+        pressure: host::read_pressure(directory, ".pressure"),
     }
 }
+
+#[cfg(test)]
+mod test;

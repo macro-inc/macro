@@ -3,9 +3,11 @@
 //! passes its own span on to the command the same way.
 
 use std::fmt::Write;
-use std::io::Read;
 
 pub const TRACEPARENT_ENV: &str = "TRACEPARENT";
+
+/// Random bytes for a new trace id (16) and span id (8).
+pub type RandomIds = [u8; 24];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpanContext {
@@ -18,9 +20,8 @@ pub struct SpanContext {
 
 impl SpanContext {
     /// A new span: a child of `traceparent` when it is valid, else the root
-    /// of a new trace.
-    pub fn start(traceparent: Option<&str>) -> SpanContext {
-        let random = random_bytes();
+    /// of a new trace. `random` supplies the new ids.
+    pub fn start(traceparent: Option<&str>, random: &RandomIds) -> SpanContext {
         let span_id = hex(&random[16..]);
 
         match traceparent.and_then(parse_traceparent) {
@@ -68,30 +69,6 @@ pub fn parse_traceparent(text: &str) -> Option<(String, String)> {
     is_valid.then(|| (trace_id.to_string(), span_id.to_string()))
 }
 
-/// 8 random hex digits, e.g. to make a unit name unique.
-pub fn random_id() -> String {
-    hex(&random_bytes()[..4])
-}
-
-fn random_bytes() -> [u8; 24] {
-    let mut bytes = [0u8; 24];
-    let filled = std::fs::File::open("/dev/urandom")
-        .and_then(|mut file| file.read_exact(&mut bytes))
-        .is_ok();
-
-    if !filled {
-        // Unique enough for trace ids when /dev/urandom is unreadable.
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|elapsed| elapsed.as_nanos())
-            .unwrap_or_default();
-        let seed = nanos ^ (u128::from(std::process::id()) << 64);
-        bytes[..16].copy_from_slice(&seed.to_le_bytes());
-        bytes[16..].copy_from_slice(&seed.to_be_bytes()[..8]);
-    }
-    bytes
-}
-
 pub fn hex(bytes: &[u8]) -> String {
     bytes
         .iter()
@@ -100,3 +77,6 @@ pub fn hex(bytes: &[u8]) -> String {
             text
         })
 }
+
+#[cfg(test)]
+mod test;

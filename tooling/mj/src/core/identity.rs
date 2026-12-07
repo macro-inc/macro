@@ -1,7 +1,7 @@
-//! Who and what ran a command: agent or human, user, host, worktree, recipe.
+//! Who and what ran a command: agent or human, and the recipe of a `just`
+//! command line.
 
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
 
 use strum::IntoStaticStr;
 
@@ -54,40 +54,6 @@ impl Agent {
     pub fn as_str(self) -> &'static str {
         self.into()
     }
-}
-
-/// The login name, or the numeric uid when no name is set.
-pub fn user(env: impl Fn(&str) -> Option<String>) -> String {
-    env("USER")
-        .or_else(|| env("LOGNAME"))
-        .filter(|name| !name.is_empty())
-        // SAFETY: getuid has no preconditions and cannot fail.
-        .unwrap_or_else(|| unsafe { libc::getuid() }.to_string())
-}
-
-pub fn hostname() -> String {
-    let mut buffer = [0u8; 256];
-    // SAFETY: the buffer is valid for its whole length; gethostname writes at
-    // most that many bytes.
-    let result = unsafe { libc::gethostname(buffer.as_mut_ptr().cast(), buffer.len()) };
-    if result != 0 {
-        return "unknown".to_string();
-    }
-
-    let length = buffer
-        .iter()
-        .position(|byte| *byte == 0)
-        .unwrap_or(buffer.len());
-    String::from_utf8_lossy(&buffer[..length]).into_owned()
-}
-
-/// The checkout the command runs in: the nearest directory with a `.git`
-/// entry (a worktree has a `.git` file).
-pub fn worktree(start: &Path) -> Option<PathBuf> {
-    start
-        .ancestors()
-        .find(|directory| directory.join(".git").exists())
-        .map(Path::to_path_buf)
 }
 
 /// Options of `just` that take a value, which the recipe search must skip.
@@ -144,48 +110,5 @@ pub fn recipe_from_just_args(arguments: &[OsString]) -> Option<String> {
     None
 }
 
-/// The recipe of the nearest `just` among the parent processes, read from
-/// `/proc` (just itself exports nothing the recipe could read). Linux only.
-pub fn recipe() -> Option<String> {
-    let mut pid = std::os::unix::process::parent_id();
-
-    for _ in 0..MAX_ANCESTORS {
-        if pid <= 1 {
-            return None;
-        }
-
-        let arguments = process_arguments(pid)?;
-        let is_just = arguments
-            .first()
-            .and_then(|program| Path::new(program).file_name())
-            .is_some_and(|name| name == "just");
-        if is_just {
-            return recipe_from_just_args(&arguments);
-        }
-
-        pid = parent_of(pid)?;
-    }
-
-    None
-}
-
-/// Just runs a recipe line through `sh -c`, so its process is the
-/// grandparent; a few more levels cover recipes that call scripts.
-const MAX_ANCESTORS: usize = 5;
-
-fn process_arguments(pid: u32) -> Option<Vec<OsString>> {
-    use std::os::unix::ffi::OsStrExt;
-
-    let raw = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
-    Some(
-        raw.split(|byte| *byte == 0)
-            .filter(|argument| !argument.is_empty())
-            .map(|argument| std::ffi::OsStr::from_bytes(argument).to_os_string())
-            .collect(),
-    )
-}
-
-fn parent_of(pid: u32) -> Option<u32> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    crate::parsers::parent_pid_from_stat(&stat)
-}
+#[cfg(test)]
+mod test;

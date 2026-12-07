@@ -4,7 +4,7 @@ use std::ffi::OsString;
 
 use clap::Parser;
 
-use crate::key::Key;
+use crate::core::key::Key;
 
 /// Runs a command exactly as given (same output, same exit code), records how
 /// long it took and what it used, and sends that to the build telemetry
@@ -52,3 +52,6 @@ fn parse_label(text: &str) -> Result<(String, String), String> {
 
     Ok((key.to_string(), value.to_string()))
 }
+
+#[cfg(test)]
+mod test;

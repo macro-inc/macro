@@ -1,22 +1,185 @@
 //! What one run measured, as a span and as metrics.
 //!
-//! Metric labels are a small fixed set of bounded values (see [`crate::key`]);
+//! Metric labels are a small fixed set of bounded values (see [`crate::core::key`]);
 //! everything else, including the full command line, goes on the span only.
 
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-use serde_json::Value;
 use strum::IntoStaticStr;
 
-use crate::host::{Host, Pressure};
-use crate::identity::Agent;
-use crate::kache::CacheCounts;
-use crate::key::Key;
-use crate::otlp::{self, AttributeValue, Attributes, Exemplar, Interval};
-use crate::run::{Ending, Finished};
-use crate::running::Others;
-use crate::trace::SpanContext;
+use crate::core::identity::Agent;
+use crate::core::key::Key;
+use crate::core::measurement::{Ending, Finished};
+use crate::core::trace::SpanContext;
+
+/// A span or metric attribute value.
+#[derive(Debug, Clone)]
+pub enum AttributeValue {
+    Text(String),
+    Int(i64),
+    Double(f64),
+    Bool(bool),
+    TextList(Vec<String>),
+}
+
+pub type Attributes = Vec<(String, AttributeValue)>;
+
+/// The one span a run records.
+#[derive(Debug, Clone)]
+pub struct SpanData {
+    pub trace_id: String,
+    pub span_id: String,
+    pub parent_span_id: Option<String>,
+    pub name: String,
+    pub start: SystemTime,
+    pub end: SystemTime,
+    pub attributes: Attributes,
+    pub error: Option<String>,
+}
+
+/// The time a delta metric point covers.
+#[derive(Debug, Clone, Copy)]
+pub struct Interval {
+    pub start: SystemTime,
+    pub end: SystemTime,
+}
+
+/// The span a histogram observation links to, so a dashboard can jump from
+/// a slow bucket to the run.
+#[derive(Debug, Clone)]
+pub struct Exemplar {
+    pub trace_id: String,
+    pub span_id: String,
+}
+
+/// One metric point. Every metric is a delta: each run reports only its own
+/// contribution.
+#[derive(Debug, Clone)]
+pub enum Metric {
+    /// A histogram holding one observation.
+    Histogram {
+        name: &'static str,
+        unit: &'static str,
+        bounds: &'static [f64],
+        value: f64,
+        labels: Attributes,
+        interval: Interval,
+        exemplar: Exemplar,
+    },
+    /// A monotonic counter increment.
+    Counter {
+        name: &'static str,
+        unit: &'static str,
+        value: u64,
+        labels: Attributes,
+        interval: Interval,
+    },
+    Gauge {
+        name: &'static str,
+        unit: &'static str,
+        value: u64,
+        labels: Attributes,
+        time: SystemTime,
+    },
+}
+
+/// What to send once: the resource, and a span and metrics.
+#[derive(Debug, Clone)]
+pub struct Batch {
+    pub resource: Attributes,
+    pub span: Option<SpanData>,
+    pub metrics: Vec<Metric>,
+}
+
+/// The machine a command runs on: size and load.
+#[derive(Debug, Clone)]
+pub struct Host {
+    pub name: String,
+    pub cores: u16,
+    pub memory_bytes: Option<u64>,
+    /// One-minute load average when the command started.
+    pub load1: Option<f64>,
+}
+
+impl Host {
+    /// Load per core at start, as a bounded label: `idle` below half the
+    /// cores, `busy` up to all of them, `overloaded` beyond.
+    pub fn load_class(&self) -> LoadClass {
+        let Some(load) = self.load1 else {
+            return LoadClass::Unknown;
+        };
+
+        let per_core = load / f64::from(self.cores.max(1));
+        if per_core < 0.5 {
+            LoadClass::Idle
+        } else if per_core <= 1.0 {
+            LoadClass::Busy
+        } else {
+            LoadClass::Overloaded
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, IntoStaticStr)]
+#[strum(serialize_all = "kebab-case")]
+pub enum LoadClass {
+    Idle,
+    Busy,
+    Overloaded,
+    Unknown,
+}
+
+/// Cumulative stall times (microseconds) of the three pressure files, either
+/// a cgroup's or the whole machine's.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Pressure {
+    pub cpu_us: u64,
+    pub memory_us: u64,
+    pub io_us: u64,
+}
+
+impl Pressure {
+    pub fn since(self, start: Pressure) -> Pressure {
+        Pressure {
+            cpu_us: self.cpu_us.saturating_sub(start.cpu_us),
+            memory_us: self.memory_us.saturating_sub(start.memory_us),
+            io_us: self.io_us.saturating_sub(start.io_us),
+        }
+    }
+}
+
+/// What a scope's cgroup used, read before the scope goes away.
+#[derive(Debug, Clone, Copy)]
+pub struct CgroupUsage {
+    pub memory_peak_bytes: Option<u64>,
+    pub user_us: Option<u64>,
+    pub system_us: Option<u64>,
+    pub read_bytes: u64,
+    pub write_bytes: u64,
+    pub oom_kills: Option<u64>,
+    pub pressure: Option<Pressure>,
+}
+
+/// Running mj commands other than this one: all of them, and those with the
+/// same key.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Others {
+    pub all: u32,
+    pub same_key: u32,
+}
+
+/// kache hits and misses during a command.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CacheCounts {
+    pub hits: u64,
+    pub misses: u64,
+    /// Compiles kache did not cache (build scripts, refused, duplicates).
+    pub uncached: u64,
+    pub errors: u64,
+    /// kache rotated its event log during the command, so counts are partial.
+    pub partial: bool,
+}
 
 /// How the command was run and measured.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -210,7 +373,7 @@ impl Report<'_> {
         labels
     }
 
-    pub fn span(&self) -> otlp::Span<'_> {
+    pub fn span(&self) -> SpanData {
         let context = self.context;
         let finished = self.finished;
         let usage = self.usage;
@@ -352,10 +515,10 @@ impl Report<'_> {
             )),
         };
 
-        otlp::Span {
-            trace_id: &context.span.trace_id,
-            span_id: &context.span.span_id,
-            parent_span_id: context.span.parent_span_id.as_deref(),
+        SpanData {
+            trace_id: context.span.trace_id.clone(),
+            span_id: context.span.span_id.clone(),
+            parent_span_id: context.span.parent_span_id.clone(),
             name: format!("mj.{}", context.key),
             start: finished.start,
             end: finished.end,
@@ -366,15 +529,15 @@ impl Report<'_> {
 
     /// The run's metrics. A nested run sends none: its outer run's numbers
     /// already include it.
-    pub fn metrics(&self, dropped_exports: u64) -> Vec<Value> {
+    pub fn metrics(&self, dropped_exports: u64) -> Vec<Metric> {
         let labels = self.metric_labels();
         let interval = Interval {
             start: self.finished.start,
             end: self.finished.end,
         };
         let exemplar = Exemplar {
-            trace_id: &self.context.span.trace_id,
-            span_id: &self.context.span.span_id,
+            trace_id: self.context.span.trace_id.clone(),
+            span_id: self.context.span.span_id.clone(),
         };
 
         let mut duration_labels = labels.clone();
@@ -389,90 +552,96 @@ impl Report<'_> {
 
         let exit_class = self.exit_class();
         let mut metrics = vec![
-            otlp::histogram(
-                "mj.command.duration",
-                "s",
-                SECONDS_BOUNDS,
-                self.finished.wall_seconds,
-                &duration_labels,
-                &interval,
-                &exemplar,
-            ),
-            otlp::histogram(
-                "mj.command.cpu.time",
-                "s",
-                CPU_SECONDS_BOUNDS,
-                self.usage.user_seconds + self.usage.system_seconds,
-                &labels,
-                &interval,
-                &exemplar,
-            ),
-            otlp::histogram(
-                "mj.command.parallelism",
-                "1",
-                PARALLELISM_BOUNDS,
-                self.parallelism(),
-                &labels,
-                &interval,
-                &exemplar,
-            ),
-            otlp::counter("mj.command.runs", "1", 1, &labels, &interval),
+            Metric::Histogram {
+                name: "mj.command.duration",
+                unit: "s",
+                bounds: SECONDS_BOUNDS,
+                value: self.finished.wall_seconds,
+                labels: duration_labels.clone(),
+                interval,
+                exemplar: exemplar.clone(),
+            },
+            Metric::Histogram {
+                name: "mj.command.cpu.time",
+                unit: "s",
+                bounds: CPU_SECONDS_BOUNDS,
+                value: self.usage.user_seconds + self.usage.system_seconds,
+                labels: labels.clone(),
+                interval,
+                exemplar: exemplar.clone(),
+            },
+            Metric::Histogram {
+                name: "mj.command.parallelism",
+                unit: "1",
+                bounds: PARALLELISM_BOUNDS,
+                value: self.parallelism(),
+                labels: labels.clone(),
+                interval,
+                exemplar: exemplar.clone(),
+            },
+            Metric::Counter {
+                name: "mj.command.runs",
+                unit: "1",
+                value: 1,
+                labels: labels.clone(),
+                interval,
+            },
         ];
 
         if let Some(peak) = self.usage.memory_peak_bytes {
-            metrics.push(otlp::histogram(
-                "mj.command.memory.peak",
-                "By",
-                MEMORY_BOUNDS,
-                peak as f64,
-                &labels,
-                &interval,
-                &exemplar,
-            ));
+            metrics.push(Metric::Histogram {
+                name: "mj.command.memory.peak",
+                unit: "By",
+                bounds: MEMORY_BOUNDS,
+                value: peak as f64,
+                labels: labels.clone(),
+                interval,
+                exemplar: exemplar.clone(),
+            });
         }
         if exit_class != ExitClass::Ok {
-            metrics.push(otlp::counter(
-                "mj.command.failures",
-                "1",
-                1,
-                &labels,
-                &interval,
-            ));
+            metrics.push(Metric::Counter {
+                name: "mj.command.failures",
+                unit: "1",
+                value: 1,
+                labels: labels.clone(),
+                interval,
+            });
         }
         if let Some(kills) = self.usage.oom_kills.filter(|kills| *kills > 0) {
-            metrics.push(otlp::counter(
-                "mj.command.oom_kills",
-                "1",
-                kills,
-                &labels,
-                &interval,
-            ));
+            metrics.push(Metric::Counter {
+                name: "mj.command.oom_kills",
+                unit: "1",
+                value: kills,
+                labels: labels.clone(),
+                interval,
+            });
         }
         if let Some(kache) = self.usage.kache {
-            metrics.push(otlp::counter(
-                "mj.kache.hits",
-                "1",
-                kache.hits,
-                &labels,
-                &interval,
-            ));
-            metrics.push(otlp::counter(
-                "mj.kache.misses",
-                "1",
-                kache.misses,
-                &labels,
-                &interval,
-            ));
+            metrics.push(Metric::Counter {
+                name: "mj.kache.hits",
+                unit: "1",
+                value: kache.hits,
+                labels: labels.clone(),
+                interval,
+            });
+            metrics.push(Metric::Counter {
+                name: "mj.kache.misses",
+                unit: "1",
+                value: kache.misses,
+                labels: labels.clone(),
+                interval,
+            });
         }
         if dropped_exports > 0 {
             let host_labels = vec![("host".to_string(), text(&self.context.host.name))];
-            metrics.push(otlp::counter(
-                "mj.export.dropped",
-                "1",
-                dropped_exports,
-                &host_labels,
-                &interval,
-            ));
+            metrics.push(Metric::Counter {
+                name: "mj.export.dropped",
+                unit: "1",
+                value: dropped_exports,
+                labels: host_labels.clone(),
+                interval,
+            });
         }
         metrics
     }
@@ -489,7 +658,7 @@ pub fn running_gauges(
     others: Others,
     including_self: bool,
     time: SystemTime,
-) -> Vec<Value> {
+) -> Vec<Metric> {
     let own = u64::from(including_self);
     let host_labels = vec![
         ("host".to_string(), text(&context.host.name)),
@@ -499,19 +668,19 @@ pub fn running_gauges(
     name_labels.push(("name".to_string(), text(context.key.as_str())));
 
     vec![
-        otlp::gauge(
-            "mj.host.running",
-            RUNNING_UNIT,
-            u64::from(others.all) + own,
-            &host_labels,
+        Metric::Gauge {
+            name: "mj.host.running",
+            unit: RUNNING_UNIT,
+            value: u64::from(others.all) + own,
+            labels: host_labels.clone(),
             time,
-        ),
-        otlp::gauge(
-            "mj.command.running",
-            RUNNING_UNIT,
-            u64::from(others.same_key) + own,
-            &name_labels,
+        },
+        Metric::Gauge {
+            name: "mj.command.running",
+            unit: RUNNING_UNIT,
+            value: u64::from(others.same_key) + own,
+            labels: name_labels.clone(),
             time,
-        ),
+        },
     ]
 }

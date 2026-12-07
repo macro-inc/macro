@@ -1,4 +1,7 @@
-//! Parsers for the text files mj reads: `/proc`, cgroup v2 and kache's config.
+//! Parsers for the text mj reads: `/proc`, cgroup v2, kache's config and
+//! kache's event log.
+
+use std::path::Path;
 
 use nom::IResult;
 use nom::Parser;
@@ -8,6 +11,9 @@ use nom::character::complete::{char, digit1, line_ending, not_line_ending, space
 use nom::combinator::{all_consuming, opt, rest};
 use nom::multi::{many0, separated_list0};
 use nom::sequence::{preceded, separated_pair, terminated};
+use serde::Deserialize;
+
+use crate::core::report::CacheCounts;
 
 fn word(input: &str) -> IResult<&str, &str> {
     take_while1(|character: char| {
@@ -156,3 +162,39 @@ pub fn kache_local_store(text: &str) -> Option<&str> {
     text.lines()
         .find_map(|line| setting.parse(line).ok().map(|(_, path)| path))
 }
+
+#[derive(Deserialize)]
+struct KacheEvent {
+    root: Option<String>,
+    result: Option<String>,
+}
+
+/// Counts the kache compile events in `lines` (its `events.jsonl`) whose
+/// workspace root is inside `worktree`; other worktrees build at the same
+/// time on a shared machine.
+pub fn kache_counts(lines: &str, worktree: &Path) -> CacheCounts {
+    let mut counts = CacheCounts::default();
+
+    for line in lines.lines() {
+        let Ok(event) = serde_json::from_str::<KacheEvent>(line) else {
+            continue;
+        };
+        let (Some(root), Some(result)) = (event.root, event.result) else {
+            continue;
+        };
+        if !Path::new(&root).starts_with(worktree) {
+            continue;
+        }
+
+        match result.as_str() {
+            "miss" => counts.misses += 1,
+            "error" => counts.errors += 1,
+            result if result.ends_with("hit") => counts.hits += 1,
+            _ => counts.uncached += 1,
+        }
+    }
+    counts
+}
+
+#[cfg(test)]
+mod test;

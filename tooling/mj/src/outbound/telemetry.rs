@@ -7,17 +7,17 @@
 //! other people's laptops) pay the timeout once, not on every command. The
 //! next export that gets through reports how many were dropped.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 
-/// The devbox's OpenTelemetry collector (the `lgtm` compose service), over
-/// the tailnet.
-pub const COLLECTOR_URL: &str = "http://wolf-macro-google:4318";
-/// Points mj at another collector, e.g. `http://localhost:4318`.
-pub const COLLECTOR_URL_OVERRIDE_ENV: &str = "OVERRIDE_MJ_COLLECTOR_URL";
+use crate::core::measurement::Telemetry;
+use crate::core::report::Batch;
+use crate::outbound::config::Settings;
+
+mod otlp_json;
 
 pub const TRACES_PATH: &str = "/v1/traces";
 pub const METRICS_PATH: &str = "/v1/metrics";
@@ -56,19 +56,15 @@ pub struct Pending {
 }
 
 impl Exporter {
-    pub fn new(env: impl Fn(&str) -> Option<String>) -> Exporter {
-        let collector_url = env(COLLECTOR_URL_OVERRIDE_ENV)
-            .filter(|url| !url.is_empty())
-            .unwrap_or_else(|| COLLECTOR_URL.to_string());
-
+    pub fn new(settings: &Settings) -> Exporter {
         Exporter {
-            collector_url: collector_url.trim_end_matches('/').to_string(),
-            state_directory: state_directory(&env),
+            collector_url: settings.collector_url.clone(),
+            state_directory: settings.state_directory.clone(),
         }
     }
 
     #[cfg(test)]
-    pub fn with(collector_url: &str, state_directory: &Path) -> Exporter {
+    pub fn with(collector_url: &str, state_directory: &std::path::Path) -> Exporter {
         Exporter {
             collector_url: collector_url.to_string(),
             state_directory: state_directory.to_path_buf(),
@@ -77,7 +73,7 @@ impl Exporter {
 
     /// Starts sending `(path, body)` requests in order, unless a recent
     /// failure is still backing off.
-    pub fn send(&self, requests: Vec<(&'static str, Value)>) -> Result<Pending, ExportError> {
+    fn send_requests(&self, requests: Vec<(&'static str, Value)>) -> Result<Pending, ExportError> {
         if self.is_backing_off() {
             return Err(ExportError::BackingOff);
         }
@@ -116,7 +112,7 @@ impl Exporter {
 
     /// Waits for requests until `EXPORT_BUDGET` after they were sent, then
     /// records the outcome.
-    pub fn finish(&self, pending: Pending) -> Result<(), ExportError> {
+    fn finish_requests(&self, pending: Pending) -> Result<(), ExportError> {
         let remaining = EXPORT_BUDGET.saturating_sub(pending.sent_at.elapsed());
         let result = pending
             .receiver
@@ -146,7 +142,7 @@ impl Exporter {
     }
 
     /// Exports dropped since the last one that got through.
-    pub fn dropped(&self) -> u64 {
+    fn dropped_count(&self) -> u64 {
         std::fs::read_to_string(self.state_directory.join(DROPPED_FILE))
             .ok()
             .and_then(|text| text.trim().parse().ok())
@@ -155,19 +151,54 @@ impl Exporter {
 
     /// Records that this run's export was dropped. Concurrent runs may lose
     /// an increment; the count is a health signal, not an audit.
-    pub fn record_drop(&self) {
-        let dropped = self.dropped() + 1;
+    fn record_one_drop(&self) {
+        let dropped = self.dropped_count() + 1;
         let _ = std::fs::create_dir_all(&self.state_directory);
         let _ = std::fs::write(self.state_directory.join(DROPPED_FILE), dropped.to_string());
     }
 
     /// The dropped count was delivered.
-    pub fn clear_drops(&self, delivered: u64) {
-        let remaining = self.dropped().saturating_sub(delivered);
+    fn clear_delivered_drops(&self, delivered: u64) {
+        let remaining = self.dropped_count().saturating_sub(delivered);
         let _ = std::fs::write(
             self.state_directory.join(DROPPED_FILE),
             remaining.to_string(),
         );
+    }
+}
+
+impl Telemetry for Exporter {
+    type Pending = Pending;
+    type Error = ExportError;
+
+    fn send(&self, batch: Batch) -> Result<Pending, ExportError> {
+        let mut requests = Vec::new();
+        if let Some(span) = &batch.span {
+            requests.push((TRACES_PATH, otlp_json::trace_request(&batch.resource, span)));
+        }
+        if !batch.metrics.is_empty() {
+            requests.push((
+                METRICS_PATH,
+                otlp_json::metrics_request(&batch.resource, &batch.metrics),
+            ));
+        }
+        self.send_requests(requests)
+    }
+
+    fn finish(&self, pending: Pending) -> Result<(), ExportError> {
+        self.finish_requests(pending)
+    }
+
+    fn dropped(&self) -> u64 {
+        self.dropped_count()
+    }
+
+    fn record_drop(&self) {
+        self.record_one_drop();
+    }
+
+    fn clear_drops(&self, delivered: u64) {
+        self.clear_delivered_drops(delivered);
     }
 }
 
@@ -178,12 +209,5 @@ fn unix_seconds() -> u64 {
         .unwrap_or_default()
 }
 
-/// `$XDG_STATE_HOME/mj`, else `~/.local/state/mj`, else the temp directory.
-fn state_directory(env: &impl Fn(&str) -> Option<String>) -> PathBuf {
-    let state_home = env("XDG_STATE_HOME")
-        .filter(|directory| !directory.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| env("HOME").map(|home| Path::new(&home).join(".local").join("state")))
-        .unwrap_or_else(std::env::temp_dir);
-    state_home.join("mj")
-}
+#[cfg(test)]
+mod test;

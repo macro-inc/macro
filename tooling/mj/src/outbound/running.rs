@@ -7,7 +7,9 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::key::Key;
+use crate::core::key::Key;
+use crate::core::measurement::Registry;
+use crate::core::report::Others;
 
 pub struct Registration {
     path: PathBuf,
@@ -26,14 +28,6 @@ impl Drop for Registration {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.path);
     }
-}
-
-/// Running mj commands other than this one: all of them, and those with the
-/// same key.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Others {
-    pub all: u32,
-    pub same_key: u32,
 }
 
 pub fn count_others(directory: &Path, key: &Key) -> Others {
@@ -88,5 +82,30 @@ pub fn directory(env: impl Fn(&str) -> Option<String>) -> PathBuf {
                 .join(format!("mj-{uid}"))
                 .join("running")
         }
+    }
+}
+
+/// The per-user directory of running mj commands.
+pub struct RunningDirectory {
+    directory: PathBuf,
+}
+
+impl RunningDirectory {
+    pub fn new(env: impl Fn(&str) -> Option<String>) -> RunningDirectory {
+        RunningDirectory {
+            directory: directory(env),
+        }
+    }
+}
+
+impl Registry for RunningDirectory {
+    type Registration = Registration;
+
+    fn register(&self, key: &Key) -> Option<Registration> {
+        Registration::register(&self.directory, key)
+    }
+
+    fn count_others(&self, key: &Key) -> Others {
+        count_others(&self.directory, key)
     }
 }

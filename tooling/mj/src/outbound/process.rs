@@ -1,63 +1,18 @@
-//! Running the command: where it runs (an [`Executor`]) and passing its
-//! status and signals through unchanged.
-//!
-//! Step 1 of the build cluster runs everything on this machine
-//! ([`LocalExecutor`]). Step 2 adds an executor that sends the same command
-//! to the cluster; the rest of mj (keys, measurement, export) stays as is.
+//! This process and its children: running the command with its status and
+//! signals passed through unchanged, the parent `just` recipe, and entropy.
 
 use std::ffi::OsString;
+use std::io::Read;
 use std::os::unix::process::ExitStatusExt;
+use std::path::Path;
 use std::process::{Child, Command, ExitStatus};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::{Instant, SystemTime};
 
-/// A command to run, with the extra environment mj gives it.
-pub struct Job<'a> {
-    pub command: &'a [OsString],
-    pub environment: Vec<(&'static str, String)>,
-    pub removed_environment: &'a [&'static str],
-}
-
-/// How a command ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Ending {
-    Exited(i32),
-    Signalled(i32),
-    /// The command could not be started; the code follows the shell's
-    /// convention (127 not found, 126 not executable).
-    NotStarted(i32),
-}
-
-impl Ending {
-    pub fn exit_code(self) -> i32 {
-        match self {
-            Ending::Exited(code) | Ending::NotStarted(code) => code,
-            Ending::Signalled(signal) => 128 + signal,
-        }
-    }
-}
-
-/// CPU and memory the command's processes used, from `getrusage`.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct ChildUsage {
-    pub user_us: u64,
-    pub system_us: u64,
-    /// The largest single process's peak resident memory, not the sum.
-    pub max_rss_bytes: u64,
-}
-
-pub struct Finished {
-    pub ending: Ending,
-    pub start: SystemTime,
-    pub end: SystemTime,
-    pub wall_seconds: f64,
-    pub usage: ChildUsage,
-    pub start_error: Option<String>,
-}
-
-pub trait Executor {
-    fn run(&self, job: &Job<'_>) -> Finished;
-}
+use crate::core::identity;
+use crate::core::measurement::{ChildUsage, Ending, Executor, Finished, Job};
+use crate::core::parsers;
+use crate::core::trace::{self, RandomIds};
 
 /// Runs the command as a child of this process.
 pub struct LocalExecutor;
@@ -219,3 +174,77 @@ fn children_usage() -> ChildUsage {
             .saturating_mul(rss_unit),
     }
 }
+
+/// The recipe of the nearest `just` among the parent processes, read from
+/// `/proc` (just itself exports nothing the recipe could read). Linux only.
+pub fn recipe() -> Option<String> {
+    let mut pid = std::os::unix::process::parent_id();
+
+    for _ in 0..MAX_ANCESTORS {
+        if pid <= 1 {
+            return None;
+        }
+
+        let arguments = process_arguments(pid)?;
+        let is_just = arguments
+            .first()
+            .and_then(|program| Path::new(program).file_name())
+            .is_some_and(|name| name == "just");
+        if is_just {
+            return identity::recipe_from_just_args(&arguments);
+        }
+
+        pid = parent_of(pid)?;
+    }
+
+    None
+}
+
+/// Just runs a recipe line through `sh -c`, so its process is the
+/// grandparent; a few more levels cover recipes that call scripts.
+const MAX_ANCESTORS: usize = 5;
+
+fn process_arguments(pid: u32) -> Option<Vec<OsString>> {
+    use std::os::unix::ffi::OsStrExt;
+
+    let raw = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+    Some(
+        raw.split(|byte| *byte == 0)
+            .filter(|argument| !argument.is_empty())
+            .map(|argument| std::ffi::OsStr::from_bytes(argument).to_os_string())
+            .collect(),
+    )
+}
+
+fn parent_of(pid: u32) -> Option<u32> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    parsers::parent_pid_from_stat(&stat)
+}
+
+/// Random bytes for new trace and span ids.
+pub fn random_ids() -> RandomIds {
+    let mut bytes = [0u8; 24];
+    let filled = std::fs::File::open("/dev/urandom")
+        .and_then(|mut file| file.read_exact(&mut bytes))
+        .is_ok();
+
+    if !filled {
+        // Unique enough for trace ids when /dev/urandom is unreadable.
+        let nanos = SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_nanos())
+            .unwrap_or_default();
+        let seed = nanos ^ (u128::from(std::process::id()) << 64);
+        bytes[..16].copy_from_slice(&seed.to_le_bytes());
+        bytes[16..].copy_from_slice(&seed.to_be_bytes()[..8]);
+    }
+    bytes
+}
+
+/// 8 random hex digits, e.g. to make a unit name unique.
+pub fn random_id() -> String {
+    trace::hex(&random_ids()[..4])
+}
+
+#[cfg(test)]
+mod test;

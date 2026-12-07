@@ -4,22 +4,29 @@ Heavy `just` recipes use `mj --name <key> -- <command>`. The local executor
 preserves output, exit codes and signals. It sends wall time, CPU, peak memory,
 IO, pressure, kache hits and outcome as a span and OTLP metrics to the devbox
 collector for the Builds dashboard (`docker/lgtm/dashboards/builds.json`).
-A future cluster executor will implement `run::Executor` beside `LocalExecutor`.
+A future cluster executor will implement `core::measurement::Executor` beside
+`outbound::process::LocalExecutor`.
 
 ## How it works
 
 1. On Linux with user systemd, the outer run uses an unlimited
-   `systemd-run --user --scope --unit mj-<key>-<id>` (`src/scope.rs`).
+   `systemd-run --user --scope --unit mj-<key>-<id>` (`src/outbound/scope.rs`).
    Elsewhere it spawns a plain child.
 2. The run spawns the command with `TRACEPARENT` (its span) and `MJ_ACTIVE`, so
    an mj inside it is `nested`: a child span, no scope, no metrics.
 3. After exit it reads the scope's cgroup files (or `getrusage`) and exports
-   within 200 ms (`src/export.rs`).
+   within 200 ms (`src/outbound/telemetry.rs`).
 
 ## Start here
 
-- `src/main.rs`: modes and the run sequence.
-- `src/report.rs`: every span attribute and metric, and the bounded label set.
+The crate is split hexagonally: `inbound/` (clap and choosing the mode),
+`core/` (the measurement use case, its ports and the report; no IO), and
+`outbound/` (process, systemd scope, host readings, kache, telemetry). `main.rs`
+only wires them.
+
+- `src/core/measurement.rs`: the run sequence and its ports.
+- `src/inbound/dispatch.rs`: scope, plain or nested, and what describes a run.
+- `src/core/report.rs`: every span attribute and metric, and the bounded label set.
 
 ## Recipes
 
@@ -33,7 +40,7 @@ A future cluster executor will implement `run::Executor` beside `LocalExecutor`.
 
 ## Checks
 
-- Run `cargo test` in `tooling/mj` or `nix build .#checks.x86_64-linux.mj`.
+- Run `cargo test` in `tooling/mj` (core tests use fake ports) or `nix build .#checks.x86_64-linux.mj`.
 - Local collector check: `OVERRIDE_MJ_COLLECTOR_URL=http://localhost:4318 mj --name x -- true`.
 
 ## Gotchas

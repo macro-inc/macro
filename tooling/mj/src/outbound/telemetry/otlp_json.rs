@@ -10,6 +10,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
+use crate::core::report::{AttributeValue, Attributes, Exemplar, Interval, Metric, SpanData};
+
 /// `AGGREGATION_TEMPORALITY_DELTA`: each run reports only its own
 /// contribution, since a short-lived process has no running total to report.
 const DELTA: u8 = 1;
@@ -19,25 +21,14 @@ const STATUS_CODE_ERROR: u8 = 2;
 
 pub const SCOPE_NAME: &str = "mj";
 
-#[derive(Debug, Clone)]
-pub enum AttributeValue {
-    Text(String),
-    Int(i64),
-    Double(f64),
-    Bool(bool),
-    TextList(Vec<String>),
-}
-
-pub type Attributes = Vec<(String, AttributeValue)>;
-
-pub fn nanos(time: SystemTime) -> String {
+fn nanos(time: SystemTime) -> String {
     time.duration_since(UNIX_EPOCH)
         .map(|elapsed| elapsed.as_nanos())
         .unwrap_or_default()
         .to_string()
 }
 
-pub fn attributes(attributes: &Attributes) -> Value {
+fn attributes(attributes: &Attributes) -> Value {
     attributes
         .iter()
         .map(|(key, value)| json!({ "key": key, "value": any_value(value) }))
@@ -56,19 +47,8 @@ fn any_value(value: &AttributeValue) -> Value {
     }
 }
 
-pub struct Span<'a> {
-    pub trace_id: &'a str,
-    pub span_id: &'a str,
-    pub parent_span_id: Option<&'a str>,
-    pub name: String,
-    pub start: SystemTime,
-    pub end: SystemTime,
-    pub attributes: Attributes,
-    pub error: Option<String>,
-}
-
 /// `ExportTraceServiceRequest` with one span.
-pub fn trace_request(resource: &Attributes, span: &Span<'_>) -> Value {
+pub fn trace_request(resource: &Attributes, span: &SpanData) -> Value {
     let status = match &span.error {
         Some(message) => json!({ "code": STATUS_CODE_ERROR, "message": message }),
         None => json!({ "code": STATUS_CODE_OK }),
@@ -84,7 +64,7 @@ pub fn trace_request(resource: &Attributes, span: &Span<'_>) -> Value {
         "attributes": attributes(&span.attributes),
         "status": status,
     });
-    if let Some(parent) = span.parent_span_id {
+    if let Some(parent) = &span.parent_span_id {
         encoded["parentSpanId"] = json!(parent);
     }
 
@@ -100,7 +80,8 @@ pub fn trace_request(resource: &Attributes, span: &Span<'_>) -> Value {
 }
 
 /// `ExportMetricsServiceRequest` carrying `metrics`.
-pub fn metrics_request(resource: &Attributes, metrics: Vec<Value>) -> Value {
+pub fn metrics_request(resource: &Attributes, metrics: &[Metric]) -> Value {
+    let metrics: Vec<Value> = metrics.iter().map(metric).collect();
     json!({
         "resourceMetrics": [{
             "resource": { "attributes": attributes(resource) },
@@ -112,27 +93,43 @@ pub fn metrics_request(resource: &Attributes, metrics: Vec<Value>) -> Value {
     })
 }
 
-pub struct Interval {
-    pub start: SystemTime,
-    pub end: SystemTime,
-}
-
-/// The span a histogram observation links to, so a dashboard can jump from
-/// a slow bucket to the run.
-pub struct Exemplar<'a> {
-    pub trace_id: &'a str,
-    pub span_id: &'a str,
+fn metric(metric: &Metric) -> Value {
+    match metric {
+        Metric::Histogram {
+            name,
+            unit,
+            bounds,
+            value,
+            labels,
+            interval,
+            exemplar,
+        } => histogram(name, unit, bounds, *value, labels, interval, exemplar),
+        Metric::Counter {
+            name,
+            unit,
+            value,
+            labels,
+            interval,
+        } => counter(name, unit, *value, labels, interval),
+        Metric::Gauge {
+            name,
+            unit,
+            value,
+            labels,
+            time,
+        } => gauge(name, unit, *value, labels, *time),
+    }
 }
 
 /// A delta histogram holding one observation.
-pub fn histogram(
+fn histogram(
     name: &str,
     unit: &str,
     bounds: &[f64],
     value: f64,
     attributes_of_point: &Attributes,
     interval: &Interval,
-    exemplar: &Exemplar<'_>,
+    exemplar: &Exemplar,
 ) -> Value {
     let bucket = bounds
         .iter()
@@ -169,7 +166,7 @@ pub fn histogram(
 }
 
 /// A delta, monotonic sum (a counter increment).
-pub fn counter(
+fn counter(
     name: &str,
     unit: &str,
     value: u64,
@@ -192,7 +189,7 @@ pub fn counter(
     })
 }
 
-pub fn gauge(
+fn gauge(
     name: &str,
     unit: &str,
     value: u64,
