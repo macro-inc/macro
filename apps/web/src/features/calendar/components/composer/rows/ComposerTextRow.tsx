@@ -7,7 +7,7 @@ import {
 import { openDocument } from '@core/component/LexicalMarkdown/component/core/BlockLink';
 import { triggerFocusInput } from '@core/directive/focusInput';
 import { openExternalUrl } from '@core/util/url';
-import { Button, cn, Input, TextField } from '@ui';
+import { Button, Input, TextField } from '@ui';
 import {
   type ComponentProps,
   createSignal,
@@ -20,7 +20,6 @@ import {
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { parseMacroAppLink } from '../../../utils/calendar-description';
 import { ComposerDescription } from '../parts/ComposerDescription';
-import { ComposerRowIconSlot, useComposerRowIcon } from './ComposerRow';
 import { ComposerPlaceholder, opened } from './ComposerSummary';
 
 type TextRowProps = {
@@ -241,7 +240,6 @@ export function ComposerTextRow(props: TextRowProps) {
 function LocationField(
   props: ParentProps<{ sheet?: boolean; icon?: JSX.Element }>
 ) {
-  const icon = props.sheet ? undefined : useComposerRowIcon();
   return (
     <Show
       when={!props.sheet}
@@ -256,14 +254,8 @@ function LocationField(
           event.preventDefault();
           input.focus();
         }}
-        class={cn(
-          'flex h-9 min-h-0 items-center gap-2 px-3 py-0 keyboard:has-focus-visible:border-transparent not-touch:has-enabled:hover:overlay-button-tertiary-hover',
-          icon && '-ml-3 w-[calc(100%+--spacing(3))]'
-        )}
+        class="flex h-9 min-h-0 items-center gap-2 px-3 py-0 keyboard:has-focus-visible:border-transparent not-touch:has-enabled:hover:overlay-button-tertiary-hover"
       >
-        <Show when={icon}>
-          {(icon) => <ComposerRowIconSlot icon={icon()()} />}
-        </Show>
         {props.children}
       </TextField.Surface>
     </Show>
