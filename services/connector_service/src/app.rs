@@ -47,6 +47,9 @@ use crate::scheduler::{self, DeliverEvents, ExpireSessions, RefreshDue};
 const LEGACY_CALLBACK_PROVIDERS: &[&str] = &["slack"];
 /// How long to wait for a pooled database connection.
 const DB_ACQUIRE_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long a refresh waits for another refresh of its connection; also the
+/// lock pool's acquire timeout, so a busy pool doesn't cut the wait short.
+const REFRESH_LOCK_WAIT: Duration = Duration::from_secs(30);
 /// How long shutdown waits for scheduled rounds in progress.
 const SCHEDULER_DRAIN: Duration = Duration::from_secs(20);
 
@@ -54,12 +57,18 @@ const SCHEDULER_DRAIN: Duration = Duration::from_secs(20);
 pub(crate) async fn run(settings: Settings) -> Result<(), Report> {
     let aws = macro_aws_config::get_macro_aws_config().await;
 
-    let pool = connect(&settings.database_url, settings.database_max_connections).await?;
-    // The refresh lock holds a connection per held or awaited lock: its own
-    // pool, so refreshes can't starve the repositories.
+    let pool = connect(
+        &settings.database_url,
+        settings.database_max_connections,
+        DB_ACQUIRE_TIMEOUT,
+    )
+    .await?;
+    // The refresh lock holds a connection per connection refreshing on this
+    // instance: its own pool, so refreshes can't starve the repositories.
     let lock_pool = connect(
         &settings.database_url,
         settings.refresh_lock_max_connections,
+        REFRESH_LOCK_WAIT,
     )
     .await?;
     MIGRATOR.run(&pool).await.map_err(|e| {
@@ -101,7 +110,7 @@ pub(crate) async fn run(settings: Settings) -> Result<(), Report> {
         vault: Arc::new(vault),
         secrets: secrets.clone(),
         clients: clients.clone(),
-        refresh_lock: Arc::new(PgRefreshLock::new(lock_pool)),
+        refresh_lock: Arc::new(PgRefreshLock::new(lock_pool).with_wait(REFRESH_LOCK_WAIT)),
         events: Arc::new(PgEvents::new(pool.clone(), clock.clone())),
         audit: Arc::new(PgAudit::new(pool)),
         clock: clock.clone(),
@@ -144,10 +153,14 @@ pub(crate) async fn run(settings: Settings) -> Result<(), Report> {
     served
 }
 
-async fn connect(url: &str, max_connections: u32) -> Result<PgPool, Report> {
+async fn connect(
+    url: &str,
+    max_connections: u32,
+    acquire_timeout: Duration,
+) -> Result<PgPool, Report> {
     PgPoolOptions::new()
         .max_connections(max_connections)
-        .acquire_timeout(DB_ACQUIRE_TIMEOUT)
+        .acquire_timeout(acquire_timeout)
         .connect(url)
         .await
         .map_err(|e| report!("connecting to the connector database failed").attach(e.to_string()))

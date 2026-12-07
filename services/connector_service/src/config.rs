@@ -46,9 +46,10 @@ pub struct Config {
     /// Connections in the repositories' pool.
     #[macro_config_default(10)]
     pub database_max_connections: u32,
-    /// Connections in the refresh lock's own pool: each held or awaited
-    /// refresh lock keeps one.
-    #[macro_config_default(5)]
+    /// Connections in the refresh lock's own pool: one per connection
+    /// refreshing on this instance at once (same-connection waiters wait in
+    /// memory).
+    #[macro_config_default(20)]
     pub refresh_lock_max_connections: u32,
     /// The vault's KMS key.
     pub connector_kms_key_id: ConnectorKmsKeyId,

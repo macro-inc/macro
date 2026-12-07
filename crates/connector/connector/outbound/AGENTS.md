@@ -24,9 +24,12 @@ verifies is in `src/events.rs`, the secret's JSON shape in `src/secrets.rs`.
   workspace `.sqlx` cache is macrodb's and CS-09 bans a crate-local one.
 - At rest: credentials as the `Vault` sealed them; `FlowState` and DCR client
   secrets sealed with `seal::Sealer`, bound to the session / issuer + client.
-  Spans carry connection and session IDs, never the `MacroUserId`.
-- `PgRefreshLock` holds a session advisory lock on a pooled connection; give
-  it its own pool.
+  Spans carry connection IDs and a session's `session_tag` (a hash prefix:
+  a pending session ID is a bearer capability), never the `MacroUserId`.
+- `PgRefreshLock` takes a per-connection lock in the process first, then a
+  session advisory lock on a pooled connection, so an instance uses one pool
+  connection per connection ID refreshing; give it its own pool with an
+  acquire timeout no shorter than its wait.
 - Nothing purges yet: delivered outbox rows, finished sessions and audit rows
   need a retention job (no port for it).
 

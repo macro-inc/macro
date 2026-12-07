@@ -487,3 +487,67 @@ async fn an_abandoned_wait_leaves_no_lock_behind(pool_opts: PgPoolOptions, opts:
     assert_eq!(advisory_locks_held(&watcher).await, 1);
     drop(again);
 }
+
+/// Waiters for one connection wait in this process, not on the pool: with a
+/// pool of two, six acquires on one connection leave room for another
+/// connection's refresh.
+#[sqlx::test(migrator = "super::MIGRATOR")]
+async fn waiters_on_one_connection_hold_one_pool_connection(
+    pool_opts: PgPoolOptions,
+    opts: PgConnectOptions,
+) {
+    let pool = pool_opts
+        .max_connections(2)
+        .acquire_timeout(Duration::from_secs(30))
+        .connect_with(opts)
+        .await
+        .expect("a pool");
+    let lock = PgRefreshLock::new(pool).with_wait(Duration::from_secs(30));
+    let x = connector_core::model::ConnectionId("conn_busy".into());
+    let y = connector_core::model::ConnectionId("conn_quiet".into());
+
+    let held = lock.acquire(&x).await.expect("the first acquires x");
+    let holder = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        drop(held);
+    });
+    let waiters: Vec<_> = (0..5)
+        .map(|_| {
+            let (lock, x) = (lock.clone(), x.clone());
+            tokio::spawn(async move { lock.acquire(&x).await.map(drop) })
+        })
+        .collect();
+    // Let every waiter reach its wait.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    let started = std::time::Instant::now();
+    let other = tokio::time::timeout(Duration::from_secs(1), lock.acquire(&y))
+        .await
+        .expect("y must not wait behind x's waiters")
+        .expect("y acquires");
+    assert!(started.elapsed() < Duration::from_secs(1));
+    drop(other);
+
+    holder.await.expect("the holder");
+    for waiter in waiters {
+        assert_eq!(
+            waiter.await.expect("a waiter"),
+            Ok(()),
+            "each waiter gets x in turn"
+        );
+    }
+    // Releases finish on spawned tasks; the last share removes its entry.
+    let empty = || {
+        lock.local
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_empty()
+    };
+    for _ in 0..50 {
+        if empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(empty(), "the last share removes its entry");
+}
