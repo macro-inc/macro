@@ -26,8 +26,7 @@ import { AboutPills } from './about-pills';
 import { Cut } from './cut';
 import { RowTile } from './row-tile';
 import { SuggestionDialog } from './suggestion-dialog';
-import { type RowAction, SuggestionMenu } from './suggestion-menu';
-import { ageLabel } from './waiting';
+import type { RowAction } from './suggestion-menu';
 
 export type SuggestionRowProps = {
   entry: FeedEntry;
@@ -245,10 +244,9 @@ function stopping(suggestion: Suggestion): boolean {
 }
 
 /**
- * A waiting or running row's main action, the rest in groups, and the one
- * of them that puts it aside, which the row also offers on its own cross
- * where one press of it can be undone: not for a routine idea, which leaves
- * for good, nor for a run, which it would stop.
+ * A waiting or running row's main action, the rest in groups for its
+ * dialog's menu, and the one of them that puts it aside, which the row
+ * offers on its own cross: not while it runs, when that would stop the run.
  */
 type RowActions = {
   primary: RowAction;
@@ -277,8 +275,8 @@ function closingFirst(
 
 /**
  * A waiting or running row's actions: the main one (take it up, or stop its
- * run), then the rest in groups for its "…" menu: looking without taking it
- * up, then marking it done and dismissing it.
+ * run), then the rest in groups for its dialog's "…" menu: looking without
+ * taking it up, then marking it done and dismissing it.
  */
 function rowActions(
   props: SuggestionRowProps,
@@ -326,10 +324,7 @@ function rowActions(
       look ? [{ label: look, run: props.onLook }] : [],
       markDone ? [markDone, dismiss] : [dismiss],
     ].filter((group) => group.length > 0),
-    cross:
-      running || suggestion.kind === 'routine'
-        ? undefined
-        : { ...dismiss, disabled: entry.busy },
+    cross: running ? undefined : { ...dismiss, disabled: entry.busy },
   };
 }
 
@@ -338,11 +333,11 @@ function settledPress(props: SuggestionRowProps): (() => void) | undefined {
   return props.entry.state === 'dismissed' ? undefined : props.onOpen;
 }
 
-/** The row's controls, at its right and level with its title. */
+/** The row's controls, nested in its top right corner. */
 function RowEnd(props: { children?: JSX.Element }) {
   return (
     <Item.Actions
-      class="ml-2 h-10 justify-end gap-2 self-start"
+      class="ml-2 min-h-7 justify-end gap-2 self-start"
       data-suggestion-end
     >
       {props.children}
@@ -408,17 +403,6 @@ function StateEnd(props: SuggestionRowProps & { actions(): RowActions }) {
     handoff?.take(element, () => !props.entry.busy);
   const suggestion = () => props.entry.suggestion;
   const routineId = () => savedRoutineId(suggestion());
-  // Starting a run is the one action that does work; the rest open something.
-  const runs = () => {
-    const shown = suggestion();
-
-    return (
-      shown.kind === 'prompt' &&
-      shown.runMode === 'background' &&
-      props.entry.state !== 'running'
-    );
-  };
-
   return (
     <Switch>
       <Match when={props.entry.state === 'done'}>
@@ -502,26 +486,9 @@ function StateEnd(props: SuggestionRowProps & { actions(): RowActions }) {
       </Match>
       <Match when={true}>
         <RowEnd>
-          <Show
-            when={
-              suggestion().kind === 'entity' && props.entry.state === 'open'
-                ? ageLabel(suggestion())
-                : undefined
-            }
-          >
-            {(age) => (
-              // The first thing a narrow pane gives up.
-              <span
-                class="hidden text-xs leading-4 font-medium whitespace-nowrap text-ink-disabled @[560px]:inline"
-                data-suggestion-time
-              >
-                {age()}
-              </span>
-            )}
-          </Show>
           {/* The row's one action: take it up, or stop its run. */}
           <Button
-            variant={runs() ? 'primary' : 'secondary'}
+            variant="secondary"
             size="sm"
             loading={props.actions().primary.busy}
             disabled={props.actions().primary.disabled}
@@ -530,26 +497,6 @@ function StateEnd(props: SuggestionRowProps & { actions(): RowActions }) {
           >
             {props.actions().primary.label}
           </Button>
-          <SuggestionMenu
-            title={suggestion().title}
-            groups={props.actions().more}
-            size="icon-sm"
-          />
-          <Show when={props.actions().cross}>
-            {(cross) => (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={cross().label}
-                tooltip={cross().label}
-                disabled={cross().disabled}
-                onClick={() => cross().run()}
-                data-suggestion-dismiss
-              >
-                <XIcon class="size-4" aria-hidden="true" />
-              </Button>
-            )}
-          </Show>
         </RowEnd>
       </Match>
     </Switch>
@@ -570,12 +517,6 @@ function WaitingBody(props: SuggestionRowProps) {
       ? shown.sends
       : undefined;
   };
-  const drafted = () => {
-    const shown = suggestion();
-
-    return shown.kind === 'entity' && !!shown.draft;
-  };
-
   return (
     <div class="flex min-w-0 flex-col gap-1.5" data-suggestion-body>
       <p
@@ -618,13 +559,6 @@ function WaitingBody(props: SuggestionRowProps) {
             </span>
           </RowLine>
         </Match>
-        <Match when={drafted()}>
-          <RowLine tone="muted">
-            <span class="truncate" data-suggestion-drafted>
-              {t('suggestions.replyDrafted')}
-            </span>
-          </RowLine>
-        </Match>
       </Switch>
       <AboutPills
         about={suggestion().about}
@@ -645,11 +579,11 @@ function entityFrom(suggestion: Suggestion): string | undefined {
  * One suggestion as a row: a card with a tile in its colour, its title, and
  * its controls. A row that waits or runs has one state: its summary over a
  * few lines, what a run would send in full (Run, on the row, is the
- * approval), how a run stands, and the items it is about as pills; at its
- * right, its one action, a "…" menu for the rest, and a cross that
- * dismisses it where Undo can bring it back. Pressing the row opens its dialog, with the whole prompt or
- * draft. Pressing a finished row opens its dialog too, and any other settled
- * row what it left.
+ * approval), how a run stands, and the items it is about as pills; in its
+ * top right corner its one action, and in its top left a cross that
+ * dismisses it. Pressing the row opens its dialog, with the whole prompt or
+ * draft and the rest of its actions. Pressing a finished row opens its
+ * dialog too, and any other settled row what it left.
  */
 export function SuggestionRow(props: SuggestionRowProps) {
   let row: HTMLDivElement | undefined;
@@ -683,6 +617,8 @@ export function SuggestionRow(props: SuggestionRowProps) {
   };
   const actions = () => rowActions(props, () => handoff.pressed());
   const waiting = () => waits(props.entry);
+  // Only a row that still waits has a cross.
+  const cross = () => (waiting() ? actions().cross : undefined);
   // A done or finished row opens its dialog too, with Open as its one action.
   const settledDialog = () =>
     props.entry.state === 'done' || props.entry.state === 'finished';
@@ -757,18 +693,18 @@ export function SuggestionRow(props: SuggestionRowProps) {
         class="group/suggestion flex flex-col text-sm text-ink"
         onClick={pressRow}
       >
-        {/* The card sits a surface above the panel. */}
+        {/* The card sits a surface above the panel, rounded as a split is. */}
         <Layer depth={2}>
           <div
             class={cn(
-              '@container overflow-hidden rounded-[20px] border',
+              'relative overflow-hidden rounded-lg border',
               // A row that no longer waits steps back into the panel.
               waiting() ? 'border-edge bg-surface' : 'border-edge-muted'
             )}
             data-suggestion-card
           >
             <div
-              class="flex min-h-15 min-w-0 items-start gap-3 py-2.5 pr-2.5 pl-3.5 group-has-focus-visible/suggestion:bg-hover not-touch:group-hover/suggestion:bg-hover"
+              class="flex min-h-15 min-w-0 items-start gap-3 py-2 pr-2 pl-6 group-has-focus-visible/suggestion:bg-hover not-touch:group-hover/suggestion:bg-hover"
               data-suggestion-head
             >
               <span class="flex h-10 shrink-0 items-center">
@@ -802,6 +738,21 @@ export function SuggestionRow(props: SuggestionRowProps) {
               </Item.Content>
               <StateEnd {...props} actions={actions} />
             </div>
+            {/* Dismiss sits in the card's top left corner, as a split's close does. */}
+            <Show when={cross()}>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={cross()?.label}
+                tooltip={cross()?.label}
+                disabled={cross()?.disabled}
+                class="absolute top-0 left-0 size-4 origin-top-left scale-[1.15] rounded-none rounded-tl-md rounded-br-md border-0 border-r border-b border-edge p-0 text-ink-muted hover:text-ink"
+                onClick={() => cross()?.run()}
+                data-suggestion-dismiss
+              >
+                <XIcon class="size-2.5" aria-hidden="true" />
+              </Button>
+            </Show>
           </div>
         </Layer>
       </div>

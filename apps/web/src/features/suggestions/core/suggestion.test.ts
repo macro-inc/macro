@@ -4,25 +4,7 @@ import {
   type DraftChangeEffect,
   draftChangeEffect,
   draftOrigin,
-  waitingFor,
 } from './suggestion';
-
-describe('waitingFor', () => {
-  const now = new Date('2026-11-09T09:30:00Z');
-
-  it('counts whole days, then hours, and nothing under an hour', () => {
-    expect(waitingFor('2026-11-07T09:00:00Z', now)).toEqual({
-      unit: 'days',
-      count: 2,
-    });
-    expect(waitingFor('2026-11-09T04:00:00Z', now)).toEqual({
-      unit: 'hours',
-      count: 5,
-    });
-    expect(waitingFor('2026-11-09T09:00:00Z', now)).toBeUndefined();
-    expect(waitingFor('not a date', now)).toBeUndefined();
-  });
-});
 
 describe('draftOrigin', () => {
   const drafted = {

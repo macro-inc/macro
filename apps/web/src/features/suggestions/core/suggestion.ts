@@ -224,15 +224,3 @@ export function draftChangeEffect(
     suggestionId: origin.suggestion.id,
   };
 }
-
-/** How long someone has waited, in whole hours or days; nothing under an hour. */
-export function waitingFor(
-  since: string,
-  now: Date
-): { unit: 'hours' | 'days'; count: number } | undefined {
-  const hours = Math.floor((now.getTime() - Date.parse(since)) / 3_600_000);
-  if (!(hours >= 1)) return undefined;
-  if (hours < 24) return { unit: 'hours', count: hours };
-
-  return { unit: 'days', count: Math.floor(hours / 24) };
-}

@@ -51,19 +51,6 @@ export default {
   dialogReplyTo: 'Reply to {{name}}',
   dialogReply: 'Reply',
   dialogAsked: 'What Macro was asked to do',
-  ageNow: 'now',
-  ageMinutes: {
-    other: '{{count}} min',
-  },
-  ageDays: {
-    one: '{{count}} day',
-    other: '{{count}} days',
-  },
-  ageHours: {
-    one: '{{count}} hour',
-    other: '{{count}} hours',
-  },
-  replyDrafted: 'A reply is drafted',
   draftedByMacro: 'Drafted by Macro',
   openDraftSuggestion: 'Open in For you',
   rewriteDraft: 'Rewrite',

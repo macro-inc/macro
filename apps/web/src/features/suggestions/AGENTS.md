@@ -19,8 +19,8 @@ The desktop-only For you page (`/app/for-you`) over the suggestion feed
 
 - Running is the approval: Run sits on the row above `sends`, which the row
   and the dialog card show whole, so truncation never hides it.
-- A waiting row has one action, a "…" menu and (not a run or routine idea)
-  a dismiss cross; pressing it opens its dialog. Today bands `importance`.
+- A waiting row has one action and, unless it runs, a dismiss cross;
+  pressing it opens its dialog, which holds the rest. Today bands `importance`.
 - Never derive `status`, order, `isNew`, `result`, `waitingSince`, or routine
   wording client-side. Leaving calls `POST /suggestions/viewed` (`keepalive`).
 - Accept and Mark done send the snapshot shown when pressed (its `updatedAt`),

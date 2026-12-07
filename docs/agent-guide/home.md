@@ -374,23 +374,21 @@ Today). A topic and the other lists are always flat.
 
 A row that waits or runs has one state. Under its title it shows its summary
 over up to three lines, what a run would post or send in full, how a run
-stands ("Running…", or that it didn't finish), "A reply is drafted" for a
-to-do with one, and the items it is about as pills in one line that scrolls
-sideways (each opens; a to-do's first pill also names who wrote). At its
-right, always in view: a to-do's age (dropped in a narrow pane), the row's
-one action (**Run**, **Open chat**, **Turn on**, **Retry**, **Open** or
-**Open draft**, or **Stop** while a run is under way), a **…** menu, and a
-cross that dismisses the row in one press. A routine idea, which leaves for
-good, and a running row have no cross: they are dismissed from the menu.
-The menu adds a look where there is one (**Edit in chat**, **Open session**,
-**Review routine**), **Mark done** where taking it up finishes it, and
-**Dismiss** (**Stop the run and dismiss** while it runs).
+stands ("Running…", or that it didn't finish), and the items it is about as
+pills in one line that scrolls sideways (each opens; a to-do's first pill
+also names who wrote). Its one action sits in its top right corner (**Run**,
+**Open chat**, **Turn on**, **Retry**, **Open** or **Open draft**, or
+**Stop** while a run is under way), and a cross in its top left corner, as
+on a split, dismisses it in one press. A running row has no cross: stop it
+first, or dismiss it from its dialog.
 
 Pressing the row opens a dialog with its title and summary, what a run
 sends, the whole of what taking it up does (the prompt, the routine's
 sentence and when it runs, the drafted reply), the items it is about, and
-its actions: the main one as a button and the rest in its own **…** menu,
-the same ones the row's menu holds. Every action closes the dialog.
+its actions: the main one as a button and the rest in a **…** menu: a look
+where there is one (**Edit in chat**, **Open session**, **Review routine**),
+**Mark done** where taking it up finishes it, and **Dismiss** (**Stop the
+run and dismiss** while it runs). Every action closes the dialog.
 
 **Run** starts a background run at once (a run that posts or sends something
 says so on its row, in full, and first in the dialog), its prompt sent
@@ -405,9 +403,9 @@ the suggestion is about as mention chips (in Auto, Chat and Code alike), and
 **Turn on** saves a routine switched on in one click: the row reads "<name> is on" with a green
 dot and when it runs, **Edit** and its switch, and a toast offers **View
 routine**. Switched off there, it reads "<name> is off" with a grey dot. A
-To do row names the item it is about, who wrote, and how long it has waited;
-the row says when a reply is drafted. A reply stays open until the person replies on
-its thread, however often it is opened, and has no **Mark done**. A drafted
+To do row names the item it is about and who wrote, and its action reads
+**Open draft** when a reply is drafted. A reply stays open until the person
+replies on its thread, however often it is opened, and has no **Mark done**. A drafted
 reply deleted in Mail, from its composer or the Drafts list, stops showing as
 drafted at once, and one sent from Mail moves its row to Done once delivered,
 without a reload; For you also reads its list each time it opens. **Open

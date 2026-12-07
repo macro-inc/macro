@@ -65,7 +65,7 @@ function FeedSkeleton() {
     <Skeleton.Root label={t('suggestions.loading')} class="flex flex-col gap-2">
       <For each={[0, 1, 2, 3, 4]}>
         {() => (
-          <div class="flex h-22 items-start gap-3 px-3.5 py-3.5">
+          <div class="flex h-22 items-start gap-3 py-3 pr-2 pl-6">
             <Skeleton.Box radius="lg" class="size-8" />
             <div class="flex flex-1 flex-col gap-2 py-1">
               <Skeleton.Box radius="full" class="h-3 w-2/5" />
