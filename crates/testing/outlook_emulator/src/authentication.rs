@@ -87,7 +87,7 @@ fn status(code: ErrorCode) -> u16 {
         ErrorCode::ReauthorizationRequired => 401,
         ErrorCode::Forbidden => 403,
         ErrorCode::NotFound => 404,
-        ErrorCode::Conflict => 409,
+        ErrorCode::Conflict | ErrorCode::ComputerBusy => 409,
         ErrorCode::InvalidRequest => 400,
         ErrorCode::Unavailable => 503,
         ErrorCode::Internal => 500,
