@@ -13,7 +13,7 @@ source: written
 
 # fix(desktop): drop the Alt+Enter shortcut the Unified List no longer has
 
-[#13706](https://github.com/macro-inc/macro/pull/13706), merged YYYY-MM-DD.
+[#13706](https://github.com/macro-inc/macro/pull/13706), merged 2026-12-04.
 
 ## Symptom
 

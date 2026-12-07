@@ -15,7 +15,9 @@ conflicts with `main` or was last pushed before `PR CI` existed: merge `main`
 in, push, and add the label again.
 
 `PR CI` runs the static, verification and code generation checks: lint,
-types, clippy, ast-grep rules, generated code, migrations and schemas. Of the
+types, clippy, ast-grep rules, the Python repository checks in `checks/`
+(always, with no path filter, including the fix-PR postmortem check), generated
+code, migrations and schemas. Of the
 web app's Vitest suite it runs only the files a change can break: those it
 changes and those importing what it changes (`Test (changed files)`, `vitest
 --changed` against `main`). It runs none of the workspace Rust, functional or

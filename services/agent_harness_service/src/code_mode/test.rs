@@ -292,9 +292,6 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "email.deleteScheduledDraft",
         // Cancelling the caller's queued mail stops a send.
         "email.cancelAgentMailboxQueuedSend",
-        // Expecting mail only lets automated mail from a domain wake the
-        // caller, for at most an hour; nothing is sent.
-        "email.expectAgentMailboxMail",
         // Snapshotting the caller's own mail posts and notifies nobody: it
         // returns the snapshot's id to the caller, and only members of the
         // channel can read it by that id.
@@ -374,6 +371,8 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "email.resyncLink",
         "email.updateThreadProject",
         "email.updateThreadState",
+        // Registers only the caller's expected mail; no mail or channel content is shared.
+        "email.expectAgentMailboxMail",
         "storage.setCrmContactEmail",
         "storage.addCrmContactEmail",
         "storage.removeCrmContactEmail",
@@ -423,9 +422,6 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         // which of its own server events it has handled.
         "agent-harness.setAgentNextWake",
         "agent-harness.ackTeammateEvents",
-        // Only the computer's dedicated browser-network key authorizes these routes.
-        "agent-harness.renewOwnTeamAgentBrowserProxy",
-        "agent-harness.reportOwnTeamAgentBrowserProxyFailed",
         // The person's own call recording settings, which the route refuses
         // to every program anyway.
         "storage.setCallRecordingSettings",
