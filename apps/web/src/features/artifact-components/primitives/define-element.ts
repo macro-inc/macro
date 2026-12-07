@@ -41,6 +41,10 @@ export type ElementContext<Specs extends PropertySpecs> = {
   emit(type: string, detail?: unknown): void;
   /** Set the value the element contributes to its form. */
   setFormValue(value: string | null): void;
+  /** A form-associated element inside a disabled `<fieldset>`. */
+  formDisabled: Accessor<boolean>;
+  /** Run when the element's form resets; restore the initial value here. */
+  onFormReset(reset: () => void): void;
   /** Implement one of the spec's methods while the element is rendered. */
   method(name: string, implementation: () => void): void;
 };
@@ -50,6 +54,10 @@ export type ElementRender<Specs extends PropertySpecs> = (
 ) => JSX.Element;
 
 const DEFAULT_SLOT = '';
+
+/** What `focus()` on an element moves to: its first control. */
+const FOCUSABLE =
+  'button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable=true]';
 
 // The element's own plumbing, keyed by symbols so no property or method a
 // spec declares (`value`, `close`) can shadow it.
@@ -91,6 +99,23 @@ export function defineElement<Specs extends PropertySpecs>(
     #observer: MutationObserver | null = null;
     #reflecting = false;
     #methods = new Map<string, () => void>();
+    #formDisabled = createSignal(false);
+    #formReset: (() => void) | null = null;
+
+    formDisabledCallback(disabled: boolean) {
+      this.#formDisabled[1](disabled);
+    }
+
+    formResetCallback() {
+      this.#formReset?.();
+    }
+
+    /** Focus lands on the control inside, as a label or script expects. */
+    override focus(options?: FocusOptions) {
+      const control = this.#root?.querySelector<HTMLElement>(FOCUSABLE);
+      if (control) control.focus(options);
+      else super.focus(options);
+    }
 
     connectedCallback() {
       if (this.#dispose) return;
@@ -274,6 +299,7 @@ export function defineElement<Specs extends PropertySpecs>(
       this.#dispose = null;
       this.#root?.remove();
       this.#root = null;
+      this.#formReset = null;
       const parking = this.#parking;
       this.#parking = null;
       this.#methods.clear();
@@ -320,6 +346,10 @@ export function defineElement<Specs extends PropertySpecs>(
         setFormValue: (value) => this.#internals?.setFormValue(value),
         method: (name, implementation) =>
           this.#methods.set(name, implementation),
+        formDisabled: this.#formDisabled[0],
+        onFormReset: (reset) => {
+          this.#formReset = reset;
+        },
       };
     }
   }

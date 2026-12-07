@@ -5,11 +5,13 @@
  *
  *   bun run gen-artifact-components    write the bundle and its gzip
  *   bun run check-artifact-components  fail if either is stale
+ *   bun scripts/artifact-components/build.ts --out <file>
+ *                                      write a trial build elsewhere
  *
  * The bundle is committed, as the page stylesheet is: it is a contract with
  * stored pages, and the Rust build must not need the web toolchain.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { constants, gzipSync } from 'node:zlib';
 import { compile } from '@tailwindcss/node';
@@ -28,10 +30,11 @@ const FEATURE = resolve(WEB, 'src/features/artifact-components');
 const ENTRY = resolve(FEATURE, 'entry.ts');
 const STYLES = resolve(FEATURE, 'styles.css');
 const I18N_SHIM = resolve(FEATURE, 'core/i18n.ts');
-const OUTPUT = resolve(
-  ROOT,
-  'crates/artifacts/src/domain/assets/components-1.js'
-);
+const outFlag = process.argv.indexOf('--out');
+const OUTPUT =
+  outFlag === -1
+    ? resolve(ROOT, 'crates/artifacts/src/domain/assets/components-1.js')
+    : resolve(process.argv[outFlag + 1] ?? '');
 const STYLESHEET_MODULE = 'virtual:artifact-components-stylesheet';
 const STYLESHEET_PLACEHOLDER = '__MACRO_COMPONENTS_STYLESHEET__';
 
@@ -166,6 +169,7 @@ if (process.argv.includes('--check')) {
       'crates/artifacts/src/domain/assets/components-1.js is stale: run `bun run gen-artifact-components` in apps/web'
     );
 } else {
+  mkdirSync(dirname(OUTPUT), { recursive: true });
   writeFileSync(OUTPUT, bundle);
   writeFileSync(`${OUTPUT}.gz`, gzip);
   console.error(
