@@ -6,6 +6,7 @@ import {
   DATADOG_API_KEY,
   DEFAULT_CONTINUE_BEFORE_STEADY_STATE,
   EcsDeploymentFailureAlarm,
+  InternalRpcLoadBalancer,
   ServiceTargetGroup,
   withTelemetry,
 } from '../../packages/resources';
@@ -74,7 +75,23 @@ type Args = {
    * role's Session Manager channels. Stack config `operator_exec`.
    */
   operatorExec: boolean;
+  /**
+   * Whether the internal gRPC load balancer sends to tasks: turn on only
+   * once the deployed image listens on {@link INTERNAL_RPC_PORT}, or failed
+   * NLB checks roll back a healthy deployment. Stack config
+   * `register_rpc_targets`.
+   */
+  registerRpcTargets: boolean;
 };
+
+/** The internal gRPC API's port (`agent_harness_rpc`). */
+const INTERNAL_RPC_PORT = 8449;
+
+/**
+ * The services whose tasks call the internal gRPC API, by their security
+ * group's name prefix.
+ */
+const INTERNAL_RPC_CALLERS = ['authentication-service'];
 
 /**
  * The agent harness service. Replicated in every environment: each replica
@@ -528,6 +545,31 @@ export class AgentHarnessService extends pulumi.ComponentResource {
     );
     this.egressTargetGroup = egress.target_group;
 
+    const rpc = new InternalRpcLoadBalancer(
+      `agent-harness-rpc-${stack}`,
+      {
+        vpcId: vpc.vpcId,
+        subnetIds: vpc.privateSubnetIds,
+        dnsName:
+          stack === 'prod'
+            ? 'agent-harness-rpc.internal.macro.com'
+            : 'agent-harness-rpc.dev.internal.macro.com',
+        port: INTERNAL_RPC_PORT,
+        targetSecurityGroupId: serviceSg.id,
+        callerSecurityGroups: Object.fromEntries(
+          INTERNAL_RPC_CALLERS.map((caller) => [
+            caller,
+            aws.ec2.getSecurityGroupOutput({
+              vpcId: vpc.vpcId,
+              name: `${caller}-sg-${stack}`,
+            }).id,
+          ])
+        ),
+        tags,
+      },
+      { parent: this }
+    );
+
     const dopplerEcsEnvironment = new DopplerEcsEnvironment(
       BASE_NAME,
       { tags: this.tags },
@@ -586,6 +628,15 @@ export class AgentHarnessService extends pulumi.ComponentResource {
             containerName: 'service',
             containerPort: egressContainerPort,
           },
+          ...(args.registerRpcTargets
+            ? [
+                {
+                  targetGroupArn: rpc.targetGroup.arn,
+                  containerName: 'service',
+                  containerPort: INTERNAL_RPC_PORT,
+                },
+              ]
+            : []),
         ],
         taskDefinitionArgs: {
           taskRole: {
@@ -661,6 +712,7 @@ export class AgentHarnessService extends pulumi.ComponentResource {
                   containerPort: egressContainerPort,
                   targetGroup: this.egressTargetGroup,
                 },
+                { containerPort: INTERNAL_RPC_PORT },
               ],
             },
           }),
