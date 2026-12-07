@@ -61,10 +61,13 @@ ignores:
   - apps/web/src/features/block-pr/pr-checks-dialog.tsx
   - apps/web/src/features/block-psd/psd-block.tsx
   - apps/web/src/features/block-spreadsheet/SpreadsheetBlock.tsx
+  # The loading views: the ribbon's placeholder on desktop, none on a phone.
+  - apps/web/src/features/block-spreadsheet/components/spreadsheet-block-skeleton.tsx
   - apps/web/src/features/block-unknown/component/Block.tsx
   - apps/web/src/features/block-video/video-block.tsx
   - apps/web/src/features/block-video/video-review.tsx
   - apps/web/src/features/block-write/DocxBlock.tsx
+  - apps/web/src/features/block-write/components/DocxSkeleton.tsx
   - apps/web/src/features/crm/add-to-pipeline.tsx
   - apps/web/src/features/crm/mailbox-removal-settings.tsx
   - apps/web/src/features/crm/pipeline-add-entry.tsx
@@ -120,7 +123,7 @@ ignores:
   - apps/web/src/features/block-pr/views/PrDetail.tsx
   - apps/web/src/features/block-spreadsheet/components/FormulaInput.tsx
   - apps/web/src/features/block-spreadsheet/components/SpreadsheetSheetTabs.tsx
-  - apps/web/src/features/block-spreadsheet/components/SpreadsheetToolbar.tsx
+  - apps/web/src/features/block-spreadsheet/components/FormulaBar.tsx
   - apps/web/src/features/block-spreadsheet/views/SpreadsheetDraftMenu.tsx
   - apps/web/src/features/block-spreadsheet/views/SpreadsheetEditor.tsx
   - apps/web/src/features/calendar-view/components/CalendarSidebar.tsx

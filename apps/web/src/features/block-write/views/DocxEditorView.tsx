@@ -1,6 +1,5 @@
 import { t } from '@app/lib/i18n';
 import type { EditOp, PageRect, Pos } from '@core/docx-engine/types';
-import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { MessageListItem } from '@service-storage/messages';
 import { Skeleton } from '@ui';
@@ -61,6 +60,11 @@ export type DocxMarginContext = {
 };
 
 export type DocxEditorViewProps = {
+  /**
+   * Where the commands go: the ribbon above the pages, or a phone's bar
+   * below them. The block's entry decides by device.
+   */
+  commands: 'ribbon' | 'phone';
   /** Collaborative document, or null for a read-only original. */
   doc: LoroDoc | null;
   original?: Uint8Array;
@@ -475,7 +479,7 @@ export function DocxEditorView(props: DocxEditorViewProps) {
 .docx-veil { background: rgb(255 255 255 / 0.55); }
 .docx-story-edge { border-color: oklch(from var(--color-accent, #3b82f6) l c h / 0.8); }`}</style>
       {props.actions?.(download)}
-      <Show when={!isMobile()}>
+      <Show when={props.commands === 'ribbon'}>
         <DocxRibbon {...ribbonProps} />
       </Show>
       <div class="relative flex min-h-0 flex-1 flex-col">
@@ -576,7 +580,7 @@ export function DocxEditorView(props: DocxEditorViewProps) {
           </div>
         </Show>
       </div>
-      <Show when={isMobile()}>
+      <Show when={props.commands === 'phone'}>
         <DocxPhoneBar {...ribbonProps} />
       </Show>
     </div>

@@ -16,6 +16,7 @@ import {
 import { useShareModal } from '@core/component/TopBar/shareModal';
 import { useUserId } from '@core/context/user';
 import { blockDataSignal } from '@core/internal/BlockLoader';
+import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createMethodRegistration } from '@core/orchestrator';
 import { blockElementSignal } from '@core/signal/blockElement';
@@ -126,7 +127,7 @@ function SpreadsheetBlockContent(props: { share?: string }) {
         <Show
           when={data()?.syncSource}
           keyed
-          fallback={<SpreadsheetSkeleton frame="editor" />}
+          fallback={<SpreadsheetSkeleton frame="editor" ribbon={!isMobile()} />}
         >
           {(syncSource) => {
             onCleanup(sheetDownload.clear);

@@ -7,6 +7,7 @@ import { useShareModal } from '@core/component/TopBar/shareModal';
 import { useUserId } from '@core/context/user';
 import { blockDataSignal } from '@core/internal/BlockLoader';
 import { EntityDiscussion } from '@core/messages/EntityDiscussion';
+import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { blockMetadataSignal } from '@core/signal/load';
 import {
@@ -212,6 +213,7 @@ export default function DocxBlock(props: { share?: string }) {
                     onCleanup(() => docxDownload.setEditor(undefined));
                     return (
                       <DocxEditorView
+                        commands={isMobile() ? 'phone' : 'ribbon'}
                         doc={doc}
                         original={original}
                         canEdit={!!doc && canEdit()}

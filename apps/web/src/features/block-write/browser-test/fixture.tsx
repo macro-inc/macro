@@ -1,4 +1,5 @@
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
+import { isMobile } from '@core/mobile/isMobile';
 import { Dropdown } from '@ui/components/Dropdown';
 import '@fontsource-variable/inter';
 import '../../../index.css';
@@ -439,6 +440,7 @@ function Fixture() {
           watchFixtureThreads(ready.doc, setRoots);
           return (
             <DocxEditorView
+              commands={isMobile() ? 'phone' : 'ribbon'}
               doc={ready.doc}
               canEdit={!readonly}
               canComment={() => true}
@@ -577,6 +579,7 @@ function LocalFixture() {
             {(doc, index) => (
               <div class="h-full min-w-0 flex-1 border-r border-edge">
                 <DocxEditorView
+                  commands={isMobile() ? 'phone' : 'ribbon'}
                   doc={doc}
                   canEdit={!readonly}
                   canComment={() => true}
