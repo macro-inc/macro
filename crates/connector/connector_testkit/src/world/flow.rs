@@ -207,10 +207,11 @@ impl World {
     ) -> std::result::Result<BTreeMap<String, String>, Refusal> {
         let back = self.vendor.browse(&at.url, consent)?;
         self.note_transcript(&[format!("vendor redirect {}", redacted(&back))]);
-        assert_eq!(
-            without_query(&back),
-            self.callback.as_str(),
-            "the vendor sent the browser somewhere other than the service's callback"
+        let back_to = without_query(&back);
+        assert!(
+            back_to == self.callback.as_str()
+                || self.callbacks.values().any(|c| back_to == c.as_str()),
+            "the vendor sent the browser to {back_to}, not one of the service's callbacks"
         );
         Ok(query(&back))
     }
