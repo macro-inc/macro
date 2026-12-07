@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Connect an app</title>
+    <style>{{ css|safe }}</style>
+  </head>
+  <body>
+    <main>
+      <h1>Connect an app</h1>
+      <form method="post">
+        {%- for field in fields %}
+        <label for="field-{{ loop.index }}">{{ field.label }}</label>
+        <input id="field-{{ loop.index }}" name="{{ field.name }}" type="{% if field.secret %}password{% else %}text{% endif %}" autocomplete="off">
+        {%- if let Some(note) = field.note %}
+        <p class="note">{{ note }}</p>
+        {%- endif %}
+        {%- endfor %}
+        <button type="submit">Continue</button>
+      </form>
+    </main>
+  </body>
+</html>
