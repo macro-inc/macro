@@ -15,7 +15,7 @@ domain value or a typed provider error. Tests run the real adapter against
 Not here:
 - User OAuth connections and tokens: [pattern-connected-accounts](../pattern-connected-accounts/SKILL.md).
 - Paid upstreams called on someone's behalf: [pattern-metered-gateway](../pattern-metered-gateway/SKILL.md). Their adapters follow this skill too.
-- Calls to another Macro service: [pattern-rpc](../pattern-rpc/SKILL.md).
+- Calls to another Macro service: the `pattern-rpc` skill.
 - Webhooks a provider sends us: [pattern-webhooks](../pattern-webhooks/SKILL.md).
 
 ## Role model

@@ -99,7 +99,7 @@ carries the role-model line.
 | [pattern-queues](../pattern-queues/SKILL.md) | SQS jobs and Kafka events |
 | [pattern-realtime](../pattern-realtime/SKILL.md) | Live updates to open clients |
 | [pattern-redis](../pattern-redis/SKILL.md) | Rate limits, caches, streams |
-| [pattern-rpc](../pattern-rpc/SKILL.md) | Service-to-service calls |
+| `pattern-rpc` | Service-to-service calls |
 | [pattern-sqlx](../pattern-sqlx/SKILL.md) | Postgres tables, queries, migrations |
 | [pattern-testing](../pattern-testing/SKILL.md) | Writing and running tests |
 | [pattern-typed-urls](../pattern-typed-urls/SKILL.md) | URLs as types |
