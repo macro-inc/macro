@@ -70,7 +70,7 @@ impl Backfills for SearchProcessingRpcClient {
                 service: SERVICE,
                 method: "StartChannelBackfill",
             },
-            Idempotency::NonIdempotent,
+            Idempotency::Once,
             DEADLINE,
             request.into(),
             |request| {
