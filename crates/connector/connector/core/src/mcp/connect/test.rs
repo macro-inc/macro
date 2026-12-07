@@ -539,3 +539,25 @@ hooks: { connect: zendesk_subdomain }
     assert_eq!(grant.config.0["subdomain"], "mcp");
     assert_eq!(grant.config.0[SERVER_URL], SERVER);
 }
+
+#[tokio::test]
+async fn authorization_servers_on_private_hosts_are_refused_before_any_fetch() {
+    for issuer in [
+        "https://10.0.0.1",
+        "https://[::1]",
+        "https://auth",
+        "https://auth.internal",
+        "https://auth.local",
+        "https://auth.localhost",
+    ] {
+        let (env, mut world) = (env(), World::new());
+        world.prm["authorization_servers"] = json!([issuer]);
+        let msg = invalid(env.start(&world, &[]).await);
+        assert!(msg.contains("public host"), "{issuer}: {msg}");
+        assert_eq!(
+            world.calls().len(),
+            2,
+            "{issuer}: only the probe and the resource metadata"
+        );
+    }
+}

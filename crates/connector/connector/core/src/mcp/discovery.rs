@@ -17,7 +17,7 @@ use url::Url;
 
 use super::PROTOCOL_VERSION;
 use super::challenge::{Challenge, bearer};
-use super::server_url::text;
+use super::server_url::{has_public_host, text};
 use crate::model::{Error, Result, Scope};
 use crate::ports::outbound::{Clock, Transport};
 
@@ -234,6 +234,11 @@ impl Discovery {
             return Ok(hit);
         }
         let issuer_url = https("authorization server", issuer)?;
+        if !has_public_host(&issuer_url) {
+            return Err(Error::Invalid(format!(
+                "authorization server {issuer} isn't on a public host name"
+            )));
+        }
         if issuer_url.query().is_some() {
             return Err(Error::Invalid(format!(
                 "authorization server {issuer} has a query in its issuer"

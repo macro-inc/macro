@@ -347,6 +347,7 @@ fn the_signer_puts_a_bearer_token_on() {
         .sign(&token(None), &ConnectionConfig::default(), &mut req)
         .unwrap();
     assert_eq!(req.headers()["authorization"], "Bearer old");
+    assert!(req.headers()["authorization"].is_sensitive());
     assert!(
         McpSigner
             .sign(
@@ -356,4 +357,27 @@ fn the_signer_puts_a_bearer_token_on() {
             )
             .is_err()
     );
+}
+
+#[tokio::test]
+async fn a_refused_client_is_unavailable_not_a_revoked_grant() {
+    for error in [
+        "invalid_client",
+        "unauthorized_client",
+        "temporarily_unavailable",
+    ] {
+        let (env, mut world) = (env(), World::new());
+        world.routes.insert(
+            "POST https://auth.example.com/token".into(),
+            (401, format!(r#"{{"error":"{error}"}}"#)),
+        );
+        let spec = env.server_spec();
+        let refreshed = spec
+            .refresher
+            .as_ref()
+            .unwrap()
+            .refresh(&token(Some("rt-1")), &config(CIMD), &world)
+            .await;
+        assert!(matches!(refreshed, Err(Error::Unavailable)), "{error}");
+    }
 }

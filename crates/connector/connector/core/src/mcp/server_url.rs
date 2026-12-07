@@ -49,6 +49,13 @@ pub fn canonical_server_url(input: &str) -> Result<Url> {
     Ok(url)
 }
 
+/// Whether `url`'s host is a public host name, by the same rules as a
+/// pasted server URL: not an IP literal, a single label, `.local`,
+/// `.internal` or `.localhost`.
+pub(crate) fn has_public_host(url: &Url) -> bool {
+    matches!(url.host(), Some(Host::Domain(domain)) if is_public_name(domain))
+}
+
 fn is_public_name(domain: &str) -> bool {
     let multi_label = domain.contains('.') && !domain.starts_with('.') && !domain.ends_with('.');
     let private = PRIVATE_SUFFIXES.iter().any(|s| domain.ends_with(s));

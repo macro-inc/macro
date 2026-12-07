@@ -14,6 +14,15 @@ use crate::ports::outbound::Transport;
 
 const FORM: &str = "application/x-www-form-urlencoded";
 
+/// A credential header value, marked sensitive so `http` and anything that
+/// prints headers keep it out of logs. (`catalog::call` has the same
+/// helper; its module is private to the catalog.)
+pub(crate) fn sensitive(value: &str) -> Result<http::HeaderValue> {
+    let mut value = http::HeaderValue::from_str(value).map_err(|_| Error::Unavailable)?;
+    value.set_sensitive(true);
+    Ok(value)
+}
+
 /// `BASE64URL(SHA256(verifier))`, the S256 code challenge.
 pub(crate) fn s256(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
@@ -23,9 +32,27 @@ pub(crate) fn s256(verifier: &str) -> String {
 pub(crate) struct TokenResponse {
     access_token: String,
     token_type: String,
-    expires_in: Option<u64>,
+    expires_in: Option<Seconds>,
     refresh_token: Option<String>,
     scope: Option<String>,
+}
+
+/// `expires_in` as servers send it: a number, or (some) a numeric string.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Seconds {
+    Number(u64),
+    Text(String),
+}
+
+impl Seconds {
+    /// The seconds; `None` for text that isn't a number (no known expiry).
+    fn get(&self) -> Option<u64> {
+        match self {
+            Seconds::Number(n) => Some(*n),
+            Seconds::Text(t) => t.trim().parse().ok(),
+        }
+    }
 }
 
 impl TokenResponse {
@@ -39,7 +66,10 @@ impl TokenResponse {
         Credential::Token {
             access: Secret(self.access_token),
             refresh: self.refresh_token.map(Secret).or(old_refresh),
-            expires_at: self.expires_in.map(|s| now.saturating_add(s)),
+            expires_at: self
+                .expires_in
+                .and_then(|s| s.get())
+                .map(|s| now.saturating_add(s)),
         }
     }
 }
@@ -77,7 +107,10 @@ pub(crate) fn form_request(
             let enc =
                 |x: &str| url::form_urlencoded::byte_serialize(x.as_bytes()).collect::<String>();
             let basic = STANDARD.encode(format!("{}:{}", enc(&client.id.0), enc(&secret.0)));
-            req = req.header(http::header::AUTHORIZATION, format!("Basic {basic}"));
+            req = req.header(
+                http::header::AUTHORIZATION,
+                sensitive(&format!("Basic {basic}"))?,
+            );
         }
         (ClientAuth::Post, Some(secret)) => {
             form.append_pair("client_id", &client.id.0);
@@ -91,8 +124,9 @@ pub(crate) fn form_request(
         .map_err(|_| Error::Unavailable)
 }
 
-/// A token request. 5xx and 429 are `Unavailable`; an OAuth refusal is
-/// `Refused`; a 2xx must be a Bearer token.
+/// A token request. 5xx and 429 are `Unavailable`, and so is a 2xx that
+/// isn't a token response (the server's fault, not the caller's input); an
+/// OAuth refusal is `Refused`; a 2xx must be a Bearer token.
 #[tracing::instrument(skip_all, fields(host = url.host_str().unwrap_or_default()))]
 pub(crate) async fn token_request(
     http: &dyn Transport,
@@ -108,7 +142,8 @@ pub(crate) async fn token_request(
 
     if (200..300).contains(&status) {
         let token: TokenResponse = serde_json::from_slice(res.body())
-            .map_err(|_| Error::Invalid("the token endpoint returned no access token".into()))?;
+            .inspect_err(|_| tracing::warn!(error_kind = "token_answer_unreadable"))
+            .map_err(|_| Error::Unavailable)?;
         if !token.token_type.eq_ignore_ascii_case("bearer") {
             return Err(Error::Invalid(format!(
                 "unsupported token type {}",
@@ -127,3 +162,6 @@ pub(crate) async fn token_request(
         description.unwrap_or_default(),
     ))
 }
+
+#[cfg(test)]
+mod test;

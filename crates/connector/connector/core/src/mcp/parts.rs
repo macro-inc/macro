@@ -17,7 +17,7 @@ use url::Url;
 use super::challenge::bearer;
 use super::client::issuing_client;
 use super::discovery::discover_request;
-use super::oauth::{TokenOutcome, form_request, token_request};
+use super::oauth::{TokenOutcome, form_request, sensitive, token_request};
 use super::server_url::{canonical_server_url, text};
 use super::{ISSUER, McpDeps, RESOURCE, SERVER_URL};
 use crate::conventions::issuing_client as issuing_client_id;
@@ -31,8 +31,12 @@ use crate::provider::{
 /// Seconds a 429 without `Retry-After` waits.
 const DEFAULT_RETRY_AFTER_SECS: u64 = 60;
 const INSUFFICIENT_SCOPE: &str = "insufficient_scope";
-/// Refusals that mean the grant (or the client) is gone for good.
-const REVOKED_ERRORS: [&str; 3] = ["invalid_grant", "invalid_client", "unauthorized_client"];
+/// The one refusal that means the grant is gone for good. A refused client
+/// (`invalid_client`, `unauthorized_client`) is the service's problem, not
+/// the user's: it must not flip every connection at the issuer to
+/// NeedsReauth.
+const REVOKED_ERROR: &str = "invalid_grant";
+const CLIENT_ERRORS: [&str; 2] = ["invalid_client", "unauthorized_client"];
 
 /// The connection's server: the spec's own, else the saved `server_url`.
 fn server_of(fixed: Option<&Url>, config: &ConnectionConfig) -> Result<Url> {
@@ -134,8 +138,7 @@ impl Signer for McpSigner {
                 "an MCP connection holds a token, not another credential".into(),
             ));
         };
-        let value = http::HeaderValue::from_str(&format!("Bearer {}", access.0))
-            .map_err(|_| Error::Unavailable)?;
+        let value = sensitive(&format!("Bearer {}", access.0))?;
         req.headers_mut().insert(http::header::AUTHORIZATION, value);
         Ok(())
     }
@@ -197,7 +200,8 @@ impl Refresher for McpRefresher {
     /// A refresh-token grant at the saved issuer's token endpoint, with
     /// `resource`, as the issuing client. A rotated refresh token replaces
     /// the old one. No refresh token, a vanished client, or `invalid_grant`
-    /// (and kin) is `Revoked`: the user reconnects.
+    /// is `Revoked`: the user reconnects. Any other refusal (a refused
+    /// client included) is `Unavailable` and changes nothing.
     #[tracing::instrument(skip_all, fields(issuer = config.0.get(ISSUER).map(String::as_str).unwrap_or_default()))]
     async fn refresh(
         &self,
@@ -234,10 +238,15 @@ impl Refresher for McpRefresher {
             TokenOutcome::Issued(t) => Ok(Refreshed::Fresh(
                 t.credential(Some(refresh.clone()), self.deps.clock.now()),
             )),
-            TokenOutcome::Refused(e, _) if REVOKED_ERRORS.contains(&e.as_str()) => {
-                Ok(Refreshed::Revoked)
+            TokenOutcome::Refused(e, _) if e == REVOKED_ERROR => Ok(Refreshed::Revoked),
+            TokenOutcome::Refused(e, _) => {
+                let error_kind = CLIENT_ERRORS
+                    .into_iter()
+                    .find(|k| *k == e)
+                    .unwrap_or("other");
+                tracing::warn!(issuer, error_kind, "connector.mcp.refresh_refused");
+                Err(Error::Unavailable)
             }
-            TokenOutcome::Refused(..) => Err(Error::Unavailable),
         }
     }
 }
