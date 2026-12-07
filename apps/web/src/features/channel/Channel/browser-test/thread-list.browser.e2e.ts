@@ -250,3 +250,49 @@ test('a find bar opened from a menu gives the focus to the message list', async 
 
   expect(await focused(page)).toBe('message list');
 });
+
+const findListTop = (page: Page) =>
+  page.locator('[data-message-list]').evaluate((list) => list.scrollTop);
+
+test('find leaves a match scrolled away from alone until Enter, while its results are derived again', async ({
+  page,
+}) => {
+  await page.goto('/?find');
+  await page.getByRole('button', { name: 'Find in channel' }).click();
+  await expect(page.getByPlaceholder('Find')).toBeFocused();
+  await page.keyboard.type('fix');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  const navigated = await page.evaluate(() => window.findNavigations);
+  expect(navigated).toHaveLength(2);
+
+  await page.locator('[data-message-list]').hover();
+  await page.mouse.wheel(0, 20_000);
+  await expect
+    .poll(() =>
+      page
+        .locator('[data-message-list]')
+        .evaluate(
+          (list) => list.scrollTop + list.clientHeight >= list.scrollHeight - 1
+        )
+    )
+    .toBe(true);
+  const bottom = await findListTop(page);
+
+  await page.evaluate(() => window.deriveFindResultsAgain());
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      )
+  );
+
+  expect(await findListTop(page)).toBe(bottom);
+  expect(await page.evaluate(() => window.findNavigations)).toEqual(navigated);
+
+  await page.keyboard.press('Enter');
+  await expect
+    .poll(() => page.evaluate(() => window.findNavigations.length))
+    .toBe(3);
+  expect(await findListTop(page)).toBeLessThan(bottom);
+});
