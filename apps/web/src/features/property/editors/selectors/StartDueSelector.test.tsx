@@ -1,5 +1,3 @@
-import { formatDuration } from '@app/components/date-time-range/time-options';
-import { interfaceLanguageReady, setInterfaceLanguage } from '@app/lib/i18n';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -58,7 +56,6 @@ describe('StartDueSelector', () => {
     cleanup();
     vi.useRealTimers();
     vi.unstubAllGlobals();
-    setInterfaceLanguage('en');
   });
 
   it("lists this date's suggestions, one per day, with no text the row already says", () => {
@@ -196,26 +193,6 @@ describe('StartDueSelector', () => {
     );
 
     expect(search().getAttribute('placeholder')).toBe('Set due time…');
-    expect(screen.getByRole('option', { name: /^4:00 PM/ }).textContent).toBe(
-      '4:00 PM2h'
-    );
-  });
-
-  // The picker isn't translated yet: German lengths ("2 Std.") beside its
-  // English labels would mix two languages in one list.
-  it('keeps the lengths English in another interface language', async () => {
-    setInterfaceLanguage('de');
-    await interfaceLanguageReady(10_000);
-    expect(formatDuration(120)).toBe('2 Std.');
-    renderSelector(
-      {
-        start: new Date(2026, 10, 26, 14),
-        due: new Date(2026, 10, 26, 16),
-        timed: true,
-      },
-      'due'
-    );
-
     expect(screen.getByRole('option', { name: /^4:00 PM/ }).textContent).toBe(
       '4:00 PM2h'
     );

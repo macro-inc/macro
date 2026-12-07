@@ -7,8 +7,9 @@ crates:
   - "web"
 paths:
   - "apps/web/src/features/calendar/AGENTS.md"
-  - "apps/web/src/features/property/editors/selectors/StartDueSelector.test.tsx"
   - "apps/web/src/features/property/editors/selectors/StartDueTimes.tsx"
+  - "apps/web/src/features/property/utils/start-due.test.ts"
+  - "apps/web/src/features/property/utils/start-due.ts"
   - "docs/agent-guide/tasks.md"
   - "postmortems/2026/2026-12-06-pr14421-keep-due-time-lengths-in-english-until-the-date-picker-is-translated.md"
 severity: user-facing
@@ -35,8 +36,9 @@ surfaces, but its `taskDates` messages exist only in English.
 
 ## Fix
 
-`StartDueTimes` passes `english` to `endTimeOptions`, so its lengths stay
-English beside its English labels. The tasks and calendar agent guides say so.
+The task picker's time list moves from `StartDueTimes` into
+`pickerTimeOptions` (`utils/start-due.ts`), which passes `english` to
+`endTimeOptions`, so its lengths stay English beside its English labels. The tasks and calendar agent guides say so.
 
 ## How it was found
 
@@ -45,8 +47,8 @@ times open in the task composer.
 
 ## Prevention
 
-`StartDueSelector.test.tsx` renders the due times once German is loaded and
-expects English lengths; it fails without the flag. Translating `taskDates` should remove the
+`start-due.test.ts` reads `pickerTimeOptions`' due times once German is
+loaded and expects English lengths; it fails without the flag. Translating `taskDates` should remove the
 flag in the same change, as Settings → Calendar's pass removed its English pins.
 
 ## Prior art
