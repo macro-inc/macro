@@ -37,3 +37,24 @@ export function combinePullRequestState(
   if (live.current) return live.state;
   return synced ?? live.state;
 }
+
+/** A state GitHub reported for a PR in one cached read, and when it was read. */
+export interface PullRequestReport {
+  state: PullRequestState | undefined;
+  at: number;
+}
+
+/**
+ * The state GitHub last reported across a PR's cached reads. A merge is final
+ * on GitHub, so one wins over any read that finished after it.
+ */
+export function latestReportedState(
+  reports: readonly PullRequestReport[]
+): PullRequestState | undefined {
+  let latest: PullRequestReport | undefined;
+  for (const report of reports) {
+    if (report.state === 'merged') return 'merged';
+    if (report.state && (!latest || report.at > latest.at)) latest = report;
+  }
+  return latest?.state;
+}

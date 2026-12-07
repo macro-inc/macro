@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   combinePullRequestState,
   type LivePullRequestState,
+  latestReportedState,
   type PullRequestState,
   parsePullRequestState,
 } from './pull-request';
@@ -36,6 +37,23 @@ describe('combinePullRequestState', () => {
     );
     expect(combinePullRequestState(current(), 'closed')).toBe('closed');
     expect(combinePullRequestState(current(), undefined)).toBeUndefined();
+  });
+
+  it('takes the latest reported state, except that a merge is final', () => {
+    expect(
+      latestReportedState([
+        { state: 'open', at: 2 },
+        { state: 'closed', at: 1 },
+        { state: undefined, at: 3 },
+      ])
+    ).toBe('open');
+    expect(
+      latestReportedState([
+        { state: 'merged', at: 1 },
+        { state: 'open', at: 2 },
+      ])
+    ).toBe('merged');
+    expect(latestReportedState([{ state: undefined, at: 1 }])).toBeUndefined();
   });
 
   it('parses only GitHub pull request states', () => {

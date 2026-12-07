@@ -12,7 +12,6 @@ paths:
   - "apps/web/src/features/changes/core/pull-request.test.ts"
   - "apps/web/src/features/changes/primitives/create-changes.test.ts"
   - "apps/web/src/features/changes/primitives/create-changes.ts"
-  - "apps/web/src/features/changes/queries/keys.ts"
   - "apps/web/src/features/changes/queries/pull-request-state.test.ts"
   - "apps/web/src/features/changes/queries/pull-request-state.ts"
   - "apps/web/src/features/changes/queries/pull-request-stats.test.ts"
