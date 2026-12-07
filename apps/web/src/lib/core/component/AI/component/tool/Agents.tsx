@@ -32,6 +32,7 @@ function appsLabel(agent: AgentSummary): string {
 }
 
 function permissionsLabel(agent: AgentSummary): string {
+  if (agent.autoAcceptPermissions == null) return "Machine's setting";
   return agent.autoAcceptPermissions ? 'Approve automatically' : 'Ask first';
 }
 

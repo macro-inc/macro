@@ -6,11 +6,14 @@ area: "agents"
 crates:
   - "agent_harness"
   - "bots"
+  - "macro_db_client"
+  - "system_skills"
   - "web"
   - "sdk"
 paths:
   - "apps/web/src/features/settings/Agents.test.tsx"
   - "apps/web/src/features/settings/Agents.tsx"
+  - "apps/web/src/lib/core/component/AI/component/tool/Agents.tsx"
   - "apps/web/src/lib/i18n/locales/en/runtime-sharing.ts"
   - "apps/web/src/lib/queries/agents/agents.ts"
   - "apps/web/src/lib/service-clients/service-cognition/generated/tools/types.ts"
@@ -18,17 +21,23 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/generated/schemas/agentAutoAcceptPermissions.ts"
   - "apps/web/src/lib/service-clients/service-storage/generated/schemas/createAgentRequest.ts"
   - "apps/web/src/lib/service-clients/service-storage/generated/schemas/createAgentRequestAutoAcceptPermissions.ts"
+  - "apps/web/src/lib/service-clients/service-storage/generated/schemas/patchAgentRequest.ts"
+  - "apps/web/src/lib/service-clients/service-storage/generated/schemas/patchAgentRequestAutoAcceptPermissions.ts"
   - "apps/web/src/lib/service-clients/service-storage/generated/schemas/updateAgentRequest.ts"
   - "apps/web/src/lib/service-clients/service-storage/generated/schemas/updateAgentRequestAutoAcceptPermissions.ts"
   - "apps/web/src/lib/service-clients/service-storage/generated/zod.ts"
   - "apps/web/src/lib/service-clients/service-storage/openapi.json"
   - "crates/ai/cloud_agents/bots/core/src/models.rs"
   - "crates/ai/cloud_agents/bots/inbound/src/toolset/types.rs"
+  - "crates/ai/code_mode/system_skills/src/configure_agent.rs"
   - "crates/ai/sessions/agent_harness/core/src/model.rs"
   - "crates/ai/sessions/agent_harness/core/src/model/test.rs"
+  - "crates/ai/sessions/agent_harness/core/src/service/lifecycle.rs"
+  - "crates/macro_db/macro_db_client/migrations/20261207183914_clear_forced_agent_permission_prompts.sql"
   - "docs/agent-guide/ai-chat.md"
   - "packages/sdk/generated/storage/types.gen.ts"
   - "packages/sdk/specs/storage.json"
+  - "packages/sdk/src/entities/agents/agent.ts"
   - "postmortems/2026/2026-12-07-pr14488-let-agents-that-never-chose-follow-their-machines-permission-bypass.md"
 severity: user-facing
 source: written
@@ -48,7 +57,7 @@ A session auto-approves only when the machine allows bypass and the agent's choi
 
 ## Fix
 
-The form saves no choice while bypass is unavailable (keeping an explicit saved "Always prompt"), defaults to bypass on a machine that allows it, and resets to no choice on a machine change. `resolve_permission_policy` treats an unset choice as following the machine's opt-in; only `Some(false)` keeps prompting. Agents already saved with `false` still need "Always bypass" picked once.
+The form saves no choice while bypass is unavailable, defaults to bypass on a machine that allows it, and on a machine change starts from the agent's saved choice (or, for a new agent, the new machine's setting). `resolve_permission_policy` treats an unset choice as following the machine's opt-in; only `Some(false)` keeps prompting. A migration clears the forced `false` on machines that still require prompts (behavior-neutral at deploy). Channel conversations now resolve their adopted choice against the machine's current opt-in, not the one pinned at adoption. Readers (SDK `Agent.autoAcceptPermissions`, the agents tool card) show an unset choice as following the machine. Agents already stranded with `false` on a machine that now allows bypass can't be told apart from a real "Always prompt" and need "Always bypass" picked once.
 
 ## How it was found
 
@@ -56,7 +65,7 @@ User report; the production read replica showed the machine allowing bypass sinc
 
 ## Prevention
 
-`resolve_permission_policy` tests now cover the unset choice, and `Agents.test.tsx` asserts a prompt-only machine saves no choice and a bypass machine defaults to bypass.
+`resolve_permission_policy` tests now cover the unset choice, and `Agents.test.tsx` asserts a prompt-only machine saves no choice and a bypass machine defaults to bypass; `resolve_adopted` tests cover a conversation pinned while the machine required prompts.
 
 ## Prior art
 

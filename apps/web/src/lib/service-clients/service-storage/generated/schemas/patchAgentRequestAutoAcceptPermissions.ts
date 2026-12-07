@@ -8,6 +8,6 @@
 /**
  * Replacement permission choice: approve without asking (`true`) or
 prompt (`false`). A patch cannot clear the choice back to unset; an
-explicit `false` prompts exactly as unset does.
+explicit `false` always prompts, while unset follows the harness bypass opt-in.
  */
 export type PatchAgentRequestAutoAcceptPermissions = boolean | null;

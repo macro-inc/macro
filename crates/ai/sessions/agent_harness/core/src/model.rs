@@ -387,6 +387,34 @@ impl PermissionPolicyConfig {
             },
         }
     }
+
+    /// A conversation's adopted persona choice under the harness operator's
+    /// current limit (`current`, read now), not the limit pinned at adoption:
+    /// turning bypass on reaches a conversation that started while the
+    /// machine required prompts, and turning it off always makes it ask.
+    #[must_use]
+    pub fn resolve_adopted(self, current: Self) -> PermissionPolicy {
+        match (self, current) {
+            (
+                _,
+                Self::Persona {
+                    harness_allows_bypass: Some(false),
+                    ..
+                },
+            ) => PermissionPolicy::Prompt,
+            (
+                Self::Persona {
+                    auto_accept_permissions,
+                    ..
+                },
+                Self::Persona {
+                    harness_allows_bypass: Some(allowed),
+                    ..
+                },
+            ) => resolve_permission_policy(allowed, auto_accept_permissions),
+            (adopted, _) => adopted.resolve(),
+        }
+    }
 }
 
 /// Resolve a persona's choice within the harness operator's permission limit.

@@ -501,7 +501,7 @@ pub struct PatchAgentRequest {
     pub mcp: Option<AgentMcpServers>,
     /// Replacement permission choice: approve without asking (`true`) or
     /// prompt (`false`). A patch cannot clear the choice back to unset; an
-    /// explicit `false` prompts exactly as unset does.
+    /// explicit `false` always prompts, while unset follows the harness bypass opt-in.
     #[serde(default)]
     pub auto_accept_permissions: Option<bool>,
     /// Replacement coding choice.

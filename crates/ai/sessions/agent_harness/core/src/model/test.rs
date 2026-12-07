@@ -428,3 +428,45 @@ fn the_sandbox_reaches_anthropic_only_through_the_egress_gateway() {
         ]
     );
 }
+
+#[test]
+fn an_adopted_conversation_choice_follows_the_operators_current_limit() {
+    let adopted = |auto_accept_permissions| PermissionPolicyConfig::Persona {
+        kind: AgentKind::External,
+        harness_allows_bypass: Some(false),
+        auto_accept_permissions,
+    };
+    let now = |harness_allows_bypass| PermissionPolicyConfig::Persona {
+        kind: AgentKind::External,
+        harness_allows_bypass,
+        auto_accept_permissions: Some(false),
+    };
+    // Pinned while the machine required prompts; the machine allows bypass now.
+    assert_eq!(
+        adopted(None).resolve_adopted(now(Some(true))),
+        PermissionPolicy::AutoAccept
+    );
+    assert_eq!(
+        adopted(Some(true)).resolve_adopted(now(Some(true))),
+        PermissionPolicy::AutoAccept
+    );
+    assert_eq!(
+        adopted(Some(false)).resolve_adopted(now(Some(true))),
+        PermissionPolicy::Prompt
+    );
+    // Withdrawn bypass always asks, whatever was adopted.
+    let allowed_then = PermissionPolicyConfig::Persona {
+        kind: AgentKind::External,
+        harness_allows_bypass: Some(true),
+        auto_accept_permissions: Some(true),
+    };
+    assert_eq!(
+        allowed_then.resolve_adopted(now(Some(false))),
+        PermissionPolicy::Prompt
+    );
+    // A built-in runtime keeps its own policy.
+    assert_eq!(
+        PermissionPolicyConfig::Fixed(AgentKind::InMemory).resolve_adopted(now(None)),
+        PermissionPolicy::AutoAccept
+    );
+}

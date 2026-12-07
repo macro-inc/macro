@@ -104,11 +104,11 @@ export class Agent extends MacroEntity<AgentRecord> {
 
   protected async fetch(): Promise<AgentRecord> {
     const record = unwrap(await this.client.storage.listAgents()).find(
-      (a) => a.bot.id === this.id,
+      (a) => a.bot.id === this.id
     );
     if (!record)
       throw new MacroNotFoundError(
-        `Agent ${this.id} is not a configurable agent you can manage. Built-in personas such as Cursor have no settings; read the coding personas you can start with agents.coding().`,
+        `Agent ${this.id} is not a configurable agent you can manage. Built-in personas such as Cursor have no settings; read the coding personas you can start with agents.coding().`
       );
     return record;
   }
@@ -122,7 +122,7 @@ export class Agent extends MacroEntity<AgentRecord> {
   /** What the agent is for, when its author said. */
   readonly description = this.mappedField(
     'bot',
-    (bot) => bot.description ?? undefined,
+    (bot) => bot.description ?? undefined
   );
 
   /**
@@ -140,12 +140,11 @@ export class Agent extends MacroEntity<AgentRecord> {
   readonly isCoding = this.field('is_coding');
 
   /**
-   * Whether its sessions approve tool permission requests without asking,
-   * where the runtime allows it.
+   * Whether its sessions approve tool permission requests without asking, where the runtime allows it; undefined follows its machine's bypass setting.
    */
   readonly autoAcceptPermissions = this.mappedField(
     'auto_accept_permissions',
-    (accept) => accept ?? false,
+    (accept): boolean | undefined => accept ?? undefined
   );
 
   /** `all`: mentionable everywhere; `selected`: only in {@link Agent.channels}. */
@@ -162,12 +161,12 @@ export class Agent extends MacroEntity<AgentRecord> {
 
   /** Visible channels. */
   readonly channels = this.mappedField('channel_ids', (ids) =>
-    ids.map((id) => Channel.byId(this.client, id)),
+    ids.map((id) => Channel.byId(this.client, id))
   );
 
   /** Host running this agent. */
   readonly host = this.mappedField('harness_id', (id) =>
-    id ? Harness.byId(this.client, id) : undefined,
+    id ? Harness.byId(this.client, id) : undefined
   );
 
   /**
@@ -185,7 +184,7 @@ export class Agent extends MacroEntity<AgentRecord> {
       c.storage.patchAgent({
         path: { agent_id: this.id },
         body: agentPatchBody(patch),
-      }),
+      })
     );
   }
 
@@ -202,7 +201,7 @@ export class Agent extends MacroEntity<AgentRecord> {
       c.storage.updateAgent({
         path: { agent_id: this.id },
         body: agentBody(options),
-      }),
+      })
     );
   }
 }

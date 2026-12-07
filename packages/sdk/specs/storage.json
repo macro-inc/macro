@@ -67541,7 +67541,7 @@
         "properties": {
           "auto_accept_permissions": {
             "type": ["boolean", "null"],
-            "description": "Replacement permission choice: approve without asking (`true`) or\nprompt (`false`). A patch cannot clear the choice back to unset; an\nexplicit `false` prompts exactly as unset does."
+            "description": "Replacement permission choice: approve without asking (`true`) or\nprompt (`false`). A patch cannot clear the choice back to unset; an\nexplicit `false` always prompts, while unset follows the harness bypass opt-in."
           },
           "channels": {
             "oneOf": [

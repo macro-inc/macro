@@ -1054,7 +1054,7 @@ export const patchAgentBody = zod
       .boolean()
       .nullish()
       .describe(
-        'Replacement permission choice: approve without asking (`true`) or\nprompt (`false`). A patch cannot clear the choice back to unset; an\nexplicit `false` prompts exactly as unset does.'
+        'Replacement permission choice: approve without asking (`true`) or\nprompt (`false`). A patch cannot clear the choice back to unset; an\nexplicit `false` always prompts, while unset follows the harness bypass opt-in.'
       ),
     channels: zod
       .union([

@@ -410,12 +410,8 @@ where
             };
             let current = self.permission_policies.permission_policy(bot).await;
             return Ok(match current {
-                Ok(crate::model::PermissionPolicyConfig::Persona {
-                    harness_allows_bypass: Some(false),
-                    ..
-                })
-                | Err(_) => PermissionPolicy::Prompt,
-                Ok(_) => settings.permissions.resolve(),
+                Ok(current) => settings.permissions.resolve_adopted(current),
+                Err(_) => PermissionPolicy::Prompt,
             });
         }
         Ok(self.permission_policy_for(bot).await)
