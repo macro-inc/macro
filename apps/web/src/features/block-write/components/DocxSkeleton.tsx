@@ -12,7 +12,7 @@ export function DocxSkeleton() {
   return (
     <div class="flex size-full min-h-0 flex-col">
       <Show when={!isMobile()}>
-        <RibbonSkeleton tabs={3} />
+        <RibbonSkeleton tabs={3} editor="docx" />
       </Show>
       <div class="min-h-0 flex-1">
         <Skeleton.DocPage

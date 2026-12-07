@@ -36,7 +36,7 @@ function EditorBarsSkeleton(props: { ribbon: boolean }) {
   return (
     <>
       <Show when={props.ribbon}>
-        <RibbonSkeleton tabs={4} />
+        <RibbonSkeleton tabs={4} editor="spreadsheet" />
       </Show>
       <div class="flex h-7 shrink-0 items-center border-b border-edge-muted touch:h-[44px]">
         <div class="flex h-full w-24 shrink-0 items-center border-r border-edge-muted px-3 touch:w-18 touch:px-2">

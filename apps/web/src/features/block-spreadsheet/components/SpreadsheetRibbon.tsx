@@ -1043,11 +1043,11 @@ export function SpreadsheetRibbon(props: SpreadsheetToolbarProps) {
       keepFocus
       refocus={() => props.onRestoreFocus?.()}
       start={
-        <Show when={!props.readonly}>
+        <>
           <RibbonButton
             aria-label="Undo"
             tooltip="Undo (⌘/Ctrl Z)"
-            disabled={!props.canUndo}
+            disabled={props.readonly || !props.canUndo}
             onClick={() => props.onCommand('undo')}
           >
             <ArrowCounterClockwise />
@@ -1055,13 +1055,13 @@ export function SpreadsheetRibbon(props: SpreadsheetToolbarProps) {
           <RibbonButton
             aria-label="Redo"
             tooltip="Redo (⌘/Ctrl Shift Z)"
-            disabled={!props.canRedo}
+            disabled={props.readonly || !props.canRedo}
             onClick={() => props.onCommand('redo')}
           >
             <ArrowClockwise />
           </RibbonButton>
           <div class="mx-1 h-4 w-px bg-edge-muted" />
-        </Show>
+        </>
       }
       end={
         <div class="flex items-center gap-1">
@@ -1106,6 +1106,27 @@ export function SpreadsheetPhoneBar(props: SpreadsheetToolbarProps) {
       // The sheet's menus have no ribbon to give focus back as they close,
       // which runs the commands the editor holds until then.
       props.onRestoreFocus?.();
+    },
+    // These open a file picker or select on the sheet behind: close first.
+    get onInsertImage() {
+      const insert = props.onInsertImage;
+      return (
+        insert &&
+        (() => {
+          setOpen(false);
+          insert();
+        })
+      );
+    },
+    get onSelectDrawings() {
+      const select = props.onSelectDrawings;
+      return (
+        select &&
+        (() => {
+          setOpen(false);
+          select();
+        })
+      );
     },
   });
   return (

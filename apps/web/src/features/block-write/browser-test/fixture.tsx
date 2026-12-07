@@ -1,5 +1,6 @@
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { isMobile } from '@core/mobile/isMobile';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { Dropdown } from '@ui/components/Dropdown';
 import '@fontsource-variable/inter';
 import '../../../index.css';
@@ -627,6 +628,7 @@ if (!root) throw new Error('DOCX fixture root is missing.');
 // `?theme=Macro Dark` (or another theme's name) draws the editor in it.
 const theme = params.get('theme');
 if (theme) applyTheme(theme);
+document.documentElement.dataset.touchDevice = String(isTouchDevice());
 const dispose = render(
   () => (params.has('local') ? <LocalFixture /> : <Fixture />),
   root

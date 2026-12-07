@@ -719,7 +719,8 @@ export function RibbonPopover(props: {
     !!props.large && level() === 0 && props.icon !== undefined;
   // A field shows its value, not its name: it keeps its tooltip.
   const captionShown = () =>
-    large() || (!!props.text && !(props.icon !== undefined && level() >= 2));
+    !(props.field && !sheet) &&
+    (large() || (!!props.text && !(props.icon !== undefined && level() >= 2)));
   return (
     <Popover
       open={open()}

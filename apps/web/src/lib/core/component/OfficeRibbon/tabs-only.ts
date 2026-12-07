@@ -9,12 +9,14 @@ const STORES = {
   docx: createUserScopedStorage('docx-ribbon-tabs-only-v1'),
 };
 
+export type RibbonEditor = keyof typeof STORES;
+
 /**
  * Remembers, per person on this device and per editor, whether the ribbon
  * shows tabs only. Nothing is kept for someone not signed in.
  */
 export function ribbonTabsOnlyStorage(
-  editor: keyof typeof STORES,
+  editor: RibbonEditor,
   userId: string | undefined
 ): PersistenceStorage<boolean> | undefined {
   if (!userId) return undefined;
@@ -29,6 +31,6 @@ export function ribbonTabsOnlyStorage(
 }
 
 /** `ribbonTabsOnlyStorage` for the person signed in, if any. */
-export function useRibbonTabsOnlyStorage(editor: keyof typeof STORES) {
+export function useRibbonTabsOnlyStorage(editor: RibbonEditor) {
   return ribbonTabsOnlyStorage(editor, useOptionalUserContext()?.userId());
 }

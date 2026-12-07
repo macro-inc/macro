@@ -64,7 +64,7 @@ import TextTSlash from '@icon/system/regular/text-t-slash.svg';
 import TextUnderline from '@icon/system/regular/text-underline.svg';
 import Trash from '@icon/system/regular/trash.svg';
 import X from '@icon/system/regular/x.svg';
-import { createSignal, For, type JSX, Show } from 'solid-js';
+import { createSignal, For, type JSX, mergeProps, Show } from 'solid-js';
 
 export type DocxInlineFormat =
   | 'bold'
@@ -882,6 +882,18 @@ export function DocxPhoneBar(props: DocxRibbonProps) {
     setTab(id);
     setOpen(true);
   };
+  // Find and Comment open a bar or composer on the page, which the sheet
+  // would cover: close it first.
+  const sheetProps = mergeProps(props, {
+    onFind: () => {
+      setOpen(false);
+      props.onFind();
+    },
+    onComment: () => {
+      setOpen(false);
+      props.onComment();
+    },
+  });
   return (
     <>
       <OfficePhoneBar keepFocus testId="docx-phone-toolbar">
@@ -932,7 +944,7 @@ export function DocxPhoneBar(props: DocxRibbonProps) {
       </OfficePhoneBar>
       <Show when={open()}>
         <OfficeCommandSheet
-          tabs={docxRibbonTabs(props)}
+          tabs={docxRibbonTabs(sheetProps)}
           activeTab={tab()}
           onTabChange={setTab}
           keepFocus
