@@ -151,6 +151,7 @@ import {
   optimisticContextOf,
   withOptimisticMutationDisposition,
 } from './optimistic';
+import { onQueryReadersShown, queryReadersParked } from './parked-readers';
 import { queryShape } from './query-shape';
 import { runSubscriptionCacheEffects } from './subscription-cache-trace';
 
@@ -881,7 +882,9 @@ export function normalizedCacheExchange(
         } else {
           reexecuteAffected(key, registrationOnly);
         }
-      }
+      },
+      // Views in parked desktop tabs reread when one of them shows.
+      { parked: queryReadersParked, onShown: onQueryReadersShown }
     );
 
     const unsubscribePush = host.onOpsAffected((opKeys) =>

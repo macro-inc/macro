@@ -1,16 +1,20 @@
 import { useFlowTrace } from '@app/observability/flow';
+import { usePaneLive } from '@components/app/split-layout/pane-activity';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { Telemetry } from '@macro-inc/observability';
 import {
   type Accessor,
   batch,
   createComputed,
+  createEffect,
   createMemo,
   createSignal,
+  on,
   onCleanup,
   untrack,
 } from 'solid-js';
 import { createStore, produce, reconcile } from 'solid-js/store';
+import { queryReadersShown } from '../graphql-cache/exchange/parked-readers';
 import { crmSnapshotAuthorization } from './authorization';
 import { useOptionalUrqlClient } from './context';
 import type { ObserverClientOptions, UrqlObserverFactory } from './observer';
@@ -30,6 +34,8 @@ export function createBaseQuery<
   name: string
 ): Result {
   const providerClient = useOptionalUrqlClient();
+  // A view in a parked desktop tab defers its cache rereads until it shows.
+  const paneLive = usePaneLive();
   // Requests sent while the enclosing view loads join its trace, unless the
   // caller names its own parent; see traceParentExchange.
   const flow = useFlowTrace();
@@ -76,6 +82,7 @@ export function createBaseQuery<
   }) as Result;
 
   initialObserver.setReference?.(result);
+  initialObserver.setPaneLive?.(paneLive);
 
   const update = (next: Result): void => {
     // Effects must see the new data and loading flags in the same update.
@@ -146,6 +153,7 @@ export function createBaseQuery<
         createObserver(nextClient, nextOptions)
       );
       replacement.setReference?.(result);
+      replacement.setPaneLive?.(paneLive);
       currentClient = nextClient;
       setObserver(replacement);
       current.destroy();
@@ -153,6 +161,16 @@ export function createBaseQuery<
       untrack(() => current.setOptions(nextOptions, nextClient));
     }
   });
+
+  createEffect(
+    on(
+      paneLive,
+      (live) => {
+        if (live) queryReadersShown();
+      },
+      { defer: true }
+    )
+  );
 
   onCleanup(() => {
     untrack(observer).destroy();

@@ -194,6 +194,7 @@ export class InfiniteQueryObserver<
     SelectedData
   >;
   private queryKey: InfiniteQueryKey<PageParam> | undefined;
+  private paneLive: (() => boolean) | undefined;
   private readonly pages: Page<PageData, Variables, PageParam>[] = [];
   private state: InfiniteQueryObserverState<SelectedData> = {
     previousData: undefined,
@@ -406,6 +407,11 @@ export class InfiniteQueryObserver<
   /** A failed read of a continuation page whose stale rows stay mounted. */
   private chainError(): CombinedError | undefined {
     return this.state.refetchError ?? this.state.repairError;
+  }
+
+  setPaneLive(live: () => boolean): void {
+    this.paneLive = live;
+    for (const page of this.pages) page.observer.setPaneLive(live);
   }
 
   setReference(
@@ -747,6 +753,7 @@ export class InfiniteQueryObserver<
       unsubscribe: () => undefined,
     };
     page.unsubscribe = observer.subscribe(() => this.handlePageUpdate(page));
+    if (this.paneLive) observer.setPaneLive(this.paneLive);
 
     return page;
   }

@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDeferredQueryRereads } from './deferred-query-rereads';
+import {
+  onQueryReadersShown,
+  queryReadersParked,
+  queryReadersShown,
+  registerQueryReader,
+} from './parked-readers';
 
 let visibility: DocumentVisibilityState;
 function setVisibility(value: DocumentVisibilityState) {
@@ -114,5 +120,52 @@ describe('deferred query rereads', () => {
     const run = vi.fn();
     createDeferredQueryRereads(run).request(1);
     expect(run).toHaveBeenCalledExactlyOnceWith(1, false);
+  });
+
+  it('defers a query whose readers are all parked, and rereads it once when one shows', async () => {
+    let parkedLive = false;
+    let otherLive = false;
+    const releaseParked = registerQueryReader(7, () => parkedLive);
+    const releaseOther = registerQueryReader(7, () => otherLive);
+    const run = vi.fn();
+    const queue = createDeferredQueryRereads(run, {
+      parked: queryReadersParked,
+      onShown: onQueryReadersShown,
+    });
+    try {
+      queue.request(7);
+      queue.request(7);
+      queue.request(8);
+      // No reader registered for 8: it reads as before.
+      expect(run.mock.calls).toEqual([[8, false]]);
+
+      parkedLive = true;
+      queryReadersShown();
+      await Promise.resolve();
+      expect(run.mock.calls).toEqual([
+        [8, false],
+        [7, false],
+      ]);
+    } finally {
+      releaseParked();
+      releaseOther();
+    }
+  });
+
+  it('rereads at once while any reader of the query is live', () => {
+    const releaseParked = registerQueryReader(9, () => false);
+    const releaseLive = registerQueryReader(9, () => true);
+    const run = vi.fn();
+    const queue = createDeferredQueryRereads(run, {
+      parked: queryReadersParked,
+      onShown: onQueryReadersShown,
+    });
+    try {
+      queue.request(9);
+      expect(run).toHaveBeenCalledWith(9, false);
+    } finally {
+      releaseParked();
+      releaseLive();
+    }
   });
 });

@@ -1,19 +1,29 @@
 /**
- * Coalesces dependency-driven query rereads while this page is hidden. Initial
- * queries, explicit refetches, writes, and worker recovery never enter this
- * queue. Its visibility listener exists only while there is deferred work;
- * teardown must forget an operation before its key can be reused.
+ * Coalesces dependency-driven query rereads while this page is hidden, or
+ * while every reader of the query is in a parked desktop tab (`parked`).
+ * Initial queries, explicit refetches, writes, and worker recovery never
+ * enter this queue. Its listeners (visibility, and `onShown` for parked
+ * readers showing) exist only while there is deferred work; teardown must
+ * forget an operation before its key can be reused.
  */
 export function createDeferredQueryRereads(
-  run: (key: number, registrationOnly: boolean) => void
+  run: (key: number, registrationOnly: boolean) => void,
+  options: {
+    parked?: (key: number) => boolean;
+    onShown?: (listener: () => void) => () => void;
+  } = {}
 ) {
   const page = typeof document === 'undefined' ? undefined : document;
+  const parked = options.parked ?? (() => false);
   const pending = new Map<number, boolean>();
   let listening = false;
+  let stopShown: (() => void) | undefined;
 
   const stopListening = () => {
     if (!listening) return;
     page?.removeEventListener('visibilitychange', flush);
+    stopShown?.();
+    stopShown = undefined;
     listening = false;
   };
 
@@ -22,10 +32,11 @@ export function createDeferredQueryRereads(
     // registration request, which is forbidden from falling back to the API.
     const onlyRegister = (pending.get(key) ?? true) && registrationOnly;
     pending.delete(key);
-    if (page?.visibilityState === 'hidden') {
+    if (page?.visibilityState === 'hidden' || parked(key)) {
       pending.set(key, onlyRegister);
       if (!listening) {
-        page.addEventListener('visibilitychange', flush);
+        page?.addEventListener('visibilitychange', flush);
+        stopShown = options.onShown?.(flush);
         listening = true;
       }
       return;
@@ -39,7 +50,8 @@ export function createDeferredQueryRereads(
     const entries = [...pending];
     pending.clear();
     stopListening();
-    // Use request again in case the page hides during a catch-up callback.
+    // Use request again in case the page hides, or a reader is still parked,
+    // during a catch-up callback.
     for (const [key, registrationOnly] of entries) {
       request(key, registrationOnly);
     }

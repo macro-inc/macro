@@ -15,6 +15,11 @@ export type UrqlObserver<Options, Result extends object> = {
   getCurrentResult(): Result;
   /** Supplies the stable Solid result returned by the base adapter. */
   setReference?(result: Result): void;
+  /**
+   * Whether the reading view is on screen (`usePaneLive`). While every reader
+   * of an operation is parked, the normalized cache defers its rereads.
+   */
+  setPaneLive?(live: () => boolean): void;
   /** Applies reactive options or a replacement client. */
   setOptions(options: Options, client: Client): void;
   /** Subscribes to complete result snapshots. */

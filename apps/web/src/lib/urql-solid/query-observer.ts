@@ -14,6 +14,7 @@ import {
   keepsLiveQueryView,
   liveQueryData,
 } from '../graphql-cache/exchange/live-query';
+import { registerQueryReader } from '../graphql-cache/exchange/parked-readers';
 import { crmSnapshotAuthorization } from './authorization';
 import type { ObserverEndReason, UrqlObserver } from './observer';
 import {
@@ -77,6 +78,9 @@ export class QueryObserver<
   // Distinguishes a new query/variables pair from a same-request refetch when
   // keepPreviousData is disabled. Client changes create a new observer.
   private lastRequestKey: number | undefined;
+  /** Releases this observer's registration as a reader of its operation. */
+  private releaseReader: (() => void) | undefined;
+  private paneLive: (() => boolean) | undefined;
   // The order of the latest send (see send-order.ts).
   private sendOrder: number | undefined;
   private shown: ShownAnswer | undefined;
@@ -172,6 +176,20 @@ export class QueryObserver<
     this.result.setReference(result);
   }
 
+  setPaneLive(live: () => boolean): void {
+    this.paneLive = live;
+    this.registerReader();
+  }
+
+  /** Registers as a reader of the operation it last sent, while it reads. */
+  private registerReader(): void {
+    this.releaseReader?.();
+    this.releaseReader =
+      this.paneLive && this.lastRequestKey !== undefined && !this.destroyed
+        ? registerQueryReader(this.lastRequestKey, this.paneLive)
+        : undefined;
+  }
+
   setOptions(
     options: UrqlQueryOptions<QueryData, Variables, Data>,
     client: Client
@@ -210,6 +228,8 @@ export class QueryObserver<
     if (this.destroyed) return;
 
     this.destroyed = true;
+    this.releaseReader?.();
+    this.releaseReader = undefined;
     this.clearSelection();
 
     if (this.execution) {
@@ -276,6 +296,7 @@ export class QueryObserver<
         this.lastRequestKey !== request.key;
 
       this.lastRequestKey = request.key;
+      this.registerReader();
 
       if (options.keepPreviousData === false && requestChanged) {
         this.shown = undefined;

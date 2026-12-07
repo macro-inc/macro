@@ -12,7 +12,9 @@ session generation fencing, people index, and durable mutation queue.
 - **Retiring host & hidden tabs:** Forward `CacheHost` capabilities through the
   retiring host on each call. Defer hidden-tab cache refreshes via
   `createVisibleRefresh` / `createHiddenDeferral`, and never retry an uncertain
-  optimistic enqueue over network fallback.
+  optimistic enqueue over network fallback. A parked desktop tab counts as
+  hidden only for its own readers (`exchange/parked-readers.ts`, the `live`
+  option); never defer a reread another live reader needs.
 - **Mutation queue & Web Lock leases:** Route queue telemetry through
   `mutation-queue-telemetry.ts` (`graphql.mutation_queue.*` keyed by
   `mutation_queue.item_id`); never log variables, drafts, or emails. Release the
