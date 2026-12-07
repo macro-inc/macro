@@ -3,11 +3,10 @@ use crate::public_mcp::analytics::{
 };
 use crate::public_mcp::markdown_images::MarkdownImageResolver;
 use crate::public_mcp::tool_response::tool_result_with_media;
-use agent_code_mode::{domain::UserCodeMode, inbound::toolset::UserCodeModeToolContext};
-use agent_inmem::domain::tool_mode::ToolMode;
+use agent_inmem_core::tool_mode::ToolMode;
 use ai_toolset::ToolCaller;
 use ai_toolset::{AsyncToolCollection, RequestContext, ToolSet};
-use cognition::domain::Cognition;
+use cognition_core::Cognition;
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_auth_proxy::inbound::middleware::McpCallerIds;
 use rmcp::{
@@ -20,6 +19,9 @@ use rmcp::{
 };
 use std::{borrow::Cow, sync::Arc, time::Instant};
 use tracing::Instrument as _;
+use {
+    agent_code_mode_core::UserCodeMode, agent_code_mode_inbound::toolset::UserCodeModeToolContext,
+};
 
 /// The newest MCP protocol revision this server answers. Raising it opts the
 /// server into that revision's lifecycle (2026-07-28 replaced `initialize` with
@@ -58,7 +60,7 @@ pub trait CalledBy {
     fn called_by(self, caller: &ToolCaller) -> impl Future<Output = Self> + Send;
 }
 
-impl CalledBy for ai_tools::ToolServiceContext {
+impl CalledBy for agent_tools::ToolServiceContext {
     async fn called_by(self, caller: &ToolCaller) -> Self {
         self.for_caller(caller).await
     }
@@ -257,8 +259,8 @@ mod test;
 fn mcp_instructions(base_url: &str) -> String {
     format!(
         "{}{}",
-        prompt::mcp_instructions(base_url),
-        agent_code_mode::domain::mcp_guides()
+        agent_prompts::mcp_instructions(base_url),
+        agent_code_mode_core::mcp_guides()
     )
 }
 

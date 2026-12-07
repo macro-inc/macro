@@ -1,16 +1,15 @@
 # document_storage_service
 
-The deployable service (DSS) hosting document and item CRUD, the Soup GraphQL
-API (resolvers in `crates/graphql_soup`) and most cross-entity surfaces, plus
-mounts for search, calls, CRM, time tracking and Passwords. Domain policy
-lives in each mounted crate; DSS only composes. Document content lives in
-`crates/collab_surface` and `services/sync_service`.
+DSS composes document/item CRUD and cross-entity APIs. Soup GraphQL lives in
+`crates/graphql/graphql_soup`; mounted domains own policy. Content lives in
+`crates/documents/collab_surface` and `services/sync_service`.
 
 ## Gotchas
-
-- Ordinary Soup reads hit a replica with multi-second lag: read-after-write,
-  the calendar feed and CRM-scoped reads (consent, exclusions, member
-  revocation) use the primary. A read is never retried on the primary.
+- Clone the dependency repository into request loaders, not new pools; clean
+  properties before deletion to preserve subtype metadata on retries.
+- Ordinary Soup reads hit a lagging replica; read-after-write, calendar feed
+  and CRM-scoped reads (consent, exclusions, member revocation) use the primary.
+  Never retry a replica read on the primary.
 - GraphQL refuses programs and every agent-session scope; REST `/items` and
   `/search` hide Macro sign-in emails from programs. A new sharing field must
   join `agent_correlation::context::refuse_sharing`.
@@ -23,28 +22,27 @@ lives in each mounted crate; DSS only composes. Document content lives in
   stream kill switch `disable-soup-sync-stream` fails open.
 - Passwords: `OPENBAO_ADDRESS`, `PASSWORDS_JWT_ISSUER` and
   `PASSWORDS_JWT_SIGNING_KEY` go together (partial config fails startup);
-  values stay in OpenBao, and account or membership deletion never erases
-  items. A vault actor is injected only for human sessions
-  (`CredentialOrigin::Session`). Agent credential requests check channel access
-  via `src/outbound/passwords_channels.rs`; `deliver_credential_requests`
-  publishes their outbox to `macro.passwords` every 2 s.
+  values stay in OpenBao; account or membership deletion never erases items.
+  Only human sessions get a vault actor (`CredentialOrigin::Session`). Agent
+  credential requests check channel access via `src/outbound/passwords_channels.rs`;
+  `deliver_credential_requests` publishes their outbox to `macro.passwords` every 2 s.
 - `/agent-approvals/agent` takes only an agent's API key; card routes a session.
-- The `x-macro-crm-access` header is a cache hint; it never authorizes.
-- Debug builds run 8 MiB worker stacks (`src/main.rs`); raise that rather than
-  boxing futures for stack room.
+- `x-macro-crm-access` hints cache state; it never authorizes.
+- Debug worker stacks are 8 MiB (`src/main.rs`); increase stack size rather
+  than boxing futures for room.
 - `connection_gateway`, `delete_document_worker` and `location_check` are
   default features; disabling one locally hides deployed-only bugs.
-- Dev's primary shares an 8 GiB instance with every dev service: keep its
-  pool limits in `src/db_pools.rs`.
+- Dev's primary shares 8 GiB with other services; keep pool limits in
+  `src/db_pools.rs`.
 - Folder duplicate/trash/restore/delete run on their own task so a dropped
   request can't stop them partway; realtime nudges follow commits on
   `event_broker_tracker` so shutdown drains them.
-- DOCX exports key on part hashes, live ones on room version and `DOCX_EXPORT_REVISION`
-  (bump on new save output); never reuse id-only archives. `/search` mounts share one `search_lanes`.
+- DOCX exports key on part hashes; live exports key on room version and
+  `DOCX_EXPORT_REVISION` (bump for new save output). Never reuse id-only
+  archives. `/search` mounts share one `search_lanes`.
 - A new REST route registers in `src/api/swagger.rs` (query-only schemas
   too), then `bun run gen-api cloud-storage` in `apps/web`.
 
 ## Checks
-
 - `cargo test -p document_storage_service` (`SQLX_OFFLINE` unset; MacroDB and
   Redis via `just run_dbs`, DynamoDB via `just ensure::ensure_dynamodb` here).

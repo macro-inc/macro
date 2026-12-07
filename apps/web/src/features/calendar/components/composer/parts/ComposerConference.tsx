@@ -1,69 +1,46 @@
-import { t } from '@app/lib/i18n';
-import MacroLogo from '@icon/macro-logo.svg';
-import CaretDownIcon from '@icon/system/regular/caret-down.svg';
-import type { CalendarCapabilities } from '@service-calendar/generated/schemas/calendarCapabilities';
-import { Dropdown } from '@ui';
-import { For, Show } from 'solid-js';
-import { createComposerConference } from '../../../primitives/create-composer-conference';
-import type { EventEditorConferenceChoice } from '../event-form-model';
+import type { CalendarCallChoice } from '../../../core/calendar-call';
+import { DesktopCallEditor } from '../../call/CallEditor';
 
 export interface ComposerConferenceProps {
-  provider?: CalendarCapabilities['conferenceProvider'];
-  value: EventEditorConferenceChoice;
-  canKeepExisting: boolean;
+  provider?: 'google_meet' | 'microsoft_teams' | 'other' | null;
+  macroEnabled: boolean;
+  value: CalendarCallChoice;
+  hasChoice?: boolean;
+  original: CalendarCallChoice;
   keepOrRemoveOnly?: boolean;
-  onChange: (value: EventEditorConferenceChoice) => void;
+  existing?: {
+    url: string;
+    start?: string;
+    end?: string;
+    accountEmail?: string;
+  };
+  onChange: (value: CalendarCallChoice) => void;
   disabled?: boolean;
-  size?: 'sm' | 'md';
+  wide?: boolean;
+  defaultOpen?: boolean;
+  readOnly?: boolean;
 }
 
 export function ComposerConference(props: ComposerConferenceProps) {
-  const conference = createComposerConference({
-    provider: () => props.provider,
-    value: () => props.value,
-    canKeepExisting: () => props.canKeepExisting,
-    keepOrRemoveOnly: () => props.keepOrRemoveOnly ?? false,
-    disabled: () => props.disabled ?? false,
-    onChange: (value) => props.onChange(value),
-  });
-  // A meeting that can only be kept or removed reads as removed, not as one to add.
-  const label = () =>
-    props.value === 'none' && !props.keepOrRemoveOnly
-      ? t('calendar.addMeetingLink')
-      : (conference.selected()?.label ?? t('calendar.addMeetingLink'));
+  const existing = () =>
+    props.original !== 'none' && props.existing
+      ? { kind: props.original, url: props.existing.url }
+      : undefined;
   return (
-    <Dropdown placement="bottom-start">
-      <Dropdown.Trigger
-        variant="value"
-        finish="flat"
-        size={props.size ?? 'sm'}
-        classList={{ 'text-ink-subtle': props.value === 'none' }}
-        aria-label={t('calendar.conferencing')}
-        disabled={props.disabled}
-      >
-        <Show when={props.value === 'macro'}>
-          <MacroLogo class="size-3.5 text-ink-muted" />
-        </Show>
-        <span>{label()}</span>
-        <CaretDownIcon class="size-3.5" />
-      </Dropdown.Trigger>
-      <Dropdown.Content portalScope="local" class="min-w-48">
-        <Dropdown.Group>
-          <Dropdown.RadioGroup value={props.value} onChange={conference.choose}>
-            <For each={conference.choices()}>
-              {(choice) => (
-                <Dropdown.RadioItem value={choice.value} closeOnSelect>
-                  <Show when={choice.value === 'macro'}>
-                    <MacroLogo class="size-3.5 text-ink-muted" />
-                  </Show>
-                  <span class="flex-1">{choice.label}</span>
-                  <Dropdown.ItemIndicator />
-                </Dropdown.RadioItem>
-              )}
-            </For>
-          </Dropdown.RadioGroup>
-        </Dropdown.Group>
-      </Dropdown.Content>
-    </Dropdown>
+    <DesktopCallEditor
+      provider={props.provider}
+      macroEnabled={props.macroEnabled}
+      value={props.value}
+      hasChoice={props.hasChoice}
+      original={props.original}
+      keepOrRemoveOnly={props.keepOrRemoveOnly}
+      existing={existing()}
+      disabled={props.disabled}
+      onChange={props.onChange}
+      wide={props.wide}
+      defaultOpen={props.defaultOpen}
+      readOnly={props.readOnly}
+      join={props.existing}
+    />
   );
 }

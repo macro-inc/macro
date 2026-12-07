@@ -331,9 +331,9 @@ export type CallStatus = 'ATTENDED' | 'MISSED' | 'UNATTENDED';
 /**
  * Timed or all-day span of a calendar event.
  *
- * Deliberately a local mirror of `models_soup::calendar_event::SoupCalendarEventTime`
+ * Deliberately a local mirror of `soup_types::calendar_event::SoupCalendarEventTime`
  * rather than a reuse of it: this module needs both `ToSchema` (OpenAPI) and
- * `JsonSchema` (AI tool schemas), and `models_soup` carries no schemars
+ * `JsonSchema` (AI tool schemas), and `soup_types` carries no schemars
  * dependency. The wire shape is identical and must stay that way, so a
  * client can decode a search row and a soup row with one mapping.
  *
@@ -10970,7 +10970,7 @@ export interface GetBotWebhooksResponse {
   summary: string;
 }
 /**
- * Fetch one of the team's CRM companies by id, with its domains, contacts and custom property values (with select options). Use ListCompanies to find company ids. To change a custom property call SetEntityProperty with entity_type=company, the company id, and a property_definition_id / option id from this response. A company's deals (stage, owner, revenue) live on its pipeline entries: find them with FindPipelineEntries (recordIds = this company's id) and change them with UpdatePipelineEntries.
+ * Fetch one of the team's CRM companies by id, with its domains, contacts and property values (with select options). Uncopied legacy deal values are read-only and remain private on archived companies until restore. Use ListCompanies to find company ids. To change a custom property call SetEntityProperty with entity_type=company, the company id, and a property_definition_id / option id from this response. A company's deals (stage, owner, revenue) live on its pipeline entries: find them with FindPipelineEntries (recordIds = this company's id) and change them with UpdatePipelineEntries.
  */
 export interface GetCompany {
   /**
@@ -11102,7 +11102,7 @@ export interface CompanyPropertyOption {
   displayValue: string;
 }
 /**
- * Get all properties attached to an entity (document, project, CRM company, etc.). Tasks are targeted as entity_type=document. Returns property definitions with their current values and available options for select-type properties. Select and tag values also come back resolved as human-readable labels in currentValueLabels. Tags are properties with dataType "tag"; only properties whose definitions the user can read (their own, their team's, and system fields) are returned. Use ListTags to see every tag available to the user, and SetEntityProperty with the tag definition id and add_option_ids/remove_option_ids to apply or remove tags. For task documents, system properties (Assignees, Status, Priority, Due Date, etc.) are always present — you can update them directly with SetEntityProperty using well-known IDs without calling this first. Start Date and Project appear only once set. For CRM companies (entity_type=company, entity_id=the company UUID) and contacts (entity_type=contact), this returns the record's custom properties; a company's deals (stage, owner, revenue) live on its pipeline entries (FindPipelineEntries).
+ * Get all properties attached to an entity (document, project, CRM company, etc.). Tasks are targeted as entity_type=document. Returns property definitions with their current values and available options for select-type properties. Select and tag values also come back resolved as human-readable labels in currentValueLabels. Tags are properties with dataType "tag"; only properties whose definitions the user can read (their own, their team's, and system fields) are returned. Use ListTags to see every tag available to the user, and SetEntityProperty with the tag definition id and add_option_ids/remove_option_ids to apply or remove tags. For task documents, system properties (Assignees, Status, Priority, Due Date, etc.) are always present — you can update them directly with SetEntityProperty using well-known IDs without calling this first. Start Date and Project appear only once set. For CRM companies (entity_type=company, entity_id=the company UUID) and contacts (entity_type=contact), this returns custom properties plus any uncopied legacy company deal values, which are read-only. Archived company values are copied only on restore. Copied deals live on pipeline entries (FindPipelineEntries).
  */
 export interface GetEntityProperties {
   /**
@@ -16744,6 +16744,8 @@ export interface SendEmail {
 /**
  * Set or update a property value on an entity. Tasks are targeted as entity_type='document'. Projects in the Tasks UI are entity_type='initiative'; entity_type='project' still means a folder. Initiatives share the Assignees, Status, Priority, Start Date and Due Date definitions below and their clearing behavior. Project Status accepts only Not Started (00000001-0000-0000-0002-000000000001), In Progress (...0002), and Completed (...0004); In Review and Canceled are task-only options. Provide the property_definition_id and exactly one value field matching the property's data type.
  *
+ * For Blocked by and Blocking task dependencies, use add_entity_ids / remove_entity_ids to apply only those changes atomically. Do not send entity_refs unless replacing every relationship explicitly.
+ *
  * For multi-select properties — including tags — prefer add_option_ids / remove_option_ids over option_ids: they add or remove just those options atomically, composing with concurrent edits. option_ids replaces the entire value, so a stale read can silently drop options someone else just added; only use it when the user asks to set the value to exactly a given list. To apply a tag, pass the tag set's property_definition_id and the tag's option id (both from ListTags) in add_option_ids; to remove a tag, use remove_option_ids.
  *
  * Tasks always have these system properties (use these property_definition_id values directly):
@@ -16755,12 +16757,13 @@ export interface SendEmail {
  * - Parent Task (00000001-0000-0000-0000-000000000005): entity, single. Use entity_ref with entity_type='task'.
  * - Subtasks (00000001-0000-0000-0000-000000000006): entity, multi. Use entity_refs with entity_type='task'.
  * - Story Points (00000001-0000-0000-0000-000000000009): number, single. Use number_value.
+ * - Blocked by (00000001-0000-0000-0000-000000000007) and Blocking (00000001-0000-0000-0000-000000000017): entity, multi. Use add_entity_ids / remove_entity_ids for task IDs; entity_refs explicitly replaces every link. A link requires edit access to the blocked task and view access to newly added blockers. Removing Blocked by needs only edit access to the blocked task; Blocking edits require edit access to changed dependents. Links grant no access.
  * - Time logged (00000001-0000-0000-0000-000000000016) is the sum of the task's time entries in minutes, absent until time is logged, and cannot be set here: log time with LogTime.
  *
  * A task can belong to one project:
  * - Project (00000001-0000-0000-0000-000000000014): entity, single. Use entity_ref with entity_type='initiative' and the project UUID; send no value field to remove the task from its project. Setting it requires edit access to the task and the project, and the project's agents are assigned to the task.
  *
- * CRM companies (entity_type='company', entity_id=the company UUID) and contacts (entity_type='contact', entity_id=the contact UUID) have no system properties of their own; they take the team's custom properties (a phone number, ...). Any member of the owning team can edit those of visible records; hidden records remain admin/owner-only. A company's deals (stage, owner, revenue) live on its pipeline entries: change them with UpdatePipelineEntries. A person's LinkedIn profile is the contact's own field, not a property.
+ * CRM companies (entity_type='company', entity_id=the company UUID) and contacts (entity_type='contact', entity_id=the contact UUID) take the team's custom properties (a phone number, ...). Uncopied legacy company deal fields may still be returned by reads, but remain frozen; do not try to set them. Any member of the owning team can edit those of visible records; hidden records remain admin/owner-only. A company's deals (stage, owner, revenue) live on its pipeline entries: change them with UpdatePipelineEntries. A person's LinkedIn profile is the contact's own field, not a property.
  *
  * Any entity (task, document, call, ...) can be associated with CRM records through these system properties:
  * - Companies (00000001-0000-0000-0000-00000000000c): entity, multi. Use entity_refs with entity_type='company' and the company UUID.
@@ -16826,6 +16829,14 @@ export interface SetEntityProperty {
    * For multi entity reference properties.
    */
   entity_refs?: ToolEntityRef[] | null;
+  /**
+   * For task Blocked by / Blocking: add these task IDs without replacing existing links. Cannot be combined with value fields or option deltas.
+   */
+  add_entity_ids?: string[] | null;
+  /**
+   * For task Blocked by / Blocking: remove these task IDs without replacing other links. Cannot be combined with value fields or option deltas.
+   */
+  remove_entity_ids?: string[] | null;
   /**
    * For single link properties.
    */

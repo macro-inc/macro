@@ -4,7 +4,7 @@ import type {
   SerializedLexicalNode,
 } from 'lexical';
 import { describe, expect, it } from 'vitest';
-import sharedDatabaseGrammar from '../../../crates/import_notion/fixtures/database_occurrences.md?raw';
+import sharedDatabaseGrammar from '../../../crates/importers/import_notion/outbound/fixtures/database_occurrences.md?raw';
 import {
   notionMarkdownToLoroSnapshot,
   notionMarkdownToSerializedEditorState,

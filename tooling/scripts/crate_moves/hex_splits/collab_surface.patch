@@ -1,0 +1,356 @@
+diff --git a/crates/documents/collab_surface/AGENTS.md b/crates/documents/collab_surface/AGENTS.md
+index 136faad34ab..e1f25821881 100644
+--- a/crates/documents/collab_surface/AGENTS.md
++++ b/crates/documents/collab_surface/AGENTS.md
+@@ -28,6 +28,12 @@ table.
+ 
+ ## Boundaries
+ 
++- `collab_surface_core` owns models, receipts-based parent policy, lifecycle
++  services and tokens. It uses `entity_access_core` directly for the same receipts.
++- Token claims come directly from `document_permission_types`; the old
++  `shared_types::document` path reexports the same declaration.
++- `collab_surface_inbound` owns the router and its transparent HTTP rejection;
++  `collab_surface_outbound` owns storage and sync/lexical initialization.
+ - Depends on (by feature): `entity_access` (ports), `macro_authorization`
+   (inbound), `lexical_client` + `sync_service_client` (outbound init using default snapshot options),
+   `macro_db_client` (postgres).
+@@ -48,8 +54,10 @@ table.
+ 
+ ## Checks
+ 
+-- `cargo test -p collab_surface` (`SQLX_OFFLINE` unset; exercises
+-  `outbound/src/pg_collab_surface_repo/test.rs` against MacroDB).
++- `cargo test -p collab_surface_core --all-features` for policy/lifecycle/token cases.
++- Check `collab_surface_inbound` independently; it has no unit tests currently.
++- `cargo test -p collab_surface_outbound --features postgres` (`SQLX_OFFLINE`
++  unset, verified owned MacroDB), plus facade feature checks and each caller.
+ 
+ ## Gotchas
+ 
+diff --git a/crates/documents/collab_surface/core/AGENTS.md b/crates/documents/collab_surface/core/AGENTS.md
+index 5f25dc98354..9eac2ac9094 100644
+--- a/crates/documents/collab_surface/core/AGENTS.md
++++ b/crates/documents/collab_surface/core/AGENTS.md
+@@ -6,7 +6,8 @@ Part of `collab_surface` (see [the family's AGENTS.md](../AGENTS.md)): the domai
+ 
+ ## Boundaries
+ 
+-- Depends on: nothing in the family.
++- Depends on: no family adapters; `document_permission_types` owns the shared
++  JWT claims declaration also reexported by `shared_types::document`.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
+ 
+ ## Checks
+diff --git a/crates/documents/collab_surface/core/Cargo.toml b/crates/documents/collab_surface/core/Cargo.toml
+index 753ea72ab62..b7bb9bf3f23 100644
+--- a/crates/documents/collab_surface/core/Cargo.toml
++++ b/crates/documents/collab_surface/core/Cargo.toml
+@@ -5,22 +5,22 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-inbound = ["dep:utoipa", "entity_access/inbound", "ports"]
++inbound = ["dep:utoipa", "entity_access_core/inbound", "ports"]
+ outbound = ["ports"]
+-ports = ["dep:entity_access", "dep:tracing"]
++ports = ["dep:entity_access_core", "dep:tracing"]
+ postgres = ["outbound"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ chrono = { workspace = true, features = ["serde"] }
+-entity_access = { workspace = true, optional = true, features = ["ports"] }
++entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
+ entity_kind = { workspace = true }
+ macro_sync_service_jwt = { workspace = true }
+ macro_user_id = { workspace = true }
+ permissions_types = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+-shared_types = { workspace = true }
++document_permission_types = { workspace = true, default-features = false }
+ thiserror = { workspace = true }
+ tokio = { workspace = true }
+ tracing = { workspace = true, optional = true }
+diff --git a/crates/documents/collab_surface/core/src/lib.rs b/crates/documents/collab_surface/core/src/lib.rs
+index 7f79d219d71..56b4a78f0c5 100644
+--- a/crates/documents/collab_surface/core/src/lib.rs
++++ b/crates/documents/collab_surface/core/src/lib.rs
+@@ -1,26 +1,6 @@
+ #![deny(missing_docs)]
+-//! Collab surfaces: stable ids for arbitrary collaborative markdown surfaces,
+-//! following the hexagonal architecture pattern.
+-//!
+-//! A collab surface gives any markdown UI (an input box, a message editor, a
+-//! task field) its own Loro CRDT session in sync-service, independent of the
+-//! `Document` table. The CRDT is the durable source of truth for content; the
+-//! `collab_surfaces` table records only existence, the parent entity, and
+-//! lifecycle state.
+-//!
+-//! A surface has no owner: it is a shared fixture of its parent entity (e.g. a
+-//! channel's shared input box). All authorization — creating a surface,
+-//! minting a sync-service connection token, deleting — derives from the
+-//! caller's access to the parent entity.
+-//!
+-//! # Architecture
+-//!
+-//! - **domain**: domain models, ports, and the service implementation.
+-//! - **inbound**: driving adapters (Axum HTTP router).
+-//! - **outbound**: driven adapters (Postgres repository, lexical/sync-service
+-//!   initializer).
+-//!
+-//! Domain layer: models, ports, and the collab-surface service.
++//! Collaborative surface models, parent-derived policy, lifecycle services, and tokens.
++//! Storage, initialization and HTTP adapters live in sibling crates.
+ 
+ pub mod models;
+ #[cfg(feature = "ports")]
+diff --git a/crates/documents/collab_surface/core/src/ports.rs b/crates/documents/collab_surface/core/src/ports.rs
+index 9b176ee0a13..713c8500cd2 100644
+--- a/crates/documents/collab_surface/core/src/ports.rs
++++ b/crates/documents/collab_surface/core/src/ports.rs
+@@ -1,6 +1,6 @@
+ //! Ports (trait contracts) for the collab-surface domain.
+ 
+-use entity_access::domain::models::{AnyEntityPermission, EntityAccessReceipt};
++use entity_access_core::models::{AnyEntityPermission, EntityAccessReceipt};
+ use entity_kind::Entity;
+ use macro_sync_service_jwt::DocumentPermissionToken;
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/documents/collab_surface/core/src/service.rs b/crates/documents/collab_surface/core/src/service.rs
+index 12622b9f67a..47952b82bf5 100644
+--- a/crates/documents/collab_surface/core/src/service.rs
++++ b/crates/documents/collab_surface/core/src/service.rs
+@@ -5,7 +5,7 @@ mod test;
+ 
+ use std::sync::Arc;
+ 
+-use entity_access::domain::models::{AnyEntityPermission, EntityAccessReceipt};
++use entity_access_core::models::{AnyEntityPermission, EntityAccessReceipt};
+ use entity_kind::{Entity, EntityType};
+ use macro_sync_service_jwt::DocumentPermissionToken;
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/documents/collab_surface/core/src/service/test.rs b/crates/documents/collab_surface/core/src/service/test.rs
+index 4c5eb81e51f..809b466e956 100644
+--- a/crates/documents/collab_surface/core/src/service/test.rs
++++ b/crates/documents/collab_surface/core/src/service/test.rs
+@@ -1,7 +1,7 @@
+ use std::sync::Arc;
+ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+ 
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AnyEntityPermission, EntityAccessReceipt, EntityPermission, ParticipantRole,
+ };
+ use entity_kind::EntityType;
+@@ -37,7 +37,7 @@ fn receipt_for(
+ ) -> EntityAccessReceipt<AnyEntityPermission> {
+     EntityAccessReceipt::try_new_authenticated_user(
+         user(user_id),
+-        entity_access::domain::models::Entity {
++        entity_access_core::models::Entity {
+             entity_id: entity_id.to_string(),
+             entity_type,
+         },
+diff --git a/crates/documents/collab_surface/core/src/service/test/form_surfaces.rs b/crates/documents/collab_surface/core/src/service/test/form_surfaces.rs
+index c3141cb6420..ec98ee16da4 100644
+--- a/crates/documents/collab_surface/core/src/service/test/form_surfaces.rs
++++ b/crates/documents/collab_surface/core/src/service/test/form_surfaces.rs
+@@ -314,7 +314,7 @@ async fn a_form_surface_token_requires_edit_on_the_form() {
+             .mint_token(&user("macro|a@b.c"), form_receipt(id, allowed), id)
+             .await
+             .unwrap();
+-        let claims: shared_types::document::DocumentPermissionsToken =
++        let claims: document_permission_types::DocumentPermissionsToken =
+             macro_sync_service_jwt::decode(token.as_str(), SECRET).unwrap();
+         assert_eq!(claims.document_id, id.to_string());
+         assert_eq!(claims.access_level, allowed);
+@@ -328,8 +328,8 @@ async fn an_anonymous_visitor_never_gets_a_form_surface_token() {
+     let svc = service_with(repo, MockSurfaceInitializer::new());
+     // A public form resolves View for an anonymous visitor.
+     let anonymous = EntityAccessReceipt::try_new(
+-        entity_access::domain::models::EntityAccessAuth::Unauthenticated,
+-        entity_access::domain::models::Entity {
++        entity_access_core::models::EntityAccessAuth::Unauthenticated,
++        entity_access_core::models::Entity {
+             entity_id: id.to_string(),
+             entity_type: EntityType::Form,
+         },
+@@ -365,7 +365,7 @@ async fn other_parents_keep_view_tokens() {
+         .mint_token(&user("macro|a@b.c"), receipt, id)
+         .await
+         .unwrap();
+-    let claims: shared_types::document::DocumentPermissionsToken =
++    let claims: document_permission_types::DocumentPermissionsToken =
+         macro_sync_service_jwt::decode(token.as_str(), SECRET).unwrap();
+     assert_eq!(claims.access_level, AccessLevel::View);
+ }
+diff --git a/crates/documents/collab_surface/core/src/service/test/owned.rs b/crates/documents/collab_surface/core/src/service/test/owned.rs
+index cdf19e8abcb..fc877b5fd2f 100644
+--- a/crates/documents/collab_surface/core/src/service/test/owned.rs
++++ b/crates/documents/collab_surface/core/src/service/test/owned.rs
+@@ -102,7 +102,7 @@ async fn the_public_api_mints_tokens_for_an_owned_surface() {
+         .mint_token(&user("macro|a@b.c"), initiative_receipt(id), id)
+         .await
+         .unwrap();
+-    let claims: shared_types::document::DocumentPermissionsToken =
++    let claims: document_permission_types::DocumentPermissionsToken =
+         macro_sync_service_jwt::decode(token.as_str(), SECRET).unwrap();
+     assert_eq!(claims.document_id, id.to_string());
+     assert_eq!(claims.access_level, AccessLevel::Edit);
+diff --git a/crates/documents/collab_surface/core/src/service/test/tokens.rs b/crates/documents/collab_surface/core/src/service/test/tokens.rs
+index 13b5e8dc5f0..34d41364581 100644
+--- a/crates/documents/collab_surface/core/src/service/test/tokens.rs
++++ b/crates/documents/collab_surface/core/src/service/test/tokens.rs
+@@ -30,7 +30,7 @@ async fn mint_token_maps_channel_role_to_edit() {
+         .await
+         .unwrap();
+ 
+-    let claims: shared_types::document::DocumentPermissionsToken =
++    let claims: document_permission_types::DocumentPermissionsToken =
+         macro_sync_service_jwt::decode(token.as_str(), SECRET).unwrap();
+     assert_eq!(claims.document_id, surface.id.to_string());
+     assert_eq!(claims.access_level, AccessLevel::Edit);
+@@ -202,7 +202,7 @@ async fn parent_comment_access_mints_a_read_only_token() {
+             .mint_token(&user("macro|a@b.c"), receipt(parent), id)
+             .await
+             .unwrap();
+-        let claims: shared_types::document::DocumentPermissionsToken =
++        let claims: document_permission_types::DocumentPermissionsToken =
+             macro_sync_service_jwt::decode(token.as_str(), SECRET).unwrap();
+         assert_eq!(claims.document_id, id.to_string());
+         assert_eq!(claims.access_level, minted, "{parent:?}");
+diff --git a/crates/documents/collab_surface/core/src/token.rs b/crates/documents/collab_surface/core/src/token.rs
+index 785707440bd..e743c6c5096 100644
+--- a/crates/documents/collab_surface/core/src/token.rs
++++ b/crates/documents/collab_surface/core/src/token.rs
+@@ -1,7 +1,7 @@
+ //! Minting sync-service connection tokens for collab surfaces.
+ //!
+ //! A surface token is the same JWT shape the sync service already validates
+-//! for documents ([`shared_types::document::DocumentPermissionsToken`], signed with
++//! for documents ([`document_permission_types::DocumentPermissionsToken`], signed with
+ //! the shared `document_permission_jwt` secret): the worker string-compares
+ //! the `document_id` claim against its session key, so a surface id flows
+ //! through the existing claim unchanged. Deliberately not lifted into
+@@ -10,12 +10,12 @@
+ 
+ use std::time::{SystemTime, UNIX_EPOCH};
+ 
+-use entity_access::domain::models::EntityPermission;
++use document_permission_types::DocumentPermissionsToken;
++use entity_access_core::models::EntityPermission;
+ use entity_kind::EntityType;
+ use macro_sync_service_jwt::{DocumentPermissionToken, ISSUER, TOKEN_TTL_SECS};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use permissions_types::share_permission::access_level::AccessLevel;
+-use shared_types::document::DocumentPermissionsToken;
+ 
+ use crate::models::CollabSurfaceError;
+ 
+diff --git a/crates/documents/collab_surface/inbound/src/axum_router.rs b/crates/documents/collab_surface/inbound/src/axum_router.rs
+index 2e9210f5387..a730f07e9f7 100644
+--- a/crates/documents/collab_surface/inbound/src/axum_router.rs
++++ b/crates/documents/collab_surface/inbound/src/axum_router.rs
+@@ -270,7 +270,7 @@ pub async fn ensure_surface_handler<S, Eas, Auth>(
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     Path(SurfaceIdParams { id }): Path<SurfaceIdParams>,
+     Json(req): Json<EnsureCollabSurfaceRequest>,
+-) -> Result<Json<CollabSurfaceResponse>, CollabSurfaceError>
++) -> Result<Json<CollabSurfaceResponse>, CollabSurfaceRejection>
+ where
+     S: CollabSurfaceService,
+     Eas: EntityAccessService,
+@@ -313,7 +313,7 @@ pub async fn get_surface_handler<S, Eas, Auth>(
+     State(state): State<CollabSurfaceRouterState<S, Eas, Auth>>,
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     Path(SurfaceIdParams { id }): Path<SurfaceIdParams>,
+-) -> Result<Json<CollabSurfaceResponse>, CollabSurfaceError>
++) -> Result<Json<CollabSurfaceResponse>, CollabSurfaceRejection>
+ where
+     S: CollabSurfaceService,
+     Eas: EntityAccessService,
+@@ -353,7 +353,7 @@ pub async fn mint_token_handler<S, Eas, Auth>(
+     State(state): State<CollabSurfaceRouterState<S, Eas, Auth>>,
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     Path(SurfaceIdParams { id }): Path<SurfaceIdParams>,
+-) -> Result<Json<CollabSurfaceTokenResponse>, CollabSurfaceError>
++) -> Result<Json<CollabSurfaceTokenResponse>, CollabSurfaceRejection>
+ where
+     S: CollabSurfaceService,
+     Eas: EntityAccessService,
+@@ -394,7 +394,7 @@ pub async fn delete_surface_handler<S, Eas, Auth>(
+     State(state): State<CollabSurfaceRouterState<S, Eas, Auth>>,
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     Path(SurfaceIdParams { id }): Path<SurfaceIdParams>,
+-) -> Result<StatusCode, CollabSurfaceError>
++) -> Result<StatusCode, CollabSurfaceRejection>
+ where
+     S: CollabSurfaceService,
+     Eas: EntityAccessService,
+@@ -413,9 +413,15 @@ where
+     Ok(StatusCode::NO_CONTENT)
+ }
+ 
+-impl IntoResponse for CollabSurfaceError {
++/// HTTP rejection retaining the domain error and its existing response mapping.
++#[derive(Debug, thiserror::Error)]
++#[error(transparent)]
++pub struct CollabSurfaceRejection(#[from] pub CollabSurfaceError);
++
++impl IntoResponse for CollabSurfaceRejection {
+     fn into_response(self) -> axum::response::Response {
+-        let status_code = match &self {
++        let error = self.0;
++        let status_code = match &error {
+             CollabSurfaceError::NotFound | CollabSurfaceError::ParentNotFound => {
+                 StatusCode::NOT_FOUND
+             }
+@@ -426,9 +432,9 @@ impl IntoResponse for CollabSurfaceError {
+             CollabSurfaceError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+         };
+ 
+-        let message = match &self {
++        let message = match &error {
+             CollabSurfaceError::Internal(_) => {
+-                tracing::error!(error=?self, "collab surface internal server error");
++                tracing::error!(error=?error, "collab surface internal server error");
+                 "internal server error".to_string()
+             }
+             error => error.to_string(),
+diff --git a/crates/documents/collab_surface/src/lib.rs b/crates/documents/collab_surface/src/lib.rs
+index 23db12f05c9..5b18cbd9ba7 100644
+--- a/crates/documents/collab_surface/src/lib.rs
++++ b/crates/documents/collab_surface/src/lib.rs
+@@ -1,10 +1,24 @@
+ #![deny(missing_docs)]
+-//! Facade over the split `collab_surface` crates, kept so imports such as
+-//! `collab_surface::domain::...` keep working. New code should depend on the layer it
+-//! needs:
+-//! - `collab_surface_core`: the domain: models, ports and services. No I/O.
+-//! - `collab_surface_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+-//! - `collab_surface_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
++//! Collab surfaces: stable ids for arbitrary collaborative markdown surfaces,
++//! following the hexagonal architecture pattern.
++//!
++//! A collab surface gives any markdown UI (an input box, a message editor, a
++//! task field) its own Loro CRDT session in sync-service, independent of the
++//! `Document` table. The CRDT is the durable source of truth for content; the
++//! `collab_surfaces` table records only existence, the parent entity, and
++//! lifecycle state.
++//!
++//! A surface has no owner: it is a shared fixture of its parent entity (e.g. a
++//! channel's shared input box). All authorization — creating a surface,
++//! minting a sync-service connection token, deleting — derives from the
++//! caller's access to the parent entity.
++//!
++//! # Architecture
++//!
++//! - **domain**: domain models, ports, and the service implementation.
++//! - **inbound**: driving adapters (Axum HTTP router).
++//! - **outbound**: driven adapters (Postgres repository, lexical/sync-service
++//!   initializer).
+ 
+ /// The domain: models, ports and services. No I/O (`collab_surface_core`).
+ pub use collab_surface_core as domain;

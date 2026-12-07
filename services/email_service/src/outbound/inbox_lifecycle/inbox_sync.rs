@@ -13,16 +13,19 @@ mod transaction;
 use crate::outbound::email_api::GmailApi;
 use crate::outbound::message_labels::gmail_ops::PgGmailOps;
 use crate::outbound::persistence_error::InboxPersistenceError;
-use email::domain::mailbox::inbox_sync::*;
-use email_api_client::domain::models::EmailApiError;
+use email_api_client_core::models::EmailApiError;
+use email_core::mailbox::inbox_sync::*;
+use email_types::api::refresh::RefreshEmailEvent;
+use email_types::gmail::inbox_sync::InboxSyncPubsubMessage;
+use email_types::service::link::Link;
 use futures::future::BoxFuture;
-use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker};
 use macro_user_id::user_id::MacroUserIdStr;
-use models_email::api::refresh::RefreshEmailEvent;
-use models_email::gmail::inbox_sync::InboxSyncPubsubMessage;
-use models_email::service::link::Link;
 use sqlx::PgPool;
 use uuid::Uuid;
+use {
+    macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent,
+    macro_event_broker_core::MacroEventBroker,
+};
 
 pub(crate) type InboxSync =
     InboxSyncService<PgGmailOps, PgInboxSync, GmailInboxSync, InboxSyncSqs, InboxSyncEffects>;
@@ -35,8 +38,8 @@ pub(crate) struct GmailInboxSync(pub GmailApi);
 pub(crate) struct InboxSyncSqs(pub sqs_client::SQS);
 #[derive(Clone)]
 pub(crate) struct InboxSyncEffects {
-    pub gmail_history: email::domain::mailbox::gmail_history::GmailHistoryService<
-        email::outbound::mailbox_pg::PgMailboxSync,
+    pub gmail_history: email_core::mailbox::gmail_history::GmailHistoryService<
+        email_outbound::mailbox_pg::PgMailboxSync,
     >,
     pub invitation_extractor: crate::composition::workers::EmailInvitationExtractor,
     pub db: PgPool,
@@ -48,8 +51,8 @@ pub(crate) struct InboxSyncEffects {
     pub connection_gateway_client: connection_gateway_client::client::ConnectionGatewayClient,
     pub dss_client: document_storage_service_client::DocumentStorageServiceClient,
     pub system_properties_service: std::sync::Arc<
-        system_properties::SystemPropertiesServiceImpl<
-            system_properties::PgSystemPropertiesRepository,
+        system_properties_core::service::SystemPropertiesServiceImpl<
+            system_properties_outbound::pgpool::PgSystemPropertiesRepository,
         >,
     >,
     pub macro_event_broker: crate::composition::workers::PubSubEventBroker,
@@ -92,7 +95,7 @@ impl InboxSyncQueue for InboxSyncSqs {
 
     async fn enqueue_backfill(
         &self,
-        message: models_email::service::backfill::BackfillPubsubMessage,
+        message: email_types::service::backfill::BackfillPubsubMessage,
     ) -> Result<(), Self::Err> {
         self.0
             .enqueue_email_backfill_message(message)
@@ -136,14 +139,14 @@ impl InboxSyncImportGmail for GmailInboxSync {
     fn catalog(
         &self,
         link: Uuid,
-    ) -> BoxFuture<'_, Result<Vec<models_email::service::label::Label>, EmailApiError>> {
+    ) -> BoxFuture<'_, Result<Vec<email_types::service::label::Label>, EmailApiError>> {
         Box::pin(self.0.list_labels(link))
     }
     fn changes<'a>(
         &'a self,
         link: Uuid,
-        cursor: &'a email_api_client::domain::models::SyncCursor,
-    ) -> BoxFuture<'a, Result<email_api_client::domain::models::ChangeBatch, EmailApiError>> {
+        cursor: &'a email_api_client_core::models::SyncCursor,
+    ) -> BoxFuture<'a, Result<email_api_client_core::models::ChangeBatch, EmailApiError>> {
         Box::pin(self.0.list_changes(link, cursor))
     }
     fn message<'a>(
@@ -152,7 +155,7 @@ impl InboxSyncImportGmail for GmailInboxSync {
         provider: &'a str,
     ) -> BoxFuture<
         'a,
-        Result<Option<email_api_client::domain::models::MessageWithCalendarParts>, EmailApiError>,
+        Result<Option<email_api_client_core::models::MessageWithCalendarParts>, EmailApiError>,
     > {
         Box::pin(self.0.get_message(link, provider))
     }
@@ -162,7 +165,7 @@ impl InboxSyncImportGmail for GmailInboxSync {
         provider: &'a str,
     ) -> BoxFuture<
         'a,
-        Result<Vec<email_api_client::domain::models::MessageWithCalendarParts>, EmailApiError>,
+        Result<Vec<email_api_client_core::models::MessageWithCalendarParts>, EmailApiError>,
     > {
         Box::pin(self.0.get_thread(link, provider))
     }

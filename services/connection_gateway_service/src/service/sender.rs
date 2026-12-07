@@ -8,8 +8,8 @@ use crate::model::sender::MessageReceipt;
 use crate::service::connection::SendOutcome;
 use crate::service::redis::MessageWithConnection;
 use anyhow::Result;
+use entity_kind::{Entity, EntityType};
 use futures::future::join_all;
-use model_entity::{Entity, EntityType};
 use redis::aio::MultiplexedConnection;
 use std::collections::HashMap;
 use std::time::Instant;
@@ -17,6 +17,25 @@ use std::time::Instant;
 pub struct Delivery {
     pub user_id: String,
     pub active: bool,
+}
+
+/// The publishes of one send that failed.
+#[derive(Debug)]
+struct PublishFailures<'a> {
+    failed: usize,
+    first: &'a anyhow::Error,
+}
+
+/// The failures among `results`, counted so a send logs them once: a send to
+/// an entity with many entries otherwise logs a line per entry when Redis
+/// stalls.
+fn publish_failures(results: &[Result<Delivery>]) -> Option<PublishFailures<'_>> {
+    let mut errors = results.iter().filter_map(|result| result.as_ref().err());
+    let first = errors.next()?;
+    Some(PublishFailures {
+        failed: 1 + errors.count(),
+        first,
+    })
 }
 
 // A user entity's id is an email: record only a non-user entity's id.
@@ -89,6 +108,7 @@ where
     fields(
         local_connection_count = local_connections.len(),
         remote_connection_count = remote_connections.len(),
+        remote_publish_failures = tracing::field::Empty,
     )
 )]
 async fn send_messages_to_connections(
@@ -139,10 +159,7 @@ async fn send_messages_to_connections(
                     connection_id: connection.connection_id.clone(),
                 },
             )
-            .await
-            .inspect_err(|e| {
-                tracing::error!(error=?e, "failed to publish message to redis");
-            })?;
+            .await?;
 
             tracing::trace!(
                 "sent message to connection through redis in {:?}",
@@ -164,6 +181,15 @@ async fn send_messages_to_connections(
     // connections beside it or discard the receipts they produced.
     let local_results = join_all(local_send_futures).await;
     let remote_results = join_all(remote_send_futures).await;
+    if let Some(failures) = publish_failures(&remote_results) {
+        tracing::Span::current().record("remote_publish_failures", failures.failed);
+        tracing::error!(
+            error = ?failures.first,
+            failed = failures.failed,
+            remote_connection_count = remote_results.len(),
+            "failed to publish message to redis"
+        );
+    }
 
     let mut receipts: HashMap<String, MessageReceipt> = HashMap::new();
 
@@ -189,3 +215,6 @@ async fn send_messages_to_connections(
 
     receipts.into_values().collect()
 }
+
+#[cfg(test)]
+mod test;
