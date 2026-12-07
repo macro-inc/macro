@@ -418,7 +418,13 @@ export function EmailList(props: EmailListProps) {
       grid()?.focus();
     },
     onEmailTrash: paneThread.trashed,
-    restoreRowFocus: paneThread.restoreRowFocus,
+    restoreRowFocus: (rowId) => {
+      paneThread.restoreRowFocus(rowId);
+      const restored = list.focus.result();
+      if (restored?.key === rowId) {
+        virtualizer()?.scrollToIndex(restored.index, { align: 'nearest' });
+      }
+    },
     openEntity: paneThread.openEntity,
     restoreFocus: restoreListFocus,
     focusScope: () => {
