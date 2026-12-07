@@ -739,8 +739,8 @@ gen-database-sql-types:
 
 # Regenerate src/lib/core/pptx-engine/generated/types.ts from pptx_engine's
 # wire types with specta. Run after changing any type the presentation
-# worker reads or sends (see crates/pptx_engine/src/wasm.rs); biome reformats
-# specta's output as in gen-agent-fold-types.
+# worker reads or sends (see crates/engines/pptx/pptx_engine/src/wasm.rs).
+# Biome reformats specta's output as in gen-agent-fold-types.
 gen-pptx-engine-types:
     cargo run -p pptx_native_engine --features typescript --bin pptx_engine_types
     bunx biome format --write {{justfile_directory()}}/src/lib/core/pptx-engine/generated/types.ts

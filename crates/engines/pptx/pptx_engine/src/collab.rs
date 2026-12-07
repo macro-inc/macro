@@ -280,6 +280,16 @@ impl From<TextChange> for CollabChange {
     }
 }
 
+/// The flattened wire object's index signature covers the named text map too.
+#[cfg(feature = "typescript")]
+#[derive(Serialize, specta::Type)]
+#[serde(untagged)]
+#[expect(dead_code, reason = "used only to describe the TypeScript wire type")]
+enum EntryMap {
+    Strings(BTreeMap<String, String>),
+    Texts(BTreeMap<String, TextEntry>),
+}
+
 /// A collaborative presentation's maps: container → key → value, and the
 /// shared texts (format 2).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -291,6 +301,7 @@ impl From<TextChange> for CollabChange {
 pub struct Entries {
     /// The string maps.
     #[serde(flatten)]
+    #[cfg_attr(feature = "typescript", specta(type = BTreeMap<String, EntryMap>))]
     pub maps: BTreeMap<String, BTreeMap<String, String>>,
     /// The shared texts by key.
     #[serde(

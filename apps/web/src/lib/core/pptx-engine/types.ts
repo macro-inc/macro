@@ -28,14 +28,14 @@ export type TextDeltaOp = DeltaOp;
 /** `setHeaderFooter`'s fields. */
 export type HeaderFooterPatch = Omit<
   Extract<EditOp, { op: 'setHeaderFooter' }>,
-  'op'
->;
+  'op' | 'dateFormat'
+> & { dateFormat?: DateFormat };
 
 /** `setTransition`'s fields. */
 export type TransitionPatch = Omit<
   Extract<EditOp, { op: 'setTransition' }>,
-  'op'
->;
+  'op' | 'kind'
+> & { kind: TransitionKind };
 
 /** The comment operations. */
 export type CommentOp = Extract<

@@ -2207,7 +2207,7 @@ export type EmbeddedFontStatus =
 export type Entries = {
   /**  The shared texts by key. */
   pptxText?: { [key in string]: TextEntry };
-} & { [key in string]: { [key in string]: string } };
+} & { [key in string]: EntryMap };
 
 /**  One entry written (`value`) or deleted (`None`). */
 export type EntryChange = {
@@ -2218,6 +2218,11 @@ export type EntryChange = {
   /**  The new value; absent or null deletes the entry. */
   value?: string | null;
 };
+
+/**  The flattened wire object's index signature covers the named text map too. */
+export type EntryMap =
+  | { [key in string]: string }
+  | { [key in string]: TextEntry };
 
 /**  An equation as laid out, for selecting and editing it. */
 export type EquationLayout = {

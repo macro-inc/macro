@@ -199,8 +199,8 @@ fn generated_code_checks_every_rust_generated_artifact_in_one_job() {
     // Specta runs last: its `cargo run -p` builds resolve features per
     // package and would otherwise make the schema build recompile.
     let order = [
-        "Build schema binaries",
-        "bun run gen-api -- --check",
+        "- name: Build schema binaries",
+        "run: bun run gen-api -- --check",
         "bun run sync-specs",
         "git status --porcelain -- packages/sdk",
         "just gen-agent-fold-types",
@@ -213,7 +213,8 @@ fn generated_code_checks_every_rust_generated_artifact_in_one_job() {
         .iter()
         .map(|needle| {
             generated
-                .find(needle)
+                .lines()
+                .position(|line| line.trim() == *needle)
                 .unwrap_or_else(|| panic!("missing `{needle}`: {generated}"))
         })
         .collect();
