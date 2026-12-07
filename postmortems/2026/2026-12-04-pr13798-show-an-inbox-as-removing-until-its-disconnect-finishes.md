@@ -55,7 +55,7 @@ source: written
 
 # fix(email): show an inbox as removing until its disconnect finishes
 
-[#13798](https://github.com/macro-inc/macro/pull/13798), merged 2026-12-04.
+[#13798](https://github.com/macro-inc/macro/pull/13798), pending merge; written 2026-12-04.
 
 ## Symptom
 
