@@ -54,6 +54,7 @@ import {
 import { mergeCalendarOverlays } from '@app/features/calendar-team/core/merge';
 import { useOpenEventComposer } from '@app/features/calendar-view/components/use-open-event-composer';
 import { TimeTrackingProvider } from '@app/features/time-tracking/time-tracking-provider';
+import { t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
 import { toast } from '@core/component/Toast/Toast';
 import { ScrollIndicators } from '@core/component/VerticalScrollIndicators';
@@ -67,6 +68,7 @@ import {
   onCalendarOccurrenceMoved,
 } from '@queries/calendar/graphql/mutations';
 import {
+  isCalendarEventGone,
   isGuestEditRefused,
   useUpdateCalendarEventMutation,
 } from '@queries/calendar/mutations';
@@ -523,7 +525,11 @@ export function Page(props: {
             toast.failure(guestEditsRestrictedMessage());
             return;
           }
-          toast.failure('Failed to update event', {
+          if (isCalendarEventGone(error)) {
+            toast.failure(t('calendar.previewEventGone'));
+            return;
+          }
+          toast.failure(t('calendar.updateEventFailed'), {
             subtext: error.message,
           });
         },

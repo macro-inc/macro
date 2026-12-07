@@ -49,8 +49,10 @@ impl HomeManagerUnit for SystemctlHomeManager {
 }
 
 /// The status word (`none`, `active`, `needs-switch`, `switch-failed`), or
-/// none when there is no status yet.
-fn status(config: &AgentHomeConfig) -> std::io::Result<Option<String>> {
+/// none when there is no status yet or it is not a regular file. At most
+/// [`MAX_STATUS_BYTES`], through no symlink: the agent can write it. The
+/// hello reads it too.
+pub(crate) fn status(config: &AgentHomeConfig) -> std::io::Result<Option<String>> {
     let (Some(directory), Some(name)) = (
         config.home_status.parent(),
         config

@@ -850,6 +850,19 @@ describe('split router', () => {
     expect(history.entries()).toHaveLength(1);
   });
 
+  it('closes a pane in place of the browser entry that showed it', async () => {
+    const { router, history } = track(setup('/home'));
+    await router.open('/mail', { newPane: true, source: 'pane-1' as PaneId });
+    expect(history.entries()).toHaveLength(2);
+
+    expect(router.close('pane-2' as PaneId, { replace: true })).toBe(true);
+    expect(router.panes()).toEqual(['pane-1']);
+    expect(history.entries().map((entry) => entry.path)).toEqual([
+      '/home',
+      '/home',
+    ]);
+  });
+
   it('keeps the hash of the URL it follows through a redirect', () => {
     const { history } = track(
       setup('/home#focus', {
