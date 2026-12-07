@@ -155,3 +155,30 @@ fn debug_redacts_the_bearer() {
 fn local_http() -> McpHttp {
     McpHttp::new(AddressPolicy::AnyAddress).unwrap()
 }
+
+#[test]
+fn a_refresh_the_vendor_refuses_for_good_needs_the_owner() {
+    // Linear's answer in prod (2026-12-07) once it forgot the client Macro
+    // registered for a grant: every refresh after it fails the same way.
+    let forgotten = AuthError::TokenRefreshFailed(
+        "Server returned error response: invalid_client: Client not found".to_owned(),
+    );
+    assert!(needs_reauthorization(&forgotten));
+    assert!(needs_reauthorization(&AuthError::TokenRefreshFailed(
+        "Server returned error response: unauthorized_client".to_owned()
+    )));
+    assert!(needs_reauthorization(&AuthError::AuthorizationRequired));
+}
+
+#[test]
+fn a_refresh_that_may_work_next_time_does_not() {
+    assert!(!needs_reauthorization(&AuthError::TokenRefreshFailed(
+        "Server returned error response: temporarily_unavailable".to_owned()
+    )));
+    assert!(!needs_reauthorization(&AuthError::TokenRefreshFailed(
+        "Request failed: connection reset".to_owned()
+    )));
+    assert!(!needs_reauthorization(&AuthError::InternalError(
+        "invalid_client in a store error".to_owned()
+    )));
+}
