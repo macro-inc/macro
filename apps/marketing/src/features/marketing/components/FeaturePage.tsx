@@ -245,7 +245,7 @@ export function FeaturePageFaq(props: {
                 <span>{item.q}</span>
                 <CaretDown aria-hidden="true" />
               </summary>
-              <p class="feature-page-faq__answer">{item.a}</p>
+              <div class="feature-page-faq__answer">{item.a}</div>
             </details>
           )}
         </For>
