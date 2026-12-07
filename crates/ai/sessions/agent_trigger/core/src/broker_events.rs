@@ -614,6 +614,7 @@ impl MacroEvent for AgentSessionMacroEvent {
 #[must_use]
 pub fn posted_from_channel_event(posted: &ChannelMessagePostedMetadata) -> MessagePostedMetadata {
     MessagePostedMetadata {
+        silent: false,
         parent: MessageParent::Channel(posted.channel_id),
         message_id: posted.message_id,
         thread_id: posted.thread_id,

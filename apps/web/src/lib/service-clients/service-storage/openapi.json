@@ -63159,6 +63159,10 @@
             "type": ["string", "null"],
             "format": "uuid",
             "description": "Root identifier for a reply; absent for a root."
+          },
+          "triggered_by": {
+            "type": ["string", "null"],
+            "description": "User whose invocation produced a bot's attachments: the message's\n`triggered_by` when its own bot sender added them."
           }
         }
       },
@@ -63549,6 +63553,10 @@
             "type": ["string", "null"],
             "format": "uuid",
             "description": "Root identifier for a reply; absent for a root."
+          },
+          "triggered_by": {
+            "type": ["string", "null"],
+            "description": "User whose invocation produced a bot's post; absent for a person's\npost, an autonomous bot's, and facts published before it was added."
           }
         }
       },
@@ -63829,6 +63837,10 @@
           "sender": {
             "$ref": "#/components/schemas/ChannelSender",
             "description": "Author, including bot principals."
+          },
+          "silent": {
+            "type": "boolean",
+            "description": "Posted without notifying anyone (`PostMessageNotificationPolicy::Silent`).\nAn agent's silent post is not news yet: a placeholder or a step on the\nway, whose finished reply arrives later as `completed_reply`."
           },
           "thread_id": {
             "type": ["string", "null"],
