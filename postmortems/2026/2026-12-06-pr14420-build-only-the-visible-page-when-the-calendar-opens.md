@@ -4,7 +4,7 @@ title: "fix(calendar): build only the visible page when the calendar opens"
 date: 2026-12-06
 area: "calendar"
 crates:
-  - "apps/web"
+  - "web"
 paths:
   - ".agents/skills/instrumentation/SKILL.md"
   - "apps/web/src/features/calendar-view/components/Workspace.tsx"
@@ -50,9 +50,11 @@ not need.
 ## Fix
 
 `StagedCalendarPages` builds only the visible page when the pager opens, and
-builds the others one per idle callback, nearest first. A page that comes into
-view, by Next, Previous, Today or a swipe, is built in the same update, so no
-frame shows empty. Built pages stay built. Pages built off screen render inside
+builds the others one per idle callback, nearest first. Next, Previous and
+Today build the incoming page in the update that moves to it, so it never
+paints empty. A swipe started before its neighbour is built builds it on the
+first scroll sample that shows any of it; a phone can show that edge empty for
+the frames the mount takes. Built pages stay built. Pages built off screen render inside
 `OutsideFlow`, so their loads no longer hold the view's flow open. Idle builds
 wait while the pager moves, and each is a `calendar.page.build` span in the
 view's trace.
@@ -66,9 +68,10 @@ on dev.
 
 - `page-staging.test.ts` checks the build order and the machine's transitions.
 - `pager.browser.e2e.ts` drives the real pager over real grids with idle time
-  held. The open builds one page. Next, Previous and Today right after open,
-  and swipes at 390 px, never paint a frame without a grid, and no idle build
-  runs while a finger moves the pager.
+  held. The open builds one page. Next, Previous and Today right after open
+  never paint a frame without a grid; swipes at 390 px land on a built page
+  in every sampled frame, and no idle build runs while a finger moves the
+  pager.
 - `flow.test.tsx` checks that a load under `OutsideFlow` never holds the
   enclosing flow open.
 

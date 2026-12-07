@@ -1,5 +1,6 @@
 import '@fontsource-variable/inter';
 import '../../../../index.css';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { queryClient } from '@queries/client';
 import { QueryClientProvider } from '@tanstack/solid-query';
@@ -21,6 +22,7 @@ import type { ScheduleIdle } from '../../primitives/create-page-staging';
 import type { CalendarEvent, CalendarGridPeriodView } from '../../types';
 
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
+applyTheme('Macro Light');
 
 const params = new URLSearchParams(location.search);
 const VIEWS: Record<string, CalendarGridPeriodView> = {
