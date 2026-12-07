@@ -224,6 +224,15 @@ where
             {
                 let mut value: serde_json::Value = serde_json::from_slice(&bytes)
                     .map_err(|error| EgressError::Internal(rootcause::report!(error).into()))?;
+                if matches!(destination, McpDestination::Macro)
+                    && let Err(refusal) = actor::take_code_turn(&mut value, grant.prompter.as_ref())
+                {
+                    tracing::info!(
+                        session = %grant.session,
+                        "refused ExecuteCode for a turn that is not active"
+                    );
+                    return Ok(tool_result_response(rpc.id, refusal.into()));
+                }
                 let public = matches!(destination, McpDestination::Macro)
                     && rpc.method == "tools/call"
                     && !spends_owner_access(

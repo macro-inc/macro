@@ -1,5 +1,6 @@
 import '@app/index.css';
 import { createNotificationSource } from '@app/features/notifications/notification-source';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
@@ -13,6 +14,7 @@ import type {
   QuickAccessList,
 } from '@core/context/quickAccess/types';
 import { UserContextProvider } from '@core/context/user';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createBlockOrchestrator } from '@core/orchestrator';
 import { useListKeyBindings } from '@core/util/useListKeyBindings';
 import { Property } from '@property';
@@ -24,7 +26,10 @@ import { QueryClientProvider } from '@tanstack/solid-query';
 import { ImperativeDialogHost } from '@ui';
 import { createSignal, type ParentProps } from 'solid-js';
 import { render } from 'solid-js/web';
+import { TaskBoardProperty } from '../../tasks-view/components/task-board-property';
+import { ListPropertyValue } from '../component/ListPropertyValue';
 import { SYSTEM_PROPERTY_IDS } from '../constants';
+import { PropertiesProvider } from '../context/PropertiesContext';
 import { EntityPropertyEditor } from '../editor/entity-property-editor';
 import type { EntityProperty, PropertyApiValues } from '../types';
 
@@ -136,7 +141,80 @@ function AppState(props: ParentProps) {
   );
 }
 
+function ProjectFilterFixture() {
+  const [filtered, setFiltered] = createSignal('');
+  const [empty, setEmpty] = createSignal(false);
+  const project = (): EntityProperty => ({
+    ...ASSIGNEES,
+    propertyId: 'project-property',
+    propertyDefinitionId: SYSTEM_PROPERTY_IDS.PROJECT,
+    displayName: 'Project',
+    specificEntityType: 'INITIATIVE',
+    value: empty()
+      ? []
+      : [
+          {
+            entity_id: '0198a1b2-c3d4-7e5f-8061-728394a5b6d1',
+            entity_type: 'INITIATIVE',
+          },
+          {
+            entity_id: '0198a1b2-c3d4-7e5f-8061-728394a5b6d2',
+            entity_type: 'INITIATIVE',
+          },
+        ],
+  });
+  return (
+    <PropertiesProvider
+      entityType="TASK"
+      canEdit={false}
+      properties={() => [project()]}
+      onRefresh={() => {}}
+      onPropertyAdded={() => {}}
+      onPropertyDeleted={() => {}}
+      saveHandler={{ saveProperty: async () => {}, saveDate: async () => {} }}
+    >
+      <section aria-label="List project" class="w-60">
+        <ListPropertyValue
+          property={project()}
+          entityId={TASK_ID}
+          onFilterByEntity={setFiltered}
+        />
+      </section>
+      <section aria-label="List assignee" class="w-60">
+        <ListPropertyValue
+          property={ASSIGNEES}
+          entityId={TASK_ID}
+          onFilterByEntity={setFiltered}
+        />
+      </section>
+      <section aria-label="Board project">
+        <TaskBoardProperty
+          property={project()}
+          taskId={TASK_ID}
+          canEdit={false}
+          onSave={async () => {}}
+          onFilterByEntity={setFiltered}
+        />
+      </section>
+      <section aria-label="Project without filter host" class="w-60">
+        <ListPropertyValue property={project()} entityId={TASK_ID} />
+      </section>
+      <button type="button" onClick={() => setEmpty(true)}>
+        Clear fixture projects
+      </button>
+      <output data-testid="filtered-project">{filtered()}</output>
+    </PropertiesProvider>
+  );
+}
+
 function Fixture() {
+  if (new URLSearchParams(location.search).has('project-filter')) {
+    return (
+      <main class="flex flex-col items-start gap-8 p-8">
+        <ProjectFilterFixture />
+      </main>
+    );
+  }
   return (
     <>
       <main class="flex flex-col items-start gap-8 p-8">
@@ -164,6 +242,8 @@ function Fixture() {
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Fixture root missing');
+document.documentElement.dataset.touchDevice = String(isTouchDevice());
+applyTheme('Macro Light');
 render(
   () => (
     <QueryClientProvider client={queryClient}>

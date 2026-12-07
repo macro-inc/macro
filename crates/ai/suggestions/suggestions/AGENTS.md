@@ -26,6 +26,9 @@ suggestions to `crates/ai/routines/scheduled_action`. Layers: [`core`](core/AGEN
   `starting`). Lock the suggestion row before the run row.
 - A run started with no `sends` gets a `no_send` credential scope; rewriting
   `prompt` or `sends` while a run is unsettled is refused.
+- A run's prompt starts with a mention chip for each item it is about whose
+  kind has one (`core/src/item_mentions.rs`), as the web composer draft
+  does, so the items it calls "attached" can be read.
 - Routine suggestions move only with their routine card
   (`crates/ai/suggestions/suggestions_db_utils`), and every closing path tolerates a missing
   one (drafted by a replica on the previous release).

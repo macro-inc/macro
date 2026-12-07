@@ -524,7 +524,7 @@ export function createCalendarEventFormController(
     replaceState(
       current.allDay
         ? moveAllDayRange(current, start)
-        : moveTimedRange(current, start)
+        : moveTimedRange(current, start, options.clockTimeZone?.())
     );
   };
 

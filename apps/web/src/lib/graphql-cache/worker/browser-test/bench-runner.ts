@@ -9,6 +9,7 @@
  *   node src/lib/graphql-cache/worker/browser-test/bench-runner.ts \
  *     --data <dir with seed.ndjson, foreground.ndjson, meta.json> \
  *     [--profile <browser profile dir>] [--reseed] [--runs 5] [--out results.json]
+ *     [--burst <writes>]
  *
  * The dataset comes from `cargo run -p cache-bench -- generate`. A browser
  * profile keeps the seeded OPFS database between invocations, so cold-open
@@ -39,6 +40,9 @@ const { values: args } = parseArgs({
     headed: { type: 'boolean', default: false },
     'skip-contended': { type: 'boolean', default: false },
     channels: { type: 'boolean', default: false },
+    // Typed searches and visible reads while this many network writes of
+    // seed pages are queued (a boot's refetches); 0 leaves the pass out.
+    burst: { type: 'string', default: '0' },
   },
 });
 if (!args.data) throw new Error('--data is required');
@@ -253,6 +257,14 @@ async function main() {
     context = await chromium.launchPersistentContext(profileDir, {
       headless: !args.headed,
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+      // The page needs nothing but this runner's server: no other host is
+      // reachable.
+      args: [
+        '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1, EXCLUDE [::1]',
+        '--proxy-server=http://127.0.0.1:1',
+        '--proxy-bypass-list=localhost;127.0.0.1;[::1]',
+        '--disable-quic',
+      ],
     });
     await runBench(context, fresh);
   } finally {
@@ -334,6 +346,9 @@ async function runBench(
   const writes: Record<string, number[]> = {};
   const contended: Record<string, number[]> = {};
   const background: number[] = [];
+  const burstReads: Record<string, number[]> = {};
+  const burstWrites: unknown[] = [];
+  const burstCount = Number(args.burst);
   const lifecycle: unknown[] = [];
   const telemetry: unknown[] = [];
   let counts: unknown;
@@ -393,6 +408,26 @@ async function runBench(
       collect(contended, contendedResult.steps);
       background.push(...contendedResult.background);
     }
+    if (burstCount > 0) {
+      // Seed pages from the end, so each run writes pages the cache holds.
+      const candidates = Array.from(
+        { length: seedOps.length },
+        (_, index) =>
+          (((seedOps.length - 1 - index - run) % seedOps.length) +
+            seedOps.length) %
+          seedOps.length
+      );
+      const burstResult = await call<{
+        steps: Step[];
+        readsDoneMs: number;
+        writesMs: number;
+        slowWrites: unknown[];
+      }>(page, 'burst', threads, '/bench-data/seed', candidates, burstCount);
+      collect(burstReads, burstResult.steps);
+      append(burstReads, 'burst.reads.done', burstResult.readsDoneMs);
+      append(burstReads, 'burst.writes.done', burstResult.writesMs);
+      burstWrites.push(burstResult.slowWrites);
+    }
     telemetry.push(await call(page, 'telemetry'));
     await call(page, 'close');
     await page.close();
@@ -403,6 +438,10 @@ async function runBench(
   result.writes = summarize(writes);
   result.contended = summarize(contended);
   result.backgroundHydrate = summarize({ hydrate: background });
+  if (burstCount > 0) {
+    result.burst = summarize(burstReads);
+    result.burstSlowWrites = burstWrites;
+  }
   result.counts = counts;
   result.lifecycle = lifecycle;
   result.telemetry = telemetry;
@@ -411,6 +450,7 @@ async function runBench(
   log('writes', result.writes);
   log('contended', result.contended);
   log('backgroundHydrate', result.backgroundHydrate);
+  if (burstCount > 0) log('burst', result.burst);
   log('counts', counts);
   const out = args.out ?? `${dataDir}/results-${Date.now()}.json`;
   writeFileSync(out, JSON.stringify(result, null, 2));

@@ -21,17 +21,12 @@ use uuid::Uuid;
 /// or open a provider connection, so KMS and the network stay unused.
 fn engine(db: &PgPool) -> Arc<Engine> {
     let repository = Arc::new(PgRepository::new(db.clone()));
-    let kms = aws_sdk_kms::Config::builder()
-        .behavior_version(aws_sdk_kms::config::BehaviorVersion::latest())
-        .region(aws_sdk_kms::config::Region::new("us-east-1"))
-        .build();
     Arc::new(Engine::new(
         VerificationScopeKey::derive("synthetic-internal-key").unwrap(),
         repository.clone(),
-        Arc::new(KmsCipher::new(
-            aws_sdk_kms::Client::from_conf(kms),
-            "alias/unused".into(),
-        )),
+        Arc::new(
+            KmsCipher::new(macro_kms::FakeKms::new(), "alias/unused".parse().unwrap()).unwrap(),
+        ),
         Arc::new(ProtocolTransport::new(
             Connector::new(Default::default()).unwrap(),
         )),

@@ -2057,7 +2057,7 @@ and full notification edge load before the split opens with the same top-level
 read policy. Selecting another channel while that request is pending must cancel
 the pending open; failed lookups must not open a split or mark anything seen.
 
-With unified notifications on, the app-shell Chat badge lights for an unseen
+The app-shell Chat badge lights for an unseen
 top-level message or a mention, thread mentions included: what can make a channel
 unread in the sidebar or show a mention count on its row. A thread reply, a
 reaction, a ping or an invite leaves it dark (see
@@ -2066,12 +2066,7 @@ thread you are part of: the badge stays dark and Notifications lists the reply a
 unread. Then have them mention you in that thread: the badge lights and the
 channel's row shows **1**, under **Unread only** too.
 
-With unified notifications off, the badge uses `ChannelUnreadPresence`: only
-channel IDs and at most one unread top-level message/mention ID/state per channel, with a
-500-channel candidate bound and no history, message previews, or metadata. It
-excludes replies, thread mentions, and reactions, matching the channel-row badges.
-It shares the channel lists' refreshes after notification patches, mark-read, and
-reconnect. Merely rendering that badge, subscribing to realtime notifications,
+Merely rendering that badge, subscribing to realtime notifications,
 or applying local read/done overrides must not start the full `SoupNotifications`
 feed. Check this with document-mention notifications disabled too (the production
 default): mention cleanup must wait until a real data/status reader activates the

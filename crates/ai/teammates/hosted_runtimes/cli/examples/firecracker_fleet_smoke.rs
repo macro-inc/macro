@@ -123,8 +123,10 @@ async fn main() -> Result<(), rootcause::Report> {
     let enrollment = Enrollment {
         computer_id: computer.id,
         generation: hosted_runtimes_core::enrollment::EnrollmentGeneration::new(1),
-        pairing_id: PairingId::new_from_uuid(Uuid::now_v7()),
-        device_secret: DeviceSecret::new("smoke-test-not-a-secret".to_owned()),
+        claim: hosted_runtimes_core::enrollment::EnrollmentClaim::Person {
+            pairing_id: PairingId::new_from_uuid(Uuid::now_v7()),
+            device_secret: DeviceSecret::new("smoke-test-not-a-secret".to_owned()),
+        },
         name: computer.name.clone(),
         deployment: hosted_runtimes_core::enrollment::Deployment {
             environment: hosted_runtimes_core::enrollment::DeploymentEnvironment::Develop,
@@ -136,8 +138,6 @@ async fn main() -> Result<(), rootcause::Report> {
             runtime_bucket_url: Some("https://macro-nix-cache.s3.us-east-1.amazonaws.com".parse()?),
         },
         traceparent: None,
-        role: hosted_runtimes_core::enrollment::ComputerRole::Person,
-        guest_secret: None,
     };
     println!("host {:?}", fleet.host().await?);
 
@@ -297,7 +297,7 @@ struct SmokeEnrollment(Enrollment);
 impl hosted_runtimes_core::ports::FleetEnrollment for SmokeEnrollment {
     async fn claimed(
         &self,
-        _pairing: PairingId,
+        _pairing: Option<PairingId>,
     ) -> Result<bool, hosted_runtimes_core::enrollment::EnrollmentIssueError> {
         Ok(false)
     }

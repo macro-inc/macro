@@ -26,19 +26,22 @@ export function EventRsvpSection(props: {
         <div class="ml-auto flex shrink-0 gap-3 lg:gap-2">
           <EventRsvpChoice
             response="accepted"
-            size={isTouchDevice() ? 'sheet' : props.buttonSize}
+            size={props.buttonSize}
+            sheet={isTouchDevice()}
           >
             {t('calendar.replyYes')}
           </EventRsvpChoice>
           <EventRsvpChoice
             response="tentative"
-            size={isTouchDevice() ? 'sheet' : props.buttonSize}
+            size={props.buttonSize}
+            sheet={isTouchDevice()}
           >
             {t('calendar.replyMaybe')}
           </EventRsvpChoice>
           <EventRsvpChoice
             response="declined"
-            size={isTouchDevice() ? 'sheet' : props.buttonSize}
+            size={props.buttonSize}
+            sheet={isTouchDevice()}
           >
             {t('calendar.replyNo')}
           </EventRsvpChoice>

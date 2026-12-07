@@ -54,6 +54,10 @@ vi.mock('@queries/calendar/mutations', () => ({
     mutateAsync: mocks.inviteGuests,
     isPending: false,
   }),
+  isCalendarEventGone: (error: unknown) =>
+    ['not_found', 'occurrence_not_found'].includes(
+      (error as { code?: string }).code ?? ''
+    ),
   isGuestEditRefused: (error: unknown) =>
     (error as { code?: string }).code === 'guests_cannot_modify',
   serverIssuedEventId: (id: string) =>
@@ -1477,6 +1481,39 @@ describe('closing once a save is queued', () => {
       expect(saved).not.toHaveBeenCalled();
       expect(hook.saveError()).toBeDefined();
       expect(hook.pending()).toBe(false);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('says plainly that an edited event is gone when it was removed elsewhere', async () => {
+    const server = queuedMutation(mocks.updateEvent);
+    const { hook, dispose, saved } = editor({ ...savedEvent, location: '' });
+    try {
+      const saving = hook.save({
+        ...values,
+        title: 'Planning review',
+        location: '',
+        description: '',
+        conferenceChoice: 'none',
+        guestEmails: [],
+      });
+      await server.started;
+
+      server.refuse(
+        Object.assign(
+          new Error(
+            'the targeted occurrence was not found on the recurring event; the calendar was out of date and has been refreshed'
+          ),
+          { code: 'occurrence_not_found' }
+        )
+      );
+      await saving;
+      expect(mocks.failure).toHaveBeenCalledExactlyOnceWith(
+        'This event was deleted or cancelled.'
+      );
+      expect(hook.saveError()).toBe('This event was deleted or cancelled.');
+      expect(saved).not.toHaveBeenCalled();
     } finally {
       dispose();
     }

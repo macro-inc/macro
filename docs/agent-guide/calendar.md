@@ -37,7 +37,7 @@ calendar account metadata and other conferencing providers keep their original U
 - Desktop trackpads and phone swipes use the same native horizontal scroll track.
   Seven stable, fully laid-out frames recycle during movement, and the month/year
   heading follows the viewport centre. Phone snap stops are one page. If a fast
-  touch fling outruns those frames, it stops at the last complete frame while the
+  touch fling outruns those frames, it stops at the last frame in the window while the
   window and lookahead extend, never waiting for settlement or event data.
   Desktop wheel and mouse gestures that stop between pages align to the nearest
   page only after motion is quiet; phone swipes retain native mandatory snapping.
@@ -91,7 +91,9 @@ until the grid replaces it. A local copy, new or moved, shows no
 `Original time` line: the server keeps a time zone on the event, never on its
 occurrences. A refused save shows
 `Failed to create event` or `Failed to update event` afterwards, and a refused
-create leaves the grid. An edit that adds a new Macro call still waits for the
+create leaves the grid. A save, move or Add guests refused because the event or
+occurrence was deleted or cancelled elsewhere shows only `This event was deleted
+or cancelled.` An edit that adds a new Macro call still waits for the
 call to be linked. Over REST the composer closes when the provider answers,
 without waiting for the week to be read again; a create sent before the cache
 has answered a read still shows the same local copy at once, and the copy takes
@@ -261,7 +263,9 @@ View changes remeasure the replacement chip without remounting the editor.
 Closing discards the projection; saving keeps the existing queued-create/update path.
 
 New drafts default to the next half hour for thirty minutes. Supplied ranges stay
-intact. Start changes preserve duration; end changes change duration and an end before
+intact. Start changes preserve duration, measured in the composer's zone, so a
+daylight-saving change only the device has never stretches or shrinks a moved
+event; end changes change duration and an end before
 the start shows the range error. Type clock values, use arrows to step, and
 Enter/Tab to commit. Invalid blur or Escape restores the prior value. Field menus
 consume Escape before the composer closes.
@@ -376,11 +380,15 @@ response and a failed write followed by another click.
 Grid views mount seven stable slots on a wide virtual track. Slots leaving the
 three-page buffer are assigned new dates during scrolling, without changing
 scrollLeft. No finite-ring edge or settlement-only mount queue gates a swipe.
-Every slot renders its real dated grid throughout gestures and loading. FullCalendar
+When the calendar opens only the visible slot builds its grid; the others follow
+one per idle moment while the pager is still, nearest first. Next, Previous and
+Today build their slot before it paints; a swipe builds a slot on the first
+scroll sample that shows any of it. Every built
+slot renders its real dated grid throughout gestures and loading. FullCalendar
 instances survive recycled date assignments and are replaced only when the view type
 changes. Phone Month uses MonthGrid without a hidden FullCalendar. Scroll position
 stays shared. No projected page or separate shared live grid sits behind the real grid.
-Ten exact data ranges stay warm: seven mounted periods and three ahead of the pool.
+Ten exact data ranges stay warm: the seven slots' periods and three ahead of the pool.
 The pool already retains three periods behind the viewport for a reversal. Reversing direction swaps the lookahead; obsolete observers
 release reads unless another consumer needs them. Only idle movement near the
 virtual track's distant boundary recentres its coordinates. Pending
@@ -1327,7 +1335,13 @@ meeting countdown, and flag-gated team sharing. The Settings page places its car
 at Layer depth 2 over the page surface in both themes, including the busy-calendar subpage.
 Its Back action uses the shared circular mobile-header control. Cards use the
 32px radius token and consistent 8px vertical row padding, including account
-connection actions and the Busy calendars drill-in. While a persistent prompt
+connection actions and the Busy calendars drill-in, and every row starts on one
+left edge with its first word or icon: a choice's label, Connect another
+account's plus icon, each busy calendar's checkbox. A row that is one button is
+a `CalendarSettingsButtonRow`, never a button inside a `CalendarSettingsRow`,
+whose padding would add to the button's, and its inset follows the root font
+size as the other rows' does (`settings-rows.browser.e2e.ts` in the calendar
+browser suite checks the edge at a 16px and a 24px root). While a persistent prompt
 such as Enable notifications shows, both pages leave room under their last row
 for it, so that row scrolls above the prompt instead of sitting under it.
 
