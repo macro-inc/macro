@@ -369,7 +369,27 @@ export function SuggestionCard(
   );
 }
 
-/** A compact card for All and Discover. The editor holds the details and inputs. */
+/**
+ * Why a routine drawn from the person's mail is offered: how often it agreed
+ * with what they did (its reason), then the newest mail it would have acted on.
+ */
+function MailEvidence(props: { reason?: string; examples: ReplayExample[] }) {
+  return (
+    <div class="flex min-w-0 flex-col gap-1.5">
+      <Show when={props.reason}>
+        {(reason) => (
+          <p class="text-xs text-pretty text-ink-extra-muted">{reason()}</p>
+        )}
+      </Show>
+      <Examples examples={props.examples} />
+    </div>
+  );
+}
+
+/**
+ * A compact card for All and Discover. The editor holds the details and
+ * inputs; one drawn from the person's mail also shows its evidence.
+ */
 export function CompactSuggestionCard(
   props: Pick<CardHandlers, 'onOpen' | 'onTurnOn'> & {
     model: SuggestionCardModel;
@@ -380,7 +400,20 @@ export function CompactSuggestionCard(
       title={props.model.title}
       surface={props.model.look}
       summary={props.model.summary}
-      notice={<Failure status={props.model.status} />}
+      notice={
+        <>
+          <Show
+            when={
+              props.model.examples?.length ? props.model.examples : undefined
+            }
+          >
+            {(examples) => (
+              <MailEvidence reason={props.model.reason} examples={examples()} />
+            )}
+          </Show>
+          <Failure status={props.model.status} />
+        </>
+      }
     >
       <Show
         when={
