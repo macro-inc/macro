@@ -1,0 +1,114 @@
+tooling/xtask/crates/xtask_local/src/local/e2e.rs
+  s_91ea37978eb92c::t_19a377ab0d93aa 139
+tooling/xtask/crates/xtask_local/src/local/proxy.rs
+  s_65b01152455f58::t_58095928e396d6 285
+  s_91ea37978eb92c::t_55eb2c6a478960 26,277-279,283-284,286-296
+  s_91ea37978eb92c::t_b59089f6f51094 297-298
+tooling/xtask/crates/xtask_local/src/local/local_env.rs
+  s_91ea37978eb92c::t_4409bd3a37bbbf 392
+  s_91ea37978eb92c::t_b9bb20c0fcf708 390-391,393-400
+tooling/xtask/crates/xtask_local/src/local/connector.rs
+  s_91ea37978eb92c::t_f4074d7844a010 43,52-53
+  s_91ea37978eb92c::t_4bdd0d092d33f5 205-208,456-459,462-465,477,497-508,510
+  s_91ea37978eb92c::t_bf527bb391cfe0 1-42,44-51,54-57,60-118,125-154,156-204,209-276,281-287,289,291-296,308-455,460-461,466-476,478-496,509,511-608
+  s_91ea37978eb92c::t_991038c09edba6 288,290,297-307
+  s_b6d124331890a4::t_12237b2542d622 58-59,119-124,277-279
+  s_91ea37978eb92c::t_f4f2ce3100c88f 155,280
+tooling/xtask/crates/xtask_local/src/local/inventory.rs
+  s_91ea37978eb92c::t_b9bb20c0fcf708 337-349
+  s_91ea37978eb92c::t_5959f678074c8c 336
+tooling/xtask/crates/xtask_local/src/local/summary.rs
+  s_91ea37978eb92c::t_92d6236c34135f 179-193
+tooling/xtask/crates/xtask_ports/src/layout.rs
+  s_91ea37978eb92c::t_42a2a2cdf7ea76 135-140
+tooling/xtask/crates/xtask_local/src/local/resources.rs
+  s_91ea37978eb92c::t_ce0dcd671a96d5 71-74
+tooling/xtask/crates/xtask_local/src/local/validate.rs
+  s_91ea37978eb92c::t_3aafe0df43d34c 71,82,372
+tooling/xtask/crates/xtask_local/src/local/proxy/test.rs
+  s_91ea37978eb92c::t_f4074d7844a010 601-602,606,608,611
+  s_91ea37978eb92c::t_9ab6714c2a3937 593-600,603-605,607,609-610,612-643
+tooling/xtask/crates/xtask_local/src/local/connector/test.rs
+  s_91ea37978eb92c::t_c29655ab742ec7 1-158,160-237
+  s_f2840e18cf3cd5::t_3bb34be2e73efe 269-276
+  s_b6d124331890a4::t_12237b2542d622 255-263,265-268,277-298
+  s_91ea37978eb92c::t_f4f2ce3100c88f 159,238-251,253-254,264
+  s_91ea37978eb92c::t_f4074d7844a010 252
+tooling/xtask/crates/xtask_local/src/local/stack/test.rs
+  s_904783008aded4::t_386cb0d1b49828 18-20,22,30,41,63
+  s_f2840e18cf3cd5::t_bd0655e004175d 21
+tooling/xtask/crates/xtask_local/src/local/localstack.rs
+  s_91ea37978eb92c::t_ce0dcd671a96d5 107-110
+tooling/xtask/crates/xtask_local/src/local/gen_compose.rs
+  s_91ea37978eb92c::t_4adc7835edcfdf 30-31,122-123,131,192-194,376-378
+  s_91ea37978eb92c::t_d2ceb1e07be745 379
+tooling/xtask/crates/xtask_ports/src/layout/test.rs
+  s_904783008aded4::t_5647833e088284 45-46
+tooling/xtask/crates/xtask_local/src/local/cli.rs
+  s_91ea37978eb92c::t_b6516818efd99d 172-173
+tooling/xtask/crates/xtask_local/src/local/env_layer.rs
+  s_91ea37978eb92c::t_b6516818efd99d 26,40-41,52-53,72,86-92,110,283
+docker/docker-compose.yml
+  s_91ea37978eb92c::t_f4074d7844a010 381
+  s_91ea37978eb92c::t_f8f8ed33332bac 363-380,382-388
+tooling/xtask/crates/xtask_local/src/local/stack.rs
+  s_b6d124331890a4::t_2163eadbf4cad6 129-132,199,204-208,357,388
+  s_91ea37978eb92c::t_3aafe0df43d34c 530
+  s_91ea37978eb92c::t_566ecaf1bddaa0 575
+tooling/xtask/crates/xtask_local/src/local/inventory/test.rs
+  s_91ea37978eb92c::t_b9bb20c0fcf708 6-7
+tooling/xtask/crates/xtask_local/src/local.rs
+  s_91ea37978eb92c::t_b9bb20c0fcf708 25
+  s_91ea37978eb92c::t_cc9b8a41d6b2c5 546-551,1292-1296,1998-2000
+  s_91ea37978eb92c::t_3aafe0df43d34c 1011,1044,1963
+tooling/xtask/crates/xtask_local/src/local/supervisor.rs
+  s_91ea37978eb92c::t_a38f1f4eddf169 588-600
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "577b32cf4674b528e5596eed7ae36c3f7077f59c",
+  "prompts": {},
+  "sessions": {
+    "s_65b01152455f58": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5a2b71f7-1881-4643-b8e0-8dcdf5080be8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_904783008aded4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3932bab6-ef2a-43ba-94cb-36d97c0b5844",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_91ea37978eb92c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fd1d8a56-a63b-440c-8f81-ff8884a22fb6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_b6d124331890a4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3f0b6eac-b74e-4db7-abdf-c54206ca2a5f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f2840e18cf3cd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ab48ca1-2fb8-49ef-9d62-9db02dd396d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
