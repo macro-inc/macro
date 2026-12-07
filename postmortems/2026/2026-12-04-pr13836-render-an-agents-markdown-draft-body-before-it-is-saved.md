@@ -21,7 +21,6 @@ paths:
   - "apps/web/src/lib/service-clients/service-email/generated/schemas/apiDraftInputBodyText.ts"
   - "apps/web/src/lib/service-clients/service-email/generated/schemas/index.ts"
   - "apps/web/src/lib/service-clients/service-email/openapi.json"
-  - "crates/email/email/AGENTS.md"
   - "crates/email/email/core/src/event_forward.rs"
   - "crates/email/email/core/src/lib.rs"
   - "crates/email/email/core/src/markdown_body.rs"

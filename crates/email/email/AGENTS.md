@@ -32,10 +32,6 @@ rebuild repositories per call. Layers: core, inbound, outbound.
   keeps for long-deleted labels are remembered per mailbox (`unlisted_labels`).
 - New-mail notification rules live only in `core/src/mailbox/new_mail.rs`. A new route
   that sends or schedules mail keeps `refuse_program_send`.
-- A Markdown body (`body_markdown`) is rendered in `prepare_message`, before the HTML is
-  sanitized, through `MarkdownBodyRenderer`: the lexical call the `SendEmail` tool's
-  `render_body` makes, wired only in `email_service`. Other hosts refuse it; the routes
-  answer a failed render with 502.
 - Bump `FOCUS_RULE_VERSION` when `decide` or `signals` change; `focus_thread_ids` and
   `focus_for_threads` restate the same membership tests.
 - Open `mailbox_pg` transactions with `PgMailboxSync::begin` and link-locking

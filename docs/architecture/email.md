@@ -852,3 +852,6 @@ document thread, on the user's quoted approval:
   `body_markdown`) is rendered when it is saved, through the same lexical
   service call as `SendConfirmedEmail`, so it goes out as the confirmed send
   of that Markdown would; `bodyText` is stored and sent verbatim.
+  `prepare_message` renders it before the HTML is sanitized, through the
+  `MarkdownBodyRenderer` port, which only `email_service` wires; other hosts
+  refuse a Markdown body, and a failed render answers 502.
