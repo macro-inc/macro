@@ -642,6 +642,9 @@ export function MarkdownImage(props: ImageDecoratorProps) {
         data-lexical-interactive
         class={cn(
           'relative max-w-full my-4 in-[li]:mt-2 in-[li]:mb-1',
+          // Room for the toolbar above the picture, so it doesn't cover the
+          // text before it. A list item keeps its image close to its text.
+          inDocumentEditor() && 'mt-12',
           match(placement())
             .with('left', () => 'mr-auto')
             .with('center', () => 'mx-auto')

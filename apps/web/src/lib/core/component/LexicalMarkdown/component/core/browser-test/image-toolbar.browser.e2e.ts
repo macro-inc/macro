@@ -170,12 +170,23 @@ test('the alt text popover leaves the picture visible', async ({
   const popover = await page.locator('[data-image-alt]').boundingBox();
   const picture = await page.locator('[data-image-frame]').boundingBox();
   if (!popover || !picture) throw new Error('popover or picture not laid out');
-  const overlaps =
-    popover.y < picture.y + picture.height &&
-    picture.y < popover.y + popover.height &&
-    popover.x < picture.x + picture.width &&
-    picture.x < popover.x + popover.width;
-  expect(overlaps).toBe(false);
+  expect(overlaps(popover, picture)).toBe(false);
+});
+
+test('the image toolbar leaves the paragraph above the image readable', async ({
+  page,
+}) => {
+  const { editor, image } = await openFixture(page);
+  await page.locator('main').evaluate((main) => main.scrollTo(0, 0));
+  await image.click();
+  const toolbar = await page
+    .getByRole('toolbar', { name: 'Image' })
+    .boundingBox();
+  const paragraph = await editor
+    .getByText('Text above the image.')
+    .boundingBox();
+  if (!toolbar || !paragraph) throw new Error('toolbar or text not laid out');
+  expect(overlaps(toolbar, paragraph)).toBe(false);
 });
 
 test('the image toolbar is reachable from the keyboard', async ({
