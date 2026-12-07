@@ -445,7 +445,7 @@ fn kind(kind: ShapeKindName) -> ShapeKind {
 
 fn chart(c: &ChartOutline) -> ChartStructure {
     ChartStructure {
-        kind: c.kind.clone(),
+        kind: c.kind.to_string(),
         title: c.title.clone(),
         categories: c.categories.clone(),
         series: c
