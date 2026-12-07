@@ -1155,7 +1155,8 @@ Relative starts such as “in 30 minutes” do not set the event's duration;
 Drafts live in memory only. Dismissing Command K (Esc, a click outside, Cmd+K)
 keeps an unsent draft for its next opening on All, with its type, **Search for**
 and other fields as they were. Only what had not finished, or had failed, is
-predicted again, and a changed draft is predicted afresh. Failed
+predicted again. Once its words change it is predicted afresh, keeping a type
+chosen by hand and any field edited by hand. Failed
 inference allows manual type selection and field entry; failed submission keeps
 the open draft. Successful actions close the menu;
 reopening starts with a blank query. AI and search navigate immediately. Attached
