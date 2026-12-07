@@ -18,8 +18,11 @@
 //! - `Housekeeping` has no route: it goes straight to the core.
 //!
 //! Every answer the edge marks with `connector-error` comes back as its
-//! `Error`. An unmarked answer that isn't what the route promises is a
-//! defect in the edge, and panics with what came back.
+//! `Error` (a hosted error page keeps only its kind: see `service_error`).
+//! A route miss (an unmarked 404 or 405) is `NotFound`; on the proxy an
+//! unmarked 404 is the provider's own and comes back as a response. Any
+//! other unmarked answer that isn't what the route promises is a defect in
+//! the edge, and panics with what came back.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -127,7 +130,8 @@ impl EdgeClient {
     }
 
     /// Everything the edge answered so far (status, headers, whole bodies
-    /// except streamed proxy bodies), for canary scans.
+    /// except streamed proxy bodies), for canary scans; `confirm` codes in
+    /// URLs hidden, as the testkit's notes hide them.
     pub fn exits(&self) -> Vec<String> {
         self.exits
             .lock()
@@ -139,13 +143,13 @@ impl EdgeClient {
         self.exits
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .push(format!(
+            .push(crate::leaks::hide_confirm(&format!(
                 "{what}: {} {:?} {} {:?}",
                 reply.status,
                 reply.headers,
                 reply.text(),
                 reply.broke
-            ));
+            )));
     }
 
     /// The Client ID Metadata Document `host` serves, fetched with a GET on

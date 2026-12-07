@@ -6,7 +6,8 @@
 
 use std::collections::BTreeMap;
 
-use connector_core::model::{ConnectSession, MacroUserId, SessionOutcome};
+use connector_core::conventions::CONFIRM_PARAM;
+use connector_core::model::{ConnectSession, Connection, MacroUserId, SessionId, SessionOutcome};
 use connector_testkit::modes::Mode;
 use connector_testkit::vendor::{Consent, Refusal};
 use connector_testkit::world::{CALLBACK_PATH, WEB_ORIGIN};
@@ -44,6 +45,10 @@ pub struct ConnectRun {
     pub session: ConnectSession,
     /// Where the service finally sent the browser, or why it never got there.
     pub landing: Result<Url, BrowserError>,
+    /// What `POST /sessions/{id}/confirm` answered, as Macro's web app
+    /// called it with the landing's one-time code; `None` when the landing
+    /// carries none (a failed flow).
+    pub confirmed: Option<Result<Connection, ApiError>>,
     /// What `GET /sessions/{id}` says afterwards.
     pub outcome: Result<SessionOutcome, ApiError>,
     /// Every page the browser was shown.
@@ -52,12 +57,12 @@ pub struct ConnectRun {
 
 impl ConnectRun {
     /// The connection, or a panic saying how the flow went instead.
-    pub fn connected(&self) -> connector_core::model::Connection {
+    pub fn connected(&self) -> Connection {
         match &self.outcome {
             Ok(SessionOutcome::Connected(c)) => c.clone(),
             other => panic!(
-                "expected the flow to connect, got outcome {other:?}, landing {:?}, transcript {:#?}",
-                self.landing, self.transcript
+                "expected the flow to connect, got outcome {other:?}, confirmed {:?}, landing {:?}, transcript {:#?}",
+                self.confirmed, self.landing, self.transcript
             ),
         }
     }
@@ -142,7 +147,7 @@ impl<'a> HttpBrowser<'a> {
                 }
             };
             if next.origin() == parse(WEB_ORIGIN).origin() {
-                self.note(format!("done: {next}"));
+                self.note(format!("done: {}", hidden(&next)));
                 return Ok(next);
             }
             nav = Nav::Get(if self.is_service(&next) {
@@ -212,23 +217,41 @@ impl Stack {
     ) -> ConnectRun {
         let mut browser = HttpBrowser::new(self);
         let landing = browser.connect(session, &mode.profile.name, consent).await;
+        let confirmed = match &landing {
+            Ok(landing) => self.land(user, &session.id, landing).await,
+            Err(_) => None,
+        };
         let outcome = self.outcome(user, &session.id).await;
         ConnectRun {
             session: session.clone(),
             landing,
+            confirmed,
             outcome,
             transcript: browser.transcript().to_vec(),
         }
     }
 
-    /// Connects vendor account `account` of `mode`, approving everything;
-    /// panics unless it connected.
-    pub async fn connect_ok(
+    /// What Macro's web app does when the browser lands on its callback at
+    /// `landing` for session `id`: reads the one-time `confirm` code
+    /// (registered as a canary from then on) and confirms it as `user`.
+    /// `None` if the landing carries no code (a failed flow).
+    pub async fn land(
         &self,
         user: &MacroUserId,
-        mode: &Mode,
-        account: &str,
-    ) -> connector_core::model::Connection {
+        id: &SessionId,
+        landing: &Url,
+    ) -> Option<Result<Connection, ApiError>> {
+        let code = landing
+            .query_pairs()
+            .find(|(k, _)| k == CONFIRM_PARAM)
+            .map(|(_, v)| v.into_owned())?;
+        self.canaries.register(&code);
+        Some(self.confirm(user, id, &code).await)
+    }
+
+    /// Connects vendor account `account` of `mode`, approving everything;
+    /// panics unless it connected.
+    pub async fn connect_ok(&self, user: &MacroUserId, mode: &Mode, account: &str) -> Connection {
         self.connect(user, mode, &Consent::approve(account))
             .await
             .connected()
@@ -332,16 +355,20 @@ pub(crate) fn unescape(text: &str) -> String {
         .into_owned()
 }
 
-/// `url` with a `code` value hidden: the vendor's, so a code found in a
-/// scan was put there by the service, not by this browser's notes.
+/// `url` with a `code` value hidden (the vendor's, so a code found in a
+/// scan was put there by the service, not by this browser's notes) and a
+/// `confirm` code hidden (a canary once read: see [`Stack::land`]).
 fn hidden(url: &Url) -> Url {
     let mut out = url.clone();
-    if url.query_pairs().any(|(k, _)| k == "code") {
+    if url
+        .query_pairs()
+        .any(|(k, _)| k == "code" || k == CONFIRM_PARAM)
+    {
         let pairs: Vec<(String, String)> = url
             .query_pairs()
             .map(|(k, v)| {
-                let v = if k == "code" {
-                    "<code>".into()
+                let v = if k == "code" || k == CONFIRM_PARAM {
+                    format!("<{k}>")
                 } else {
                     v.into_owned()
                 };

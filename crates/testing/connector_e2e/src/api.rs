@@ -243,6 +243,23 @@ impl Stack {
             .json()
     }
 
+    /// `POST /sessions/{id}/confirm` with the landing's one-time code.
+    pub async fn confirm(
+        &self,
+        user: &MacroUserId,
+        id: &SessionId,
+        code: &str,
+    ) -> Result<Connection, ApiError> {
+        self.as_user(
+            user,
+            Method::POST,
+            &format!("/sessions/{}/confirm", id.0),
+            Some(json!({ "code": code })),
+        )
+        .await
+        .json()
+    }
+
     /// `GET /connections`.
     pub async fn list(&self, user: &MacroUserId) -> Result<Vec<Connection>, ApiError> {
         self.as_user(user, Method::GET, "/connections", None)

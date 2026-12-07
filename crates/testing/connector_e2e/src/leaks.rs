@@ -5,6 +5,17 @@
 use crate::rows;
 use crate::stack::Stack;
 
+/// `text` with every `confirm` code in a URL query hidden. The code belongs
+/// in Macro's landing (a 303's `Location`, a continue page, the browser's
+/// last stop), which is noted, and nowhere else; once read it is a canary
+/// ([`Stack::land`]), so the scans look for it everywhere but there.
+pub(crate) fn hide_confirm(text: &str) -> String {
+    lazy_regex::regex_replace_all!(r#"([?&;"]confirm=)[^&\s#)\]}"]+"#, text, |_, head: &str| {
+        format!("{head}<confirm>")
+    })
+    .into_owned()
+}
+
 impl Stack {
     /// Panics naming the leak if any canary appears in:
     ///

@@ -365,12 +365,13 @@ impl Stack {
         parse(&format!("{origin}{CLIENT_METADATA_PATH}"))
     }
 
-    /// Remembers `text` as something that left the service.
+    /// Remembers `text` as something that left the service, with any
+    /// `confirm` code in a URL hidden (see `leaks::hide_confirm`).
     pub fn note(&self, what: &str, text: &str) {
         self.exits
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .push(format!("{what}: {text}"));
+            .push(crate::leaks::hide_confirm(&format!("{what}: {text}")));
     }
 
     /// Everything noted so far.
