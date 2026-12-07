@@ -2,7 +2,7 @@ import { throwOnErr } from '@core/util/result';
 import { queryClient } from '@queries/client';
 import { authServiceClient } from '@service-auth/client';
 import { useQuery } from '@tanstack/solid-query';
-import type { Accessor } from 'solid-js';
+import { type Accessor, createSignal, onCleanup } from 'solid-js';
 import {
   parseGithubPrUrl,
   prDisplayName,
@@ -19,7 +19,10 @@ import { changesKeys } from './keys';
 
 interface PullRequestStats {
   title: string | undefined;
+  /** What GitHub reported in this read, if anything. */
   state: PullRequestState | undefined;
+  /** When this read reported none, the last state cached for the PR. */
+  previousState?: PullRequestState;
   counts: { additions: number; deletions: number } | undefined;
 }
 
@@ -51,7 +54,7 @@ export function lastReportedPullRequestState(
       .findAll({ queryKey: prefix })
       .map((query) => ({
         state: isPullRequestStats(query.state.data)
-          ? query.state.data.state
+          ? (query.state.data.state ?? query.state.data.previousState)
           : undefined,
         at: query.state.dataUpdatedAt,
       }))
@@ -88,10 +91,12 @@ export function pullRequestStatsQueryOptions(
         (pr) => pr.githubKey.toLowerCase() === canonicalKey
       );
       if (!pr) return null;
+      const state = parsePullRequestState(pr.status);
       // A title can be known even when GitHub totals are unavailable.
       return {
         title: pr.name ?? undefined,
-        state: parsePullRequestState(pr.status),
+        state,
+        ...(state ? {} : { previousState: lastReportedPullRequestState(url) }),
         counts:
           pr.additions != null && pr.deletions != null
             ? { additions: pr.additions, deletions: pr.deletions }
@@ -114,10 +119,21 @@ export function createPullRequestStatsSource(
     pullRequestStatsQueryOptions(url(), captureId())
   );
   const stats = () => (query.isSuccess ? (query.data ?? undefined) : undefined);
+  // Any capture of the PR can learn its state, so a cached read of one counts.
+  const [revision, setRevision] = createSignal(0);
+  const scope = changesKeys.pullRequestStats._def;
+  const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+    if (!['added', 'updated', 'removed'].includes(event.type)) return;
+    if (scope.some((part, index) => event.query.queryKey[index] !== part)) {
+      return;
+    }
+    setRevision((current) => current + 1);
+  });
+  onCleanup(unsubscribe);
   // Only this capture's latest read, when it succeeded and reported a state,
   // is current; otherwise the synced record decides before the last report.
-  // Reading this capture's query keeps the accessor tracking each new read.
   const state = (): LivePullRequestState => {
+    revision();
     const current = query.isSuccess && query.data?.state !== undefined;
     return { state: lastReportedPullRequestState(url()), current };
   };

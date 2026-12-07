@@ -144,6 +144,21 @@ describe('GitHub PR statistics', () => {
     ).toBeUndefined();
   });
 
+  it('carries the last reported state through a refresh that has none', async () => {
+    const refresh = async (status: PullRequestState | null) => {
+      enrich.mockResolvedValue(
+        ok({ pullRequests: [{ ...reference, status }] })
+      );
+      await queryClient.fetchQuery({
+        ...pullRequestStatsQueryOptions(reference.url, 'capture-1'),
+        staleTime: 0,
+      });
+    };
+    await refresh('merged');
+    await refresh(null);
+    expect(lastReportedPullRequestState(reference.url)).toBe('merged');
+  });
+
   it('preserves the PR title when GitHub totals are unavailable', async () => {
     enrich.mockResolvedValue(
       ok({ pullRequests: [{ ...reference, name: 'PR title' }] })
