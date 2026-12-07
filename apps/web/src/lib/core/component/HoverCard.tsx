@@ -191,10 +191,12 @@ export function HoverCard(props: HoverCardComponentProps) {
   const [isHoverCardOpen, setIsHoverCardOpen] = createSignal(false);
   const [contentEl, setContentEl] = createSignal<HTMLElement>();
   const [triggerEl, setTriggerEl] = createSignal<HTMLElement>();
+  const [keyboardScopeEl, setKeyboardScopeEl] = createSignal<HTMLElement>();
 
   const keyboard = props.keyboard
     ? createHoverCardKeyboard({
         trigger: triggerEl,
+        scope: keyboardScopeEl,
         content: contentEl,
         open: isHoverCardOpen,
         close: () => handleOpenChange(false),
@@ -404,6 +406,30 @@ export function HoverCard(props: HoverCardComponentProps) {
     },
   };
 
+  // Called inside the root below, whose context the trigger reads.
+  const trigger = () => (
+    <KobalteHoverCard.Trigger
+      ref={(element) => {
+        entry.trigger = element;
+        setTriggerEl(element);
+        props.triggerRef?.(element);
+      }}
+      as={props.triggerAs ?? 'span'}
+      aria-label={props.triggerAriaLabel}
+      {...(props.triggerAs === 'button'
+        ? { type: 'button', role: 'button' }
+        : {})}
+      onClick={props.triggerOnClick}
+      on:keydown={props.triggerOnKeyDown}
+      class={props.triggerClass}
+      // Touch disables the preview, but standalone keyboard actions stay usable.
+      disabled={props.disabled || (isTouchDevice() && !props.triggerOnKeyDown)}
+      tabIndex={props.triggerTabIndex}
+    >
+      {props.trigger}
+    </KobalteHoverCard.Trigger>
+  );
+
   return (
     <KobalteHoverCard
       getAnchorRect={
@@ -423,28 +449,13 @@ export function HoverCard(props: HoverCardComponentProps) {
       onOpenChange={handleOpenChange}
       forceMount={shouldForceMount()}
     >
-      <KobalteHoverCard.Trigger
-        ref={(element) => {
-          entry.trigger = element;
-          setTriggerEl(element);
-          props.triggerRef?.(element);
-        }}
-        as={props.triggerAs ?? 'span'}
-        aria-label={props.triggerAriaLabel}
-        {...(props.triggerAs === 'button'
-          ? { type: 'button', role: 'button' }
-          : {})}
-        onClick={props.triggerOnClick}
-        on:keydown={props.triggerOnKeyDown}
-        class={props.triggerClass}
-        // Touch disables the preview, but standalone keyboard actions stay usable.
-        disabled={
-          props.disabled || (isTouchDevice() && !props.triggerOnKeyDown)
-        }
-        tabIndex={props.triggerTabIndex}
-      >
-        {props.trigger}
-      </KobalteHoverCard.Trigger>
+      {/* The card's hotkey scope goes on this wrapper, never on the focusable
+          trigger, which would then stand for the pane it sits in. */}
+      <Show when={keyboard} fallback={trigger()}>
+        <span class="contents" ref={setKeyboardScopeEl}>
+          {trigger()}
+        </span>
+      </Show>
 
       {/* Opening the card leaves the portal's placeholder text node here, and
           closing it removes the node. Outside a wrapper that change reaches the

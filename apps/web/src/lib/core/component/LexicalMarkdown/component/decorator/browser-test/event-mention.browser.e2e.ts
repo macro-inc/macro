@@ -368,11 +368,16 @@ async function tabTo(page: Page, card: Locator, target: Locator) {
 test.describe("a mentioned meeting's card from the keyboard", () => {
   test.use({ locale: 'en-US', timezoneId: 'UTC' });
 
-  /** Tabs onto the first chip and returns its card once focus opens it. */
+  /**
+   * Tabs onto the first chip from the channel header's Call button (with
+   * nothing focused, Tab is the channel's tabs') and returns its card once
+   * focus opens it.
+   */
   async function tabOntoSharedSeries(page: Page) {
     await page.goto(fixture);
     const shared = chip(page, 'Shared series');
     await expect(shared).toBeVisible();
+    await page.getByRole('button', { name: 'Call' }).focus();
     await page.keyboard.press('Tab');
     await expect(shared).toBeFocused();
     const card = page.locator('[data-popper-positioner]');
@@ -561,5 +566,57 @@ test.describe("a mentioned meeting's card from the keyboard", () => {
     // With the card closed, Escape is the list's again.
     await page.keyboard.press('Escape');
     await expect(page.getByRole('main', { name: 'Messages' })).toBeFocused();
+  });
+
+  // Class web-hover-card-keyboard: when this fails, Tab or Shift+Tab on a
+  // mention whose card is closed switches the channel's tabs (Messages to
+  // Attachments) instead of moving on from the mention.
+  test("Tab and Shift+Tab on a mention move on from it, leaving the channel's tabs", async ({
+    page,
+  }) => {
+    await stubServices(page);
+    const { shared, card } = await tabOntoSharedSeries(page);
+    const channelTab = page.getByTestId('channel-tab');
+
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveCount(0);
+    await expect(shared).toBeFocused();
+    await page.keyboard.press('Tab');
+    const offsite = chip(page, 'Unjoinable offsite');
+    await expect(offsite).toBeFocused();
+    await expect(channelTab).toHaveText('messages');
+
+    await expect(card).toContainText(titleOf('Unjoinable offsite'));
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveCount(0);
+    await expect(offsite).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(shared).toBeFocused();
+    await expect(channelTab).toHaveText('messages');
+  });
+
+  // Class web-hover-card-keyboard: when this fails, a number key on a
+  // mention switches the channel's tabs.
+  test("number keys on a mention leave the channel's tabs", async ({
+    page,
+  }) => {
+    await stubServices(page);
+    const { shared, card } = await tabOntoSharedSeries(page);
+    const channelTab = page.getByTestId('channel-tab');
+
+    await page.keyboard.press('2');
+    await expect(shared).toBeFocused();
+    await expect(channelTab).toHaveText('messages');
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveCount(0);
+    await page.keyboard.press('3');
+    await expect(shared).toBeFocused();
+    await expect(channelTab).toHaveText('messages');
+
+    // On the message list itself, the channel's tabs take them.
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('main', { name: 'Messages' })).toBeFocused();
+    await page.keyboard.press('2');
+    await expect(channelTab).toHaveText('attachments');
   });
 });
