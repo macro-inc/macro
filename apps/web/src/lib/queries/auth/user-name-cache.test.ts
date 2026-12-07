@@ -43,6 +43,7 @@ function mountReader(read: () => void) {
     });
     return dispose;
   });
+  if (!view) throw new Error('The reader ran without an owner');
   return { view, dispose };
 }
 
@@ -482,13 +483,13 @@ it('lets a closed reader go while a live reader and the idle history keep its na
   await settleAndCollect();
 
   expect(cache.read(PERSON).name?.first_name).toBe('Resolved');
-  expect(closed.view?.deref()).toBeUndefined();
+  expect(closed.view.deref()).toBeUndefined();
 
   const idle = mountReader(() => cache.read('macro|idle@example.com'));
   idle.dispose();
   await settleAndCollect();
   expect(cache.inspect().idle).toBe(1);
-  expect(idle.view?.deref()).toBeUndefined();
+  expect(idle.view.deref()).toBeUndefined();
 });
 
 it('lets the reader that created the cache go', async () => {
@@ -501,5 +502,5 @@ it('lets the reader that created the cache go', async () => {
   await settleAndCollect();
 
   expect(created?.read(PERSON).loading).toBe(true);
-  expect(first.view?.deref()).toBeUndefined();
+  expect(first.view.deref()).toBeUndefined();
 });
