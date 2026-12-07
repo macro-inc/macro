@@ -23,12 +23,15 @@ returns for the same metadata, client, callback and scopes, plus the app's
   hidden `<app>:api` row's REST consent (notion, jira).
 - Placeholders, written literally: `{state}`, `{code_challenge}`,
   `{client_id}` (own clients, whose IDs are encrypted Pulumi config; DCR
-  clients, assigned at registration; Zendesk's per-account client),
+  clients, assigned at registration),
   `{partition}` (Connect's per-customer client: cloudflare and klaviyo CIMD
   documents, paypal and webflow DCR callbacks) and `{subdomain}`
   (Zendesk).
 - `connect.dev.macro.com` is dev as deployed: slack (and dialpad, pending)
   send the legacy `connect-dev.macro.com` callback.
+- `zendesk.txt` pins the service's CIMD client, not Connect's per-account
+  client (`byo = "required"`): a deliberate difference, since the
+  Macro-only service has no per-connection clients (GAPS.md).
 - `datadog.txt` is the US1 site (rows without a tenant); `datadog_us5.txt`
   is US5. Connect recorded no metadata for its other sites.
 
