@@ -8523,6 +8523,10 @@ export interface CreateInitiative {
    * Defaults to true. False creates without an explicit team grant.
    */
   shareWithTeam?: boolean | null;
+  /**
+   * Optional parent Drive folder id to nest the project inside upon creation.
+   */
+  parentFolderId?: string | null;
 }
 /**
  * Current project state, including visibility-filtered task membership.
@@ -8540,6 +8544,14 @@ export interface ProjectDetails {
    * Project owner.
    */
   ownerId: string;
+  /**
+   * Backing Drive folder id storing documents and subfolders for this project, when provisioned.
+   */
+  folderId?: string | null;
+  /**
+   * Parent Drive folder id when this project is nested inside a Drive folder.
+   */
+  parentFolderId?: string | null;
   /**
    * Collaboration members, distinct from property assignees.
    */
@@ -8734,7 +8746,7 @@ export interface CreateProjectResponse {
  *
  * A routine is triggers plus steps. Pass `steps` as a JSON array encoded in a string.
  *
- * Triggers: `once` (future RFC3339 time), `cron` (six-field expression and IANA time zone), or `event` (activity such as `email.message_received`, `task.created` or `channel.message_posted`, or a task's date arriving with `task.due` and `task.starting`, optionally limited to item `ids` and gated by a yes/no `condition`; `email.labeled`, alone in its trigger, runs when a thread gains one of the label ids from ListLabels in `labels`, or any label without them). Activity starts routines only when people act, so labels a routine or an agent adds never start one; a task date arriving starts them whoever set the date.
+ * Triggers: `once` (future RFC3339 time), `cron` (six-field expression and IANA time zone), or `event` (activity such as `email.message_received`, `task.created` or `channel.message_posted`, or a task's date arriving with `task.due` and `task.starting`, optionally limited to item `ids` and gated by a yes/no `condition`; `email.labeled`, alone in its trigger, runs when a thread gains one of the label ids from ListLabels in `labels`, or any label without them). Activity by people, agents, bots and other routines starts routines, except that a routine's own writes never start it again and an agent working for the owner never starts the owner's routines; agents', bots' and routines' activity starts one routine at most 20 times an hour. A task date arriving starts them whoever set the date.
  *
  * Steps run in order and a failed step stops the run:
  * - `code`: TypeScript against Macro's SDK, for anything that acts or decides: labeling or archiving email, setting properties, creating tasks, posting messages, or judging items with `macro.ai.decide`. See Code steps at the end.
@@ -17190,6 +17202,14 @@ export interface UpdateInitiative {
    * Owner-only complete replacement member list; omitted preserves existing members, [] clears it.
    */
   memberIds?: string[] | null;
+  /**
+   * Owner-only target parent Drive folder id to move the project into.
+   */
+  parentFolderId?: string | null;
+  /**
+   * Owner-only flag to move the project to Drive root (clears parentFolderId when true).
+   */
+  moveToRoot?: boolean | null;
 }
 /**
  * Change a project's team, link or channel sharing. Only the actual project owner may change sharing. Each omitted field remains unchanged; off disables that share. Project and description document permissions change together. Collaboration member changes use UpdateInitiative.

@@ -46,5 +46,3 @@ identity header, status, and lazy panes (Tasks, Computer, Costs, Mail, People, A
 From `apps/web`:
 
 - `bun run test src/features/teammate-sidebar`
-- `bunx playwright test --config src/features/teammate-sidebar/browser-test/playwright.config.ts`
-  (`?pane=people&people=empty|asleep|outdated|notyet|notfound|unavailable|failed`, `?viewer=member`)
