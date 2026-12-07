@@ -826,14 +826,22 @@
         }
       );
 
+      # The commit the daemon's hello reports (`build.commit`): the flake's
+      # rev, or from a dirty tree its `<rev>-dirty`, never a commit it
+      # isn't. Only on the final build, so the deps above stay cached
+      # across commits.
+      teammateGuestSourceCommit = inputs.self.rev or inputs.self.dirtyRev or "unknown-dirty";
+
       teammateGuestPackage = craneLib.buildPackage (
         teammateGuestCommonArgs
         // {
           pname = "macro-box-teammate-guest";
           cargoArtifacts = teammateGuestCargoArtifacts;
+          MACRO_SOURCE_COMMIT = teammateGuestSourceCommit;
           installPhaseCommand = ''
             install -Dm0755 target/release/teammates_admin "$out/bin/teammates_admin"
           '';
+          passthru.sourceCommit = teammateGuestSourceCommit;
           meta.mainProgram = "teammates_admin";
         }
       );

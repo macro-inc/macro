@@ -27,7 +27,9 @@
 # files, its hand-back opens the gate, an identify writes the agent's
 # state/harness-id (the captcha's take-over link), a clipboard check reads
 # the agent's secret marks, and a home rebuild with nothing to switch to
-# says so.
+# says so. Last, a Home Manager status the agent plants as a FIFO or a
+# symlink: the daemon still says hello at once, and never follows the
+# symlink. Every hello reports the commit the package was built from.
 {
   pkgs,
   guest,
@@ -446,11 +448,11 @@ pkgs.testers.runNixOSTest {
     def seen():
         return [json.loads(line) for line in agent.succeed("cat ${events} || true").splitlines()]
 
-    def wait_for(description, predicate):
+    def wait_for(description, predicate, timeout=900):
         def check(_):
             return any(predicate(event) for event in seen())
         agent.log(f"waiting for {description}")
-        retry(check, timeout_seconds=900)
+        retry(check, timeout_seconds=timeout)
 
     def frames():
         return [event["frame"] for event in seen() if event["kind"] == "frame"]
@@ -530,6 +532,9 @@ pkgs.testers.runNixOSTest {
         assert hello["generation"] == 7, hello
         assert hello["protocol"] == 4, hello
         assert hello["build"]["version"] == "${version}", hello
+        # The nix build stamps the flake's commit (or its `-dirty` rev).
+        assert hello["build"]["commit"] == "${teammateGuest.sourceCommit}", hello
+        assert hello["build"]["commit"] != "unknown", hello
         assert hello["capabilities"] == [
             "agentDeliver", "agentRemove", "runtimeInstall", "runtimeUpdate", "runtimeStatus",
             "homeRebuild", "screenTake", "screenRelease", "screenIdentify", "clipboardCheck",
@@ -797,5 +802,30 @@ pkgs.testers.runNixOSTest {
         agent.fail(f"nsenter -t {pid} -m -- test -e {state}/credential")
         agent.fail(f"nsenter -t {pid} -m -- cat {state}/credential")
         agent.succeed(f"systemctl show macro-agent.service --property=InaccessiblePaths --value | grep -q {state}")
+
+    home_status = "/home/macro/agent/.local/state/macro-home/status"
+
+    def hello_after_restart(connection):
+        agent.succeed("systemctl restart teammate-guest.service")
+        # A read that blocked would hold the hello back past this.
+        wait_for(f"hello {connection}", lambda event: event["kind"] == "frame" and event["connection"] == connection, timeout=120)
+        return next(event["frame"]["hello"] for event in seen() if event["kind"] == "frame" and event["connection"] == connection)
+
+    with subtest("a Home Manager status planted as a FIFO never holds the hello back"):
+        agent.succeed(f"{as_agent} sh -c 'rm -f {home_status} && mkfifo {home_status}'")
+        hello = hello_after_restart(5)
+        assert hello["home"] == "noGeneration", hello
+        assert hello["build"]["commit"] == "${teammateGuest.sourceCommit}", hello
+
+    with subtest("a Home Manager status planted as a symlink is not followed"):
+        # A file only root can read, which says `active`.
+        agent.succeed("echo active > /root/planted-status && chmod 600 /root/planted-status")
+        agent.succeed(f"{as_agent} sh -c 'rm -f {home_status} && ln -s /root/planted-status {home_status}'")
+        hello = hello_after_restart(6)
+        assert hello["home"] == "noGeneration", hello
+        # A regular file is read again.
+        agent.succeed(f"{as_agent} sh -c 'rm -f {home_status} && echo active > {home_status}'")
+        hello = hello_after_restart(7)
+        assert hello["home"] == "active", hello
   '';
 }
