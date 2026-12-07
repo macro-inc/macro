@@ -151,8 +151,10 @@ export function createTabManager(options: TabManagerOptions) {
   const parkedAt = new Map<DesktopTabId, number>();
   // What keeps each tab's panes mounted: views report running work.
   const keptMounted = new Map<DesktopTabId, Set<() => boolean>>();
-  const isKeptMounted = (id: DesktopTabId) =>
-    untrack(() => [...(keptMounted.get(id) ?? [])].some((busy) => busy()));
+  const isKeptMounted = (tab: DesktopTab) =>
+    untrack(() =>
+      [...(keptMounted.get(tab.id) ?? [])].some((busy) => busy())
+    ) || parkedPanes(tab).some((pane) => router.paneProtectsWork(pane));
   // Tab operations swap the whole layout; one at a time keeps them coherent.
   let switching = false;
 
@@ -300,7 +302,7 @@ export function createTabManager(options: TabManagerOptions) {
           (tab) =>
             !oldest.includes(tab) &&
             now - (parkedAt.get(tab.id) ?? now) >= PARKED_IDLE_MS &&
-            !isKeptMounted(tab.id)
+            !isKeptMounted(tab)
         )
       : [];
     const evicted = [...oldest, ...idle];
@@ -360,7 +362,7 @@ export function createTabManager(options: TabManagerOptions) {
       span.setAttr('tabs.parked_count', parked.length);
       span.setAttr(
         'tabs.parked_kept_count',
-        parked.filter((tab) => isKeptMounted(tab.id)).length
+        parked.filter((tab) => isKeptMounted(tab)).length
       );
     } finally {
       switching = false;

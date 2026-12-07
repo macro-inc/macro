@@ -41,6 +41,13 @@ export function createLeaveGuards() {
       };
     },
 
+    /** Whether a view in `pane` guards unsaved work (`protectsWork`). */
+    protectsWork(pane: PaneId): boolean {
+      return registered.some(
+        (item) => item.pane === pane && item.options.protectsWork === true
+      );
+    },
+
     forget(pane: PaneId): void {
       for (let index = registered.length - 1; index >= 0; index -= 1) {
         if (registered[index]!.pane === pane) registered.splice(index, 1);

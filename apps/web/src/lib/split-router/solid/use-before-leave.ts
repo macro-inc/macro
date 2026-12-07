@@ -17,5 +17,11 @@ export function useBeforeLeave(
   const pane = scope.pane();
   const viewDepth = scope.depth() - 1;
 
-  onCleanup(router.registerGuard(pane, viewDepth, guard, options));
+  // A view's own guard may hold unsaved work; idle discard leaves it alone.
+  onCleanup(
+    router.registerGuard(pane, viewDepth, guard, {
+      protectsWork: true,
+      ...options,
+    })
+  );
 }

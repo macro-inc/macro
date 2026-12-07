@@ -119,6 +119,12 @@ export type LeaveGuardOptions = {
   search?: readonly string[];
   /** Also guard opening or replacing a child route while this view stays mounted. */
   descendants?: boolean;
+  /**
+   * The guard protects a view's unsaved work, which only it can save or
+   * discard: its pane is never unmounted without asking it, so a parked
+   * pane holding it is not discarded for being idle.
+   */
+  protectsWork?: boolean;
 };
 
 export type RouteMatchInfo = {

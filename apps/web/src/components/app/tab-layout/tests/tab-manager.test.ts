@@ -348,6 +348,28 @@ describe('desktop tab manager', () => {
     vi.useRealTimers();
   });
 
+  it('keeps an idle parked tab whose view guards unsaved work', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    const { router, tabManager } = track(
+      setup('/mail/t1', undefined, undefined, true)
+    );
+    // A draft's leave guard, as `useBeforeLeave` registers it.
+    const [pane] = router.panes();
+    const release = router.registerGuard(pane!, 0, () => true, {
+      protectsWork: true,
+    });
+    tabManager.newTab();
+    await flush(router);
+
+    vi.advanceTimersByTime(2 * PARKED_IDLE_MS);
+    expect(tabManager.tabs()[0]!.stored.kind).toBe('parked');
+
+    release();
+    vi.advanceTimersByTime(60_000);
+    expect(tabManager.tabs()[0]!.stored.kind).toBe('snapshot');
+    vi.useRealTimers();
+  });
+
   it('keeps idle parked tabs mounted while the suspend flag is off', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     const { router, tabManager } = track(setup('/mail/t1'));

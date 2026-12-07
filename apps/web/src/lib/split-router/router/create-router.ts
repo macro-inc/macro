@@ -182,6 +182,7 @@ export function createSplitRouter(options: SplitRouterOptions) {
     createPaneId: panes.createPaneId,
     activatePane: panes.activate,
     registerGuard: guards.register,
+    paneProtectsWork: guards.protectsWork,
     settled: runner.settled,
     dispose,
   };
