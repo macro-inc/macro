@@ -116,7 +116,7 @@ fn transport_class(error: &ConnectorsError) -> TransportClass {
                 report
                     .downcast_current_context::<reqwest::Error>()
                     .or_else(|| {
-                        // Pipedream's proxy client reports through anyhow.
+                        // A source's client may report through anyhow.
                         report
                             .downcast_current_context::<anyhow::Error>()?
                             .chain()

@@ -135,12 +135,13 @@ async fn without_a_usable_connection_with_api_access_there_is_no_notion() {
     );
 }
 
-/// A request through the Pipedream proxy client fails the way that client
-/// reports it: a reqwest error under anyhow context, inside a report.
+/// A request through a source's client that reports through anyhow fails
+/// as such a client reports it: a reqwest error under anyhow context, inside
+/// a report.
 fn through_the_proxy(error: reqwest::Error) -> connectors_core::models::ConnectorsError {
     use anyhow::Context as _;
     use rootcause::prelude::IntoRootcause as _;
-    let failed: anyhow::Result<()> = Err(error).context("calling the Pipedream Connect proxy");
+    let failed: anyhow::Result<()> = Err(error).context("calling the connection's proxy");
     connectors_core::models::ConnectorsError::Internal(failed.into_rootcause().unwrap_err())
 }
 

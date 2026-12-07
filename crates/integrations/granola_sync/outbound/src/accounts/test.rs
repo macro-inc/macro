@@ -27,20 +27,23 @@ async fn a_granola_connection_with_api_access_syncs() {
     assert_eq!(accounts.holders().await.unwrap(), vec![user("a")]);
 }
 
-/// Macro Connect holds Granola as tools only, so a user on Connect has no
-/// Granola API access and their sync is off.
+/// A Granola connection with tools only gives no API access, and a user
+/// off the connector service's rollout holds no counted Granola connection:
+/// neither syncs.
 #[tokio::test]
-async fn granola_sync_is_off_for_users_on_macro_connect() {
-    let flagged = user("flagged");
-    let fake = FakeConnectors::new()
+async fn granola_sync_is_off_without_api_access() {
+    let tools_only = FakeConnectors::new()
         .with_service_app("granola", false)
-        .with_connector_service_on(&flagged)
-        .with_connection(&flagged, FakeConnection::app("granola"))
         .with_connection(&user("a"), FakeConnection::app("granola"));
-    let accounts = accounts(&fake);
+    let unflagged = FakeConnectors::new()
+        .with_connector_service_off(&user("a"))
+        .with_connection(&user("a"), FakeConnection::app("granola"));
 
-    assert!(!accounts.connected(&flagged).await.unwrap());
-    assert_eq!(accounts.holders().await.unwrap(), vec![user("a")]);
+    for fake in [tools_only, unflagged] {
+        let accounts = accounts(&fake);
+        assert!(!accounts.connected(&user("a")).await.unwrap());
+        assert!(accounts.holders().await.unwrap().is_empty());
+    }
 }
 
 mod reconcile;

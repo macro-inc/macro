@@ -1019,6 +1019,38 @@ pub async fn build(
     // The `/connectors` routes and the public callbacks over the process's
     // connectors, recording connects and disconnects for product analytics.
     let integration_analytics = IntegrationAnalytics::from_config(&config, &db);
+    // What a connection made or removed sets off, whether the user made the
+    // change in the app or the connector service reported it.
+    let connected_hook = connectors_inbound::each_of(
+        std::iter::once(integration_analytics.hook(IntegrationChange::Connected))
+            .chain(
+                granola_sync
+                    .clone()
+                    .map(granola_sync_inbound::connected_hook),
+            )
+            .collect(),
+    );
+    let removed_hook = integration_analytics.hook(IntegrationChange::Disconnected);
+    let connector_events = match (
+        composed.service_events.clone(),
+        config.connector_events_signing_secret.value(),
+    ) {
+        (Some(events), Some(secret)) if !secret.trim().is_empty() => Some(
+            connectors_inbound::connector_events::ConnectorEventsState::new(
+                secret.to_owned(),
+                events,
+            )
+            .with_connected_hook(connected_hook.clone())
+            .with_removed_hook(removed_hook.clone()),
+        ),
+        (Some(_), _) => {
+            tracing::warn!(
+                "CONNECTOR_EVENTS_SIGNING_SECRET is unset: the connector service's events are not received"
+            );
+            None
+        }
+        (None, _) => None,
+    };
     let connectors_state = connectors_inbound::axum_router::ConnectorsRouterState::new(
         composed.connectors.clone(),
         composed.catalog.clone(),
@@ -1031,16 +1063,8 @@ pub async fn build(
         Some(flags) => connectors_state.with_import_flags(Arc::new(flags)),
         None => connectors_state,
     }
-    .with_connected_hook(connectors_inbound::each_of(
-        std::iter::once(integration_analytics.hook(IntegrationChange::Connected))
-            .chain(
-                granola_sync
-                    .clone()
-                    .map(granola_sync_inbound::connected_hook),
-            )
-            .collect(),
-    ))
-    .with_removed_hook(integration_analytics.hook(IntegrationChange::Disconnected))
+    .with_connected_hook(connected_hook.clone())
+    .with_removed_hook(removed_hook.clone())
     // A teammate's connections are its owner's to change.
     .with_managed_accounts(Arc::new(super::teammate_owners::TeammateOwners(
         team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
@@ -1101,6 +1125,7 @@ pub async fn build(
         },
         connectors_state,
         callbacks_state,
+        connector_events,
         connectors: composed.connectors.clone(),
         granola_sync,
         import_service,
@@ -1121,8 +1146,8 @@ pub async fn build(
 /// The apps Macro imports from, and what each import reads: Linear, Jira,
 /// ClickUp, Asana and Notion through the app's REST API, Slack's channels and
 /// the agent-led imports (the web's connector-import catalog) through the
-/// app's MCP tools. Asana is a Pipedream connection, which offers both, so it
-/// stays importable as an agent-led import while its rollout flag is off.
+/// app's MCP tools. Asana is importable as an agent-led import while its
+/// rollout flag is off.
 /// Google Drive's reviewed import reads its REST API, through a connection
 /// that downloads file contents, where its rollout flag is on; elsewhere it
 /// stays an agent-led import.

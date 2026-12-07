@@ -219,7 +219,7 @@ fn an_error_keeps_no_provider_text_or_proxy_url() {
         map_error(
             read,
             TrackerError::Transport(rootcause::report!(
-                "error sending request for url (https://api.pipedream.com/v1/connect/proxy/x?{}): {}",
+                "error sending request for url (https://proxy.example.com/connections/x/proxy?{}): {}",
                 URL_SENTINEL,
                 BODY_SENTINEL
             )),
@@ -399,20 +399,21 @@ async fn a_records_refusal_without_object_configuration_names_that_scope() {
     );
 }
 
-/// Attio counted through Macro Connect for `user`, which names no credential.
-fn connected_through_connect(fake: FakeConnectors) -> FakeConnectors {
-    fake.with_service_app(ATTIO_APP, true)
-        .with_connector_service_on(&user())
-        .with_connection(
-            &user(),
-            FakeConnection::app(ATTIO_APP).with_account("first"),
-        )
+/// Attio connected for `user` through a connection whose API names no
+/// credential.
+fn connected_naming_no_account(fake: FakeConnectors) -> FakeConnectors {
+    fake.with_catalog_app(ATTIO_APP).with_connection(
+        &user(),
+        FakeConnection::app(ATTIO_APP)
+            .with_account("first")
+            .naming_no_account(),
+    )
 }
 
 #[tokio::test]
-async fn a_macro_connect_attio_connection_is_refused_before_anything_is_read() {
+async fn an_attio_connection_naming_no_account_is_refused_before_anything_is_read() {
     for switched in [false, true] {
-        let fake = connected_through_connect(FakeConnectors::new());
+        let fake = connected_naming_no_account(FakeConnectors::new());
         let attio = connections(Arc::new(fake.build()));
         if switched {
             fake.accounts().switch(&user(), ATTIO_APP, "second");

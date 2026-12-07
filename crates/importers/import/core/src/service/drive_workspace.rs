@@ -45,9 +45,9 @@ pub use write::COPY_NOT_RECORDED;
 #[cfg(test)]
 mod test;
 
-/// The largest file an import downloads. Bigger files are a typed loss:
-/// Pipedream's proxy answers within 30 seconds, and a download is held in
-/// memory while it is stored.
+/// The largest file an import downloads. Bigger files are a typed loss: a
+/// download must finish within the connection proxy's 30-second answer, and
+/// is held in memory while it is stored.
 pub(in crate::service) const FILE_LIMIT: u64 = 50 * 1024 * 1024;
 /// Google exports a Doc, Sheet or Slides deck only up to 10 MB; a longer
 /// export is refused as too large.

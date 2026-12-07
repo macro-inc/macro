@@ -13,9 +13,8 @@ mod test;
 /// Whose Granola sync may run, as the connectors services decide it.
 ///
 /// Sync reads Granola's REST API, so it follows only connections that give
-/// API access. A Granola connection held through a source that provides
-/// tools only (Macro Connect, for a user on it) gives none, so it is not
-/// synced.
+/// API access. A Granola connection that provides tools only gives none, so
+/// it is not synced.
 pub struct ConnectedAccounts<S>(pub Arc<S>);
 
 /// Granola's catalog app.

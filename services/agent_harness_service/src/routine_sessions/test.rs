@@ -55,10 +55,10 @@ async fn usable_app_connections_are_connected() {
     assert_eq!(connected, [app("figma"), app("github"), app("linear")]);
 }
 
-/// A flagged owner's connection through Macro Connect counts; an unflagged
-/// owner's would not, which the services decide.
+/// A flagged owner's connection through the connector service counts; an
+/// unflagged owner's would not, which the services decide.
 #[tokio::test]
-async fn a_flagged_owners_connect_connection_is_connected() {
+async fn a_flagged_owners_service_connection_is_connected() {
     let fake = FakeConnectors::new()
         .with_service_app("linear", true)
         .with_connector_service_on(&owner())

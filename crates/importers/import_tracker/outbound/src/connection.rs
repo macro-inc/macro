@@ -264,13 +264,13 @@ impl<S: ApiConnectionsService> Session<S> {
 
     /// Whether the source names this session's vendor credential, so
     /// [`Self::still_current`] can tell an unchanged connection from another
-    /// account. Macro Connect names none.
+    /// account.
     pub fn can_revalidate(&self) -> bool {
         self.handle.has_credential_identity()
     }
 
     /// Whether this session's connection downloads file contents byte for
-    /// byte ([`Self::read_bytes`]). Macro Connect's does not.
+    /// byte ([`Self::read_bytes`]).
     pub fn downloads_bytes(&self) -> bool {
         self.handle.downloads_bytes()
     }

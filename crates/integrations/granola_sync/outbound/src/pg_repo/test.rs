@@ -253,17 +253,16 @@ async fn connecting_starts_sync_and_disconnecting_stops_it_without_leaking_deliv
     ));
 }
 
-/// Macro Connect holds Granola as tools only, so a user on it gets no sync:
-/// reconciling registers nothing and calls nothing.
+/// A Granola connection with tools only gets no sync: reconciling registers
+/// nothing and calls nothing.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../fixtures", scripts("users"))
 )]
-async fn users_on_macro_connect_get_no_granola_sync(pool: PgPool) {
+async fn a_tools_only_granola_connection_gets_no_sync(pool: PgPool) {
     let user = connection().user_id;
     let fake = FakeConnectors::new()
         .with_service_app("granola", false)
-        .with_connector_service_on(&user)
         .with_connection(&user, FakeConnection::app("granola"));
     let service = service(pool, Arc::new(fake.build()));
 

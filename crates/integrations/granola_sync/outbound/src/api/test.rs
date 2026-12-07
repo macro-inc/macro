@@ -143,14 +143,13 @@ async fn provider_ids_cannot_change_the_request_path() {
     assert!(fake.api_calls().is_empty());
 }
 
-/// Sync reads Granola only through a connection that gives API access; a
-/// user on Macro Connect, which holds Granola as tools only, has none.
+/// Sync reads Granola only through a connection that gives API access; one
+/// with tools only has none.
 #[tokio::test]
 async fn without_api_access_nothing_is_called() {
     let user = connection().user_id;
     let fake = FakeConnectors::new()
         .with_service_app("granola", false)
-        .with_connector_service_on(&user)
         .with_connection(&user, FakeConnection::app("granola"));
     let adapter = GranolaApi(Arc::new(fake.build()));
     assert!(
