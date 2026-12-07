@@ -14,3 +14,10 @@ identify:
   request: POST /
   account_id: /result/serverInfo/name
   label: /result/serverInfo/name
+# Disconnect never revokes (revoker: revoke_never): Todoist's revocation
+# endpoint (https://todoist.com/api/v1/revoke) refuses a public client: a
+# revoke with only client_id answers 401 (error_code 477, "Unauthorized"),
+# and HTTP Basic with an empty secret 403 (2026-12-07). The CIMD client is
+# public, so the grant stays alive at Todoist (GAPS.md).
+hooks:
+  revoker: revoke_never

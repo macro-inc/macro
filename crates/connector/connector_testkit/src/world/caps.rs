@@ -61,7 +61,7 @@ pub fn caps(name: &str) -> Caps {
 ///   client credentials);
 /// - revokes upstream: an OAuth definition with a `revoke_url` (unless its
 ///   revoker hook is `revoke_never`) or the `github_revoke` hook, or an MCP
-///   server (its authorization server revokes);
+///   server (its authorization server revokes) without `revoke_never`;
 /// - separate accounts: anything but an MCP server (`mcp_oauth`, or OAuth
 ///   code with an `mcp_endpoint`), whose account is the server itself.
 ///
@@ -93,7 +93,7 @@ pub fn for_def(def: &ProviderDef) -> Caps {
             false,
             true,
         ),
-        ConnectDef::McpOauth { .. } => (true, true, true, false),
+        ConnectDef::McpOauth { .. } => (true, true, revoker != Some("revoke_never"), false),
     };
     Caps {
         consent_page,

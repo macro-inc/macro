@@ -400,6 +400,10 @@ pub struct ApiParts {
     pub endpoints: Box<dyn Endpoints>,
     pub signer: Box<dyn Signer>,
     pub classify: Box<dyn Classify>,
+    /// A `revoker` hook's part, for an `mcp_oauth` provider whose
+    /// authorization server can't revoke its grants (`revoke_never`);
+    /// `None` keeps MCP's own revoker.
+    pub revoker: Option<Box<dyn Revoker>>,
 }
 
 /// The standard parts that come from `ConnectDef`.
@@ -482,7 +486,12 @@ pub(crate) fn build_api(
         e.add("api", "could not be built");
         return Err(e.list);
     };
-    let parts = hooked_api(def, inp, endpoints, signer, identify, &mut e);
+    let mut parts = hooked_api(def, inp, endpoints, signer, identify, &mut e);
+    if let Some(parts) = &mut parts
+        && def.hooks.contains_key("revoker")
+    {
+        parts.revoker = apply(&inp.hooks.revoker, "revoker", def, inp, None, &mut e);
+    }
     e.done()?;
     parts.ok_or_else(Vec::new)
 }
@@ -552,6 +561,7 @@ fn hooked_api(
         endpoints: endpoints?,
         signer: signer?,
         classify: classify?,
+        revoker: None,
     })
 }
 

@@ -33,6 +33,18 @@ does instead. Decisions marked *(manager)* came from `connector-build`.
   either. Every Google provider, `slack`, `meta-mcp` and `pipedrive-mcp`
   use `revoker: revoke_never` and carry no `revoke_url`: disconnecting
   leaves the grant at the vendor.
+- **MCP grants that can't be revoked** *(manager)*: `jira-mcp`,
+  `confluence-mcp`, `trello-mcp` (Atlassian) and `todoist-mcp` use
+  `revoker: revoke_never`, so disconnect reports `not_revocable` and the
+  grant stays alive at the vendor. Atlassian's `/oauth/revoke` answered
+  the RFC 7009 revoke for a CIMD grant (form: `token`,
+  `token_type_hint=refresh_token`, `client_id` = the metadata-document URL)
+  with 401 `access_denied` on every real token, though the same request
+  with an unknown token answers 200. Unexplored lead: its metadata lists a
+  `urn:ietf:params:oauth:grant-type:token-revoke` grant type. Todoist's
+  `/api/v1/revoke` refuses any revoke without a client secret (401,
+  `error_code` 477), and the CIMD client is public; only a confidential
+  DCR client could revoke, which would change the client Connect used.
 - **Per-customer clients** *(manager)*: new consents use the shared CIMD
   document and callback. Migrated grants that need more, by provider:
   - `cloudflare-mcp`, `klaviyo-mcp` (CIMD): the grant's client ID is

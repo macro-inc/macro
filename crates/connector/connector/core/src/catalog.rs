@@ -221,6 +221,9 @@ impl DefinitionCatalog {
             spec.endpoints = api.endpoints;
             spec.signer = api.signer;
             spec.classify = api.classify;
+            if let Some(revoker) = api.revoker {
+                spec.revoker = Some(revoker);
+            }
             spec
         } else {
             build::build(&resolved.def, &inp).map_err(refused)?

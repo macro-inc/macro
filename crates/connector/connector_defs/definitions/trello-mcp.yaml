@@ -16,3 +16,11 @@ identify:
   request: POST /
   account_id: /result/serverInfo/name
   label: /result/serverInfo/name
+# Disconnect never revokes (revoker: revoke_never): Atlassian's revocation
+# endpoint (https://auth.atlassian.com/oauth/revoke, from the authorization
+# server's metadata) answered our RFC 7009 revoke for a CIMD grant (form
+# body: token, token_type_hint=refresh_token, client_id = the grant's
+# metadata-document URL) with 401 access_denied on 2026-12-07, every time;
+# the grant stays alive at Atlassian (GAPS.md).
+hooks:
+  revoker: revoke_never
