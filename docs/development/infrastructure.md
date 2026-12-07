@@ -230,6 +230,9 @@ older attempt; any other download error fails the job.
   during a full overlap on later rollouts. The first rollout can permit 360:
   three old tasks at 100 connections each plus three new tasks at 20 each.
 - Services marked `bootstrap_pending` or `deploy_enabled: false` are skipped.
+  `deploy-service-generic.yml` also refuses a `bootstrap_pending` service,
+  except to an environment listed in its `bootstrapped_environments` (e.g.
+  `["dev"]` while prod waits on its Doppler config).
 - **Migrations deploy before services** and must work with the code already
   running ([database guide](database.md)).
 - **Manual deploys apply no migrations.** `deploy-service-generic.yml` and
@@ -237,7 +240,9 @@ older attempt; any other download error fails the job.
   Lambdas while the deployed commit has a migration that is unapplied to the
   target environment or differs from what was applied there
   (`.github/actions/check-macro-db-migrations`). Run `migrate-macro-db.yml`
-  for that environment first, or deploy a commit without the migration.
+  for that environment first, or deploy a commit without the migration. A
+  service with its own database sets `"uses_macro_db": false` in
+  `.github/services-config.json` and skips this check.
 - `continueBeforeSteadyState` means a green deploy job does not prove old tasks
   stopped. The circuit breaker rolls back failed deployments; otherwise roll
   forward or redeploy an older ref.

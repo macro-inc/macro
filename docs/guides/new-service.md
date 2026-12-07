@@ -69,6 +69,11 @@ Listen on `8080` by default; the Dockerfile sets `PORT=8080`.
 - **`.github/services-config.json`:** add `"<kebab-name>": { source_paths,
   stack_path, deploy_binaries }`. Add `"bootstrap_pending": "<reason>"` until the
   Doppler project and first deploy exist; CI skips the service while it's set.
+  To bring one environment up first, list it in `"bootstrapped_environments":
+  ["dev"]`: `deploy-service-generic.yml` then deploys it there by hand, while
+  automatic deploys still skip it. A service with its own database (no
+  MacroDB) sets `"uses_macro_db": false` so manual deploys skip the MacroDB
+  migration check.
 - **`nix/cloud-storage.nix`:** add `{ serviceName; packageName; binaries }` to
   `deployServiceBinaryDefinitions`, and to `localStackDeployServiceNames` if it
   runs locally. *Missed by both calendar and the Slack import worker;* the deploy
