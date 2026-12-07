@@ -1,0 +1,434 @@
+// The email service's internal API over gRPC: what other Macro services ask
+// of it. This file is the wire's source of truth; Rust code sees only the
+// SDK's types (`email_service_rpc`), whose doc comments define what each
+// field means.
+//
+// Callers authenticate with mTLS: a leaf of the environment's internal CA
+// whose URI SAN names the calling service. Each RPC lists the services that
+// may make it (`email_service_rpc::caller`).
+//
+// Errors: every error the service answers carries a `google.rpc.ErrorInfo`
+// detail whose `domain` is `email-service.macro.com` and whose `reason` is
+// the SDK's `ErrorCode` in UPPER_SNAKE_CASE (`NOT_FOUND`, `REFUSED`, ...);
+// the gRPC code alone is coarser.
+//
+// User ids carry an email address: no field here is ever logged.
+
+syntax = "proto3";
+
+package email_service.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Mail read straight from a user's own Gmail and Outlook mailboxes. A read.
+service RecentMail {
+  // The newest messages, or the last days of one folder, across the user's
+  // own mailboxes, newest first.
+  rpc ListRecentMessages(ListRecentMessagesRequest) returns (ListRecentMessagesResponse);
+}
+
+// Agent teammates' mailboxes: made when an agent is, deleted when it is
+// removed, and read (never made) for its team admins. Every call is
+// idempotent.
+service AgentMailboxes {
+  // The agent's mailbox, if it has one, and where making it stands.
+  rpc GetMailbox(AgentRequest) returns (GetMailboxResponse);
+  // A page of the agent's messages, newest first, without bodies' HTML.
+  rpc ListMessages(ListMessagesRequest) returns (ListMessagesResponse);
+  // One message, with its sanitized HTML.
+  rpc GetMessage(MessageRequest) returns (GetMessageResponse);
+  // A page of the mailbox index, newest first, without bodies.
+  rpc ListIndexed(ListIndexedRequest) returns (ListIndexedResponse);
+  // One message from the mailbox index, with its body.
+  rpc GetIndexed(MessageRequest) returns (GetIndexedResponse);
+  // Make the agent's mailbox now. A failure is recorded and retried in the
+  // background.
+  rpc Provision(AgentRequest) returns (ProvisionResponse);
+  // Delete the agent's mailbox and its mail.
+  rpc Release(AgentRequest) returns (ReleaseResponse);
+}
+
+// The operator's `mail` commands of the teammates control plane. NOT
+// idempotent: a command runs once per call and is never retried.
+service MailAdmin {
+  // Run one command.
+  rpc Run(RunMailCommandRequest) returns (RunMailCommandResponse);
+}
+
+// Reply drafts written ahead of time. NOT idempotent: each call may spend a
+// model call and a slot of the owner's daily cap, so it is never retried.
+service DraftReplies {
+  // Draft a reply to a thread as its owner, when they turned that on.
+  rpc DraftAhead(DraftAheadRequest) returns (DraftAheadResponse);
+}
+
+// RecentMail.
+
+message ListRecentMessagesRequest {
+  // The user whose mailboxes to read.
+  string user_id = 1;
+  oneof read {
+    NewestRead newest = 2;
+    WindowRead window = 3;
+  }
+}
+
+// The newest inbox messages.
+message NewestRead {
+  // 1 to 100.
+  uint32 limit = 1;
+  // Snippets of up to this many characters (at most 500); the provider's
+  // own when absent.
+  optional uint32 snippet_chars = 2;
+}
+
+// The last days of one folder.
+message WindowRead {
+  RecentMailFolder folder = 1;
+  // 1 to 30.
+  uint32 days = 2;
+  // 1 to 500.
+  uint32 limit = 3;
+  // How many of the newest carry a snippet.
+  uint32 texts = 4;
+  // 1 to 500.
+  uint32 snippet_chars = 5;
+}
+
+enum RecentMailFolder {
+  RECENT_MAIL_FOLDER_UNSPECIFIED = 0;
+  RECENT_MAIL_FOLDER_INBOX = 1;
+  RECENT_MAIL_FOLDER_SENT = 2;
+}
+
+message ListRecentMessagesResponse {
+  repeated RecentMessage messages = 1;
+  // Mailboxes left out of this read; the others' messages are there.
+  repeated UnreadableMailbox unreadable_mailboxes = 2;
+}
+
+message RecentMessage {
+  // The address of the mailbox it was read from.
+  string inbox = 1;
+  optional Contact from = 2;
+  repeated string to = 3;
+  repeated string cc = 4;
+  optional string subject = 5;
+  optional string snippet = 6;
+  optional google.protobuf.Timestamp received_at = 7;
+  // Its labels or folders, by name.
+  repeated string labels = 8;
+}
+
+message Contact {
+  string email = 1;
+  optional string name = 2;
+  optional string photo_url = 3;
+}
+
+message UnreadableMailbox {
+  string link_id = 1;
+  UnreadableMailboxReason reason = 2;
+}
+
+enum UnreadableMailboxReason {
+  UNREADABLE_MAILBOX_REASON_UNSPECIFIED = 0;
+  // The provider cannot serve the folder, date or size asked for.
+  UNREADABLE_MAILBOX_REASON_UNSUPPORTED = 1;
+  // The provider read failed.
+  UNREADABLE_MAILBOX_REASON_PROVIDER_ERROR = 2;
+}
+
+// AgentMailboxes.
+
+message AgentRequest {
+  // The agent teammate's user id.
+  string agent = 1;
+}
+
+message MessageRequest {
+  string agent = 1;
+  // The provider's message id.
+  string message_id = 2;
+}
+
+message GetMailboxResponse {
+  // The mailbox's address; absent while the agent has none.
+  optional string address = 1;
+  // "fake vendor, not live" when a fake provider serves the mailbox.
+  optional string notice = 2;
+  MailboxSetup setup = 3;
+}
+
+message MailboxSetup {
+  oneof state {
+    MailboxReady ready = 1;
+    MailboxPending pending = 2;
+    MailboxFailed failed = 3;
+  }
+}
+
+message MailboxReady {
+  string address = 1;
+}
+
+message MailboxPending {}
+
+message MailboxFailed {
+  ProvisionFailure reason = 1;
+  uint32 attempts = 2;
+  google.protobuf.Timestamp retry_at = 3;
+}
+
+enum ProvisionFailure {
+  PROVISION_FAILURE_UNSPECIFIED = 0;
+  PROVISION_FAILURE_MAILBOX_LIMIT = 1;
+  PROVISION_FAILURE_PROVIDER_UNAVAILABLE = 2;
+  PROVISION_FAILURE_REJECTED = 3;
+  PROVISION_FAILURE_KEY_REFUSED = 4;
+  PROVISION_FAILURE_TEAMMATES_OFF = 5;
+  PROVISION_FAILURE_INTERNAL = 6;
+}
+
+message ListMessagesRequest {
+  string agent = 1;
+  // The previous page's next_cursor.
+  optional string cursor = 2;
+  // 1 to 50; 20 when absent.
+  optional uint32 limit = 3;
+}
+
+message ListMessagesResponse {
+  repeated MailMessage messages = 1;
+  optional string next_cursor = 2;
+}
+
+// One message as the provider returned it. Untrusted mail.
+message MailMessage {
+  string id = 1;
+  optional string thread_id = 2;
+  MessageDirection direction = 3;
+  string from = 4;
+  repeated string to = 5;
+  repeated string cc = 6;
+  string subject = 7;
+  optional string text_body = 8;
+  optional google.protobuf.Timestamp created_at = 9;
+  InjectionRisk injection_risk = 10;
+}
+
+enum MessageDirection {
+  MESSAGE_DIRECTION_UNSPECIFIED = 0;
+  MESSAGE_DIRECTION_INBOUND = 1;
+  MESSAGE_DIRECTION_OUTBOUND = 2;
+}
+
+// The provider's prompt-injection verdict. Advisory.
+enum InjectionRisk {
+  INJECTION_RISK_UNSPECIFIED = 0;
+  INJECTION_RISK_NONE = 1;
+  INJECTION_RISK_LOW = 2;
+  INJECTION_RISK_MEDIUM = 3;
+  INJECTION_RISK_HIGH = 4;
+}
+
+message GetMessageResponse {
+  MailMessage message = 1;
+  // The HTML body, sanitized.
+  optional string html_body = 2;
+  // The sanitized HTML with the quoted thread cut off.
+  optional string replyless_html_body = 3;
+}
+
+message ListIndexedRequest {
+  string agent = 1;
+  // Where the page starts; the newest when absent.
+  optional IndexCursor after = 2;
+}
+
+message IndexCursor {
+  google.protobuf.Timestamp at = 1;
+  string message_id = 2;
+}
+
+message ListIndexedResponse {
+  repeated IndexedMessage messages = 1;
+  // Where the next page starts; absent on the last page.
+  optional IndexCursor next = 2;
+}
+
+message GetIndexedResponse {
+  IndexedMessage message = 1;
+}
+
+message IndexedMessage {
+  string message_id = 1;
+  optional string thread_id = 2;
+  MessageDirection direction = 3;
+  string from = 4;
+  repeated string to = 5;
+  repeated string cc = 6;
+  string subject = 7;
+  string preview = 8;
+  // Left out of lists.
+  optional string text_body = 9;
+  google.protobuf.Timestamp at = 10;
+  InjectionRisk injection_risk = 11;
+  // Outbound mail only.
+  optional SendState send_state = 12;
+  // A queued send's due time.
+  optional google.protobuf.Timestamp send_at = 13;
+}
+
+enum SendState {
+  SEND_STATE_UNSPECIFIED = 0;
+  SEND_STATE_QUEUED = 1;
+  SEND_STATE_SENDING = 2;
+  SEND_STATE_SENT = 3;
+  SEND_STATE_FAILED = 4;
+}
+
+message ProvisionResponse {}
+
+message ReleaseResponse {}
+
+// MailAdmin.
+
+message RunMailCommandRequest {
+  oneof command {
+    ListMailboxes list = 1;
+    ReleaseMailbox release = 2;
+    DeleteOrphanMailbox delete_orphan = 3;
+  }
+}
+
+// Every mailbox the provider account holds.
+message ListMailboxes {}
+
+// Delete a removed agent's mailbox. Refused for an agent still seated.
+message ReleaseMailbox {
+  string agent = 1;
+  // The agent's user id as the operator typed it.
+  string confirm = 2;
+}
+
+// Delete a mailbox this environment made that none of its agents holds.
+message DeleteOrphanMailbox {
+  string mailbox = 1;
+  // The mailbox id as the operator typed it.
+  string confirm = 2;
+}
+
+message RunMailCommandResponse {
+  oneof outcome {
+    Mailboxes mailboxes = 1;
+    NothingToRelease nothing_to_release = 2;
+    Released released = 3;
+    Deleted deleted = 4;
+  }
+}
+
+message Mailboxes {
+  // The environment that placed them.
+  string environment = 1;
+  repeated MailboxView mailboxes = 2;
+}
+
+message NothingToRelease {}
+
+message Released {
+  string mailbox = 1;
+}
+
+message Deleted {
+  string mailbox = 1;
+}
+
+message MailboxView {
+  string id = 1;
+  MailboxOwnership ownership = 2;
+  optional google.protobuf.Timestamp created_at = 3;
+  optional uint64 message_count = 4;
+  NewestMail newest_mail = 5;
+}
+
+message MailboxOwnership {
+  oneof kind {
+    // This environment records it, for this agent.
+    ThisEnvironment this_environment = 1;
+    // Another environment made it.
+    OtherEnvironment other_environment = 2;
+    // Made here a while ago, recorded nowhere: safe to delete.
+    OrphanMailbox orphan = 3;
+    // Made here moments ago, not recorded yet.
+    RecordingMailbox recording = 4;
+    // Made before mailboxes were tagged, not in this database.
+    UntaggedMailbox untagged = 5;
+  }
+}
+
+message ThisEnvironment {
+  string agent = 1;
+}
+
+message OtherEnvironment {
+  string environment = 1;
+}
+
+message OrphanMailbox {}
+
+message RecordingMailbox {}
+
+message UntaggedMailbox {}
+
+message NewestMail {
+  oneof kind {
+    NoMail none = 1;
+    google.protobuf.Timestamp at = 2;
+    NewestMailUnknown unknown = 3;
+  }
+}
+
+message NoMail {}
+
+message NewestMailUnknown {}
+
+// DraftReplies.
+
+message DraftAheadRequest {
+  // The thread's owner, whose usage and settings the draft is under.
+  string owner = 1;
+  // The thread.
+  string thread_id = 2;
+}
+
+message DraftAheadResponse {
+  oneof outcome {
+    DraftCreated created = 1;
+    DraftExisting existing = 2;
+    DraftSkipped skipped = 3;
+  }
+}
+
+message DraftCreated {
+  string draft_id = 1;
+}
+
+// The message already had a reply draft, or another request is writing one.
+message DraftExisting {
+  optional string draft_id = 1;
+}
+
+message DraftSkipped {
+  DraftSkipReason reason = 1;
+}
+
+enum DraftSkipReason {
+  DRAFT_SKIP_REASON_UNSPECIFIED = 0;
+  // The owner did not turn drafts ahead of time on.
+  DRAFT_SKIP_REASON_AHEAD_OFF = 1;
+  // The day's drafts ahead of time were written.
+  DRAFT_SKIP_REASON_DAILY_CAP = 2;
+  // The thread has an unsent draft.
+  DRAFT_SKIP_REASON_THREAD_HAS_DRAFT = 3;
+}

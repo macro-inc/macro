@@ -3,7 +3,8 @@
 Clients for Macro's own services: typed HTTP clients other crates use to call a
 deployed Macro service (`*_service_client`, `connection_gateway_client`,
 `lexical_client`, `computer_wake_client`, `connect_client`), the
-authentication service's internal gRPC API (`authentication_service_rpc`), the Firecracker
+authentication and email services' internal gRPC APIs (`authentication_service_rpc`,
+`email_service_rpc`), the Firecracker
 host agent's REST contract (`firecracker_host_api`), and the Redis-backed
 `macro_cache_client` and `macro_sha_count_client`.
 
