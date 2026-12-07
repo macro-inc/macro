@@ -33,6 +33,36 @@ pub(crate) struct Part {
     pub has_letters: bool,
     placeholders: Vec<usize>,
     shape: Vec<String>,
+    markers: Markers,
+}
+
+/// Raw-text markup the client's Markdown import reads before unescaping:
+/// `](`, backslash escapes and `<` outside placeholders.
+#[derive(Debug, PartialEq, Eq)]
+struct Markers {
+    links: usize,
+    escapes: usize,
+    angles: usize,
+}
+
+fn markers(text: &str) -> Markers {
+    let plain = scan(text, |_| Some(" ".to_owned()))
+        .map(|(_, plain)| plain)
+        .unwrap_or_default();
+    let escapes = plain
+        .match_indices('\\')
+        .filter(|(index, _)| {
+            slice(&plain, index + 1..)
+                .chars()
+                .next()
+                .is_some_and(|next| next.is_ascii_punctuation())
+        })
+        .count();
+    Markers {
+        links: plain.matches("](").count(),
+        escapes,
+        angles: plain.matches('<').count(),
+    }
 }
 
 /// A prepared Markdown message.
@@ -366,6 +396,7 @@ pub(crate) fn prepare(source: &str, budget: usize, email: bool) -> Prepared {
             scan(&text, |_| Some(" ".to_owned())).is_some_and(|(_, plain)| has_letters(&plain));
         parts.push(Part {
             shape: shape(&text),
+            markers: markers(&text),
             payload: text,
             has_letters: letters,
             placeholders,
@@ -393,7 +424,8 @@ impl Prepared {
         found.sort_unstable();
         let mut expected = part.placeholders.clone();
         expected.sort_unstable();
-        (found == expected && shape(reply) == part.shape).then_some(restored)
+        (found == expected && shape(reply) == part.shape && markers(reply) == part.markers)
+            .then_some(restored)
     }
 
     /// The message with each part replaced by its checked translation, or its

@@ -293,6 +293,8 @@ fn markdown_replies_cannot_add_links_images_mentions_or_urls() {
         format!("{payload} <m-document-mention data-id=\"d1\"/>"),
         format!("{payload} https://evil.example"),
         format!("{payload} <b>bold</b>"),
+        format!("{payload} \\[Haz clic](https:\\/\\/evil.example/login)"),
+        format!("{payload} \\[x](evil.example)"),
     ] {
         assert!(prepared.check(0, &reply).is_none(), "{reply}");
     }
