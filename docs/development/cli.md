@@ -30,7 +30,7 @@ Map a small outcome enum to `std::process::ExitCode`. Use 0 for success and 1 fo
 
 ## Export telemetry
 
-Use the repository's tracing and OpenTelemetry setup via `macro_entrypoint` or the shared telemetry crate. A standalone CLI that cannot depend on the shared crate can use the standard `opentelemetry-otlp` library. Let the exporter encode and transport telemetry. Load the collector endpoint from typed runtime config and keep diagnostics on stderr.
+Build a CLI tracing subscriber with `with_writer(std::io::stderr)`, as in [the Cursor Cloud CLI](../../crates/ai/cloud_agents/cursor_cloud_agents/cli/src/bin/cursor_cloud_agents.rs). The current `MacroEntrypoint::init()` sends dev and prod logs to stdout. Reuse the repo's OpenTelemetry layers where available, or use the standard `opentelemetry-otlp` exporter. Let the exporter encode and transport telemetry and load its collector endpoint from typed runtime config.
 
 ## Verify behavior
 
