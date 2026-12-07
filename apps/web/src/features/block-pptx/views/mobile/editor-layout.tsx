@@ -9,7 +9,12 @@
  */
 
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
-import { RibbonSheet } from '@core/component/OfficeRibbon/controls';
+import {
+  holdPhoneFocus,
+  OfficeCommandSheet,
+  OfficePhoneBar,
+  OfficeSheet,
+} from '@core/component/OfficeRibbon/phone';
 import ArrowClockwise from '@icon/system/regular/arrow-clockwise.svg';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
 import ChatText from '@icon/system/regular/chat-text.svg';
@@ -26,106 +31,28 @@ import Presentation from '@icon/system/regular/presentation.svg';
 import Printer from '@icon/system/regular/printer.svg';
 import TextAa from '@icon/system/regular/text-aa.svg';
 import WarningIcon from '@icon/system/regular/warning.svg';
-import { Button, Tabs } from '@ui';
-import { type Component, createSignal, For, type JSX, Show } from 'solid-js';
+import { Button } from '@ui';
+import { type Component, createSignal, For, Show } from 'solid-js';
 import type { EditorLayoutProps } from '../../components/editor-layout';
 import { RibbonProvider } from '../../components/ribbon/ribbon';
-
-/**
- * While text is being edited, a press on these bars and sheets must leave
- * the keyboard on the text (the desktop ribbon does the same).
- */
-function holdFocus(layout: EditorLayoutProps) {
-  return (e: Event) => {
-    if (!layout.keepFocus) return;
-    const target = e.target as HTMLElement;
-    if (
-      target instanceof HTMLInputElement ||
-      target instanceof HTMLSelectElement
-    )
-      return;
-    e.preventDefault();
-  };
-}
-
-/** A bottom sheet that leaves the keyboard on the text being edited. */
-function Sheet(props: {
-  layout: EditorLayoutProps;
-  label: string;
-  testId: string;
-  onClose: () => void;
-  children: JSX.Element;
-}) {
-  const hold = holdFocus(props.layout);
-  return (
-    <MobileDrawer
-      open
-      onOpenChange={(open) => !open && props.onClose()}
-      restoreFocus
-      trapFocus={!props.layout.keepFocus}
-      onInitialFocus={(e: Event) => {
-        if (props.layout.keepFocus) e.preventDefault();
-      }}
-    >
-      <MobileDrawer.Portal>
-        <MobileDrawer.Content
-          opaque
-          aria-label={props.label}
-          data-testid={props.testId}
-          maxHeight={60}
-          targetHeight={45}
-          onPointerDown={hold}
-          onMouseDown={hold}
-        >
-          <MobileDrawer.Handle class="pb-1" />
-          <MobileDrawer.Title class="sr-only">{props.label}</MobileDrawer.Title>
-          {props.children}
-        </MobileDrawer.Content>
-      </MobileDrawer.Portal>
-    </MobileDrawer>
-  );
-}
 
 /** A ribbon tab's commands in a sheet, with the ribbon's tabs above them. */
 function CommandSheet(props: {
   layout: EditorLayoutProps;
   onClose: () => void;
 }) {
-  const current = () =>
-    props.layout.tabs.find((t) => t.id === props.layout.activeTab) ??
-    props.layout.tabs[0];
   return (
-    <Sheet
-      layout={props.layout}
-      label="Commands"
+    <OfficeCommandSheet
+      tabs={props.layout.tabs}
+      activeTab={props.layout.activeTab}
+      onTabChange={props.layout.onTabChange}
+      keepFocus={props.layout.keepFocus}
       testId="pptx-phone-ribbon"
       onClose={props.onClose}
-    >
-      <div class="shrink-0 px-3 pb-2">
-        <Tabs
-          aria-label="Ribbon"
-          variant="pills"
-          wrap
-          size="sm"
-          options={props.layout.tabs.map((t) => ({
-            value: t.id,
-            label: t.label,
-          }))}
-          value={current()?.id}
-          onChange={props.layout.onTabChange}
-        />
-      </div>
-      <MobileDrawer.ScrollBody>
-        <RibbonProvider env={props.layout.env}>
-          {/* The ribbon's own tab, laid out as tiles in sections. */}
-          <div role="toolbar" aria-label={current()?.label} class="px-3 pb-3">
-            <Show when={current()?.id} keyed>
-              {(_id) => <RibbonSheet>{current()?.content()}</RibbonSheet>}
-            </Show>
-          </div>
-        </RibbonProvider>
-      </MobileDrawer.ScrollBody>
-    </Sheet>
+      provide={(content) => (
+        <RibbonProvider env={props.layout.env}>{content()}</RibbonProvider>
+      )}
+    />
   );
 }
 
@@ -163,8 +90,8 @@ function FileSheet(props: { layout: EditorLayoutProps; onClose: () => void }) {
     },
   ];
   return (
-    <Sheet
-      layout={props.layout}
+    <OfficeSheet
+      keepFocus={props.layout.keepFocus}
       label="File"
       testId="pptx-phone-file"
       onClose={props.onClose}
@@ -190,14 +117,14 @@ function FileSheet(props: { layout: EditorLayoutProps; onClose: () => void }) {
           </For>
         </div>
       </MobileDrawer.ScrollBody>
-    </Sheet>
+    </OfficeSheet>
   );
 }
 
 export function PhoneEditorLayout(props: EditorLayoutProps) {
   const env = props.env;
   const [sheet, setSheet] = createSignal<'ribbon' | 'file' | null>(null);
-  const hold = holdFocus(props);
+  const hold = holdPhoneFocus(() => props.keepFocus);
   const openRibbon = (tab: string) => {
     props.onTabChange(tab);
     setSheet('ribbon');
@@ -308,14 +235,7 @@ export function PhoneEditorLayout(props: EditorLayoutProps) {
         {props.strip}
       </Show>
       <Show when={!props.readonly}>
-        <div
-          role="toolbar"
-          aria-label="Edit"
-          class="flex h-14 shrink-0 items-center justify-around border-edge-muted border-t bg-panel px-2 pb-[var(--safe-bottom,0px)]"
-          data-testid="pptx-phone-toolbar"
-          onPointerDown={hold}
-          onMouseDown={hold}
-        >
+        <OfficePhoneBar keepFocus={props.keepFocus} testId="pptx-phone-toolbar">
           <Button
             aria-label="Format"
             size="icon-lg"
@@ -377,7 +297,7 @@ export function PhoneEditorLayout(props: EditorLayoutProps) {
           >
             <DotsThree class="size-6 shrink-0" />
           </Button>
-        </div>
+        </OfficePhoneBar>
       </Show>
       <Show when={sheet() === 'ribbon'}>
         <CommandSheet layout={props} onClose={() => setSheet(null)} />
