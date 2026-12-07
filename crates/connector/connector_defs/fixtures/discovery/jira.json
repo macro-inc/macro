@@ -1,0 +1,86 @@
+{
+  "mcp_url": "https://mcp.atlassian.com/v2/mcp",
+  "protected_resource": {
+    "resource": "https://mcp.atlassian.com/v2/mcp",
+    "authorization_servers": [
+      "https://auth.atlassian.com/VCeDsk8ZHncYF1g234fKtc4lNipbBhu3"
+    ],
+    "bearer_methods_supported": [
+      "header"
+    ],
+    "scopes_supported": [
+      "read:me",
+      "read:account",
+      "offline_access",
+      "email",
+      "read:jira:agent-interface",
+      "write:jira:agent-interface",
+      "search:jira:agent-interface",
+      "delete:jira:agent-interface",
+      "manage:jira:agent-interface",
+      "read:confluence:agent-interface",
+      "write:confluence:agent-interface",
+      "search:confluence:agent-interface",
+      "search:rovo:agent-interface",
+      "search:code:agent-interface",
+      "read:jsm:agent-interface",
+      "write:jsm:agent-interface",
+      "read:all:twg",
+      "write:all:twg",
+      "read:goals:agent-interface",
+      "write:goals:agent-interface",
+      "read:projects:agent-interface",
+      "write:projects:agent-interface",
+      "read:bitbucket:agent-interface",
+      "write:bitbucket:agent-interface",
+      "read:loom:agent-interface",
+      "write:loom:agent-interface",
+      "read:talent:agent-interface",
+      "write:talent:agent-interface",
+      "read:jira-align:agent-interface",
+      "write:jira-align:agent-interface",
+      "read:teams:agent-interface",
+      "write:teams:agent-interface",
+      "read:artifacts:agent-interface",
+      "write:artifacts:agent-interface",
+      "read:capacity-planning:agent-interface",
+      "write:capacity-planning:agent-interface",
+      "read:focus:agent-interface",
+      "write:focus:agent-interface",
+      "read:assets:agent-interface",
+      "write:assets:agent-interface"
+    ],
+    "resource_documentation": "https://www.atlassian.com/platform/remote-mcp-server"
+  },
+  "authorization_server": {
+    "authorization_endpoint": "https://auth.atlassian.com/authorize",
+    "client_id_metadata_document_supported": true,
+    "code_challenge_methods_supported": [
+      "S256"
+    ],
+    "grant_types_supported": [
+      "authorization_code",
+      "client_credentials",
+      "refresh_token",
+      "urn:ietf:params:oauth:grant-type:token-revoke",
+      "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      "urn:ietf:params:oauth:grant-type:token-exchange"
+    ],
+    "issuer": "https://auth.atlassian.com/VCeDsk8ZHncYF1g234fKtc4lNipbBhu3",
+    "jwks_uri": "https://auth.atlassian.com/.well-known/jwks.json",
+    "pushed_authorization_request_endpoint": "https://auth.atlassian.com/oauth/par",
+    "registration_endpoint": "https://auth.atlassian.com/VCeDsk8ZHncYF1g234fKtc4lNipbBhu3/dcr/register",
+    "response_types_supported": [
+      "code",
+      "token"
+    ],
+    "revocation_endpoint": "https://auth.atlassian.com/oauth/revoke",
+    "token_endpoint": "https://auth.atlassian.com/oauth/token",
+    "token_endpoint_auth_methods_supported": [
+      "none",
+      "client_secret_post",
+      "client_secret_basic",
+      "private_key_jwt"
+    ]
+  }
+}

@@ -7673,6 +7673,7 @@ version = "0.1.0"
 dependencies = [
  "connector_core",
  "connector_testkit",
+ "regex",
  "serde",
  "serde_json",
  "serde_yaml",

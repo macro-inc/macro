@@ -31,3 +31,10 @@ returns for the same metadata, client, callback and scopes, plus the app's
   send the legacy `connect-dev.macro.com` callback.
 - `datadog.txt` is the US1 site (rows without a tenant); `datadog_us5.txt`
   is US5. Connect recorded no metadata for its other sites.
+
+`../discovery/<app_id>.json`: Connect's recorded discovery for each MCP-flow
+app (protected-resource and authorization-server metadata, as
+`tests/vendor_observations/<app>/metadata.json` at `30d466b` holds them;
+contact fields dropped, Zendesk's account as `{subdomain}`). The URL test
+serves them from the fake vendor so the service discovers the real
+authorization endpoints.

@@ -8,7 +8,10 @@ fn main() {
     let manifest = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("set by cargo"));
     let dir = manifest.join("definitions");
     println!("cargo:rerun-if-changed={}", dir.display());
-    println!("cargo:rerun-if-changed={}", manifest.join("connect_apps.yaml").display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        manifest.join("connect_apps.yaml").display()
+    );
     let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
         .expect("definitions/ is readable")
         .map(|entry| entry.expect("a directory entry").path())

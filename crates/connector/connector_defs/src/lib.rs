@@ -59,6 +59,16 @@ pub enum ConnectClient {
     Dcr,
 }
 
+/// How Connect authenticated its own client at a token endpoint.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConnectClientAuth {
+    /// HTTP Basic (`ClientAuth::Basic`).
+    Basic,
+    /// `client_id` and `client_secret` in the body (`ClientAuth::Post`).
+    Post,
+}
+
 /// Connect's per-customer client for an app where one consent can end the
 /// same vendor user's older grants (`consent_revokes`). New consents use the
 /// shared client; a migrated grant keeps the one it was issued to.
@@ -88,6 +98,10 @@ pub struct ConnectApp {
     pub provider: ProviderId,
     /// How Connect got the grant's client.
     pub client: ConnectClient,
+    /// How Connect authenticated its own client at the token endpoint, for
+    /// the provider's secrets; own clients only.
+    #[serde(default)]
+    pub client_auth: Option<ConnectClientAuth>,
     /// The connection config key the row's tenant fills (Zendesk's
     /// `subdomain`).
     #[serde(default)]

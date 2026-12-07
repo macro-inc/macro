@@ -1,0 +1,40 @@
+{
+  "mcp_url": "https://docs.superhuman.com/apis/mcp",
+  "protected_resource": {
+    "resource": "https://docs.superhuman.com/apis/mcp",
+    "authorization_servers": [
+      "https://id.superhuman.com"
+    ],
+    "scopes_supported": [
+      "mcp:all"
+    ],
+    "resource_name": "Superhuman Docs MCP Server"
+  },
+  "authorization_server": {
+    "issuer": "https://id.superhuman.com",
+    "authorization_endpoint": "https://id.superhuman.com/tokens/v4/api/oauth2/authorize",
+    "token_endpoint": "https://id.superhuman.com/tokens/v4/api/oauth2/token",
+    "registration_endpoint": "https://id.superhuman.com/tokens/v4/api/oauth2/register",
+    "response_types_supported": [
+      "code"
+    ],
+    "grant_types_supported": [
+      "authorization_code"
+    ],
+    "code_challenge_methods_supported": [
+      "S256"
+    ],
+    "scopes_supported": [
+      "admin-settings:mcp:all",
+      "grammarly.capi.all",
+      "admin-settings:mcp:read",
+      "admin-settings:mcp:write",
+      "docs:session:open",
+      "supernotes:mcp:read",
+      "mcp:all"
+    ],
+    "token_endpoint_auth_methods_supported": [
+      "client_secret_post"
+    ]
+  }
+}
