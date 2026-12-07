@@ -20994,7 +20994,8 @@ export type PostMessage = {
     /**
      * Who hears about this post. `Silent` still delivers and shows the
      * message, but sends no notification of any kind, mentions included.
-     * Channel messages only; other parents accept only `Default`.
+     * A mention in a silent document comment still grants the mentioned
+     * person the document's link access.
      */
     notification_policy?: PostMessageNotificationPolicy;
     /**
@@ -21005,7 +21006,7 @@ export type PostMessage = {
 
 /**
  * Who hears about a posted message. A caller may choose it for its own
- * channel message, since every choice only narrows who is notified.
+ * message or comment, since every choice only narrows who is notified.
  */
 export type PostMessageNotificationPolicy = 'Default' | 'MentionsOnly' | 'Silent';
 
