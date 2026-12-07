@@ -7,6 +7,7 @@ import { createMemo, type JSX, Match, onMount, Show, Switch } from 'solid-js';
 import type { TaskDropChoice } from '../../core/task-drop';
 import { ComposerFieldRow } from '../composer/parts/ComposerFieldRow';
 import { ComposerHeader } from '../composer/parts/ComposerHeader';
+import { ComposerRow } from '../composer/rows/ComposerRow';
 
 /**
  * What a task dropped on a time asks, in the slot popover's layout: its title,
@@ -60,15 +61,17 @@ export function TaskDropChoices(props: {
           <XIcon class="size-4" />
         </Button>
       </ComposerHeader>
-      <div class="flex min-h-0 flex-1 flex-col gap-2.5 px-6 pt-1 pb-3">
+      <div class="flex min-h-0 flex-1 flex-col gap-2 px-6 pt-1 pb-3">
         <div class="flex flex-col gap-1">
-          <h2
-            id={props.titleId}
-            class="pl-8 pt-0.5 text-2xl font-semibold leading-8 wrap-anywhere"
-          >
-            {props.title || t('calendar.untitledTask')}
-          </h2>
-          <div class="pl-8 pt-1">
+          <ComposerRow heading inset>
+            <h2
+              id={props.titleId}
+              class="text-2xl font-semibold leading-8 wrap-anywhere"
+            >
+              {props.title || t('calendar.untitledTask')}
+            </h2>
+          </ComposerRow>
+          <ComposerRow inset class="pt-1">
             <Tabs<TaskDropChoice>
               ref={(element) => {
                 choices = element;
@@ -83,7 +86,7 @@ export function TaskDropChoices(props: {
               touch="pills"
               size="md"
             />
-          </div>
+          </ComposerRow>
         </div>
         <Switch>
           <Match when={props.choice === 'plan'}>
@@ -114,13 +117,19 @@ export function TaskDropChoices(props: {
           </Match>
         </Switch>
         <Show when={props.planRefusal}>
-          {(reason) => <p class="pl-8 text-sm text-ink-muted">{reason()}</p>}
+          {(reason) => (
+            <ComposerRow inset>
+              <p class="text-sm text-ink-muted">{reason()}</p>
+            </ComposerRow>
+          )}
         </Show>
         <Show when={props.error}>
           {(message) => (
-            <p role="alert" class="pl-8 text-sm text-failure">
-              {message()}
-            </p>
+            <ComposerRow inset>
+              <p role="alert" class="text-sm text-failure">
+                {message()}
+              </p>
+            </ComposerRow>
           )}
         </Show>
       </div>
