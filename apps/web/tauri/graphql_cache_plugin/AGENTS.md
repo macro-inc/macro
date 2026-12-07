@@ -7,15 +7,12 @@ side is `src/lib/graphql-cache/host/tauri-host.ts`.
 
 ## Start here
 
-- `src/lib.rs`: `CacheState::shrink_memory` (called off the UI thread on iOS
-  memory warnings), `CacheState::teardown_webview` (synchronously snapshots dead
-  client IDs—or the op watermark for legacy untracked bundles—before reloading),
-  and cold-start `CacheSlot` retirement tracking.
-- `src/commands.rs`: IPC entrypoints (including `graphql_cache_teardown_client`
-  for non-bfcache `pagehide`/`dispose`), schema adoption, and change fanout.
-- `src/engine.rs` + `src/engine/access.rs`: engine locking, turn scheduling
-  (foreground, background, warming hydrate, idle), `shrink_memory`, and
-  per-client / watermark op teardown with retired-client guards.
+- `src/lib.rs`: `CacheState::shrink_memory` (off UI thread on iOS memory
+  warnings), `teardown_webview` (snapshots dead client IDs or legacy watermark),
+  and cold-start `CacheSlot` retirement.
+- `src/commands.rs`: IPC entrypoints (`graphql_cache_teardown_client`), schema adoption, fanout.
+- `src/engine.rs` + `src/engine/access.rs`: locking, turn scheduling,
+  `shrink_memory`, and per-client / watermark teardown with retired-client guards.
 - `src/engine/authority.rs`: CRM retirement and response-generation fencing
   under the owner lock.
 - `src/sync.rs` + `src/engine/sync.rs`: the native streamed sync task.
