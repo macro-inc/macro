@@ -1,5 +1,6 @@
 import '../../../../index.css';
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
+import { FloatRegionHost } from '@components/app/mobile/float-regions/FloatRegionHost';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { EntityData } from '@entity';
@@ -15,6 +16,7 @@ import { CrmEmptyState } from '../../views/empty-state';
 import { openedRow, WithSoupListKeys } from './soup-list-keys';
 import {
   authority,
+  createdRecords,
   navigate,
   openRecord,
   recordDisposals,
@@ -103,6 +105,9 @@ function Fixture() {
         <output hidden data-testid="merge-open">
           {String(recordMerge.open())}
         </output>
+        <output hidden data-testid="created-records">
+          {JSON.stringify(createdRecords())}
+        </output>
         <div class="flex min-h-0 flex-1">
           <CrmWorkspaceView>
             {() => (
@@ -118,6 +123,7 @@ function Fixture() {
             )}
           </CrmWorkspaceView>
         </div>
+        <FloatRegionHost />
       </MaybeSoupListKeys>
     </main>
   );
