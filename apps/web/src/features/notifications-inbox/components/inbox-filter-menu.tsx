@@ -52,7 +52,6 @@ export function InboxFilterMenu(props: InboxFilterProps) {
             {t('notificationsInbox.selectNone')}
           </Dropdown.Item>
         </div>
-        <Dropdown.Separator class="my-1 border-t border-edge-divider" />
         <Dropdown.Group>
           <Dropdown.GroupLabel>
             {t('notificationsInbox.type')}
@@ -85,7 +84,6 @@ export function InboxFilterMenu(props: InboxFilterProps) {
             )}
           </For>
         </Dropdown.Group>
-        <Dropdown.Separator class="my-1 border-t border-edge-divider" />
         <Dropdown.Item
           closeOnSelect={false}
           disabled={!props.hasTypeFilter}

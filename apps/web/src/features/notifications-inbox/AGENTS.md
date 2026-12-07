@@ -9,6 +9,8 @@ standard feature layering.
 
 ## Gotchas
 
+- Let `Dropdown.Content` draw the filter menu's section dividers; explicit
+  separators duplicate its borders.
 - **Category storage contract:** Store `categories: 'all' | InboxCategory[]`
   (`'all'` includes future kinds; `[]` matches nothing and stops reads/hides
   cached rows). Carry Select all in `InboxScope.allKinds`, keep All/Unread
