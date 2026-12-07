@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14592
 title: "fix(macro-box): never start the agent's browser ahead of Openbox"
 date: 2026-12-07
 area: "macro-box"
@@ -9,14 +9,14 @@ paths:
   - "nix/macro-box/_agent.nix"
   - "nix/macro-box/_vm-test.nix"
   - "nix/macro-box/files/agent-browser-switch"
-  - "postmortems/2026/2026-12-07-pr0-never-start-the-agent-s-browser-ahead-of-openbox.md"
+  - "postmortems/2026/2026-12-07-pr14592-never-start-the-agent-s-browser-ahead-of-openbox.md"
 severity: user-facing
 source: written
 ---
 
 # fix(macro-box): never start the agent's browser ahead of Openbox
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14592](https://github.com/macro-inc/macro/pull/14592), merged YYYY-MM-DD.
 
 ## Symptom
 
