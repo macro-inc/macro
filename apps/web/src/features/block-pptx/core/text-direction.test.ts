@@ -1,4 +1,8 @@
-import type { LineBox, TextLayoutInfo } from '@core/pptx-engine/types';
+import type {
+  LineBox,
+  ShapeOutline,
+  TextLayoutInfo,
+} from '@core/pptx-engine/types';
 import { describe, expect, it } from 'vitest';
 import { caretSegment, logicalArrow, positionAt } from './caret';
 import { directionChoices, TEXT_DIRECTIONS } from './text-direction';
@@ -99,5 +103,18 @@ describe('Text Direction choices', () => {
   it('add an East Asian direction when the text has one', () => {
     expect(directionChoices('vert')).toHaveLength(4);
     expect(directionChoices('eaVert').map((d) => d.value)).toContain('eaVert');
+  });
+
+  it('stay PowerPoint’s four for a direction the engine has no name for', () => {
+    // The engine writes a direction it does not know back as it came.
+    const shape: ShapeOutline = JSON.parse(
+      '{"id":2,"name":"Text 1","kind":"text","x":0,"y":0,"w":100,"h":50,' +
+        '"rotation":0,"flipH":false,"flipV":false,"hidden":false,' +
+        '"textEditable":true,"textDirection":"vertSideways"}'
+    );
+    expect(shape.textDirection).toBe('vertSideways');
+    expect(directionChoices(shape.textDirection ?? 'horz')).toEqual(
+      TEXT_DIRECTIONS
+    );
   });
 });
