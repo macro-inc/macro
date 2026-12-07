@@ -6,4 +6,26 @@ version = "0.1.0"
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+askama = { workspace = true }
+axum = { workspace = true }
+axum-extra = { workspace = true, features = ["typed-header"] }
+base64 = { workspace = true }
+bytes = { workspace = true }
 connector_core = { workspace = true }
+http = { workspace = true }
+http-body-util = { workspace = true }
+macro_tower_layers = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tower-http = { workspace = true, features = ["trace"] }
+tracing = { workspace = true }
+url = { workspace = true }
+
+[dev-dependencies]
+async-trait = { workspace = true }
+futures = { workspace = true }
+http-body = { workspace = true }
+macro_user_id = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util", "time"] }
+tower = { workspace = true, features = ["util"] }

@@ -8,6 +8,12 @@ version = "0.1.0"
 async-trait = { workspace = true }
 connector_core = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+# Shared by several adapters.
+macro_uuid = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
+tracing = { workspace = true }
 # Keys, secrets, tokens and system (seal, vault, secrets, tokens, system).
 aes-gcm = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true }
@@ -17,20 +23,26 @@ getrandom = { workspace = true }
 macro_auth = { workspace = true }
 macro_kms = { workspace = true }
 macro_user_id = { workspace = true }
-macro_uuid = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true }
-sha2 = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["sync"] }
-tracing = { workspace = true }
+# Postgres repositories and webhook events (src/postgres, src/events).
+futures = { workspace = true }
+hex = { workspace = true }
+hmac = { workspace = true }
+http = { workspace = true }
+macro_tower_layers = { workspace = true }
+reqwest = { workspace = true }
+sqlx = { workspace = true }
+url = { workspace = true }
 
 [dev-dependencies]
 connector_testkit = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 # Keys, secrets, tokens and system.
 aws-sdk-kms = { workspace = true }
 macro_auth = { workspace = true, features = ["testing"] }
 macro_aws_config = { workspace = true }
 macro_kms = { workspace = true, features = ["fake"] }
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["macros", "net", "io-util", "rt"] }
+# Postgres repositories and webhook events (src/postgres, src/events).
+axum = { workspace = true }

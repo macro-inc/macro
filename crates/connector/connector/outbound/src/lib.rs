@@ -10,3 +10,7 @@ pub mod secrets;
 pub mod system;
 pub mod tokens;
 pub mod vault;
+
+// Postgres repositories and webhook events.
+pub mod events;
+pub mod postgres;

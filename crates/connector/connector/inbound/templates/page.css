@@ -1,0 +1,7 @@
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #1a1a1a; background: #f7f7f5; }
+main { max-width: 26rem; margin: 4rem auto; padding: 2rem; background: #fff; border: 1px solid #e3e3e0; border-radius: 8px; }
+h1 { margin: 0 0 1.5rem; font-size: 1.25rem; }
+label { display: block; margin-top: 1rem; font-weight: 600; }
+input { box-sizing: border-box; width: 100%; margin-top: 0.25rem; padding: 0.5rem; font: inherit; border: 1px solid #c8c8c4; border-radius: 4px; }
+.note { margin: 0.25rem 0 0; font-size: 0.875rem; color: #5c5c58; }
+button { margin-top: 1.5rem; padding: 0.5rem 1rem; font: inherit; color: #fff; background: #1a1a1a; border: 0; border-radius: 4px; }
