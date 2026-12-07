@@ -174,6 +174,13 @@ impl Hooks {
             })
             .provides(&["subdomain"]),
         );
+        h.connect.insert(
+            "mcp_dcr".into(),
+            Hook::new(|i: HookInput<'_, dyn ConnectMethod>| {
+                i.standard
+                    .ok_or_else(|| "only for mcp_oauth providers, which MCP builds".to_owned())
+            }),
+        );
         h.classify.insert(
             "slack_ok_false".into(),
             Hook::new(|i: HookInput<'_, dyn Classify>| {

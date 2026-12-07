@@ -28,6 +28,10 @@ mod oauth;
 mod parts;
 mod server_url;
 
+/// The catalog proves a token for an own-client MCP server (`oauth2_code`
+/// with `api.mcp_endpoint`) with the same `server/discover` call.
+pub(crate) use parts::McpIdentify;
+
 #[cfg(test)]
 mod fakes;
 
@@ -48,7 +52,7 @@ pub use server_url::{canonical_server_url, mcp_provider_id, server_url_of};
 
 use connect::{Asks, McpConnect, ServerOf, subdomain_field};
 use discovery::Discovery;
-use parts::{McpClassify, McpEndpoints, McpIdentify, McpRefresher, McpRevoker, McpSigner};
+use parts::{McpClassify, McpEndpoints, McpRefresher, McpRevoker, McpSigner};
 
 /// The MCP revision this module follows; sent on the discovery probe.
 pub const PROTOCOL_VERSION: &str = "2026-07-28";

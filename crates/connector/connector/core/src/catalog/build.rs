@@ -28,6 +28,7 @@ use super::identify::PointerIdentify;
 use super::oauth::{ClientCredentialsGrant, RefreshToken, Rfc7009, TokenEndpoint, TokenStyle};
 use super::sigv4::{REGION, Sigv4Signer};
 use super::template::{UrlTemplate, ValueKind, is_host_name, is_name};
+use crate::mcp::McpIdentify;
 use crate::model::{
     ClientAuth, ClientSet, Provider, ProviderKind, ProviderSecrets, Scope, ScopeInfo,
 };
@@ -508,7 +509,23 @@ fn api_parts(
     };
     let endpoints = endpoints(api, provided, e);
     let signer = signer(api, provided, inp.clock, e);
-    let identify = identify(def, provided, kinds, e);
+    let mut identify = identify(def, provided, kinds, e);
+    if let Some(endpoint) = &api.mcp_endpoint {
+        // An MCP server has no "who am I": the account is the server, proven
+        // with one `server/discover` call, as MCP connections are.
+        let server = UrlTemplate::parse_base(&api.base_url)
+            .ok()
+            .filter(|t| t.vars().next().is_none())
+            .and_then(|t| t.fill(&BTreeMap::new()).ok())
+            .and_then(|base| {
+                Url::parse(&format!(
+                    "{}{endpoint}",
+                    base.as_str().trim_end_matches('/')
+                ))
+                .ok()
+            });
+        identify = Some(Box::new(McpIdentify::new(server)));
+    }
     (endpoints, signer, identify)
 }
 
