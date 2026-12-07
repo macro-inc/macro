@@ -113,10 +113,7 @@ async fn connect_and_call_through_the_real_core(pool: PgPool) {
             ConnectingFor::Themselves,
         )
         .await
-        .unwrap()
-    else {
-        panic!("a hosted page");
-    };
+        .unwrap();
     // The browser runs the flow the service began, and lands on the web
     // app's callback with the session and its confirm code.
     let session = world.begin(&owner(), &mode).await.unwrap();

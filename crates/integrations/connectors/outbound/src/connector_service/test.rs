@@ -329,9 +329,7 @@ async fn start_connect_begins_at_the_apps_provider(pool: PgPool) {
         )
         .await
         .unwrap();
-    let ConnectStep::OpenUrl(url) = step else {
-        panic!("a hosted page");
-    };
+    let ConnectStep::OpenUrl(url) = step;
     assert_eq!(url.as_str(), "https://connect.example.com/connect/session");
     source
         .start_connect(
