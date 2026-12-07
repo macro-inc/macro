@@ -3,8 +3,9 @@
 //! without Docker or AWS.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -16,6 +17,7 @@ struct State {
     secrets: Mutex<BTreeMap<String, String>>,
     requests: AtomicUsize,
     refuse: AtomicBool,
+    stall_ms: AtomicU64,
 }
 
 /// Serves until the test's runtime ends.
@@ -54,6 +56,12 @@ impl StubSecretsManager {
     /// Answer every later call with `AccessDeniedException`.
     pub(crate) fn refuse(&self) {
         self.state.refuse.store(true, Ordering::SeqCst);
+    }
+
+    /// Hold every later answer for `stall` first.
+    pub(crate) fn stall(&self, stall: Duration) {
+        let ms = u64::try_from(stall.as_millis()).unwrap();
+        self.state.stall_ms.store(ms, Ordering::SeqCst);
     }
 
     pub(crate) async fn config(&self) -> aws_types::SdkConfig {
@@ -96,6 +104,10 @@ async fn answer(mut stream: TcpStream, state: Arc<State>) {
         serde_json::from_slice(&request[body_start..body_start + length]).unwrap();
     let id = body["SecretId"].as_str().unwrap().to_owned();
     state.requests.fetch_add(1, Ordering::SeqCst);
+    let stall = state.stall_ms.load(Ordering::SeqCst);
+    if stall > 0 {
+        tokio::time::sleep(Duration::from_millis(stall)).await;
+    }
 
     let stored = state.secrets.lock().unwrap().get(&id).cloned();
     let (status, json) = if state.refuse.load(Ordering::SeqCst) {

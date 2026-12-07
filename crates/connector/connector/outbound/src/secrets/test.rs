@@ -259,6 +259,40 @@ async fn aws_secrets_refetch_after_the_ttl_and_keep_the_last_good_document() {
     assert_eq!(stub.requests(), 4);
 }
 
+/// A refetch in flight holds up nobody else: callers meanwhile get the cached
+/// copy, and only one of them fetches.
+#[tokio::test]
+async fn aws_secrets_serve_the_cached_copy_while_one_caller_refetches() {
+    let stub = StubSecretsManager::start().await;
+    stub.put("connector/main", DOCUMENT);
+    let secrets = std::sync::Arc::new(AwsSecrets::new(
+        &stub.config().await,
+        vec!["connector/main".into()],
+        Duration::ZERO,
+    ));
+    secrets.load().await.unwrap();
+
+    stub.stall(Duration::from_secs(2));
+    let refresher = tokio::spawn({
+        let secrets = secrets.clone();
+        async move { secrets.provider(&notion()).await.map(drop) }
+    });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    for _ in 0..3 {
+        let cached = tokio::time::timeout(Duration::from_millis(500), secrets.provider(&notion()))
+            .await
+            .expect("served without waiting for the refetch")
+            .expect("the cached copy");
+        assert_eq!(
+            cached.clients.unwrap().current.id,
+            ClientId("client-2".into())
+        );
+    }
+    assert_eq!(refresher.await.unwrap(), Ok(()));
+    assert_eq!(stub.requests(), 2, "one load, one refetch");
+}
+
 #[tokio::test]
 async fn aws_secrets_without_a_good_document_are_unavailable() {
     let stub = StubSecretsManager::start().await;

@@ -316,16 +316,22 @@ impl From<SecretJson> for Secret {
 /// [`Secrets`] on AWS Secrets Manager: the documented JSON in one or a few
 /// secrets, fetched together and cached for a TTL.
 ///
-/// One fetch at a time; callers during a fetch wait for it. When a refetch
-/// fails, the last good document keeps being served (and the failure logged)
-/// until the next TTL; with no good document yet, calls are `Unavailable`.
+/// One fetch at a time. While a refetch is in flight, every other caller is
+/// served the cached copy at once; only with no document yet do callers wait
+/// for the fetch. When a refetch fails, the last good document keeps being
+/// served (and the failure logged) until the next TTL; with no good document
+/// yet, calls are `Unavailable`.
 pub struct AwsSecrets {
     client: aws_sdk_secretsmanager::Client,
     secret_ids: Vec<String>,
     ttl: Duration,
-    cache: tokio::sync::Mutex<Option<Cached>>,
+    /// Never held across an `await`.
+    cache: std::sync::RwLock<Option<Cached>>,
+    /// Held by the one caller fetching.
+    fetching: tokio::sync::Mutex<()>,
 }
 
+#[derive(Clone)]
 struct Cached {
     document: Arc<SecretsDocument>,
     fetched_at: Instant,
@@ -340,19 +346,17 @@ impl AwsSecrets {
             client: aws_sdk_secretsmanager::Client::new(config),
             secret_ids,
             ttl,
-            cache: tokio::sync::Mutex::new(None),
+            cache: std::sync::RwLock::new(None),
+            fetching: tokio::sync::Mutex::new(()),
         }
     }
 
     /// Fetches now and caches the result: call at startup so a missing or
     /// malformed secret fails the boot with a clear error.
     pub async fn load(&self) -> std::result::Result<Arc<SecretsDocument>, DocumentError> {
-        let mut cache = self.cache.lock().await;
+        let _fetching = self.fetching.lock().await;
         let document = Arc::new(self.fetch().await?);
-        *cache = Some(Cached {
-            document: document.clone(),
-            fetched_at: Instant::now(),
-        });
+        self.store(document.clone());
         Ok(document)
     }
 
@@ -361,30 +365,64 @@ impl AwsSecrets {
         self.document().await?.service()
     }
 
+    fn cached(&self) -> Option<Cached> {
+        self.cache
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    fn store(&self, document: Arc<SecretsDocument>) {
+        *self
+            .cache
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Cached {
+            document,
+            fetched_at: Instant::now(),
+        });
+    }
+
     async fn document(&self) -> Result<Arc<SecretsDocument>> {
-        let mut cache = self.cache.lock().await;
-        if let Some(cached) = cache.as_ref()
+        let cached = self.cached();
+        if let Some(cached) = &cached
             && cached.fetched_at.elapsed() < self.ttl
         {
             return Ok(cached.document.clone());
         }
 
+        let _fetching = match (&cached, self.fetching.try_lock()) {
+            (_, Ok(fetching)) => fetching,
+            // Someone is refetching: serve the stale copy meanwhile.
+            (Some(stale), Err(_)) => return Ok(stale.document.clone()),
+            // Nothing to serve yet: wait for that fetch, then use its result.
+            (None, Err(_)) => {
+                let fetching = self.fetching.lock().await;
+                if let Some(cached) = self.cached() {
+                    return Ok(cached.document);
+                }
+                fetching
+            }
+        };
+        // Another caller may have refreshed between the read and the lock.
+        if let Some(cached) = self.cached()
+            && cached.fetched_at.elapsed() < self.ttl
+        {
+            return Ok(cached.document);
+        }
+
         match self.fetch().await {
             Ok(document) => {
                 let document = Arc::new(document);
-                *cache = Some(Cached {
-                    document: document.clone(),
-                    fetched_at: Instant::now(),
-                });
+                self.store(document.clone());
                 Ok(document)
             }
             Err(error) => {
                 tracing::error!(error = %error, "fetching the connector's secrets failed");
-                let cached = cache.as_mut().ok_or(Error::Unavailable)?;
+                let stale = self.cached().ok_or(Error::Unavailable)?;
                 // Serve the last good document, and retry only after another
                 // TTL rather than making every caller wait on a failing fetch.
-                cached.fetched_at = Instant::now();
-                Ok(cached.document.clone())
+                self.store(stale.document.clone());
+                Ok(stale.document)
             }
         }
     }
