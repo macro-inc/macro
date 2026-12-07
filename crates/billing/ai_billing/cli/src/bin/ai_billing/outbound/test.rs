@@ -28,7 +28,8 @@ fn rejects_implicit_or_overridden_connection_fields() {
 #[test]
 fn ambient_pg_settings_cannot_change_connection_options() {
     const CHILD: &str = "AI_BILLING_TEST_PG_CHILD";
-    if let Ok(mode) = std::env::var(CHILD) {
+    if let Some(mode) = std::env::var_os(CHILD) {
+        let mode = mode.to_string_lossy();
         if mode == "overridden" {
             let options = parse_connection(&format!("{SECRET}?sslmode=disable")).unwrap();
             assert_eq!(options.get_host(), "db.example.com");
