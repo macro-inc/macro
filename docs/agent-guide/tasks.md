@@ -41,8 +41,8 @@ Shift/Only selects just one option and stays open. Escape dismisses the menu.
 Assignee uses the team/agent roster, then the outsiders you assigned on this
 device, and retains selected outsiders. Created by
 loads bounded personal windows only while its submenu or mobile accordion is
-open; search starts a new list and scrolling loads further pages, without losing selections. Me
-is a semantic viewer choice, distinct from the named fixed self option.
+open; search starts a new list and scrolling loads further pages, without losing selections. Assignee shows one Me row for the viewer and recognizes existing fixed-self selections
+without rewriting them; Created by retains separate semantic and fixed-self options.
 Unavailable selected IDs remain selected, and Only changes its own group without
 clearing other restrictions.
 With Projects enabled, Project offers accessible task projects (not Drive folders),
@@ -201,7 +201,11 @@ does for its tag: it replaces the current filters, the default status filter
 included, with that one assignee and keeps the tab, so on **My tasks** it lists
 the tasks you share with them and on **All tasks** all of theirs, completed ones
 too. A filtered assignee outside the team keeps their
-name in the Assignee filter.
+name in the Assignee filter. Project hover cards offer the same
+**Filter by <project name>** action in list and board cards, replacing the current
+filters with that project while keeping the tab. The Project filter menu shows
+the selection and can clear it. Empty projects offer no shortcut. Both shortcuts
+stay desktop-only; touch uses the filter drawer.
 Editable property controls use ghost-button hover styling. Empty values are
 dimmed, without adding opacity to the already-muted No priority icon. Folder
 and assigned Project hover cards put their heading above the value; empty
@@ -782,13 +786,13 @@ Saved views are available on main Tasks, not inside Project or CRM task lists.
 
 - Desktop and touch: saved task views appear directly below the built-in task views, with **Create view** as the final item. Saved project views follow the built-in project views inside **Projects**, also ending with **Create view**. There are no separate saved-view section headings or empty-state cards.
 - **Create view** stays available while the list is empty, loading, or showing an error. Enter on the focused button starts a draft rather than opening a task.
-- Every **Create view**, captured **Save view**, or **Duplicate** starts a fresh local draft at the end of its matching sidebar list, selected and marked **Draft**. Saving replaces the draft in place. Closing the naming dialog retains its name, sharing, and settings. Leaving a dirty new draft asks **Discard** or **Keep editing**; this includes switching lists/views, opening an item, and closing its pane or tab. A clean draft leaves without asking. Browser close/reload uses the browser's native warning.
+- Every **Create view**, captured **Save view**, or **Duplicate** starts a fresh local draft at the end of its matching sidebar list, selected and marked **Draft**; no built-in view stays highlighted beside it. A project view's draft opens on the Projects list, including when started from an open project. Saving replaces the draft in place. Closing the naming dialog retains its name, sharing, and settings. Leaving a dirty new draft asks **Discard** or **Keep editing**; this includes switching lists/views, opening an item, and closing its pane or tab. A clean draft leaves without asking. Browser close/reload uses the browser's native warning.
 
 With `enableEntityAppearance` enabled, owners can choose **Change icon** in a saved view's sidebar or header action menu. Desktop embeds the shared icon/color picker; touch opens its sheet. Pick an icon, change its color, choose an emoji, then Remove: every choice saves immediately and Remove preserves the color. Confirm sidebar and breadcrumb agree, including with unsaved filters. Disable the flag: saved appearance remains, but editing disappears and open pickers close. Another team member can see a shared view's appearance but cannot edit it.
 
 - Desktop **Save view** and draft **Cancel** are separate standalone buttons with a gap, not segments of a button group.
 - When filters, due date, layout, grouping, or sort differ from the built-in tab defaults, the filled **Save view** button appears immediately left of Filters on desktop and in an edge-to-edge mobile banner above the filter drawer footer. The borderless banner overlays content on a drawer-colored backing and has a leading bookmark icon on its button. Base settings and search alone do not show the banner. It captures current filters, relative due-date presets or custom calendar bounds, layout, grouping, and ordered sort directions, but excludes text search and scroll state. My Tasks adds **Me** to Assignee; Created by me adds it to Created by. Additional people in the same filter use OR matching.
-- Saved views use the normal Assignee and Created by filters, not a separate Scope control. **Me** stays relative; its tooltip says “Matches whoever opens this saved view.” A named person stays fixed. Removing Me removes that restriction.
+- Saved views use the normal Assignee and Created by filters, not a separate Scope control. **Me** is relative for new selections; its tooltip says “Matches whoever opens this saved view.” An existing fixed-self Assignee filter also appears as the single **Me** row, without the relative tooltip, and keeps its stored identity. Other named people stay fixed. Removing Me clears both self aliases.
 - Temporary filter, due-date, layout, grouping, or sort edits show a filled **Save changes** button and **Reset**. Opening or resetting a saved view restores all five, including due-date grouping and property sorts. Older definitions without a due-date filter remain unrestricted. Mobile still displays a list without replacing the stored desktop layout. On desktop, right-click a sidebar view or use its hover/focus **…** button for **Edit**, **Duplicate**, **Copy link**, and confirmed **Delete**. On touch, long-press the saved-view row to open these options in a sheet without selecting the view. On desktop, the selected view's topbar shows its saved icon and color before its name and an unframed ghost overflow button immediately after it. On touch, the sidebar sheet's rows carry those menus; creation and draft cancellation appear in the filter drawer's overlay banner above the footer; Save changes and Reset sit on the footer's right, opposite Clear all, not below the tabs. Non-owners cannot rename, share, overwrite, or delete a shared view.
 - **Edit** opens the shared create/edit dialog with the saved name and team-sharing checkbox prefilled, without saving temporary filter, layout, grouping, or sort changes. Edit and delete dialog titles identify the saved view by name and wrap long names. Both create and edit modes use a 600px-wide dialog that stays within narrow viewports. **Duplicate** opens a private copy with a prefilled “(copy)” name and the original icon and color; duplicating the selected view includes its temporary settings. If the original has unsupported or invalid settings, the dialog warns that the copy omits them and leaves the original unchanged. Edit and Delete leave the current selection unchanged; Duplicate immediately selects its new draft.
 - The optional **Share with team** checkbox shares only the view definition. Its adjacent info icon shows the explanation on hover; click, tap, or keyboard activation opens it without changing the checkbox. Each teammate still sees only permitted items. Both the owner and viewer must currently belong to that team; leaving disables access and rejoining restores it.
@@ -1094,10 +1098,6 @@ group still labeled by its key resolves the name through the same authorized
 identity query as the Project column. Verify two
 projects and an unassigned task on desktop and mobile; changing or clearing a
 task’s Project must move it to the matching group without reloading.
-
-The synthetic project-grouping browser regression uses the production grouping
-logic and group headers, with HTTP replaced. Run from `apps/web`:
-`bunx playwright test --config src/features/tasks-view/browser-test/playwright.config.ts project-grouping.browser.e2e.ts`.
 
 With GraphQL caching enabled, previously loaded grouped task lists remain usable
 when their background refresh fails without an HTTP response. Load a Priority-grouped
@@ -1674,9 +1674,9 @@ at once to what was open before the project. When nothing was, the split
 closes if others are open beside it (a project opened beside the Projects list
 leaves that list alone, not twice), and otherwise shows the Projects list,
 which no longer lists it. Neither the app's Back and Forward
-nor, on the web, the browser's reach it again in any split, after a reload
-too, except a browser entry the pane's own Back had already left behind, which
-a reload lets through. In the desktop and mobile apps a webview's own Back
+nor, on the web, the browser's reach it again in any split. This also holds
+after reloads for the tab's newest 100 recorded browser entries.
+In the desktop and mobile apps a webview's own Back
 (such as a mouse back button it handles) can still reach it.
 Opening a project without access shows `You don't have access to this project`
 with the same Request access row and access level as documents. The owner
@@ -1856,10 +1856,15 @@ and the `Add property` picker doesn't list it.
 Desktop Discussion at the bottom of Overview uses the shared conversations system.
 Messages appear oldest to newest, with the message input below them. The heading
 collapses the section, and Load earlier messages adds older messages at the top.
+View-only readers see “You have view-only access.” in place of the composer,
+whether the discussion is empty or already has messages.
 On phones, the newest root appears in a two-line card above an avatar group,
 View discussion, and a caret. Avatars come from loaded messages; neither the entry
 nor the Discussion sheet heading shows an overall count. Empty discussions show
-Start a discussion without avatars. Tap to open Discussion at half height; drag
+Start a discussion without avatars when posting is allowed; view-only readers
+see the same muted access notice instead. A discussion with messages still opens
+for viewers, with the notice below the messages in the sheet. Tap to open
+Discussion at half height; drag
 the handle or heading up to full height, back to half, or down to dismiss. The
 thread scrolls independently until its top. Start a discussion also raises the
 keyboard. Typing expands the sheet to full height and keeps it there after the
@@ -1937,8 +1942,8 @@ keeping each surface's existing search placeholder, styling, and selected-first
 ordering when opening the picker. You are listed once, also without a team, so
 an account with no team can assign itself (and see the item under **My tasks**
 or **My projects**). Unsearched, it lists you, then team members, then people
-outside the team, then agents with Macro first; the Tasks filter keeps the saved-view **Me** above you, and the
-other Assignee filters put **Unassigned** right after you. A search ranks names
+outside the team, then agents with Macro first. The Tasks Assignee filter shows
+one **Me** row; other Assignee filters put **Unassigned** right after you. A search ranks names
 as the @ menu does, lists an agent only when its name or handle holds the typed
 words (not just their letters scattered), and never above a person whose name
 matches as well. Team-member limits on the list never hide agents. The rule lives
@@ -2053,13 +2058,6 @@ the first succeeds: no success callback or refresh should run yet. Then reject
 the second request: the bulk save reports failure, the first task keeps its
 committed value, and only the second task rolls back. Repeat with both requests
 succeeding and with the first failing before the second succeeds.
-
-A self-contained browser regression uses the production list cell, mutation hooks,
-and worker/WASM cache with delayed fixture HTTP (no hosted task edits). From
-`apps/web`, run `just build-cache-wasm`, then
-`bunx playwright test -c src/features/tasks-view/browser-test/playwright.config.ts`.
-The harness defaults to port 3004; `TASK_PROPERTY_TEST_PORT` can select a verified
-same-worktree dev server.
 
 For multi-tab status checks, open the same task in several browser tabs
 and change status repeatedly in the visible tab. Hidden tabs defer cache-change

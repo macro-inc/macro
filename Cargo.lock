@@ -7693,10 +7693,12 @@ dependencies = [
  "anyhow",
  "connection_core",
  "connection_gateway_client",
+ "entity_access_core",
  "entity_kind",
  "macro_user_id",
  "serde",
  "serde_json",
+ "tokio",
  "tracing",
  "workspace-hack",
 ]
@@ -11839,6 +11841,7 @@ dependencies = [
  "serde",
  "sqlx",
  "utoipa",
+ "uuid",
 ]
 
 [[package]]
@@ -26061,6 +26064,7 @@ dependencies = [
  "soup_types",
  "source_items",
  "sqlx",
+ "strum 0.27.2",
  "system_properties_core",
  "tokio",
  "tracing",
@@ -27128,6 +27132,7 @@ dependencies = [
  "futures",
  "macro_user_id",
  "macro_uuid",
+ "mention_utils",
  "model_owner",
  "rootcause",
  "serde",

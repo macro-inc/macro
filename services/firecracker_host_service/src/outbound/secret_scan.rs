@@ -25,9 +25,11 @@ mod test;
 /// literal headers (programs that parse keys carry those): a PEM header
 /// followed by the start of its base64 body.
 /// (PEM headers are split so this file does not trip secret scanners.)
-pub const SECRET_PATTERNS: [&str; 6] = [
-    // The enrollment's one-time secret, as its JSON carries it.
+pub const SECRET_PATTERNS: [&str; 7] = [
+    // The enrollment's one-time secrets, as its JSON carries them: a
+    // person's computer's pairing secret, an agent's guest claim secret.
     "\"device_secret\":\"",
+    "\"guest_secret\":\"",
     // PKCS#8 and PKCS#1 bodies start with a DER SEQUENCE: base64 `MI`.
     concat!("-----BEGIN ", "PRIVATE KEY", "-----\nMI"),
     concat!("-----BEGIN ", "RSA PRIVATE KEY", "-----\nMI"),

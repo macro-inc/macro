@@ -1,4 +1,5 @@
 import { toast } from '@core/component/Toast/Toast';
+import { connectFailureMessage } from '@core/connectors/connect-failure';
 import {
   appConnectorKey,
   connectConnector,
@@ -12,8 +13,8 @@ export function createOnboardingToolConnect() {
   const update = useUpdateConnectorMutation();
 
   return async (tool: Tool): Promise<void> => {
+    const key = appConnectorKey(tool.slug);
     try {
-      const key = appConnectorKey(tool.slug);
       // Re-check on click so another tab cannot cause a duplicate connection.
       const held = (await readConnectors()).find(
         (connector) => connector.key === key
@@ -25,7 +26,9 @@ export function createOnboardingToolConnect() {
       }
       await connectConnector({ key });
     } catch {
-      toast.failure(`Failed to connect ${tool.name}`);
+      toast.failure(
+        connectFailureMessage(key, `Failed to connect ${tool.name}`)
+      );
     }
   };
 }

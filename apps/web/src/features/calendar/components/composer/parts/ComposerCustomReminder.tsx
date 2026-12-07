@@ -3,6 +3,7 @@ import { beginInteraction } from '@app/observability/flow';
 import { Button, Dropdown, Input } from '@ui';
 import { createSignal, For } from 'solid-js';
 import { customReminderMinutes } from '../../../utils/event-reminders';
+import { composerSelectTriggerClasses } from './ComposerFieldRow';
 import {
   ComposerMenuCheck,
   ComposerMenuContent,
@@ -96,8 +97,8 @@ export function ComposerCustomReminder(props: {
       </Dropdown>
       <Button
         variant="secondary"
-        size="select"
-        class="ml-auto h-9"
+        size="md"
+        class={composerSelectTriggerClasses('ml-auto h-9')}
         disabled={props.disabled || minutes() === undefined}
         onClick={add}
       >
