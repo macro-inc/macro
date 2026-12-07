@@ -2,6 +2,7 @@ export { DEFAULT_ITEM_TYPE } from '@service-storage/itemType';
 
 import { ThrownResultError } from '@core/util/result';
 import type { EntityData } from '@entity';
+import type { TraceContext } from '@macro-inc/observability';
 import type { storageServiceClient as Storage } from '@service-storage/client';
 import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
 import type { CrmContactResponse } from '@service-storage/generated/schemas/crmContactResponse';
@@ -61,6 +62,8 @@ export async function fetchCrmContacts() {
 // This fixture verifies REST/UI integration; normalized-cache fencing has separate exchange tests.
 export const prepareCrmVisibilityWrite = () => ({
   isCurrent: () => true,
+  // This fixture has no pipeline entries or property readers to refresh.
+  async refreshCompanyDeals(_companyId: string, _trace?: TraceContext) {},
   async commit() {
     if (!holdRefresh) return;
     holdRefresh = false;
