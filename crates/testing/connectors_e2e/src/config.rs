@@ -5,15 +5,13 @@
 use crate::Report;
 use crate::api::{Account, AccountKind};
 
-/// The API key of the `@macro.com` test account, on the Connect
+/// The API key of the `@macro.com` test account, on the connector service's
 /// rollout: a Macro user API key (`mak_…`). A secret.
 pub const FLAGGED_API_KEY: &str = "CONNECTORS_E2E_FLAGGED_API_KEY";
 /// The API key of the test account off the rollout. A secret.
 pub const UNFLAGGED_API_KEY: &str = "CONNECTORS_E2E_UNFLAGGED_API_KEY";
-/// An app the flagged account connected through Macro Connect.
-pub const CONNECT_APP: &str = "CONNECTORS_E2E_CONNECT_APP";
-/// An app the unflagged account connected through Pipedream.
-pub const PIPEDREAM_APP: &str = "CONNECTORS_E2E_PIPEDREAM_APP";
+/// An app the flagged account connected through the connector service.
+pub const SERVICE_APP: &str = "CONNECTORS_E2E_SERVICE_APP";
 /// Set when the unflagged account has linked its GitHub account.
 pub const GITHUB_LINKED: &str = "CONNECTORS_E2E_GITHUB_LINKED";
 /// A real MCP server that needs no sign-in; the suite adds and removes it.
@@ -23,7 +21,7 @@ pub const NOTION_PAGE: &str = "CONNECTORS_E2E_NOTION_PAGE";
 
 /// One run's accounts and fixtures.
 pub struct Suite {
-    /// The `@macro.com` account, on the Connect rollout.
+    /// The `@macro.com` account, on the connector service's rollout.
     pub flagged: Account,
     /// The account off the rollout.
     pub unflagged: Account,
@@ -35,11 +33,9 @@ pub struct Suite {
 /// that needs one skips when it is not set.
 #[derive(Debug, Clone, Default)]
 pub struct Fixtures {
-    /// An app slug the flagged account connected through Macro Connect, one
-    /// Connect supports.
-    pub connect_app: Option<String>,
-    /// An app slug the unflagged account connected through Pipedream.
-    pub pipedream_app: Option<String>,
+    /// An app slug the flagged account connected through the connector
+    /// service, one its catalog lists.
+    pub service_app: Option<String>,
     /// Whether the unflagged account has linked its GitHub account.
     pub github_linked: bool,
     /// A real MCP server that needs no sign-in.
@@ -66,8 +62,7 @@ impl Suite {
             flagged: Account::new(AccountKind::Flagged, &flagged)?,
             unflagged: Account::new(AccountKind::Unflagged, &unflagged)?,
             fixtures: Fixtures {
-                connect_app: setting(CONNECT_APP),
-                pipedream_app: setting(PIPEDREAM_APP),
+                service_app: setting(SERVICE_APP),
                 github_linked: setting(GITHUB_LINKED).is_some(),
                 mcp_server_url: setting(MCP_SERVER_URL),
                 notion_page: setting(NOTION_PAGE),

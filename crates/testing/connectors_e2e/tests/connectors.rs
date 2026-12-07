@@ -9,8 +9,8 @@
 use std::collections::HashSet;
 
 use connectors_e2e::{
-    Account, CONNECT_APP, ConnectStep, Connector, GITHUB_LINKED, MCP_SERVER_URL, NOTION_PAGE,
-    PIPEDREAM_APP, Report, Status, Suite, Target, app_key, skip,
+    Account, ConnectStep, Connector, GITHUB_LINKED, MCP_SERVER_URL, NOTION_PAGE, Report,
+    SERVICE_APP, Status, Suite, Target, app_key, skip,
 };
 use rootcause::prelude::*;
 
@@ -84,47 +84,23 @@ async fn every_list_follows_the_shared_rules() -> Result<(), Report> {
     Ok(())
 }
 
-/// Macro Connect, for the flagged account: an app it connected through
-/// Connect is connected and usable, and its catalog entry and connect step
-/// answer.
+/// The connector service, for the flagged account: an app it connected
+/// through the service is connected and usable, and its catalog entry and
+/// connect step answer.
 #[tokio::test(flavor = "multi_thread")]
-async fn macro_connect_connection_works_end_to_end() -> Result<(), Report> {
-    let scenario = "macro_connect_connection_works_end_to_end";
+async fn connector_service_connection_works_end_to_end() -> Result<(), Report> {
+    let scenario = "connector_service_connection_works_end_to_end";
     let Some(suite) = Suite::from_env(scenario)? else {
         return Ok(());
     };
-    let Some(app) = suite.fixtures.connect_app.clone() else {
-        skip(scenario, CONNECT_APP);
+    let Some(app) = suite.fixtures.service_app.clone() else {
+        skip(scenario, SERVICE_APP);
         return Ok(());
     };
     let connector = hosted_app_cycle(&suite.flagged, &app).await?;
     assert!(
         connector.mcp,
-        "a Connect connection provides MCP: {connector:?}"
-    );
-    Ok(())
-}
-
-/// Pipedream, for the unflagged account: an app it connected through
-/// Pipedream is connected, provides MCP and the API, and is usable.
-#[tokio::test(flavor = "multi_thread")]
-async fn pipedream_connection_works_end_to_end() -> Result<(), Report> {
-    let scenario = "pipedream_connection_works_end_to_end";
-    let Some(suite) = Suite::from_env(scenario)? else {
-        return Ok(());
-    };
-    let Some(app) = suite.fixtures.pipedream_app.clone() else {
-        skip(scenario, PIPEDREAM_APP);
-        return Ok(());
-    };
-    let connector = hosted_app_cycle(&suite.unflagged, &app).await?;
-    assert!(
-        connector.mcp,
-        "a Pipedream connection provides MCP: {connector:?}"
-    );
-    assert!(
-        connector.api,
-        "a Pipedream connection provides the API: {connector:?}"
+        "a connector service connection provides MCP: {connector:?}"
     );
     Ok(())
 }
@@ -216,11 +192,8 @@ async fn removing_a_hosted_connection_disconnects_it() -> Result<(), Report> {
         return Ok(());
     };
     let mut removals = Vec::new();
-    if let Some(app) = &suite.fixtures.connect_app {
+    if let Some(app) = &suite.fixtures.service_app {
         removals.push((&suite.flagged, app.clone()));
-    }
-    if let Some(app) = &suite.fixtures.pipedream_app {
-        removals.push((&suite.unflagged, app.clone()));
     }
     if suite.fixtures.github_linked {
         removals.push((&suite.unflagged, "github".to_owned()));
