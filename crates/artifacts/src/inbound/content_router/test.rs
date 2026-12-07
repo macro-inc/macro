@@ -339,7 +339,9 @@ async fn the_components_script_is_served_on_every_artifact_origin() {
     assert_eq!(headers["content-security-policy"], "default-src 'none'");
     assert_eq!(headers[header::VARY], "accept-encoding");
     assert!(!headers.contains_key(header::CONTENT_ENCODING));
-    let body = to_bytes(response.into_body(), 4 * 1024 * 1024).await.unwrap();
+    let body = to_bytes(response.into_body(), 4 * 1024 * 1024)
+        .await
+        .unwrap();
     let source = String::from_utf8(body.to_vec()).unwrap();
     assert!(source.contains("macro-button"));
 
@@ -351,7 +353,9 @@ async fn the_components_script_is_served_on_every_artifact_origin() {
     )
     .await;
     assert_eq!(gzipped.headers()[header::CONTENT_ENCODING], "gzip");
-    let body = to_bytes(gzipped.into_body(), 4 * 1024 * 1024).await.unwrap();
+    let body = to_bytes(gzipped.into_body(), 4 * 1024 * 1024)
+        .await
+        .unwrap();
     assert!(body.starts_with(&[0x1f, 0x8b]));
     assert!(body.len() < source.len() / 3);
 

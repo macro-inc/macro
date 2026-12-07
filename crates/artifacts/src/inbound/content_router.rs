@@ -29,8 +29,7 @@ use crate::domain::assets;
 use crate::domain::error::ArtifactError;
 use crate::domain::models::RuntimeVersion;
 use crate::domain::origins::{
-    COMPONENTS_PATH_PREFIX, ContentHost, FONTS_PATH_PREFIX, RUNTIME_PATH_PREFIX,
-    STYLES_PATH_PREFIX,
+    COMPONENTS_PATH_PREFIX, ContentHost, FONTS_PATH_PREFIX, RUNTIME_PATH_PREFIX, STYLES_PATH_PREFIX,
 };
 use crate::domain::policy::{self, Header};
 
