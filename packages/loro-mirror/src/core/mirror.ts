@@ -181,6 +181,11 @@ export class Mirror<S extends SchemaType> {
 
   private containerRegistry: ContainerRegistry;
 
+  /** While true, remote changes mark the state stale instead of reading it. */
+  private holdingRemoteReads = false;
+  /** Roots remote changes touched since the state was last read. */
+  private staleRoots: Set<string> | undefined;
+
   getContainerIds(): ContainerID[] {
     return this.containerRegistry.ids();
   }
@@ -274,6 +279,17 @@ export class Mirror<S extends SchemaType> {
   private handleLoroEvent = (event: LoroEventBatch) => {
     if (this.disposed || this.syncing) return;
     if (event.origin === 'to-loro') return;
+
+    if (this.holdingRemoteReads) {
+      // The doc keeps every change; only reading it into state waits.
+      const stale = (this.staleRoots ??= new Set());
+      for (const change of event.events) {
+        const root = change.path[0];
+        if (typeof root === 'string') stale.add(root);
+      }
+      this.containerRegistry.onBatch(event);
+      return;
+    }
 
     this.syncing = true;
     try {
@@ -606,6 +622,35 @@ export class Mirror<S extends SchemaType> {
   }
 
   /**
+   * Holds or releases reading remote changes into state. While held (a view
+   * nobody sees), each remote batch only marks the state stale, and
+   * subscribers hear nothing; the doc itself keeps applying every change.
+   * Releasing reads the doc once and notifies subscribers once. Any read or
+   * write of the state reads a stale doc first, so nothing acts on old state.
+   */
+  holdRemoteReads(hold: boolean): void {
+    this.holdingRemoteReads = hold;
+    if (!hold) this.readStaleDoc();
+  }
+
+  /** Reads remote changes held back since the last read, and notifies once. */
+  private readStaleDoc(): void {
+    const roots = this.staleRoots;
+    if (!roots || this.disposed || this.syncing) return;
+    this.staleRoots = undefined;
+    this.syncing = true;
+    try {
+      const currentDocState = readDocument(this.doc, this.schema);
+      this.state = produce<InferType<S>>((draft) => {
+        Object.assign(draft, currentDocState);
+      })(this.state);
+      this.notifySubscribers(SyncDirection.FROM_LORO, undefined, [...roots]);
+    } finally {
+      this.syncing = false;
+    }
+  }
+
+  /**
    * Subscribe to state changes
    */
   subscribe(callback: SubscriberCallback<InferType<S>>): () => void {
@@ -643,6 +688,7 @@ export class Mirror<S extends SchemaType> {
    */
   syncFromLoro(): InferType<S> {
     if (this.syncing) return this.state;
+    this.staleRoots = undefined;
 
     this.syncing = true;
     try {
@@ -669,6 +715,7 @@ export class Mirror<S extends SchemaType> {
    */
   syncToLoro() {
     if (this.syncing) return;
+    this.readStaleDoc();
 
     this.syncing = true;
     try {
@@ -975,6 +1022,7 @@ export class Mirror<S extends SchemaType> {
    * Get current state
    */
   getState(): InferType<S> {
+    this.readStaleDoc();
     return this.state;
   }
 
@@ -990,6 +1038,8 @@ export class Mirror<S extends SchemaType> {
     options?: SetStateOptions
   ) {
     if (this.syncing) return; // Prevent recursive updates
+    // Diff against the doc as it is, not as it was when reads were held.
+    this.readStaleDoc();
 
     // Calculate new state
     const newState = produce<InferType<S>>((draft) => {

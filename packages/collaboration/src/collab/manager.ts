@@ -140,6 +140,7 @@ export class LoroManager<S extends GenericRootSchema = GenericRootSchema>
   private _doc: LoroDoc = createLoroDoc();
   private _mirror?: Mirror<S>;
   private _state?: StateUpdate<S>;
+  private holdingRemoteReads = false;
 
   private mirrorUnsub?: () => void;
   private readonly options: LoroManagerOptions;
@@ -191,7 +192,20 @@ export class LoroManager<S extends GenericRootSchema = GenericRootSchema>
    *                   └───────────┘                       └───────────┘
    * */
   get state(): StateUpdate<S> | undefined {
+    // A mirror holding remote reads catches up (and emits) before a read.
+    this._mirror?.getState();
     return this._state;
+  }
+
+  /**
+   * Holds or releases reading remote changes into state, for a view nobody
+   * sees (a background tab). The doc keeps importing every update; held
+   * changes are read and emitted once on release, or before any read or
+   * write of the state.
+   */
+  holdRemoteReads(hold: boolean): void {
+    this.holdingRemoteReads = hold;
+    this._mirror?.holdRemoteReads(hold);
   }
   /** Whether the manager has been initialized from a snapshot. */
   get initialized(): boolean {
@@ -239,6 +253,7 @@ export class LoroManager<S extends GenericRootSchema = GenericRootSchema>
   private subscribeMirror(mirror: Mirror<S>) {
     this.mirrorUnsub?.();
     this._mirror = mirror;
+    if (this.holdingRemoteReads) mirror.holdRemoteReads(true);
     this.mirrorUnsub = mirror.subscribe((update, metadata) => {
       this.emitState({ state: update, metadata });
     });

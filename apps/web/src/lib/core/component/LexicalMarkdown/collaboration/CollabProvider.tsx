@@ -1,4 +1,7 @@
-import { usePaneShown } from '@components/app/split-layout/pane-activity';
+import {
+  usePaneLive,
+  usePaneShown,
+} from '@components/app/split-layout/pane-activity';
 import {
   $convertLexicalSelectionToCursors,
   $createSelectionFromPeerAwareness,
@@ -217,6 +220,11 @@ export function CollabProvider(props: CollabProviderProps) {
     editor: props.editor,
     awareness: awareness,
   });
+
+  // A background desktop tab keeps applying remote updates to the Loro doc,
+  // but reads it into state, and reconciles the editor, once when it shows.
+  const paneLive = usePaneLive();
+  createEffect(() => loroManager.holdRemoteReads(!paneLive()));
 
   // A background desktop tab keeps the document mounted: collaborators would
   // keep seeing this user's cursor in a document they aren't looking at.
