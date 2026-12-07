@@ -377,6 +377,12 @@ Back and Forward restore the exact path saved with each entry, and renamed files
 update in mounted ancestor breadcrumbs without rewriting history. Cmd/Ctrl-clicking a
 row toggles selection; Shift-clicking a checkbox selects a range, and Shift+Enter
 opens the focused row in a new split.
+Deleting a file from its own page leaves it the way Back does, to what its
+split showed before it: the list it was opened from, the file before it, or
+another page such as Home. When nothing came before it, its split closes if
+others are open, so a file Shift-clicked beside My Files leaves one My Files
+list, and a lone split shows the list it was opened in. Neither the app's nor
+the browser's Back and Forward reopen it in any split (`leaveDeletedEntry`).
 Enter and Shift+Enter open the focused row unless a button or link outside the
 file rows has focus (the list controller's `element` option): Enter on a tab, a folder, **Filter**,
 **Sort**, **New**, **Search Drive**, a tutorial (the row above the files

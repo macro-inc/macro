@@ -1,7 +1,9 @@
 import {
+  claimOf,
   type Entry,
   type PaneId,
   type SplitCloseOptions,
+  type SplitRoutesManifest,
 } from '@app/lib/split-router';
 
 export type PaneHistories = Record<
@@ -46,4 +48,13 @@ export async function leaveDeletedEntry(
   // Removing a pane's entries cancels the navigation it has in flight.
   await router.settled();
   for (const pane of router.panes()) await router.removeEntries(pane, shows);
+}
+
+/** Whether an entry shows a document, a task included, on any route. */
+export function showsDocument(routes: SplitRoutesManifest, documentId: string) {
+  return (entry: Entry) => {
+    const claim = claimOf(routes, entry.location.route);
+    if (!claim?.startsWith('block:')) return false;
+    return claim.endsWith(`:${documentId}`);
+  };
 }
