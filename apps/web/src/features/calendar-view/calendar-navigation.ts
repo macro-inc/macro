@@ -39,14 +39,16 @@ export function calendarViewContent(
       range: target.range,
     })
   );
-  const params: CalendarViewTarget | undefined = eventId
-    ? {
-        eventId,
-        occurrenceKey: target.occurrenceKey,
-        range: target.range,
-        focusRequestId: nextFocusRequestId++,
-      }
-    : undefined;
+  const params: CalendarViewTarget | undefined =
+    eventId || target.recovery
+      ? {
+          eventId,
+          occurrenceKey: target.occurrenceKey,
+          range: target.range,
+          focusRequestId: nextFocusRequestId++,
+          recovery: target.recovery,
+        }
+      : undefined;
 
   return {
     type: 'component',

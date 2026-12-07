@@ -13,6 +13,7 @@ import type {
   QueryStatus,
 } from '../context/changes-context';
 import type { Changeset, ChangesSummary } from '../core/changeset';
+import type { PullRequestState } from '../core/pull-request';
 
 export const MOCK_PATCH = `diff --git a/apps/web/src/a.ts b/apps/web/src/a.ts
 index 1111111..2222222 100644
@@ -71,6 +72,7 @@ export type MockChangesContext = ChangesContext & {
   setSummary: (summary: ChangesSummary | undefined) => void;
   setPatch: (patch: string | undefined) => void;
   setPullRequestUrl: (url: string | undefined) => void;
+  setPullRequestState: (state: PullRequestState | undefined) => void;
   sent: string[];
   opened: string[];
   notified: { message: string; tone: 'success' | 'failure' }[];
@@ -90,6 +92,8 @@ export function createMockChangesContext(
   );
   const [patch, setPatch] = createSignal<string | undefined>(options.patch);
   const [pullRequestUrl, setPullRequestUrl] = createSignal<string>();
+  const [pullRequestState, setPullRequestState] =
+    createSignal<PullRequestState>();
   const sent: string[] = [];
   const opened: string[] = [];
   const notified: { message: string; tone: 'success' | 'failure' }[] = [];
@@ -117,6 +121,7 @@ export function createMockChangesContext(
       canSend: () => options.canSend ?? true,
     },
     pullRequestUrl,
+    pullRequestState,
     openExternal: (url) => {
       opened.push(url);
     },
@@ -131,6 +136,7 @@ export function createMockChangesContext(
     setSummary,
     setPatch,
     setPullRequestUrl,
+    setPullRequestState,
     sent,
     opened,
     notified,

@@ -368,6 +368,7 @@ fn an_optimistic_archive_keeps_a_session_the_list_matched_locally() {
                 None,
                 BeginOptimisticWrite {
                     client_metadata: None,
+                    task_dependency_recipe: None,
                     uuid: "00000000-0000-0000-0000-000000002000",
                     query,
                     operation_name: Some("Archive"),

@@ -236,6 +236,30 @@ export type ListFilterGroup<
   onOpenChange?: (open: boolean) => void;
 };
 
+/**
+ * A filter group's selection after its menu answers with `ids`: a disabled
+ * option keeps its current state, and an unchanged selection gives
+ * `undefined`, so callers write nothing. Typed entries (`createOption`)
+ * arrive with ids no option lists yet.
+ */
+export function nextGroupSelection<TId extends string>(
+  current: readonly TId[],
+  ids: readonly TId[],
+  options: readonly ListControlOption<TId>[]
+): TId[] | undefined {
+  const optionIds = [
+    ...new Set([...current, ...options.map((option) => option.id), ...ids]),
+  ];
+  const next = optionIds.filter((id) => {
+    if (options.find((option) => option.id === id)?.disabled)
+      return current.includes(id);
+    return ids.includes(id);
+  });
+  const unchanged =
+    next.length === current.length && next.every((id) => current.includes(id));
+  return unchanged ? undefined : next;
+}
+
 export type ListFilterDropdownProps<
   TGroupId extends string,
   TOptionId extends string,
@@ -353,26 +377,14 @@ export function ListFilterDropdown<
     options = group.options
   ) => {
     const current = selectedOptionIds(group);
-    // Typed entries (`createOption`) arrive with ids no option lists yet.
-    const optionIds = [
-      ...new Set([...current, ...options.map((option) => option.id), ...ids]),
-    ];
-    const next = optionIds.filter((id) => {
-      if (options.find((option) => option.id === id)?.disabled)
-        return current.includes(id);
-      return ids.includes(id);
-    });
-    if (
-      next.length === current.length &&
-      next.every((id) => current.includes(id))
-    )
-      return;
+    const next = nextGroupSelection(current, ids, options);
+    if (!next) return;
     if (props.onGroupSelectionChange) {
       props.onGroupSelectionChange(group.id, next);
       return;
     }
     batch(() => {
-      for (const id of optionIds) {
+      for (const id of new Set([...current, ...next])) {
         const selected = next.includes(id);
         if (selected !== current.includes(id))
           props.onSelectionChange(group.id, id, selected);

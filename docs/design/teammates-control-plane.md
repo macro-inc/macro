@@ -269,7 +269,7 @@ Each step updates the docs it makes stale: `tooling/teammates_admin/AGENTS.md`
 
 ## The teammate guest daemon
 
-Status: built through step 7 (2026-12-05); step 8 remains.
+Status: built (2026-12-07).
 The control plane above is how operators reach
 the harness; this is how the harness reaches an agent teammate's computer.
 
@@ -304,7 +304,7 @@ There is no period with two sockets, no fallback to macrod, and no second creden
 | First runtime: the image's pinned release (`image-runtime.json`, `getFlake` of its commit) | `_image-runtime.nix` | `runtime.install` on first connect, of the environment's desired runtime; the image pin goes |
 | Screen take-over: `sh -c` `TELL_SCRIPT`/`RELEASE_SCRIPT` over exec (driver file, `screen-driver.json`); clipboard secrets over exec | `computers/screen/guest_files.rs`, `clipboard_secrets.rs` | `screen.take`, `screen.release`, `clipboard.check` (step 7) |
 | Screen stream: `socat … TCP:127.0.0.1:5901` over fleet exec | `computers/screen/tunnel.rs` | Stays on fleet exec: bulk bytes on the host's vsock path, not the control socket |
-| Browser network: `agent-browser-net` (bash, gost) leases with `MACRO_BROWSER_NETWORK_KEY` over HTTP | `files/agent-browser-*` | `browser.lease` pushed by the harness on the socket; the daemon runs gost as `macro-browser-net`; the browser network key goes |
+| Browser network: `agent-browser-net` (bash, gost) leases with `MACRO_BROWSER_NETWORK_KEY` over HTTP | `files/agent-browser-*` | `browser.lease` pushed by the harness on the socket; the daemon runs gost as `macro-browser-net`; the browser network key goes (step 8, as built below) |
 | Home Manager rebuild after an image update | `files/home-rebuild` | `home.status` in the daemon's hello; `home.rebuild` on demand; the boot unit stays (it needs no harness) |
 | Wake | host restore + `macro-restore` | Unchanged; readiness is the daemon's hello |
 | ACP sessions, model probes, `AgentsChanged`/triggers, herdr panes, self-update, `detect-agents`, the Claude ACP adapter, harnessd sign-in | macrod, harnessd | Dropped on agent computers: the harness already refuses them there |
@@ -517,10 +517,9 @@ but no agent computer depends on it.
      which `home-rebuild` switches again. A computer that can't take the upgrade is
      recreated, and loses only what its brain hadn't pushed and its browser logins.
 7. `screen`, `clipboard` and `home` commands; the exec scripts go.
-8. `browser.lease`; `agent-browser-net` and the browser network key go.
+8. `browser.lease`; `agent-browser-net` and the browser network key go. (Done.)
 9. Delete what the cut-over left: the inbox and apply units, the updater script, macrod's
-   agent-only paths in the harness. (Done with the cut-over, but for macrod's own
-   `ApplyAgent` handling and the unclaimed harness pairing an agent's enrollment still carries.)
+   agent-only paths in the harness. (Done: the cut-over deleted most of it, step 9 the rest.)
 
 ### As built: the guest's runtime commands (step 4, guest side, dark)
 
@@ -679,9 +678,8 @@ sign-ins and restarting the daemon.
   needed, and sends `agent.deliver` through `GuestCommands`
   (`AgentEnrollment::deliver_command` splits the browser network's key and
   addresses from the agent's file). An operator's redelivery answers whether the
-  guest installed it. The harness no longer sends macrod `ApplyAgent`; the
-  protocol message and macrod's handling stay for now (person computers' macrod
-  is untouched).
+  guest installed it. The harness no longer sends macrod `ApplyAgent`; step 9
+  removed the protocol message and macrod's handling.
 - **Runtime updates.** The operator's updates (the CLI's and the rollout's) go
   through `GuestSocketRuntimeUpdate` (`HostFleets::with_guest_commands`); the
   fleet-exec updater and its nom parser are gone, and so is DockerFleet's root
@@ -793,6 +791,139 @@ sign-ins and restarting the daemon.
   rolls out harness first, then an image upgrade (the agent-teammates
   runbook's guest protocol trap). Stored daemon state is unchanged: no
   recreate.
+
+### As built: the browser network (step 8, protocol 4)
+
+- **Commands.** `browser.lease { setting }` and `browser.none {}`
+  (`teammate_guest_protocol::browser`), each with its capability, both
+  listed by the daemon. The setting is what the old script fetched: the
+  proxy and generation, the country, time zone, locale and bypass list,
+  the upstream (scheme, host, port, sign-in), and two additions: `probe`
+  (Macro's gateway, which the computer once read from its key file) and
+  `validForMs`, the lease's validity from receipt. `Debug` shows only the
+  upstream's scheme. Outcomes are kinds: `residential`, `fallback
+  { fallback }`, `direct`, `malformed`, `failed`.
+- **Events.** `GuestEvent::BrowserFallback { fallback }` (reason
+  `unreachable`, `probeFailed` or `forwarderExited`, its id, the lease)
+  each time the browser falls back, and `GuestEvent::BrowserUsage { runId,
+  totalBytes }` every minute while gost runs and as it stops. Events
+  queue in the daemon (at most 32) while no socket is up. They are new
+  variants, sent only after the harness pushes a lease, so they need no
+  version.
+- **Protocol 4.** `agent.deliver` lost `browserNetwork`, and `AgentRefusal`
+  its two browser network refusals: a removed field, so the old harness's
+  deliver no longer decodes (`deny_unknown_fields`) and the version is 4.
+  Rollout: the harness first, then an image upgrade, as protocol 3. Stored
+  daemon state is unchanged; a stored outcome of a removed refusal is
+  skipped, as protocol 2's were.
+- **The harness pushes.** The replica holding a guest's socket runs
+  `keep_browser_network` (`computers/guest/browser.rs`) for a guest listing
+  both capabilities: it asks the pool (`BrowserProxyService::caller_of`,
+  then `own_network`, the old GET's renew-or-settle) and pushes the lease
+  at once, again every 5 minutes with 10 minutes to run (never past its
+  provider's expiry), or `browser.none` once while the agent waits, asking
+  every minute. Asking is what keeps the lease and the place in line, as
+  the computer's renewals did, so `LEASE_STALE_AFTER` (15 minutes) still
+  ends a lost computer's lease, after its guest stopped using it at 10.
+  The outcome is the pool's observation (`observed`: residential, or the
+  fallback once by its id); a fallback event of `probeFailed` or
+  `forwarderExited` is the old `/failed` (`report_failed`: Macro checks
+  the proxy and moves the agent off a bad one) and asks again at once;
+  usage events feed `ahs.proxy.bytes`. Spans:
+  `teammates.guest.browser_lease` (computer, proxy, generation, validity,
+  outcome kind), `teammates.guest.browser_fallback`.
+- **The daemon runs gost through a unit it configures**
+  (`macro-browser-net.service`), not as its own child: the unit keeps gost
+  as its own user with no capabilities, `ProtectProc=invisible` and
+  `MemoryDenyWriteExecute`, which a child of the root daemon would lose,
+  and the daemon needs no new privilege or syscall (it already drives
+  units with `systemctl`). `BindsTo=teammate-guest.service` stops gost with
+  the daemon, so the proxy never runs past the deadline the daemon
+  watches. The daemon writes gost's configuration root-only
+  (`/run/macro-browser-net-config`, loaded as a credential), restarts the
+  unit, probes the candidate on a staging socket (an HTTP `CONNECT` to the
+  gateway through it; 200 passes, where the script fetched a page), moves
+  it live and publishes `browser.json` (now root's), which the switcher,
+  `agent-browser-check` and `agent-browser` read unchanged.
+- **Fallbacks** keep the script's rules: a lease unrenewed past its
+  validity (boot time) is `unreachable`/`expired`; a probe that fails on
+  a lease or on a renewal is `probeFailed`; gost gone (its socket refuses)
+  is `forwarderExited`. gost stops and its configuration goes at once. The
+  same fallback of the same lease keeps its id, across a daemon restart
+  too (root's snapshot); a proxy that failed is tried again on a renewal
+  10 minutes on, an expiry on the next renewal, a new lease at once.
+  `agent.remove` stops gost and unpublishes.
+- **The unit's sandbox.** The daemon adds only `ReadWritePaths` for gost's
+  sockets, its configuration and the published file; unix sockets and
+  loopback TCP (gost's metrics) are families it had. A unit test runs a
+  lease, a fallback and `none` under a seccomp filter refusing `openat2`
+  and every other socket family.
+- **Deleted.** `files/agent-browser-net`, `-probe`, the browser network's
+  key (`BrowserNetworkKey`, `team_agents.browser_network_key_hash` writes,
+  `computer_for_key`), the `/team_agents/me/browser_network` GET, `/renew`
+  and `/failed` routes and their types, `MACRO_BROWSER_NETWORK_KEY` and
+  `browser-network.env` (`AgentEnrollment::browser_network_key`,
+  `deliver_command`'s split, macrod's `browser-network-key` accept), and
+  `POST /brain/proxy/usage`. The `browser_network_key_hash` column stays
+  until a later migration drops it, so a rolling deploy's old replicas
+  can still write it. No Doppler key was used by any of it.
+- **Not carried over.** The script's GET backoff and its failure reports
+  kept on disk for an hour: the harness asks on its own rhythm, and a
+  fallback lost with a socket is still recorded from the next lease's
+  outcome (Macro's routine checks cover the proxy). Verified by
+  `macro-box-guest` (a lease through a stand-in pool, its sign-in out of
+  the agent's reach, a pool that is down, an expiry, `none`, gost stopping
+  with the daemon) and `macro-box` (the unit, switcher and browser on each
+  published network).
+
+### As built: the final deletions (step 9)
+
+- **`ApplyAgent` is gone.** `ToRuntimeMessage::ApplyAgent`, its
+  `AgentEnvironment` and the `apply-agent` accept entry left
+  `agent_runtime_protocol`; macrod no longer stages an environment into
+  `/run/macro-agent-inbox` (`agent_env.rs`), advertises the message, or
+  writes `/var/lib/macrod/runtime-bucket-url` (only the deleted updater read
+  it; the daemon writes its own). The boot-path VM test's fake backend no
+  longer sends it. A person's macrod is otherwise unchanged.
+- **No harness pairing on an agent's computer.** `Enrollment` carries an
+  `EnrollmentClaim`, flattened and tagged by `role`: a person's
+  `pairing_id` and `device_secret`, as macrod reads them, or an agent's
+  `guest_secret`. An agent's enrollment creates its team harness
+  (`HarnessService::create_hosted_harness`, the harness row and team grant
+  under the computer's lock, no `harness_pairing_requests` row), which
+  `harness_id`, the screen and agent bindings still use; a person's keeps
+  `create_hosted_pairing`. The pairing routes stay: people's computers and
+  paired machines use them. Pairings already issued to agent computers were
+  never claimed and expire with every unclaimed pairing.
+- **The fleet asks the right claim.** `FleetEnrollment::claimed` takes the
+  pairing the fleet recorded, if any: a person's computer asks whether it
+  was claimed, an agent's whether its guest claimed this generation
+  (`ComputerRepo::guest_claimed`, `hosted_runtime_guest_claim.claimed_at`).
+  Before, an agent's never-claimed pairing made every create retry issue a
+  new secret, even to a daemon that had claimed. The Firecracker host API's
+  `pairingId` is optional (absent on an agent's computer), and the host
+  agent's and DockerFleet's enrollment restart restarts
+  `teammate-guest.service` on an agent's computer rather than macrod's units.
+- **The hello** reads the Home Manager status through `agent_home`'s safe
+  open (one `openat` per component, `O_NOFOLLOW`, `O_NONBLOCK`, regular files
+  only, 64 bytes), so a FIFO or symlink the agent plants reads as no
+  generation. Its `build.commit` is the image's source revision, not the
+  package's: the image's system configuration writes the flake's rev (or
+  `<rev>-dirty` from a dirty tree) to `/etc/macro/revision`
+  (`macro.box.revision`), and the daemon reads it at each hello (`unknown`
+  when absent or not a rev). Stamping the package instead would rebuild it,
+  and every image, on every commit; `.#macro-box-teammate-guest` stays the
+  same across commits that don't touch its sources.
+- **Rollout.** No protocol bump and no change to the daemon's stored state:
+  no recreate. Host agents first (an older one refuses a create without
+  `pairingId`), then the harness, then an image upgrade for the hello and
+  macrod. Verified by unit tests, `macro-box-guest` (a FIFO and a symlinked
+  status, the image's revision) and `macro-box` (a person's computer has no
+  inbox, agent environment or runtime bucket record).
+- **Kept.** `/var/lib/macrod` keeps its name on an agent's computer
+  (`agent.env`, the runtime bucket origin): it is on the data disk, so a
+  rename is a stored-state change. The browser lease, `macro-browser-net`,
+  gost and `browser_proxies` wait on a separate decision.
 
 ## Related
 

@@ -1,4 +1,3 @@
-import { t } from '@app/lib/i18n';
 import { usePreference } from '@app/preferences/use-preference';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { getPermissions } from '@core/component/SharePermissions';
@@ -9,7 +8,10 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { queryReadyGate } from '@queries/gate';
 import { storageServiceClient } from '@service-storage/client';
-import { crmAccessAllowed } from '@service-storage/crm-access-authority';
+import {
+  crmAccessAllowed,
+  crmAccessState,
+} from '@service-storage/crm-access-authority';
 import type { DatabaseView } from '@service-storage/generated/schemas/databaseView';
 import { useQueryClient } from '@tanstack/solid-query';
 import { Button } from '@ui';
@@ -56,6 +58,7 @@ import type { DatabaseRecordsActions } from '../database/views/database-records-
 import { CrmListSkeleton } from './components/list-state';
 import { StageRequirementsDialog } from './components/stage-requirements-dialog';
 import { isTrackedPipeline, type Pipeline } from './core/pipeline';
+import { PipelineAddEntry } from './pipeline-add-entry';
 import { PipelineRecordMentionValue } from './pipeline-record-mention';
 import { createPipelineApi } from './queries/pipeline-data';
 import {
@@ -370,14 +373,14 @@ function PipelineToolbar(props: {
       }}
       actions={
         <>
-          <Show when={props.canEdit && !tracked()}>
-            <Button
-              variant="secondary"
-              onClick={() => fireAndForget(props.actions.createRecord(), 'crm')}
-            >
-              <PlusIcon class="size-4" />
-              {t('crm.addEntry')}
-            </Button>
+          <Show when={!tracked()}>
+            <PipelineAddEntry
+              canEdit={props.canEdit}
+              accessState={crmAccessState()}
+              onCreate={() =>
+                fireAndForget(props.actions.createRecord(), 'crm')
+              }
+            />
           </Show>
           <Show when={props.canEdit && tracked()}>
             <Button

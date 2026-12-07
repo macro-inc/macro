@@ -2786,17 +2786,107 @@ struct ScanBound {
 }
 
 impl ScanBound {
-    fn allows(&self, reads: FeedReads, limit: i64) -> bool {
-        self.exact
-            && match reads.ordered {
-                None => true,
-                Some(OrderedScans::Owner) => self.utc,
-                Some(OrderedScans::Sources) => {
-                    self.utc
-                        && self.sources <= SOURCE_SCAN_SOURCES
-                        && self.sources * limit <= SOURCE_SCAN_ROWS
-                }
+    /// Why a page reading `reads` must read the item tables instead, or `None` when it may read
+    /// `source_items`.
+    fn fallback(&self, reads: FeedReads, limit: i64) -> Option<ItemTablesReason> {
+        if !self.exact {
+            return Some(ItemTablesReason::NotExact);
+        }
+        // Without in-order scans every arm sorts its few matches whole.
+        let ordered = reads.ordered?;
+        if !self.utc {
+            return Some(ItemTablesReason::NotUtc);
+        }
+        match ordered {
+            OrderedScans::Owner => None,
+            OrderedScans::Sources if self.sources > SOURCE_SCAN_SOURCES => {
+                Some(ItemTablesReason::Sources)
             }
+            OrderedScans::Sources if self.sources * limit > SOURCE_SCAN_ROWS => {
+                Some(ItemTablesReason::Rows)
+            }
+            OrderedScans::Sources => None,
+        }
+    }
+}
+
+/// Why a page read documents, chats and projects from the item tables, not `source_items`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+enum ItemTablesReason {
+    /// The projection is off for the viewer.
+    Disabled,
+    /// `source_items` cannot order the sort (created at, a property, the name).
+    Sort,
+    /// No arm was projected: the page lists no projectable kind, or no arm's filter lets a
+    /// projected scan stop at the page.
+    NoArm,
+    /// `source_items_exact()` is false: the table is unmaintained or not backfilled since.
+    NotExact,
+    /// The session's time zone is not UTC and the page reads in-order scans.
+    NotUtc,
+    /// The viewer holds more than [`SOURCE_SCAN_SOURCES`] sources.
+    Sources,
+    /// Sources × page size is over [`SOURCE_SCAN_ROWS`].
+    Rows,
+    /// Grouped pages never read `source_items`.
+    Grouped,
+}
+
+/// The tables a page's documents, chats and projects came from, recorded on
+/// `soup.sql.fetch_decode` so its latency can be compared by route.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PageRoute {
+    /// At least one arm reads `source_items`; `scan_sources` is the source count the bound checked.
+    SourceItems {
+        reads: FeedReads,
+        scan_sources: usize,
+    },
+    /// Every arm reads its item table. `scan_sources` is set when the bound was checked.
+    ItemTables {
+        reason: ItemTablesReason,
+        scan_sources: Option<usize>,
+    },
+}
+
+impl PageRoute {
+    fn item_tables(reason: ItemTablesReason) -> Self {
+        PageRoute::ItemTables {
+            reason,
+            scan_sources: None,
+        }
+    }
+
+    /// The span around the page's query: `sources` is every source the viewer holds, `limit` the
+    /// page size the caller asked for. Numbers are `i64` so exporters keep them numeric.
+    fn fetch_decode_span(self, sources: usize, limit: i64) -> tracing::Span {
+        let count = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
+        let (item_source, reason, reads, scan_sources) = match self {
+            PageRoute::SourceItems {
+                reads,
+                scan_sources,
+            } => (
+                ItemSource::SourceItems,
+                None,
+                Some(reads),
+                Some(scan_sources),
+            ),
+            PageRoute::ItemTables {
+                reason,
+                scan_sources,
+            } => (ItemSource::ItemTables, Some(reason), None, scan_sources),
+        };
+        tracing::info_span!(
+            "soup.sql.fetch_decode",
+            rows = tracing::field::Empty,
+            item_source = <&'static str>::from(item_source),
+            item_tables_reason = reason.map(<&'static str>::from),
+            ordered_scans = reads.map(|reads| reads.ordered.map_or("none", <&'static str>::from)),
+            projected_arms = reads.map(|reads| i64::from(reads.arms)),
+            sources = count(sources),
+            scan_sources = scan_sources.map(count),
+            limit,
+        )
     }
 }
 
@@ -2827,8 +2917,14 @@ async fn scan_bound(
     })
 }
 
+/// Whether `source_items` can order `sort`.
+fn feed_orders(sort: DynamicSort) -> bool {
+    matches!(sort, DynamicSort::Timestamp(method) if Feed::serves(method))
+}
+
 /// Where `build_query` finds documents, chats and projects.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
 enum ItemSource {
     /// `source_items`, under every sort it can order.
     SourceItems,
@@ -3004,8 +3100,7 @@ fn build_query_from<'a>(
     // item table, as every arm does with the projection disabled. Building the
     // document arm binds its id arrays, so only the arm the query reads is built.
     // A filter with candidates reads its documents from them on either path.
-    let projected = item_source == ItemSource::SourceItems
-        && matches!(sort, DynamicSort::Timestamp(method) if Feed::serves(method));
+    let projected = item_source == ItemSource::SourceItems && feed_orders(sort);
     let document_arm = (projected && include_documents && document_candidates.is_none())
         .then(|| {
             FeedArm::document(
@@ -3934,16 +4029,35 @@ async fn expanded_dynamic_cursor_soup_hydrated_with(
         )
     };
     let (mut builder, feed_reads) = build(item_source, &mut document_ids);
-    if let Some(reads) = feed_reads {
-        let effective_source_count = effective_scan_source_count(cursor.filter(), &sources);
-        if !scan_bound(&mut transaction, effective_source_count)
-            .await?
-            .allows(reads, query_limit)
-        {
-            document_ids = DocumentIdArrays::starting_at(first_document_ids);
-            (builder, _) = build(ItemSource::ItemTables, &mut document_ids);
+    let route = match feed_reads {
+        None if item_source == ItemSource::ItemTables => {
+            PageRoute::item_tables(ItemTablesReason::Disabled)
         }
-    }
+        None if !feed_orders(*cursor.sort_method()) => {
+            PageRoute::item_tables(ItemTablesReason::Sort)
+        }
+        None => PageRoute::item_tables(ItemTablesReason::NoArm),
+        Some(reads) => {
+            let effective_source_count = effective_scan_source_count(cursor.filter(), &sources);
+            match scan_bound(&mut transaction, effective_source_count)
+                .await?
+                .fallback(reads, query_limit)
+            {
+                None => PageRoute::SourceItems {
+                    reads,
+                    scan_sources: effective_source_count,
+                },
+                Some(reason) => {
+                    document_ids = DocumentIdArrays::starting_at(first_document_ids);
+                    (builder, _) = build(ItemSource::ItemTables, &mut document_ids);
+                    PageRoute::ItemTables {
+                        reason,
+                        scan_sources: Some(effective_source_count),
+                    }
+                }
+            }
+        }
+    };
     let mut query = builder
         .build()
         .bind(user_id.as_ref())
@@ -3973,7 +4087,7 @@ async fn expanded_dynamic_cursor_soup_hydrated_with(
     for ids in document_ids.into_binds() {
         query = query.bind(ids);
     }
-    let query_span = tracing::info_span!("soup.sql.fetch_decode", rows = tracing::field::Empty);
+    let query_span = route.fetch_decode_span(sources.all.len(), query_limit);
     let items = query
         // Unnamed statement: the SQL text varies per filter shape and per
         // interpolated literal (dates change daily), so a cached prepared
@@ -3990,7 +4104,7 @@ async fn expanded_dynamic_cursor_soup_hydrated_with(
         .fetch_all(&mut *transaction)
         .instrument(query_span.clone())
         .await?;
-    query_span.record("rows", items.len());
+    query_span.record("rows", i64::try_from(items.len()).unwrap_or(i64::MAX));
     drop(query_span);
     transaction.commit().await?;
 
@@ -4701,7 +4815,8 @@ pub async fn expanded_dynamic_cursor_soup_grouped(
         query = query.bind(ids);
     }
 
-    let query_span = tracing::info_span!("soup.sql.fetch_decode", rows = tracing::field::Empty);
+    let query_span = PageRoute::item_tables(ItemTablesReason::Grouped)
+        .fetch_decode_span(sources.all.len(), query_limit);
     let rows: Vec<GroupedSoupRow> = query
         // Unnamed statement — same rationale as expanded_dynamic_cursor_soup:
         // filter-shaped SQL text gets no reuse from the statement cache but
@@ -4710,7 +4825,7 @@ pub async fn expanded_dynamic_cursor_soup_grouped(
         .fetch_all(&mut *transaction)
         .instrument(query_span.clone())
         .await?;
-    query_span.record("rows", rows.len());
+    query_span.record("rows", i64::try_from(rows.len()).unwrap_or(i64::MAX));
     drop(query_span);
     transaction.commit().await?;
 
