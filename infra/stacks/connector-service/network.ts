@@ -211,7 +211,11 @@ export function createNetwork(args: {
       serviceName: `com.amazonaws.${region}.s3`,
       vpcEndpointType: 'Gateway',
       routeTableIds: privateRouteTables.map((table) => table.id),
-      // ECR's image layers, and this account's own buckets as this account.
+      // ECR's image layers, reads of any object (vendor APIs redirect file
+      // downloads to presigned S3 URLs, signed by the vendor's account, and
+      // this gateway route wins over the NAT for every us-east-1 bucket), and
+      // this account's own buckets as this account. Only reads leave for
+      // other accounts' buckets: no write can reach a bucket outside it.
       policy: pulumi.jsonStringify({
         Version: '2012-10-17',
         Statement: [
@@ -219,7 +223,7 @@ export function createNetwork(args: {
             Effect: 'Allow',
             Principal: '*',
             Action: 's3:GetObject',
-            Resource: `arn:aws:s3:::prod-${region}-starport-layer-bucket/*`,
+            Resource: '*',
           },
           {
             Effect: 'Allow',
