@@ -113,7 +113,7 @@ impl IntoResponse for RefusalResponse {
 
 /// The refusal for a mail command's error. A provider or service failure is
 /// logged here and answered by kind only.
-fn refusal(error: MailboxAdminError) -> MailAdminRefusal {
+pub(crate) fn refusal(error: MailboxAdminError) -> MailAdminRefusal {
     let message = error.to_string();
     match error {
         MailboxAdminError::Unconfirmed => MailAdminRefusal::Invalid { message },

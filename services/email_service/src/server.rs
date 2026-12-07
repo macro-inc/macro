@@ -219,6 +219,7 @@ async fn run_server() -> anyhow::Result<()> {
         background_cancellation.clone(),
     )
     .await?;
+    let internal_rpc_credentials = config.internal_rpc_credentials();
     let state = api_context(ApiDependencies {
         imap_engine,
         read_receipts,
@@ -242,7 +243,33 @@ async fn run_server() -> anyhow::Result<()> {
         mailbox_action_chunks,
     })
     .await?;
-    let api_result = api::setup_and_serve(state).await;
+    // The internal API other services call over mTLS gRPC.
+    let internal_rpc_server = crate::rpc::InternalRpcServer::start(
+        &internal_rpc_credentials,
+        std::sync::Arc::new(crate::rpc::EmailRpc {
+            recent_inbox: state.recent_inbox.clone(),
+            draft_replies: state.draft_replies.clone(),
+        }),
+        state.agent_mailboxes.clone(),
+        state.agent_mail_admin.clone(),
+        crate::rpc::INTERNAL_RPC_PORT,
+    )
+    .await?;
+    // On a shutdown signal both APIs stop taking calls and drain together, so
+    // the internal one has the task's whole stop timeout; if the HTTP API ends
+    // on its own, the internal one stops after it.
+    let api = api::setup_and_serve(state);
+    tokio::pin!(api);
+    let api_result = tokio::select! {
+        result = &mut api => {
+            internal_rpc_server.stop().await;
+            result
+        }
+        () = macro_entrypoint::shutdown_signal() => {
+            let (result, ()) = tokio::join!(api, internal_rpc_server.stop());
+            result
+        }
+    };
     background_cancellation.cancel();
     background_tracker.close();
     background_tracker.wait().await;

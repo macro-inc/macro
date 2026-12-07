@@ -9,6 +9,7 @@ workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 agent_mailbox_core = { workspace = true, default-features = false, features = ["wire"] }
 axum = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
+email_service_rpc = { workspace = true }
 hex = { workspace = true }
 hmac = { workspace = true }
 macro_user_id = { workspace = true, features = ["schema"] }

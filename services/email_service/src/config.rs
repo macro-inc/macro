@@ -219,11 +219,10 @@ impl Config {
         macro_config::ConfigLoader::load::<Config>().context("failed to load config")
     }
 
-    /// This service's identity and trust for internal RPC calls.
-    pub fn internal_rpc_credentials(
-        &self,
-    ) -> authentication_service_rpc::client::InternalRpcCredentials {
-        authentication_service_rpc::client::InternalRpcCredentials {
+    /// This service's identity and trust for internal RPC: the calls it
+    /// makes and its own listener.
+    pub fn internal_rpc_credentials(&self) -> macro_rpc::tls::InternalRpcCredentials {
+        macro_rpc::tls::InternalRpcCredentials {
             certificate_pem: self.internal_rpc_certificate.as_ref().to_owned(),
             private_key_pem: self.internal_rpc_private_key.as_ref().to_owned().into(),
             ca_bundle_pem: self.internal_rpc_ca_bundle.as_ref().to_owned(),

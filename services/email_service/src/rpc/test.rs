@@ -1,0 +1,61 @@
+//! A draft's outcome and failures in the RPC's terms: each skip reason
+//! keeps its meaning, and a failure answers its code without quoting mail.
+
+use email_core::draft_reply::{DraftReplyError, DraftReplyOutcome, SavedReplyDraft, SkipReason};
+use email_service_rpc::ErrorCode;
+use email_service_rpc::api::{DraftAheadOutcome, DraftSkipReason};
+use uuid::Uuid;
+
+use super::{draft_error, draft_outcome};
+
+#[test]
+fn every_draft_outcome_keeps_its_meaning() {
+    let draft_id = Uuid::now_v7();
+    assert_eq!(
+        draft_outcome(DraftReplyOutcome::Created(SavedReplyDraft {
+            draft_id,
+            thread_id: Uuid::now_v7(),
+        })),
+        DraftAheadOutcome::Created { draft_id }
+    );
+    assert_eq!(
+        draft_outcome(DraftReplyOutcome::Existing { draft_id: None }),
+        DraftAheadOutcome::Existing { draft_id: None }
+    );
+    for (reason, expected) in [
+        (SkipReason::AheadOff, DraftSkipReason::AheadOff),
+        (SkipReason::DailyCap, DraftSkipReason::DailyCap),
+        (SkipReason::ThreadHasDraft, DraftSkipReason::ThreadHasDraft),
+    ] {
+        assert_eq!(
+            draft_outcome(DraftReplyOutcome::Skipped(reason)),
+            DraftAheadOutcome::Skipped(expected)
+        );
+    }
+}
+
+#[test]
+fn a_draft_failure_answers_its_code() {
+    for (error, code) in [
+        (DraftReplyError::Disabled, ErrorCode::Forbidden),
+        (DraftReplyError::ThreadNotFound, ErrorCode::NotFound),
+        (DraftReplyError::NothingToReply, ErrorCode::Refused),
+        (DraftReplyError::Refused, ErrorCode::Refused),
+        (
+            DraftReplyError::UsageLimit {
+                code: "limit".to_owned(),
+                message: "out of credits".to_owned(),
+            },
+            ErrorCode::LimitReached,
+        ),
+        (DraftReplyError::BillingUnavailable, ErrorCode::Unavailable),
+        (DraftReplyError::Timeout, ErrorCode::Unavailable),
+    ] {
+        assert_eq!(draft_error(error).code, code);
+    }
+    let internal = draft_error(DraftReplyError::Internal(rootcause::report!(
+        "the draft quoted secret mail"
+    )));
+    assert_eq!(internal.code, ErrorCode::Internal);
+    assert_eq!(internal.message, "internal");
+}
