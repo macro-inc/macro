@@ -40,6 +40,11 @@ pub trait AuthorizationPolicy: sealed::Sealed + Send + Sync + 'static {
 /// able to outlast its own revocation, and a run must not leave its scope.
 pub struct AccountHolderOrInternal;
 
+/// Like [`AccountHolderOrInternal`], but refuses internal services too: only
+/// the account holder's own credential. For credential changes no service
+/// makes on a user's behalf.
+pub struct AccountHolder;
+
 /// Admits directly authenticated users and internal services acting for a user.
 pub struct UserOrInternal;
 
@@ -304,6 +309,34 @@ impl AuthorizationPolicy for AccountHolderOrInternal {
     }
 }
 
+impl AuthorizationPolicy for AccountHolder {
+    type Output = MacroUserAuthentication;
+    type ActingEntity<'a> = &'a str;
+
+    fn narrow(
+        authorization: MacroAuthorization,
+    ) -> Result<Self::Output, MacroAuthorizationRejection> {
+        match authorization {
+            MacroAuthorization::User(user)
+                if !matches!(
+                    user.origin,
+                    CredentialOrigin::AccountManager(_) | CredentialOrigin::ScopedMacroApiJwt
+                ) =>
+            {
+                Ok(user)
+            }
+            MacroAuthorization::User(_)
+            | MacroAuthorization::Bot(_)
+            | MacroAuthorization::Harness(_)
+            | MacroAuthorization::Internal(_) => Err(forbidden()),
+        }
+    }
+
+    fn acting_entity(output: &Self::Output) -> Self::ActingEntity<'_> {
+        output.macro_user_id.as_ref()
+    }
+}
+
 impl AuthorizationPolicy for UserOrInternalService {
     type Output = UserOrInternalServiceAuthorization;
     type ActingEntity<'a> = UserOrInternalEntity<'a>;
@@ -511,6 +544,7 @@ mod sealed {
 
     impl Sealed for super::UserOrInternal {}
     impl Sealed for super::AccountHolderOrInternal {}
+    impl Sealed for super::AccountHolder {}
     impl Sealed for super::UserOrInternalService {}
     impl Sealed for super::ActingUser {}
     impl Sealed for super::UserOnly {}

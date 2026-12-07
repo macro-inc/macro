@@ -417,6 +417,10 @@ fn test_router() -> (Router, FakeAuthorizationService) {
             get(policy_handler::<AccountHolderOrInternal>),
         )
         .route(
+            "/required/account-holder-only",
+            get(policy_handler::<AccountHolder>),
+        )
+        .route(
             "/required/user-or-internal-service",
             get(policy_handler::<UserOrInternalService>),
         )
@@ -1297,6 +1301,35 @@ async fn a_scoped_agent_run_is_refused_only_where_the_account_holder_is_required
     let (status, body) = send(&router, scoped("/required/user-or-internal")).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["acting_entity"], VALID_USER_ID);
+}
+
+#[tokio::test]
+async fn only_the_account_holders_own_credential_passes_the_account_holder_only_policy() {
+    let (router, _) = test_router();
+    let path = "/required/account-holder-only";
+
+    let (status, body) = send(
+        &router,
+        empty_body(user_api_key_request(path, VALID_USER_API_KEY)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["acting_entity"], API_KEY_USER_ID);
+
+    let refused = [
+        empty_body(user_api_key_request(path, MANAGER_API_KEY)),
+        empty_body(request(path).header("authorization", format!("Bearer {SCOPED_JWT}"))),
+        empty_body(
+            request(path)
+                .header(INTERNAL_API_KEY_HEADER, VALID_INTERNAL_KEY)
+                .header(INTERNAL_MACRO_USER_ID_HEADER, STANDARD_INTERNAL_USER_ID),
+        ),
+    ];
+    for request in refused {
+        let (status, body) = send(&router, request).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(body, json!({ "message": "forbidden" }));
+    }
 }
 
 #[tokio::test]

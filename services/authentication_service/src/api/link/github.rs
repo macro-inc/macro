@@ -15,6 +15,7 @@ use {
     github_core::ports::GithubLinkService,
 };
 use {
+    macro_authorization_inbound::AccountHolder,
     macro_authorization_inbound::AccountHolderOrInternal,
     macro_authorization_inbound::MacroAuthorizationExtractor,
 };
@@ -313,14 +314,14 @@ impl IntoResponse for DeleteGithubLinkError {
             (status = 503, body=UpstreamErrorResponse),
         )
     )]
-#[tracing::instrument(skip(ctx, ip_context, authorization), fields(client_ip=%ip_context, user_id=%authorization.authorization.user.macro_user_id), err)]
+#[tracing::instrument(skip(ctx, ip_context, authorization), fields(client_ip=%ip_context, user_id=%authorization.authorization.macro_user_id), err)]
 pub async fn delete_github_link_handler(
     State(ctx): State<ApiContext>,
     ip_context: ClientIp,
-    authorization: MacroAuthorizationExtractor<AuthorizationService, AccountHolderOrInternal>,
+    authorization: MacroAuthorizationExtractor<AuthorizationService, AccountHolder>,
 ) -> Result<Json<EmptyResponse>, DeleteGithubLinkError> {
     ctx.github_link_service
-        .delete_user_link(&authorization.authorization.user.macro_user_id)
+        .delete_user_link(&authorization.authorization.macro_user_id)
         .await?;
 
     Ok(Json(EmptyResponse::default()))

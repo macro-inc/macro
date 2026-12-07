@@ -20,7 +20,8 @@ an entity is an entity-access receipt in the calling domain, not this crate. Lay
   `agent_id` alone for "is this a person".
 - Use `AccountHolderOrInternal` on anything that mints credentials, changes
   sign-in, deletes the account or changes its managers: it excludes account
-  managers and scoped Macro API tokens.
+  managers and scoped Macro API tokens. `AccountHolder` also refuses internal
+  services, where no service has reason to call.
 - Read the credential only through
   `macro_auth::credential::request_credential`. Conflicting explicit
   credentials are 400 `conflicting_credentials`; an ambient cookie beside

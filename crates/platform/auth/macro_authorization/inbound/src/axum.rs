@@ -48,7 +48,7 @@ pub use internal::{
 pub use macro_authorization::MacroAuthorizationExtractor;
 pub use optional::OptionalMacroAuthorizationExtractor;
 pub use policy::{
-    AccountHolderOrInternal, ActingUser, ActingUserAuthorization, AnyPrincipal,
+    AccountHolder, AccountHolderOrInternal, ActingUser, ActingUserAuthorization, AnyPrincipal,
     AuthorizationPolicy, BotOnly, HarnessOnly, InternalAuthorization, InternalEntity, InternalOnly,
     UserBotOrHarness, UserBotOrHarnessAuthorization, UserBotOrHarnessEntity, UserOnly, UserOrBot,
     UserOrBotAuthorization, UserOrBotEntity, UserOrInternal, UserOrInternalAuthorization,

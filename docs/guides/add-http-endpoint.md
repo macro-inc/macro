@@ -48,7 +48,8 @@ those in place, but new routers live in the crate.
   (`UserOnly`, `UserOrInternal`, `InternalOnly`, `UserOrBot`, ...).
   Use `AccountHolderOrInternal` for a route that mints a credential outliving its
   request, changes who can sign in, or deletes the account: it refuses an account
-  manager's credential and a scoped code-mode run's.
+  manager's credential and a scoped code-mode run's. `AccountHolder` refuses
+  internal services as well, for such routes no service calls.
 - **Authorization: every route keyed by an entity id needs that entity's access
   extractor** from `crates/entities/access/entity_access/inbound/src/axum_extractors/`
   (`DocumentAccessExtractor`, `ForeignEntityAccessLevelExtractor`,
