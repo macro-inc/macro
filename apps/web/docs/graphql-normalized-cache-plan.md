@@ -1428,7 +1428,7 @@ path: CRM email lists can restore independently from native Soup persistence
 before the owner finishes interrupted cleanup. A ready allowed local owner still opens
 native CRM without waiting for a network proof.
 
-A proven denial or team change clears every cached record and derived table in
+A proven denial or change away from a known team clears every cached record and derived table in
 one durable transaction with the new ready policy and generation. Identity
 metadata and queued commands survive; copied overlays retire without decoding
 queued request or normalized-update blobs. A definite rollback leaves the prior cache and authority intact. An uncertain

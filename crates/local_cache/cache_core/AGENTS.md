@@ -21,8 +21,8 @@ policy → `crates/local_cache/soup_filter_cache_adapter`.
 
 ## Gotchas
 
-- Clear denial and its marker atomically; keep commands, readable identity/recovery metadata and bounded edit fences, retire overlays, and finish legacy closed markers before reads.
-- Keep optional version-3 task recipes for old hosts; clear them on overlay retirement without dropping queued commands. Only registered replay adapters repair missing-parent patches; generic patches stay strict. Keep task semantics in the Soup adapter.
+- Atomically clear content and persist the ready denial marker; keep commands, readable identity/recovery data and bounded edit fences; retire overlays and finish closed markers before reads.
+- Keep optional v3 task recipes for old hosts; clear them on overlay retirement without dropping queued commands. Registered replay adapters repair missing-parent patches; generic patches stay strict. Keep task semantics in the Soup adapter.
 - `src/schema_change/unrecorded.schema` never changes once shipped; a new store of derived
   rows adds its fields to `src/schema_change/inputs.rs`
   ([schema changes](../../clients/AGENTS.md#schema-changes)).

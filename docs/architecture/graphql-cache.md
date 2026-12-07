@@ -942,7 +942,7 @@ unchanged. Failed mutations are not retained in a DLQ.
 
 ## CRM access denial
 
-A proven denial or loss/change of team scope clears all cached content in one
+A proven denial or change away from a known team clears all cached content in one
 `Durability::Durable` transaction with the new authority marker. It reuses the
 schema-reset clearing machinery: records, derived tables and sync lanes go;
 identity metadata and queued commands stay. Queued overlays retire without
@@ -957,6 +957,7 @@ announces a storage reset that preserves the queue, restarting backfill and
 other reset listeners without interrupting claimed writes. Page-side session
 and response-generation fences remain. TanStack snapshots retire except for
 the owner's privacy controls; unknown query families retire. A same-team regrant
-keeps records fetched while denied; changing teams clears them. Activity feeds also discard their pushed rows,
+keeps records fetched while denied. Switching or leaving a known team clears
+them; joining a team from `none` preserves them. Activity feeds also discard their pushed rows,
 whose payloads can contain CRM merge names outside the query cache. Older native binaries retain selective retirement
 until a store update; the OTA web bundle uses the same IPC contract.

@@ -1246,15 +1246,15 @@ frames and cached reads never wait for it. A transient failure retains the last
 proven policy, so offline caches remain available until a proven access change.
 Missing hints alone do not change the policy. The first
 allowed or team-less proof preserves existing offline content. On updated engines,
-a proven denial or team-scope change clears the device's cached content the way an account
-change does, in one step: records, lists, mail, calendar and Quick Access come
+a proven denial or change away from a known team clears the device's cached
+content the way an account change does, in one step: records, lists, mail, calendar and Quick Access come
 back from the server under the access the person holds now, so what the clear
 dropped is not available offline until it has been fetched again. The owner's own
 privacy controls stay loaded in the open page, since they need no CRM access.
 Queued writes, unsent drafts and open editors stay; a queued write whose cached copy
 can no longer be read loses that copy like every other and does not stop the
-denial. A same-team regrant keeps what was fetched while denied; changing teams
-clears it. Every read and subscription frame retains its original
+denial. A same-team regrant keeps what was fetched while denied. Switching or
+leaving a known team clears it; joining a team from `none` preserves it. Every read and subscription frame retains its original
 session generation and is discarded if access changes while it is in flight;
 active queries refetch once after local retirement. Native webviews and browser
 tabs share the same generation comparison at the cache owner. A completed write
@@ -1304,7 +1304,12 @@ still using selective retirement after an OTA web update.
 
 ### Already-loaded activity on denial
 
-With a team Activity feed already loaded, turn off the test member's CRM
-access and refresh its proof in the same tab. The cached feed and any pushed
-CRM merge rows must disappear, including names embedded in merge actions.
-The next server response supplies only rows the member can still view.
+With a Team Activity feed already loaded, turn off the test member's CRM
+access and refresh its proof in the same tab. Cached CRM rows must disappear,
+including names embedded in merge actions. The next server response supplies
+only rows the member can still view.
+
+Separately, with access enabled, open My Activity and perform a CRM merge as
+the test member. Confirm its pushed row and embedded record name appear before
+a refetch. Turn off CRM access and refresh the denial proof in the same tab;
+the pushed row and its name must disappear and stay absent after a fresh response.

@@ -931,3 +931,80 @@ fn denial_recovers_create_identity_and_metadata_from_a_malformed_copied_overlay(
         );
     });
 }
+
+#[test]
+fn denial_keeps_legacy_revalidations_through_restart_and_settlement() {
+    block_on(async {
+        let expected = QueryRevalidation {
+            query: PROPERTIES.into(),
+            operation_name: Some("Properties".into()),
+            variables_json: r#"{"id":"local"}"#.into(),
+            only_on_link_failure: false,
+        };
+        let mut original = Engine::new(InMemoryStorage::new());
+        enqueue(&mut original, UUID).await;
+        let mut queued = original
+            .storage()
+            .load_mutation_queue()
+            .await
+            .unwrap()
+            .remove(0);
+        let encoded = cache_core::queue::encode_optimistic_source(
+            &cache_core::queue::decode_optimistic_source(&queued.optimistic.optimistic_data_json)
+                .unwrap(),
+        );
+        let (prefix, _) = encoded.split_once('{').unwrap();
+        queued.optimistic.optimistic_data_json = format!(
+            "{prefix}{}",
+            json!({
+                "version": 2,
+                "mutationData": {},
+                "linkPatches": false,
+                "revalidations": [expected],
+            })
+        );
+        assert!(
+            cache_core::queue::decode_optimistic_source(&queued.optimistic.optimistic_data_json)
+                .is_err()
+        );
+        let mut storage = InMemoryStorage::new();
+        let transaction = storage
+            .enqueue_mutation(cache_core::queue::NewQueuedMutation {
+                uuid: queued.uuid,
+                mutation: queued.mutation,
+                optimistic: queued.optimistic,
+            })
+            .await
+            .unwrap();
+        let mut engine = Engine::new(storage);
+        let before = engine.current_authority("profile").await.unwrap();
+        engine
+            .transition_authority(
+                "profile",
+                before.generation,
+                "team:denied".into(),
+                true,
+                |_, _| {},
+            )
+            .await
+            .unwrap();
+        let mut restarted = Engine::new(engine.into_storage());
+        let token = claim(&mut restarted).await;
+        let outcome = restarted
+            .rollback_optimistic_write_with_outcome(transaction, token)
+            .await
+            .unwrap();
+        let cache_core::engine::RollbackOptimisticWriteResult::RolledBack(result) = outcome else {
+            panic!("the queued write must settle after denial and restart");
+        };
+        assert_eq!(result.revalidations, vec![expected]);
+        assert!(
+            restarted
+                .storage()
+                .load_mutation_queue()
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    });
+}

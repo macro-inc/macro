@@ -195,17 +195,28 @@ fn recover_authored_overlay(stored: &str) -> OptimisticSource {
         .strip_prefix(OPTIMISTIC_SOURCE_ENVELOPE_PREFIX)
         .and_then(|text| serde_json::from_str::<Json>(text).ok())
         .filter(|value| {
-            value.get("version").and_then(Json::as_u64)
-                == Some(u64::from(OPTIMISTIC_SOURCE_VERSION))
+            value
+                .get("version")
+                .and_then(Json::as_u64)
+                .is_some_and(|version| {
+                    version == 2 || version == u64::from(OPTIMISTIC_SOURCE_VERSION)
+                })
         })
         .unwrap_or(Json::Null);
+    let current = if envelope.get("version").and_then(Json::as_u64)
+        == Some(u64::from(OPTIMISTIC_SOURCE_VERSION))
+    {
+        &envelope
+    } else {
+        &Json::Null
+    };
     OptimisticSource {
         task_dependency_recipe: None,
-        client_metadata: envelope
+        client_metadata: current
             .get("clientMetadata")
             .filter(|value| !value.is_null())
             .cloned(),
-        identity_bindings: envelope
+        identity_bindings: current
             .get("identityBindings")
             .and_then(Json::as_array)
             .into_iter()

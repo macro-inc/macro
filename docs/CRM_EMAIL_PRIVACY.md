@@ -126,7 +126,7 @@ load once, from its source identity with fresh credentials. This includes direct
 binary reads outside active TanStack queries. It does not replay an old presigned
 URL, reload an already-open editor, or retry indefinitely through further changes.
 
-A proven denial or a change of team clears the owner's normalized cache as an
+A proven denial or change away from a known team clears the owner's normalized cache as an
 account change does, in the same transaction that records the new policy:
 every record, list, projection and Quick Access row goes, so independently
 accessible mail, documents or database data come back through fresh authorized
