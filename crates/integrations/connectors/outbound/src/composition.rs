@@ -147,7 +147,8 @@ pub fn build(
 /// table, GitHub, and Connect's apps for a user on its rollout), with the
 /// metadata shipped in `app_directory/native_apps.json`. With Pipedream it is
 /// Pipedream's directory with those apps' native entries in place, and the
-/// native catalog alone while Pipedream's directory is down.
+/// native catalog alone while Pipedream's directory is down. Its native
+/// scope lists the overlaid apps and GitHub alone, whatever the rollout flag.
 pub fn compose(
     config: ConnectorsConfig,
     pool: PgPool,

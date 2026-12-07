@@ -10,7 +10,7 @@ describe('onboarding tool ordering', () => {
         tools([
           'webflow',
           'paypal',
-          'zendesk',
+          'calendly_v2',
           'stripe',
           'notion',
           'posthog',
@@ -26,7 +26,7 @@ describe('onboarding tool ordering', () => {
       'github',
       'posthog',
       'stripe',
-      'zendesk',
+      'calendly_v2',
       'trello',
       'webflow',
       'paypal',

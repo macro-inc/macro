@@ -177,11 +177,14 @@ export const cognitionApiServiceClient = {
     search?: string;
     cursor?: string;
     limit?: number;
+    /** Only apps Macro serves natively. */
+    native?: boolean;
   }) {
     const params = new URLSearchParams();
     if (args.search) params.set('search', args.search);
     if (args.cursor) params.set('cursor', args.cursor);
     if (args.limit) params.set('limit', String(args.limit));
+    if (args.native) params.set('native', 'true');
     const query = params.size > 0 ? `?${params}` : '';
     return (
       await dcsFetch<CatalogPage>(`/connectors/catalog${query}`, {

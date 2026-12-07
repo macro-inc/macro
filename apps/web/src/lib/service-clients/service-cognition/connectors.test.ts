@@ -84,3 +84,19 @@ describe('connector routes', () => {
     ]);
   });
 });
+
+describe('connector catalog', () => {
+  it('asks for native apps only when told to', async () => {
+    await cognitionApiServiceClient.browseConnectorCatalog({ search: 'lin' });
+    await cognitionApiServiceClient.browseConnectorCatalog({
+      search: 'lin',
+      native: true,
+    });
+    expect(vi.mocked(fetchWithToken).mock.calls.map((call) => call[0])).toEqual(
+      [
+        'https://cognition.test/connectors/catalog?search=lin',
+        'https://cognition.test/connectors/catalog?search=lin&native=true',
+      ]
+    );
+  });
+});

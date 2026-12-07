@@ -15,7 +15,8 @@ export const NATIVE_GITHUB_TOOL = {
  * Apps shown first, before the native catalog loads, in our preferred browse
  * order. Every one is an app Macro serves natively (its vendor's own MCP
  * server, or GitHub's account link), never through a hosted directory or
- * Macro Connect. Names and icons are the native catalog's
+ * Macro Connect, and one whose server accepts Macro's OAuth client (Dropbox
+ * and Zendesk's do not). Names and icons are the native catalog's
  * (`native_apps.json` in the connectors crate); a test keeps them equal.
  */
 export const ONBOARDING_FEATURED_TOOLS: readonly {
@@ -44,6 +45,11 @@ export const ONBOARDING_FEATURED_TOOLS: readonly {
   },
   { slug: 'sentry', name: 'Sentry', iconUrl: 'https://sentry.io/favicon.ico' },
   {
+    slug: 'gitlab',
+    name: 'GitLab',
+    iconUrl: 'https://about.gitlab.com/images/ico/favicon-192x192.png',
+  },
+  {
     slug: 'airtable_oauth',
     name: 'Airtable',
     iconUrl: 'https://www.airtable.com/favicon.ico',
@@ -56,12 +62,6 @@ export const ONBOARDING_FEATURED_TOOLS: readonly {
       'https://cdn.prod.website-files.com/656da6fea306219773d04208/65af6bd6e742d497b5f23f69_645898132bbaac20f1963919_256x256.png',
   },
   {
-    slug: 'zendesk',
-    name: 'Zendesk',
-    iconUrl:
-      'https://d1eipm3vz40hy0.cloudfront.net/images/logos/favicons/zendesk-icon-57.png',
-  },
-  {
     slug: 'calendly_v2',
     name: 'Calendly',
     iconUrl: 'https://calendly.com/media/favicon/apple-touch-icon.png',
@@ -72,9 +72,9 @@ export const ONBOARDING_FEATURED_TOOLS: readonly {
     iconUrl: 'https://www.trello.com/favicon.ico',
   },
   {
-    slug: 'dropbox',
-    name: 'Dropbox',
+    slug: 'webflow',
+    name: 'Webflow',
     iconUrl:
-      'https://cfl.dropboxstatic.com/static/metaserver/static/images/favicon.ico',
+      'https://cdn.prod.website-files.com/686294e263eb7e215bd232f7/686d53d0446d4237b2f38c5f_webclip.png',
   },
 ];
