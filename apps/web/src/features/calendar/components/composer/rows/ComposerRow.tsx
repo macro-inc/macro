@@ -3,6 +3,7 @@ import {
   createContext,
   createSignal,
   type JSX,
+  onCleanup,
   type ParentProps,
   useContext,
 } from 'solid-js';
@@ -17,7 +18,11 @@ const ComposerRowLinesContext =
  * control's body; outside a row it does nothing.
  */
 export function useComposerRowTwoLines(twoLines: () => boolean) {
-  useContext(ComposerRowLinesContext)?.(twoLines);
+  const set = useContext(ComposerRowLinesContext);
+  if (!set) return;
+  set(twoLines);
+  // The control's replacement (an opened group) starts on a one-line value.
+  onCleanup(() => set(() => false));
 }
 
 /**

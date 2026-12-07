@@ -193,6 +193,13 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
       return dateRangeDescribedBy();
     },
   };
+  const shownGuests = createMemo(() =>
+    shownComposerGuests(
+      controller.selectedGuests(),
+      options.attendees,
+      controller.guestOptions()
+    )
+  );
   const guests = {
     options: controller.guestOptions,
     get organizer() {
@@ -206,11 +213,7 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     },
     /** Everyone the composer lists: the chosen guests and the viewer. */
     get shown() {
-      return shownComposerGuests(
-        controller.selectedGuests(),
-        options.attendees,
-        controller.guestOptions()
-      );
+      return shownGuests();
     },
     onChange: controller.setSelectedGuests,
     get disabled() {
@@ -218,9 +221,6 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     },
     get readOnly() {
       return fieldIsReadOnly('guests');
-    },
-    get readOnlyReason() {
-      return options.guestsReadOnlyReason;
     },
     /**
      * The one line under a guest list the viewer can't change: that it's
@@ -231,9 +231,6 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
       return options.guestsReadOnlyReason
         ? t('calendar.guestInvitesRestricted')
         : undefined;
-    },
-    get guestListHidden() {
-      return options.guestListHidden;
     },
     get currentGuests() {
       return options.addOnlyGuests ? controller.initialGuests() : undefined;

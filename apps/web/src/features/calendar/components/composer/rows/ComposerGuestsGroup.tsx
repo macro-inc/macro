@@ -72,7 +72,7 @@ export function ComposerGuestsGroup(
   const closed = () => {
     setOpen(false);
     const restoreFocus = !pressedOutside;
-    if (hasComposerGuests(model.guests.selected, model.guests.organizer?.email))
+    if (hasComposerGuests(model.guests.shown, model.guests.organizer?.email))
       return restoreFocus;
     props.onEmptyClose?.(restoreFocus);
     return props.onEmptyClose === undefined && restoreFocus;

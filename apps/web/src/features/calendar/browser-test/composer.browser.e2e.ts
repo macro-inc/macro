@@ -1308,3 +1308,38 @@ test.describe("the guests of a meeting the viewer can't change", () => {
     }
   });
 });
+
+test.describe('a desktop composer row', () => {
+  // Class web-cal-composer-rows: when this fails, a row's icon stays where
+  // its two-line summary put it after the summary opens into one-line
+  // fields, and sits above the field it labels.
+  test('keeps its icon on the first line after its summary opens', async ({
+    page,
+  }) => {
+    await answerCalendar(page, {
+      events: [designReview()],
+      calendars: [outlookCalendar()],
+    });
+    await openFixture(page, '/composer.html');
+    await page.getByRole('button', { name: 'Design review' }).click();
+    const composer = page.getByRole('region', { name: 'Event composer' });
+    await composer.getByRole('button', { name: /^1 guest/ }).click();
+    // The picker opens with the group; closed, its trigger is the first line.
+    await expect(page.getByRole('menu', { name: 'Add guests' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    const add = composer.getByRole('button', { name: /^Add guests/ });
+    await expect(add).toBeVisible();
+    const offset = await add.evaluate((button) => {
+      // The row's icon column is the value column's sibling before it.
+      let value: Element | null = button;
+      while (value && !value.previousElementSibling?.querySelector('svg'))
+        value = value.parentElement;
+      const icon = value?.previousElementSibling?.getBoundingClientRect();
+      const line = button.getBoundingClientRect();
+      if (!icon) return null;
+      return Math.abs(icon.y + icon.height / 2 - (line.y + line.height / 2));
+    });
+    expect(offset).not.toBeNull();
+    expect(offset).toBeLessThanOrEqual(1);
+  });
+});
