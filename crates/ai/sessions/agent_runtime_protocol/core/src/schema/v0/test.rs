@@ -147,4 +147,3 @@ fn model_probe_messages_carry_no_session_id_and_no_correlation() {
         })
     );
 }
-

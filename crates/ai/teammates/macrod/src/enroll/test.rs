@@ -266,7 +266,10 @@ pairing_id = "00000000-0000-0000-0000-00000000000a"
         loaded.credentials.map(|credentials| credentials.token),
         Some("mhns_claimed".to_owned())
     );
-    assert_eq!(enrollment.pairing_id.as_uuid(), Uuid::from_u128(0xa));
+    assert_eq!(
+        enrollment.pairing_id().map(|pairing| pairing.as_uuid()),
+        Some(Uuid::from_u128(0xa))
+    );
 
     let host = FakeHost::default();
     own_like_parent(&config, &host).unwrap();
@@ -345,7 +348,7 @@ path = "/"
     let client = crate::outbound::pairing::PairingClient::new(&Config::load(&config).unwrap())
         .with_trace_parent(Some(parent.to_owned()));
     let status = client
-        .claim(enrollment().pairing_id, "mhds_secret")
+        .claim(enrollment().pairing_id().unwrap(), "mhds_secret")
         .await
         .unwrap();
     assert!(matches!(
@@ -578,4 +581,24 @@ pairing_id = "00000000-0000-0000-0000-00000000000a"
             .unwrap()
             .contains("https://intake.example.com/i/otlp")
     );
+}
+
+/// An agent's computer runs the teammate guest daemon: its enrollment has a
+/// guest secret and no pairing, so macrod claims nothing with it.
+#[tokio::test]
+async fn an_agent_computers_enrollment_is_not_macrods_to_claim() {
+    let directory = tempfile::tempdir().expect("temp dir");
+    let config = directory.path().join("macrod.toml");
+    let mut agent: serde_json::Value = serde_json::from_str(ENROLLMENT_JSON).unwrap();
+    let fields = agent.as_object_mut().unwrap();
+    fields.remove("pairing_id");
+    fields.remove("device_secret");
+    fields.insert("role".to_owned(), "agent".into());
+    fields.insert("guest_secret".to_owned(), "ab".repeat(32).into());
+    let agent: Enrollment = serde_json::from_value(agent).unwrap();
+
+    let refused = ensure_credentials(&config, &agent).await.unwrap_err();
+
+    assert!(refused.to_string().contains("runs no macrod"), "{refused}");
+    assert!(!config.exists());
 }

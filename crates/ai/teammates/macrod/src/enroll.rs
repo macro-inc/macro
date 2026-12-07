@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 use rootcause::prelude::ResultExt as _;
 use {
     hosted_runtimes_core::enrollment::Enrollment,
+    hosted_runtimes_core::enrollment::EnrollmentClaim,
     hosted_runtimes_core::enrollment::EnrollmentGeneration,
 };
 
@@ -417,9 +418,18 @@ fn write_config(
 /// earlier enrollment's pairing is replaced.
 #[tracing::instrument(name = "macrod.enroll.claim", skip_all, fields(attempts = tracing::field::Empty), err)]
 async fn ensure_credentials(path: &Path, enrollment: &Enrollment) -> rootcause::Result<()> {
+    // An agent's computer runs the teammate guest daemon, which claims its
+    // own credential; its enrollment has no pairing for macrod.
+    let EnrollmentClaim::Person {
+        pairing_id,
+        device_secret,
+    } = &enrollment.claim
+    else {
+        rootcause::bail!("this enrollment is an agent teammate's computer's, which runs no macrod");
+    };
     let config = Config::load(path)?;
     if config.credentials.as_ref().is_some_and(|credentials| {
-        credentials.is_valid() && credentials.pairing_id == Some(enrollment.pairing_id)
+        credentials.is_valid() && credentials.pairing_id == Some(*pairing_id)
     }) {
         tracing::info!("credential already stored; skipping the claim");
         return Ok(());
@@ -431,13 +441,10 @@ async fn ensure_credentials(path: &Path, enrollment: &Enrollment) -> rootcause::
     loop {
         attempts += 1;
         tracing::Span::current().record("attempts", attempts);
-        match client
-            .claim(enrollment.pairing_id, enrollment.device_secret.expose())
-            .await
-        {
+        match client.claim(*pairing_id, device_secret.expose()).await {
             Ok(ClaimStatus::Claimed(credentials)) => {
                 let credentials = HarnessCredentials {
-                    pairing_id: Some(enrollment.pairing_id),
+                    pairing_id: Some(*pairing_id),
                     ..credentials
                 };
                 ConfigForm::load(path)?.persist_credentials(&credentials)?;

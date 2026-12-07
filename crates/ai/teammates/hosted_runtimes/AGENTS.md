@@ -47,3 +47,5 @@ channels, rollouts and runtime updates. Layers: core/inbound/outbound/cli.
 - A bundle runs only if `valid` against `TeammateRuntimeBucketUrl`'s origin.
 - Use `COMPUTER_SPEC`, never `agent_harness`'s `SandboxSize`. Guest claims take the
   enrollment guard; `RevokeHarness` revokes `mgc_`.
+- An agent's `Enrollment` carries a guest secret and no harness pairing
+  (`EnrollmentClaim`); its fleet `claimed` check is the guest claim.
