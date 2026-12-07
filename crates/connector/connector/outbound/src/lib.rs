@@ -4,3 +4,7 @@
 pub use connector_core as core;
 
 pub mod seal;
+
+// Postgres repositories and webhook events.
+pub mod events;
+pub mod postgres;

@@ -7708,7 +7708,22 @@ name = "connector_outbound"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
  "connector_core",
+ "connector_testkit",
+ "futures",
+ "hex",
+ "hmac 0.12.1",
+ "http 1.4.0",
+ "macro_tower_layers",
+ "macro_uuid",
+ "reqwest 0.13.4",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "url",
  "workspace-hack",
 ]
 
