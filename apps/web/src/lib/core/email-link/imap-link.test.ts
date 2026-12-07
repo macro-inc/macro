@@ -58,6 +58,7 @@ vi.mock('@queries/auth/account-scope', () => ({
 }));
 vi.mock('@queries/auth/outlook-link', () => ({
   useInitOutlookLink: () => ({ mutateAsync: mocks.startOutlook }),
+  prefetchEmailConnectionProviders: vi.fn(),
 }));
 vi.mock('@queries/auth/user-info', () => ({ invalidateUserInfo: vi.fn() }));
 vi.mock('@queries/email/link', () => ({

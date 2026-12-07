@@ -19,7 +19,10 @@ import {
   isCurrentQueryAccount,
   type QueryAccount,
 } from '@queries/auth/account-scope';
-import { useInitOutlookLink } from '@queries/auth/outlook-link';
+import {
+  prefetchEmailConnectionProviders,
+  useInitOutlookLink,
+} from '@queries/auth/outlook-link';
 import { invalidateUserInfo } from '@queries/auth/user-info';
 import { invalidateEmailLinks, useEmailLinksQuery } from '@queries/email/link';
 import { queryReadyGate } from '@queries/gate';
@@ -312,6 +315,8 @@ type AddInboxOptions = {
  */
 export function useAddInboxFlow() {
   const owner = getOwner();
+  // Every caller can open the provider chooser.
+  prefetchEmailConnectionProviders();
   const initGmailLink = useInitGmailLink();
   const initOutlookLink = useInitOutlookLink();
   const { query, initEmailLink } = useEmailLinks();

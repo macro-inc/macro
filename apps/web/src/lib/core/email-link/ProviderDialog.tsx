@@ -6,7 +6,10 @@ import OutlookIcon from '@icon/outlook-color.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg?component-solid';
 import { Telemetry } from '@macro-inc/observability';
-import { fetchEmailConnectionProviders } from '@queries/auth/outlook-link';
+import {
+  cachedEmailConnectionProviders,
+  fetchEmailConnectionProviders,
+} from '@queries/auth/outlook-link';
 import type { UserProvider } from '@service-email/generated/schemas/userProvider';
 import {
   Button,
@@ -20,11 +23,17 @@ import {
 import {
   createEffect,
   createResource,
+  createSignal,
+  For,
   type Owner,
   Show,
   untrack,
 } from 'solid-js';
+import { match } from 'ts-pattern';
 import { BetaBadge } from './BetaBadge';
+
+// Label widths of the rows the skeleton stands in for.
+const LOADING_ROW_WIDTHS = [48, 184] as const;
 
 /** What the person came to connect, named by the entry point they used. */
 export type ConnectPurpose = 'email' | 'calendar';
@@ -85,8 +94,14 @@ export function EmailProviderDialog(
                 label={t('emailConnect.loadingProviders')}
                 class="flex flex-col gap-2"
               >
-                <Skeleton.Box radius="full" class="h-10" />
-                <Skeleton.Box radius="full" class="h-10" />
+                <For each={LOADING_ROW_WIDTHS}>
+                  {(width) => (
+                    <span class="flex h-10 items-center gap-2 rounded-full border border-edge-muted px-4">
+                      <Skeleton.Circle size={5} />
+                      <Skeleton.Line size="base" width={width} />
+                    </span>
+                  )}
+                </For>
               </Skeleton.Root>
             </Show>
             <Show when={props.failed}>
@@ -201,10 +216,33 @@ export function EmailProviderSelectionDialog(
     purpose?: ConnectPurpose;
   }
 ) {
+  // Rows show from the last read at once; a provider starts only after this
+  // dialog's own read confirms it.
   const [availability, { refetch }] = createResource(
     () => props.open,
-    (open) => (open ? fetchEmailConnectionProviders() : undefined)
+    (open) => (open ? fetchEmailConnectionProviders() : undefined),
+    { initialValue: cachedEmailConnectionProviders() }
   );
+  const [pending, setPending] = createSignal<UserProvider>();
+  const isOffered = (provider: UserProvider) => {
+    if (availability.error) return false;
+    const read = availability.latest;
+    return match(provider)
+      .with('GMAIL', () => read?.gmail !== false)
+      .with('OUTLOOK', () => read?.outlook === true)
+      .with('IMAP', () => props.mailOnly && read?.imap === true)
+      .exhaustive();
+  };
+  createEffect(() => {
+    const choice = pending();
+    if (!choice || availability.loading) return;
+    setPending(undefined);
+    if (isOffered(choice)) untrack(() => props.onSelect(choice));
+  });
+  const choose = (provider: UserProvider) => {
+    if (availability.loading) setPending(provider);
+    else props.onSelect(provider);
+  };
   let automaticallySelected = false;
   createEffect(() => {
     if (!props.open) {
@@ -236,14 +274,18 @@ export function EmailProviderSelectionDialog(
   return (
     <EmailProviderDialog
       {...props}
-      loading={availability.loading}
+      onSelect={choose}
+      disabled={props.disabled || !!pending()}
+      loading={
+        !availability.error &&
+        availability.loading &&
+        availability.latest === undefined
+      }
       failed={!!availability.error}
       onRetry={() => fireAndForget(refetch(), 'email-providers')}
-      gmailAvailable={!availability.error && availability()?.gmail !== false}
-      outlookAvailable={!availability.error && availability()?.outlook === true}
-      imapAvailable={
-        !availability.error && props.mailOnly && availability()?.imap === true
-      }
+      gmailAvailable={isOffered('GMAIL')}
+      outlookAvailable={isOffered('OUTLOOK')}
+      imapAvailable={isOffered('IMAP')}
     />
   );
 }
