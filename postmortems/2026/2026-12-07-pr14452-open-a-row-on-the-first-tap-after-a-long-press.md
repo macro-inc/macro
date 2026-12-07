@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14452
 title: "fix(mobile): open a row on the first tap after a long press and a scroll"
 date: 2026-12-07
 area: "mobile"
@@ -9,14 +9,14 @@ paths:
   - "apps/web/src/components/app/mobile/browser-test/long-press-tap.browser.e2e.ts"
   - "apps/web/src/lib/core/directive/touchHandler.ts"
   - "apps/web/src/lib/core/mobile/usePreserveFocusOnButtonTaps.ts"
-  - "postmortems/2026/2026-12-07-pr0-open-a-row-on-the-first-tap-after-a-long-press.md"
+  - "postmortems/2026/2026-12-07-pr14452-open-a-row-on-the-first-tap-after-a-long-press.md"
 severity: user-facing
 source: written
 ---
 
 # fix(mobile): open a row on the first tap after a long press and a scroll
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14452](https://github.com/macro-inc/macro/pull/14452), opened 2026-12-07.
 
 ## Symptom
 
