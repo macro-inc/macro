@@ -155,7 +155,7 @@ export function setup(
   answer: (variables: unknown) => Answer | Promise<Answer>,
   records: ChannelMessageFieldsFragment[] = [],
   server: ChannelMessageFieldsFragment[] = [],
-  session: Pick<ChannelWritesDeps, 'signIn' | 'mayWrite'> = {}
+  session: Pick<ChannelWritesDeps, 'signIn' | 'mayWrite' | 'holdReload'> = {}
 ) {
   const device = writeHost(records);
   const { client, calls } = fakeClient(

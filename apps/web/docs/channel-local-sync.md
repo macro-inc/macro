@@ -119,6 +119,13 @@ of the prediction still queued. The queue replays every write the network
 lost; of those the server refused, only sends and deletes answered
 `SERVICE_UNAVAILABLE` (`graphql-mutation-retry.ts`).
 
+A send holds automatic reloads into a newer build (`holdAutomaticReload`)
+from when it is asked for until the queue has it: the composer has cleared,
+and until then the page holds the only copy. Once queued, a reload keeps it,
+so the hold ends there and not at the server's answer, which an offline
+device may wait hours for. The REST path holds until that answer instead
+(`mutations.ts`).
+
 ## Start here
 
 - `channel-sync.ts`: the per-host factories every caller goes through.

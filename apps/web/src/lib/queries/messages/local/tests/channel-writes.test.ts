@@ -140,6 +140,80 @@ describe('createChannelWrites', () => {
     expect(writes.sending(stored.id)).toBe(false);
   });
 
+  // The composer has cleared: a reload before the queue holds the send loses
+  // it, and one after it leaves the queue to send it.
+  it('holds automatic reloads while a send is only in the page', async () => {
+    const stored = graphqlMessage(7);
+    let holds = 0;
+    const holdReload = () => {
+      holds += 1;
+      return () => {
+        holds -= 1;
+      };
+    };
+    const fixture = setup(
+      () => ({ disposition: { kind: 'queued', transactionId: '4' } }),
+      [stored],
+      [],
+      { holdReload }
+    );
+    const installing = Promise.withResolvers<void>();
+    fixture.queue.installing = installing.promise;
+    const sending = fixture.writes.send(send(stored.id));
+    expect(holds).toBe(1);
+
+    installing.resolve();
+    await settleMicrotasks();
+    expect(holds).toBe(0);
+    expect(fixture.writes.sending(stored.id)).toBe(true);
+
+    fixture.settle({ transactionId: '4', status: 'committed' });
+    await sending;
+    expect(holds).toBe(0);
+  });
+
+  it('releases the reload hold of a send the queue never took', async () => {
+    let holds = 0;
+    const fixture = setup(() => ({ data: undefined }), [], [], {
+      holdReload: () => {
+        holds += 1;
+        return () => {
+          holds -= 1;
+        };
+      },
+    });
+    const failed = Promise.reject(new Error('install failed'));
+    failed.catch(() => undefined);
+    fixture.queue.installing = failed;
+    await expect(fixture.writes.send(send('m1'))).rejects.toThrow();
+    expect(holds).toBe(0);
+  });
+
+  it('holds no reload for an edit, which the page does not lose', async () => {
+    const stored = graphqlMessage(7);
+    const holdReload = vi.fn(() => () => undefined);
+    const { writes } = setup(
+      () => ({
+        data: written('editChannelMessage', stored),
+        disposition: { kind: 'committed' },
+      }),
+      [stored],
+      [],
+      { holdReload }
+    );
+    await settled(
+      writes.edit({
+        channelId: CHANNEL_ID,
+        id: stored.id,
+        content: 'edited',
+        mentions: [],
+        removeAttachmentIds: [],
+        addAttachments: [],
+      })
+    );
+    expect(holdReload).not.toHaveBeenCalled();
+  });
+
   it('names no message as being sent under a sign-in that did not send it', async () => {
     const stored = graphqlMessage(7);
     let signIn = 1;

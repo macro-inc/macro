@@ -1,3 +1,4 @@
+import { holdAutomaticReload } from '@core/util/reloadForNewerBuild';
 import type { CacheHost } from '@graphql-cache/index';
 import {
   maySignedInUserWrite,
@@ -153,6 +154,7 @@ export function channelWrites(host: CacheHost): ChannelWrites {
     serving: graphqlCacheEnabled,
     signIn: queryAccountSession,
     mayWrite: maySignedInUserWrite,
+    holdReload: holdAutomaticReload,
   });
   writes.set(host, created);
   return created;

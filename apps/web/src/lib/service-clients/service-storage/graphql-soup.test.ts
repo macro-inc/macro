@@ -213,6 +213,7 @@ vi.mock('@core/util/cookies', () => ({
 vi.mock('@core/util/fetchWithToken', () => ({ fetchToken: vi.fn() }));
 vi.mock('@core/util/reloadForNewerBuild', () => ({
   reloadForSupersededCache: mocks.reloadForSupersededCache,
+  holdAutomaticReload: () => () => undefined,
 }));
 vi.mock('@core/util/platform', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@core/util/platform')>()),

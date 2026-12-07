@@ -259,6 +259,11 @@ export interface ChannelWritesDeps {
    * has not said who it is. `userId` is whose write it is, when it says.
    */
   mayWrite?: (userId: string | undefined) => boolean;
+  /**
+   * Keeps the page from reloading by itself into a newer build; returns the
+   * release. A send holds it until the queue has it, which a reload keeps.
+   */
+  holdReload?: () => () => void;
 }
 
 /** A reply this page sent, under its thread root. */
@@ -1330,6 +1335,13 @@ export function createChannelWrites(deps: ChannelWritesDeps): ChannelWrites {
       write.operation === SEND_OPERATION
         ? markSending(write.messageId, { key, signIn })
         : undefined;
+    // The composer has cleared: until the queue holds it, a send is only here.
+    let reloadHeld =
+      write.operation === SEND_OPERATION ? deps.holdReload?.() : undefined;
+    const releaseReload = () => {
+      reloadHeld?.();
+      reloadHeld = undefined;
+    };
     deps.runtime.notifyChanged(write.channelId);
     const handOff: HandOff = {
       key,
@@ -1339,6 +1351,7 @@ export function createChannelWrites(deps: ChannelWritesDeps): ChannelWrites {
       // The optimistic record is on the device: windows read it from here, in
       // every tab.
       onEnqueued() {
+        releaseReload();
         turn.pass();
         deps.runtime.notifyChanged(write.channelId);
       },
@@ -1414,6 +1427,7 @@ export function createChannelWrites(deps: ChannelWritesDeps): ChannelWrites {
       if (!result.data) throw refusal(undefined, 'empty response');
       return mapChannelMessage(write.written(result.data).message);
     } finally {
+      releaseReload();
       turn.pass();
       settlements.stop();
       removePending(write.channelId, key);
