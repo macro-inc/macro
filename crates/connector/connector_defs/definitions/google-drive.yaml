@@ -1,6 +1,10 @@
-# Google Drive's REST API (Connect app `google_drive`, an API connector whose MCP tools
-# Connect served itself), on Macro's own OAuth client: the verified "Macro Connect Drive" project on prod (dev: the
-# macro-connect project's client).
+# Google Drive (Connect app `google_drive`), on Macro's own OAuth client: the
+# verified "Macro Connect Drive" project on prod (dev: the macro-connect
+# project's client). Its REST token also serves Google's Drive MCP server,
+# https://drivemcp.googleapis.com/mcp/v1 (an allowed host), so one consent
+# covers both, as in Connect (`serves_mcp`, macro-connect de26db6): Connect
+# consents Drive on its REST flow (no PKCE or `resource`; the goldens) and
+# serves Google's server with that grant.
 # Google's REST APIs share www.googleapis.com; per-API hosts are allowed hosts.
 # Disconnect never revokes: a Google revoke ends the user's grant for every
 # client of the project, and dev shares this Google app with prod.
@@ -18,6 +22,7 @@ connect:
     prompt: consent
 api:
   base_url: https://www.googleapis.com
+  allowed_hosts: [drivemcp.googleapis.com]
   auth: { kind: bearer }
 # OpenID Connect userinfo (developers.google.com/identity/openid-connect/openid-connect#obtaininguserprofileinformation):
 # `sub` is the stable Google account ID. The grant has `openid` but not

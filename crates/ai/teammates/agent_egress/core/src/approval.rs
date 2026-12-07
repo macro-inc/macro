@@ -77,19 +77,22 @@ pub fn spends_owner_access(server_slug: &str, tool: &str) -> bool {
 
 /// Connected apps whose tools that change the owner's data wait for the
 /// owner even in a turn they prompted themselves, by tool name: Google
-/// Drive, whose users confirm every change to their Drive. These were the
-/// MCP tools Macro served Drive with; under the connector service Drive is
-/// REST-only (`google-drive.yaml`), so no MCP call matches them today and
-/// they stand for any Drive MCP surface that returns.
+/// Drive, whose users confirm every change to their Drive. These are the
+/// tools Google's Drive MCP server doesn't mark read-only (its tools/list,
+/// 2026-12-07), which the connector service reaches through the
+/// `google-drive` connection (`connector_service/apps.rs`).
 const OWNER_CONFIRMED_WRITES: [(&str, &[&str]); 1] = [(
     "google_drive",
     &[
+        "add_comment_reply",
         "copy_file",
         "create_file",
-        "edit_google_doc",
-        "restore_file",
+        "request_access",
+        "resolve_comment_thread",
+        "share_file",
         "trash_file",
         "update_file",
+        "upload_file_revision",
     ],
 )];
 
