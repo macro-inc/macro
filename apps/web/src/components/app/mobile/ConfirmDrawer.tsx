@@ -4,6 +4,7 @@ import CloseIcon from '@icon/system/regular/x.svg';
 import { ActionDialogShell } from '@ui/components/ActionDialogShell';
 import { Button, type ButtonVariant } from '@ui/components/Button';
 import type { ConfirmDialogProps } from '@ui/components/ConfirmDialog';
+import { usePortalMount } from '@ui/utils/portal-mount';
 import { createUniqueId, Show } from 'solid-js';
 import { MobileDrawer } from './MobileDrawer';
 
@@ -29,7 +30,7 @@ export function ConfirmDrawer(props: ConfirmDialogProps) {
       closeOnOutsidePointer={!props.pending}
       closeOnEscapeKeyDown={!props.pending}
     >
-      <MobileDrawer.Portal>
+      <MobileDrawer.Portal mount={usePortalMount()}>
         <MobileDrawer.Overlay />
         <MobileDrawer.Content
           aria-labelledby={titleId}

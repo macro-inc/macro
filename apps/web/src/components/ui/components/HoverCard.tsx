@@ -3,6 +3,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { Placement } from '@floating-ui/dom';
 import { type JSX, type ParentProps, Show } from 'solid-js';
 import { cn } from '../utils/classname';
+import { usePortalMount } from '../utils/portal-mount';
 import { Surface } from './Surface';
 
 type HoverCardProps = ParentProps<{
@@ -39,6 +40,7 @@ type HoverCardProps = ParentProps<{
  * </HoverCard>
  */
 export function HoverCard(props: HoverCardProps) {
+  const portalMount = usePortalMount();
   return (
     <Show
       when={!isTouchDevice()}
@@ -85,6 +87,7 @@ export function HoverCard(props: HoverCardProps) {
         triggerTabIndex={props.triggerTabIndex}
         disabled={props.disabled}
         chokeGroup={props.chokeGroup}
+        portalMount={portalMount}
       />
     </Show>
   );
