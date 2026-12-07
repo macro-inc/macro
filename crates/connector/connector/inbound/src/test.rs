@@ -248,11 +248,17 @@ impl MacroTokens for Stub {
     }
 }
 
+/// The one per-customer CIMD partition the stub serves.
+pub(crate) const PARTITION: &str = "0123456789abcdef0123456789abcdef";
+
 impl ClientMetadata for Stub {
-    fn client_metadata_document(&self, host: &str) -> Result<Bytes> {
-        match host {
-            "connect.example" | "connect-legacy.example" => Ok(Bytes::from(format!(
+    fn client_metadata_document(&self, host: &str, partition: Option<&str>) -> Result<Bytes> {
+        match (host, partition) {
+            ("connect.example" | "connect-legacy.example", None) => Ok(Bytes::from(format!(
                 "{{\"client_id\":\"https://{host}/v1/oauth/client-metadata.json\",\n  \"redirect_uris\":[\"https://{host}/v1/oauth/callback\"]}}"
+            ))),
+            ("connect.example", Some(PARTITION)) => Ok(Bytes::from(format!(
+                "{{\"client_id\":\"https://{host}/v1/oauth/clients/{PARTITION}/client-metadata.json\"}}"
             ))),
             _ => Err(Error::NotFound),
         }

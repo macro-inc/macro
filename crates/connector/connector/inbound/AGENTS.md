@@ -8,8 +8,11 @@ are documented in `src/lib.rs`'s crate docs; keep them current.
 
 - `EdgeState::new(service, tokens)`: every port from one `ConnectorService`
   plus `MacroTokens`; public fields, `max_request_bytes` caps a proxied body.
-- `ClientMetadata`: the Client ID Metadata Document (no inbound port carries
-  it); implemented here for `ConnectorService`.
+- `ClientMetadata`: the Client ID Metadata Documents, shared and Macro
+  Connect's per-customer `/v1/oauth/clients/{partition}/…` (no inbound port
+  carries them); implemented here for `ConnectorService`. Until the core's
+  `client_metadata_document(host, partition)` lands, partitioned ones are
+  `NotFound` (marked TEMPORARY in `src/lib.rs`).
 - `private_router(state)` on the listener only Macro's network reaches;
   `public_router(state)` on the internet-facing one. Build both inside a tokio
   runtime. Never merge them: the private routes must never face the internet.
@@ -30,6 +33,9 @@ are documented in `src/lib.rs`'s crate docs; keep them current.
 - Never record the user (an email), tokens, bodies, the callback query or a
   session ID in spans; routes name it `{session_code}` so `url.path` redacts it.
 - The housekeeping trigger is not here yet.
+- No `/v1/oauth/callback/{partition}`: only new consents use a `redirect_uri`,
+  and they use the shared callback; migrated per-customer DCR grants (paypal,
+  webflow) refresh without one.
 
 ## Checks
 

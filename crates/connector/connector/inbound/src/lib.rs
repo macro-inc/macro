@@ -43,6 +43,7 @@
 //! | `POST /connect/{session}`, a urlencoded form | `HostedFlow::page(Input::Form)`, every value a `Secret` |
 //! | `GET /v1/oauth/callback` | `HostedFlow::callback(query)` |
 //! | `GET /v1/oauth/client-metadata.json` | [`ClientMetadata`] for the request's `Host` (or HTTP/2 authority), byte for byte, as `application/json` |
+//! | `GET /v1/oauth/clients/{partition}/client-metadata.json` | the same for one of Macro Connect's per-customer CIMD clients (migrated grants hold that URL as their client ID) |
 //!
 //! `Step(Form)` renders an HTML form (every label, note and name escaped;
 //! secret fields `type=password`). `Step(Redirect)` and `Done` are a 303,
@@ -101,17 +102,28 @@ pub const DEFAULT_MAX_REQUEST_BYTES: usize = 32 * 1024 * 1024;
 /// A request slower than this to answer (to its response head) is logged.
 const SLOW_REQUEST: Duration = Duration::from_secs(2);
 
-/// Serves the Client ID Metadata Document. No inbound port carries it, so the
-/// edge takes it through this trait; `ConnectorService` implements it.
+/// Serves the Client ID Metadata Documents. No inbound port carries them, so
+/// the edge takes them through this trait; `ConnectorService` implements it.
 pub trait ClientMetadata: Send + Sync {
     /// The document for `host` (the request's `Host`), as bytes to serve
-    /// unchanged. `NotFound` for a host the deployment doesn't serve.
-    fn client_metadata_document(&self, host: &str) -> Result<Bytes>;
+    /// unchanged: the shared one when `partition` is `None`, else the
+    /// per-customer one Macro Connect served at
+    /// `/v1/oauth/clients/{partition}/client-metadata.json` (migrated grants
+    /// hold that URL as their client ID). `NotFound` for a host or partition
+    /// the deployment doesn't serve.
+    fn client_metadata_document(&self, host: &str, partition: Option<&str>) -> Result<Bytes>;
 }
 
 impl ClientMetadata for ConnectorService {
-    fn client_metadata_document(&self, host: &str) -> Result<Bytes> {
-        ConnectorService::client_metadata_document(self, host)
+    fn client_metadata_document(&self, host: &str, partition: Option<&str>) -> Result<Bytes> {
+        // TEMPORARY until connector-core lands
+        // `ConnectorService::client_metadata_document(host, partition)`: the
+        // core's method still takes no partition, so partitioned documents
+        // are `NotFound` here. Replace the body with the one-line call then.
+        match partition {
+            None => ConnectorService::client_metadata_document(self, host),
+            Some(_) => Err(connector_core::model::Error::NotFound),
+        }
     }
 }
 
@@ -199,6 +211,10 @@ pub fn public_router(state: EdgeState) -> Router {
         .route(
             "/v1/oauth/client-metadata.json",
             get(hosted::client_metadata),
+        )
+        .route(
+            "/v1/oauth/clients/{partition}/client-metadata.json",
+            get(hosted::partition_client_metadata),
         )
         .with_state(state)
         .layer(

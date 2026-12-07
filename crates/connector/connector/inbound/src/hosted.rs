@@ -150,6 +150,26 @@ pub(crate) async fn client_metadata(
     headers: HeaderMap,
     uri: Uri,
 ) -> Response {
+    client_metadata_for(&state, &headers, &uri, None)
+}
+
+/// `GET /v1/oauth/clients/{partition}/client-metadata.json`: one of Macro
+/// Connect's per-customer CIMD documents, served the same way.
+pub(crate) async fn partition_client_metadata(
+    State(state): State<EdgeState>,
+    Path(partition): Path<String>,
+    headers: HeaderMap,
+    uri: Uri,
+) -> Response {
+    client_metadata_for(&state, &headers, &uri, Some(&partition))
+}
+
+fn client_metadata_for(
+    state: &EdgeState,
+    headers: &HeaderMap,
+    uri: &Uri,
+    partition: Option<&str>,
+) -> Response {
     let host = match headers.get(header::HOST) {
         Some(host) => host.to_str().ok(),
         None => uri.authority().map(|authority| authority.as_str()),
@@ -158,7 +178,10 @@ pub(crate) async fn client_metadata(
         return error_response(&Error::Invalid("no Host".into()));
     };
 
-    match state.client_metadata.client_metadata_document(host) {
+    match state
+        .client_metadata
+        .client_metadata_document(host, partition)
+    {
         Ok(document) => (
             [
                 (

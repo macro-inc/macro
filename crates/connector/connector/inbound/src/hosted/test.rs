@@ -8,7 +8,7 @@ use http::{Request, StatusCode, header};
 use sha2::{Digest, Sha256};
 
 use crate::public_router;
-use crate::test::{Seen, Stub, assert_service_error, body_bytes, edge, send};
+use crate::test::{PARTITION, Seen, Stub, assert_service_error, body_bytes, edge, send};
 
 fn field(name: &str, label: &str, secret: bool, note: Option<&str>) -> Field {
     Field {
@@ -395,6 +395,46 @@ async fn the_client_metadata_document_is_served_by_host_byte_for_byte() {
     )
     .await;
     assert_eq!(hostless.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn a_partitioned_client_metadata_document_is_served_byte_for_byte() {
+    let stub = Arc::new(Stub::default());
+    let router = public_router(edge(&stub));
+
+    let response = send(
+        router.clone(),
+        Request::get(format!(
+            "/v1/oauth/clients/{PARTITION}/client-metadata.json"
+        ))
+        .header(header::HOST, "connect.example")
+        .body(Body::empty())
+        .unwrap(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
+    let expected = format!(
+        "{{\"client_id\":\"https://connect.example/v1/oauth/clients/{PARTITION}/client-metadata.json\"}}"
+    );
+    assert_eq!(body_bytes(response).await, expected.as_bytes());
+
+    for (host, partition) in [
+        ("connect.example", "ffffffffffffffffffffffffffffffff"),
+        ("connect-legacy.example", PARTITION),
+    ] {
+        let response = send(
+            router.clone(),
+            Request::get(format!(
+                "/v1/oauth/clients/{partition}/client-metadata.json"
+            ))
+            .header(header::HOST, host)
+            .body(Body::empty())
+            .unwrap(),
+        )
+        .await;
+        assert_service_error(response, StatusCode::NOT_FOUND, &Error::NotFound).await;
+    }
 }
 
 #[tokio::test]
