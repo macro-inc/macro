@@ -74,7 +74,15 @@ pub enum ConnectDef {
     },
     /// MCP authorization (discovery, CIMD or dynamic registration) against the
     /// server at `api.base_url` + `api.mcp_endpoint`.
-    McpOauth,
+    McpOauth {
+        /// Scopes asked for on authorize when the caller names none (Macro
+        /// Connect sends per-app scopes to many MCP servers).
+        #[serde(default)]
+        scopes: Vec<Scope>,
+        /// Fixed authorize parameters, e.g. `prompt: login`.
+        #[serde(default)]
+        params: BTreeMap<String, String>,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize)]
