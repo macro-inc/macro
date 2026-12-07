@@ -193,7 +193,7 @@ export function SiteHeader(props: {
           target="_blank"
           rel="noreferrer"
         >
-          Book a demo
+          {props.currentPath === '/' ? 'Request demo' : 'Book a demo'}
         </a>
         <Show when={!props.hideOpenApp}>
           <a
@@ -226,7 +226,7 @@ export function SiteHeader(props: {
           </a>
         </Show>
       </div>
-      <DemoBookingDialog />
+      <DemoBookingDialog requestDemo={props.currentPath === '/'} />
     </header>
   );
 }
