@@ -243,6 +243,7 @@ describe('pull request mention face', () => {
 
   it('opens the GitHub URL on Enter when GitHub is unlinked and the mention has an id', () => {
     setGithubLinkStatus('unlinked');
+    setResolved(pullRequest);
     type EnterHandler = (event: KeyboardEvent | null) => boolean;
     let enterHandler: EnterHandler | undefined;
     const editor = {
@@ -328,16 +329,26 @@ describe('opening a pull request', () => {
     expect(mocks.openWithSplit).not.toHaveBeenCalled();
   });
 
-  it('opens a PR entity link in its PR view', () => {
-    render(() => <PullRequestEntityLink entity={pullRequest} />);
+  it('opens a PR entity link on GitHub, from its key when the URL is missing', () => {
+    render(() => (
+      <PullRequestEntityLink
+        entity={{
+          ...pullRequest,
+          metadata: {
+            name: title,
+            owner: 'macro-inc',
+            repo: 'macro',
+            number: 7956,
+            status: 'merged',
+          },
+        }}
+      />
+    ));
 
     fireEvent.click(screen.getByRole('button'));
 
-    expect(mocks.openWithSplit).toHaveBeenCalledWith(
-      { type: 'pr', id: pullRequest.id },
-      { preferNewSplit: true }
-    );
-    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+    expect(mocks.openExternalUrl).toHaveBeenCalledWith(url);
+    expect(mocks.openWithSplit).not.toHaveBeenCalled();
   });
 });
 

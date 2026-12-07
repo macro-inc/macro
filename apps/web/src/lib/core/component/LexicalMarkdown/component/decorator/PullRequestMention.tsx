@@ -637,11 +637,12 @@ export function PullRequestMention(props: PullRequestMentionDecoratorProps) {
 
   // A pull request Macro has synced, and this viewer can read, opens in its
   // PR view; the hover card keeps Open on GitHub one click away. One Macro
-  // has not synced (or the viewer cannot read) opens on GitHub.
+  // has not synced (or the viewer cannot read) opens on GitHub, as does any
+  // mention shown as a plain GitHub link (Enter included).
   const open = (e: MouseEvent | KeyboardEvent | null) => {
     const synced = syncedEntity();
     const url = githubUrl();
-    if (!synced && url) {
+    if ((!synced || shouldRenderAsPlainLink()) && url) {
       openExternalUrl(url);
       return;
     }
@@ -729,7 +730,7 @@ export function PullRequestMention(props: PullRequestMentionDecoratorProps) {
 /**
  * The mention's face for a pull request already in hand, outside any
  * editor: the status icon and `title #N` pill with the same hover preview,
- * opening the PR in its PR view on click. For surfaces that resolve the entity
+ * opening the PR on GitHub on click. For surfaces that resolve the entity
  * themselves - a pull request shared on a channel message - rather than
  * carrying a mention node.
  */
@@ -742,6 +743,11 @@ export function PullRequestEntityLink(props: {
   const status = createMemo(() => pullRequestStatus(props.entity));
   const open = (e: MouseEvent | KeyboardEvent) => {
     e.stopPropagation();
+    const url = pullRequestGithubUrl(props.entity);
+    if (url) {
+      openExternalUrl(url);
+      return;
+    }
     openWithSplit(
       { type: 'pr', id: props.entity.id },
       { preferNewSplit: openInNewSplitForMention(e.shiftKey, true) }
