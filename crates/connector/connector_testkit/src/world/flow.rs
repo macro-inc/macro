@@ -12,7 +12,7 @@ use connector_core::ports::inbound::{Connect, HostedFlow};
 use url::Url;
 
 use super::World;
-use crate::browser::BrowserError;
+use crate::browser::{BrowserError, redacted};
 use crate::modes::Mode;
 use crate::vendor::{Consent, Refusal};
 
@@ -197,13 +197,16 @@ impl World {
 
     /// The vendor's page at `at.url` with `consent`: where the vendor sends
     /// the browser back to (the service's callback), as query parameters.
+    /// The transcript notes the redirect with its `code` hidden, as
+    /// [`Browser`](crate::Browser) does: the code is the vendor's, so a code
+    /// anywhere in a transcript was put there by the service.
     pub fn consent_at_vendor(
         &self,
         at: &AtVendor,
         consent: &Consent,
     ) -> std::result::Result<BTreeMap<String, String>, Refusal> {
         let back = self.vendor.browse(&at.url, consent)?;
-        self.note_transcript(&[format!("vendor redirect {back}")]);
+        self.note_transcript(&[format!("vendor redirect {}", redacted(&back))]);
         assert_eq!(
             without_query(&back),
             self.callback.as_str(),

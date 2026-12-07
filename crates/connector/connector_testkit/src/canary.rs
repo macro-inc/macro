@@ -7,6 +7,8 @@ use base64::engine::general_purpose::{STANDARD, URL_SAFE};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
+pub mod logs;
+
 /// Mints canaries and finds them in anything that left the core.
 #[derive(Clone)]
 pub struct Canaries {
@@ -16,6 +18,8 @@ pub struct Canaries {
 struct State {
     rng: StdRng,
     secrets: Vec<Entry>,
+    /// How many lines [`logs`] held when this source was made.
+    log_start: usize,
 }
 
 /// One secret and every text a scan looks for to find it.
@@ -30,15 +34,28 @@ struct Entry {
 const MIN_FRAGMENT: usize = 16;
 
 impl Canaries {
-    /// A canary source. The same seed mints the same canaries in the same order.
+    /// A canary source. The same seed mints the same canaries in the same
+    /// order. Also starts capturing the process's `tracing` output (once per
+    /// process, [`logs::capture`]), so [`Canaries::logged`] holds everything
+    /// logged from now on.
     pub fn new(seed: u64) -> Self {
+        logs::capture();
         let rng = StdRng::seed_from_u64(seed ^ 0xca5a_51e5);
         Canaries {
             inner: Arc::new(Mutex::new(State {
                 rng,
                 secrets: Vec::new(),
+                log_start: logs::len(),
             })),
         }
+    }
+
+    /// Every `tracing` event and span field the process logged since this
+    /// source was made, on any thread: this test's, and those of tests
+    /// running alongside it.
+    pub fn logged(&self) -> Vec<String> {
+        let start = self.state().log_start;
+        logs::since(start)
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {

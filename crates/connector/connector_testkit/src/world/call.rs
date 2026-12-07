@@ -48,7 +48,8 @@ impl World {
         res
     }
 
-    /// `Proxy::call`, reading the body to its end.
+    /// `Proxy::call`, reading the body to its end. The head (or the error)
+    /// and the body are noted for canary scans.
     pub async fn call(
         &self,
         user: &MacroUserId,
@@ -56,7 +57,12 @@ impl World {
         req: http::Request<Bytes>,
     ) -> Result<Reply> {
         let res = self.call_raw(user, id, req).await?;
-        Ok(read(res).await)
+        let reply = read(res).await;
+        self.note("response body", &String::from_utf8_lossy(&reply.body));
+        if let Some(broke) = &reply.broke {
+            self.note("response body error", broke);
+        }
+        Ok(reply)
     }
 
     /// [`World::call`] with [`api_request`] for `mode`.
