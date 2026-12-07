@@ -8020,6 +8020,7 @@ dependencies = [
  "bytes",
  "connector_client",
  "connector_core",
+ "connector_defs",
  "connector_testkit",
  "connector_token",
  "connectors_core",

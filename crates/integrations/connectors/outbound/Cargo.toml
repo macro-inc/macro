@@ -49,6 +49,7 @@ feature_flags_core = {workspace = true, default-features = false}
 feature_flags_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
+connector_defs = { workspace = true }
 connector_testkit = { workspace = true }
 uuid = { workspace = true }
 axum = { workspace = true }

@@ -25,6 +25,7 @@ use source::{FakeRow, FakeSource, FakeStore, SharedStore, lock};
 use std::collections::HashMap;
 use std::sync::Arc;
 
+pub use service_backed::over_connector_service;
 pub use source::{ApiCall, Responder};
 
 /// The services as the facade builds them: over rmcp sessions.
@@ -32,6 +33,8 @@ type Connectors = connectors_core::service::Connectors<RmcpRuntime>;
 
 /// The in-memory sources behind the fake.
 pub mod source;
+
+mod service_backed;
 
 #[cfg(test)]
 mod discovery_test;

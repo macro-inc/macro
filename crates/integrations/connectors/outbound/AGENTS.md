@@ -9,7 +9,7 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 - `connector_connections`: The table the connector service's connections are indexed in.
 - `connector_service`: The connector service as a source: Macro's hosted connections.
 - `connector_tokens`: Minting connector tokens, cached per subject.
-- `fake`: A fake of the services over in-memory sources, for tests (feature `test-fakes`).
+- `fake`: A fake of the services over in-memory sources, for tests (feature `test-fakes`); `over_connector_service` builds them over the connector service source and any inbound ports (the service's real core in tests).
 - `github_link`: GitHub, connected by the user's Macro account link.
 - `guarded_http`: Address-guarded HTTP clients for user-chosen servers.
 - `mcp_runtime`: The rmcp client the connectors dial with, and a user's MCP tools.
