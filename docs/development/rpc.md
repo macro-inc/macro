@@ -19,7 +19,9 @@ route, and the conventions, are the `pattern-rpc` skill
    set for reflection. The generated module stays private (`include_proto!`),
    and `include_bytes!(env!("MACRO_RPC_DESCRIPTOR_SET"))` is the set.
 3. `convert.rs`: `From` domain → proto, `TryFrom` proto → domain with
-   `macro_rpc::convert`; a round trip and a refusal per message.
+   `macro_rpc::convert` (`required!(message.field)`, `required_into!`,
+   `narrow!`, `date_time!`, which label a failure with the field's name);
+   a round trip and a refusal per message.
 4. An `ErrorCodes` impl for the domain's error code, which derives strum's
    `Display`, `IntoStaticStr` and `EnumString` in `SCREAMING_SNAKE_CASE`: its
    string form is the `ErrorInfo` reason, so there is no reason table.

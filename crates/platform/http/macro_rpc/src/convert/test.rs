@@ -101,3 +101,59 @@ fn a_timestamp_with_a_leap_second_of_nanos_is_refused() {
         })
     );
 }
+
+#[derive(Debug, PartialEq)]
+struct Shelf(u8);
+
+impl TryFrom<u32> for Shelf {
+    type Error = ConversionError;
+
+    fn try_from(value: u32) -> Result<Self, ConversionError> {
+        crate::convert::narrow(value, "shelf").map(Shelf)
+    }
+}
+
+/// A message as prost generates one: every field optional or a scalar.
+struct Message {
+    shelf: Option<u32>,
+    width: u32,
+    placed_at: Option<prost_types::Timestamp>,
+}
+
+#[test]
+fn the_macros_label_a_failure_with_the_field_name() {
+    let empty = Message {
+        shelf: None,
+        width: 300,
+        placed_at: None,
+    };
+    let full = Message {
+        shelf: Some(7),
+        width: 3,
+        placed_at: Some(timestamp(DateTime::<Utc>::from_timestamp(60, 0).unwrap())),
+    };
+
+    assert_eq!(
+        crate::required!(empty.shelf),
+        Err(ConversionError::Missing { field: "shelf" })
+    );
+    assert_eq!(
+        crate::required_into!(empty.shelf),
+        Err::<Shelf, _>(ConversionError::Missing { field: "shelf" })
+    );
+    assert!(matches!(
+        crate::narrow!(empty.width),
+        Err::<u8, _>(ConversionError::Invalid { field: "width", .. })
+    ));
+    assert_eq!(
+        crate::date_time!(empty.placed_at),
+        Err(ConversionError::Missing { field: "placed_at" })
+    );
+    assert_eq!(crate::required!(full.shelf), Ok(7));
+    assert_eq!(crate::required_into!(full.shelf), Ok(Shelf(7)));
+    assert_eq!(crate::narrow!(full.width), Ok(3u8));
+    assert_eq!(
+        crate::date_time!(full.placed_at),
+        Ok(DateTime::<Utc>::from_timestamp(60, 0).unwrap())
+    );
+}
