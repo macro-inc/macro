@@ -20,6 +20,11 @@ of a shipped crate. Family guide: [`connector`](../../connector/AGENTS.md).
   consent page, the callback); `src/rows.rs`: the tables read raw;
   `src/leaks.rs`: canary scans over every HTTP answer, every row, every
   sealed column's bytes, stray requests and `tracing` output.
+- `src/client.rs`: `EdgeClient`, the inbound port traits over the routers
+  (`oneshot`, a Macro token minted per call from the env's
+  `TestMacroTokens`), and `OverHttp`, the testkit `Implementation` that
+  builds the core on an `Env` and puts it behind the routers, so the
+  testkit's trait suites expand here unchanged (`tests/http.rs`).
 - `tests/suite/`: one binary. `journey` (every testkit auth mode, begin to
   disconnect), `edges`, `concurrency`, `housekeeping`, `leaks`.
 
@@ -36,6 +41,17 @@ of a shipped crate. Family guide: [`connector`](../../connector/AGENTS.md).
 - Housekeeping has no route; tests call the port on `stack.service`.
 - Several stacks on one database (seed sweeps) `rows::truncate` between
   seeds: `SeededIds` repeats IDs.
+- HTTP readback (`client::screen`): the edge renders `Done` and
+  `Step(Redirect)` alike (303, or meta refresh after a form post), so a
+  redirect is `Done` when its target is a `callback_origins` origin or the
+  service's `/installed`, else a step. `Field::config` isn't rendered and
+  reads back `false`. `providers` acts for `providers-caller@example.com`
+  (the route needs a user; the port has none). `Housekeeping` and
+  `HostedFlow::page(Input::Callback)` have no route: the first goes to the
+  core, the second is `Invalid`.
+- An unmarked non-2xx from the edge (no `connector-error`) panics, except
+  a route miss (404/405), which is `NotFound`; on the proxy an unmarked
+  404 is the provider's and comes back as a response.
 
 ## Checks
 

@@ -9,6 +9,7 @@
 //! - `Connect` and `Connections`: the private router's JSON routes, each with
 //!   a Macro token minted for the user the call acts for ([`IssueTokens`]).
 //!   `providers` takes no user, so it acts for [`PROVIDERS_CALLER`].
+//!   `confirm` posts `{"code": …}` to `/sessions/{id}/confirm`.
 //! - `Proxy`: the proxy route, the request as-is; an absolute URI becomes
 //!   the route's path plus a `Base-Url-Override` with its scheme and
 //!   authority. The response streams back untouched.
@@ -395,6 +396,15 @@ impl Connect for EdgeClient {
         json(
             &self
                 .as_user(user, Method::GET, &path("/sessions", &id.0), None)
+                .await,
+        )
+    }
+
+    async fn confirm(&self, user: &MacroUserId, id: &SessionId, code: &str) -> Result<Connection> {
+        let route = format!("{}/confirm", path("/sessions", &id.0));
+        json(
+            &self
+                .as_user(user, Method::POST, &route, Some(json!({ "code": code })))
                 .await,
         )
     }
