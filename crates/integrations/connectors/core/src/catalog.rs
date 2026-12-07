@@ -76,11 +76,11 @@ impl Overlays {
 /// The apps Macro Connect serves, with the surfaces its catalog lists for
 /// each. An app missing here is one Connect does not support.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct ConnectSupport {
+pub(crate) struct ServiceSupport {
     apps: HashMap<ConnectorId, Surfaces>,
 }
 
-impl ConnectSupport {
+impl ServiceSupport {
     /// Connect's catalog, as far as it is known.
     pub(crate) fn new(entries: impl IntoIterator<Item = (ConnectorId, Surfaces)>) -> Self {
         Self {

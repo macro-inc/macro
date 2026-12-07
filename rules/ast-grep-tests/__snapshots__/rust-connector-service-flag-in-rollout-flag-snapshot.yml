@@ -1,0 +1,23 @@
+id: rust-connector-service-flag-in-rollout-flag
+snapshots:
+  ? |
+    async fn on(flags: &Flags, user: &User) -> bool { flags.is_enabled("connector-service", user).await }
+  : labels:
+    - source: '"connector-service"'
+      style: primary
+      start: 67
+      end: 86
+  ? |
+    const FLAG: &str = r#"connector-service"#;
+  : labels:
+    - source: r#"connector-service"#
+      style: primary
+      start: 19
+      end: 41
+  ? |
+    pub const CONNECTOR_SERVICE_FLAG: &str = "connector-service";
+  : labels:
+    - source: '"connector-service"'
+      style: primary
+      start: 41
+      end: 60

@@ -10,7 +10,7 @@ use mcp_toolset::McpServer;
 use std::sync::Arc;
 
 use crate::fake::source::{FakeRow, FakeSource, FakeStore, SharedStore, lock};
-use crate::fake::{FakeConnection, FakeConnectors, FakeMacroConnectEnabledFlag, FakeOverlays};
+use crate::fake::{FakeConnection, FakeConnectorServiceFlag, FakeConnectors, FakeOverlays};
 use ai_toolset::ToolSet;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -106,7 +106,7 @@ impl World {
                 .into_iter()
                 .map(|slug| (app(slug), Surfaces::new(true, true)))
                 .collect(),
-            SourceKind::Connect => HashMap::from([
+            SourceKind::ConnectorService => HashMap::from([
                 (app("linear"), Surfaces::new(true, true)),
                 (app("granola"), Surfaces::new(true, false)),
                 (app("github"), Surfaces::new(true, false)),
@@ -130,7 +130,7 @@ impl World {
             SourceKind::Native,
             SourceKind::GithubLink,
             SourceKind::Pipedream,
-            SourceKind::Connect,
+            SourceKind::ConnectorService,
         ]
         .into_iter()
         .map(|kind| -> Arc<dyn Source<McpServer>> {
@@ -154,7 +154,7 @@ impl World {
         Connectors::new(
             sources,
             Some(Arc::new(self.source(SourceKind::Native))),
-            FakeMacroConnectEnabledFlag(self.flags.clone()),
+            FakeConnectorServiceFlag(self.flags.clone()),
             FakeOverlays(Self::overlays()),
         )
     }
@@ -260,7 +260,7 @@ impl Source<McpServer> for Down {
 
 fn row(source: SourceKind, key: ConnectorKey) -> FakeRow {
     let api = matches!(source, SourceKind::Pipedream)
-        || (source == SourceKind::Connect && key == app_key("linear"));
+        || (source == SourceKind::ConnectorService && key == app_key("linear"));
     FakeRow::new(user(), source, key, api)
 }
 
@@ -309,7 +309,7 @@ async fn a_flagged_users_old_connection_to_a_connect_app_reads_as_not_connected(
 async fn a_flagged_users_connect_connection_is_connected() {
     let world = World::new()
         .flagged(&user())
-        .holding(row(SourceKind::Connect, app_key("linear")));
+        .holding(row(SourceKind::ConnectorService, app_key("linear")));
 
     let connections = world.connectors().connections(&user()).await.unwrap();
 
@@ -320,7 +320,7 @@ async fn a_flagged_users_connect_connection_is_connected() {
 async fn a_failed_flag_read_counts_as_off() {
     let world = World::new()
         .flag_failing(&user())
-        .holding(row(SourceKind::Connect, app_key("linear")))
+        .holding(row(SourceKind::ConnectorService, app_key("linear")))
         .holding(row(SourceKind::Pipedream, app_key("asana")));
 
     let connections = world.connectors().connections(&user()).await.unwrap();
@@ -354,13 +354,13 @@ async fn tool_loading_answers_without_a_source_that_is_down_but_listing_fails() 
 async fn connects_catalog_down_answers_as_if_the_rollout_were_off_for_tool_loading() {
     let world = World::new()
         .flagged(&user())
-        .holding(row(SourceKind::Connect, app_key("linear")))
+        .holding(row(SourceKind::ConnectorService, app_key("linear")))
         .holding(row(SourceKind::Pipedream, app_key("asana")))
         .holding(row(
             SourceKind::Native,
             server_key("https://tools.example.com/mcp"),
         ))
-        .catalog_down(SourceKind::Connect);
+        .catalog_down(SourceKind::ConnectorService);
     let connectors = world.connectors();
 
     let connections = connectors.connections(&user()).await.unwrap();
@@ -381,7 +381,7 @@ async fn connects_catalog_down_answers_as_if_the_rollout_were_off_for_tool_loadi
 async fn connects_catalog_is_not_asked_for_an_unflagged_user() {
     let world = World::new()
         .holding(row(SourceKind::Pipedream, app_key("linear")))
-        .catalog_down(SourceKind::Connect);
+        .catalog_down(SourceKind::ConnectorService);
     let connectors = world.connectors();
 
     assert_eq!(
@@ -638,7 +638,7 @@ async fn an_mcp_only_connection_gives_no_api_access() {
         .holding(row(SourceKind::Native, server_key(STRIPE_SERVER)))
         .holding(FakeRow::new(
             other_user(),
-            SourceKind::Connect,
+            SourceKind::ConnectorService,
             app_key("granola"),
             false,
         ));
@@ -681,7 +681,7 @@ async fn holders_are_only_users_whose_counted_connection_gives_api() {
         .holding(row(SourceKind::Pipedream, app_key("granola")))
         .holding(FakeRow::new(
             other_user(),
-            SourceKind::Connect,
+            SourceKind::ConnectorService,
             app_key("granola"),
             false,
         ))
@@ -714,7 +714,7 @@ async fn holders_fail_when_a_candidates_own_source_is_down() {
 async fn holders_answer_without_a_source_that_holds_none_of_them() {
     let world = World::new()
         .holding(row(SourceKind::Pipedream, app_key("granola")))
-        .source_down(SourceKind::Connect)
+        .source_down(SourceKind::ConnectorService)
         .source_down(SourceKind::GithubLink)
         .source_down(SourceKind::Native);
 
@@ -768,7 +768,7 @@ async fn holders_fail_when_connects_catalog_is_down_for_a_flagged_candidate() {
     let world = World::new()
         .flagged(&user())
         .holding(row(SourceKind::Pipedream, app_key("granola")))
-        .catalog_down(SourceKind::Connect);
+        .catalog_down(SourceKind::ConnectorService);
 
     assert!(world.connectors().holders(&app("granola")).await.is_err());
 }
@@ -903,7 +903,7 @@ async fn completing_through_connect_replaces_the_pipedream_row() {
     assert!(connector.surfaces().api());
     let rows = world.rows();
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].source, SourceKind::Connect);
+    assert_eq!(rows[0].source, SourceKind::ConnectorService);
 }
 
 #[tokio::test]
@@ -958,9 +958,9 @@ async fn a_server_added_at_an_overlay_address_is_that_app() {
 #[tokio::test]
 async fn the_shared_fake_puts_each_connection_where_the_rules_count_it() {
     let fake = FakeConnectors::new()
-        .with_connect_app("linear", true)
+        .with_service_app("linear", true)
         .with_overlay("stripe", STRIPE_SERVER)
-        .with_macro_connect_enabled(&other_user())
+        .with_connector_service_on(&other_user())
         .with_connection(&user(), FakeConnection::app("linear"))
         .with_connection(&user(), FakeConnection::app("stripe").disabled())
         .with_connection(&other_user(), FakeConnection::app("linear"));
@@ -1067,8 +1067,8 @@ async fn a_fake_account_switch_is_another_credential_and_a_disable_disconnects()
 async fn a_connect_api_handle_names_no_credential_but_a_pipedream_one_does() {
     let fake = FakeConnectors::new()
         .with_catalog_app("linear")
-        .with_connect_app("attio", true)
-        .with_macro_connect_enabled(&user())
+        .with_service_app("attio", true)
+        .with_connector_service_on(&user())
         .with_connection(&user(), FakeConnection::app("attio"))
         .with_connection(&other_user(), FakeConnection::app("linear"));
     let connectors = fake.build();

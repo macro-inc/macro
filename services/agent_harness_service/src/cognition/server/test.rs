@@ -111,8 +111,8 @@ async fn attio_offers_import_only_through_a_connection_that_names_its_account() 
         .with_catalog_app("attio")
         .with_connection(&owner, FakeConnection::app("attio").named("Attio"));
     let connect = FakeConnectors::new()
-        .with_connect_app("attio", true)
-        .with_macro_connect_enabled(&owner)
+        .with_service_app("attio", true)
+        .with_connector_service_on(&owner)
         .with_connection(&owner, FakeConnection::app("attio").named("Attio"));
 
     for (connectors, offered) in [(pipedream, true), (connect, false)] {

@@ -149,8 +149,8 @@ async fn provider_ids_cannot_change_the_request_path() {
 async fn without_api_access_nothing_is_called() {
     let user = connection().user_id;
     let fake = FakeConnectors::new()
-        .with_connect_app("granola", false)
-        .with_macro_connect_enabled(&user)
+        .with_service_app("granola", false)
+        .with_connector_service_on(&user)
         .with_connection(&user, FakeConnection::app("granola"));
     let adapter = GranolaApi(Arc::new(fake.build()));
     assert!(

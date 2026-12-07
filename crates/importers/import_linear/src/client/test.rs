@@ -94,8 +94,8 @@ async fn an_unreadable_node_is_reported_without_losing_its_neighbors() {
 async fn an_inventory_needs_a_connection_with_api_access() {
     let user = support::user();
     let tools_only = FakeConnectors::new()
-        .with_connect_app("linear", false)
-        .with_macro_connect_enabled(&user)
+        .with_service_app("linear", false)
+        .with_connector_service_on(&user)
         .with_connection(&user, FakeConnection::app("linear"));
     let connections = LinearConnections::new(Arc::new(tools_only.build()));
     assert!(matches!(

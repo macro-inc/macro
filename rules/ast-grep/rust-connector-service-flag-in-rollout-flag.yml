@@ -1,22 +1,26 @@
-id: rust-macro-connect-flag-in-policy
+id: rust-connector-service-flag-in-rollout-flag
 language: rust
 severity: error
-message: Only crates/integrations/connectors/outbound/src/macro_connect_flag.rs names the `macro-connect` flag; ask the connectors services what a user has instead.
+message: Only crates/integrations/connectors/outbound/src/rollout_flag.rs names the `connector-service` flag; ask the connectors services what a user has instead.
 note: |-
-  The `macro-connect` flag decides which source counts for an app, and that
-  decision belongs to the connectors family alone: `macro_connect_flag.rs` reads the flag
-  through one cache (a failed read is off) and the core's `resolve.rs` applies it. A
-  second reader is a second answer to "is this user on Macro Connect", which
-  is how chat, routines, discovery and the egress proxy came to disagree.
-  Bind to `McpConnectionsService`, `ApiConnectionsService` or
-  `ConnectionManagementService` instead. A test that needs the flag on
-  uses the connectors crate's shared fake, never the key. The rule matches
-  string literals, so comments may still name the rollout.
+  The `connector-service` flag decides whether the connector service counts for
+  an app, and that decision belongs to the connectors family alone:
+  `rollout_flag.rs` reads the flag through one cache (a failed read is off) and
+  the core's `resolve.rs` applies it. A second reader is a second answer to "is
+  this user on the connector service", which is how chat, routines, discovery
+  and the egress proxy came to disagree. Bind to `McpConnectionsService`,
+  `ApiConnectionsService` or `ConnectionManagementService` instead. A test that
+  needs the flag uses the connectors crate's shared fake, never the key. The
+  rule matches string literals, so comments may still name the rollout. The
+  service's own name (its crates, its deploy entry) is not the flag.
 ignores:
-  - crates/integrations/connectors/outbound/src/macro_connect_flag.rs
+  - crates/integrations/connectors/outbound/src/rollout_flag.rs
+  - crates/connector/**
+  - services/connector_service/**
+  - tooling/xtask/crates/xtask_workflows/src/workflows/deploy_service_generic.rs
 rule:
   any:
     - kind: string_literal
-      regex: macro-connect([^A-Za-z0-9_-]|$)
+      regex: connector-service([^A-Za-z0-9_-]|$)
     - kind: raw_string_literal
-      regex: macro-connect([^A-Za-z0-9_-]|$)
+      regex: connector-service([^A-Za-z0-9_-]|$)

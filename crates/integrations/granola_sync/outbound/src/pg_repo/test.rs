@@ -262,8 +262,8 @@ async fn connecting_starts_sync_and_disconnecting_stops_it_without_leaking_deliv
 async fn users_on_macro_connect_get_no_granola_sync(pool: PgPool) {
     let user = connection().user_id;
     let fake = FakeConnectors::new()
-        .with_connect_app("granola", false)
-        .with_macro_connect_enabled(&user)
+        .with_service_app("granola", false)
+        .with_connector_service_on(&user)
         .with_connection(&user, FakeConnection::app("granola"));
     let service = service(pool, Arc::new(fake.build()));
 

@@ -127,7 +127,7 @@ impl ConnectSource {
         });
 
         Ok(SourceConnection {
-            source: SourceKind::Connect,
+            source: SourceKind::ConnectorService,
             key,
             source_id: row.app_slug,
             name: row.server_name,
@@ -142,7 +142,7 @@ impl ConnectSource {
 #[async_trait::async_trait]
 impl Source<McpServer> for ConnectSource {
     fn kind(&self) -> SourceKind {
-        SourceKind::Connect
+        SourceKind::ConnectorService
     }
 
     /// The user's Connect rows, authorized while Connect reports their grant

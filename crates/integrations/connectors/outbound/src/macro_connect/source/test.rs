@@ -208,7 +208,7 @@ async fn connections_are_the_connect_rows_only(pool: PgPool) {
         summary,
         vec![
             (
-                SourceKind::Connect,
+                SourceKind::ConnectorService,
                 ConnectorKey::App(app("granola")),
                 "granola",
                 GrantState::Dead,
@@ -216,7 +216,7 @@ async fn connections_are_the_connect_rows_only(pool: PgPool) {
                 false
             ),
             (
-                SourceKind::Connect,
+                SourceKind::ConnectorService,
                 ConnectorKey::App(app("slack")),
                 "slack_v2",
                 GrantState::Working,

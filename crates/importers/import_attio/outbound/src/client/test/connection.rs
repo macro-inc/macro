@@ -401,8 +401,8 @@ async fn a_records_refusal_without_object_configuration_names_that_scope() {
 
 /// Attio counted through Macro Connect for `user`, which names no credential.
 fn connected_through_connect(fake: FakeConnectors) -> FakeConnectors {
-    fake.with_connect_app(ATTIO_APP, true)
-        .with_macro_connect_enabled(&user())
+    fake.with_service_app(ATTIO_APP, true)
+        .with_connector_service_on(&user())
         .with_connection(
             &user(),
             FakeConnection::app(ATTIO_APP).with_account("first"),

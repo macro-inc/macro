@@ -23,8 +23,9 @@ pub enum SourceKind {
     GithubLink,
     /// Pipedream Connect (`pipedream_mcp_connections`, provider `pipedream`).
     Pipedream,
-    /// Macro Connect (`pipedream_mcp_connections`, provider `connect`).
-    Connect,
+    /// Macro Connect (`pipedream_mcp_connections`, provider `connect`),
+    /// counted while the `connector-service` rollout is on for the user.
+    ConnectorService,
 }
 
 impl SourceKind {
@@ -34,7 +35,7 @@ impl SourceKind {
     pub(crate) fn signed_in_account_only(self) -> bool {
         match self {
             Self::GithubLink => true,
-            Self::Native | Self::Pipedream | Self::Connect => false,
+            Self::Native | Self::Pipedream | Self::ConnectorService => false,
         }
     }
 }
@@ -297,7 +298,7 @@ pub trait ApiConnection: Send + Sync {
 
 /// The Macro Connect rollout flag for a user. Read in one place only, through one
 /// cache; the resolver counts a failed read as off (rule 9).
-pub trait MacroConnectEnabledFlagReader: Send + Sync + 'static {
+pub trait ConnectorServiceFlagReader: Send + Sync + 'static {
     /// Whether the flag is on for `user`.
     fn read(
         &self,

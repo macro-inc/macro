@@ -1,11 +1,11 @@
 //! The one reader of the Macro Connect rollout flag.
 //!
 //! This is the only Rust file that names the flag. Every answer goes through
-//! one per-user cache, held by the one [`CachedMacroConnectEnabledFlag`] each process
+//! one per-user cache, held by the one [`CachedConnectorServiceFlag`] each process
 //! builds in `composition`; a failed read is an error, which the resolver
 //! counts as off (rule 9).
 
-use connectors_core::ports::MacroConnectEnabledFlagReader;
+use connectors_core::ports::ConnectorServiceFlagReader;
 use feature_flags_core::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::HashMap;
@@ -17,13 +17,13 @@ mod test;
 
 /// The PostHog flag that puts a user on Macro Connect. The web reads the
 /// same key.
-const MACRO_CONNECT_ENABLED_FLAG_KEY: &str = "macro-connect";
+const CONNECTOR_SERVICE_FLAG_KEY: &str = "connector-service";
 
 /// How long one user's answer is reused: every resolution asks.
 const CACHE_TTL: Duration = Duration::from_secs(60);
 
-/// The `macro-connect` flag, read through a per-user cache.
-pub struct CachedMacroConnectEnabledFlag<F> {
+/// The `connector-service` flag, read through a per-user cache.
+pub struct CachedConnectorServiceFlag<F> {
     /// `None` in a deployment without a flag provider: nobody is flagged.
     flags: Option<F>,
     /// Each user's last successful answer and when it was read. Failed reads
@@ -31,7 +31,7 @@ pub struct CachedMacroConnectEnabledFlag<F> {
     cache: Mutex<HashMap<MacroUserIdStr<'static>, (bool, Instant)>>,
 }
 
-impl<F: FeatureFlags + 'static> CachedMacroConnectEnabledFlag<F> {
+impl<F: FeatureFlags + 'static> CachedConnectorServiceFlag<F> {
     /// Read the flag from `flags`, or answer off for everyone without one.
     pub fn new(flags: Option<F>) -> Self {
         Self {
@@ -57,7 +57,7 @@ impl<F: FeatureFlags + 'static> CachedMacroConnectEnabledFlag<F> {
     }
 }
 
-impl<F: FeatureFlags + 'static> MacroConnectEnabledFlagReader for CachedMacroConnectEnabledFlag<F> {
+impl<F: FeatureFlags + 'static> ConnectorServiceFlagReader for CachedConnectorServiceFlag<F> {
     async fn read(&self, user: &MacroUserIdStr<'static>) -> Result<bool, rootcause::Report> {
         let Some(flags) = &self.flags else {
             return Ok(false);
@@ -69,7 +69,7 @@ impl<F: FeatureFlags + 'static> MacroConnectEnabledFlagReader for CachedMacroCon
         let on = flags
             .load(user)
             .await?
-            .is_enabled(MACRO_CONNECT_ENABLED_FLAG_KEY);
+            .is_enabled(CONNECTOR_SERVICE_FLAG_KEY);
         self.remember(user, on);
 
         Ok(on)

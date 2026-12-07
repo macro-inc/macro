@@ -484,8 +484,8 @@ async fn a_drive_connection_that_cannot_download_files_is_not_connected() {
     // and then copy no file.
     let service = Arc::new(
         FakeConnectors::new()
-            .with_connect_app(DRIVE_APP, true)
-            .with_macro_connect_enabled(&user())
+            .with_service_app(DRIVE_APP, true)
+            .with_connector_service_on(&user())
             .with_connection(&user(), FakeConnection::app(DRIVE_APP))
             .build(),
     );

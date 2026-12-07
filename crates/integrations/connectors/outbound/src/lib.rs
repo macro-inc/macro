@@ -8,14 +8,17 @@
 
 /// The catalog's directory over the hosted app directory.
 pub(crate) mod app_directory;
+/// Builds the services from configuration: the only constructor of the adapters.
+pub mod composition;
 /// The table the connector service's connections are indexed in.
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "the connector service source reads it; it lands next")
+    expect(
+        dead_code,
+        reason = "the connector service source reads it; it lands next"
+    )
 )]
 pub(crate) mod connector_connections;
-/// Builds the services from configuration: the only constructor of the adapters.
-pub mod composition;
 /// A fake of the services over in-memory sources, for tests (feature `test-fakes`).
 #[cfg(any(test, feature = "test-fakes"))]
 pub mod fake;
@@ -27,8 +30,6 @@ pub mod guarded_http;
 pub(crate) mod hosted_connections;
 /// Macro Connect as a source of connections.
 pub(crate) mod macro_connect;
-/// The Macro Connect rollout flag, read through a per-user cache.
-pub mod macro_connect_flag;
 /// The rmcp client the connectors dial with, and a user's MCP tools.
 pub mod mcp_runtime;
 /// MCP servers users connect to directly by URL.
@@ -37,3 +38,5 @@ pub(crate) mod native;
 pub(crate) mod overlays;
 /// Pipedream as a source of connections.
 pub(crate) mod pipedream;
+/// The Macro Connect rollout flag, read through a per-user cache.
+pub mod rollout_flag;

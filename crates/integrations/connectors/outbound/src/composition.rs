@@ -12,7 +12,6 @@ use crate::github_link::auth_service::AuthServiceGithubLink;
 use crate::guarded_http::{AddressPolicy, McpHttp};
 use crate::hosted_connections::{HostedRepo, Provider, RevokeGrant};
 use crate::macro_connect::{ConnectSource, ConnectVendorClient};
-use crate::macro_connect_flag::CachedMacroConnectEnabledFlag;
 use crate::mcp_runtime::RmcpRuntime;
 use crate::native::oauth::OAuthService;
 use crate::native::pg_server_repo::PgServerRepo;
@@ -22,6 +21,7 @@ use crate::native::source::NativeSource;
 use crate::overlays::PgOverlayCatalog;
 use crate::pipedream::api::PipedreamClient;
 use crate::pipedream::source::PipedreamSource;
+use crate::rollout_flag::CachedConnectorServiceFlag;
 use authentication_service_client::AuthServiceClient;
 use connectors_core::catalog::Overlays;
 use connectors_core::discovery::{AppDirectory, Catalog};
@@ -232,7 +232,7 @@ pub fn compose(
     let connectors = Connectors::new(
         sources,
         Some(native as Arc<dyn ServerDirectory<McpServer>>),
-        CachedMacroConnectEnabledFlag::new(flags),
+        CachedConnectorServiceFlag::new(flags),
         overlays.clone(),
     );
 

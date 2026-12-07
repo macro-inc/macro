@@ -116,8 +116,8 @@ async fn only_a_usable_connection_with_api_access_opens() {
     assert!(
         not_connected(
             FakeConnectors::new()
-                .with_connect_app("linear", false)
-                .with_macro_connect_enabled(&user)
+                .with_service_app("linear", false)
+                .with_connector_service_on(&user)
                 .with_connection(&user, FakeConnection::app("linear"))
         )
         .await
@@ -134,8 +134,8 @@ async fn only_a_usable_connection_with_api_access_opens() {
 
     // A flagged user's Connect app with API access opens.
     let connect = FakeConnectors::new()
-        .with_connect_app("linear", true)
-        .with_macro_connect_enabled(&user)
+        .with_service_app("linear", true)
+        .with_connector_service_on(&user)
         .with_connection(&user, FakeConnection::app("linear"));
     let connections = Connections::new(Arc::new(connect.build()), linear(), Duration::ZERO);
     assert!(connections.open(&user).await.is_ok());

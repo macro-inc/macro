@@ -1,16 +1,16 @@
-id: rust-macro-connect-flag-in-policy
+id: rust-connector-service-flag-in-rollout-flag
 valid:
   - |
-    // A comment may name the `macro-connect` rollout.
+    // A comment may name the `connector-service` rollout.
     fn f() -> bool { connections.status(&app).is_connected() }
   - |
-    fn f() -> String { format!("macro-connection-{}", id) }
+    fn f() -> String { format!("connector-service-{}", env) }
   - |
-    const OPS: &str = "macro-connect-ops";
+    const AUDIENCE: &str = "connector-service-dev";
 invalid:
   - |
-    pub const MACRO_CONNECT_FLAG: &str = "macro-connect";
+    pub const CONNECTOR_SERVICE_FLAG: &str = "connector-service";
   - |
-    async fn on(flags: &Flags, user: &User) -> bool { flags.is_enabled("macro-connect", user).await }
+    async fn on(flags: &Flags, user: &User) -> bool { flags.is_enabled("connector-service", user).await }
   - |
-    const FLAG: &str = r#"macro-connect"#;
+    const FLAG: &str = r#"connector-service"#;

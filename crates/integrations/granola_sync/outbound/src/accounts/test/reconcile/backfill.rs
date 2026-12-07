@@ -162,8 +162,8 @@ async fn backfill_and_webhook_import_a_note_as_the_same_call() {
 async fn backfill_without_api_access_imports_nothing() {
     let flagged = user("a");
     let fake = FakeConnectors::new()
-        .with_connect_app("granola", false)
-        .with_macro_connect_enabled(&flagged)
+        .with_service_app("granola", false)
+        .with_connector_service_on(&flagged)
         .with_connection(&flagged, FakeConnection::app("granola"));
     let connectors = Arc::new(fake.build());
     let calls = Arc::new(RecordedCalls::default());

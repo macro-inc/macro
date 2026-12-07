@@ -16,7 +16,7 @@ use connectors_core::models::{
     ApiBytesResponse, ApiResponse, ConnectorId, ConnectorKey, ServerUrl, Surfaces,
 };
 use connectors_core::ports::{
-    GrantState, MacroConnectEnabledFlagReader, OverlayCatalog, Source, SourceKind,
+    ConnectorServiceFlagReader, GrantState, OverlayCatalog, Source, SourceKind,
 };
 
 use macro_user_id::user_id::MacroUserIdStr;
@@ -205,7 +205,7 @@ impl FakeConnectors {
     }
 
     /// Macro Connect serves `slug`, with API access when `api`.
-    pub fn with_connect_app(mut self, slug: &str, api: bool) -> Self {
+    pub fn with_service_app(mut self, slug: &str, api: bool) -> Self {
         self.connect_apps
             .insert(app(slug), Surfaces::new(true, api));
         self
@@ -218,16 +218,13 @@ impl FakeConnectors {
     }
 
     /// The Macro Connect rollout is on for `user`.
-    pub fn with_macro_connect_enabled(mut self, user: &MacroUserIdStr<'static>) -> Self {
+    pub fn with_connector_service_on(mut self, user: &MacroUserIdStr<'static>) -> Self {
         self.flags.insert(user.clone(), Ok(true));
         self
     }
 
     /// Reading the rollout flag for `user` fails.
-    pub fn with_macro_connect_enabled_flag_failing(
-        mut self,
-        user: &MacroUserIdStr<'static>,
-    ) -> Self {
+    pub fn with_connector_service_flag_failing(mut self, user: &MacroUserIdStr<'static>) -> Self {
         self.flags
             .insert(user.clone(), Err("the flag service is down".to_owned()));
         self
@@ -292,14 +289,17 @@ impl FakeConnectors {
             Arc::new(source(SourceKind::Native, HashMap::new())),
             Arc::new(source(SourceKind::GithubLink, github_supported)),
             Arc::new(source(SourceKind::Pipedream, pipedream_supported)),
-            Arc::new(source(SourceKind::Connect, self.connect_apps.clone())),
+            Arc::new(source(
+                SourceKind::ConnectorService,
+                self.connect_apps.clone(),
+            )),
         ];
         let servers = Arc::new(source(SourceKind::Native, HashMap::new()));
 
         Connectors::new(
             sources,
             Some(servers),
-            FakeMacroConnectEnabledFlag(self.flags.clone()),
+            FakeConnectorServiceFlag(self.flags.clone()),
             FakeOverlays(overlays),
         )
     }
@@ -346,9 +346,11 @@ impl FakeConnectors {
                     flagged.then(|| self.connect_apps.get(&app)).flatten(),
                     overlay,
                 ) {
-                    (Some(surfaces), _) => {
-                        (SourceKind::Connect, ConnectorKey::App(app), surfaces.api())
-                    }
+                    (Some(surfaces), _) => (
+                        SourceKind::ConnectorService,
+                        ConnectorKey::App(app),
+                        surfaces.api(),
+                    ),
                     (None, _) if app == ConnectorId::github() => {
                         (SourceKind::GithubLink, ConnectorKey::App(app), false)
                     }
@@ -390,11 +392,11 @@ fn server_url(url: &str) -> ServerUrl {
 }
 
 /// The flag as set up; unset users are off.
-pub(crate) struct FakeMacroConnectEnabledFlag(
+pub(crate) struct FakeConnectorServiceFlag(
     pub(crate) HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
 );
 
-impl MacroConnectEnabledFlagReader for FakeMacroConnectEnabledFlag {
+impl ConnectorServiceFlagReader for FakeConnectorServiceFlag {
     async fn read(&self, user: &MacroUserIdStr<'static>) -> Result<bool, rootcause::Report> {
         match self.0.get(user) {
             Some(Ok(on)) => Ok(*on),

@@ -187,8 +187,8 @@ async fn chat_loads_the_connection_that_counts_for_the_user() {
     use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
     let flagged = MacroUserIdStr::try_from_email("flagged@example.com").unwrap();
     let connectors = FakeConnectors::new()
-        .with_connect_app("linear", true)
-        .with_macro_connect_enabled(&flagged)
+        .with_service_app("linear", true)
+        .with_connector_service_on(&flagged)
         .with_connection(
             &flagged,
             FakeConnection::app("linear")

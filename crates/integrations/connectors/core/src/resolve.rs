@@ -14,7 +14,7 @@
 //! API access comes from the counted connection when its source provides an
 //! API for the app (6), and a failed flag read is off (9).
 
-use crate::catalog::{ConnectSupport, Overlays};
+use crate::catalog::{Overlays, ServiceSupport};
 use crate::models::{
     ApiHandle, ConnectorId, ConnectorKey, McpConnections, McpHandle, Resolved, Sought, Status,
     Surfaces,
@@ -28,12 +28,12 @@ mod test;
 
 /// The Macro Connect rollout flag, as the rules see it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum MacroConnectEnabledFlag {
+pub(crate) enum ConnectorServiceFlag {
     On,
     Off,
 }
 
-impl MacroConnectEnabledFlag {
+impl ConnectorServiceFlag {
     /// The flag from a read of it. A failed read is off (rule 9): nobody is
     /// moved onto Connect by an outage.
     pub(crate) fn from_read(read: Result<bool, rootcause::Report>) -> Self {
@@ -61,9 +61,9 @@ pub(crate) struct Resolution<Server> {
 /// it is one Connect does not serve.
 pub(crate) fn resolve<Server>(
     user: &MacroUserIdStr<'static>,
-    macro_connect_enabled: MacroConnectEnabledFlag,
+    service_flag: ConnectorServiceFlag,
     overlays: &Overlays,
-    connect: &ConnectSupport,
+    connect: &ServiceSupport,
     connections: Vec<SourceConnection<Server>>,
 ) -> Resolution<Server> {
     // Keep each key's best connection from the source that counts for it.
@@ -73,8 +73,7 @@ pub(crate) fn resolve<Server>(
         for key in identify(&connection, overlays) {
             let counts = match &key {
                 ConnectorKey::App(app) => {
-                    connection.source
-                        == counted_source(app, macro_connect_enabled, overlays, connect)
+                    connection.source == counted_source(app, service_flag, overlays, connect)
                 }
                 ConnectorKey::Server(_) => connection.source == SourceKind::Native,
             };
@@ -175,12 +174,12 @@ pub fn identify<Server>(
 /// The one source whose connection counts for `app` (the table above).
 pub(crate) fn counted_source(
     app: &ConnectorId,
-    macro_connect_enabled: MacroConnectEnabledFlag,
+    service_flag: ConnectorServiceFlag,
     overlays: &Overlays,
-    connect: &ConnectSupport,
+    connect: &ServiceSupport,
 ) -> SourceKind {
-    if macro_connect_enabled == MacroConnectEnabledFlag::On && connect.surfaces(app).is_some() {
-        return SourceKind::Connect;
+    if service_flag == ConnectorServiceFlag::On && connect.surfaces(app).is_some() {
+        return SourceKind::ConnectorService;
     }
 
     if *app == ConnectorId::github() {
@@ -198,10 +197,11 @@ pub(crate) fn can_count(source: SourceKind, sought: Sought<'_>) -> bool {
     match (source, sought) {
         (SourceKind::Native, _) => true,
         (SourceKind::GithubLink, Sought::App(app)) => *app == ConnectorId::github(),
-        (SourceKind::Pipedream | SourceKind::Connect, Sought::App(_)) => true,
-        (SourceKind::GithubLink | SourceKind::Pipedream | SourceKind::Connect, Sought::Servers) => {
-            false
-        }
+        (SourceKind::Pipedream | SourceKind::ConnectorService, Sought::App(_)) => true,
+        (
+            SourceKind::GithubLink | SourceKind::Pipedream | SourceKind::ConnectorService,
+            Sought::Servers,
+        ) => false,
     }
 }
 
@@ -234,10 +234,12 @@ fn rank(status: Status) -> u8 {
 /// Whether `source` provides an API for `app` (rule 6): Pipedream for every
 /// app, Connect where its catalog lists API access, native servers and the
 /// GitHub link never.
-fn source_provides_api(source: SourceKind, app: &ConnectorId, connect: &ConnectSupport) -> bool {
+fn source_provides_api(source: SourceKind, app: &ConnectorId, connect: &ServiceSupport) -> bool {
     match source {
         SourceKind::Pipedream => true,
-        SourceKind::Connect => connect.surfaces(app).is_some_and(|surfaces| surfaces.api()),
+        SourceKind::ConnectorService => {
+            connect.surfaces(app).is_some_and(|surfaces| surfaces.api())
+        }
         SourceKind::Native | SourceKind::GithubLink => false,
     }
 }

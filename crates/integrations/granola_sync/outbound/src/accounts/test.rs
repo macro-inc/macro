@@ -33,8 +33,8 @@ async fn a_granola_connection_with_api_access_syncs() {
 async fn granola_sync_is_off_for_users_on_macro_connect() {
     let flagged = user("flagged");
     let fake = FakeConnectors::new()
-        .with_connect_app("granola", false)
-        .with_macro_connect_enabled(&flagged)
+        .with_service_app("granola", false)
+        .with_connector_service_on(&flagged)
         .with_connection(&flagged, FakeConnection::app("granola"))
         .with_connection(&user("a"), FakeConnection::app("granola"));
     let accounts = accounts(&fake);
