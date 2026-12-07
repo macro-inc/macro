@@ -10,7 +10,7 @@ import {
   fetchAttachment,
   readCapped,
 } from '../attachment-fetch.ts';
-import { longEdge, sharpShrink } from '../image.ts';
+import { bounded, longEdge, sharpShrink } from '../image.ts';
 import { chatModule } from '../index.ts';
 
 const noShrink: Shrink = async (bytes) => ({
@@ -61,6 +61,21 @@ test('bytes that are no image throw', async () => {
   await expect(
     sharpShrink(new TextEncoder().encode('not an image'))
   ).rejects.toBeDefined();
+});
+
+test('a fit that never finishes is refused in time, and the image is not viewable rather than a silent script', async () => {
+  const hung = bounded(() => new Promise(() => {}), 20);
+  await expect(hung(new Uint8Array([1]))).rejects.toThrow(
+    'the image took over 0.02s to fit'
+  );
+  const shown = await viewed(
+    { kind: 'image', bytes: new Uint8Array([1]), name: 'a.png' },
+    hung
+  );
+  expect(shown.viewed.kind).toBe('not_viewable');
+  // A fit that finishes in time is untouched.
+  const quick = await bounded(sharpShrink, 20_000)(await transparent());
+  expect(quick.mimeType).toBe('image/png');
 });
 
 test('an image is shown, with the untrusted note', async () => {
