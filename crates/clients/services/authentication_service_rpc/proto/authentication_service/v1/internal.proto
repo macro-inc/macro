@@ -1,0 +1,205 @@
+// The authentication service's internal API over gRPC: what other Macro
+// services ask of it. This file is the wire's source of truth; Rust code
+// sees only the SDK's types (`authentication_service_rpc`), whose doc
+// comments define what each field means.
+//
+// Callers authenticate with mTLS: the server accepts only the client
+// certificates it pins, one per calling service.
+//
+// Errors: every error the service answers carries a `google.rpc.ErrorInfo`
+// detail whose `domain` is `authentication-service.macro.com` and whose
+// `reason` is the SDK's `ErrorCode` in UPPER_SNAKE_CASE (`NOT_FOUND`,
+// `REAUTHORIZATION_REQUIRED`, ...); the gRPC code alone is coarser.
+
+syntax = "proto3";
+
+package authentication_service.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Access tokens of the accounts users linked (Gmail, Outlook, GitHub).
+// Every call is a read: repeating it is safe.
+service ProviderTokens {
+  // A fresh Gmail access token for a FusionAuth user's linked Google account.
+  rpc GetGoogleAccessToken(GetGoogleAccessTokenRequest) returns (GetGoogleAccessTokenResponse);
+  // An Outlook access token bound to a link and its current grant.
+  rpc GetMicrosoftAccessToken(GetMicrosoftAccessTokenRequest) returns (GetMicrosoftAccessTokenResponse);
+  // An Outlook access token only for cleaning up an already frozen inbox.
+  rpc GetMicrosoftDisconnectToken(GetMicrosoftDisconnectTokenRequest) returns (GetMicrosoftDisconnectTokenResponse);
+  // Where a user's GitHub link stands, with its token when GitHub accepts it.
+  rpc GetGithubLink(GetGithubLinkRequest) returns (GetGithubLinkResponse);
+}
+
+// Changes to the accounts users linked and the grants behind them. Every
+// call is idempotent: repeating it after a lost answer changes nothing more.
+service AccountLinks {
+  // Unlink a FusionAuth user from an identity provider, for one linked email.
+  rpc RemoveLink(RemoveLinkRequest) returns (RemoveLinkResponse);
+  // Unlink a user's GitHub account, as the user would from settings.
+  rpc DeleteGithubLink(DeleteGithubLinkRequest) returns (DeleteGithubLinkResponse);
+  // The grant a completed Microsoft OAuth attempt produced.
+  rpc GetCompletedMicrosoftGrant(GetCompletedMicrosoftGrantRequest) returns (GetCompletedMicrosoftGrantResponse);
+  // Revoke one released Microsoft grant, never a replacement of it.
+  rpc RevokeMicrosoftGrant(RevokeMicrosoftGrantRequest) returns (RevokeMicrosoftGrantResponse);
+  // Move a shared mailbox's Google grant onto a dedicated FusionAuth user.
+  rpc RelocateInboxGrant(RelocateInboxGrantRequest) returns (RelocateInboxGrantResponse);
+  // Delete the dedicated FusionAuth user of a torn down shared mailbox.
+  rpc DeleteInboxGrantUser(DeleteInboxGrantUserRequest) returns (DeleteInboxGrantUserResponse);
+}
+
+// AI usage billing, which the authentication service settles with Stripe.
+service AiBilling {
+  // Settle a payer's AI usage: apply credits, collect chargeable overage.
+  // Idempotent.
+  rpc Settle(SettleRequest) returns (SettleResponse);
+  // The current period of a payer's subscription in a scope. A read.
+  rpc GetSubscriptionPeriod(GetSubscriptionPeriodRequest) returns (GetSubscriptionPeriodResponse);
+}
+
+// ProviderTokens.
+
+message GetGoogleAccessTokenRequest {
+  string fusionauth_user_id = 1;
+  // The linked Google account's email (the IdP link's display name).
+  string email = 2;
+}
+
+message GetGoogleAccessTokenResponse {
+  string access_token = 1;
+}
+
+message MicrosoftGrantBinding {
+  string link_id = 1;
+  int64 generation = 2;
+  int64 sync_generation = 3;
+}
+
+message MicrosoftAccessToken {
+  string access_token = 1;
+  repeated string scopes = 2;
+  // Whether the service answered a cached token; unset when it does not say.
+  optional bool cached = 3;
+}
+
+message GetMicrosoftAccessTokenRequest {
+  MicrosoftGrantBinding binding = 1;
+  bool force_refresh = 2;
+}
+
+message GetMicrosoftAccessTokenResponse {
+  MicrosoftAccessToken token = 1;
+}
+
+message GetMicrosoftDisconnectTokenRequest {
+  MicrosoftGrantBinding binding = 1;
+}
+
+message GetMicrosoftDisconnectTokenResponse {
+  MicrosoftAccessToken token = 1;
+}
+
+message GetGithubLinkRequest {
+  string macro_user_id = 1;
+}
+
+message GetGithubLinkResponse {
+  oneof link {
+    // Linked, with a token GitHub still accepts.
+    string access_token = 1;
+    // Linked, but GitHub no longer accepts the token.
+    ReauthenticationRequired reauthentication_required = 2;
+    // Never linked, or unlinked since.
+    NotLinked not_linked = 3;
+  }
+}
+
+message ReauthenticationRequired {}
+
+message NotLinked {}
+
+// AccountLinks.
+
+message RemoveLinkRequest {
+  string fusionauth_user_id = 1;
+  string linked_email = 2;
+  string identity_provider_name = 3;
+}
+
+message RemoveLinkResponse {}
+
+message DeleteGithubLinkRequest {
+  string macro_user_id = 1;
+}
+
+message DeleteGithubLinkResponse {}
+
+message GetCompletedMicrosoftGrantRequest {
+  string attempt_id = 1;
+  string owner = 2;
+}
+
+message CompletedMicrosoftGrant {
+  bool calendar_requested = 1;
+  string grant_id = 2;
+  int64 generation = 3;
+  string owner = 4;
+  string email = 5;
+  string tenant_id = 6;
+  string mailbox_id = 7;
+  repeated string scopes = 8;
+}
+
+message GetCompletedMicrosoftGrantResponse {
+  CompletedMicrosoftGrant grant = 1;
+}
+
+message RevokeMicrosoftGrantRequest {
+  string grant_id = 1;
+  int64 generation = 2;
+  string owner = 3;
+}
+
+message RevokeMicrosoftGrantResponse {}
+
+message RelocateInboxGrantRequest {
+  string email = 1;
+  string owner_fusionauth_user_id = 2;
+  // The id to create the dedicated user with; unset lets FusionAuth pick.
+  optional string desired_user_id = 3;
+}
+
+message RelocateInboxGrantResponse {
+  string shared_fusionauth_user_id = 1;
+}
+
+message DeleteInboxGrantUserRequest {
+  string fusionauth_user_id = 1;
+}
+
+message DeleteInboxGrantUserResponse {}
+
+// AiBilling.
+
+message SettleRequest {
+  // Any user billed to the payer to settle.
+  string user_id = 1;
+}
+
+message SettleResponse {}
+
+message GetSubscriptionPeriodRequest {
+  // The payer's Stripe customer.
+  string customer_id = 1;
+  // The team whose subscription to read; unset for the personal one.
+  optional string team_id = 2;
+}
+
+message SubscriptionPeriod {
+  google.protobuf.Timestamp start = 1;
+  google.protobuf.Timestamp end = 2;
+}
+
+message GetSubscriptionPeriodResponse {
+  // Unset when no non-canceled subscription matches.
+  SubscriptionPeriod period = 1;
+}

@@ -4072,6 +4072,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "authentication_service_rpc"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "hyper-util",
+ "macro_rpc",
+ "macro_user_id",
+ "nom 8.0.0",
+ "pretty_assertions",
+ "prost 0.14.3",
+ "prost-types 0.14.3",
+ "protox",
+ "shared_types",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tonic",
+ "tonic-prost",
+ "tonic-prost-build",
+ "tower 0.5.3",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

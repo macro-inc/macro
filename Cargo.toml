@@ -208,6 +208,7 @@ members = [
   "crates/calendar/calendar_scheduling/core",
   "crates/calendar/calendar_scheduling/inbound",
   "crates/calendar/calendar_scheduling/outbound",
+  "crates/clients/services/authentication_service_rpc",
   "crates/clients/services/computer_wake_client",
   "crates/clients/services/connect_client",
   "crates/clients/services/firecracker_host_api",

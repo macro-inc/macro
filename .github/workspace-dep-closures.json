@@ -6584,6 +6584,30 @@
       "crates/types/primitives/pagination_types",
       "crates/workspace_hack"
     ],
+    "authentication_service_rpc": [
+      "crates/clients/services/authentication_service_rpc",
+      "crates/platform/http/macro_rpc",
+      "crates/platform/http/macro_tower_layers",
+      "crates/platform/http/pinned_tls",
+      "crates/types/ids/bot_id",
+      "crates/types/ids/macro_user_id",
+      "crates/types/models/agent_attribution",
+      "crates/types/models/bulk_upload_types",
+      "crates/types/models/chat_message",
+      "crates/types/models/document_permission_types",
+      "crates/types/models/document_sub_type",
+      "crates/types/models/entity_basic_types",
+      "crates/types/models/entity_kind",
+      "crates/types/models/model_file_type",
+      "crates/types/models/model_owner",
+      "crates/types/models/model_user",
+      "crates/types/models/permissions_types",
+      "crates/types/models/shared_types",
+      "crates/types/primitives/cowlike",
+      "crates/types/primitives/model_error_response",
+      "crates/types/primitives/pagination_types",
+      "crates/workspace_hack"
+    ],
     "backend_integration_tests": [
       "crates/testing/backend_integration_tests",
       "crates/workspace_hack"
