@@ -48,3 +48,52 @@ async fn a_failed_render_is_a_body_render_failure() {
         "got: {error:?}"
     );
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_stalled_request_or_response_body_is_a_body_render_failure() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    for send_headers in [false, true] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let (received, request_received) = tokio::sync::oneshot::channel();
+        let (finish, finished) = tokio::sync::oneshot::channel();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0; 65536];
+            assert!(stream.read(&mut request).await.unwrap() > 0);
+            if send_headers {
+                stream
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{")
+                    .await
+                    .unwrap();
+            }
+            received.send(()).unwrap();
+            finished.await.unwrap();
+        });
+        let renderer = LexicalMarkdownRenderer::with_timeout(
+            LexicalClient::new("local-test-key".into(), format!("http://{address}")),
+            Duration::from_secs(60),
+        );
+        let render = tokio::spawn(async move { renderer.render("**Hi**").await });
+        tokio::time::timeout(Duration::from_secs(5), request_received)
+            .await
+            .unwrap()
+            .unwrap();
+
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_secs(60)).await;
+        let error = tokio::time::timeout(Duration::from_secs(1), render)
+            .await
+            .expect("render must stop at its deadline")
+            .unwrap()
+            .unwrap_err();
+        assert!(
+            matches!(error, EmailErr::BodyRenderFailed(_)),
+            "got: {error:?}"
+        );
+        finish.send(()).unwrap();
+        server.await.unwrap();
+        tokio::time::resume();
+    }
+}

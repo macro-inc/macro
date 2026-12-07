@@ -854,4 +854,5 @@ document thread, on the user's quoted approval:
   of that Markdown would; `bodyText` is stored and sent verbatim.
   `prepare_message` renders it before the HTML is sanitized, through the
   `MarkdownBodyRenderer` port, which only `email_service` wires; other hosts
-  refuse a Markdown body, and a failed render answers 502.
+  refuse a Markdown body. The adapter gives the request and response body a
+  shared 30-second deadline; a failed or timed-out render answers 502.

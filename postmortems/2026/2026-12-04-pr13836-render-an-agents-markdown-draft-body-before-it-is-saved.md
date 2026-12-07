@@ -14,6 +14,7 @@ crates:
   - "sdk-mcp"
   - "web"
 paths:
+  - ".github/workspace-dep-closures.json"
   - "Cargo.lock"
   - "apps/web/src/lib/service-clients/service-email/generated/client.ts"
   - "apps/web/src/lib/service-clients/service-email/generated/schemas/apiDraftInput.ts"
@@ -99,6 +100,8 @@ email. The send route shares the input type and renders the field the same
 way. The render runs before a save that switches inboxes deletes the stored
 draft, so a body that fails to render leaves the draft where it was. The
 `bodyText` docs now say it is sent verbatim and point to `bodyMarkdown`.
+The adapter bounds the request and response body with a 30-second deadline;
+expiry returns the same 502 as other render failures.
 
 ## How it was found
 
@@ -117,7 +120,8 @@ both routes carry `body_markdown` to the domain and answer a failed render
 with 502. `sending_inbox.rs` moves a draft to another inbox with a body that
 cannot render and checks the draft is still in its first inbox.
 `lexical_markdown_renderer/test.rs` checks that the adapter returns the
-service's HTML and text, and maps a failed call to the 502 error. The SDK
+service's HTML and text, and maps failed calls and stalled requests or
+response bodies to the 502 error. The SDK
 test sends `body_markdown` unrendered.
 
 ## Prior art
