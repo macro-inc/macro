@@ -16,7 +16,7 @@ fn names(headers: &HeaderMap) -> Vec<&str> {
     headers.keys().map(HeaderName::as_str).collect()
 }
 
-/// A slug is a Pipedream `app_slug`, taken as-is: repairing input would let a
+/// A slug is the app's catalog slug, taken as-is: repairing input would let a
 /// sandbox name one server and reach another, and there is no derivation for
 /// the two ends to disagree over.
 #[test]
@@ -101,12 +101,12 @@ fn strips_every_value_of_a_repeated_header() {
     assert_eq!(names(&headers), ["accept"]);
 }
 
-/// The `x-pd-*` headers are Pipedream's authorization vocabulary -
+/// The `x-pd-*` headers are a hosted proxy's authorization vocabulary -
 /// `x-pd-external-user-id` alone picks whose account a request spends - so
 /// none of them may ride through from the sandbox, including ones this proxy
 /// never stamps itself.
 #[test]
-fn strips_every_pipedream_scoping_header() {
+fn strips_every_x_pd_scoping_header() {
     let mut headers = header_map(&[
         ("x-pd-external-user-id", "somebody-else"),
         ("X-PD-Tool-Mode", "full-config"),
