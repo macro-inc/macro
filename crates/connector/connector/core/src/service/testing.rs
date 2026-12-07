@@ -1135,3 +1135,68 @@ pub fn whole(status: u16, content_type: &str, body: &'static str) -> http::Respo
 pub async fn read(body: Body) -> Bytes {
     body.collect().await.unwrap().to_bytes()
 }
+
+/// Every span name and field value, and every event field, as text, for
+/// the thread that turned capturing on. Installed as the global default:
+/// a scoped default races other tests' threads for callsite interest.
+struct Capture;
+
+thread_local! {
+    static CAPTURED: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+static SPAN_IDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// Captures this thread's spans and logs until the returned text is read.
+pub fn capture() {
+    static INSTALL: std::sync::Once = std::sync::Once::new();
+    INSTALL.call_once(|| {
+        tracing::subscriber::set_global_default(Capture).unwrap();
+    });
+    CAPTURED.with(|c| *c.borrow_mut() = Some(String::new()));
+}
+
+pub fn captured() -> String {
+    CAPTURED.with(|c| c.borrow_mut().take()).unwrap_or_default()
+}
+
+fn append(f: impl FnOnce(&mut String)) {
+    CAPTURED.with(|c| {
+        if let Some(text) = c.borrow_mut().as_mut() {
+            f(text)
+        }
+    });
+}
+
+struct Fields<'a>(&'a mut String);
+
+impl tracing::field::Visit for Fields<'_> {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        self.0.push_str(&format!(" {}={value:?}", field.name()));
+    }
+}
+
+impl tracing::Subscriber for Capture {
+    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+    fn new_span(&self, span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        append(|text| {
+            text.push_str(&format!("\nspan {}", span.metadata().name()));
+            span.record(&mut Fields(text));
+        });
+        tracing::span::Id::from_u64(SPAN_IDS.fetch_add(1, Ordering::SeqCst))
+    }
+    fn record(&self, _: &tracing::span::Id, values: &tracing::span::Record<'_>) {
+        append(|text| values.record(&mut Fields(text)));
+    }
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn event(&self, event: &tracing::Event<'_>) {
+        append(|text| {
+            text.push_str(&format!("\nevent {}", event.metadata().name()));
+            event.record(&mut Fields(text));
+        });
+    }
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+}

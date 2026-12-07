@@ -210,12 +210,17 @@ pub(crate) async fn confirm(
     Path(session): Path<String>,
     JsonBody(body): JsonBody<ConfirmBody>,
 ) -> Response {
-    let span = tracing::info_span!("connector.confirm", connector.outcome = Empty);
+    let span = tracing::info_span!(
+        "connector.confirm",
+        connector.provider = Empty,
+        connector.outcome = Empty,
+    );
     let id = SessionId(session);
-    json(
-        StatusCode::OK,
-        traced(span, state.connect.confirm(&user, &id, &body.code)).await,
-    )
+    let result = traced(span.clone(), state.connect.confirm(&user, &id, &body.code)).await;
+    if let Ok(connection) = &result {
+        span.record("connector.provider", connection.provider.0.as_str());
+    }
+    json(StatusCode::OK, result)
 }
 
 /// `GET /connections` → `Vec<Connection>`.

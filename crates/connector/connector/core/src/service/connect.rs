@@ -250,8 +250,10 @@ impl Connect for ConnectorService {
     }
 
     async fn confirm(&self, user: &MacroUserId, id: &SessionId, code: &str) -> Result<Connection> {
+        // Not `connector.confirm`: that is the edge's request span, which
+        // the dashboard counts once per confirm.
         let span = tracing::info_span!(
-            "connector.confirm",
+            "connector.confirm_grant",
             session = %session_tag(id),
             provider = tracing::field::Empty,
             outcome = tracing::field::Empty,
