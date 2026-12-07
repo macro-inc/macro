@@ -248,7 +248,7 @@ AGENT_SPANS = (
     "computer.macrod.connected",
     "computer.agent.deliver",
     "computers.agent_enrollment.issue",
-    "issue_agent_enrollment_handler",
+    "team_agents.issue_enrollment",
     "agent_online_handler",
 )
 

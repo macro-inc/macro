@@ -141,15 +141,7 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
         .merge(native_app_service_inbound::native_app_router(RouterState {
             inner: state.native_app_service.clone(),
         }))
-        .nest(
-            "/internal",
-            internal::router().merge(team_agents_inbound::axum_router::agent_enrollment_router(
-                team_agents_inbound::axum_router::AgentEnrollmentRouterState {
-                    service: state.team_agents_service.clone(),
-                    authorization_state: state.authorization_state.clone(),
-                },
-            )),
-        )
+        .nest("/internal", internal::router())
         .nest("/permissions", permissions::router())
         .nest("/login", login::router(state.clone()))
         .nest("/logout", logout::router())
