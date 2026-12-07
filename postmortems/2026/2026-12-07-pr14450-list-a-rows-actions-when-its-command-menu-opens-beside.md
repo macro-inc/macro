@@ -15,7 +15,7 @@ source: written
 
 # fix(mail): list a row's actions when its command menu opens beside another split
 
-[#14450](https://github.com/macro-inc/macro/pull/14450), merged 2026-12-07.
+[#14450](https://github.com/macro-inc/macro/pull/14450), opened 2026-12-07.
 
 ## Symptom
 
