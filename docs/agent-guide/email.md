@@ -90,11 +90,6 @@ two more while on the list, then open the thread: the cards its cached copy
 first shows stay as they are, and the two new messages appear below them,
 expanded.
 
-For an isolated check without account data, open
-`/src/features/email-message/browser-test/motion.html` on the Vite server. It
-uses the real message card and collapse transition with local sample content;
-it does not exercise draft persistence or delivery.
-
 ## Email reminder delivery
 
 An email snooze returns its original conversation to the inbox and adds a
@@ -582,9 +577,7 @@ Hovering a sender's name in a Mail row or a collapsed thread message shows the
 sender's card. Clicking the name, or anywhere else on the row, opens that email
 or message; clicking inside the card (its actions, padding, or name) never
 opens the row underneath. On touch, tapping a collapsed message's sender
-picture opens the message. The backend-free desktop/phone regression is
-`bunx playwright test --config src/features/entity/browser-test/playwright.config.ts`
-from `apps/web`.
+picture opens the message.
 
 `Favorites`, directly below Inbox on desktop, lists starred Macro emails across
 Signal, Noise, and archived mail. It respects the selected inboxes and filters;
@@ -878,11 +871,16 @@ continuation pages. Once replay commits (even after a reload), only those querie
 refresh from the server; they should not refetch over the optimistic state merely
 because a write was queued. Trash
 and its Undo refresh mounted GraphQL lists after the server operation finishes.
-On touch devices a thread open as its own item (`/app/email/<id>`) leaves
-every pane's history when it is trashed from a list, and on the web the
-browser's Back and Forward pass over it too; once Undo restores it, the
+A trashed thread, from a list or from the thread itself (Delete in its title
+menu, or #), leaves every pane's history, whether it was open as its own item
+(`/app/email/<id>`, touch) or beside Mail's list (`/app/mail/<id>`, desktop),
+and on the web the browser's Back and Forward pass over it too; once Undo restores it, the
 browser's Back and Forward reach it again, while the app's own Back still
-doesn't.
+doesn't. Cleanup waits for navigation and Mail's delayed cursor-follow before
+pruning the thread's older entries. The follow wait ends after one second if
+the list cannot move (for example, after trashing its last row), or on Undo or
+a session change. A thread still shown then is excluded from that cleanup so
+the pane stays in Mail; closing the pane or navigating away ends the wait too.
 Press # right after opening a thread, while its mark read is still on its way:
 the row must leave the list and stay out once the mark read lands.
 Archive-based

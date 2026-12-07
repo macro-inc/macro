@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH RECURSIVE descendants AS (\n                SELECT id FROM \"Project\" WHERE \"parentId\" = $1 AND \"deletedAt\" IS NULL\n                UNION ALL\n                SELECT child.id\n                FROM \"Project\" child\n                JOIN descendants parent ON child.\"parentId\" = parent.id\n                WHERE child.\"deletedAt\" IS NULL\n            )\n            SELECT EXISTS(SELECT 1 FROM descendants WHERE id = $2) AS \"exists!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "94e843de1101014da9aa64c4a226edfd050474b29a175332194ceaf9ebe773e1"
+}
