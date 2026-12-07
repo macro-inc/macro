@@ -1,7 +1,10 @@
 //! The system clock and the OS random number generator.
 
+mod forward;
 #[cfg(test)]
 mod test;
+
+pub use forward::{CallbackForward, CallbackForwardError, FORWARD_KEY_MAX_LEN, ForwardedIds};
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -44,8 +47,8 @@ pub struct OsIds {
 }
 
 impl OsIds {
-    /// Session IDs `{prefix}sess_{random}`: lets dev's state forward tell a
-    /// callback for this run from its own by the `state` alone.
+    /// Session IDs `{prefix}sess_{random}`: tells this run's sessions apart
+    /// in a shared store or log. Dev's callback forward is [`ForwardedIds`].
     pub fn with_session_prefix(prefix: SessionPrefix) -> Self {
         OsIds {
             session_prefix: Some(prefix),

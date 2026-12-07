@@ -18,7 +18,7 @@ use connector_outbound::postgres::{
 };
 use connector_outbound::seal::{AesSealer, Sealer};
 use connector_outbound::secrets::{AwsSecrets, DEFAULT_TTL, LocalSecrets, ServiceSecrets};
-use connector_outbound::system::{OsIds, SystemClock};
+use connector_outbound::system::{ForwardedIds, OsIds, SystemClock};
 use connector_outbound::tokens::JwtMacroTokens;
 use connector_outbound::transport::{ReqwestTransport, TransportConfig};
 use connector_outbound::vault::KmsVault;
@@ -53,6 +53,33 @@ const REFRESH_LOCK_WAIT: Duration = Duration::from_secs(30);
 /// How long shutdown waits for scheduled rounds in progress.
 const SCHEDULER_DRAIN: Duration = Duration::from_secs(20);
 
+/// The service's `Ids`: OS randomness, with the session prefix and dev's
+/// callback forward when a local run sets them.
+fn ids(settings: &Settings) -> Arc<dyn Ids> {
+    let os = match &settings.session_prefix {
+        Some(prefix) => {
+            tracing::warn!(
+                prefix = prefix.as_str(),
+                "session IDs and OAuth states start with a prefix"
+            );
+            OsIds::with_session_prefix(prefix.clone())
+        }
+        None => OsIds::default(),
+    };
+    match &settings.callback_forward {
+        Some(forward) => {
+            tracing::warn!(
+                key = forward.key(),
+                port = forward.port(),
+                "OAuth states start fwd.<key>.<port>.: dev's callback forward sends this run's \
+                 callbacks here"
+            );
+            Arc::new(ForwardedIds::new(os, forward))
+        }
+        None => Arc::new(os),
+    }
+}
+
 /// Runs the service until a shutdown signal.
 pub(crate) async fn run(settings: Settings) -> Result<(), Report> {
     let aws = macro_aws_config::get_macro_aws_config().await;
@@ -79,16 +106,7 @@ pub(crate) async fn run(settings: Settings) -> Result<(), Report> {
     let (secrets, service_secrets) = secrets(&settings.secrets, &aws).await?;
     let sealer: Arc<dyn Sealer> = Arc::new(AesSealer::new(&service_secrets.sealer)?);
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
-    let ids: Arc<dyn Ids> = Arc::new(match &settings.session_prefix {
-        Some(prefix) => {
-            tracing::warn!(
-                prefix = prefix.as_str(),
-                "session IDs and OAuth states start with a prefix (dev's state forward)"
-            );
-            OsIds::with_session_prefix(prefix.clone())
-        }
-        None => OsIds::default(),
-    });
+    let ids = ids(&settings);
     let vault = KmsVault::new(
         AwsKms::new(&aws),
         KmsKeyId::new(settings.kms_key_id.clone())?,

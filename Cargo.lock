@@ -7806,6 +7806,7 @@ dependencies = [
  "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
+ "nom 8.0.0",
  "reqwest 0.13.4",
  "rustls",
  "serde",

@@ -15,7 +15,7 @@ mod test;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use connector_outbound::system::SessionPrefix;
+use connector_outbound::system::{CallbackForward, SessionPrefix};
 pub use macro_env::Environment;
 use macro_env_var::env_vars;
 use serde::Deserialize;
@@ -69,6 +69,11 @@ pub struct Config {
     /// 32 of `A-Z a-z 0-9 _ -`. For a run behind dev's state forward, which
     /// sends a callback here when its `state` starts with this. Unset is none.
     pub connector_session_prefix: Option<String>,
+    /// Local development only: `<key>:<port>` of dev's callback forward
+    /// (`connector_outbound::system::CallbackForward`). Every OAuth `state`
+    /// then starts `fwd.<key>.<port>.`, so dev's `/v1/oauth/callback` sends
+    /// the browser on to this run. Refused unless `ENVIRONMENT=local`.
+    pub connector_callback_forward: Option<String>,
     /// `macro_aws_config`'s LocalStack endpoint. Read here only to refuse it
     /// unless `ENVIRONMENT=local`.
     pub local_aws_url: Option<String>,
@@ -166,6 +171,7 @@ pub struct Settings {
     pub secrets: SecretsSource,
     pub cimd_partitions: Vec<CimdPartition>,
     pub session_prefix: Option<SessionPrefix>,
+    pub callback_forward: Option<CallbackForward>,
     pub session_ttl_secs: u64,
     pub refresh_early_secs: u64,
     pub refresh_horizon_secs: u64,
@@ -195,6 +201,13 @@ pub enum ConfigError {
     CimdPartition(String),
     #[error("CONNECTOR_SESSION_PREFIX: {0}")]
     SessionPrefix(#[from] connector_outbound::system::SessionPrefixError),
+    #[error(
+        "CONNECTOR_CALLBACK_FORWARD is for local development only and is refused when \
+         ENVIRONMENT is {0:?}"
+    )]
+    CallbackForwardInHostedEnvironment(Environment),
+    #[error("CONNECTOR_CALLBACK_FORWARD: {0}")]
+    CallbackForward(#[from] connector_outbound::system::CallbackForwardError),
     #[error("{0} must be greater than zero")]
     Zero(&'static str),
     #[error("PORT and PUBLIC_PORT must differ: the private API never shares the public listener")]
@@ -217,6 +230,16 @@ impl Config {
             .connector_session_prefix
             .clone()
             .map(SessionPrefix::try_from)
+            .transpose()?;
+        if hosted && self.connector_callback_forward.is_some() {
+            return Err(ConfigError::CallbackForwardInHostedEnvironment(
+                self.environment,
+            ));
+        }
+        let callback_forward = self
+            .connector_callback_forward
+            .clone()
+            .map(CallbackForward::try_from)
             .transpose()?;
 
         let every = |interval_secs: u64, batch: usize, names: (&'static str, &'static str)| {
@@ -259,6 +282,7 @@ impl Config {
             secrets,
             cimd_partitions: self.connector_cimd_partitions.clone(),
             session_prefix,
+            callback_forward,
             session_ttl_secs: self.session_ttl_secs,
             refresh_early_secs: self.refresh_early_secs,
             refresh_horizon_secs: self.refresh_horizon_secs,

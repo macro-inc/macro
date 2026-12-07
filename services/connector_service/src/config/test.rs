@@ -20,6 +20,7 @@ const KEYS: &[&str] = &[
     "CONNECTOR_LOCAL_SECRETS_FILE",
     "CONNECTOR_CIMD_PARTITIONS",
     "CONNECTOR_SESSION_PREFIX",
+    "CONNECTOR_CALLBACK_FORWARD",
     "LOCAL_AWS_URL",
     "SESSION_TTL_SECS",
     "REFRESH_EARLY_SECS",
@@ -129,6 +130,7 @@ fn the_hosted_minimum_loads_with_defaults() {
     );
     assert!(settings.cimd_partitions.is_empty());
     assert_eq!(settings.session_prefix, None);
+    assert_eq!(settings.callback_forward, None);
     assert_eq!(
         settings.refresh,
         Every {
@@ -223,6 +225,59 @@ fn a_session_prefix_loads_and_a_bad_one_is_refused_naming_it() {
     }
 }
 
+#[test]
+fn a_callback_forward_loads_locally_only_and_a_bad_one_is_refused_naming_it() {
+    let env = Env::clear();
+    env.set("ENVIRONMENT", "local");
+    env.set("CONNECTOR_DATABASE_URL", "postgres://fake/connector");
+    env.set("CONNECTOR_KMS_KEY_ID", "alias/fake-connector");
+    env.set("CONNECTOR_LOCAL_SECRETS_FILE", "secrets.example.json");
+    env.set("CONNECTOR_CALLBACK_FORWARD", "bigpickle:8443");
+    let settings = Config::from_env()
+        .expect("config loads")
+        .settings()
+        .expect("settings check");
+    let forward = settings.callback_forward.expect("a forward");
+    assert_eq!(forward.prefix(), "fwd.bigpickle.8443.");
+
+    for environment in [Environment::Develop, Environment::Production] {
+        let config = Config {
+            environment,
+            connector_local_secrets_file: None,
+            connector_secret_ids: Some(vec!["connector/dev/service".to_owned()]),
+            connector_callback_forward: Some("bigpickle:8443".to_owned()),
+            ..local_config()
+        };
+        assert!(
+            matches!(
+                config.settings(),
+                Err(ConfigError::CallbackForwardInHostedEnvironment(_))
+            ),
+            "{environment:?}"
+        );
+    }
+
+    for bad in [
+        "bigpickle",
+        "big-pickle:8443",
+        "bigpickle:0",
+        "bigpickle:70000",
+        "",
+    ] {
+        let config = Config {
+            connector_callback_forward: Some(bad.to_owned()),
+            ..local_config()
+        };
+        let error = config.settings().err().map(|e| e.to_string());
+        assert!(
+            error
+                .as_deref()
+                .is_some_and(|e| e.starts_with("CONNECTOR_CALLBACK_FORWARD: ")),
+            "{bad:?}: {error:?}"
+        );
+    }
+}
+
 /// A config as loaded locally from a secrets file, for the checks below.
 fn local_config() -> Config {
     Config {
@@ -237,6 +292,7 @@ fn local_config() -> Config {
         connector_local_secrets_file: Some(PathBuf::from("secrets.example.json")),
         connector_cimd_partitions: Vec::new(),
         connector_session_prefix: None,
+        connector_callback_forward: None,
         local_aws_url: None,
         session_ttl_secs: 600,
         refresh_early_secs: 120,
