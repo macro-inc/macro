@@ -37,8 +37,8 @@ chat-only sessions and coding sessions without a linked PR make no changes reque
 `ChangesHandoff` (the changes-ready card) shows only while the optional
 `pullRequestState` is not `merged` or `closed`. The session adapter reads that state
 by PR URL for every agent kind, from GitHub's live read through the viewer's linked
-account and the synced `github_pull_request` record the header chip also reads,
-whichever arrived last.
+account and the synced `github_pull_request` record the header chip also reads:
+a merge from either counts, otherwise the live read decides.
 With neither (no linked GitHub account and no app webhooks for the repository), the
 state stays unknown and the card stays until dismissed.
 

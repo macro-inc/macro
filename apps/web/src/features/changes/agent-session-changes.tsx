@@ -13,7 +13,7 @@ import { useAgentSession } from '../block-agent/context/AgentSessionContext';
 import { createBrowserChangesActions } from './browser-host';
 import { ChangesProvider } from './changes';
 import type { ChangesHost } from './context/changes-context';
-import { latestPullRequestState } from './core/pull-request';
+import { combinePullRequestState } from './core/pull-request';
 import { createStoredPullRequestStateSource } from './queries/pull-request-state';
 import { createPullRequestStatsSource } from './queries/pull-request-stats';
 import { createSessionChangesSource } from './queries/session-changes';
@@ -46,7 +46,7 @@ export function AgentChangesProvider(props: ParentProps) {
       () => source.summary()?.changeset?.id
     );
   // Every agent kind links its PR by URL, so its state comes from GitHub:
-  // the viewer's live read or the record Macro synced, whichever is newer.
+  // the viewer's live read and the record Macro synced from webhooks.
   const storedPullRequestState = createStoredPullRequestStateSource(() =>
     canHaveChanges() && session.userId() ? pullRequestUrl() : undefined
   );
@@ -54,7 +54,7 @@ export function AgentChangesProvider(props: ParentProps) {
     pullRequestChangeCounts: () => pullRequestStats()?.counts,
     pullRequestTitle: () => pullRequestStats()?.title,
     pullRequestState: () =>
-      latestPullRequestState(livePullRequestState(), storedPullRequestState()),
+      combinePullRequestState(livePullRequestState(), storedPullRequestState()),
     scopeKey: session.sessionId,
     agent: {
       send: (markdown) => fireAndForget(sendPrompt(markdown), 'changes'),

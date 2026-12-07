@@ -1,4 +1,5 @@
 import { throwOnErr } from '@core/util/result';
+import { queryReadyGate } from '@queries/gate';
 import { authServiceClient } from '@service-auth/client';
 import { useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
@@ -8,10 +9,7 @@ import {
   prHtmlUrl,
   toGithubKey,
 } from '../../block-pr/util/prKey';
-import {
-  type PullRequestStateReading,
-  parsePullRequestState,
-} from '../core/pull-request';
+import { parsePullRequestState } from '../core/pull-request';
 import { changesKeys } from './keys';
 
 export function pullRequestStatsQueryOptions(
@@ -70,12 +68,7 @@ export function createPullRequestStatsSource(
     pullRequestStatsQueryOptions(url(), captureId())
   );
   const stats = () => (query.isSuccess ? (query.data ?? undefined) : undefined);
-  // The live state, stamped so the synced record can supersede it when newer.
-  const state = (): PullRequestStateReading | undefined => {
-    const data = stats();
-    return data
-      ? { state: data.state, readAt: query.dataUpdatedAt }
-      : undefined;
-  };
+  // A failed refresh keeps the last state GitHub reported.
+  const state = () => (queryReadyGate(query) ? query.data?.state : undefined);
   return { stats, state };
 }

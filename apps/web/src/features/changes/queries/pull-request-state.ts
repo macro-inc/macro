@@ -1,9 +1,9 @@
+import { queryReadyGate } from '@queries/gate';
 import { usePullRequestByGithubKeyQuery } from '@queries/storage/pr-mention';
 import { type Accessor, createMemo } from 'solid-js';
 import { parseGithubPrUrl, toGithubKey } from '../../block-pr/util/prKey';
 import {
   type PullRequestState,
-  type PullRequestStateReading,
   parsePullRequestState,
 } from '../core/pull-request';
 
@@ -25,7 +25,7 @@ export function storedPullRequestState(
  */
 export function createStoredPullRequestStateSource(
   url: Accessor<string | undefined>
-): Accessor<PullRequestStateReading | undefined> {
+): Accessor<PullRequestState | undefined> {
   const githubKey = createMemo(() => {
     const value = url();
     const reference = value ? parseGithubPrUrl(value) : null;
@@ -33,10 +33,5 @@ export function createStoredPullRequestStateSource(
   });
   const query = usePullRequestByGithubKeyQuery(githubKey);
   return () =>
-    query.isPending
-      ? undefined
-      : {
-          state: storedPullRequestState(query.data),
-          readAt: query.dataUpdatedAt,
-        };
+    queryReadyGate(query) ? storedPullRequestState(query.data) : undefined;
 }
