@@ -27,3 +27,8 @@ with why. Only the project manager makes them.
   token changed. Why: `cargo fmt --check` must be clean for the connector
   crates.
 
+- 2026-12-06: `ConnectDef::McpOauth` gains `scopes` and `params` (both
+  optional, same meaning as in `Oauth2Code`). Why: Macro Connect sends
+  per-app scopes (Airtable, Trello, Typeform, Coda, Exa, Float…) and fixed
+  parameters (Granola's `prompt=login`) on MCP authorizations, and the URL
+  goldens require the same authorize URLs.

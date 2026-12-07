@@ -179,7 +179,7 @@ fn the_catalog_mcp_mode_is_its_own_provider_at_base_url_plus_endpoint() {
     assert_eq!(api.mcp_endpoint.as_deref(), Some("/mcp"));
     assert!(matches!(
         m.resolved.as_ref().and_then(|d| d.connect.as_ref()),
-        Some(ConnectDef::McpOauth)
+        Some(ConnectDef::McpOauth { .. })
     ));
     assert_eq!(m.profile.name, "mcp_catalog");
     assert!(matches!(m.target, ConnectTarget::Provider(_)));
@@ -468,7 +468,7 @@ async fn round_trip(def: &ProviderDef, account: &str, label: &str) {
                 FormCredential::SigningSecret => unreachable!("refused by from_def"),
             }
         }
-        ConnectDef::McpOauth => return,
+        ConnectDef::McpOauth { .. } => return,
     };
 
     let (method, target) = identify.request.split_once(' ').unwrap();

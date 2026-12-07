@@ -272,7 +272,7 @@ impl Profile {
             .identify
             .as_ref()
             .ok_or_else(|| unresolved("identify"))?;
-        if let ConnectDef::McpOauth = connect {
+        if let ConnectDef::McpOauth { .. } = connect {
             let server = mcp_server(api_def).map_err(|e| at("api", e))?;
             let mut p = Profile::mcp(&server, McpRegistration::Cimd);
             p.name = def.id.0.clone();
@@ -382,7 +382,7 @@ impl Profile {
                 };
                 Kind::Form(Form { fields, credential })
             }
-            ConnectDef::McpOauth => unreachable!("handled above"),
+            ConnectDef::McpOauth { .. } => unreachable!("handled above"),
         };
         carries(&api.auth, Shape::of(&kind)).map_err(|e| at("api.auth", e))?;
         let mut p = Profile::base(def.id.0.clone(), kind, vec![api]);
