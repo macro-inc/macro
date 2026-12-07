@@ -94,7 +94,8 @@ fn server_key(url: &str) -> String {
 }
 
 /// Every field of a listed connector: no source, no provider.
-const CONNECTOR_FIELDS: [&str; 8] = [
+const CONNECTOR_FIELDS: [&str; 9] = [
+    "accountLabel",
     "api",
     "connectable",
     "importAvailable",

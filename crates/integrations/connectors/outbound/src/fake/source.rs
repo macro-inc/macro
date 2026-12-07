@@ -59,6 +59,8 @@ pub(crate) struct FakeRow {
     /// the connector service's does; a test turns it off to see a caller
     /// refuse an API that does neither.
     pub(crate) names_account: bool,
+    /// The vendor account it is signed in to, as the source labels it.
+    pub(crate) account_label: Option<String>,
 }
 
 /// Answers an API call from what it asks for, as a model of a vendor API.
@@ -94,6 +96,7 @@ impl FakeRow {
             responder: None,
             account: DEFAULT_ACCOUNT.to_owned(),
             names_account: true,
+            account_label: None,
         }
     }
 }
@@ -160,6 +163,7 @@ impl FakeSource {
             key: row.key.clone(),
             source_id: row.key.to_string(),
             name: row.name.clone(),
+            account_label: row.account_label.clone(),
             enabled: row.enabled,
             grant: row.grant,
             mcp: Some(Arc::new(FakeMcp {

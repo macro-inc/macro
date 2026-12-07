@@ -56,6 +56,7 @@ fn any_connection(index: usize) -> impl Strategy<Value = SourceConnection<NoSess
                 key,
                 source_id: format!("{index:03}"),
                 name: format!("connection {index}"),
+                account_label: None,
                 enabled,
                 grant: GRANTS[grant],
                 mcp: Some(Arc::new(Undialed)),

@@ -248,6 +248,8 @@ impl ConnectorServiceSource {
             key: key.clone(),
             source_id: primary.connection_id.clone(),
             name: primary.name.clone(),
+            account_label: Some(primary.account_label.clone())
+                .filter(|label| !label.trim().is_empty()),
             enabled: rows.iter().any(|row| row.enabled),
             grant: match primary.status {
                 ConnectionStatus::Active => GrantState::Working,

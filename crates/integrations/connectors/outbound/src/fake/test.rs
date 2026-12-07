@@ -123,3 +123,35 @@ async fn provides_api_is_the_catalogs_api_listing_for_the_users_rollout() {
     );
     assert!(!connectors.provides_api(&off, &app("slack")).await.unwrap());
 }
+
+/// The listing carries the account a connection is signed in to, where its
+/// source knows it, through the rules like the rest of the connection.
+#[tokio::test]
+async fn the_listing_carries_the_connections_account_label() {
+    use connectors_core::service::ConnectionManagementService;
+
+    let owner = user();
+    let connectors = FakeConnectors::new()
+        .with_catalog_app("linear")
+        .with_catalog_app("notion")
+        .with_connection(
+            &owner,
+            FakeConnection::app("linear").labelled("someone@example.com"),
+        )
+        .with_connection(&owner, FakeConnection::app("notion"))
+        .build();
+
+    let listed = connectors.list(&owner).await.unwrap();
+    let label = |slug: &str| {
+        listed
+            .iter()
+            .find(|connector| connector.key().to_string() == slug)
+            .map(|connector| connector.account_label().map(str::to_owned))
+    };
+
+    assert_eq!(
+        label("linear"),
+        Some(Some("someone@example.com".to_owned()))
+    );
+    assert_eq!(label("notion"), Some(None));
+}

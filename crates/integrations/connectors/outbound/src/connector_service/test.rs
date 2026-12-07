@@ -783,6 +783,11 @@ async fn a_rest_connection_serving_mcp_reaches_it_through_the_override(pool: PgP
 
     let linear = held("linear");
     assert!(linear.api.is_some());
+    assert_eq!(
+        linear.account_label.as_deref(),
+        Some("conn_linear@example.com"),
+        "the account the service named for it"
+    );
     let upstream = linear
         .mcp
         .clone()

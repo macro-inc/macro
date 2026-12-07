@@ -265,6 +265,9 @@ pub struct ConnectorResponse {
     pub api: bool,
     /// Whether Macro can import from it through its connection.
     pub import_available: bool,
+    /// The vendor account its connection is signed in to (an email or
+    /// workspace), when known: which account, never which provider.
+    pub account_label: Option<String>,
 }
 
 impl ConnectorResponse {
@@ -279,6 +282,7 @@ impl ConnectorResponse {
             mcp: connector.surfaces().mcp(),
             api: connector.surfaces().api(),
             import_available: importable.available(connector),
+            account_label: connector.account_label().map(str::to_owned),
         }
     }
 }

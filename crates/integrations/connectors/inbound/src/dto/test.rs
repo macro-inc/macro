@@ -94,8 +94,28 @@ fn a_connector_serializes_without_any_source() {
             "mcp": true,
             "api": true,
             "importAvailable": true,
+            "accountLabel": null,
         })
     );
+}
+
+/// The account a connection is signed in to is shown when its source knows
+/// it.
+#[test]
+fn a_connector_carries_its_account_label() {
+    let connector = Connector::new(
+        app("linear"),
+        "Linear".to_owned(),
+        Status::Connected,
+        true,
+        Surfaces::new(true, true),
+    )
+    .with_account_label(Some("someone@example.com".to_owned()));
+
+    let body =
+        serde_json::to_value(ConnectorResponse::new(&connector, &Importable::new())).unwrap();
+
+    assert_eq!(body["accountLabel"], "someone@example.com");
 }
 
 #[test]

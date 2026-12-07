@@ -137,6 +137,7 @@ pub(crate) fn resolve<Server>(
         resolved.push(Resolved {
             key,
             name: connection.name,
+            account_label: connection.account_label,
             status,
             surfaces,
             mcp,

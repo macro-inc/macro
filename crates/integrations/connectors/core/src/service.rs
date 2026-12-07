@@ -559,7 +559,8 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
                     resolved.status,
                     true,
                     resolved.surfaces,
-                ),
+                )
+                .with_account_label(resolved.account_label.clone()),
             );
         }
 

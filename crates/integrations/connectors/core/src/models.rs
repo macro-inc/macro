@@ -257,6 +257,7 @@ pub struct Connector {
     status: Status,
     connectable: bool,
     surfaces: Surfaces,
+    account_label: Option<String>,
 }
 
 impl Connector {
@@ -274,7 +275,21 @@ impl Connector {
             status,
             connectable,
             surfaces,
+            account_label: None,
         }
+    }
+
+    /// The same connector, signed in to the vendor account `label` names.
+    #[must_use]
+    pub fn with_account_label(mut self, label: Option<String>) -> Self {
+        self.account_label = label;
+        self
+    }
+
+    /// The vendor account it is signed in to (an email or workspace), when
+    /// its source knows it.
+    pub fn account_label(&self) -> Option<&str> {
+        self.account_label.as_deref()
     }
 
     /// The app or server.
@@ -526,6 +541,7 @@ pub enum PermitRefused {
 pub(crate) struct Resolved<Server> {
     pub(crate) key: ConnectorKey,
     pub(crate) name: String,
+    pub(crate) account_label: Option<String>,
     pub(crate) status: Status,
     pub(crate) surfaces: Surfaces,
     pub(crate) mcp: Option<McpHandle<Server>>,
@@ -537,6 +553,7 @@ impl<Server> Clone for Resolved<Server> {
         Self {
             key: self.key.clone(),
             name: self.name.clone(),
+            account_label: self.account_label.clone(),
             status: self.status,
             surfaces: self.surfaces,
             mcp: self.mcp.clone(),

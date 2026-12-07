@@ -152,6 +152,8 @@ where
             name: toggle
                 .as_ref()
                 .map_or_else(|| GITHUB_NAME.to_owned(), |row| row.server_name.clone()),
+            // The link holds a token, not the account it names.
+            account_label: None,
             enabled: toggle.as_ref().is_none_or(|row| row.enabled),
             grant: if token.is_some() {
                 GrantState::Working

@@ -52,6 +52,9 @@ pub struct SourceConnection<Server> {
     pub source_id: String,
     /// The display name.
     pub name: String,
+    /// The vendor account it is signed in to, as the vendor labels it (an
+    /// email or workspace), when the source knows it.
+    pub account_label: Option<String>,
     /// Whether the user has it turned on.
     pub enabled: bool,
     /// What it holds to sign in with.
@@ -70,6 +73,7 @@ impl<Server> Clone for SourceConnection<Server> {
             key: self.key.clone(),
             source_id: self.source_id.clone(),
             name: self.name.clone(),
+            account_label: self.account_label.clone(),
             enabled: self.enabled,
             grant: self.grant,
             mcp: self.mcp.clone(),

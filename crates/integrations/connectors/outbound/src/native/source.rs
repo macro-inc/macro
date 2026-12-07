@@ -151,6 +151,8 @@ where
             key: key.clone(),
             source_id: record.url.clone(),
             name: record.server_name.clone(),
+            // A server signed in to by OAuth names no account.
+            account_label: None,
             enabled: record.enabled,
             grant,
             mcp: Some(Arc::new(NativeMcp {

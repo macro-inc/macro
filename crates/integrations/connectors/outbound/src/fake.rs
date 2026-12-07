@@ -55,6 +55,7 @@ pub struct FakeConnection {
     responder: Option<Responder>,
     account: String,
     names_account: bool,
+    account_label: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -90,7 +91,15 @@ impl FakeConnection {
             responder: None,
             account: source::DEFAULT_ACCOUNT.to_owned(),
             names_account: true,
+            account_label: None,
         }
+    }
+
+    /// The vendor account it is signed in to, as its source labels it
+    /// (an email or workspace); none by default.
+    pub fn labelled(mut self, label: &str) -> Self {
+        self.account_label = Some(label.to_owned());
+        self
     }
 
     /// Its display name, which its tools are listed under.
@@ -384,6 +393,7 @@ impl FakeConnectors {
         row.responder = connection.responder.clone();
         row.account = connection.account.clone();
         row.names_account = connection.names_account;
+        row.account_label = connection.account_label.clone();
 
         row
     }

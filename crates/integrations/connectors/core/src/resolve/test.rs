@@ -98,6 +98,7 @@ fn held(source: SourceKind, key: ConnectorKey) -> SourceConnection<NoSession> {
         source,
         source_id: key.to_string(),
         name: format!("{source:?}"),
+        account_label: None,
         key,
         enabled: true,
         grant: GrantState::Working,
