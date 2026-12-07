@@ -4,7 +4,7 @@ use std::time::Duration;
 use pretty_assertions::assert_eq;
 use tonic::{Code, Response, Status};
 
-use super::{Idempotency, Method, unary};
+use super::{Idempotency, Method, bidirectional, unary};
 use crate::error::{ErrorCodes, RpcError};
 
 #[derive(Debug)]
@@ -174,5 +174,27 @@ async fn no_attempt_is_sent_once_the_deadline_has_passed() {
     .unwrap_err();
 
     assert_eq!(attempts.load(Ordering::SeqCst), 0);
+    assert!(matches!(error, RpcError::DeadlineExceeded), "{error:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_stream_is_started_once_its_deadline_has_passed() {
+    let calls = AtomicU32::new(0);
+
+    let error = bidirectional::<Plain, _, u32, _, _>(
+        METHOD,
+        Duration::from_secs(1),
+        Some(tokio::time::Instant::now()),
+        futures::stream::empty::<u32>(),
+        |_request| {
+            calls.fetch_add(1, Ordering::SeqCst);
+            async { Err(Status::unavailable("down")) }
+        },
+    )
+    .await
+    .err()
+    .unwrap();
+
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
     assert!(matches!(error, RpcError::DeadlineExceeded), "{error:?}");
 }

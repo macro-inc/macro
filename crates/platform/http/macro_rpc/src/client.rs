@@ -287,6 +287,12 @@ where
         deadline.min(Instant::now() + start_timeout)
     });
     let deadline_passed = move || deadline.is_some_and(|deadline| Instant::now() >= deadline);
+    // Never started past the deadline (`timeout_at` would still take an
+    // answer that is ready at once).
+    if deadline_passed() {
+        record_client_status(&span, tonic::Code::DeadlineExceeded);
+        return Err(RpcError::DeadlineExceeded);
+    }
 
     let started = tokio::time::timeout_at(start_deadline, call(request))
         .instrument(span.clone())
