@@ -45,6 +45,7 @@ import {
 import { subscribeSocketSessionStarted } from '@queries/agent-session/queue-sync';
 import { subscribeAgentSessionUpdated } from '@queries/agent-session/session-metadata-sync';
 import type {
+  FoldedMessage,
   FoldedStreamEvent,
   TurnState,
 } from '@service-agent-fold/generated/types';
@@ -262,7 +263,7 @@ export class AgentSession {
   private readonly prompts = new Set<PromptTrace>();
   /** Sent prompts followed until the log confirms them. */
   private readonly delivery = new PromptDelivery({
-    snapshot: () => this.snapshot(),
+    snapshot: () => this.foldedMessages(),
     refresh: () => this.refresh(),
     retract: (actionId) => this.enqueue({ kind: 'retracted', actionId }),
     closed: () => this.closed,
@@ -482,6 +483,18 @@ export class AgentSession {
    */
   subscribeUndelivered(listener: UndeliveredListener): () => void {
     return this.delivery.subscribe(listener);
+  }
+
+  /**
+   * The fold's messages, or none before a snapshot has opened it: a prompt
+   * can be answered, and a create deliver one, before the log has loaded.
+   */
+  private async foldedMessages(): Promise<{ messages: FoldedMessage[] }> {
+    try {
+      return await this.snapshot();
+    } catch {
+      return { messages: [] };
+    }
   }
 
   /** Stop showing an undelivered prompt: dismissed, or being sent again. */

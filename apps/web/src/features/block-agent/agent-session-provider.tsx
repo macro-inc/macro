@@ -173,14 +173,16 @@ export function AgentSessionProvider(
     return recordRefusal(issued);
   };
   // Sent again under a new id, as the composer sends a prompt. Taken off the
-  // transcript first, so it never shows twice, and put back if the send
-  // fails, so the prompt is never lost; a refusal is said as the composer
-  // says it.
+  // transcript first, so it never shows twice, and put back on its own
+  // session if the send fails, so the prompt is never lost - even when the
+  // block has moved to another session meanwhile. A refusal is said as the
+  // composer says it.
   const retryUndelivered = async (prompt: UndeliveredPrompt) => {
+    const id = sessionId();
+    if (!id) return;
     live.dismissUndelivered(prompt.actionId);
     const sent = await sendAgain(prompt);
-    if (sent) return;
-    live.restoreUndelivered(prompt);
+    if (!sent) AgentSession.get(id)?.restoreUndelivered(prompt);
   };
   const sendAgain = async (prompt: UndeliveredPrompt): Promise<boolean> => {
     try {

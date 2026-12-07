@@ -1563,11 +1563,14 @@ describe('AgentSession', () => {
       live.release();
     });
 
-    it('does not mistake history a load folds after the send for a later turn', async () => {
+    it('follows a prompt sent before the load, not mistaking its history for a later turn', async () => {
       const log = deferred<LogSnapshot>();
       logSource.fetched.mockReturnValue(log.promise);
-      // Nothing folded yet when the POST answers: the load is still out.
-      fold.readSession.mockResolvedValue({ messages: [], metadata: {} });
+      // Nothing folded yet when the POST answers: the load is still out, so
+      // the worker has no fold to read.
+      fold.readSession
+        .mockRejectedValueOnce(new Error(`no open fold for session ${SESSION}`))
+        .mockResolvedValue({ messages: [], metadata: {} });
       const live = AgentSession.acquire(SESSION);
       await live.issue({ type: 'prompt', prompt: 'pick up the new task' });
       await settle();
@@ -1587,8 +1590,26 @@ describe('AgentSession', () => {
       log.resolve(logOf([row(1)]));
       await live.load();
       await settle();
-
       expect(retractions()).toEqual([]);
+
+      // Still followed: a turn confirmed after it now does give it up.
+      fold.pushSession.mockResolvedValueOnce([
+        {
+          kind: 'replace',
+          messages: [
+            reply(0),
+            reply(1),
+            reply(2),
+            prompt(3, 'someone-else', false),
+            prompt(4, sentId(), true),
+          ],
+        },
+      ]);
+      deliver(row(2));
+      await settle();
+      expect(retractions()).toEqual([
+        { kind: 'retracted', actionId: sentId() },
+      ]);
       live.release();
     });
 

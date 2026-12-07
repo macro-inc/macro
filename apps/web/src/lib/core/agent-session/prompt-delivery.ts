@@ -43,7 +43,10 @@ export type UndeliveredListener = (
 
 /** What delivery tracking needs from the session it follows. */
 export type DeliverySession = {
-  /** The fold as it stands after every input pushed so far. */
+  /**
+   * The fold as it stands after every input pushed so far; no messages
+   * before a snapshot has opened it.
+   */
   snapshot: () => Promise<{ messages: FoldedMessage[] }>;
   /** Refetch the log and fold it; resolves even when the fetch fails. */
   refresh: () => Promise<void>;
@@ -68,13 +71,6 @@ type AwaitedPrompt = {
   timer: ReturnType<typeof setTimeout>;
   trace: PromptTrace | undefined;
 };
-
-/**
- * How long a final reread of the log may take before the prompt is given up
- * on anyway: the live feed can miss rows, but a fetch that never answers must
- * not hold the turn open in its place.
- */
-const REREAD_MAX_MS = 10_000;
 
 /** Whether the log has confirmed the row sent under `actionId`. */
 function confirms(messages: FoldedMessage[], actionId: string): boolean {
@@ -195,14 +191,9 @@ export class PromptDelivery {
     if (!this.#awaited.has(awaited)) return;
     this.#stop(awaited);
 
-    let bound: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([
-      this.#session.refresh(),
-      new Promise((resolve) => {
-        bound = setTimeout(resolve, REREAD_MAX_MS);
-      }),
-    ]);
-    clearTimeout(bound);
+    // Awaited in full: the reread holds rows back until it lands, so a
+    // retraction sent while it runs would wait behind it anyway.
+    await this.#session.refresh();
     if (this.#session.closed()) return;
 
     await this.#session.retract(awaited.actionId);
