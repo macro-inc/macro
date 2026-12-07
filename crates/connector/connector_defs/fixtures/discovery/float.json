@@ -1,0 +1,39 @@
+{
+  "mcp_url": "https://mcp.float.com/mcp",
+  "protected_resource": {
+    "resource": "https://mcp.float.com/mcp",
+    "authorization_servers": [
+      "https://mcp.float.com/"
+    ],
+    "scopes_supported": [
+      "basic"
+    ],
+    "bearer_methods_supported": [
+      "header"
+    ]
+  },
+  "authorization_server": {
+    "issuer": "https://mcp.float.com/",
+    "authorization_endpoint": "https://mcp.float.com/authorize",
+    "token_endpoint": "https://mcp.float.com/token",
+    "registration_endpoint": "https://mcp.float.com/register",
+    "scopes_supported": [
+      "basic"
+    ],
+    "response_types_supported": [
+      "code"
+    ],
+    "grant_types_supported": [
+      "authorization_code",
+      "refresh_token"
+    ],
+    "token_endpoint_auth_methods_supported": [
+      "client_secret_post",
+      "client_secret_basic"
+    ],
+    "code_challenge_methods_supported": [
+      "S256"
+    ],
+    "client_id_metadata_document_supported": true
+  }
+}

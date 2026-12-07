@@ -23,9 +23,15 @@ fn a_row_finds_its_entry_by_tenant_then_without() {
     let provider = |app: &str, tenant: Option<&str>| {
         connect_app(&apps, app, tenant).map(|a| a.provider.0.clone())
     };
-    assert_eq!(provider("datadog", Some("us5.datadoghq.com")).as_deref(), Some("datadog-us5-mcp"));
+    assert_eq!(
+        provider("datadog", Some("us5.datadoghq.com")).as_deref(),
+        Some("datadog-us5-mcp")
+    );
     assert_eq!(provider("datadog", None).as_deref(), Some("datadog-mcp"));
-    assert_eq!(provider("zendesk", Some("acme")).as_deref(), Some("zendesk-mcp"));
+    assert_eq!(
+        provider("zendesk", Some("acme")).as_deref(),
+        Some("zendesk-mcp")
+    );
     assert_eq!(provider("notion:api", None).as_deref(), Some("notion"));
     assert_eq!(provider("nope", None), None);
 }

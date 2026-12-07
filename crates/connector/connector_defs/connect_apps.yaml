@@ -3,6 +3,8 @@
 # hidden grant of an app's REST flow); Datadog has one entry per site, keyed
 # by the row's tenant. Source: macro-inc/macro-connect 30d466b, registry/apps
 # (the 56 apps with status = "live"). Fields: see `ConnectApp` in src/lib.rs.
+# `client_auth` is how Connect authenticated its own client at the token
+# endpoint (the ClientAuth the provider's secrets need).
 
 - app_id: airtable
   provider: airtable-mcp
@@ -88,6 +90,7 @@
 - app_id: dropbox
   provider: dropbox-mcp
   client: own
+  client_auth: basic
   mcp_url: https://mcp.dropbox.com/mcp
 - app_id: exa
   provider: exa-mcp
@@ -100,59 +103,74 @@
 - app_id: github
   provider: github-mcp
   client: own
+  client_auth: basic
   mcp_url: https://api.githubcopilot.com/mcp
 - app_id: gmail
   provider: google-mail-mcp
   client: own
+  client_auth: basic
   mcp_url: https://gmailmcp.googleapis.com/mcp/v1
 - app_id: google_analytics
   provider: google-analytics-mcp
   client: own
+  client_auth: basic
   mcp_url: https://analyticsdata.googleapis.com/mcp/v1
 - app_id: google_bigquery
   provider: google-bigquery-mcp
   client: own
+  client_auth: basic
   mcp_url: https://bigquery.googleapis.com/mcp
 - app_id: google_calendar
   provider: google-calendar-mcp
   client: own
+  client_auth: basic
   mcp_url: https://calendarmcp.googleapis.com/mcp/v1
 - app_id: google_chat
   provider: google-chat-mcp
   client: own
+  client_auth: basic
   mcp_url: https://chatmcp.googleapis.com/mcp/v1
 - app_id: google_classroom
   provider: google-classroom-mcp
   client: own
+  client_auth: basic
   mcp_url: https://classroommcp.googleapis.com/mcp/v1
 - app_id: google_docs
   provider: google-docs-mcp
   client: own
+  client_auth: basic
   mcp_url: https://docsmcp.googleapis.com/mcp/v1
 - app_id: google_drive
   provider: google-drive
   client: own
+  client_auth: post
 - app_id: google_forms
   provider: google-forms
   client: own
+  client_auth: post
 - app_id: google_meet
   provider: google-meet
   client: own
+  client_auth: post
 - app_id: google_search_console
   provider: google-search-console-mcp
   client: own
+  client_auth: basic
   mcp_url: https://searchconsole.googleapis.com/mcp
 - app_id: google_sheets
   provider: google-sheet-mcp
   client: own
+  client_auth: basic
   mcp_url: https://sheetsmcp.googleapis.com/mcp/v1
 - app_id: google_slides
   provider: google-slides-mcp
   client: own
+  client_auth: basic
   mcp_url: https://slidesmcp.googleapis.com/mcp/v1
 - app_id: google_tasks
   provider: google-tasks
   client: own
+  client_auth: post
 - app_id: grafana
   provider: grafana-mcp
   client: cimd
@@ -165,6 +183,7 @@
 - app_id: hubspot
   provider: hubspot-mcp
   client: own
+  client_auth: post
   mcp_url: https://mcp.hubspot.com
 - app_id: jira
   provider: jira-mcp
@@ -173,6 +192,7 @@
 - app_id: jira:api
   provider: jira
   client: own
+  client_auth: post
 - app_id: klaviyo
   provider: klaviyo-mcp
   client: cimd
@@ -181,6 +201,7 @@
 - app_id: linear
   provider: linear
   client: own
+  client_auth: post
   mcp_url: https://mcp.linear.app/mcp
 - app_id: mercury
   provider: mercury-mcp
@@ -189,6 +210,7 @@
 - app_id: meta_ads
   provider: meta-mcp
   client: own
+  client_auth: post
   mcp_url: https://mcp.facebook.com/ads
 - app_id: monday
   provider: monday-mcp
@@ -205,6 +227,7 @@
 - app_id: notion:api
   provider: notion
   client: own
+  client_auth: basic
 - app_id: paypal
   provider: paypal-mcp
   client: dcr
@@ -213,6 +236,7 @@
 - app_id: pipedrive
   provider: pipedrive-mcp
   client: own
+  client_auth: basic
   mcp_url: https://mcp.pipedrive.ai/mcp
 - app_id: posthog
   provider: posthog-mcp
@@ -229,6 +253,7 @@
 - app_id: slack
   provider: slack
   client: own
+  client_auth: post
 - app_id: stripe
   provider: stripe-mcp
   client: dcr
@@ -265,6 +290,7 @@
 - app_id: youtube
   provider: youtube
   client: own
+  client_auth: post
 - app_id: zendesk
   provider: zendesk-mcp
   client: cimd
