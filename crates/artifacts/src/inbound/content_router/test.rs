@@ -426,3 +426,25 @@ async fn other_hosts_and_methods_are_refused() {
         StatusCode::METHOD_NOT_ALLOWED
     );
 }
+
+#[test]
+fn gzip_is_taken_when_named_or_through_a_wildcard_and_not_refused() {
+    let accepts = |value: &str| {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::ACCEPT_ENCODING,
+            HeaderValue::from_str(value).unwrap(),
+        );
+        accepts_gzip(&headers)
+    };
+    assert!(accepts("gzip"));
+    assert!(accepts("br, GZIP ; q=0.5"));
+    assert!(accepts("x-gzip"));
+    assert!(accepts("*"));
+    assert!(!accepts("gzip;q=0"));
+    assert!(!accepts("*, gzip;q=0.0"));
+    assert!(!accepts("*;q=0"));
+    assert!(!accepts("br, identity"));
+    assert!(!accepts(""));
+    assert!(!accepts("gzip;;"));
+}

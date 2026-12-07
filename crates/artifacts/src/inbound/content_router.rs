@@ -23,6 +23,12 @@ use axum::extract::Request;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use chrono::Utc;
+use nom::bytes::complete::take_while1;
+use nom::character::complete::{char, space0};
+use nom::combinator::all_consuming;
+use nom::multi::{many0, separated_list0};
+use nom::sequence::{delimited, preceded, separated_pair};
+use nom::{IResult, Parser};
 
 use crate::domain::api::ArtifactsApi;
 use crate::domain::assets;
@@ -120,25 +126,53 @@ fn components(name: &str, headers: &HeaderMap) -> Response {
     response
 }
 
-/// Whether `Accept-Encoding` takes gzip (and does not refuse it with `q=0`).
+/// Whether `Accept-Encoding` takes gzip: named (`gzip`, `x-gzip`) or through
+/// `*`, and not refused with `q=0`. A header that does not parse takes none.
 fn accepts_gzip(headers: &HeaderMap) -> bool {
-    headers
+    let codings: Vec<Coding<'_>> = headers
         .get_all(header::ACCEPT_ENCODING)
         .iter()
         .filter_map(|value| value.to_str().ok())
-        .flat_map(|value| value.split(','))
-        .any(|coding| {
-            let mut parts = coding.split(';');
-            let name = parts.next().unwrap_or_default().trim();
-            let refused = parts.any(|parameter| {
-                parameter
-                    .trim()
-                    .strip_prefix("q=")
-                    .and_then(|quality| quality.trim().parse::<f32>().ok())
-                    .is_some_and(|quality| quality == 0.0)
-            });
-            name.eq_ignore_ascii_case("gzip") && !refused
+        .filter_map(|value| accept_encoding(value).ok().map(|(_, codings)| codings))
+        .flatten()
+        .collect();
+    let named = codings.iter().find(|coding| {
+        coding.name.eq_ignore_ascii_case("gzip") || coding.name.eq_ignore_ascii_case("x-gzip")
+    });
+    let any = codings.iter().find(|coding| coding.name == "*");
+    named.or(any).is_some_and(|coding| !coding.refused)
+}
+
+/// One content coding of `Accept-Encoding`.
+struct Coding<'a> {
+    name: &'a str,
+    /// Its weight is `q=0`.
+    refused: bool,
+}
+
+/// A token (RFC 9110 `tchar`s): a coding, a parameter's name or its value.
+fn token(input: &str) -> IResult<&str, &str> {
+    take_while1(|c: char| c.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(c)).parse(input)
+}
+
+fn coding(input: &str) -> IResult<&str, Coding<'_>> {
+    let parameter = preceded(
+        (space0, char(';'), space0),
+        separated_pair(token, char('='), token),
+    );
+    delimited(space0, (token, many0(parameter)), space0)
+        .map(|(name, parameters)| Coding {
+            name,
+            refused: parameters.iter().any(|(key, value)| {
+                key.eq_ignore_ascii_case("q")
+                    && value.parse::<f32>().is_ok_and(|weight| weight == 0.0)
+            }),
         })
+        .parse(input)
+}
+
+fn accept_encoding(input: &str) -> IResult<&str, Vec<Coding<'_>>> {
+    all_consuming(separated_list0(char(','), coding)).parse(input)
 }
 
 fn serve_frame<T: ArtifactsApi>(service: &T, path: &str, headers: &HeaderMap) -> Response {

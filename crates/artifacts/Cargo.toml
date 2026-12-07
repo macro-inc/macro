@@ -17,6 +17,7 @@ inbound = [
   "dep:macro_authorization",
   "dep:model",
   "dep:model-error-response",
+  "dep:nom",
   "dep:rate_limit",
   "dep:utoipa",
   "entity_access/inbound",
@@ -68,6 +69,7 @@ macro_user_id = { path = "../macro_user_id" }
 model = { path = "../model", optional = true }
 model-error-response = { path = "../model-error-response", optional = true }
 model_owner = { path = "../model_owner" }
+nom = { workspace = true, optional = true }
 models_permissions = { path = "../models_permissions" }
 rate_limit = { path = "../rate_limit", optional = true }
 rdkafka = { workspace = true, optional = true }

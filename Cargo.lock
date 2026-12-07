@@ -1896,6 +1896,7 @@ dependencies = [
  "model_user",
  "models_databases",
  "models_permissions",
+ "nom 8.0.0",
  "rate_limit",
  "rdkafka",
  "rootcause",
