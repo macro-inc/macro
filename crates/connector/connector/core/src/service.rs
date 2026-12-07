@@ -82,7 +82,8 @@ pub struct ServiceConfig {
     /// registered host (vendors are sent its callback, and dev forwards the
     /// callback here), while the page itself is served by the local run.
     /// The callback, CIMD client ID and documents keep the public and alias
-    /// origins. `None` (every deployed environment): the public origin.
+    /// origins. Dev's deployment sets it too (served on `connector.dev.macro.com`
+    /// behind dev's forward). `None` (prod): the public origin.
     pub hosted_origin: Option<Url>,
     /// Other public hosts the same deployment answers on. Dev serves both
     /// `connect.dev.macro.com` and the legacy `connect-dev.macro.com`, and

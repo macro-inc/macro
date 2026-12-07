@@ -287,7 +287,7 @@ pub enum ConfigError {
     ExtraCallbackOriginsInProduction,
     #[error(
         "CONNECTOR_EXTRA_CALLBACK_ORIGINS: {0:?} is not a bare origin (https://host[:port], or \
-         http:// locally or on localhost; no path, query or credentials)"
+         http:// locally or on localhost / 127.0.0.1; no path, query or credentials)"
     )]
     ExtraCallbackOrigin(String),
     #[error("{0} must be greater than zero")]
@@ -437,11 +437,11 @@ impl Config {
     }
 }
 
-/// Anything but a local run.
 /// What the kid of a dev test signing key starts with: a key local stacks
 /// mint connector tokens with against deployed dev, never trusted in prod.
 const DEV_TEST_KID_PREFIX: &str = "devtest-";
 
+/// Anything but a local run.
 fn is_hosted(environment: Environment) -> bool {
     !matches!(environment, Environment::Local)
 }

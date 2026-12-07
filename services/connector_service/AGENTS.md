@@ -36,10 +36,9 @@ Configuration (every variable, the typed URLs) and the exact local run
 - The private router never faces the internet: only `PORT` goes on the
   internal load balancer.
 - A round is never cancelled mid-way; shutdown waits up to 20 s for rounds.
-- `OVERRIDE_CONNECTOR_HOSTED_URL`, `CONNECTOR_SESSION_PREFIX` and
-  `CONNECTOR_CALLBACK_FORWARD` (refused unless local) exist only for a local
-  run behind dev's callback forward (README); never set them in a deployed
-  environment.
+- Callback forward and extra callback origins: local and dev only, refused in
+  prod. Dev's deployment needs `CONNECTOR_CALLBACK_FORWARD=connectordev:443`
+  (infra stack README, Additive dev deploy); `OVERRIDE_*` stay local.
 
 ## Checks
 
