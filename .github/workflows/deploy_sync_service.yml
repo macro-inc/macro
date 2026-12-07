@@ -95,9 +95,5 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         working-directory: services/sync_service
-      - name: Wait for active Durable Objects to update
-        run: sleep "$WAIT_SECONDS"
-        env:
-          WAIT_SECONDS: ${{ steps.worker-state.outputs.wait_seconds }}
 concurrency:
   group: deploy-sync-service-${{ inputs.environment || 'dev' }}
