@@ -6,8 +6,9 @@
 pub mod document_properties;
 pub mod gateway_notifier;
 pub mod import_rollout;
-pub mod slack_api_source;
 pub mod pg_import_repo;
+pub mod slack_api_source;
+pub mod source_api_access;
 
 pub mod source_binding;
 

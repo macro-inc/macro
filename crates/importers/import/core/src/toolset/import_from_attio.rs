@@ -76,6 +76,9 @@ impl<T: WorkspaceImporter> AsyncTool<ImportToolContext<T>> for ImportFromAttio {
             ImportError::NotRolledOut(source) => {
                 tool_error(super::not_rolled_out_message(source), error)
             }
+            ImportError::SourceUnavailable(source) => {
+                tool_error(super::not_available_message(source), error)
+            }
             ImportError::Attio(import_attio_core::AttioError::NotConnected) => tool_error(
                 "Attio is not connected. Ask the user to connect Attio, then plan again."
                     .into(),

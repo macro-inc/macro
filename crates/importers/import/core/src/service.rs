@@ -361,6 +361,7 @@ pub struct ImportServiceImpl<R, S, C, W = NoSlackSource, N = NoNotionConnections
     crm_writer: Option<Arc<dyn crate::ports::CrmImportWriter>>,
     drive: Option<DriveImport>,
     rollout: Arc<dyn crate::ports::ImportRollout>,
+    api_access: Arc<dyn crate::ports::SourceApiAccess>,
     slack_source: Arc<W>,
     mcp_tools: Arc<S>,
     creator: Arc<C>,
@@ -447,6 +448,7 @@ impl<R: Clone, S, C, W: SlackWorkspaceSource, N> Clone for ImportServiceImpl<R, 
             crm_writer: self.crm_writer.clone(),
             drive: self.drive.clone(),
             rollout: self.rollout.clone(),
+            api_access: self.api_access.clone(),
             slack_source: self.slack_source.clone(),
             mcp_tools: self.mcp_tools.clone(),
             creator: self.creator.clone(),
@@ -478,6 +480,7 @@ impl<R, S, C> ImportServiceImpl<R, S, C> {
             crm_writer: None,
             drive: None,
             rollout: Arc::new(crate::ports::ImportsOff),
+            api_access: Arc::new(crate::ports::EveryApiReachable),
             slack_source: Arc::new(NoSlackSource),
             mcp_tools,
             creator,
@@ -507,6 +510,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
             crm_writer: self.crm_writer,
             drive: self.drive,
             rollout: self.rollout,
+            api_access: self.api_access,
             mcp_tools: self.mcp_tools,
             creator: self.creator,
             recorder: self.recorder,
@@ -567,6 +571,18 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
         self
     }
 
+    /// Ask `access` whether Macro can read a source's API for a user at all
+    /// (the connector catalog may list an app for MCP only). A source it
+    /// says no to is [`ImportError::SourceUnavailable`] before anything is
+    /// read. Hosts without it treat every source's API as reachable.
+    pub fn with_source_api_access(
+        mut self,
+        access: Arc<dyn crate::ports::SourceApiAccess>,
+    ) -> Self {
+        self.api_access = access;
+        self
+    }
+
     /// Write every CRM import (HubSpot, Attio) into the team's CRM through
     /// `writer`. Hosts without it report CRM imports as unavailable.
     pub fn with_crm_writer(mut self, writer: Arc<dyn crate::ports::CrmImportWriter>) -> Self {
@@ -622,6 +638,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
             crm_writer: self.crm_writer,
             drive: self.drive,
             rollout: self.rollout,
+            api_access: self.api_access,
             mcp_tools: self.mcp_tools,
             creator: self.creator,
             recorder: self.recorder,

@@ -71,6 +71,11 @@ pub enum ImportError {
     /// for this user (see [`ImportRollout`]).
     #[error("the {} import is not turned on for this account yet", .0.label())]
     NotRolledOut(crate::models::ImportSource),
+    /// Macro cannot read the source's API for this user through any
+    /// connection (see [`SourceApiAccess`]): the import is not available,
+    /// and connecting the app would not change that.
+    #[error("importing from {} is not available", .0.label())]
+    SourceUnavailable(crate::models::ImportSource),
     /// An item's copy is in Macro, but recording it in the ledger failed;
     /// the next run settles it. A Doc (its content stored) is published in
     /// place while its folder still reaches only the owner, and a file the
@@ -1978,6 +1983,36 @@ pub trait ImportRollout: Send + Sync + 'static {
         user: &MacroUserIdStr<'static>,
         source: crate::models::ImportSource,
     ) -> bool;
+}
+
+/// Whether Macro can read a source's REST API for a user through any
+/// connection, connected or not. An app the connector catalog lists for MCP
+/// only (or not at all) never gives an import API access. Object-safe
+/// (`#[async_trait]`) so the import service holds it without a type
+/// parameter.
+#[async_trait::async_trait]
+pub trait SourceApiAccess: Send + Sync + 'static {
+    /// Whether connecting `source`'s app could let `user` import from it.
+    async fn reachable(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: crate::models::ImportSource,
+    ) -> anyhow::Result<bool>;
+}
+
+/// The API access of a host that does not ask: every source's API is
+/// reachable, and a missing connection is "not connected".
+pub struct EveryApiReachable;
+
+#[async_trait::async_trait]
+impl SourceApiAccess for EveryApiReachable {
+    async fn reachable(
+        &self,
+        _user: &MacroUserIdStr<'static>,
+        _source: crate::models::ImportSource,
+    ) -> anyhow::Result<bool> {
+        Ok(true)
+    }
 }
 
 /// The rollout of a host with no feature flag client: imports waiting on a

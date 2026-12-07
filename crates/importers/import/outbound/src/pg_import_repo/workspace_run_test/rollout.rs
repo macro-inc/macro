@@ -201,3 +201,67 @@ async fn asana_waits_on_its_rollout_and_other_trackers_do_not(pool: PgPool) {
         Some("enable-asana-import")
     );
 }
+
+/// A source whose app the connector catalog lists for MCP only is not
+/// available, even to a user who connected it: refused before a run starts,
+/// an adopted run reads nothing, and the tool tells the agent not to ask
+/// for a connection.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_source_without_an_api_in_the_catalog_is_not_available(pool: PgPool) {
+    use connectors_outbound::fake::{FakeConnection, FakeConnectors};
+
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "unavailable-owner", team).await;
+    let connectors = FakeConnectors::new()
+        .with_service_app("hubspot", false)
+        .with_connection(&owner, FakeConnection::app("hubspot"))
+        .build();
+    let reader = Arc::new(Counting::default());
+    let service = service(
+        &pool,
+        Writer::default(),
+        CancellationToken::new(),
+        TaskTracker::new(),
+    )
+    .with_hubspot(reader.clone())
+    .with_crm_writer(crm_for(team, &[&owner]))
+    .with_import_rollout(Arc::new(Without(ImportSource::Asana)))
+    .with_source_api_access(Arc::new(crate::source_api_access::ConnectorsApiAccess(
+        Arc::new(connectors),
+    )))
+    .scoped(ImportSource::Hubspot);
+
+    let refused = service
+        .prepare_workspace_import(&owner, ImportSource::Hubspot, None, Duration::from_secs(5))
+        .await
+        .unwrap_err();
+    let adopted = service
+        .plan(
+            &owner,
+            import_notion_core::model::ImportScope::Everything,
+            NotionSharing::Team,
+            &JobControl::new(
+                CancellationToken::new(),
+                import_core::ports::RunLease {
+                    owner: Uuid::nil(),
+                    epoch: 0,
+                    review: None,
+                    attempt: uuid::Uuid::nil(),
+                },
+            ),
+        )
+        .await
+        .unwrap_err();
+
+    for error in [&refused, &adopted] {
+        assert!(
+            matches!(error, ImportError::SourceUnavailable(ImportSource::Hubspot)),
+            "{error:?}"
+        );
+    }
+    assert_eq!(reader.reads.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        refused.to_string(),
+        "importing from HubSpot is not available"
+    );
+}

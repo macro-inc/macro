@@ -1068,8 +1068,10 @@ pub fn failure_kind(error: &ImportError) -> RunErrorKind {
         | ImportError::CrmRecordUnavailable
         | ImportError::LedgerBusy
         | ImportError::Superseded
-        // A run adopted after its source's rollout was turned off.
-        | ImportError::NotRolledOut(_) => RunErrorKind::Internal,
+        // A run adopted after its source's rollout was turned off, or after
+        // its app stopped offering an API.
+        | ImportError::NotRolledOut(_)
+        | ImportError::SourceUnavailable(_) => RunErrorKind::Internal,
         ImportError::CopyNotRecorded => RunErrorKind::Internal,
         ImportError::NotStarted(error) => failure_kind(error),
         // Usage refusals and tracker failures often arrive wrapped.

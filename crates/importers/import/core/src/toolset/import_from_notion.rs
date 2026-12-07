@@ -123,6 +123,9 @@ impl<T: NotionWorkspaceImporter> AsyncTool<ImportToolContext<T>> for ImportFromN
                 "The user is on a team, so `sharing` is required for `plan`. Ask them whether the import should be shared with their team, kept to themselves, or left to AI to decide per page, then plan again with their answer.".to_string(),
                 error,
             ),
+            ImportError::SourceUnavailable(source) => {
+                tool_error(super::not_available_message(source), error)
+            }
             ImportError::NotionNotConnected => tool_error(
                 "Notion is not connected. Ask the user to connect Notion, then plan again."
                     .to_string(),

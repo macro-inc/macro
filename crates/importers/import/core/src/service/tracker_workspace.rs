@@ -187,12 +187,24 @@ where
     /// anything of it is read. Checked before a run starts and again before
     /// planning reads the source (tracker and CRM imports alike), so a run
     /// adopted after its flag went off reads nothing.
+    ///
+    /// A source whose API Macro cannot read for this user at all (the
+    /// connector catalog lists its app for MCP only, or not at all) is
+    /// [`ImportError::SourceUnavailable`]: connecting it would not help.
     pub(super) async fn check_rolled_out(&self, user: &MacroUserIdStr<'static>) -> Result<()> {
-        if self.rollout.enabled_for(user, self.workspace_source).await {
-            Ok(())
-        } else {
-            Err(ImportError::NotRolledOut(self.workspace_source))
+        let source = self.workspace_source;
+        if !self.rollout.enabled_for(user, source).await {
+            return Err(ImportError::NotRolledOut(source));
         }
+        if !self
+            .api_access
+            .reachable(user, source)
+            .await
+            .map_err(ImportError::Other)?
+        {
+            return Err(ImportError::SourceUnavailable(source));
+        }
+        Ok(())
     }
 
     pub(super) async fn start_tracker_write(

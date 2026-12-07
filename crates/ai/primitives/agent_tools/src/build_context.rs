@@ -783,6 +783,9 @@ pub async fn build_tool_service_context_from_env(
                 Arc::clone(&connections),
             )))
             .with_import_rollout(import_rollout(side_effect_clients.feature_flags.clone()))
+            .with_source_api_access(Arc::new(
+                import_outbound::source_api_access::ConnectorsApiAccess(Arc::clone(&connections)),
+            ))
             .with_notion_connections(Arc::new(
                 import_notion_outbound::connected::ConnectedNotion::new(Arc::clone(&connections)),
             ))

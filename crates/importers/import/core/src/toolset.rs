@@ -132,6 +132,15 @@ fn not_rolled_out_message(source: ImportSource) -> String {
     )
 }
 
+/// What the agent tells the user when Macro cannot read the source's API
+/// through any connection: connecting the app again would not help.
+fn not_available_message(source: ImportSource) -> String {
+    let label = source.label();
+    format!(
+        "Importing from {label} isn't available: Macro can't read {label}'s data through the user's connections yet, so connecting or reconnecting {label} won't change that. Nothing was read or changed. Tell the user plainly that the {label} import isn't available; do not retry, and do not ask them to connect {label} for it."
+    )
+}
+
 fn import_error(context: &str, e: ImportError) -> ToolCallError {
     ToolCallError {
         description: format!("{context}: {e}"),

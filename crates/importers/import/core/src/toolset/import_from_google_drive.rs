@@ -92,7 +92,10 @@ fn respond(
     report: Result<NotionImportReport, ImportError>,
 ) -> ToolResult<GoogleDriveImportResponse> {
     let report = match report {
-        Err(ImportError::NotRolledOut(ImportSource::GoogleDrive)) => {
+        Err(
+            ImportError::NotRolledOut(ImportSource::GoogleDrive)
+            | ImportError::SourceUnavailable(ImportSource::GoogleDrive),
+        ) => {
             return Ok(GoogleDriveImportResponse {
                 available: false,
                 report: NotionImportReport::default(),

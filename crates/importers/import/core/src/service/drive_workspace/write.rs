@@ -973,6 +973,9 @@ pub(super) fn write_failure(error: &ImportError, row: &ImportEntity) -> &'static
             ImportError::NotRolledOut(_) => {
                 "The Google Drive import is not turned on for this account."
             }
+            ImportError::SourceUnavailable(_) => {
+                "Macro can't read Google Drive for this account right now."
+            }
             ImportError::CopyNotRecorded => COPY_NOT_RECORDED,
             _ => "Macro could not save this item; plan again to retry it.",
         };
