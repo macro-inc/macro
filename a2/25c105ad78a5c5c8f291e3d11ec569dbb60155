@@ -1,0 +1,21 @@
+crates/integrations/connectors/outbound/src/composition/test.rs
+  s_7b204123dc5663::t_664d65cdb291ca 110-115
+docs/agent-guide/login.md
+  s_7b204123dc5663::t_664d65cdb291ca 376-386,397-398,400
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a225c105ad78a5c5c8f291e3d11ec569dbb60155",
+  "prompts": {},
+  "sessions": {
+    "s_7b204123dc5663": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6f78a29-564f-41da-a541-a42eda33f1a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
