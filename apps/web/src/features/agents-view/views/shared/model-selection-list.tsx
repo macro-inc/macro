@@ -249,7 +249,7 @@ export function ModelSelectionList(props: {
               }
               onInput={(event) => nav.setQuery(event.currentTarget.value)}
               class={cn(
-                'h-full min-w-0 flex-1 rounded-none p-0 text-sm leading-5',
+                'h-full min-w-0 flex-1 rounded-none border-0 p-0 text-sm leading-5',
                 props.mobile && 'text-base leading-6'
               )}
             />
