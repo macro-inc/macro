@@ -156,7 +156,10 @@ function MobileComposerFields(props: ParentProps<MobileComposerProps>) {
 
 export function MobileComposer(props: ParentProps<MobileComposerProps>) {
   return (
-    <PhoneComposerMenuRoot scrollElement={props.scrollElement}>
+    <PhoneComposerMenuRoot
+      scrollElement={props.scrollElement}
+      headerMount={props.headerMount}
+    >
       <MobileComposerFields {...props} />
     </PhoneComposerMenuRoot>
   );

@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { SheetGroup } from '@components/app/mobile/SheetGroup';
 import BellIcon from '@icon/system/regular/bell-simple.svg';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import EyeIcon from '@icon/system/regular/eye.svg';
@@ -122,11 +123,8 @@ export function PhoneCalendarGroup(props: { defaultOpen?: boolean } = {}) {
             disabled={model.fieldIsDisabled('calendar')}
           >
             <For each={groups()}>
-              {(group) => (
-                <div>
-                  <Show when={menus.pattern('calendar') === 'page' && group}>
-                    <h3 class="px-3 py-2 text-xs text-ink-muted">{group}</h3>
-                  </Show>
+              {(group) => {
+                const choices = () => (
                   <For
                     each={controller
                       .calendarOptions()
@@ -146,8 +144,25 @@ export function PhoneCalendarGroup(props: { defaultOpen?: boolean } = {}) {
                       />
                     )}
                   </For>
-                </div>
-              )}
+                );
+                // On the page, each account is a card under its name, as the
+                // calendar's phone settings group theirs.
+                return (
+                  <Show
+                    when={menus.pattern('calendar') === 'page'}
+                    fallback={<div>{choices()}</div>}
+                  >
+                    <div class="flex flex-col gap-3">
+                      <Show when={group}>
+                        <h3 class="px-4 text-xs font-medium text-ink-extra-muted">
+                          {group}
+                        </h3>
+                      </Show>
+                      <SheetGroup>{choices()}</SheetGroup>
+                    </div>
+                  </Show>
+                );
+              }}
             </For>
           </PhoneMenu>
         </Show>
@@ -160,45 +175,47 @@ export function PhoneCalendarGroup(props: { defaultOpen?: boolean } = {}) {
           disabled={model.fieldIsDisabled('reminders')}
           done={menus.close}
         >
-          <For each={reminders.offsets()}>
-            {(offset) => (
-              <PhoneMenuChoice
-                label={formatReminderOffset(offset)}
-                selected={minutes().includes(offset)}
+          <SheetGroup>
+            <For each={reminders.offsets()}>
+              {(offset) => (
+                <PhoneMenuChoice
+                  label={formatReminderOffset(offset)}
+                  selected={minutes().includes(offset)}
+                  disabled={
+                    !minutes().includes(offset) && !controller.canAddReminder()
+                  }
+                  onChoose={() => {
+                    const index = minutes().indexOf(offset);
+                    if (index < 0) reminders.add(offset);
+                    else reminders.remove(index);
+                  }}
+                />
+              )}
+            </For>
+            <Show
+              when={customReminder()}
+              fallback={
+                <PhoneMenuChoice
+                  label={t('calendar.customReminder')}
+                  disabled={!controller.canAddReminder()}
+                  onChoose={() => setCustomReminder(true)}
+                />
+              }
+            >
+              <ComposerCustomReminder
                 disabled={
-                  !minutes().includes(offset) && !controller.canAddReminder()
+                  model.fieldIsDisabled('reminders') ||
+                  !controller.canAddReminder()
                 }
-                onChoose={() => {
-                  const index = minutes().indexOf(offset);
-                  if (index < 0) reminders.add(offset);
-                  else reminders.remove(index);
+                onAdd={(offset) => {
+                  reminders.add(offset);
+                  setCustomReminder(false);
                 }}
               />
-            )}
-          </For>
-          <Show
-            when={customReminder()}
-            fallback={
-              <PhoneMenuChoice
-                label={t('calendar.customReminder')}
-                disabled={!controller.canAddReminder()}
-                onChoose={() => setCustomReminder(true)}
-              />
-            }
-          >
-            <ComposerCustomReminder
-              disabled={
-                model.fieldIsDisabled('reminders') ||
-                !controller.canAddReminder()
-              }
-              onAdd={(offset) => {
-                reminders.add(offset);
-                setCustomReminder(false);
-              }}
-            />
-          </Show>
+            </Show>
+          </SheetGroup>
           <Show when={controller.preservedReminderCount() > 0}>
-            <p class="px-3 pb-2 text-xs text-ink-muted">
+            <p class="px-4 text-xs text-ink-muted">
               {t('calendar.otherNotificationsPreserved', {
                 count: controller.preservedReminderCount(),
               })}

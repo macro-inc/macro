@@ -31,7 +31,7 @@ export function MobileComposerPeoplePage(props: {
       props.onAddedChange
     );
   return (
-    <PhoneMenuPage title={t('mobile.people')}>
+    <PhoneMenuPage title={t('mobile.people')} flush>
       <EventGuestPicker
         options={model.guests.options}
         selected={pickable().pickable}
@@ -48,6 +48,7 @@ export function MobileComposerPeoplePage(props: {
         }}
         onClose={menus.close}
         fillHeight
+        sheet
         busy={busyMarks.busy}
         onRowShown={busyMarks.show}
       />

@@ -89,6 +89,8 @@ export function EventGuestPicker(props: {
   onClose: () => void;
   /** Fill a sized container, such as a sheet, rather than a popover's height. */
   fillHeight?: boolean;
+  /** The people pickers' phone sheet layout: a filled search over the list. */
+  sheet?: boolean;
   /** Marks a listed person busy during the event. */
   busy?: (id: string) => boolean;
   /** Called for each listed person while their row is on screen. */
@@ -109,6 +111,7 @@ export function EventGuestPicker(props: {
 
   return (
     <PropertyEntitySelector
+      presentation={props.sheet ? 'sheet' : undefined}
       config={{
         isMultiSelect: true,
         placeholder: t('calendar.guestSearchPlaceholder'),
