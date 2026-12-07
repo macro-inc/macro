@@ -109,6 +109,41 @@ impl PgClientRegistry {
         tx.commit().await.map_err(|e| db_error(OP, e))
     }
 
+    /// Store `client` at `issuer` without making it current: readable with
+    /// `get`, never returned by `current`. A client already stored under the
+    /// same ID is left as it is. Outside the port: for the grant migration,
+    /// which carries replaced registrations (and per-customer ones new
+    /// consents don't use) that still back live grants.
+    pub fn add_replaced<'a>(
+        &'a self,
+        issuer: &'a Url,
+        client: OAuthClient,
+    ) -> impl Future<Output = Result<()>> + Send + 'a {
+        self.add_replaced_inner(issuer, client)
+    }
+
+    #[tracing::instrument(name = "connector.clients.add_replaced", skip_all, fields(issuer = %issuer, client_id = %client.id.0, added = tracing::field::Empty), err)]
+    async fn add_replaced_inner(&self, issuer: &Url, client: OAuthClient) -> Result<()> {
+        const OP: &str = "clients.add_replaced";
+        let secret = self.seal_secret(issuer, &client).await?;
+        let added = sqlx::query(
+            "INSERT INTO oauth_clients (issuer, client_id, secret, auth, current) \
+             VALUES ($1, $2, $3, $4, false) \
+             ON CONFLICT (issuer, client_id) DO NOTHING",
+        )
+        .bind(issuer.as_str())
+        .bind(&client.id.0)
+        .bind(secret)
+        .bind(auth_to_db(client.auth))
+        .execute(&self.pool)
+        .await
+        .map_err(|e| db_error(OP, e))?
+        .rows_affected()
+            == 1;
+        tracing::Span::current().record("added", added);
+        Ok(())
+    }
+
     async fn seal_secret(&self, issuer: &Url, client: &OAuthClient) -> Result<Option<Vec<u8>>> {
         match &client.secret {
             Some(secret) => Ok(Some(
