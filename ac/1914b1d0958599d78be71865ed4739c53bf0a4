@@ -1,0 +1,27 @@
+apps/web/src/lib/queries/visible-refresh.ts
+  s_c6497c2eed73cd::t_170e2df5e6c8f4 3,133-135,139-142,146,148-152,155-161,164,167-169
+  s_c6497c2eed73cd::t_5ec5a3dd5e279f 170
+apps/web/src/lib/queries/soup/graphql/create-predicate-query.ts
+  s_c6497c2eed73cd::t_170e2df5e6c8f4 2,103-104,314-317
+apps/web/src/lib/queries/visible-refresh.test.ts
+  s_c6497c2eed73cd::t_a6ad5c681a8bec 1,148-193
+apps/web/src/lib/queries/soup/graphql/create-soup-live-query.ts
+  s_c6497c2eed73cd::t_a6ad5c681a8bec 3,605-607
+  s_c6497c2eed73cd::t_170e2df5e6c8f4 327-328,600-604,608-610
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ac1914b1d0958599d78be71865ed4739c53bf0a4",
+  "prompts": {},
+  "sessions": {
+    "s_c6497c2eed73cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f29fbe23-e97a-462c-8f5a-e8d3e11f9012",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
