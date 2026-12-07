@@ -398,7 +398,6 @@ impl App {
                 return self.fail(format!("credentials cleared, but reload failed: {error}"));
             }
         }
-        let _ = std::fs::remove_file(self.config_path.with_extension("webhook-state.json"));
         self.credentials = None;
         self.snapshot = Snapshot::default();
         self.ok("harness removed - press p to pair again");
