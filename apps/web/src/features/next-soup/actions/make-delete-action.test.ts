@@ -200,6 +200,33 @@ describe('makeDeleteAction.execute', () => {
       expect(predicate({ id: 'other' })).toBe(false);
     });
 
+    it("drops a trashed thread open beside Mail's list from split history", async () => {
+      mocks.splitManager = {};
+
+      await execute([email]);
+
+      const predicate = mocks.removeHistory.mock.calls[0][1] as (entry: {
+        id: string;
+        entryMetadata?: unknown;
+      }) => boolean;
+      const mail = (threadId?: string) => ({
+        id: 'mail',
+        entryMetadata: {
+          route: {
+            matches: [
+              { id: 'view-mail', params: {} },
+              ...(threadId
+                ? [{ id: 'mail-thread', params: { threadId } }]
+                : []),
+            ],
+          },
+        },
+      });
+      expect(predicate(mail(email.id))).toBe(true);
+      expect(predicate(mail('other'))).toBe(false);
+      expect(predicate(mail())).toBe(false);
+    });
+
     it('still confirms the rest of a mixed selection', async () => {
       const doc = entity('document', { id: 'doc-1' });
 
