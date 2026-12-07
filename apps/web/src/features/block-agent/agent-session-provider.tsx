@@ -172,13 +172,28 @@ export function AgentSessionProvider(
     if (!issued || action.type !== 'prompt') return issued;
     return recordRefusal(issued);
   };
-  // Sent again under a new id, as the composer sends a prompt, and a
-  // refusal is said the way the composer says it.
+  // Sent again under a new id, as the composer sends a prompt. Taken off the
+  // transcript first, so it never shows twice, and put back if the send
+  // fails, so the prompt is never lost; a refusal is said as the composer
+  // says it.
   const retryUndelivered = async (prompt: UndeliveredPrompt) => {
     live.dismissUndelivered(prompt.actionId);
-    const result = await issue(prompt.action);
-    if (result?.isErr() && !result.error.some(isNoRuntimeAccessError))
+    const sent = await sendAgain(prompt);
+    if (sent) return;
+    live.restoreUndelivered(prompt);
+  };
+  const sendAgain = async (prompt: UndeliveredPrompt): Promise<boolean> => {
+    try {
+      const result = await issue(prompt.action);
+      if (!result) return false;
+      if (result.isOk()) return true;
+      if (!result.error.some(isNoRuntimeAccessError))
+        toast.failure('The message could not be sent');
+      return false;
+    } catch {
       toast.failure('The message could not be sent');
+      return false;
+    }
   };
 
   return (

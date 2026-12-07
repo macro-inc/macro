@@ -15,8 +15,8 @@
  * One thing outlives its speculation: a prompt the harness answered as sent
  * that the log never confirms. It is retracted once a later turn is
  * confirmed or the stall window passes, and handed back to the person as
- * undelivered (see {@link AgentSession.subscribeUndelivered}), so it neither
- * sits on the wire forever nor holds the turn open.
+ * undelivered (see {@link PromptDelivery}), so it neither sits on the wire
+ * forever nor holds the turn open.
  *
  * A session opened before is folded twice: first from the raw log the
  * GraphQL cache holds from its last open, so the surface has a transcript
@@ -45,7 +45,6 @@ import {
 import { subscribeSocketSessionStarted } from '@queries/agent-session/queue-sync';
 import { subscribeAgentSessionUpdated } from '@queries/agent-session/session-metadata-sync';
 import type {
-  FoldedMessage,
   FoldedStreamEvent,
   TurnState,
 } from '@service-agent-fold/generated/types';
@@ -67,44 +66,17 @@ import {
   transcriptSize,
 } from './load-telemetry';
 import {
-  frameDelivery,
-  messagesOf,
-  PROMPT_STALL_MS,
-  PromptTrace,
-} from './prompt-telemetry';
+  PromptDelivery,
+  type UndeliveredListener,
+  type UndeliveredPrompt,
+} from './prompt-delivery';
+import { frameDelivery, PromptTrace } from './prompt-telemetry';
 import { createdRecently, forgetSessionCreated } from './recently-created';
 import { publishSessionTurn } from './session-turn';
 import { typedInClientId } from './ui-client';
 
 export type AgentSessionListener = (events: FoldedStreamEvent[]) => void;
-
-/**
- * A prompt this tab sent that the harness answered as sent but the log never
- * confirmed. Its speculation is retracted; this is what is left to show the
- * person, and to send again.
- */
-export type UndeliveredPrompt = {
-  /** The id the harness accepted it under. */
-  actionId: string;
-  /** What was sent. */
-  action: AgentAction;
-  /** The bubble it showed as while it waited, when the fold had folded it. */
-  message: FoldedMessage | undefined;
-};
-
-export type UndeliveredListener = (
-  prompts: readonly UndeliveredPrompt[]
-) => void;
-
-/** A prompt answered as sent, waiting for the log to confirm it. */
-type AwaitedPrompt = {
-  actionId: string;
-  action: AgentAction;
-  /** The newest turn the log had confirmed when the prompt was sent. */
-  confirmedTurn: number;
-  timer: ReturnType<typeof setTimeout>;
-  trace: PromptTrace | undefined;
-};
+export type { UndeliveredPrompt } from './prompt-delivery';
 
 /** The session row and the bot it runs as, once the load resolved. */
 export type AgentSessionRecord = {
@@ -193,22 +165,6 @@ const missing = (errors: { code: string }[]) =>
  */
 function occupiesTurn(action: AgentAction): boolean {
   return action.type === 'prompt' || action.type === 'compact';
-}
-
-/** Whether the log has confirmed the row sent under `actionId`. */
-function confirms(messages: FoldedMessage[], actionId: string): boolean {
-  return messages.some(
-    (message) => !message.pending && message.requestId === actionId
-  );
-}
-
-/** The newest turn the log has confirmed, or -1 before any. */
-function newestConfirmedTurn(messages: FoldedMessage[]): number {
-  let newest = -1;
-  for (const message of messages) {
-    if (!message.pending && message.turn > newest) newest = message.turn;
-  }
-  return newest;
 }
 
 const RESYNC_RETRY_DELAYS_MS = [1_000, 3_000, 10_000];
@@ -304,11 +260,13 @@ export class AgentSession {
   private turn: TurnState = 'idle';
   /** Prompts issued here still waiting for their first output. */
   private readonly prompts = new Set<PromptTrace>();
-  /** Prompts answered as sent that the log has not confirmed yet. */
-  private readonly awaited = new Set<AwaitedPrompt>();
-  /** Prompts given up on, until the person retries or dismisses them. */
-  private undelivered: readonly UndeliveredPrompt[] = [];
-  private readonly undeliveredListeners = new Set<UndeliveredListener>();
+  /** Sent prompts followed until the log confirms them. */
+  private readonly delivery = new PromptDelivery({
+    snapshot: () => this.snapshot(),
+    refresh: () => this.refresh(),
+    retract: (actionId) => this.enqueue({ kind: 'retracted', actionId }),
+    closed: () => this.closed,
+  });
 
   /** The fetched log is folded and live rows go straight in. */
   get loaded(): boolean {
@@ -510,7 +468,7 @@ export class AgentSession {
     }
     if (action.type === 'prompt') {
       fireAndForget(
-        this.awaitConfirmation(accepted, action, trace),
+        this.delivery.follow(accepted, action, trace),
         'agent-session'
       );
     }
@@ -518,127 +476,22 @@ export class AgentSession {
   }
 
   /**
-   * Watch a prompt the harness answered as sent until the log confirms it,
-   * and give it up if it does not.
-   *
-   * "Sent" means the harness handed the prompt on, not that it was logged:
-   * a harness held by no replica drops it, and nothing tells the tab. The
-   * speculation would then wait forever - the last message, its turn
-   * `starting`, the session busy. Two things say it is lost: a later turn
-   * confirmed (the runtime moved on without it), or the stall window
-   * passing with nothing.
-   *
-   * Starts from the fold as it stands, so a confirmation that raced the
-   * POST's answer is already counted.
-   */
-  private async awaitConfirmation(
-    actionId: string,
-    action: AgentAction,
-    trace: PromptTrace | undefined
-  ): Promise<void> {
-    const { messages } = await this.snapshot();
-    if (this.closed || confirms(messages, actionId)) return;
-
-    const awaited: AwaitedPrompt = {
-      actionId,
-      action,
-      confirmedTurn: newestConfirmedTurn(messages),
-      trace,
-      timer: setTimeout(
-        () => fireAndForget(this.giveUp(awaited), 'agent-session'),
-        PROMPT_STALL_MS
-      ),
-    };
-    this.awaited.add(awaited);
-  }
-
-  /**
-   * Settle awaited prompts against fold events: confirmed, they are done; a
-   * later turn confirmed instead, they are lost. An undelivered prompt the
-   * log confirms after all - delivered late - is no longer undelivered.
-   */
-  private followConfirmations(events: FoldedStreamEvent[]): void {
-    if (this.awaited.size === 0 && this.undelivered.length === 0) return;
-    const confirmed = events
-      .flatMap(messagesOf)
-      .filter((message) => !message.pending);
-    if (confirmed.length === 0) return;
-
-    const stillUndelivered = this.undelivered.filter(
-      (prompt) => !confirms(confirmed, prompt.actionId)
-    );
-    if (stillUndelivered.length !== this.undelivered.length) {
-      this.setUndelivered(stillUndelivered);
-    }
-
-    // Its own confirmation is checked first: the batch that confirms the
-    // prompt can carry its turn's reply too.
-    for (const awaited of [...this.awaited]) {
-      if (confirms(confirmed, awaited.actionId)) {
-        this.stopAwaiting(awaited);
-      } else if (
-        confirmed.some((message) => message.turn > awaited.confirmedTurn)
-      ) {
-        fireAndForget(this.giveUp(awaited), 'agent-session');
-      }
-    }
-  }
-
-  private stopAwaiting(awaited: AwaitedPrompt): void {
-    clearTimeout(awaited.timer);
-    this.awaited.delete(awaited);
-  }
-
-  /**
-   * Retract a prompt the log will not confirm, and hand it back as
-   * undelivered. Checked against the fold once more first: the confirmation
-   * may be in a push still on its way to the listeners.
-   */
-  private async giveUp(awaited: AwaitedPrompt): Promise<void> {
-    if (!this.awaited.has(awaited)) return;
-    this.stopAwaiting(awaited);
-    const { messages } = await this.snapshot();
-    if (this.closed || confirms(messages, awaited.actionId)) return;
-
-    awaited.trace?.end('undelivered');
-    const message = messages.find(
-      (candidate) =>
-        candidate.pending && candidate.requestId === awaited.actionId
-    );
-    await this.enqueue({ kind: 'retracted', actionId: awaited.actionId });
-    if (this.closed) return;
-    this.setUndelivered([
-      ...this.undelivered,
-      { actionId: awaited.actionId, action: awaited.action, message },
-    ]);
-  }
-
-  private setUndelivered(prompts: readonly UndeliveredPrompt[]): void {
-    this.undelivered = prompts;
-    for (const listener of this.undeliveredListeners) listener(prompts);
-  }
-
-  /**
    * Prompts this tab sent that never reached the log, in the order they were
    * given up on. The listener is called at once with the current list, and
-   * again whenever it changes.
+   * again whenever it changes. See {@link PromptDelivery}.
    */
   subscribeUndelivered(listener: UndeliveredListener): () => void {
-    this.undeliveredListeners.add(listener);
-    listener(this.undelivered);
-    return () => {
-      this.undeliveredListeners.delete(listener);
-    };
+    return this.delivery.subscribe(listener);
   }
 
-  /** Forget an undelivered prompt: the person dismissed it or sent it again. */
+  /** Stop showing an undelivered prompt: dismissed, or being sent again. */
   dismissUndelivered(actionId: string): void {
-    const remaining = this.undelivered.filter(
-      (prompt) => prompt.actionId !== actionId
-    );
-    if (remaining.length !== this.undelivered.length) {
-      this.setUndelivered(remaining);
-    }
+    this.delivery.dismiss(actionId);
+  }
+
+  /** Show an undelivered prompt again: sending it again failed. */
+  restoreUndelivered(prompt: UndeliveredPrompt): void {
+    this.delivery.restore(prompt);
   }
 
   /**
@@ -759,6 +612,10 @@ export class AgentSession {
       return;
     }
     this.prompts.add(options.trace);
+    fireAndForget(
+      this.delivery.follow(actionId, action, options.trace),
+      'agent-session'
+    );
   }
 
   /** Take back a speculation the log will not confirm. Unknown ids are a no-op. */
@@ -849,10 +706,8 @@ export class AgentSession {
     this.trace.end('released');
     for (const prompt of this.prompts) prompt.end('released');
     this.prompts.clear();
-    for (const awaited of this.awaited) clearTimeout(awaited.timer);
-    this.awaited.clear();
+    this.delivery.release();
     this.listeners.clear();
-    this.undeliveredListeners.clear();
     this.unsubscribeSocket();
     this.unsubscribeUpdated();
     this.unsubscribeReconnected();
@@ -1153,7 +1008,7 @@ export class AgentSession {
         prompt.observe(events, delivery);
         if (prompt.ended) this.prompts.delete(prompt);
       }
-      this.followConfirmations(events);
+      this.delivery.observe(events);
       const projectionStartedAt = performance.now();
       for (const listener of this.listeners) listener(events);
       if (snapshot) {

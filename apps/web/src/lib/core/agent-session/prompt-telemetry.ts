@@ -46,8 +46,9 @@ export type PromptOutcome =
   /** Still waiting at {@link PROMPT_STALL_MS} — reported, not concluded. */
   | 'stalled'
   /**
-   * Answered as sent, but the log never confirmed it: a later turn was
-   * confirmed first, or the stall window passed. The tab took it back.
+   * Answered as sent, but the log never confirmed it and a later turn was
+   * confirmed instead: the tab took it back. One that waits out the stall
+   * window with nothing has already ended as `stalled`.
    */
   | 'undelivered';
 

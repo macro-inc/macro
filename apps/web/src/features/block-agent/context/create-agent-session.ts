@@ -90,6 +90,8 @@ export type AgentSessionHandle = {
   undelivered: Accessor<readonly UndeliveredPrompt[]>;
   /** Forget an undelivered prompt, dismissed or sent again. */
   dismissUndelivered: (actionId: string) => void;
+  /** Show an undelivered prompt again, after sending it again failed. */
+  restoreUndelivered: (prompt: UndeliveredPrompt) => void;
   /**
    * The session's own turn state, read at call time - not reactive. It is
    * ahead of `metadata().turn` by the worker round trip: a prompt just
@@ -460,6 +462,7 @@ export function createAgentSession(
     retract: (actionId) => live()?.retract(actionId),
     undelivered,
     dismissUndelivered: (actionId) => live()?.dismissUndelivered(actionId),
+    restoreUndelivered: (prompt) => live()?.restoreUndelivered(prompt),
     currentTurn: () => untrack(live)?.currentTurn() ?? 'idle',
     applySnapshot: (snapshot) => {
       if (sessionId() !== snapshot.id) return;

@@ -1548,6 +1548,9 @@ describe('AgentSession', () => {
       ]);
       expect(undelivered.map((lost) => lost.actionId)).toEqual([sentId()]);
       expect(live.currentTurn()).toBe('idle');
+      expect(promptSpans()[0].attributes['agent.prompt.outcome']).toBe(
+        'undelivered'
+      );
 
       // A harness that held it after all logs it late: it was delivered.
       fold.pushSession.mockResolvedValueOnce([
@@ -1560,7 +1563,36 @@ describe('AgentSession', () => {
       live.release();
     });
 
-    it('keeps a prompt the log confirms, however long its turn then runs', async () => {
+    it('does not mistake history a load folds after the send for a later turn', async () => {
+      const log = deferred<LogSnapshot>();
+      logSource.fetched.mockReturnValue(log.promise);
+      // Nothing folded yet when the POST answers: the load is still out.
+      fold.readSession.mockResolvedValue({ messages: [], metadata: {} });
+      const live = AgentSession.acquire(SESSION);
+      await live.issue({ type: 'prompt', prompt: 'pick up the new task' });
+      await settle();
+
+      // The fetched log brings three answered turns, then the speculation
+      // held behind it is folded after them.
+      fold.pushSession
+        .mockResolvedValueOnce([
+          {
+            kind: 'replace',
+            messages: [reply(0), reply(1), reply(2)],
+          },
+        ])
+        .mockResolvedValueOnce([
+          { kind: 'new', message: prompt(3, sentId(), true) },
+        ]);
+      log.resolve(logOf([row(1)]));
+      await live.load();
+      await settle();
+
+      expect(retractions()).toEqual([]);
+      live.release();
+    });
+
+    it('keeps a prompt the log confirms, through a model change and however long its turn runs', async () => {
       vi.useFakeTimers();
       onTestFinished(() => {
         vi.useRealTimers();
@@ -1570,11 +1602,36 @@ describe('AgentSession', () => {
       await live.issue({ type: 'prompt', prompt: 'pick up the new task' });
       await vi.advanceTimersByTimeAsync(0);
 
+      // A model change confirmed first takes a turn number of its own, but
+      // rides alongside turns: the runtime has not moved on without it.
       fold.pushSession.mockResolvedValueOnce([
-        { kind: 'update', message: prompt(1, sentId(), false) },
-        { kind: 'new', message: reply(1) },
+        {
+          kind: 'replace',
+          messages: [
+            reply(0),
+            {
+              ...prompt(1, 'model-change', false),
+              parts: [
+                {
+                  kind: 'control',
+                  control: { kind: 'set_model', model: 'sonnet' },
+                  outcome: { kind: 'accepted' },
+                },
+              ],
+            },
+            prompt(2, sentId(), true),
+          ],
+        },
       ]);
       deliver(row(2));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(retractions()).toEqual([]);
+
+      fold.pushSession.mockResolvedValueOnce([
+        { kind: 'update', message: prompt(2, sentId(), false) },
+        { kind: 'new', message: reply(2) },
+      ]);
+      deliver(row(3));
       await vi.advanceTimersByTimeAsync(PROMPT_STALL_MS);
 
       expect(retractions()).toEqual([]);
