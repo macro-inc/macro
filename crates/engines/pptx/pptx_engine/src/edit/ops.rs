@@ -526,7 +526,8 @@ pub enum EditOp {
         slide: u32,
         /// Graphic frame id.
         shape: u32,
-        /// `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,
+        /// `bar` (horizontal bars, what a "bar chart" means), `column`
+        /// (vertical bars), `line`, `pie`, `doughnut`, `area`,
         /// `scatter`, `bubble`, `radar`, `stock`, or `surface`.
         kind: String,
         /// `clustered`, `stacked`, `percentStacked`, or `standard` for bar,

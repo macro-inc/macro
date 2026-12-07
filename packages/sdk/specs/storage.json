@@ -50995,7 +50995,7 @@
               },
               "kind": {
                 "type": "string",
-                "description": "`bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,\n`scatter`, `bubble`, `radar`, `stock`, or `surface`."
+                "description": "`bar` (horizontal bars, what a \"bar chart\" means), `column`\n(vertical bars), `line`, `pie`, `doughnut`, `area`,\n`scatter`, `bubble`, `radar`, `stock`, or `surface`."
               },
               "op": {
                 "type": "string",
@@ -64872,7 +64872,7 @@
               },
               "chartType": {
                 "type": "string",
-                "description": "`bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`."
+                "description": "`bar` (horizontal bars, what a \"bar chart\" means), `column`\n(vertical bars), `line`, `pie`, `doughnut`, or `area`."
               },
               "grouping": {
                 "type": ["string", "null"],

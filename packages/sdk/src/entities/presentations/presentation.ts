@@ -82,8 +82,20 @@ export class PresentationChangedError extends MacroApiError {
  * - Set the deck's look once with `setThemeColors`, `setThemeFonts` and `setBackgroundStyle` instead of coloring shapes one by one.
  * - Show slide numbers, dates and footers only with `setHeaderFooter`, never as text boxes.
  * - Add custom shapes (`addShape`) only for what no layout holds, and add all the slides in one batch.
+ * - When the deck's slides carry their own header bars, logos or footer art (shapes the layout doesn't have), make a new slide by `duplicateSlide` of a similar slide and `setText` its placeholders, not `addSlide` on a bare layout, so it keeps the look.
+ * - A "bar chart" is horizontal bars: chart type `bar`; vertical bars are `column`.
  *
- * The common operations are `setText` (keeps each paragraph's formatting), `replaceText` (find and replace across the deck), `formatText`, `formatParagraphs`, `formatBody`, `setTransform`, `setFill`, `addShape`, `deleteShape`, `addSlide`, `duplicateSlide`, `deleteSlide`, `moveSlide`, `setSlideLayout`, `setNotes`, `setChartData`, `setChartType`, `setThemeColors`, `setThemeFonts` and `setHeaderFooter`. Read `EditOp.<op>` with ReadCodeDocs for the fields of any operation before using it.
+ * The common operations and their fields (`?` optional; ids from `read()`):
+ *
+ * - `setText {slide, shape, text, cell?}`: replace a shape's text, keeping each paragraph's formatting; `\n` separates paragraphs.
+ * - `replaceText {find, replace, slide?, matchCase?, wholeWord?}`: find and replace across the deck.
+ * - `formatText {slide, shape, props: {bold?, italic?, underline?, size?, color?, font?}, start?, end?, cell?}`: the whole shape when no range is given.
+ * - `addSlide {layout?, after?, title?, body?}`: `after` is a slide id; `body` paragraphs separated by `\n`.
+ * - `duplicateSlide {slide}` (the copy follows it), `deleteSlide {slide}`, `moveSlide {slide, to}` (`to` is a 0-based position).
+ * - `setChartData {slide, shape, categories, series: [{name, values}]}` and `setChartType {slide, shape, kind, grouping?}` for a chart `read()` marks editable.
+ * - `setHeaderFooter {slides?, slideNumber?, date?, footer?, footerText?}`: omit `slides` for every slide.
+ *
+ * Others include `formatParagraphs`, `formatBody`, `setTransform`, `setFill`, `addShape`, `deleteShape`, `setSlideLayout`, `setNotes`, `setThemeColors` and `setThemeFonts`: read `EditOp.<op>` with ReadCodeDocs before using one of those.
  *
  * ```typescript
  * export async function main({macro}: CodeContext) {

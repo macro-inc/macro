@@ -9656,7 +9656,8 @@ export type EditOp = {
      */
     grouping?: string | null;
     /**
-     * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,
+     * `bar` (horizontal bars, what a "bar chart" means), `column`
+     * (vertical bars), `line`, `pie`, `doughnut`, `area`,
      * `scatter`, `bubble`, `radar`, `stock`, or `surface`.
      */
     kind: string;
@@ -18281,7 +18282,8 @@ export type NewShape = {
      */
     categories: Array<string>;
     /**
-     * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`.
+     * `bar` (horizontal bars, what a "bar chart" means), `column`
+     * (vertical bars), `line`, `pie`, `doughnut`, or `area`.
      */
     chartType: string;
     /**

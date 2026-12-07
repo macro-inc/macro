@@ -362,7 +362,8 @@ pub enum NewShape {
     /// A chart with an embedded workbook holding its data.
     #[cfg_attr(feature = "openapi", schema(rename_all = "camelCase"))]
     Chart {
-        /// `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`.
+        /// `bar` (horizontal bars, what a "bar chart" means), `column`
+        /// (vertical bars), `line`, `pie`, `doughnut`, or `area`.
         chart_type: String,
         /// `clustered`, `stacked`, `percentStacked`, or `standard` (the type's default when omitted).
         #[serde(default)]

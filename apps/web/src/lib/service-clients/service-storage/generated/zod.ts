@@ -33418,7 +33418,7 @@ export const copyPresentationBody = zod
                         chartType: zod
                           .string()
                           .describe(
-                            '`bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`.'
+                            '`bar` (horizontal bars, what a \"bar chart\" means), `column`\n(vertical bars), `line`, `pie`, `doughnut`, or `area`.'
                           ),
                         grouping: zod
                           .string()
@@ -34338,7 +34338,7 @@ export const copyPresentationBody = zod
                 kind: zod
                   .string()
                   .describe(
-                    '`bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,\n`scatter`, `bubble`, `radar`, `stock`, or `surface`.'
+                    '`bar` (horizontal bars, what a \"bar chart\" means), `column`\n(vertical bars), `line`, `pie`, `doughnut`, `area`,\n`scatter`, `bubble`, `radar`, `stock`, or `surface`.'
                   ),
                 op: zod.enum(['setChartType']),
                 shape: zod
@@ -37589,7 +37589,7 @@ export const editPresentationBody = zod
                         chartType: zod
                           .string()
                           .describe(
-                            '`bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`.'
+                            '`bar` (horizontal bars, what a \"bar chart\" means), `column`\n(vertical bars), `line`, `pie`, `doughnut`, or `area`.'
                           ),
                         grouping: zod
                           .string()
@@ -38509,7 +38509,7 @@ export const editPresentationBody = zod
                 kind: zod
                   .string()
                   .describe(
-                    '`bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,\n`scatter`, `bubble`, `radar`, `stock`, or `surface`.'
+                    '`bar` (horizontal bars, what a \"bar chart\" means), `column`\n(vertical bars), `line`, `pie`, `doughnut`, `area`,\n`scatter`, `bubble`, `radar`, `stock`, or `surface`.'
                   ),
                 op: zod.enum(['setChartType']),
                 shape: zod

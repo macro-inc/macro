@@ -19,7 +19,8 @@ export type EditOpOneOfOnezerofive = {
   /** `clustered`, `stacked`, `percentStacked`, or `standard` for bar,
 column, line, and area charts (kept or the type's default when omitted). */
   grouping?: EditOpOneOfOnezerofiveGrouping;
-  /** `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,
+  /** `bar` (horizontal bars, what a "bar chart" means), `column`
+(vertical bars), `line`, `pie`, `doughnut`, `area`,
 `scatter`, `bubble`, `radar`, `stock`, or `surface`. */
   kind: string;
   op: EditOpOneOfOnezerofiveOp;

@@ -1986,7 +1986,8 @@ export type EditOp =
        */
       shape: number;
       /**
-       * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,
+       * `bar` (horizontal bars, what a "bar chart" means), `column`
+       * (vertical bars), `line`, `pie`, `doughnut`, `area`,
        * `scatter`, `bubble`, `radar`, `stock`, or `surface`.
        */
       kind: string;
@@ -3065,7 +3066,8 @@ export type NewShape =
     }
   | {
       /**
-       * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`.
+       * `bar` (horizontal bars, what a "bar chart" means), `column`
+       * (vertical bars), `line`, `pie`, `doughnut`, or `area`.
        */
       chartType: string;
       /**
@@ -17681,7 +17683,7 @@ export interface CodeGuide {
  *
  * For editable email/calendar drafts, persist them with execution.reviews.create({kind, title, drafts}), then return reviews: [await review.reference()]. This does not send emails or create calendar events. Creation immediately presents a completed PresentReview ACP tool call, even while main continues. "Presented to the user" means saved in the conversation, not approved or sent. The saved cards remain usable after this execution and chat continues. User decisions arrive as typed system events referring to the same review ID. Use GetReview to read final drafts and confirmed outcomes; notifications never authorize repeating an action. To show the user what the program made, changed or found, present a view with await execution.views.present(view). It is checked and drawn at once, while main continues; nothing is saved and nothing comes back. When to present a view, and its format, are in the PresentView schema at the end of this description. Direct human-interactive tools and unsupported SDK operations remain available. Never sleep, call setTimeout or poll inside ExecuteCode to wait for something. To check back later, create a routine with a once trigger due shortly, macro.routines.create({trigger: {type: "once", at}, ...}), whose prompt says what to check and where to report, then finish; it runs within about a second of at.
  *
- * Change the text of existing markdown documents and task bodies in place with the SDK document edit(instructions) method; pass {fast: true} for small edits, because a full edit can take tens of seconds of the execution deadline. Read and edit canvases with document.canvas(). Read, calculate and edit native spreadsheets with macro.documents.spreadsheet(document).
+ * Change the text of existing markdown documents and task bodies in place with the SDK document edit(instructions) method; pass {fast: true} for small edits, because a full edit can take tens of seconds of the execution deadline. Read and edit canvases with document.canvas(). Read, calculate and edit native spreadsheets with macro.documents.spreadsheet(document). Read, build and edit PowerPoint decks with macro.documents.presentation(document): read() for slide and shape ids, one applyEdits batch built from layouts and placeholders, then render() to check.
  *
  * Start every program with a brief comment saying what it does. Do the whole job in as few executions as possible, ideally one: every execution costs a model turn. Put control flow in the program instead of checking in one execution and acting in the next, e.g. if macro.tasks.findSimilar finds no likely duplicate, create the task and return it, else return the matches without creating. Use nested SDK entities, e.g. macro.documents.search(query) is an async iterator and document.content() is a promise. Use for await...of, break, conditions and ordinary TypeScript freely. Batch useful independent work with Promise.all or Promise.allSettled; inspect partial failures and await every started operation. Use bounded concurrency for large inputs. Macro searches (macro.search and every entity's search) are heavy and often take seconds each; the SDK runs at most four at once and queues the rest in call order. Search less rather than one at a time: search several kinds with one macro.search.all(query), passing types only for kinds the user named, don't split one question into near-duplicate queries, and run the independent searches that remain together with Promise.all or Promise.allSettled. Preserve user source scope on every search and retry: macro.documents.search searches documents; macro.email.search searches emails. Read names in batches: macro.initiatives.summaries() and macro.tasks.summaries(tasks) each take one request, while name() on every handle loads each entity separately. Create a task with its initiative, assignees and dueDate in one macro.tasks.create call. Return compact evidence with source IDs, URLs, explicit failures and coverage limits, enough to answer without a follow-up execution; for each item you create or point the user to, return its webUrl() as the URL rather than building one; do not return SDK objects, raw large batches, or claim a stopped iterator is exhaustive.
  *

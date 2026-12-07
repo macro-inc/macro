@@ -16,7 +16,8 @@ import type { NewShapeOneOfOnefiveTitle } from './newShapeOneOfOnefiveTitle';
 export type NewShapeOneOfOnefive = {
   /** Category labels. */
   categories: string[];
-  /** `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`. */
+  /** `bar` (horizontal bars, what a "bar chart" means), `column`
+(vertical bars), `line`, `pie`, `doughnut`, or `area`. */
   chartType: string;
   /** `clustered`, `stacked`, `percentStacked`, or `standard` (the type's default when omitted). */
   grouping?: NewShapeOneOfOnefiveGrouping;
