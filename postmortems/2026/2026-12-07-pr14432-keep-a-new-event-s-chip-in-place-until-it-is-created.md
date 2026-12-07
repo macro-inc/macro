@@ -45,8 +45,11 @@ The calendar page works out which of its events are still being created
 the grid makes those chips neither draggable nor resizable. The hook reads
 `trackCalendarEventCreating`, a tracked form of `isCalendarEventCreating`
 backed by a signal that changes whenever a create starts, lands or fails, so a
-chip becomes movable as soon as its create is answered, on the REST and the
-queued path alike; on the queued path the chip keeps its local id after
+chip becomes movable as soon as its create lands, on the REST and the queued
+path alike. A create normally lands as it is answered; a queued create answered
+without its event lands once the cache can be read for its server id, and its
+chip stays in place until then, since a move would still be refused. On the
+queued path the chip keeps its local id after
 landing, so only the signal tells it. The set changes only when one of the
 page's own events starts or stops being created, so other pages are not
 redrawn.
