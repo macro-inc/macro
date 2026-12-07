@@ -1,0 +1,150 @@
+infra/k8s/observability/cluster/manifests/prod/apps/Application-cluster-autoscaler.yaml
+  s_a17e9ee720e58f::t_42bece2fb4aa16 1-23
+infra/k8s/observability/cluster/modules/default.nix
+  s_a17e9ee720e58f::t_0569add57d6f3d 19-20
+infra/k8s/observability/cluster/manifests/prod/apps/Application-keda.yaml
+  s_a17e9ee720e58f::t_42bece2fb4aa16 1-23
+infra/k8s/observability/cluster/README.md
+  s_a17e9ee720e58f::t_0569add57d6f3d 53,149-161,235-309
+  s_a17e9ee720e58f::t_42bece2fb4aa16 38-40
+  s_a17e9ee720e58f::t_66f277277cbfdd 310
+infra/k8s/observability/cluster/manifests/prod/apps/Application-forgejo-runners.yaml
+  s_a17e9ee720e58f::t_42bece2fb4aa16 1-23
+infra/k8s/observability/cluster/modules/forgejo-runners/cluster-autoscaler.nix
+  s_a17e9ee720e58f::t_d16195c63c9fdb 11
+  s_a17e9ee720e58f::t_d63bb05669fadf 1-10,12-71
+infra/k8s/observability/cluster/modules/forgejo-runners/keda.nix
+  s_a17e9ee720e58f::t_d63bb05669fadf 1-186
+infra/k8s/observability/cluster/modules/forgejo-runners/runners.nix
+  s_a17e9ee720e58f::t_d63bb05669fadf 1-532
+infra/k8s/observability/cluster/env/prod.nix
+  s_a17e9ee720e58f::t_0569add57d6f3d 103-110
+infra/k8s/observability/cluster/charts/autoscaler/cluster-autoscaler/default.nix
+  s_a17e9ee720e58f::t_dacff10e8ff763 1-6
+infra/k8s/observability/cluster/charts/kedacore/keda/default.nix
+  s_a17e9ee720e58f::t_f9f029e9d7dcc3 1-6
+infra/k8s/observability/cluster/manifests/prod/cluster-autoscaler/ClusterRole-cluster-autoscaler.yaml
+  s_a17e9ee720e58f::t_f1b28aa450e16f 1-191
+infra/k8s/observability/cluster/manifests/prod/cluster-autoscaler/ClusterRoleBinding-cluster-autoscaler.yaml
+  s_a17e9ee720e58f::t_1aaa645a484070 1-17
+infra/k8s/observability/cluster/manifests/prod/cluster-autoscaler/Deployment-cluster-autoscaler.yaml
+  s_a17e9ee720e58f::t_ce92be16efadf9 1-80
+infra/k8s/observability/cluster/manifests/prod/cluster-autoscaler/PodDisruptionBudget-cluster-autoscaler.yaml
+  s_a17e9ee720e58f::t_270b591d95f429 1-16
+infra/k8s/observability/cluster/manifests/prod/cluster-autoscaler/Role-cluster-autoscaler.yaml
+  s_a17e9ee720e58f::t_13941c13b8769c 1-27
+infra/k8s/observability/cluster/manifests/prod/cluster-autoscaler/RoleBinding-cluster-autoscaler.yaml
+  s_a17e9ee720e58f::t_d29711b48b0aa2 1-18
+infra/k8s/observability/cluster/manifests/prod/cluster-autoscaler/ServiceAccount-cluster-autoscaler.yaml
+  s_a17e9ee720e58f::t_4db510a7640e3a 1-11
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/ConfigMap-forgejo-runner.yaml
+  s_a17e9ee720e58f::t_5181c9ec25a910 1-7
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/Deployment-forgejo-runner-cache.yaml
+  s_a17e9ee720e58f::t_d37439c6aac644 1-69
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/ExternalSecret-forgejo-runner-cache.yaml
+  s_a17e9ee720e58f::t_6c374ef7a13958 1-22
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/ExternalSecret-forgejo-runner.yaml
+  s_a17e9ee720e58f::t_340fbd0c3b3f90 1-23
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/Namespace-forgejo-runners.yaml
+  s_a17e9ee720e58f::t_7b303daa9b9d64 1-8
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/NetworkPolicy-default-deny.yaml
+  s_a17e9ee720e58f::t_84f68098615089 1-10
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/NetworkPolicy-forgejo-runner-cache.yaml
+  s_a17e9ee720e58f::t_d3afc1b237e2ff 1-19
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/NetworkPolicy-forgejo-runner.yaml
+  s_a17e9ee720e58f::t_86a6df1059d496 1-48
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/PersistentVolumeClaim-forgejo-runner-cache.yaml
+  s_a17e9ee720e58f::t_dd262a216787a4 1-12
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/ScaledJob-forgejo-runner.yaml
+  s_a17e9ee720e58f::t_1dabb67a8d3e6c 1-144
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/Service-forgejo-runner-cache.yaml
+  s_a17e9ee720e58f::t_b68bd1316a09db 1-12
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/ServiceAccount-forgejo-runner-cache.yaml
+  s_a17e9ee720e58f::t_6bcc5a91d6d60a 1-6
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/ServiceAccount-forgejo-runner.yaml
+  s_a17e9ee720e58f::t_8aae7ea2c6029e 1-6
+infra/k8s/observability/cluster/manifests/prod/keda/Certificate-keda-operator-ca.yaml
+  s_a17e9ee720e58f::t_a4d529c1455351 1-26
+infra/k8s/observability/cluster/manifests/prod/keda/Certificate-keda-operator-tls-certificates.yaml
+  s_a17e9ee720e58f::t_6ee4a5effb2ded 1-38
+infra/k8s/observability/cluster/manifests/prod/keda/ClusterRole-keda-operator-minimal-cluster-role.yaml
+  s_a17e9ee720e58f::t_2b53ecab491160 1-37
+infra/k8s/observability/cluster/manifests/prod/keda/ClusterRole-keda-operator-webhook.yaml
+  s_a17e9ee720e58f::t_e295bce374d3e2 1-49
+infra/k8s/observability/cluster/manifests/prod/keda/ClusterRole-keda-operator.yaml
+  s_a17e9ee720e58f::t_dbe1705abed50f 1-133
+infra/k8s/observability/cluster/manifests/prod/keda/ClusterRoleBinding-keda-operator-minimal.yaml
+  s_a17e9ee720e58f::t_43ba77f592e671 1-20
+infra/k8s/observability/cluster/manifests/prod/keda/ClusterRoleBinding-keda-operator-webhook.yaml
+  s_a17e9ee720e58f::t_31716597879078 1-20
+infra/k8s/observability/cluster/manifests/prod/keda/ClusterRoleBinding-keda-operator.yaml
+  s_a17e9ee720e58f::t_f9bfe850deaa10 1-20
+infra/k8s/observability/cluster/manifests/prod/keda/ClusterTriggerAuthentication-forgejo.yaml
+  s_a17e9ee720e58f::t_b0e7dca32c3c99 1-12
+infra/k8s/observability/cluster/manifests/prod/keda/CustomResourceDefinition-cloudeventsources-eventing-keda-sh.yaml
+  s_a17e9ee720e58f::t_16fe1cc843e201 1-149
+infra/k8s/observability/cluster/manifests/prod/keda/CustomResourceDefinition-clustercloudeventsources-eventing-keda-sh.yaml
+  s_a17e9ee720e58f::t_f8c10c2ccbf8fd 1-149
+infra/k8s/observability/cluster/manifests/prod/keda/CustomResourceDefinition-clustertriggerauthentications-keda-sh.yaml
+  s_a17e9ee720e58f::t_8abe9e611ecd63 1-635
+infra/k8s/observability/cluster/manifests/prod/keda/CustomResourceDefinition-scaledjobs-keda-sh.yaml
+  s_a17e9ee720e58f::t_328799de61455e 1-4150
+infra/k8s/observability/cluster/manifests/prod/keda/CustomResourceDefinition-scaledobjects-keda-sh.yaml
+  s_a17e9ee720e58f::t_bc647e964e149b 1-353
+infra/k8s/observability/cluster/manifests/prod/keda/CustomResourceDefinition-triggerauthentications-keda-sh.yaml
+  s_a17e9ee720e58f::t_d0068a40466340 1-632
+infra/k8s/observability/cluster/manifests/prod/keda/Deployment-keda-admission-webhooks.yaml
+  s_a17e9ee720e58f::t_8d59729abfbfba 1-112
+infra/k8s/observability/cluster/manifests/prod/keda/Deployment-keda-operator.yaml
+  s_a17e9ee720e58f::t_ee99a53a47d23b 1-165
+infra/k8s/observability/cluster/manifests/prod/keda/ExternalSecret-keda-forgejo-token.yaml
+  s_a17e9ee720e58f::t_0a1d664b6c5e30 1-22
+infra/k8s/observability/cluster/manifests/prod/keda/Issuer-keda-operator-issuer.yaml
+  s_a17e9ee720e58f::t_69408df630f79d 1-15
+infra/k8s/observability/cluster/manifests/prod/keda/Issuer-keda-operator-selfsigned-issuer.yaml
+  s_a17e9ee720e58f::t_4ed4f79d883c5f 1-14
+infra/k8s/observability/cluster/manifests/prod/keda/Namespace-keda.yaml
+  s_a17e9ee720e58f::t_8181ac72fee2ec 1-10
+infra/k8s/observability/cluster/manifests/prod/keda/NetworkPolicy-api-server.yaml
+  s_a17e9ee720e58f::t_d741e0e1d7bb9b 1-27
+infra/k8s/observability/cluster/manifests/prod/keda/NetworkPolicy-default-deny.yaml
+  s_a17e9ee720e58f::t_a8d88830bdeec1 1-10
+infra/k8s/observability/cluster/manifests/prod/keda/NetworkPolicy-keda-admission-webhooks.yaml
+  s_a17e9ee720e58f::t_a50c173a306508 1-15
+infra/k8s/observability/cluster/manifests/prod/keda/NetworkPolicy-keda-operator.yaml
+  s_a17e9ee720e58f::t_a9847dc42f8176 1-31
+infra/k8s/observability/cluster/manifests/prod/keda/Role-keda-operator-certs.yaml
+  s_a17e9ee720e58f::t_96f61ce4163b12 1-41
+infra/k8s/observability/cluster/manifests/prod/keda/RoleBinding-keda-operator-certs.yaml
+  s_a17e9ee720e58f::t_d0283f88da16f5 1-21
+infra/k8s/observability/cluster/manifests/prod/keda/Service-keda-admission-webhooks.yaml
+  s_a17e9ee720e58f::t_ab6120239f94ca 1-22
+infra/k8s/observability/cluster/manifests/prod/keda/Service-keda-operator.yaml
+  s_a17e9ee720e58f::t_9c76ff60dc459e 1-27
+infra/k8s/observability/cluster/manifests/prod/keda/ServiceAccount-keda-operator.yaml
+  s_a17e9ee720e58f::t_3a942b99d6a500 1-14
+infra/k8s/observability/cluster/manifests/prod/keda/ServiceAccount-keda-webhook.yaml
+  s_a17e9ee720e58f::t_0aa2b7cec729a7 1-14
+infra/k8s/observability/cluster/manifests/prod/keda/ValidatingWebhookConfiguration-keda-admission.yaml
+  s_a17e9ee720e58f::t_d155c99fa49264 1-159
+infra/k8s/observability/cluster/modules/forgejo-runners/default.nix
+  s_a17e9ee720e58f::t_054fad10adcdbe 1-99
+infra/k8s/observability/cluster/scripts/kind-smoke.sh
+  s_a17e9ee720e58f::t_e610459fe29e77 49-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b067b54492a448b7b9d106eecdb6c358d5da51d1",
+  "prompts": {},
+  "sessions": {
+    "s_a17e9ee720e58f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "98d19e0e-871b-4f95-b18d-796e9d389aaa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
