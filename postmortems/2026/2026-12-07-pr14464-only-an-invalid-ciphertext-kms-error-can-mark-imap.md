@@ -43,7 +43,11 @@ check, which a known-good blob passes, so a policy or key failure became
 
 `KmsError` carries a kind; only `InvalidCiphertextException` sets
 `is_invalid_ciphertext()`. `decrypt_document` sends only that kind to the
-canary check. `FakeKms` reports bad ciphertext the same way KMS does.
+canary check. `FakeKms` now classifies as `AwsKms` does in the cases it
+models: a damaged blob or a different encryption context is an invalid
+ciphertext, and a blob it sealed under another key is a refusal
+(`IncorrectKeyException`). Blobs it did not seal are only ever invalid
+ciphertext.
 
 ## How it was found
 

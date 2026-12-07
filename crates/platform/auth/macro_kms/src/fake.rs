@@ -42,7 +42,9 @@ pub struct KmsCall {
 
 /// Behaves like KMS for tests: wraps under a fixed in-memory key with the key
 /// id and encryption context as associated data, so it refuses to decrypt
-/// under any other key or context, exactly as KMS does. Deterministic: nonces
+/// under any other key or context. As KMS does, it answers a blob it sealed
+/// under another key with a refusal (`IncorrectKeyException`) and a damaged
+/// blob or a different context with an invalid-ciphertext error. Deterministic: nonces
 /// and data keys come from a counter. Records every call, and fails the next
 /// calls with errors queued by [`FakeKms::fail_next`].
 ///
@@ -57,6 +59,8 @@ pub struct FakeKms {
 struct FakeState {
     calls: Vec<KmsCall>,
     failures: VecDeque<KmsError>,
+    /// The key each blob this fake produced was sealed under.
+    sealed_under: HashMap<Vec<u8>, String>,
 }
 
 impl Default for FakeKms {
@@ -147,7 +151,11 @@ impl FakeKms {
                 },
             )
             .map_err(|_| KmsError::refused())?;
-        Ok(KmsCiphertext::new([nonce.as_slice(), &wrapped].concat()))
+        let ciphertext = [nonce.as_slice(), &wrapped].concat();
+        self.state()
+            .sealed_under
+            .insert(ciphertext.clone(), key.as_str().to_owned());
+        Ok(KmsCiphertext::new(ciphertext))
     }
 }
 
@@ -172,8 +180,16 @@ impl Kms for FakeKms {
         context: &EncryptionContext,
     ) -> Result<Plaintext, KmsError> {
         self.begin(KmsOperation::Decrypt, key, context)?;
-        // KMS answers a damaged blob, another key's blob or a different
-        // context with InvalidCiphertextException.
+        if self
+            .state()
+            .sealed_under
+            .get(ciphertext.as_bytes())
+            .is_some_and(|sealed| sealed != key.as_str())
+        {
+            return Err(KmsError::refused());
+        }
+        // KMS answers a damaged blob or a different context with
+        // InvalidCiphertextException.
         let (nonce, wrapped) = ciphertext
             .as_bytes()
             .split_first_chunk::<NONCE_LENGTH>()
