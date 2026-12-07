@@ -113,7 +113,8 @@ async function refocusAfterUndo(
   // the keyboard; a soup view takes it from restoreSoupFocus.
   const restoreFocus = soup.restoreFocus ?? restoreSoupFocus;
   const current = soup.focus.id();
-  if (current !== undefined) soup.focus.set(current);
+  const focusRow = soup.restoreRowFocus ?? soup.focus.set;
+  if (current !== undefined) focusRow(current);
   await restoreFocus(
     current === undefined ? undefined : soup.items.get(current)?.original.id
   );
@@ -147,7 +148,7 @@ async function refocusAfterUndo(
   const now = document.activeElement;
   if (keyboard && !keyboard.isConnected) return true;
   if (now !== keyboard && now !== document.body) return true;
-  soup.focus.set(restoreRowId);
+  focusRow(restoreRowId);
   await restoreFocus(listed.original.id);
   return true;
 }
@@ -400,6 +401,7 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
       if (next || hadPartialDeletion) {
         soup.focus.set(next?.id);
       }
+      soup.onEmailTrash?.(trashedIds, next?.original);
       const leftOnRowId = soup.focus.id();
       const isCurrentList = listFocusGuard(soup);
 
