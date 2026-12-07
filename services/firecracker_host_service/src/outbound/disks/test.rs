@@ -177,3 +177,40 @@ async fn a_system_disk_is_cloned_beside_the_others_and_leftovers_go() {
     left.sort();
     assert_eq!(left, ["home.ext4", "rootfs.5.ext4", "rootfs.ext4"]);
 }
+
+#[tokio::test]
+async fn an_xfs_golden_is_deleted_whole_and_an_absent_one_is_fine() {
+    use firecracker_host_api::{GoldenKey, GuestImage};
+
+    use super::{Containers, FileDisks};
+    use crate::domain::ports::{Disks, GoldenDeletion};
+    use crate::outbound::layout::Layout;
+
+    let directory = tempfile::tempdir().unwrap();
+    let layout = Layout::new(
+        directory.path().join("durable"),
+        directory.path().join("images"),
+    );
+    let key = GoldenKey {
+        image: GuestImage::try_new("macro-box/old").unwrap(),
+        vcpus: 2,
+        memory_mib: 2048,
+    };
+    let golden = layout.golden(&key);
+    std::fs::create_dir_all(&golden).unwrap();
+    for name in ["rootfs.ext4", "vmstate", "mem", "ready.json"] {
+        std::fs::write(golden.join(name), b"golden").unwrap();
+    }
+    let disks = FileDisks::new(layout, Containers::Xfs, 1);
+
+    assert_eq!(disks.golden_clones(&key).await.unwrap(), 0);
+    assert_eq!(
+        disks.delete_golden(&key).await.unwrap(),
+        GoldenDeletion::Deleted
+    );
+    assert!(!golden.exists());
+    assert_eq!(
+        disks.delete_golden(&key).await.unwrap(),
+        GoldenDeletion::Deleted
+    );
+}

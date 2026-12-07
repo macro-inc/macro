@@ -525,7 +525,7 @@ A date arriving starts routines with **Task is due** or **Task starts**
 (`task.due`, `task.starting`; see the Routines section of
 [navigation](navigation.md#routines)): at its time, or at 9:00 on its day in the
 task owner's zone without one. The server keeps the dates still ahead in
-`task_date_firings` (`crates/task_date_firings`), whoever wrote them, and
+`task_date_firings` (`crates/projects/tasks/task_date_firings`), whoever wrote them, and
 checks the task again when the moment comes.
 
 Verify dates around midnight and a daylight-saving transition. Check both sort

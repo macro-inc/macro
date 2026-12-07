@@ -1,0 +1,24 @@
+[package]
+name = "agent_code_mode_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_code_mode_core = { workspace = true, default-features = false }
+async-trait = { workspace = true }
+macro_uuid = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true, features = ["json"] }
+agent_session_core = {workspace = true, default-features = false}
+agent_session_outbound = {workspace = true, default-features = false}
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+agent_runtime_protocol_core = {workspace = true, features = ["transport", "utoipa"], default-features = true}
+
+[package.metadata.cargo-shear]
+ignored = ["macro_db_migrator"]

@@ -132,7 +132,8 @@ export const readMyEmail = (
  * A first email to someone outside your team who never mailed you is a
  * dangerous action (contact_outsider): it is refused until a person approves
  * it with confirmWithPeople, then sent with `approval`, the request's id.
- * Replies (replyToMyEmail) and mail to teammates never need one.
+ * Replies (replyToMyEmail) and mail to yourself or to teammates never need
+ * one.
  */
 export const sendMyEmail = async (
   context: SendingContext,
@@ -158,7 +159,8 @@ export const sendMyEmail = async (
   await clearContact(
     context.contact,
     await emailOutsiders(context.contact, [...recipients, ...copied]),
-    approval
+    approval,
+    `email: ${purpose}`
   );
   return filed(
     context,

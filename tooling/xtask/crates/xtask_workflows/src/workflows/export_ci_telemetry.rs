@@ -77,6 +77,7 @@ const OBSERVED_WORKFLOWS: &[&str] = &[
     "iOS Preview",
     "iOS Release Drift",
     "infra code check",
+    "repository checks",
 ];
 // PR bookkeeping that runs on most PR events: labels, statuses, comments and text
 // checks that take seconds, and preview cleanup when a PR closes. Exporting all of it
@@ -91,7 +92,6 @@ const UNOBSERVED_PR_WORKFLOWS: &[&str] = &[
     "CI Gate Reminder",
     "CLA",
     "Cleanup Preview",
-    "PR Postmortem Check",
     "PR Privacy Check",
     "Pull Request",
 ];
