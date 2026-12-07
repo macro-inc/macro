@@ -1856,10 +1856,15 @@ and the `Add property` picker doesn't list it.
 Desktop Discussion at the bottom of Overview uses the shared conversations system.
 Messages appear oldest to newest, with the message input below them. The heading
 collapses the section, and Load earlier messages adds older messages at the top.
+View-only readers see “You have view-only access.” in place of the composer,
+whether the discussion is empty or already has messages.
 On phones, the newest root appears in a two-line card above an avatar group,
 View discussion, and a caret. Avatars come from loaded messages; neither the entry
 nor the Discussion sheet heading shows an overall count. Empty discussions show
-Start a discussion without avatars. Tap to open Discussion at half height; drag
+Start a discussion without avatars when posting is allowed; view-only readers
+see the same muted access notice instead. A discussion with messages still opens
+for viewers, with the notice below the messages in the sheet. Tap to open
+Discussion at half height; drag
 the handle or heading up to full height, back to half, or down to dismiss. The
 thread scrolls independently until its top. Start a discussion also raises the
 keyboard. Typing expands the sheet to full height and keeps it there after the
