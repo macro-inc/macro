@@ -1,6 +1,6 @@
 ---
 pr: 14421
-title: "fix(tasks): keep due-time lengths in English until the date picker is translated"
+title: "fix(tasks): keep the untranslated picker's due-time lengths in English"
 date: 2026-12-06
 area: "tasks"
 crates:
@@ -11,12 +11,12 @@ paths:
   - "apps/web/src/features/property/utils/start-due.test.ts"
   - "apps/web/src/features/property/utils/start-due.ts"
   - "docs/agent-guide/tasks.md"
-  - "postmortems/2026/2026-12-06-pr14421-keep-due-time-lengths-in-english-until-the-date-picker-is-translated.md"
+  - "postmortems/2026/2026-12-06-pr14421-keep-the-untranslated-pickers-due-time-lengths-in-english.md"
 severity: user-facing
 source: written
 ---
 
-# fix(tasks): keep due-time lengths in English until the date picker is translated
+# fix(tasks): keep the untranslated picker's due-time lengths in English
 
 [#14421](https://github.com/macro-inc/macro/pull/14421), merged 2026-12-06.
 
