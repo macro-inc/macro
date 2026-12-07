@@ -12,6 +12,7 @@ path = "src/main.rs"
 aws-sdk-secretsmanager = { workspace = true }
 aws-types = { workspace = true }
 axum = { workspace = true }
+clap = { workspace = true }
 connector_core = { workspace = true }
 connector_defs = { workspace = true }
 connector_inbound = { workspace = true }

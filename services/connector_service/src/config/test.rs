@@ -407,3 +407,21 @@ fn the_ports_differ_and_intervals_are_positive() {
         Some(ConfigError::Zero("DELIVER_INTERVAL_SECS"))
     ));
 }
+
+#[test]
+fn migrate_needs_only_the_database_url() {
+    let env = Env::clear();
+    env.set("ENVIRONMENT", "dev");
+    env.set("CONNECTOR_DATABASE_URL", "postgres://fake/connector");
+    let config = MigrateConfig::from_env().expect("loads without KMS, secrets or tokens");
+    assert!(matches!(config.environment, Environment::Develop));
+    assert_eq!(
+        config.connector_database_url.as_ref(),
+        "postgres://fake/connector"
+    );
+
+    // SAFETY: as in `Env::clear`.
+    unsafe { std::env::remove_var("CONNECTOR_DATABASE_URL") };
+    let error = MigrateConfig::from_env().err().map(|e| e.to_string());
+    assert_eq!(error, Some(missing("CONNECTOR_DATABASE_URL")));
+}

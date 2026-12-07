@@ -111,6 +111,26 @@ impl Config {
     }
 }
 
+/// What `connector_service migrate` loads: the database only, so the
+/// one-off migration task needs no KMS, secrets or token configuration.
+#[derive(macro_config::MacroConfig)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub struct MigrateConfig {
+    /// As in [`Config`].
+    #[macro_config_default(Environment::new_or_prod())]
+    pub environment: Environment,
+    /// The connector database.
+    pub connector_database_url: ConnectorDatabaseUrl,
+}
+
+impl MigrateConfig {
+    /// Loads from `APP_SECRETS_JSON` or the environment; a missing database
+    /// URL is an error naming it.
+    pub fn from_env() -> Result<Self, macro_config::MacroConfigError> {
+        macro_config::ConfigLoader::load::<MigrateConfig>()
+    }
+}
+
 /// Where provider and service secrets come from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SecretsSource {

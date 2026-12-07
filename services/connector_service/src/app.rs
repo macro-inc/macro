@@ -80,6 +80,25 @@ fn ids(settings: &Settings) -> Arc<dyn Ids> {
     }
 }
 
+/// `connector_service migrate`: applies the database migrations and returns.
+/// Reads nothing but the database URL; the boot applies them again, which is
+/// a no-op once they ran.
+pub(crate) async fn migrate(database_url: &str) -> Result<(), Report> {
+    let pool = connect(database_url, 1, DB_ACQUIRE_TIMEOUT).await?;
+    let result = run_migrations(&pool).await;
+    pool.close().await;
+    result
+}
+
+/// Applies every migration not yet applied.
+async fn run_migrations(pool: &PgPool) -> Result<(), Report> {
+    MIGRATOR.run(pool).await.map_err(|e| {
+        report!("running the connector database migrations failed").attach(e.to_string())
+    })?;
+    tracing::info!("connector database migrated");
+    Ok(())
+}
+
 /// Runs the service until a shutdown signal.
 pub(crate) async fn run(settings: Settings) -> Result<(), Report> {
     let aws = macro_aws_config::get_macro_aws_config().await;
@@ -98,10 +117,7 @@ pub(crate) async fn run(settings: Settings) -> Result<(), Report> {
         REFRESH_LOCK_WAIT,
     )
     .await?;
-    MIGRATOR.run(&pool).await.map_err(|e| {
-        report!("running the connector database migrations failed").attach(e.to_string())
-    })?;
-    tracing::info!("connector database migrated");
+    run_migrations(&pool).await?;
 
     let (secrets, service_secrets) = secrets(&settings.secrets, &aws).await?;
     let sealer: Arc<dyn Sealer> = Arc::new(AesSealer::new(&service_secrets.sealer)?);
