@@ -1,9 +1,16 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import {
+  type CDPSession,
+  expect,
+  type Locator,
+  type Page,
+  test,
+} from '@playwright/test';
 import en from '../../../lib/i18n/locales/en';
 import {
   answerCalendar,
   organizedEvent,
   type WireItem,
+  weeklyReview,
 } from './calendar-routes';
 import { LANGUAGES, wordsIn } from './language';
 import { openFixture } from './serve-from-node';
@@ -58,6 +65,7 @@ async function openGrid(
     surface?: 'page';
     now?: string;
     tasks?: boolean;
+    drag?: boolean;
     events?: WireItem[];
   } = {}
 ) {
@@ -65,13 +73,15 @@ async function openGrid(
   await page.clock.setFixedTime(
     new Date(options.now ?? '2030-01-02T15:00:00Z')
   );
-  await answerCalendar(page, {
+  const server = await answerCalendar(page, {
     events: options.events ?? [offsite(), standup()],
   });
   const search = new URLSearchParams({ view });
   if (options.surface) search.set('surface', options.surface);
   if (options.tasks) search.set('tasks', '1');
+  if (options.drag) search.set('drag', '1');
   await openFixture(page, `/grid.html?${search}`);
+  return server;
 }
 
 /** The all-day row's cell for a day of the week, `yyyy-MM-dd`. */
@@ -323,3 +333,215 @@ for (const { locale, messages } of LANGUAGES) {
     });
   });
 }
+
+// Tuesday 10:00 to 11:00, New York time, on a calendar the viewer only reads.
+const readOnlySync = () => {
+  const item = organizedEvent({
+    id: 'event-read-only',
+    title: 'Vendor sync',
+    startsAt: '2030-01-01T15:00:00Z',
+    endsAt: '2030-01-01T16:00:00Z',
+  });
+  item.event.isReadOnly = true;
+  return item;
+};
+
+// Thursday 10:00 to 11:00, New York time: the viewer is a guest the organizer
+// doesn't let change it.
+const guestMeeting = () => {
+  const item = organizedEvent({
+    id: 'event-guest',
+    title: 'Board prep',
+    startsAt: '2030-01-03T15:00:00Z',
+    endsAt: '2030-01-03T16:00:00Z',
+  });
+  item.event.organizerEmail = 'alex@example.com';
+  item.event.viewerCan = {
+    editDetails: false,
+    inviteGuests: false,
+    removeGuests: false,
+    setGuestPolicy: false,
+    rsvp: true,
+    organize: false,
+  };
+  return item;
+};
+
+const LOCKED = {
+  'Vendor sync': en.calendar.timeLockReadOnly,
+  'Board prep': en.calendar.timeLockOrganizerOnly,
+  'Weekly review': en.calendar.timeLockRepeating,
+  Offsite: en.calendar.timeLockOpenEvent,
+};
+
+async function openLockedGrid(page: Page) {
+  const server = await openGrid(page, 'week', {
+    drag: true,
+    events: [readOnlySync(), guestMeeting(), weeklyReview(), offsite()],
+  });
+  await expect(chip(page, 'Vendor sync')).toBeVisible();
+  return server;
+}
+
+const chip = (page: Page, title: string) =>
+  page.locator('.fc-event', { hasText: title });
+
+/** The reason drawn beside the event; a status line reads it out. */
+const reasonBeside = (page: Page, reason: string) =>
+  page.locator('.menu-surface', { hasText: reason });
+
+async function box(locator: Locator) {
+  const found = await locator.boundingBox();
+  if (!found) throw new Error('not on screen');
+  return found;
+}
+
+/** Nothing was opened, moved or sent for the attempt. */
+async function expectNothingSaved(
+  page: Page,
+  server: Awaited<ReturnType<typeof openGrid>>
+) {
+  await expect(
+    page.getByRole('list', { name: 'Moved events' }).getByRole('listitem')
+  ).toHaveCount(0);
+  expect(server.patches).toEqual([]);
+}
+
+test.describe('an event whose time can’t change', () => {
+  // Class web-cal-locked-drag: when this fails, an event the calendar keeps
+  // in place either stops opening on a click, or a drag of it does nothing
+  // visible (or saves), instead of pulling a few pixels, saying why beside
+  // the event and springing back.
+  test('a click still opens it, with no reason shown', async ({ page }) => {
+    const server = await openLockedGrid(page);
+    await chip(page, 'Vendor sync').click();
+
+    await expect(
+      page.getByRole('list', { name: 'Opened events' }).getByRole('listitem')
+    ).toHaveText(['Vendor sync']);
+    await expect(reasonBeside(page, en.calendar.timeLockReadOnly)).toBeHidden();
+    await expectNothingSaved(page, server);
+  });
+
+  for (const [title, reason] of Object.entries(LOCKED)) {
+    test(`a drag of “${title}” says why beside it and springs back`, async ({
+      page,
+    }) => {
+      const server = await openLockedGrid(page);
+      const event = chip(page, title);
+      const start = await box(event);
+      const x = start.x + start.width / 2;
+      const y = start.y + start.height / 2;
+
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 60, y + 80, { steps: 10 });
+
+      const hint = reasonBeside(page, reason);
+      await expect(hint).toBeVisible();
+      await expect(
+        page.getByRole('status').filter({ hasText: reason })
+      ).toHaveCount(1);
+      await expect(event).toHaveCSS('opacity', '0.5');
+      const pulled = await box(event);
+      const shift = Math.hypot(pulled.x - start.x, pulled.y - start.y);
+      expect(shift).toBeGreaterThan(3);
+      expect(shift).toBeLessThanOrEqual(8.5);
+      const beside = await box(hint);
+      expect(
+        beside.x >= pulled.x + pulled.width ||
+          beside.x + beside.width <= pulled.x
+      ).toBe(true);
+
+      await page.mouse.up();
+      await expect.poll(() => box(event)).toEqual(start);
+      await expect(event).toHaveCSS('opacity', '1');
+      await expect(hint).toBeHidden({ timeout: 3_000 });
+      await expect(
+        page.getByRole('list', { name: 'Opened events' }).getByRole('listitem')
+      ).toHaveCount(0);
+      await expectNothingSaved(page, server);
+    });
+  }
+
+  test('a pull on its bottom edge is a drag, not a resize', async ({
+    page,
+  }) => {
+    const server = await openLockedGrid(page);
+    const event = chip(page, 'Vendor sync');
+    await expect(event.locator('.fc-event-resizer')).toHaveCount(0);
+    const start = await box(event);
+    const x = start.x + start.width / 2;
+    const y = start.y + start.height - 2;
+
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 90, { steps: 10 });
+    await expect(
+      reasonBeside(page, en.calendar.timeLockReadOnly)
+    ).toBeVisible();
+    expect((await box(event)).height).toBeCloseTo(start.height, 0);
+
+    await page.mouse.up();
+    await expect.poll(() => box(event)).toEqual(start);
+    await expectNothingSaved(page, server);
+  });
+});
+
+const touch = (
+  cdp: CDPSession,
+  type: 'touchStart' | 'touchMove' | 'touchEnd',
+  point?: { x: number; y: number }
+) =>
+  cdp.send('Input.dispatchTouchEvent', {
+    type,
+    touchPoints: point ? [point] : [],
+  });
+
+test.describe('an event whose time can’t change on a phone', () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test('a long press lifts it, says why in a toast, and lets it go back', async ({
+    page,
+  }) => {
+    const server = await openGrid(page, 'week', {
+      drag: true,
+      events: [readOnlySync()],
+    });
+    const event = chip(page, 'Vendor sync');
+    await expect(event).toBeVisible();
+    const start = await box(event);
+    const point = {
+      x: start.x + start.width / 2,
+      y: start.y + start.height / 2,
+    };
+    const cdp = await page.context().newCDPSession(page);
+
+    await touch(cdp, 'touchStart', point);
+    await expect(event).toHaveCSS('opacity', '0.5', { timeout: 3_000 });
+    await expect(
+      page.getByText(en.calendar.timeLockReadOnly, { exact: true })
+    ).toHaveCount(1);
+    for (const step of [10, 20, 40])
+      await touch(cdp, 'touchMove', { x: point.x, y: point.y + step });
+    const pulled = await box(event);
+    expect(pulled.y - start.y).toBeGreaterThan(3);
+    expect(pulled.y - start.y).toBeLessThanOrEqual(8.5);
+    await touch(cdp, 'touchEnd');
+
+    await expect.poll(() => box(event)).toEqual(start);
+    await expect(event).toHaveCSS('opacity', '1');
+    // One toast for the attempt, and the release doesn't open the event.
+    await expect(
+      page.getByText(en.calendar.timeLockReadOnly, { exact: true })
+    ).toHaveCount(1);
+    await expect(
+      page.getByRole('list', { name: 'Opened events' }).getByRole('listitem')
+    ).toHaveCount(0);
+    await expectNothingSaved(page, server);
+  });
+});

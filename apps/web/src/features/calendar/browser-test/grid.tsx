@@ -1,5 +1,6 @@
 import '@fontsource-variable/inter';
 import '../../../index.css';
+import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import {
   type CalendarOccurrenceQueryRange,
@@ -7,7 +8,7 @@ import {
 } from '@queries/calendar/occurrences';
 import { queryClient } from '@queries/client';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { createSignal, Show } from 'solid-js';
+import { createSignal, For, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { CalendarEmbed } from '../components/CalendarEmbed';
 import {
@@ -62,8 +63,14 @@ const TASK_DUES: CalendarGridTaskDues | undefined =
  * four tasks due: two on Friday 4 January, two on Saturday, one of those
  * overdue.
  */
+// `?drag=1` lets events move as on the calendar page, listing the events
+// opened and the moves the grid asked to save instead of saving them.
+const DRAG = params.get('drag') === '1';
+
 function Fixture() {
   const [range, setRange] = createSignal<CalendarOccurrenceQueryRange>();
+  const [opened, setOpened] = createSignal<string[]>([]);
+  const [moved, setMoved] = createSignal<string[]>([]);
   const data = useCalendarOccurrenceData({ range });
   const settings = {
     initialView: VIEW,
@@ -84,8 +91,21 @@ function Fixture() {
             events={data.visibleEvents()}
             eventsById={data.eventsById()}
             settings={settings}
-            selection={{ color: '#609fe2' }}
+            selection={{
+              color: '#609fe2',
+              onEventSelect: DRAG
+                ? (event) => setOpened((list) => [...list, event.title])
+                : undefined,
+            }}
             onDatesSet={onDatesSet}
+            onEventTimeChange={
+              DRAG
+                ? (change, event) => {
+                    change.revert();
+                    setMoved((list) => [...list, event?.title ?? '']);
+                  }
+                : undefined
+            }
           />
         }
       >
@@ -103,6 +123,15 @@ function Fixture() {
           onDatesSet={onDatesSet}
           taskDues={TASK_DUES}
         />
+      </Show>
+      <Show when={DRAG}>
+        <ul aria-label="Opened events" class="sr-only">
+          <For each={opened()}>{(title) => <li>{title}</li>}</For>
+        </ul>
+        <ul aria-label="Moved events" class="sr-only">
+          <For each={moved()}>{(title) => <li>{title}</li>}</For>
+        </ul>
+        <ToastRegion />
       </Show>
     </main>
   );
