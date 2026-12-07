@@ -10,8 +10,8 @@ function whenIn(timeZone: string, start: string, end: string) {
     start,
     end,
     allDay: false,
-    onStartChange: (value: string) => setRange('start', value),
-    onEndChange: (value: string) => setRange('end', value),
+    onStartChange: (value: string): void => setRange('start', value),
+    onEndChange: (value: string): void => setRange('end', value),
   });
   const when = createRoot(() =>
     createComposerWhen({

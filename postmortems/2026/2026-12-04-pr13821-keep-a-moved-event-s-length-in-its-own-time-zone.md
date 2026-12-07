@@ -20,7 +20,7 @@ source: written
 
 # fix(calendar): keep a moved event's length in its own time zone
 
-[#13821](https://github.com/macro-inc/macro/pull/13821), merged YYYY-MM-DD.
+[#13821](https://github.com/macro-inc/macro/pull/13821), opened 2026-12-04.
 
 ## Symptom
 
