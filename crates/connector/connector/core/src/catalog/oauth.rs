@@ -244,6 +244,17 @@ pub(crate) fn issuing<'a>(
     }
 }
 
+/// A token endpoint's refusal as a fixed kind, for logs: the vendor's own
+/// error text is never logged.
+pub(crate) fn refusal_kind(error: &str) -> &'static str {
+    match error {
+        "invalid_client" => "invalid_client",
+        "unauthorized_client" => "unauthorized_client",
+        "invalid_grant" => "invalid_grant",
+        _ => "other",
+    }
+}
+
 /// `grant_type=refresh_token`, on the client that issued the grant. Keeps
 /// the old refresh token when the server doesn't rotate it. Only
 /// `invalid_grant` means the user's grant is gone; any other refusal
@@ -280,7 +291,10 @@ impl Refresher for RefreshToken {
             )),
             TokenAnswer::Refused(e) if e == "invalid_grant" => Ok(Refreshed::Revoked),
             TokenAnswer::Refused(e) => {
-                tracing::warn!(oauth_error = %e, "the token endpoint refused a refresh");
+                tracing::warn!(
+                    oauth_error = refusal_kind(&e),
+                    "the token endpoint refused a refresh"
+                );
                 Err(Error::Unavailable)
             }
         }

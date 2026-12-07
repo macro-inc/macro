@@ -1960,3 +1960,80 @@ async fn the_check_reports_missing_sections_unknown_aliases_and_cycles() {
         );
     }
 }
+
+// =====================================================================
+// Review fixes
+// =====================================================================
+
+#[tokio::test]
+async fn a_code_is_exchanged_as_the_client_the_consent_was_asked_for() {
+    let net = FakeNet::new(|_| reply(200, r#"{"access_token":"t"}"#));
+    let before = spec(NOTION, &oauth_secrets());
+    let c = Ctx::new();
+    let ctx = c.with(&net);
+    let (url, st) = redirect_of(&before, &ctx).await;
+    assert_eq!(query(&url)["client_id"], "cid");
+    let cb = || callback(&[("state", &query(&url)["state"]), ("code", "c")]);
+
+    // The spec is rebuilt with a rotated client before the browser is back.
+    let rotated = ProviderSecrets {
+        clients: Some(ClientSet {
+            current: client("new-cid", "new-secret", ClientAuth::Basic),
+            retired: vec![client("cid", "csecret", ClientAuth::Basic)],
+        }),
+        keys: BTreeMap::new(),
+    };
+    let after = spec(NOTION, &rotated);
+    let Ok(Advance::Done(grant)) = after.connect.advance(&ctx, st.clone(), cb()).await else {
+        panic!("done")
+    };
+    assert_eq!(grant.client, Some(ClientId("cid".into())));
+    assert_eq!(
+        net.seen()[0].header("authorization"),
+        format!("Basic {}", STANDARD.encode("cid:csecret")),
+        "the code is exchanged as the client it was issued to"
+    );
+
+    // A client the secrets no longer hold: start again, nothing sent.
+    let gone = ProviderSecrets {
+        clients: Some(ClientSet {
+            current: client("new-cid", "new-secret", ClientAuth::Basic),
+            retired: vec![],
+        }),
+        keys: BTreeMap::new(),
+    };
+    let res = spec(NOTION, &gone).connect.advance(&ctx, st, cb()).await;
+    assert!(matches!(res.err(), Some(Error::Invalid(_))));
+    assert_eq!(net.seen().len(), 1);
+}
+
+#[test]
+fn a_token_endpoints_refusal_is_logged_as_a_fixed_kind() {
+    use super::oauth::refusal_kind;
+    assert_eq!(refusal_kind("invalid_client"), "invalid_client");
+    assert_eq!(refusal_kind("unauthorized_client"), "unauthorized_client");
+    assert_eq!(refusal_kind("invalid_grant"), "invalid_grant");
+    for vendor_text in ["http_400", "temporarily_unavailable", "<script>", ""] {
+        assert_eq!(refusal_kind(vendor_text), "other", "{vendor_text:?}");
+    }
+}
+
+#[test]
+fn only_default_scopes_are_listed_so_begin_never_asks_for_a_described_one() {
+    let def = GOOGLE.replace(
+        "scope_descriptions: { email: Your email address }",
+        "scope_descriptions: { email: Your email address, drive: Your files }",
+    );
+    let spec = spec(&def, &oauth_secrets());
+    let listed: Vec<(&str, &str)> = spec
+        .info
+        .scopes
+        .iter()
+        .map(|s| (s.scope.0.as_str(), s.description.as_str()))
+        .collect();
+    assert_eq!(
+        listed,
+        [("openid", "openid"), ("email", "Your email address")],
+        "a described optional scope is not a default"
+    );
+}

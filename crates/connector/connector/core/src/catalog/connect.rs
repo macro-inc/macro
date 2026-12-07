@@ -20,8 +20,8 @@ use super::template::ValueKind;
 use super::{invalid, same, scalar};
 use crate::conventions::oauth_state;
 use crate::model::{
-    ClientSet, ConnectionConfig, Credential, Error, Field as ShownField, FlowState, Grant, Input,
-    Result, Scope, Secret, Step,
+    ClientId, ClientSet, ConnectionConfig, Credential, Error, Field as ShownField, FlowState,
+    Grant, Input, Result, Scope, Secret, Step,
 };
 use crate::ports::outbound::Clock;
 use crate::provider::{Advance, ConnectContext, ConnectMethod};
@@ -85,6 +85,10 @@ struct Flow {
     /// The scopes asked for, in case the server doesn't say what it granted.
     #[serde(default)]
     scopes: Vec<Scope>,
+    /// The client the consent was asked for; the code is exchanged as it,
+    /// even if the provider's current client rotated in between.
+    #[serde(default)]
+    client: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -241,6 +245,7 @@ impl OauthCode {
             state: oauth_state(ctx.session, ctx.ids),
             values,
             scopes,
+            client: Some(self.clients.current.id.0.clone()),
             ..Flow::default()
         };
         let mut url = self.authorize.fill(&flow.values)?;
@@ -292,7 +297,13 @@ impl OauthCode {
         if let Some(v) = &flow.verifier {
             params.push(("code_verifier", v));
         }
-        let client = &self.clients.current;
+        let client = match &flow.client {
+            Some(id) => self
+                .clients
+                .by_id(&ClientId(id.clone()))
+                .ok_or_else(|| invalid("this sign-in's OAuth client is gone; start again"))?,
+            None => &self.clients.current,
+        };
         let tokens = match self
             .token
             .post(&flow.values, client, &params, ctx.http)

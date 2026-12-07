@@ -365,12 +365,9 @@ pub(crate) fn info(def: &ProviderDef) -> Provider {
         }
         _ => &[],
     };
-    let mut scopes: Vec<Scope> = defaults.to_vec();
-    for s in def.scope_descriptions.keys() {
-        if !scopes.iter().any(|d| &d.0 == s) {
-            scopes.push(Scope(s.clone()));
-        }
-    }
+    // Only the defaults: `begin` asks for these when the caller names none,
+    // so a described optional scope must never join them.
+    let scopes: Vec<Scope> = defaults.to_vec();
     Provider {
         id: def.id.clone(),
         name: def.name.clone(),
