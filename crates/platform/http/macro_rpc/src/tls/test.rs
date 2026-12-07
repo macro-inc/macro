@@ -369,11 +369,27 @@ fn internal_rpc_config_uses_doppler_names_and_redacts_credentials() {
 #[cfg(feature = "test-support")]
 #[tokio::test]
 async fn scenario_services_can_authenticate_each_other() {
-    use std::sync::Arc;
-
     let authority = crate::test_support::InternalRpcAuthority::generate().unwrap();
     let server = authority.issue(SERVER).unwrap();
     let client = authority.issue(CLIENT).unwrap();
+    assert_mutual_tls(&server, &client).await;
+}
+
+#[tokio::test]
+#[ignore = "pipe the fake KMS provider credentials from infra/stacks/internal-pki/interop-fixture.ts"]
+async fn kms_provider_leaf_round_trip() {
+    let mut fixture: serde_json::Value = serde_json::from_reader(std::io::stdin()).unwrap();
+    let server = serde_json::from_value(fixture["server"].take()).unwrap();
+    let client = serde_json::from_value(fixture["client"].take()).unwrap();
+    assert_mutual_tls(&server, &client).await;
+}
+
+async fn assert_mutual_tls(
+    server: &super::InternalRpcCredentials,
+    client: &super::InternalRpcCredentials,
+) {
+    use std::sync::Arc;
+
     let server_config = super::server_config(
         &server.ca_bundle_pem,
         &server.certificate_pem,

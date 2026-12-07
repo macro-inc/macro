@@ -39,6 +39,8 @@ pub(crate) struct PathCheckOutputs {
     should_run: JobOutput<Flag>,
     /// Whether a change could affect a service's Doppler config contract.
     doppler_candidates: JobOutput<Flag>,
+    /// Whether RPC TLS or KMS certificate issuance changed.
+    rpc_kms_interop: JobOutput<Flag>,
     /// Whether the GraphQL schema or its compat check changed.
     graphql_schema: JobOutput<Flag>,
     /// The nextest package set: `all`, `none`, or package names.
@@ -54,6 +56,7 @@ pub(crate) const PATH_CHECK: JobHandle<PathCheckOutputs> = JobHandle::new(
     PathCheckOutputs {
         should_run: JobOutput::new("path-check", "should_run"),
         doppler_candidates: JobOutput::new("path-check", "doppler_candidates"),
+        rpc_kms_interop: JobOutput::new("path-check", "rpc_kms_interop"),
         graphql_schema: JobOutput::new("path-check", "graphql_schema"),
         rust_packages: JobOutput::new("path-check", "rust_packages"),
         skip_tests: JobOutput::new("path-check", "skip_tests"),
@@ -71,6 +74,8 @@ struct FilterOutputs {
     should_run: StepOutput<Flag>,
     /// The `doppler_candidates` filter's match.
     doppler_candidates: StepOutput<Flag>,
+    /// The `rpc_kms_interop` filter's match.
+    rpc_kms_interop: StepOutput<Flag>,
     /// The `graphql_schema` filter's match.
     graphql_schema: StepOutput<Flag>,
     /// The `query_data` filter's match.
@@ -85,6 +90,7 @@ const FILTER: StepHandle<FilterOutputs> = StepHandle::new(
     FilterOutputs {
         should_run: StepOutput::new("filter", "should_run"),
         doppler_candidates: StepOutput::new("filter", "doppler_candidates"),
+        rpc_kms_interop: StepOutput::new("filter", "rpc_kms_interop"),
         graphql_schema: StepOutput::new("filter", "graphql_schema"),
         query_data: StepOutput::new("filter", "query_data"),
         suite_changed: StepOutput::new("filter", "suite_changed"),
@@ -211,6 +217,10 @@ pub(crate) fn path_check_against(base: Option<Expr<Str>>) -> Job {
             FILTER.outputs.doppler_candidates.read(),
         )
         .add_output(
+            PATH_CHECK.outputs.rpc_kms_interop.name(),
+            FILTER.outputs.rpc_kms_interop.read(),
+        )
+        .add_output(
             PATH_CHECK.outputs.query_data.name(),
             FILTER.outputs.query_data.read(),
         )
@@ -273,6 +283,11 @@ fn check() -> Job {
         .add_step(steps::code_mode_assets())
         .add_step(cargo_fmt())
         .add_step(cargo_shear())
+        .add_step(
+            Step::new("verify KMS certificates with Rust mTLS")
+                .run(include_str!("scripts/check_rpc_kms_interop.sh"))
+                .if_condition(PATH_CHECK.outputs.rpc_kms_interop.read().is_set()),
+        )
         .add_step(cargo_clippy())
         .add_step(steps::show_sccache_stats())
         .add_step(steps::teardown_nix())
@@ -563,6 +578,10 @@ const FILTERS: &str = indoc::indoc! {r#"
                   - '**/Cargo.toml'
                   - 'tooling/xtask/crates/xtask_doppler_bins/**'
                   - .github/workflows/code_check_cloud_storage.yml
+                rpc_kms_interop:
+                  - 'crates/platform/http/macro_rpc/**'
+                  - 'infra/stacks/internal-pki/**'
+                  - 'tooling/xtask/crates/xtask_workflows/src/workflows/scripts/check_rpc_kms_interop.sh'
                 graphql_schema:
                   - 'static_assets/schema.graphql'
                   - 'tooling/xtask/crates/xtask_graphql_schema_compat/**'
