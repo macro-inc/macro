@@ -51,6 +51,11 @@ pub(crate) enum Seen {
         user: MacroUserId,
         id: SessionId,
     },
+    Confirm {
+        user: MacroUserId,
+        id: SessionId,
+        code: String,
+    },
     List {
         user: MacroUserId,
     },
@@ -177,6 +182,15 @@ impl Connect for Stub {
             id: id.clone(),
         })?;
         Ok(SessionOutcome::Connected(connection(user.clone(), "c-1")))
+    }
+
+    async fn confirm(&self, user: &MacroUserId, id: &SessionId, code: &str) -> Result<Connection> {
+        self.record(Seen::Confirm {
+            user: user.clone(),
+            id: id.clone(),
+            code: code.to_owned(),
+        })?;
+        Ok(connection(user.clone(), "c-1"))
     }
 }
 

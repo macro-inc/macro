@@ -19,6 +19,7 @@
 //! | `POST /connect/{provider}` | `Connect::begin`, a catalog provider | `ConnectOptions` → `ConnectSession` |
 //! | `POST /connect` | `Connect::begin`, an MCP server by URL | `{"mcp_server": url, ...ConnectOptions}` → `ConnectSession` |
 //! | `GET /sessions/{session}` | `Connect::session` | → `SessionOutcome` |
+//! | `POST /sessions/{session}/confirm` | `Connect::confirm` | `{"code": "..."}` (the one-time code from Macro's callback) → `Connection` |
 //! | `GET /connections` | `Connections::list` | → `Vec<Connection>` |
 //! | `GET /connections/{id}` | `Connections::get` | → `Connection` |
 //! | `DELETE /connections/{id}` | `Connections::disconnect` | → 204 |
@@ -63,7 +64,10 @@
 //! Every service error is a status, the `model::Error` as JSON and the
 //! `connector-error` header (its value the error's kind, e.g. `needs_reauth`):
 //! `NotFound` 404, `NeedsReauth` 409, `MissingScope` 403, `RateLimited` 429
-//! with `Retry-After`, `Invalid` 400, `Unavailable` 503. A missing, malformed
+//! with `Retry-After`, `Invalid` 400, `Unavailable` 503. A JSON body that
+//! doesn't parse is `Invalid` with a fixed message (never serde's text, which
+//! can quote the body). The hosted pages answer the same status and headers
+//! with a small HTML page whose text is fixed per kind. A missing, malformed
 //! or refused Macro token is 401 with `WWW-Authenticate: Bearer` and `Invalid`
 //! as the body; only `Unavailable` from `MacroTokens::verify` is answered as
 //! itself (503).
@@ -170,6 +174,7 @@ pub fn private_router(state: EdgeState) -> Router {
         .route("/connect", post(private::begin_mcp_server))
         .route("/connect/{provider}", post(private::begin_provider))
         .route("/sessions/{session_code}", get(private::session))
+        .route("/sessions/{session_code}/confirm", post(private::confirm))
         .route("/connections", get(private::list))
         .route(
             "/connections/{id}",

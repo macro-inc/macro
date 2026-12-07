@@ -5,6 +5,7 @@ use connector_core::model::{
 use http::{Request, StatusCode, header};
 use serde_json::{Value, json};
 
+use crate::private::{NOT_JSON, WRONG_JSON};
 use crate::private_router;
 use crate::test::{
     BOB_TOKEN, OUTAGE_TOKEN, Seen, Stub, alice, assert_service_error, bob, body_bytes, edge, send,
@@ -305,4 +306,100 @@ async fn the_user_comes_only_from_the_token() {
     let seen = stub.seen();
     assert!(matches!(&seen[0], Seen::Begin { user, .. } if user == &bob()));
     assert!(matches!(&seen[1], Seen::List { user } if user == &bob()));
+}
+
+#[tokio::test]
+async fn confirm_passes_the_token_user_and_code_and_answers_the_connection() {
+    let stub = std::sync::Arc::new(Stub::default());
+    let response = send(
+        private_router(edge(&stub)),
+        Request::post("/sessions/s-1/confirm")
+            .header(header::AUTHORIZATION, format!("Bearer {BOB_TOKEN}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json!({"code": "one-time-code"}).to_string()))
+            .unwrap(),
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = json_body(response).await;
+    assert_eq!(body["id"], "c-1");
+    let [Seen::Confirm { user, id, code }] = &stub.seen()[..] else {
+        panic!("expected one confirm");
+    };
+    assert_eq!(user, &bob());
+    assert_eq!(id, &SessionId("s-1".into()));
+    assert_eq!(code, "one-time-code");
+}
+
+#[tokio::test]
+async fn confirm_without_a_token_is_401_and_calls_nothing() {
+    let stub = std::sync::Arc::new(Stub::default());
+    let response = send(
+        private_router(edge(&stub)),
+        Request::post("/sessions/s-1/confirm")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json!({"code": "one-time-code"}).to_string()))
+            .unwrap(),
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(response.headers()[header::WWW_AUTHENTICATE], "Bearer");
+    assert!(stub.seen().is_empty());
+}
+
+#[tokio::test]
+async fn confirm_maps_a_wrong_code_and_a_foreign_session_as_usual() {
+    for (error, status) in [
+        (Error::Invalid("wrong code".into()), StatusCode::BAD_REQUEST),
+        (Error::NotFound, StatusCode::NOT_FOUND),
+    ] {
+        let stub = Stub::failing(error.clone());
+        let response = send(
+            private_router(edge(&stub)),
+            authorized(Request::post("/sessions/s-1/confirm"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({"code": "c"}).to_string()))
+                .unwrap(),
+        )
+        .await;
+        assert_service_error(response, status, &error).await;
+    }
+}
+
+/// A body that isn't the route's JSON is a fixed `Invalid`: serde's text
+/// could quote the body (here, a code) back.
+#[tokio::test]
+async fn a_rejected_body_is_a_fixed_message_that_quotes_nothing() {
+    let cases = [
+        (
+            "application/json",
+            "{\"cod\": \"leaked-secret-value\"}",
+            WRONG_JSON,
+        ),
+        (
+            "application/json",
+            "{\"code\": leaked-secret-value",
+            WRONG_JSON,
+        ),
+        ("text/plain", "leaked-secret-value", NOT_JSON),
+    ];
+    for (content_type, body, message) in cases {
+        let stub = std::sync::Arc::new(Stub::default());
+        let response = send(
+            private_router(edge(&stub)),
+            authorized(Request::post("/sessions/s-1/confirm"))
+                .header(header::CONTENT_TYPE, content_type)
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await;
+
+        let text = String::from_utf8(body_bytes(response).await.to_vec()).unwrap();
+        assert!(!text.contains("leaked"), "{text}");
+        let error: Error = serde_json::from_str(&text).unwrap();
+        assert_eq!(error, Error::Invalid(message.into()));
+        assert!(stub.seen().is_empty());
+    }
 }

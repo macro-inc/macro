@@ -28,8 +28,12 @@ are documented in `src/lib.rs`'s crate docs; keep them current.
   URL names no session to post it back to.
 - The CSP allows the one stylesheet (`templates/page.css`) by its sha256;
   a test checks the rendered `<style>` matches.
-- Never record the user (an email), tokens, bodies, the callback query or a
-  session ID in spans; routes name it `{session_code}` so `url.path` redacts it.
+- Never record the user (an email), tokens, bodies, the callback query, a
+  confirm code or a session ID in spans; routes name it `{session_code}` so
+  `url.path` redacts it.
+- Hosted routes answer errors as `error.html` with fixed text per kind (never
+  the error's message); private routes as JSON. A rejected JSON body is a
+  fixed `Invalid` (`NOT_JSON`/`WRONG_JSON`), never serde's text.
 - `GET /installed` (`core::service::INSTALLED_PATH`) is a static page where a
   marketplace install's stateless callback lands; it calls no port.
 - The housekeeping trigger is not here yet.

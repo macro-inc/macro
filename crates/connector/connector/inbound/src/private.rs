@@ -2,6 +2,7 @@
 //! route makes.
 
 use axum::Json;
+use axum::extract::rejection::JsonRejection;
 use axum::extract::{FromRequest, FromRequestParts, Path, Request, State};
 use axum::response::{IntoResponse, Response};
 use axum_extra::TypedHeader;
@@ -57,13 +58,29 @@ impl FromRequestParts<EdgeState> for VerifiedUser {
 /// axum's plain-text answer.
 pub(crate) struct JsonBody<T>(pub(crate) T);
 
+/// What a request whose body isn't JSON is told.
+pub(crate) const NOT_JSON: &str = "send the body as JSON with Content-Type: application/json";
+/// What a request whose JSON isn't this route's body is told. Fixed: serde's
+/// own text can quote the request body.
+pub(crate) const WRONG_JSON: &str = "the body is not the JSON this route takes";
+
 impl<T: DeserializeOwned, S: Send + Sync> FromRequest<S> for JsonBody<T> {
     type Rejection = Response;
 
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
         match Json::<T>::from_request(request, state).await {
             Ok(Json(value)) => Ok(JsonBody(value)),
-            Err(rejection) => Err(error_response(&Error::Invalid(rejection.body_text()))),
+            Err(rejection) => {
+                let message = match rejection {
+                    JsonRejection::MissingJsonContentType(_) => NOT_JSON,
+                    _ => WRONG_JSON,
+                };
+                tracing::info!(
+                    status = rejection.status().as_u16(),
+                    "refused a request body"
+                );
+                Err(error_response(&Error::Invalid(message.into())))
+            }
         }
     }
 }
@@ -157,6 +174,31 @@ pub(crate) async fn session(
     json(
         StatusCode::OK,
         traced(span, state.connect.session(&user, &id)).await,
+    )
+}
+
+/// The body of `POST /sessions/{session}/confirm`. The code is the flow's
+/// last capability: never logged or recorded (no `Debug`).
+#[derive(Deserialize)]
+pub(crate) struct ConfirmBody {
+    code: String,
+}
+
+/// `POST /sessions/{session}/confirm`: `{"code": "..."}` → `Connection`.
+/// Macro's web app, signed in as the user in the browser that finished the
+/// consent, confirms the flow with the one-time code from its callback.
+/// Neither the session ID nor the code is recorded.
+pub(crate) async fn confirm(
+    State(state): State<EdgeState>,
+    VerifiedUser(user): VerifiedUser,
+    Path(session): Path<String>,
+    JsonBody(body): JsonBody<ConfirmBody>,
+) -> Response {
+    let span = tracing::info_span!("connector.confirm", connector.outcome = Empty);
+    let id = SessionId(session);
+    json(
+        StatusCode::OK,
+        traced(span, state.connect.confirm(&user, &id, &body.code)).await,
     )
 }
 
