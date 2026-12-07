@@ -10,7 +10,7 @@ ledger = ["dep:import_core", "dep:import_outbound"]
 postgres = ["dep:sqlx", "ledger"]
 s3 = ["dep:aws-sdk-s3", "dep:base64", "dep:macro_aws_config", "dep:s3_key", "dep:tokio"]
 sqs = ["dep:aws-sdk-sqs", "dep:macro_queues"]
-search = ["dep:reqwest"]
+search = ["dep:search_processing_rpc"]
 worker = ["dep:tokio"]
 
 [dependencies]
@@ -24,7 +24,7 @@ futures = { workspace = true }
 macro_aws_config = { workspace = true, optional = true }
 macro_queues = { workspace = true, optional = true }
 macro_user_id = { workspace = true }
-reqwest = { workspace = true, optional = true }
+search_processing_rpc = { workspace = true, optional = true }
 rootcause = { workspace = true }
 s3_key = { workspace = true, optional = true }
 serde = { workspace = true }

@@ -18,6 +18,11 @@ struct WorkerProcess(Child);
 
 impl WorkerProcess {
     fn start(config: &ProcessConfig, pool: &PgPool, boundary: &str, search_url: &str) -> Self {
+        // Startup validates PEM. The reserved search port has no peer
+        // because the test completes via the controlled receipt gate below.
+        let rcgen::CertifiedKey { cert, signing_key } =
+            rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).unwrap();
+        let pem = cert.pem();
         let mut database = pool.connect_options().to_url_lossy();
         database
             .query_pairs_mut()
@@ -30,8 +35,11 @@ impl WorkerProcess {
                 .env("UPLOAD_STAGING_BUCKET", &config.bucket)
                 .env("OVERRIDE_SLACK_IMPORT_QUEUE", &config.main)
                 .env("OVERRIDE_SLACK_IMPORT_DLQ", &config.dlq)
-                .env("OVERRIDE_SEARCH_PROCESSING_SERVICE_URL", search_url)
-                .env("INTERNAL_API_KEY", "isolated-process-test")
+                .env("ENVIRONMENT", "local")
+                .env("OVERRIDE_SEARCH_PROCESSING_RPC_URL", search_url)
+                .env("INTERNAL_RPC_CERTIFICATE", &pem)
+                .env("INTERNAL_RPC_PRIVATE_KEY", signing_key.serialize_pem())
+                .env("INTERNAL_RPC_CA_BUNDLE", &pem)
                 .env("SLACK_IMPORT_ENABLED", "true")
                 .env("SLACK_IMPORT_CONCURRENCY", "1")
                 .env("RUST_LOG", "off")
@@ -110,7 +118,7 @@ async fn recover(pool: PgPool, boundary: &str) {
     // Reserve an unused local port so search cannot accidentally hit a real service.
     // Completion is verified below through the explicitly controlled receipt gate.
     let search_listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let search_url = format!("http://{}", search_listener.local_addr().unwrap());
+    let search_url = format!("https://{}", search_listener.local_addr().unwrap());
     let mut process = WorkerProcess::start(&config, &pool, boundary, &search_url);
     timeout(Duration::from_secs(60), async {
         loop {

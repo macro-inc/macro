@@ -57,10 +57,6 @@ fn slack_import_worker_uses_local_resources_and_starts_paused() {
     );
     assert_eq!(env["UPLOAD_STAGING_BUCKET"], "bulk-upload-staging");
     assert_eq!(
-        env["OVERRIDE_SEARCH_PROCESSING_SERVICE_URL"],
-        "http://search-processing-service:8080"
-    );
-    assert_eq!(
         env["OVERRIDE_SEARCH_PROCESSING_RPC_URL"],
         "https://search-processing-service:8446"
     );

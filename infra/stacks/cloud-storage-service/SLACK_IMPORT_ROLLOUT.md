@@ -15,37 +15,30 @@ previews/deployments can create the queues and DSS upload policy without looking
 up a not-yet-provisioned worker Doppler secret. This is a deployment gate, separate
 from the runtime `SLACK_IMPORT_ENABLED` intake flag.
 
-1. Apply the Slack import schema migrations and deploy the scoped search backfill
-   API/index changes first. The stack reads `searchProcessingServiceUrl` from
-   `macro-inc/search-processing-service/<env>`. This is the **processing** API at
-   `/search-processing`, not the search query service used by `SearchServiceClient`.
-2. Register the `slack-import-worker` Doppler project/configs for dev and prod and
-   configure the existing ECS sync convention to AWS Secrets Manager:
-   `/doppler-sync/slack-import-worker/<env>/doppler`.
-3. Register these exact keys in each sync's JSON, with raw configuration values
-   (not names of other Secrets Manager secrets):
+1. Apply the Slack import schema migrations and deploy the search processing
+   gRPC listener. Register its private TCP targets only when the running
+   search processing image serves mTLS on port 8446. Verify the targets are
+   healthy before deploying the caller.
+2. Wire the `slack-import-worker` Doppler project into the ECS sync in each
+   environment at `/doppler-sync/slack-import-worker/<env>/doppler`. The
+   internal PKI stack provides the worker's dedicated leaf, key and CA bundle.
+3. Supply the worker's configuration through the synced `APP_SECRETS_JSON`.
 
    | Key | Initial value |
    | --- | --- |
    | `DATABASE_URL` | Environment's MacroDB proxy URL with the worker's database access |
-   | `INTERNAL_API_KEY` | Same raw internal auth credential accepted by search-processing's backfill API |
+   | `UPLOAD_STAGING_BUCKET` | The bucket that stores staged import archives |
+   | `INTERNAL_RPC_CERTIFICATE` | The worker's internal CA-signed leaf certificate |
+   | `INTERNAL_RPC_PRIVATE_KEY` | The key matching the worker's leaf |
+   | `INTERNAL_RPC_CA_BUNDLE` | The internal CA trust bundle |
    | `SLACK_IMPORT_ENABLED` | `false` |
    | `SLACK_IMPORT_CONCURRENCY` | `1` |
 
-   ECS selects these JSON keys individually using the shared Doppler execution
-   role. It intentionally does **not** inject `APP_SECRETS_JSON`: MacroConfig
-   prioritizes that JSON over plain env vars and would shadow infrastructure
-   wiring. Updating Doppler alone does not update a running task's environment;
-   restart/deploy the worker to pick up changes.
-4. Infrastructure supplies `ENVIRONMENT`, `UPLOAD_STAGING_BUCKET` (bulk-upload's
-   bucket output), `OVERRIDE_SLACK_IMPORT_QUEUE`, `OVERRIDE_SLACK_IMPORT_DLQ`,
-   `OVERRIDE_CONNECTION_GATEWAY_URL`, `OVERRIDE_SEARCH_PROCESSING_SERVICE_URL`,
-   `DD_SERVICE`, and `DD_ENV`. A missing Doppler key fails task start.
-   Document/register the
-   infrastructure-supplied names in Doppler's service configuration inventory,
-   but do not add competing overrides. There is no `SEARCH_SERVICE_URL`
-   dependency. No Slack OAuth/bot credentials are needed.
-5. Ensure private-subnet egress can reach MacroDB, AWS endpoints and the gateway.
+   Updating Doppler requires a new task to pick up changes. The worker
+   derives the search processing RPC address and expected service identity
+   from the environment. No Slack OAuth or bot credentials are needed.
+4. Ensure private-subnet egress can reach MacroDB, AWS endpoints, the gateway,
+   and the private search processing listener on port 8446.
    The task role receives the `SlackImportQueue` worker policy only. That policy
    allows reading Slack staging objects and operating the import main queue and
    DLQ. The worker sends no emails or notifications. The task role does
@@ -111,9 +104,9 @@ named instance use its generated directory and Compose project name
 LocalStack, connection-gateway and search-processing; `--no-deps` avoids rebuilding
 or restarting them. Stop this worker before stopping the rest of the stack.
 
-Local env wiring uses `bulk-upload-staging`, full LocalStack queue URL overrides,
-`http://connection-gateway:8080`, and
-`http://search-processing-service:8080`. The local `INTERNAL_API_KEY` matches
-search-processing's internal auth key. The default worker flag is false unless
-explicitly overridden. Do not inject a deployed
-`APP_SECRETS_JSON` locally.
+Local env wiring uses `bulk-upload-staging`, full LocalStack queue URL
+overrides, and `http://connection-gateway:8080`. The generated Compose override
+supplies the worker leaf, key, and local CA bundle. The local client dials
+`https://search-processing-service:8446` and verifies the search processing
+identity. The worker flag defaults to false. Use the generated local
+configuration for this run.
