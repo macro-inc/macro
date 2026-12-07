@@ -144,6 +144,7 @@ function FindFixture() {
           .querySelector(`[data-find-message="${id}"]`)
           ?.scrollIntoView({ block: 'center' });
       },
+      key: (id) => id,
     }),
     { fallbackFocus: () => messageList?.focus({ preventScroll: true }) }
   );

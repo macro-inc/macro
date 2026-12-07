@@ -17,6 +17,8 @@ type FindBarSource<T> = {
   results: Accessor<T[]>;
   isFetching: Accessor<boolean>;
   navigate: (result: T) => void;
+  /** Names a result across lists, so the current match is kept when the list changes. */
+  key: (result: T) => string;
   validateText?: (text: string) => boolean;
   totalCount?: Accessor<number | undefined>;
   /** When false, `previous()` stops at index 1. Defaults to true. */
@@ -160,26 +162,35 @@ export function createFindBarController<T>(
   const source = makeSource({ isOpen, submittedQuery, activeIndex });
   const validateText = source.validateText ?? ((text) => text.length > 0);
 
-  // Results with no current match, or a new search's, move to the first match.
-  // Results that change under the same search (another page, a refetch, a
-  // list derived again as live updates arrive) keep the current match without
-  // scrolling to it: the person may have scrolled away, and Enter,
+  // The match find last moved to, in the search it moved in.
+  let current: { query: string; key: string; index: number } | undefined;
+  const moveTo = (rs: T[], index: number) => {
+    const result = rs[index - 1];
+    setActiveIndex(index);
+    current = { query: submittedQuery(), key: source.key(result), index };
+    source.navigate(result);
+  };
+
+  // A new search moves to its first match, once the bar shows it. Results that
+  // change under the same search (another page, a refetch, a list derived again
+  // as live updates arrive, or none for a moment) keep the current match
+  // without scrolling to it: the person may have scrolled away, and Enter,
   // Shift+Enter and the arrows move.
-  let navigatedQuery: string | undefined;
   createEffect(
-    on(source.results, (rs) => {
-      if (!isOpen()) return;
-      if (rs.length === 0) {
-        setActiveIndex(0);
+    on([source.results, isOpen], ([rs, open]) => {
+      if (!open) return;
+      const query = submittedQuery();
+      if (current?.query !== query) {
+        current = undefined;
+        if (rs.length === 0) setActiveIndex(0);
+        else moveTo(rs, 1);
         return;
       }
-      if (activeIndex() === 0 || submittedQuery() !== navigatedQuery) {
-        navigatedQuery = submittedQuery();
-        setActiveIndex(1);
-        source.navigate(rs[0]);
-        return;
-      }
-      setActiveIndex(Math.min(activeIndex(), rs.length));
+      const { key } = current;
+      const kept = rs.findIndex((result) => source.key(result) === key);
+      const index = kept >= 0 ? kept + 1 : Math.min(current.index, rs.length);
+      setActiveIndex(index);
+      if (index > 0) current = { query, key: source.key(rs[index - 1]), index };
     })
   );
 
@@ -190,18 +201,14 @@ export function createFindBarController<T>(
     const rs = source.results();
     if (rs.length === 0) return;
     if (activeIndex() >= rs.length && !wrapNext()) return;
-    const i = activeIndex() >= rs.length ? 1 : activeIndex() + 1;
-    setActiveIndex(i);
-    source.navigate(rs[i - 1]);
+    moveTo(rs, activeIndex() >= rs.length ? 1 : activeIndex() + 1);
   };
 
   const previous = () => {
     const rs = source.results();
     if (rs.length === 0) return;
     if (activeIndex() <= 1 && !wrapPrevious()) return;
-    const i = activeIndex() <= 1 ? rs.length : activeIndex() - 1;
-    setActiveIndex(i);
-    source.navigate(rs[i - 1]);
+    moveTo(rs, activeIndex() <= 1 ? rs.length : activeIndex() - 1);
   };
 
   const submit = () => {
@@ -227,6 +234,7 @@ export function createFindBarController<T>(
   };
 
   const close = () => {
+    current = undefined;
     setIsOpen(false);
     setSubmittedQuery('');
     setActiveIndex(0);
