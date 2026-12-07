@@ -1,7 +1,8 @@
 //! The service's client at an MCP authorization server.
 //!
 //! In the MCP spec's order: the service's Client ID Metadata Document when
-//! the authorization server takes one (a public client; nothing stored);
+//! the authorization server takes one (a public client; nothing stored),
+//! unless the definition prefers a registration and the server offers one;
 //! else the client registered at that issuer before (`ClientRegistry`,
 //! which also holds clients an operator registered by hand); else a new
 //! dynamic registration (RFC 7591), made current with `put_if_absent` so
@@ -41,13 +42,33 @@ fn public(id: ClientId) -> OAuthClient {
     }
 }
 
-/// Whether `id` is one of the service's metadata-document URLs: a public
+/// Where Macro Connect served a per-customer metadata document:
+/// `/v1/oauth/clients/{32 lowercase hex}/client-metadata.json`.
+const PARTITIONED_PREFIX: &str = "/v1/oauth/clients/";
+const PARTITIONED_SUFFIX: &str = "/client-metadata.json";
+const PARTITION_LEN: usize = 32;
+
+/// Whether `id` is one of the service's metadata-document URLs (the shared
+/// one, or a per-customer one migrated grants were issued to): a public
 /// client with nothing in the registry. Treating some other https URL with
 /// that path as public only means no secret goes with it.
 fn is_cimd(id: &ClientId) -> bool {
-    Url::parse(&id.0).is_ok_and(|u| {
-        u.scheme() == "https" && u.path() == CLIENT_METADATA_PATH && u.query().is_none()
-    })
+    let Ok(url) = Url::parse(&id.0) else {
+        return false;
+    };
+    if url.scheme() != "https" || url.query().is_some() || url.fragment().is_some() {
+        return false;
+    }
+    let path = url.path();
+    let partition = path
+        .strip_prefix(PARTITIONED_PREFIX)
+        .and_then(|rest| rest.strip_suffix(PARTITIONED_SUFFIX));
+    let is_partition = |p: &str| {
+        p.len() == PARTITION_LEN
+            && p.bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    };
+    path == CLIENT_METADATA_PATH || partition.is_some_and(is_partition)
 }
 
 /// Picks or registers the client new grants at `auth` use.
@@ -56,8 +77,10 @@ pub(crate) async fn client_for(
     http: &dyn Transport,
     callback: &Url,
     auth: &AuthServerMetadata,
+    prefer_registration: bool,
 ) -> Result<OAuthClient> {
-    if auth.client_id_metadata_document_supported {
+    let registers = prefer_registration && auth.registration_endpoint.is_some();
+    if auth.client_id_metadata_document_supported && !registers {
         return Ok(cimd_client(callback));
     }
     let issuer = https("issuer", &auth.issuer)?;

@@ -46,7 +46,7 @@ use crate::provider_def::{AuthDef, ConnectDef, ProviderDef};
 
 pub use server_url::{canonical_server_url, mcp_provider_id, server_url_of};
 
-use connect::{Asks, McpConnect, ServerOf, subdomain_field};
+use connect::{Asks, CatalogAsks, McpConnect, ServerOf, subdomain_field};
 use discovery::Discovery;
 use parts::{McpClassify, McpEndpoints, McpIdentify, McpRefresher, McpRevoker, McpSigner};
 
@@ -62,6 +62,9 @@ pub const CLIENT_ID: &str = crate::conventions::ISSUING_CLIENT_KEY;
 
 /// The `hooks` entry naming a definition's connect variant.
 const CONNECT_HOOK: &str = "connect";
+/// Registers by DCR even where the authorization server takes a metadata
+/// document too (Connect's client there was a registration: `airtable-mcp`).
+const PREFER_REGISTRATION: &str = "mcp_dcr";
 /// Asks for the Zendesk subdomain before MCP authorization.
 const ZENDESK_SUBDOMAIN: &str = "zendesk_subdomain";
 const ZENDESK_SUBDOMAIN_LABEL: &str = "Zendesk subdomain";
@@ -142,13 +145,16 @@ impl Mcp {
     }
 
     /// The spec of a resolved definition whose connect is `mcp_oauth`: the
-    /// server at `api.base_url` + `api.mcp_endpoint`, under `def.id`, asking
-    /// for the definition's scopes and authorize parameters. Plain, so the
+    /// server at `api.base_url` + `api.mcp_endpoint`, under `def.id`. It
+    /// sends what Macro Connect sent: the definition's scopes (else
+    /// `offline_access` alone when the authorization server lists it), the
+    /// server URL as `resource`, and the definition's params. Plain, so the
     /// catalog can swap a part (its own host lock) before sharing it.
     ///
-    /// The `connect` hook `zendesk_subdomain` asks for the tenant's
-    /// subdomain first, which fills `{subdomain}` in `base_url`; without it
-    /// `base_url` can't have placeholders.
+    /// `connect` hooks: `zendesk_subdomain` asks for the tenant's subdomain
+    /// first, which fills `{subdomain}` in `base_url` (without it `base_url`
+    /// can't have placeholders); `mcp_dcr` registers by DCR even where the
+    /// authorization server takes a metadata document.
     pub fn for_def(&self, def: &ProviderDef) -> Result<ProviderSpec> {
         let bad = |why: &str| Error::Invalid(format!("provider {}: {why}", def.id.0));
         let Some(ConnectDef::McpOauth { scopes, params }) = &def.connect else {
@@ -174,6 +180,9 @@ impl Mcp {
                 ));
             }
             None => ServerOf::Fixed(canonical_server_url(&template)?),
+            Some(PREFER_REGISTRATION) if !template.contains('{') => {
+                ServerOf::Fixed(canonical_server_url(&template)?)
+            }
             Some(ZENDESK_SUBDOMAIN) => ServerOf::Subdomain {
                 template,
                 field: subdomain_field(ZENDESK_SUBDOMAIN_LABEL, ZENDESK_SUBDOMAIN_NOTE),
@@ -192,10 +201,12 @@ impl Mcp {
             icon_url,
             scopes: scope_infos(&def.scope_descriptions),
         };
-        let asks = Asks {
+        let asks = Asks::Catalog(CatalogAsks {
             scopes: scopes.clone(),
             params: params.clone(),
-        };
+            prefer_registration: def.hooks.get(CONNECT_HOOK).map(String::as_str)
+                == Some(PREFER_REGISTRATION),
+        });
         Ok(self.spec(info, server, asks))
     }
 

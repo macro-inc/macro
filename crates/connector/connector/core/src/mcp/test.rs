@@ -75,3 +75,11 @@ fn definitions_that_cant_be_mcp_servers_are_refused() {
         );
     }
 }
+
+#[test]
+fn a_root_server_keeps_its_slash_as_the_resource_a_catalog_sends() {
+    // What Connect's rmcp sent: the server URL as `url` serializes it.
+    let server = canonical_server_url("https://mcp.apify.com").unwrap();
+    assert_eq!(server.to_string(), "https://mcp.apify.com/");
+    assert_eq!(server_url::text(&server), "https://mcp.apify.com");
+}
