@@ -1,0 +1,26 @@
+infra/k8s/observability/cluster/scripts/kind-smoke.sh
+  s_0a49920c5a0ace::t_c5a140f773717b 49-52
+infra/k8s/observability/cluster/AGENTS.md
+  s_0a49920c5a0ace::t_d01ad192991ce9 27-28
+  s_0a49920c5a0ace::t_46ae52cf597ee1 25
+  s_0a49920c5a0ace::t_4c834dac380fde 26
+infra/k8s/observability/cluster/README.md
+  s_0a49920c5a0ace::t_0c4b18dc95cd61 37-39,52,142-154,228-302
+  s_0a49920c5a0ace::t_1c0ffe3e90fc55 303
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a623f654f56afad866b968985d1995014dfa1943",
+  "prompts": {},
+  "sessions": {
+    "s_0a49920c5a0ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8ef869e0-826e-469d-a8ec-b6925effb90a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
