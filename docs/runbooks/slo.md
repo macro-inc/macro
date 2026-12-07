@@ -4,8 +4,9 @@ Runbook for the Grafana rules in the `SLOs` folder, built from
 [`slo/objectives.nix`](../../infra/stacks/observability/nixos/grafana-provisioning/slo/objectives.nix)
 ([table](../../infra/stacks/observability/nixos/grafana-provisioning/slo/SLO.md)).
 They are in shadow and never page. The fast-burn rule posts to GoAlert's Notify
-service (the Macro Alerts channel); the slow-burn rule only shows on the SLOs
-dashboard's "SLO burn" list.
+service (the Macro Alerts channel); the slow-burn rule posts nothing and only
+shows in the **On call** dashboard's "SLO burn" list and the SLOs dashboard's
+"SLO alert rules" link.
 
 Each user-facing service has two objectives over a rolling 28 days:
 availability (requests without a 5xx) and latency (requests answered within a

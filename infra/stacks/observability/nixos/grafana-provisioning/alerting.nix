@@ -439,7 +439,9 @@ in
           # SLO burn-rate rules (slo/) are in shadow too: one alert per
           # service, objective and tier, however many of its windows burn.
           # Only the fast tier notifies; the slow tier (the budget gone in
-          # 10 to 28 days) shows on the SLO dashboard.
+          # 10 to 28 days) shows on the On call dashboard's SLO burn list.
+          # A slow-burn alert open in GoAlert when this mute landed gets no
+          # resolve and is closed by hand.
           {
             receiver = "GoAlert notify";
             object_matchers = [
