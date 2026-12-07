@@ -5,9 +5,8 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { ConnectStepOneOf } from './connectStepOneOf';
-import type { ConnectStepOneOfThree } from './connectStepOneOfThree';
 
 /**
  * What the user must do next to connect. It never says whose flow it is.
  */
-export type ConnectStep = ConnectStepOneOf | ConnectStepOneOfThree;
+export type ConnectStep = ConnectStepOneOf;
