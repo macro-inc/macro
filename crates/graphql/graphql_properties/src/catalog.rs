@@ -282,6 +282,12 @@ fn catalog_error(err: PropertiesErr) -> async_graphql::Error {
     properties_error(&err)
 }
 
+/// `err`'s message with `extensions.code` set to `code`.
+fn coded(err: &PropertiesErr, code: &'static str) -> async_graphql::Error {
+    async_graphql::Error::new(err.to_string())
+        .extend_with(|_, extensions| extensions.set("code", code))
+}
+
 /// [`catalog_error`] for a refusal the caller still holds, such as one inside
 /// a writer's report.
 pub(crate) fn properties_error(err: &PropertiesErr) -> async_graphql::Error {
@@ -294,6 +300,17 @@ pub(crate) fn properties_error(err: &PropertiesErr) -> async_graphql::Error {
     };
     let code = match err {
         PropertiesErr::Validation(_) => "BAD_REQUEST",
+        // The codes `task_dependencies::task_property_error` gives these.
+        PropertiesErr::DependencyCycle => return coded(err, "DEPENDENCY_CYCLE"),
+        PropertiesErr::DependencySelfReference => {
+            return coded(err, "DEPENDENCY_SELF_REFERENCE");
+        }
+        PropertiesErr::DependencyAccessDenied => return coded(err, "DEPENDENCY_FORBIDDEN"),
+        PropertiesErr::TaskCompletionBlocked => return coded(err, "TASK_BLOCKED"),
+        PropertiesErr::DependencyContended => {
+            return coded(err, "DEPENDENCY_BUSY")
+                .extend_with(|_, extensions| extensions.set("retryable", true));
+        }
         PropertiesErr::NotFound
         | PropertiesErr::OptionNotFound
         | PropertiesErr::OptionInAnotherDefinition

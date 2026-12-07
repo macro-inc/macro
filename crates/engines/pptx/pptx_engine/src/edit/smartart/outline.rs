@@ -14,6 +14,7 @@ use std::collections::HashMap;
 
 /// A SmartArt graphic's layout.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct SmartArtLayoutOutline {
     /// Layout id (`urn:microsoft.com/office/officeart/2005/8/layout/process1`).
@@ -27,6 +28,7 @@ pub struct SmartArtLayoutOutline {
 
 /// One node of a SmartArt graphic (one bullet of its text pane).
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct SmartArtNodeOutline {
     /// Node id (a GUID), as the SmartArt edits take it.
@@ -58,6 +60,7 @@ pub struct SmartArtNodeOutline {
 
 /// A SmartArt graphic.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct SmartArtOutline {
     /// The layout.

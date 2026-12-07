@@ -7,6 +7,7 @@ import {
   useCalendarGuestInvitesFlag,
   useCalendarInvitationForwardFlag,
 } from '@app/features/calendar/hooks/use-calendar-ui-flag';
+import { CALENDAR_COMPOSER_DOCK_WIDTH } from '@app/features/calendar/primitives/create-calendar-composer-pinning';
 import { createCalendarPanelPlacement } from '@app/features/calendar/primitives/create-calendar-panel-placement';
 import {
   type CalendarEvent,
@@ -572,7 +573,18 @@ function EventDetailsPopover(props: EventDetailsPopoverProps) {
         </Show>
         <Layer depth={3}>
           <Popover.Content
-            class="portal-scope z-modal max-w-[var(--kb-popper-content-available-width)] outline-none"
+            ref={content}
+            class="portal-scope menu-surface z-modal flex w-96 max-w-[var(--kb-popper-content-available-width)] flex-col outline-none"
+            classList={{
+              'rounded-none border-r border-edge shadow-none': docked(),
+            }}
+            style={{
+              height: docked() ? `${dockRect()?.height ?? 0}px` : undefined,
+              width: docked()
+                ? `${dockRect()?.width ?? CALENDAR_COMPOSER_DOCK_WIDTH}px`
+                : undefined,
+              'max-height': `${maxHeight()}px`,
+            }}
             onInteractOutside={(event) => {
               if (pinned()) event.preventDefault();
               else handleOpenEventOutsidePress(event);
@@ -604,21 +616,12 @@ function EventDetailsPopover(props: EventDetailsPopoverProps) {
             <Show when={!docked()}>
               <Popover.Arrow class="fill-surface" />
             </Show>
-            <div
-              ref={content}
-              class="flex w-96 max-w-[calc(100vw-32px)] flex-col overflow-hidden menu-surface"
-              style={{
-                height: docked() ? `${dockRect()?.height ?? 0}px` : undefined,
-                width: docked() ? `${dockRect()?.width ?? 384}px` : undefined,
-                'max-height': `${maxHeight()}px`,
-              }}
-            >
+            <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]">
               <Popover.Title class="sr-only">{props.event.title}</Popover.Title>
               <div
                 class="flex shrink-0 cursor-grab touch-none select-none items-center justify-end gap-1 px-2 pt-2"
                 onPointerDown={drag.start}
               >
-                <div class="min-h-7 flex-1" />
                 <Show when={host}>
                   <Button
                     variant="ghost"
@@ -642,6 +645,7 @@ function EventDetailsPopover(props: EventDetailsPopoverProps) {
                     <SidePanelIcon class="size-4" />
                   </Button>
                 </Show>
+                <div class="min-h-7 flex-1" />
                 <Show when={!props.event.teamProjection}>
                   <CopyButton
                     aria-label={t('calendar.copyEvent')}

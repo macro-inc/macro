@@ -28,6 +28,7 @@ serde_json = { workspace = true }
 sqlx = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+team_types = { workspace = true }
 uuid = { workspace = true }
 entity_access_core = {workspace = true,  default-features = false}
 notification_core = {workspace = true, default-features = false}

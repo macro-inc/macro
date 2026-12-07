@@ -104,6 +104,34 @@ pub trait PropertiesService: Send + Sync + 'static {
         source: Option<PropertyChangeSource>,
     ) -> impl Future<Output = Result<EntityPropertyWithDefinition, PropertiesErr>> + Send;
 
+    /// Set one assignment and retain the exact reciprocal endpoints from its transaction.
+    fn set_entity_property_with_effects(
+        &self,
+        access: &EditReceipt,
+        property_definition_id: Uuid,
+        value: Option<SetPropertyValue>,
+        source: Option<PropertyChangeSource>,
+    ) -> impl Future<Output = Result<super::model::EntityPropertyMutation, PropertiesErr>> + Send;
+
+    /// Update a viewable blocker after authorizing Edit on each changed blocked task.
+    /// Other property setters retain their Edit-only primary capability.
+    fn set_task_blocking_with_effects(
+        &self,
+        access: &ViewReceipt,
+        value: Option<SetPropertyValue>,
+        source: Option<PropertyChangeSource>,
+    ) -> impl Future<Output = Result<super::model::EntityPropertyMutation, PropertiesErr>> + Send;
+
+    /// Apply a dependency delta without replacing concurrent unrelated edges.
+    fn apply_task_dependency_delta(
+        &self,
+        access: &ViewReceipt,
+        primary_edit: Option<&EditReceipt>,
+        property_definition_id: Uuid,
+        delta: super::model::TaskDependencyDelta,
+        source: Option<PropertyChangeSource>,
+    ) -> impl Future<Output = Result<super::model::EntityPropertyMutation, PropertiesErr>> + Send;
+
     /// Refuse, before a task or project exists, Assignees its creator
     /// couldn't then set on it: more than one agent, or an agent `acting_user`
     /// can't use (none when a bot creates for a team or channel). Lets

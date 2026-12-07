@@ -1,3 +1,7 @@
+import {
+  resolveTaskStatusId,
+  TaskStatusIcon,
+} from '@core/component/TaskStatusIcon';
 import CalendarIcon from '@icon/system/regular/calendar.svg';
 import ProjectIcon from '@icon/system/regular/cube.svg';
 import { Property } from '@property';
@@ -5,6 +9,7 @@ import { AssigneeAvatar } from '@property/agent-assignee/AgentPortrait';
 import { PropertyValueIcon } from '@property/component/propertyValue/PropertyValueIcon';
 import { UserFilterActions } from '@property/component/UserFilterActions';
 import type { PropertySaveFn } from '@property/core/context';
+import { isOpenStatus } from '@property/core/task-dependencies';
 import { PropertyEmptyIcon } from '@property/extractors/PropertyEmpty';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property as PropertyValue } from '@property/types';
@@ -13,6 +18,7 @@ import {
   getSelectValues,
   hasValue,
 } from '@property/utils/typeGuards';
+import { TaskDependencyHoverCard } from '@property/views/task-dependency-hover-card';
 import { Match, Show, Switch } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 
@@ -82,6 +88,7 @@ export function TaskBoardProperty(props: {
   property: PropertyValue;
   taskId: string;
   canEdit: boolean;
+  blocked?: boolean;
   iconOnly?: boolean;
   onSave: PropertySaveFn;
   dueDateUrgency?: 'danger' | 'warning';
@@ -163,6 +170,31 @@ export function TaskBoardProperty(props: {
                       }}
                     />
                   </Match>
+                  <Match
+                    when={
+                      shown().propertyDefinitionId ===
+                        SYSTEM_PROPERTY_IDS.STATUS && hasSelectIcon()
+                    }
+                  >
+                    <TaskDependencyHoverCard
+                      taskId={props.taskId}
+                      disabled={
+                        !props.blocked ||
+                        !isOpenStatus(
+                          resolveTaskStatusId(getSelectValues(shown())[0])
+                        )
+                      }
+                      class="size-3 shrink-0"
+                    >
+                      <TaskStatusIcon
+                        statusId={getSelectValues(shown())[0]}
+                        blocked={props.blocked}
+                        size="fill"
+                        badgeSize="sm"
+                        decorative
+                      />
+                    </TaskDependencyHoverCard>
+                  </Match>
                   <Match when={hasSelectIcon()}>
                     <Property.Icon
                       property={shown()}
@@ -196,6 +228,7 @@ export function TaskBoardProperty(props: {
             <Dynamic
               component={props.editor ?? Property.PopoverEditor}
               entitySelfFilter={{ entityType: 'TASK', blockId: props.taskId }}
+              taskId={props.taskId}
             />
           </>
         );

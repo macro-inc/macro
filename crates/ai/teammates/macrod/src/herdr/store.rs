@@ -47,20 +47,33 @@ impl Store {
         Ok(record)
     }
 
-    /// Every valid record; unreadable or mismatched files are skipped.
-    pub fn list(&self) -> Vec<Record> {
-        let Ok(entries) = std::fs::read_dir(self.0.join("sessions")) else {
-            return Vec::new();
+    /// Every valid record. No sessions directory means no sessions; a
+    /// record that cannot be read is logged and skipped, so one bad file
+    /// does not hide the others.
+    pub fn list(&self) -> std::io::Result<Vec<Record>> {
+        let entries = match std::fs::read_dir(self.0.join("sessions")) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error),
         };
-        entries
-            .flatten()
-            .filter_map(|entry| {
-                let path = entry.path();
-                if path.extension()? != "json" {
-                    return None;
-                }
-                self.load(path.file_stem()?.to_str()?).ok()
-            })
-            .collect()
+        let mut records = Vec::new();
+        for entry in entries {
+            let path = entry?.path();
+            if path.extension().is_none_or(|extension| extension != "json") {
+                continue;
+            }
+            let Some(id) = path.file_stem().and_then(|stem| stem.to_str()) else {
+                continue;
+            };
+            match self.load(id) {
+                Ok(record) => records.push(record),
+                Err(error) => tracing::warn!(
+                    file = %path.display(),
+                    kind = %error.kind(),
+                    "skipped a native session record that could not be read"
+                ),
+            }
+        }
+        Ok(records)
     }
 }
