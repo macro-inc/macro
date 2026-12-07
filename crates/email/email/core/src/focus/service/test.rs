@@ -12,8 +12,8 @@ use uuid::Uuid;
 use super::*;
 use crate::focus::models::{
     CalendarPart, CheckOutcome, DueDateInput, FocusCategory, FocusCheck, FocusInbox,
-    FocusInboxOwner, FocusMail, FocusMessage, FocusThread, SentNote, StaleCursor, StalePage,
-    StalePhase, StaleQuery, StoredClassification, ThreadDates,
+    FocusInboxOwner, FocusInboxProgress, FocusMail, FocusMessage, FocusThread, SentNote,
+    StaleCursor, StalePage, StalePhase, StaleQuery, StoredClassification, ThreadDates,
 };
 
 /// The owner of most test threads, and the one inbox they live in.
@@ -22,6 +22,9 @@ const INBOX: Uuid = Uuid::from_u128(0xf0c5);
 
 /// An inbox and the senders the owner wrote to.
 type Recheck = (Uuid, Vec<String>);
+
+/// An inbox a stale-thread read was given, and its `mail_since`.
+type MailSinceRead = (Uuid, Option<DateTime<Utc>>);
 
 #[derive(Clone, Default)]
 struct FakeStore {
@@ -38,8 +41,8 @@ struct FakeStore {
     checks: Arc<Mutex<HashMap<Uuid, FocusCheck>>>,
     /// The senders of each recheck, by inbox.
     rechecks: Arc<Mutex<Vec<Recheck>>>,
-    /// Inboxes holding Focus.
-    focus_inboxes: Arc<Mutex<Vec<FocusInboxOwner>>>,
+    /// What the worker has stored of each inbox's fill and reads.
+    progress: Arc<Mutex<Vec<FocusInboxProgress>>>,
     /// Every connected inbox.
     syncing: Arc<Mutex<Vec<FocusInboxOwner>>>,
     /// The users other than its owner each inbox is linked to.
@@ -56,8 +59,10 @@ struct FakeStore {
     /// Classifications saved before each stale read, in the order read.
     saved_before_reads: Arc<Mutex<Vec<usize>>>,
     /// The `mail_since` each stale-thread read was given, by inbox.
-    mail_since_reads: Arc<Mutex<Vec<(Uuid, Option<DateTime<Utc>>)>>>,
+    mail_since_reads: Arc<Mutex<Vec<MailSinceRead>>>,
     mail_reads: Arc<Mutex<usize>>,
+    /// Fail every thread mail read, as a database error does.
+    failing_mail: Arc<Mutex<bool>>,
     /// The cutoff each list read was given.
     waiting_before: Arc<Mutex<Vec<DateTime<Utc>>>>,
     read_at: Arc<Mutex<Vec<DateTime<Utc>>>>,
@@ -91,6 +96,54 @@ impl FakeStore {
             ..inbox.clone()
         }
     }
+
+    /// What is stored of inbox `link_id`.
+    fn progress_of(&self, link_id: Uuid) -> Option<FocusInboxProgress> {
+        self.progress
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|row| row.inbox.link_id == link_id)
+            .cloned()
+    }
+
+    /// Change the stored row of inbox `link_id`, if there is one.
+    fn update_progress(&self, link_id: Uuid, change: impl FnOnce(&mut FocusInboxProgress)) {
+        if let Some(row) = self
+            .progress
+            .lock()
+            .unwrap()
+            .iter_mut()
+            .find(|row| row.inbox.link_id == link_id)
+        {
+            change(row);
+        }
+    }
+
+    /// Store a row for `link_id` if there is none, as the upserts do.
+    fn ensure_progress(&self, link_id: Uuid) {
+        let mut progress = self.progress.lock().unwrap();
+        if progress.iter().all(|row| row.inbox.link_id != link_id) {
+            let owner = self
+                .syncing
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|inbox| inbox.link_id == link_id)
+                .map_or_else(|| owner(OWNER), |inbox| inbox.owner.clone());
+            progress.push(FocusInboxProgress {
+                inbox: FocusInboxOwner {
+                    link_id,
+                    owner,
+                    delegates: Vec::new(),
+                },
+                top_filled_at: None,
+                filled_at: None,
+                full_read_at: None,
+                read_at: None,
+            });
+        }
+    }
 }
 
 impl FocusStore for FakeStore {
@@ -116,6 +169,9 @@ impl FocusStore for FakeStore {
 
     async fn thread_mail(&self, inbox: &FocusInbox) -> Result<FocusMail, Report> {
         *self.mail_reads.lock().unwrap() += 1;
+        if *self.failing_mail.lock().unwrap() {
+            return Err(rootcause::report!("connection reset"));
+        }
         let threads = self.threads.lock().unwrap();
         let thread = threads.get(&inbox.thread_id).expect("inbox read first");
         Ok(FocusMail {
@@ -270,9 +326,58 @@ impl FocusStore for FakeStore {
         Ok(rechecked)
     }
 
-    async fn inboxes_with_focus(&self) -> Result<Vec<FocusInboxOwner>, Report> {
-        let inboxes = self.focus_inboxes.lock().unwrap().clone();
-        Ok(inboxes.iter().map(|inbox| self.linked(inbox)).collect())
+    async fn inbox_progress(&self) -> Result<Vec<FocusInboxProgress>, Report> {
+        let progress = self.progress.lock().unwrap().clone();
+        Ok(progress
+            .into_iter()
+            .map(|row| FocusInboxProgress {
+                inbox: self.linked(&row.inbox),
+                ..row
+            })
+            .collect())
+    }
+
+    async fn inbox_top_filled(&self, link_id: Uuid, at: DateTime<Utc>) -> Result<(), Report> {
+        self.ensure_progress(link_id);
+        self.update_progress(link_id, |row| row.top_filled_at = Some(at));
+        Ok(())
+    }
+
+    async fn inbox_filled(
+        &self,
+        link_id: Uuid,
+        at: DateTime<Utc>,
+        full_read_at: Option<DateTime<Utc>>,
+    ) -> Result<(), Report> {
+        self.ensure_progress(link_id);
+        self.update_progress(link_id, |row| {
+            row.top_filled_at = row.top_filled_at.or(Some(at));
+            row.filled_at = Some(at);
+            row.full_read_at = full_read_at;
+            row.read_at = Some(at);
+        });
+        Ok(())
+    }
+
+    async fn inbox_read(
+        &self,
+        link_id: Uuid,
+        read_at: DateTime<Utc>,
+        full_read_at: Option<DateTime<Utc>>,
+    ) -> Result<(), Report> {
+        self.update_progress(link_id, |row| {
+            row.read_at = Some(read_at);
+            row.full_read_at = full_read_at.or(row.full_read_at);
+        });
+        Ok(())
+    }
+
+    async fn forget_inboxes(&self, link_ids: &[Uuid]) -> Result<(), Report> {
+        self.progress
+            .lock()
+            .unwrap()
+            .retain(|row| !link_ids.contains(&row.inbox.link_id));
+        Ok(())
     }
 
     async fn syncing_inboxes(&self) -> Result<Vec<FocusInboxOwner>, Report> {
@@ -566,11 +671,11 @@ fn insert(store: &FakeStore, thread: FocusThread) -> Uuid {
 }
 
 /// Mark `thread_ids` stale, all last active at `latest_at`, each in its
-/// thread's inbox (the test inbox for a thread that doesn't exist), and list
-/// those inboxes as holding Focus, so the sweep covers them.
+/// thread's inbox (the test inbox for a thread that doesn't exist), and store
+/// those inboxes as filled and never read since, so the sweep covers them.
 fn set_stale(store: &FakeStore, thread_ids: &[Uuid], latest_at: DateTime<Utc>) {
     let threads = store.threads.lock().unwrap();
-    let mut focus_inboxes = store.focus_inboxes.lock().unwrap();
+    let mut progress = store.progress.lock().unwrap();
     *store.stale.lock().unwrap() = thread_ids
         .iter()
         .map(|&thread_id| {
@@ -579,12 +684,12 @@ fn set_stale(store: &FakeStore, thread_ids: &[Uuid], latest_at: DateTime<Utc>) {
                 .map_or((INBOX, owner(OWNER)), |thread| {
                     (thread.link_id, thread.owner.clone())
                 });
-            if !focus_inboxes.iter().any(|inbox| inbox.link_id == link_id) {
-                focus_inboxes.push(FocusInboxOwner {
+            if !progress.iter().any(|row| row.inbox.link_id == link_id) {
+                progress.push(filled_inbox(FocusInboxOwner {
                     link_id,
                     owner: owner_id,
                     delegates: Vec::new(),
-                });
+                }));
             }
             (
                 link_id,
@@ -595,6 +700,18 @@ fn set_stale(store: &FakeStore, thread_ids: &[Uuid], latest_at: DateTime<Utc>) {
             )
         })
         .collect();
+}
+
+/// `inbox` as stored once filled a day ago, before any sweep read it.
+fn filled_inbox(inbox: FocusInboxOwner) -> FocusInboxProgress {
+    let filled_at = Utc::now() - Duration::days(1);
+    FocusInboxProgress {
+        inbox,
+        top_filled_at: Some(filled_at),
+        filled_at: Some(filled_at),
+        full_read_at: None,
+        read_at: None,
+    }
 }
 
 fn noon() -> DateTime<Utc> {
@@ -855,7 +972,7 @@ async fn sweep_covers_only_inboxes_whose_owner_is_in_the_rollout() {
     let their_inbox = theirs.link_id;
     let theirs = insert(&store, theirs);
     set_stale(&store, &[ours, theirs], noon());
-    assert_eq!(store.focus_inboxes.lock().unwrap().len(), 2);
+    assert_eq!(store.progress.lock().unwrap().len(), 2);
 
     let report = service(&store, &classifier, &enrolled())
         .sweep(Duration::days(30), 100)
@@ -1157,34 +1274,34 @@ async fn a_phase_that_cannot_be_read_counts_though_the_sweep_stops_in_another() 
 }
 
 #[tokio::test]
-async fn sweep_covers_an_inbox_seen_in_the_rollout_before_it_holds_focus() {
+async fn sweep_leaves_an_inbox_not_yet_filled_to_the_backfill() {
     let store = FakeStore::default();
-    let classifier = FakeClassifier::answering(Err(FocusClassifierError::Rejected));
+    let classifier = FakeClassifier::answering(Ok(relevant()));
     let enrollment = enrolled();
     let service = service(&store, &classifier, &enrollment);
-    let first = insert(&store, thread(OWNER));
-    let older = insert(&store, thread(OWNER));
-    // Mail arrives: the inbox joins the sweep though nothing in it is Focus yet.
-    service.classify_thread(first).await.unwrap();
     store.stale.lock().unwrap().push((
         INBOX,
         StaleThread {
-            thread_id: older,
+            thread_id: insert(&store, thread(OWNER)),
             latest_at: noon(),
         },
     ));
-    assert!(store.focus_inboxes.lock().unwrap().is_empty());
 
-    let report = service.sweep(Duration::days(30), 100).await.unwrap();
-    assert_eq!((report.inboxes, report.failed), (1, 1));
-
-    // The owner leaves the rollout: the next sweep drops the inbox.
-    enrollment.leave(OWNER);
-    let report = service.sweep(Duration::days(30), 100).await.unwrap();
-    assert_eq!(report.inboxes, 0);
-    enrollment.enroll(OWNER);
+    // Enrolled, with mail, but neither started nor only topped by the backfill.
     let report = service.sweep(Duration::days(30), 100).await.unwrap();
     assert_eq!(report, SweepReport::default());
+    service.top_filled(INBOX, Utc::now()).await.unwrap();
+    let report = service.sweep(Duration::days(30), 100).await.unwrap();
+    assert_eq!(report, SweepReport::default());
+    assert!(store.stale_reads.lock().unwrap().is_empty());
+
+    // Filled: the sweep takes it over.
+    service
+        .filled(INBOX, Utc::now(), &SweepReport::default())
+        .await
+        .unwrap();
+    let report = service.sweep(Duration::days(30), 100).await.unwrap();
+    assert_eq!((report.inboxes, report.classified), (1, 1));
 }
 
 #[tokio::test]
@@ -1311,8 +1428,8 @@ async fn a_noise_thread_is_read_once_until_new_mail_or_the_owner_writes_to_its_s
         CheckOutcome::NotSignal
     );
 
-    // Started again with nothing in memory: the check holds, so the thread
-    // isn't read, even in full.
+    // Started again with nothing in memory and a full read due: the check
+    // holds, so the thread isn't read, even in full.
     let restarted = FocusService::new(
         store.clone(),
         FakeProfiles(None, None),
@@ -1321,6 +1438,9 @@ async fn a_noise_thread_is_read_once_until_new_mail_or_the_owner_writes_to_its_s
         FakeDueDates::answering(DueDateAnswer::Finds(ThreadDates::default())),
         enrolled(),
     );
+    for row in store.progress.lock().unwrap().iter_mut() {
+        row.full_read_at = None;
+    }
     let report = restarted.sweep(Duration::days(30), 100).await.unwrap();
     assert_eq!((report.inboxes_read_in_full, report.candidates), (1, 0));
     assert_eq!(*store.mail_reads.lock().unwrap(), 1);
@@ -1455,33 +1575,35 @@ async fn sweep_reads_an_inbox_in_full_once_a_day_and_its_recent_mail_between() {
     let service = service(&store, &classifier, &enrolled());
     set_stale(&store, &[insert(&store, thread(OWNER))], noon());
 
-    // The first sweep after a start reads in full, and counts the read as
-    // made up to a day earlier, so the inboxes a start lines up come due
-    // again spread over the day.
+    // Never read in full since it was filled: a full read.
     let started = Utc::now();
     let report = service.sweep(Duration::days(30), 100).await.unwrap();
     assert_eq!(report.inboxes_read_in_full, 1);
     assert_eq!(mail_since_reads(&store, INBOX), vec![None]);
-    let read_at = service.full_reads()[&INBOX];
-    assert!(read_at <= started && read_at > started - FULL_READ_EVERY);
+    let read = store.progress_of(INBOX).unwrap();
+    assert!(read.full_read_at >= Some(started));
+    assert_eq!(read.read_at, read.full_read_at);
 
-    // Within the day: only threads with mail from the last day.
-    let started = Utc::now();
+    // Within the day: only threads with mail since shortly before that read.
     let report = service.sweep(Duration::days(30), 100).await.unwrap();
     assert_eq!(report.inboxes_read_in_full, 0);
-    let mail_since = mail_since_reads(&store, INBOX)[1].unwrap();
-    assert!(mail_since >= started - REREAD_MAIL && mail_since <= Utc::now() - REREAD_MAIL);
-    assert_eq!(service.full_reads()[&INBOX], read_at);
+    assert_eq!(
+        mail_since_reads(&store, INBOX)[1],
+        Some(read.read_at.unwrap() - REREAD_MARGIN)
+    );
+    let since = store.progress_of(INBOX).unwrap();
+    assert_eq!(since.full_read_at, read.full_read_at);
+    assert!(since.read_at > read.read_at);
 
     // A day after the last full read, the next one.
-    service
-        .full_reads()
-        .insert(INBOX, Utc::now() - FULL_READ_EVERY);
+    store.update_progress(INBOX, |row| {
+        row.full_read_at = Some(Utc::now() - FULL_READ_EVERY);
+    });
     let started = Utc::now();
     let report = service.sweep(Duration::days(30), 100).await.unwrap();
     assert_eq!(report.inboxes_read_in_full, 1);
     assert_eq!(mail_since_reads(&store, INBOX)[2], None);
-    assert!(service.full_reads()[&INBOX] >= started);
+    assert!(store.progress_of(INBOX).unwrap().full_read_at >= Some(started));
 }
 
 #[tokio::test]
@@ -1490,6 +1612,7 @@ async fn a_full_read_that_fails_or_stops_short_is_made_again_next_sweep() {
     let classifier = FakeClassifier::answering(Err(FocusClassifierError::Unavailable));
     let service = service(&store, &classifier, &enrolled());
     set_stale(&store, &[insert(&store, thread(OWNER))], noon());
+    let stored = store.progress_of(INBOX);
 
     store.failing_reads.lock().unwrap().insert(INBOX);
     let report = service.sweep(Duration::days(30), 100).await.unwrap();
@@ -1500,7 +1623,134 @@ async fn a_full_read_that_fails_or_stops_short_is_made_again_next_sweep() {
     assert!(report.stopped_early);
     assert_eq!(report.inboxes_read_in_full, 0);
     assert_eq!(mail_since_reads(&store, INBOX), vec![None, None]);
-    assert!(service.full_reads().is_empty());
+    assert_eq!(store.progress_of(INBOX), stored);
+}
+
+#[tokio::test]
+async fn a_read_that_fails_is_made_again_from_the_last_read_that_got_through() {
+    let store = FakeStore::default();
+    let classifier = FakeClassifier::answering(Ok(relevant()));
+    let service = service(&store, &classifier, &enrolled());
+    set_stale(&store, &[insert(&store, thread(OWNER))], noon());
+    let read_at = Utc::now() - Duration::hours(3);
+    store.update_progress(INBOX, |row| {
+        row.full_read_at = Some(read_at);
+        row.read_at = Some(read_at);
+    });
+
+    store.failing_reads.lock().unwrap().insert(INBOX);
+    let report = service.sweep(Duration::days(30), 100).await.unwrap();
+    assert_eq!(report.inboxes_failed, 1);
+    store.failing_reads.lock().unwrap().clear();
+    let report = service.sweep(Duration::days(30), 100).await.unwrap();
+    assert_eq!((report.inboxes_failed, report.classified), (0, 1));
+    let since = Some(read_at - REREAD_MARGIN);
+    assert_eq!(mail_since_reads(&store, INBOX), vec![since, since]);
+}
+
+#[tokio::test]
+async fn a_read_where_a_thread_hit_an_error_is_made_again_from_the_read_before() {
+    let store = FakeStore::default();
+    set_stale(&store, &[insert(&store, thread(OWNER))], noon());
+    let read_at = Utc::now() - Duration::hours(3);
+    store.update_progress(INBOX, |row| {
+        row.full_read_at = Some(read_at);
+        row.read_at = Some(read_at);
+    });
+
+    *store.failing_mail.lock().unwrap() = true;
+    let classifier = FakeClassifier::answering(Ok(relevant()));
+    let report = service(&store, &classifier, &enrolled())
+        .sweep(Duration::days(30), 100)
+        .await
+        .unwrap();
+    assert_eq!((report.failed, report.inboxes_failed), (1, 0));
+    assert_eq!(store.progress_of(INBOX).unwrap().read_at, Some(read_at));
+
+    // A rejection is a check made: the read is kept.
+    *store.failing_mail.lock().unwrap() = false;
+    let classifier = FakeClassifier::answering(Err(FocusClassifierError::Rejected));
+    let report = service(&store, &classifier, &enrolled())
+        .sweep(Duration::days(30), 100)
+        .await
+        .unwrap();
+    assert_eq!(report.failed, 1);
+    assert!(store.progress_of(INBOX).unwrap().read_at > Some(read_at));
+}
+
+#[tokio::test]
+async fn a_thread_that_keeps_failing_holds_the_read_back_a_day_at_most() {
+    let store = FakeStore::default();
+    set_stale(&store, &[insert(&store, thread(OWNER))], noon());
+    store.update_progress(INBOX, |row| {
+        row.full_read_at = Some(Utc::now() - Duration::hours(1));
+        row.read_at = Some(Utc::now() - Duration::days(3));
+    });
+    *store.failing_mail.lock().unwrap() = true;
+    let classifier = FakeClassifier::answering(Ok(relevant()));
+    let started = Utc::now();
+    let report = service(&store, &classifier, &enrolled())
+        .sweep(Duration::days(30), 100)
+        .await
+        .unwrap();
+    assert_eq!(report.failed, 1);
+    let read_at = store.progress_of(INBOX).unwrap().read_at.unwrap();
+    assert!(read_at >= started - Duration::days(1) && read_at < started);
+}
+
+#[tokio::test]
+async fn a_restart_reads_no_filled_inbox_in_full_before_it_is_due() {
+    let store = FakeStore::default();
+    let classifier = FakeClassifier::answering(Ok(relevant()));
+    let enrollment = enrolled();
+    set_stale(&store, &[insert(&store, thread(OWNER))], noon());
+    service(&store, &classifier, &enrollment)
+        .sweep(Duration::days(30), 100)
+        .await
+        .unwrap();
+    let read = store.progress_of(INBOX).unwrap();
+
+    // A new process on the same store goes on from the last read.
+    let report = service(&store, &classifier, &enrollment)
+        .sweep(Duration::days(30), 100)
+        .await
+        .unwrap();
+    assert_eq!((report.inboxes, report.inboxes_read_in_full), (1, 0));
+    assert_eq!(
+        mail_since_reads(&store, INBOX),
+        vec![None, Some(read.read_at.unwrap() - REREAD_MARGIN)]
+    );
+}
+
+#[tokio::test]
+async fn a_filled_inbox_comes_due_for_a_full_read_within_a_day_unless_a_thread_failed() {
+    let store = FakeStore::default();
+    let classifier = FakeClassifier::answering(Ok(relevant()));
+    let service = service(&store, &classifier, &enrolled());
+    let started = Utc::now();
+
+    service
+        .filled(INBOX, started, &SweepReport::default())
+        .await
+        .unwrap();
+    let filled = store.progress_of(INBOX).unwrap();
+    assert_eq!(
+        (filled.top_filled_at, filled.filled_at, filled.read_at),
+        (Some(started), Some(started), Some(started))
+    );
+    let full_read_at = filled.full_read_at.unwrap();
+    assert!(full_read_at <= started && full_read_at > started - FULL_READ_EVERY);
+
+    let failed = SweepReport {
+        failed: 1,
+        ..SweepReport::default()
+    };
+    service.filled(INBOX, started, &failed).await.unwrap();
+    assert_eq!(store.progress_of(INBOX).unwrap().full_read_at, None);
+
+    // An inbox that left is forgotten, and filled again if it joins again.
+    service.forget_inboxes(&[INBOX]).await.unwrap();
+    assert_eq!(store.progress_of(INBOX), None);
 }
 
 #[tokio::test]
@@ -2179,7 +2429,7 @@ fn connect(store: &FakeStore, owner_email: &str) -> FocusInboxOwner {
 }
 
 #[tokio::test]
-async fn a_look_finds_enrolled_inboxes_before_any_mail_and_the_sweep_covers_them() {
+async fn a_look_finds_enrolled_inboxes_before_any_mail() {
     let store = FakeStore::default();
     let classifier = FakeClassifier::answering(Ok(relevant()));
     let ours = connect(&store, OWNER);
@@ -2192,21 +2442,16 @@ async fn a_look_finds_enrolled_inboxes_before_any_mail_and_the_sweep_covers_them
         found,
         EnrolledInboxes {
             enrolled: vec![ours.clone()],
-            unknown: 0,
+            unknown: Vec::new(),
         }
     );
-    // Nothing in the inbox holds Focus, yet the sweep now covers it.
-    assert!(store.focus_inboxes.lock().unwrap().is_empty());
-    let report = service.sweep(Duration::days(30), 100).await.unwrap();
-    assert_eq!(report.inboxes, 1);
-    assert_eq!(*store.stale_reads.lock().unwrap(), vec![ours.link_id]);
 }
 
 #[tokio::test]
 async fn a_look_counts_owners_whose_rollout_is_unknown() {
     let store = FakeStore::default();
     let classifier = FakeClassifier::answering(Ok(relevant()));
-    connect(&store, OWNER);
+    let inbox = connect(&store, OWNER);
     let down = FakeEnrollment {
         down: true,
         ..enrolled()
@@ -2220,7 +2465,7 @@ async fn a_look_counts_owners_whose_rollout_is_unknown() {
         found,
         EnrolledInboxes {
             enrolled: Vec::new(),
-            unknown: 1,
+            unknown: vec![inbox.link_id],
         }
     );
 }
@@ -2458,11 +2703,11 @@ async fn a_linked_inbox_drops_out_once_it_is_unlinked() {
         1
     );
 
-    // Who it is linked to as just read wins over what the sweep remembered.
+    // Each sweep reads whom it is linked to now.
     store.delegates.lock().unwrap().clear();
     let report = service.sweep(Duration::days(30), 100).await.unwrap();
     assert_eq!(report.inboxes, 0);
-    assert!(service.enrolled().is_empty());
+    assert_eq!(*store.stale_reads.lock().unwrap(), vec![INBOX]);
 }
 
 #[tokio::test]
@@ -2472,8 +2717,6 @@ async fn a_thread_found_out_of_the_rollout_is_checked_again_once_its_inbox_is_ba
     let classifier = FakeClassifier::answering(Ok(relevant()));
     let enrollment = FakeEnrollment::enrolling(&[PRIMARY]);
     let service = service(&store, &classifier, &enrollment);
-    // Mail arrives: the inbox joins the sweep through its primary user,
-    // holding no Focus yet.
     service
         .classify_thread(insert(&store, thread(OWNER)))
         .await
@@ -2488,12 +2731,19 @@ async fn a_thread_found_out_of_the_rollout_is_checked_again_once_its_inbox_is_ba
             },
         ));
     }
-    assert!(store.focus_inboxes.lock().unwrap().is_empty());
+    let inbox = FocusInboxOwner {
+        link_id: INBOX,
+        owner: owner(OWNER),
+        delegates: vec![owner(PRIMARY)],
+    };
 
-    // Unlinked after the sweep remembered whom: the first thread finds the
-    // inbox out, and the rest of it is left unread.
+    // Unlinked after the look read whom: the first thread finds the inbox
+    // out, and the rest of it is left unread.
     store.delegates.lock().unwrap().clear();
-    let report = service.sweep(Duration::days(30), 100).await.unwrap();
+    let report = service
+        .backfill(&inbox, Duration::days(30), 1, DueDates::Read)
+        .await
+        .unwrap();
     assert_eq!(
         (
             report.inboxes,
@@ -2508,11 +2758,6 @@ async fn a_thread_found_out_of_the_rollout_is_checked_again_once_its_inbox_is_ba
 
     // Linked again: both threads are classified, none skipped as checked.
     link_to_primary(&store);
-    let inbox = FocusInboxOwner {
-        link_id: INBOX,
-        owner: owner(OWNER),
-        delegates: vec![owner(PRIMARY)],
-    };
     let report = service
         .backfill(&inbox, Duration::days(30), 3, DueDates::Read)
         .await
@@ -2560,7 +2805,7 @@ async fn a_primary_user_who_joins_gets_their_linked_inbox_found_and_backfilled()
         found,
         EnrolledInboxes {
             enrolled: vec![inbox.clone()],
-            unknown: 0,
+            unknown: Vec::new(),
         }
     );
     let report = service

@@ -11,10 +11,10 @@ use uuid::Uuid;
 use crate::invitation_pg;
 use email_core::focus::{
     CalendarPart, FOCUS_RULE_VERSION, FocusAnswers, FocusCategory, FocusCheck, FocusDates,
-    FocusInbox, FocusInboxOwner, FocusMail, FocusMessage, FocusRecord, FocusStore, ImportanceTrend,
-    OwnerRecipients, PagedThread, RECENT_CONTACT_DAYS, SentNote, StaleCursor, StalePage,
-    StalePhase, StaleQuery, StaleThread, StoredClassification, ThreadFocus, change_subject_pattern,
-    importance_at,
+    FocusInbox, FocusInboxOwner, FocusInboxProgress, FocusMail, FocusMessage, FocusRecord,
+    FocusStore, ImportanceTrend, OwnerRecipients, PagedThread, RECENT_CONTACT_DAYS, SentNote,
+    StaleCursor, StalePage, StalePhase, StaleQuery, StaleThread, StoredClassification, ThreadFocus,
+    change_subject_pattern, importance_at,
 };
 
 /// Most recent messages read per thread.
@@ -272,7 +272,7 @@ impl FocusStore for FocusPgRepository {
                    -- focus_thread_ids reads it for them: an index probe on
                    -- macro_user_links_link_idx, sorted and deduplicated in
                    -- `delegates` rather than once per inbox here.
-                   -- inboxes_with_focus and syncing_inboxes restate it;
+                   -- inbox_progress and syncing_inboxes restate it;
                    -- change all three.
                    ARRAY(
                        SELECT mul.primary_macro_id
@@ -1177,38 +1177,20 @@ impl FocusStore for FocusPgRepository {
     }
 
     #[tracing::instrument(skip(self), fields(inboxes = tracing::field::Empty), err)]
-    async fn inboxes_with_focus(&self) -> Result<Vec<FocusInboxOwner>, Report> {
-        // One index probe per inbox holding Focus, not a read of every row:
-        // each step finds the next inbox id after the last.
+    async fn inbox_progress(&self) -> Result<Vec<FocusInboxProgress>, Report> {
+        // One row per enrolled inbox: a small table, read whole, with an
+        // index probe each for its link and the users it is linked to.
         let rows = sqlx::query!(
             r#"
-            WITH RECURSIVE focus_links AS (
-                (
-                    SELECT f.link_id
-                    FROM email_thread_focus f
-                    WHERE f.is_focus
-                    ORDER BY f.link_id
-                    LIMIT 1
-                )
-                UNION ALL
-                SELECT (
-                    SELECT f.link_id
-                    FROM email_thread_focus f
-                    WHERE f.is_focus AND f.link_id > l.link_id
-                    ORDER BY f.link_id
-                    LIMIT 1
-                )
-                FROM focus_links l
-                WHERE l.link_id IS NOT NULL
-            )
-            SELECT el.id, el.macro_id,
+            SELECT p.link_id, el.macro_id,
                    ARRAY(
                        SELECT mul.primary_macro_id
                        FROM macro_user_links mul
                        WHERE mul.link_id = el.id AND mul.primary_macro_id <> el.macro_id
-                   ) AS "delegates!"
-            FROM focus_links l
-            JOIN email_links el ON el.id = l.link_id
+                   ) AS "delegates!",
+                   p.top_filled_at, p.filled_at, p.full_read_at, p.read_at
+            FROM email_focus_inboxes p
+            JOIN email_links el ON el.id = p.link_id
             "#,
         )
         .fetch_all(&self.0)
@@ -1216,13 +1198,98 @@ impl FocusStore for FocusPgRepository {
         tracing::Span::current().record("inboxes", rows.len());
         rows.into_iter()
             .map(|row| {
-                Ok(FocusInboxOwner {
-                    link_id: row.id,
-                    owner: MacroUserIdStr::try_from(row.macro_id)?,
-                    delegates: delegates(row.id, row.delegates),
+                Ok(FocusInboxProgress {
+                    inbox: FocusInboxOwner {
+                        link_id: row.link_id,
+                        owner: MacroUserIdStr::try_from(row.macro_id)?,
+                        delegates: delegates(row.link_id, row.delegates),
+                    },
+                    top_filled_at: row.top_filled_at,
+                    filled_at: row.filled_at,
+                    full_read_at: row.full_read_at,
+                    read_at: row.read_at,
                 })
             })
             .collect()
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn inbox_top_filled(&self, link_id: Uuid, at: DateTime<Utc>) -> Result<(), Report> {
+        sqlx::query!(
+            r#"
+            INSERT INTO email_focus_inboxes (link_id, top_filled_at)
+            VALUES ($1, $2)
+            ON CONFLICT (link_id) DO UPDATE SET top_filled_at = EXCLUDED.top_filled_at
+            "#,
+            link_id,
+            at,
+        )
+        .execute(&self.0)
+        .await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn inbox_filled(
+        &self,
+        link_id: Uuid,
+        at: DateTime<Utc>,
+        full_read_at: Option<DateTime<Utc>>,
+    ) -> Result<(), Report> {
+        // The whole window was read, the top of the tab with it.
+        sqlx::query!(
+            r#"
+            INSERT INTO email_focus_inboxes
+                (link_id, top_filled_at, filled_at, full_read_at, read_at)
+            VALUES ($1, $2, $2, $3, $2)
+            ON CONFLICT (link_id) DO UPDATE SET
+                top_filled_at = COALESCE(email_focus_inboxes.top_filled_at, EXCLUDED.top_filled_at),
+                filled_at = EXCLUDED.filled_at,
+                full_read_at = EXCLUDED.full_read_at,
+                read_at = EXCLUDED.read_at
+            "#,
+            link_id,
+            at,
+            full_read_at,
+        )
+        .execute(&self.0)
+        .await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn inbox_read(
+        &self,
+        link_id: Uuid,
+        read_at: DateTime<Utc>,
+        full_read_at: Option<DateTime<Utc>>,
+    ) -> Result<(), Report> {
+        // An update only: a read racing the inbox's leaving never brings its
+        // row back.
+        sqlx::query!(
+            r#"
+            UPDATE email_focus_inboxes
+            SET read_at = $2, full_read_at = COALESCE($3, full_read_at)
+            WHERE link_id = $1
+            "#,
+            link_id,
+            read_at,
+            full_read_at,
+        )
+        .execute(&self.0)
+        .await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(skip(self, link_ids), fields(inboxes = link_ids.len()), err)]
+    async fn forget_inboxes(&self, link_ids: &[Uuid]) -> Result<(), Report> {
+        sqlx::query!(
+            "DELETE FROM email_focus_inboxes WHERE link_id = ANY($1)",
+            link_ids,
+        )
+        .execute(&self.0)
+        .await?;
+        Ok(())
     }
 
     #[tracing::instrument(skip(self), fields(inboxes = tracing::field::Empty), err)]

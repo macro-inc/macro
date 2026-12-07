@@ -12,9 +12,9 @@ use super::*;
 use email_core::{
     focus::{
         CheckOutcome, ClassifierLane, ClassifyOutcome, DueDateExtractor, DueDateInput,
-        FocusAnswers, FocusClassifier, FocusClassifierError, FocusEnrollment, FocusNotifier,
-        FocusQueries, FocusQuestion, FocusService, FocusThread, FocusVerdict, ProfileSource,
-        ThreadDates,
+        FocusAnswers, FocusClassifier, FocusClassifierError, FocusEnrollment, FocusInboxProgress,
+        FocusNotifier, FocusQueries, FocusQuestion, FocusService, FocusThread, FocusVerdict,
+        ProfileSource, ThreadDates,
     },
     models::calendar_invitation::{CalendarInvitation, InvitationDateTime, InvitationMethod},
 };
@@ -426,49 +426,113 @@ async fn stale_threads_cover_enabled_inbox_signal_mail_in_the_window(
     Ok(())
 }
 
+/// What is stored of inbox `link_id`.
+async fn progress_of(
+    repo: &FocusPgRepository,
+    link_id: Uuid,
+) -> Result<Option<FocusInboxProgress>, Report> {
+    Ok(repo
+        .inbox_progress()
+        .await?
+        .into_iter()
+        .find(|row| row.inbox.link_id == link_id))
+}
+
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../fixtures", scripts("email_focus"))
 )]
-async fn inboxes_with_focus_are_those_holding_a_focus_thread(
+async fn an_inbox_s_fill_and_reads_are_kept_until_it_is_forgotten(
     pool: Pool<Postgres>,
 ) -> Result<(), Report> {
     let repo = FocusPgRepository(pool);
-    let now = Utc::now();
-    assert!(repo.inboxes_with_focus().await?.is_empty());
+    // Microseconds, as Postgres keeps them.
+    let at = |hours: i64| {
+        DateTime::from_timestamp_micros(Utc::now().timestamp_micros()).unwrap()
+            - Duration::hours(hours)
+    };
+    assert!(repo.inbox_progress().await?.is_empty());
+    // A read of an inbox never filled stores nothing.
+    repo.inbox_read(OWNER_LINK, at(0), Some(at(0))).await?;
+    assert!(repo.inbox_progress().await?.is_empty());
 
-    // A thread classified out of Focus doesn't count.
-    let mut out = record(BULK, Uuid::new_v4(), now, 10);
-    out.verdict.is_focus = false;
-    repo.save(&out).await?;
-    assert!(repo.inboxes_with_focus().await?.is_empty());
-
-    // Two Focus threads in one inbox list it once, with its owner.
-    repo.save(&record(INVOICE, LATEST_MESSAGE, now, 90)).await?;
-    repo.save(&record(ARCHIVED, Uuid::new_v4(), now, 90))
-        .await?;
-    repo.save(&FocusRecord {
-        link_id: OTHER_LINK,
-        ..record(OTHER_THREAD, Uuid::new_v4(), now, 90)
-    })
-    .await?;
-    let mut inboxes = repo.inboxes_with_focus().await?;
-    inboxes.sort_by_key(|inbox| inbox.link_id);
+    let (top, filled, offset_full) = (at(5), at(4), at(20));
+    repo.inbox_top_filled(OWNER_LINK, top).await?;
+    let topped = progress_of(&repo, OWNER_LINK).await?.expect("stored");
     assert_eq!(
-        inboxes,
-        vec![
-            FocusInboxOwner {
+        topped,
+        FocusInboxProgress {
+            inbox: FocusInboxOwner {
                 link_id: OWNER_LINK,
                 owner: owner(),
                 delegates: Vec::new(),
             },
-            FocusInboxOwner {
-                link_id: OTHER_LINK,
-                owner: MacroUserIdStr::try_from_email("other@elsewhere.example").unwrap(),
-                delegates: Vec::new(),
-            },
-        ]
+            top_filled_at: Some(top),
+            filled_at: None,
+            full_read_at: None,
+            read_at: None,
+        }
     );
+    repo.inbox_filled(OWNER_LINK, filled, Some(offset_full))
+        .await?;
+    let stored = progress_of(&repo, OWNER_LINK).await?.expect("stored");
+    assert_eq!(
+        (
+            stored.top_filled_at,
+            stored.filled_at,
+            stored.full_read_at,
+            stored.read_at
+        ),
+        (Some(top), Some(filled), Some(offset_full), Some(filled))
+    );
+
+    // A read of recent mail keeps the last full read; a full read moves it.
+    let recent = at(2);
+    repo.inbox_read(OWNER_LINK, recent, None).await?;
+    let stored = progress_of(&repo, OWNER_LINK).await?.expect("stored");
+    assert_eq!(
+        (stored.full_read_at, stored.read_at),
+        (Some(offset_full), Some(recent))
+    );
+    let full = at(1);
+    repo.inbox_read(OWNER_LINK, full, Some(full)).await?;
+    let stored = progress_of(&repo, OWNER_LINK).await?.expect("stored");
+    assert_eq!(
+        (stored.full_read_at, stored.read_at),
+        (Some(full), Some(full))
+    );
+
+    // Filled again after it left and joined: the top stays, the rest is new.
+    repo.inbox_filled(OWNER_LINK, at(0), None).await?;
+    let stored = progress_of(&repo, OWNER_LINK).await?.expect("stored");
+    assert_eq!(
+        (stored.top_filled_at, stored.full_read_at),
+        (Some(top), None)
+    );
+
+    repo.inbox_top_filled(OTHER_LINK, top).await?;
+    repo.forget_inboxes(&[OWNER_LINK]).await?;
+    let left: Vec<_> = repo
+        .inbox_progress()
+        .await?
+        .into_iter()
+        .map(|row| row.inbox.link_id)
+        .collect();
+    assert_eq!(left, vec![OTHER_LINK]);
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("email_focus"))
+)]
+async fn an_inbox_s_progress_goes_with_its_link(pool: Pool<Postgres>) -> Result<(), Report> {
+    let repo = FocusPgRepository(pool.clone());
+    repo.inbox_top_filled(OTHER_LINK, Utc::now()).await?;
+    sqlx::query!("DELETE FROM email_links WHERE id = $1", OTHER_LINK)
+        .execute(&pool)
+        .await?;
+    assert!(repo.inbox_progress().await?.is_empty());
     Ok(())
 }
 
@@ -755,8 +819,9 @@ async fn every_read_of_a_linked_inbox_names_the_user_it_is_linked_to(
     let own = repo.thread_inbox(INVOICE).await?.expect("thread");
     assert!(own.delegates.is_empty());
 
-    let with_focus = repo.inboxes_with_focus().await?;
-    assert_eq!(inbox_of(&with_focus, OTHER_LINK).delegates, vec![owner()]);
+    repo.inbox_top_filled(OTHER_LINK, Utc::now()).await?;
+    let progress = progress_of(&repo, OTHER_LINK).await?.expect("stored");
+    assert_eq!(progress.inbox.delegates, vec![owner()]);
     let syncing = repo.syncing_inboxes().await?;
     assert_eq!(inbox_of(&syncing, OTHER_LINK).delegates, vec![owner()]);
     assert!(inbox_of(&syncing, OWNER_LINK).delegates.is_empty());
@@ -792,8 +857,13 @@ async fn a_mailbox_several_people_read_names_each_of_them_once(
             .delegates,
         readers
     );
+    repo.inbox_top_filled(OTHER_LINK, Utc::now()).await?;
     assert_eq!(
-        inbox_of(&repo.inboxes_with_focus().await?, OTHER_LINK).delegates,
+        progress_of(&repo, OTHER_LINK)
+            .await?
+            .expect("stored")
+            .inbox
+            .delegates,
         readers
     );
     assert_eq!(
