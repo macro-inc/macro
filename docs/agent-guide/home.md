@@ -358,35 +358,48 @@ each with its count: **Today** (everything that waits or runs), **To do** (the p
 (finished in the last day). Under them, **Routines** links **Ideas** (a dot
 when a routine was proposed since the last visit) and **Your routines**, both
 opening Agents → Routines. The page shows the chosen list under its name and
-the date as rows, each 56px: a tile with the icon and colour the generation
-picked (else the kind's), a title that stands out, and one light line, cut
-where the row ends (hover shows the rest). Today sorts its rows into
-sections, areas of the person's work such as Security or Hiring, one row or
-more: the rows in none come first with no heading, then each section under
-its name. The sidebar's **Topics** lists the same sections with
-how many of their rows wait; choosing one shows its rows alone
-(`sN.forYou.topic`; one that groups nothing shows Today). With no section,
-Today is one flat list. The other lists are always flat.
+the date as rows, each a bordered card that starts closed at 56px: a circle,
+a title that stands out, and one light line, cut where the row ends (hover
+shows the rest). Today sorts its rows into **High**, **Medium** and **Low**
+by how much each matters (the server's `importance`: 70 and up, 40 and up,
+the rest), each section under its name with how many of its rows wait, in
+the server's order; an empty section isn't shown. The sidebar's **Topics**
+lists areas of the person's work such as Security or Hiring with how many of
+their rows wait; choosing one shows its rows alone (`sN.forYou.topic`; one
+that groups nothing shows Today). A topic and the other lists are always
+flat.
 
-A row that waits or runs has no action button: its age sits on the right,
-and pointing at the row or focusing in it swaps the age for a **…** menu.
-Pressing the row opens a dialog with its title and
-summary, what a run sends, what taking it up does (the prompt, the routine's
-sentence and when it runs, the drafted reply), the items it is about (each
-opens), and its actions: the main one as a button and the rest in its own
-**…** menu, the same ones the row's menu holds. Only the dialog offers the
-main one, beside what a run sends. Every action closes the dialog. The main action is **Run**, **Open chat**, **Turn on**, **Retry**,
-**Open** or **Open draft**, or **Stop** while a run is under way; the menus
-add a look where there is one (**Edit in chat**, **Open session**, **Review
-routine**), **Mark done** where taking it up finishes it, and **Dismiss**
-(**Stop the run and dismiss** while it runs).
+A row that waits or runs opens in place when pressed (its caret, **Show
+more** / **Show less**, does the same): its whole summary, the items it is
+about as pills in one line that scrolls sideways (each opens), and **Open**,
+which opens the first of them. **Expand all** in the page's top bar opens
+every waiting row, and reads **Collapse all** once they are. The circle
+finishes the row in one press: **Mark done** where taking it up finishes it,
+else **Dismiss** (a run not started, a reply); a routine idea has none. A
+closed row's age sits on the right, and pointing at the row or focusing in
+it swaps the age for a **…** menu.
+
+Work Macro would do stays in view on a line under the row, open or closed:
+what a run sends first, then its prompt cut to one line (or when a routine
+runs, or the start of a drafted reply), and its button: **Run**, **Open
+chat**, **Turn on**, **Retry** or **Open draft**, or **Stop** while a run is
+under way. Pressing that line's text opens a dialog with the title and
+summary, what a run sends, the whole of what taking it up does (the prompt,
+the routine's sentence and when it runs, the drafted reply), the items it is
+about, and its actions: the main one as a button and the rest in its own
+**…** menu, the same ones the row's menu holds. Every action closes the
+dialog. The menus add a look where there is one (**Edit in chat**, **Open
+session**, **Review routine**), **Mark done** where taking it up finishes
+it, and **Dismiss** (**Stop the run and dismiss** while it runs). A reply
+with nothing drafted has no line: its **Open**, in the opened row, opens its
+thread and takes it up.
 
 **Run** starts a background run at once (a run that posts or sends something
-says so at the start of its line, and first in the dialog); the row reads
+says so at the start of its line, and first in the dialog); the line reads
 "Running…", and **Stop** stops the run and keeps the suggestion ("Stopping…"
 until the server opens it again). A finished run stays in place for the
 visit with a green check, the one line its run reported, and **Open**, which
-opens its session; a failed run turns red, and its dialog offers **Retry**.
+opens its session; a failed run's line turns red and offers **Retry**.
 **Open chat** opens the composer with a prompt typed, unsent, and **Edit in
 chat** puts a run's prompt there without starting it. **Turn on** saves a
 routine switched on in one click: the row reads "<name> is on" with a green
