@@ -147,6 +147,17 @@ describe('email translation regions', () => {
     );
     expectRestores(result, html);
   });
+  it('keeps a hidden table row in place and ignores a body tag in text', async () => {
+    const html =
+      '<table><tbody>\n<tr style="display:none"><td>Preview</td></tr>\n<tr><td title="a <body> b">Visible</td></tr></tbody></table>';
+    const result = await protect(html);
+    expect(result.html).toBe(
+      '<table><tbody>\n<tr x-p="0"></tr>\n<tr><td title="a <body> b">Visible</td></tr></tbody></table>'
+    );
+    expect(result.regions).toEqual([
+      '<tr style="display:none"><td>Preview</td></tr>',
+    ]);
+  });
   it('round-trips a message with nothing protected', async () => {
     const html =
       '<div dir="ltr">Hi, it\'s "done".<br><blockquote>Not a quote</blockquote>\n<a href="https://example.com/a">link &amp; more</a></div>';

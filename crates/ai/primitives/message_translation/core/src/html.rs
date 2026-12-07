@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use ego_tree::{NodeId, NodeRef};
 use html5ever::{LocalName, QualName, driver::ParseOpts, namespace_url, ns, tendril::TendrilSink};
+use nom::Parser;
 use scraper::{Html, Node};
 
 use super::text::{collapse_whitespace, escape_attribute, escape_text, has_letters, url_split};
@@ -92,6 +93,15 @@ const VOID: &[&str] = &[
 ];
 
 /// The original markup of `node`, with protected regions put back.
+/// The region number of a lexical-service marker: `<x p="N">`, or a table
+/// part emptied and marked `x-p="N"` so the parser keeps it in place.
+fn region(element: &scraper::node::Element) -> Option<&str> {
+    match element.name() {
+        "x" => element.attr("p"),
+        _ => element.attr("x-p"),
+    }
+}
+
 fn original_html(node: NodeRef<'_, Node>, regions: &[String]) -> Option<String> {
     let mut output = String::new();
     write_original(node, regions, &mut output)?;
@@ -103,9 +113,7 @@ fn write_original(node: NodeRef<'_, Node>, regions: &[String], output: &mut Stri
         Node::Text(text) => output.push_str(&escape_text(text)),
         Node::Element(element) => {
             let tag = element.name();
-            if tag == "x"
-                && let Some(region) = element.attr("p")
-            {
+            if let Some(region) = region(element) {
                 output.push_str(regions.get(region.parse::<usize>().ok()?)?);
                 return Some(());
             }
@@ -132,10 +140,7 @@ fn write_original(node: NodeRef<'_, Node>, regions: &[String], output: &mut Stri
 fn count_letters(node: NodeRef<'_, Node>, letters: &mut HashMap<NodeId, bool>) -> bool {
     let found = match node.value() {
         Node::Text(text) => has_letters(text),
-        Node::Element(element)
-            if OPAQUE.contains(&element.name())
-                || element.name() == "x" && element.attr("p").is_some() =>
-        {
+        Node::Element(element) if OPAQUE.contains(&element.name()) || region(element).is_some() => {
             false
         }
         _ => {
@@ -148,6 +153,19 @@ fn count_letters(node: NodeRef<'_, Node>, letters: &mut HashMap<NodeId, bool>) -
     };
     letters.insert(node.id(), found);
     found
+}
+
+/// The index of a placeholder element as the parser names it: `x` and digits.
+fn placeholder_tag(tag: &str) -> Option<usize> {
+    let parsed: nom::IResult<&str, &str> = nom::sequence::preceded(
+        nom::bytes::complete::tag("x"),
+        nom::character::complete::digit1,
+    )
+    .parse(tag);
+    match parsed {
+        Ok(("", digits)) => digits.parse().ok(),
+        _ => None,
+    }
 }
 
 fn is_block(tag: &str) -> bool {
@@ -220,6 +238,20 @@ pub(crate) fn prepare(html: &str, regions: &[String], budget: usize) -> Option<P
         elements: Vec::new(),
         placeholders: Vec::new(),
     };
+    // Every region must survive parsing exactly once, or it would be lost or
+    // doubled in the rebuild.
+    let mut seen = vec![0_u8; regions.len()];
+    for node in fragment.html.root_element().descendants() {
+        if let Node::Element(element) = node.value()
+            && let Some(region) = region(element)
+        {
+            let count = seen.get_mut(region.parse::<usize>().ok()?)?;
+            *count = count.saturating_add(1);
+        }
+    }
+    if seen.iter().any(|count| *count != 1) {
+        return None;
+    }
     let mut letters = HashMap::new();
     count_letters(*fragment.html.root_element(), &mut letters);
     let mut root = Vec::new();
@@ -267,7 +299,7 @@ impl Prepared {
             Node::Element(element) => {
                 let tag = element.name().to_owned();
                 if tag == "x"
-                    && let Some(region) = element.attr("p")
+                    && let Some(region) = region(element)
                 {
                     let html = regions.get(region.parse::<usize>().ok()?)?.clone();
                     return Some(vec![self.placeholder(html, true)]);
@@ -323,7 +355,9 @@ impl Prepared {
     fn write_payload(&self, item: &Item, pre: bool, output: &mut String) {
         match item {
             Item::Element(index, children) => {
-                let element = &self.elements[*index];
+                let Some(element) = self.elements.get(*index) else {
+                    return;
+                };
                 output.push_str(&format!("<{} i=\"{index}\">", element.tag));
                 for child in children {
                     self.write_payload(child, pre || element.pre, output);
@@ -367,7 +401,9 @@ impl Prepared {
     }
 
     fn pre(&self, parent: Option<usize>) -> bool {
-        parent.is_some_and(|index| self.elements[index].pre)
+        parent
+            .and_then(|index| self.elements.get(index))
+            .is_some_and(|element| element.pre)
     }
 
     /// Runs of siblings of at most `budget` characters; an element larger than
@@ -424,10 +460,9 @@ impl Prepared {
         pre: bool,
         parts: &mut Vec<Part>,
     ) {
-        if start >= end {
+        let Some(run) = items.get(start..end).filter(|run| !run.is_empty()) else {
             return;
-        }
-        let run = &items[start..end];
+        };
         let mut elements = BTreeSet::new();
         let mut placeholders = BTreeSet::new();
         let letters = self.collect(run, &mut elements, &mut placeholders);
@@ -464,11 +499,7 @@ impl Prepared {
                 }
                 // A placeholder written `<xN/>` parses as an open tag that
                 // swallows what follows: put those siblings back after it.
-                if let Some(index) = tag.strip_prefix('x').and_then(|digits| {
-                    (!digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
-                        .then(|| digits.parse::<usize>().ok())
-                        .flatten()
-                }) {
+                if let Some(index) = placeholder_tag(tag) {
                     output.push(Item::Placeholder(index));
                     for child in node.children() {
                         self.reply_items(child, part, output);
@@ -479,14 +510,23 @@ impl Prepared {
                     .attr("i")
                     .and_then(|value| value.parse::<usize>().ok())
                     .filter(|index| {
-                        part.elements.contains(index) && self.elements[*index].tag == tag
+                        part.elements.contains(index)
+                            && self
+                                .elements
+                                .get(*index)
+                                .is_some_and(|element| element.tag == tag)
                     });
                 let mut children = Vec::new();
                 for child in node.children() {
                     self.reply_items(child, part, &mut children);
                 }
                 match known {
-                    Some(index) if self.elements[index].verbatim.is_some() => {
+                    Some(index)
+                        if self
+                            .elements
+                            .get(index)
+                            .is_some_and(|element| element.verbatim.is_some()) =>
+                    {
                         output.push(Item::Element(index, Vec::new()));
                     }
                     Some(index) => output.push(Item::Element(index, children)),
@@ -500,7 +540,7 @@ impl Prepared {
 
     fn is_block_item(&self, item: &Item) -> Option<Kid> {
         match item {
-            Item::Element(index, _) if is_block(&self.elements[*index].tag) => {
+            Item::Element(index, _) if is_block(&self.elements.get(*index)?.tag) => {
                 Some(Kid::Element(*index))
             }
             Item::Placeholder(index) if self.placeholders.get(*index)?.block => {
@@ -525,7 +565,11 @@ impl Prepared {
                 structure.inline.insert(kid, container);
             }
             if let Item::Element(index, children) = item {
-                let inner = if is_block(&self.elements[*index].tag) {
+                let inner = if self
+                    .elements
+                    .get(*index)
+                    .is_some_and(|element| is_block(&element.tag))
+                {
                     Some(*index)
                 } else {
                     container
@@ -538,9 +582,10 @@ impl Prepared {
     /// The parsed, mapped and checked reply for `part`.
     pub(crate) fn check(&self, part: usize, reply: &str) -> Option<Checked> {
         let part = self.parts.get(part)?;
-        let context = part
-            .parent
-            .map_or("body", |index| self.elements[index].tag.as_str());
+        let context = match part.parent {
+            Some(index) => self.elements.get(index)?.tag.as_str(),
+            None => "body",
+        };
         let parsed = html5ever::driver::parse_fragment(
             Html::new_fragment(),
             ParseOpts::default(),
@@ -563,7 +608,9 @@ impl Prepared {
     fn write_output(&self, item: &Item, output: &mut String) {
         match item {
             Item::Element(index, children) => {
-                let element = &self.elements[*index];
+                let Some(element) = self.elements.get(*index) else {
+                    return;
+                };
                 if let Some(verbatim) = &element.verbatim {
                     output.push_str(verbatim);
                     return;
@@ -603,7 +650,7 @@ impl Prepared {
                     _ => return None,
                 }
             }
-            if part.end > siblings.len() {
+            if part.start > part.end || part.end > siblings.len() {
                 return None;
             }
             siblings.splice(part.start..part.end, items);

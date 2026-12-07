@@ -2,8 +2,9 @@
 //! parts checked against the original block shape, placeholders back in.
 //!
 //! Mention and link XML tags, code spans and blocks, images, bare URLs and
-//! link destinations become `<xN/>`; link labels stay translatable. Parts split
-//! at top-level block boundaries.
+//! link destinations become `<xN/>`; link labels stay translatable. In email
+//! Markdown, quoted history and the `--` signature do too. Parts split at
+//! top-level block boundaries.
 use std::ops::Range;
 
 use nom::{
@@ -45,8 +46,11 @@ pub(crate) struct Prepared {
 }
 
 /// Placeholder ranges in `source`, outermost first, never overlapping.
-fn protected_ranges(source: &str) -> Vec<Range<usize>> {
-    let mut ranges = Vec::new();
+fn protected_ranges(source: &str, email: bool) -> Vec<Range<usize>> {
+    let mut ranges = literal_placeholders(source);
+    if email && let Some(start) = signature_start(source) {
+        ranges.push(start..source.len());
+    }
     let mut mention: Option<usize> = None;
     let mut link: Option<(Range<usize>, usize)> = None;
     for (event, range) in Markdown::new_ext(source, options()).into_offset_iter() {
@@ -59,6 +63,7 @@ fn protected_ranges(source: &str) -> Vec<Range<usize>> {
             Event::Code(_) => ranges.push(range),
             Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_) | CodeBlockKind::Indented))
             | Event::Start(Tag::Image { .. }) => ranges.push(range),
+            Event::Start(Tag::BlockQuote(_)) if email => ranges.push(range),
             Event::Start(Tag::Link { link_type, .. }) => match link_type {
                 LinkType::Autolink | LinkType::Email => ranges.push(range),
                 LinkType::Inline => link = Some((range.clone(), range.start + 1)),
@@ -118,6 +123,32 @@ fn protected_ranges(source: &str) -> Vec<Range<usize>> {
     kept
 }
 
+/// Text that already reads as a placeholder, wherever it is (escaped, in HTML
+/// blocks), so it is never taken for one.
+fn literal_placeholders(source: &str) -> Vec<Range<usize>> {
+    source
+        .match_indices("<x")
+        .filter_map(|(start, _)| {
+            let rest = &source[start..];
+            placeholder(rest)
+                .ok()
+                .map(|(after, _)| start..start + rest.len() - after.len())
+        })
+        .collect()
+}
+
+/// Where a plain-text signature starts: a line that is `--` or `-- `.
+fn signature_start(source: &str) -> Option<usize> {
+    let mut offset = 0;
+    for line in source.split_inclusive('\n') {
+        if matches!(line.trim_end_matches(['\r', '\n']), "--" | "-- ") {
+            return Some(offset);
+        }
+        offset += line.len();
+    }
+    None
+}
+
 /// A placeholder token: `<xN/>`, `<xN />` or `<xN></xN>`.
 fn placeholder(input: &str) -> IResult<&str, usize> {
     let (rest, digits) = alt((
@@ -157,25 +188,50 @@ fn scan(
     Some((found, output))
 }
 
-/// The block structure a translation must keep.
+/// The block structure a translation must keep. Each block ends with the
+/// sorted inline structure it holds (link and image destinations, inline HTML,
+/// placeholders, code, URLs): a reply may reorder it within the block, but not
+/// add, drop or move any of it.
 fn shape(text: &str) -> Vec<String> {
     let mut shape = Vec::new();
+    let mut inline: Vec<Vec<String>> = vec![Vec::new()];
+    let push = |inline: &mut Vec<Vec<String>>, token: String| {
+        if let Some(tokens) = inline.last_mut() {
+            tokens.push(token);
+        }
+    };
     for event in Markdown::new_ext(text, options()) {
-        let name = match event {
-            Event::Start(tag) => match tag {
-                Tag::Paragraph => "p".to_owned(),
-                Tag::Heading { level, .. } => format!("{level:?}"),
-                Tag::BlockQuote(_) => "quote".to_owned(),
-                Tag::CodeBlock(_) => "code".to_owned(),
-                Tag::HtmlBlock => "html".to_owned(),
-                Tag::List(start) => if start.is_some() { "ol" } else { "ul" }.to_owned(),
-                Tag::Item => "li".to_owned(),
-                Tag::Table(columns) => format!("table{}", columns.len()),
-                Tag::TableHead => "thead".to_owned(),
-                Tag::TableRow => "tr".to_owned(),
-                Tag::TableCell => "td".to_owned(),
-                _ => continue,
-            },
+        match event {
+            Event::Start(tag) => {
+                let name = match tag {
+                    Tag::Paragraph => "p".to_owned(),
+                    Tag::Heading { level, .. } => format!("{level:?}"),
+                    Tag::BlockQuote(_) => "quote".to_owned(),
+                    Tag::CodeBlock(_) => "code".to_owned(),
+                    Tag::HtmlBlock => "html".to_owned(),
+                    Tag::List(start) => if start.is_some() { "ol" } else { "ul" }.to_owned(),
+                    Tag::Item => "li".to_owned(),
+                    Tag::Table(columns) => format!("table{}", columns.len()),
+                    Tag::TableHead => "thead".to_owned(),
+                    Tag::TableRow => "tr".to_owned(),
+                    Tag::TableCell => "td".to_owned(),
+                    Tag::Link {
+                        link_type,
+                        dest_url,
+                        ..
+                    } => {
+                        push(&mut inline, format!("a{link_type:?}:{dest_url}"));
+                        continue;
+                    }
+                    Tag::Image { dest_url, .. } => {
+                        push(&mut inline, format!("img:{dest_url}"));
+                        continue;
+                    }
+                    _ => continue,
+                };
+                shape.push(name);
+                inline.push(Vec::new());
+            }
             Event::End(
                 TagEnd::Paragraph
                 | TagEnd::Heading(_)
@@ -188,13 +244,30 @@ fn shape(text: &str) -> Vec<String> {
                 | TagEnd::TableHead
                 | TagEnd::TableRow
                 | TagEnd::TableCell,
-            ) => "/".to_owned(),
-            Event::Rule => "hr".to_owned(),
-            Event::TaskListMarker(_) => "task".to_owned(),
-            _ => continue,
-        };
-        shape.push(name);
+            ) => {
+                let mut tokens = inline.pop().unwrap_or_default();
+                tokens.sort_unstable();
+                shape.push(format!("/{}", tokens.join("\u{1f}")));
+            }
+            Event::InlineHtml(html) | Event::Html(html) => {
+                push(&mut inline, format!("html:{}", html.trim()));
+            }
+            Event::Code(code) => push(&mut inline, format!("code:{code}")),
+            Event::Text(text) => {
+                for (url, part) in url_split(&text) {
+                    if url {
+                        push(&mut inline, format!("url:{part}"));
+                    }
+                }
+            }
+            Event::Rule => shape.push("hr".to_owned()),
+            Event::TaskListMarker(_) => shape.push("task".to_owned()),
+            _ => {}
+        }
     }
+    let mut tokens = inline.pop().unwrap_or_default();
+    tokens.sort_unstable();
+    shape.push(tokens.join("\u{1f}"));
     shape
 }
 
@@ -220,11 +293,11 @@ fn top_level_blocks(text: &str) -> Vec<Range<usize>> {
 
 /// Replace protected ranges with placeholders and split into parts of at most
 /// `budget` characters at top-level block boundaries (a larger block goes alone).
-pub(crate) fn prepare(source: &str, budget: usize) -> Prepared {
+pub(crate) fn prepare(source: &str, budget: usize, email: bool) -> Prepared {
     let mut payload = String::with_capacity(source.len());
     let mut originals = Vec::new();
     let mut position = 0;
-    for range in protected_ranges(source) {
+    for range in protected_ranges(source, email) {
         payload.push_str(&source[position..range.start]);
         payload.push_str(&format!("<x{}/>", originals.len()));
         originals.push(source[range.clone()].to_owned());

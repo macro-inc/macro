@@ -17,9 +17,35 @@ const ELEMENT_NODE = 1;
 const TEXT_NODE = 3;
 const HIDDEN_SELECTOR =
   'script,style,svg,math,textarea,template,[aria-hidden="true"]';
-/** A body tag makes the input a full document rather than a fragment. */
-const FULL_DOCUMENT = /<body[\s>]/i;
-const HAS_HTML_TAG = /<html[\s>]/i;
+/** A document starts with a doctype, html or body tag; anything else is a fragment. */
+const FULL_DOCUMENT =
+  /^\s*(?:<!doctype[^>]*>\s*)?(?:<html[\s>][\s\S]*?)?<body[\s>]/i;
+const HAS_HTML_TAG = /^\s*(?:<!doctype[^>]*>\s*)?<html[\s>]/i;
+/**
+ * Elements a parser only accepts inside a table. A placeholder element in
+ * their place would be moved out of the table, so they keep their tag, lose
+ * their children and carry the region number as `x-p` instead.
+ */
+const TABLE_PARTS = new Set([
+  'caption',
+  'col',
+  'colgroup',
+  'tbody',
+  'td',
+  'tfoot',
+  'th',
+  'thead',
+  'tr',
+]);
+/** Parents whose text and comments a parser moves out of the table. */
+const TABLE_PARENTS = new Set([
+  'colgroup',
+  'table',
+  'tbody',
+  'tfoot',
+  'thead',
+  'tr',
+]);
 
 const tree: HtmlTree<Node> = {
   children: (node) => node.childNodes,
@@ -71,7 +97,10 @@ function runStart(parent: Node): number {
 }
 
 export type TranslationRegions = {
-  /** The body with each protected node replaced by `<x p="N"></x>`. */
+  /**
+   * The body with each protected node replaced by `<x p="N"></x>`, or, for
+   * table parts (`tr`, `td`, ...), emptied to `<tr x-p="N"></tr>`.
+   */
   html: string;
   /** `regions[N]` is the serialization of the node placeholder N replaced. */
   regions: string[];
@@ -94,17 +123,27 @@ export function protectTranslationRegions(html: string): TranslationRegions {
   const regions: string[] = [];
   const visit = (parent: Node) => {
     const start = runStart(parent);
+    const inTable = TABLE_PARENTS.has(tree.tag(parent) ?? '');
     Array.from(parent.childNodes).forEach((child, index) => {
       if ((start >= 0 && index >= start) || isProtected(child)) {
-        const placeholder = document.createElement('x');
-        placeholder.setAttribute('p', String(regions.length));
+        const tag = tree.tag(child);
+        // Text or comments directly in table structure render nowhere useful
+        // and a placeholder there would move: leave them.
+        if (inTable && tag === undefined) return;
+        const region = String(regions.length);
         // linkedom serializes a text node as its HTML-escaped text, the same
         // escaping it uses for the text in the returned body.
-        regions.push(
-          child.nodeType === ELEMENT_NODE
-            ? (child as Element).outerHTML
-            : String(child)
-        );
+        regions.push(tag ? (child as Element).outerHTML : String(child));
+        if (tag && TABLE_PARTS.has(tag)) {
+          const element = child as Element;
+          for (const name of element.getAttributeNames())
+            element.removeAttribute(name);
+          element.replaceChildren();
+          element.setAttribute('x-p', region);
+          return;
+        }
+        const placeholder = document.createElement('x');
+        placeholder.setAttribute('p', region);
         parent.replaceChild(placeholder, child);
       } else if (child.nodeType === ELEMENT_NODE) {
         visit(child);
@@ -128,7 +167,7 @@ export class TranslationRegionsEndpoint extends OpenAPIRoute {
   schema = {
     summary: 'Protect the parts of an email that must not be translated',
     description:
-      'Replaces signatures, quoted history and hidden content in an email body with numbered `<x p="N"></x>` placeholders and returns their original HTML in `regions`, so message translation never sends them to the model. A full document returns its body innerHTML; whitespace and attributes are left as parsed.',
+      'Replaces signatures, quoted history and hidden content in an email body with numbered `<x p="N"></x>` placeholders (table parts are emptied and carry `x-p="N"`) and returns their original HTML in `regions`, so message translation never sends them to the model. A full document returns its body innerHTML; whitespace and attributes are left as parsed.',
     request: {
       body: {
         content: {

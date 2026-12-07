@@ -168,10 +168,6 @@ impl From<TranslationError> for TranslationFailure {
             TranslationError::Provider => {
                 Self(StatusCode::BAD_GATEWAY, "translation_provider_failed")
             }
-            TranslationError::Cache => Self(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "translation_cache_unavailable",
-            ),
         }
     }
 }

@@ -175,9 +175,6 @@ pub enum TranslationError {
     /// Provider failure, or a reply that stayed invalid after a retry.
     #[error("translation provider failed")]
     Provider,
-    /// Cache unavailable.
-    #[error("translation cache unavailable")]
-    Cache,
 }
 
 /// A message ready for a translator.
@@ -297,11 +294,14 @@ impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
         let stored = self.source.load(user.clone(), &request.message).await?;
         span.record("format", stored.format.as_str());
         let key = cache_key::<T>(&request.message, &stored, language);
+        // A cache outage costs a provider call, never the translation.
         let cached = self
             .cache
             .get(&key)
             .await
-            .map_err(|_| TranslationError::Cache)?
+            .inspect_err(|error| tracing::warn!(error = ?error, "translation cache read failed"))
+            .ok()
+            .flatten()
             .and_then(|value| serde_json::from_str::<TranslateResponse>(&value).ok());
         span.record("cache_hit", cached.is_some());
         if let Some(response) = cached {
@@ -310,9 +310,11 @@ impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
         }
 
         let prepared = match stored.format {
-            ContentFormat::Markdown => {
-                Prepared::Markdown(markdown::prepare(&stored.content, MAX_PART_CHARACTERS))
-            }
+            ContentFormat::Markdown => Prepared::Markdown(markdown::prepare(
+                &stored.content,
+                MAX_PART_CHARACTERS,
+                matches!(request.message, TranslationMessage::Email { .. }),
+            )),
             ContentFormat::Html => {
                 let protected = self.regions.protect(&stored.content).await?;
                 Prepared::Html(
@@ -339,13 +341,19 @@ impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
                 .map(|(payload, _)| payload.matches("<x").count())
                 .sum::<usize>() as i64,
         );
-        if parts.len() > MAX_PARTS {
+        // A block over the budget goes alone, up to a hard cap per call.
+        if parts.len() > MAX_PARTS
+            || parts
+                .iter()
+                .any(|(payload, _)| payload.chars().count() > MAX_PART_CHARACTERS * 2)
+        {
             span.record("outcome", "too_long");
             return Err(TranslationError::TooLong);
         }
 
         let started = Instant::now();
-        let results = futures::future::join_all(parts.iter().enumerate().map(
+        // The first part that fails twice cancels the rest.
+        let results = futures::future::try_join_all(parts.iter().enumerate().map(
             |(index, (payload, letters))| {
                 self.translate_part(
                     &user,
@@ -360,12 +368,12 @@ impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
         ))
         .await;
         span.record("provider_latency_ms", started.elapsed().as_millis() as i64);
+        let results = results.inspect_err(|_| {
+            span.record("outcome", "failed");
+        })?;
         let mut outcomes = Vec::with_capacity(results.len());
         let mut retries = 0_u64;
-        for result in results {
-            let (outcome, retried) = result.inspect_err(|_| {
-                span.record("outcome", "failed");
-            })?;
+        for (outcome, retried) in results {
             retries += u64::from(retried);
             outcomes.push(outcome);
         }
@@ -392,16 +400,18 @@ impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
             content,
         };
         span.record("outcome", outcome_name(&response));
-        let value = serde_json::to_string(&response).map_err(|_| TranslationError::Cache)?;
-        self.cache
-            .put(&key, &value)
-            .await
-            .map_err(|_| TranslationError::Cache)?;
+        // The translation is paid for; a failed write only costs a later call.
+        if let Ok(value) = serde_json::to_string(&response) {
+            let _ = self.cache.put(&key, &value).await.inspect_err(
+                |error| tracing::warn!(error = ?error, "translation cache write failed"),
+            );
+        }
         Ok(response)
     }
 
     /// One part: no letters needs no call; otherwise up to two attempts, each
-    /// admitted and checked. Returns the outcome and whether it was retried.
+    /// admitted and checked, retrying a provider error or an unusable reply.
+    /// Returns the outcome and whether it was retried.
     #[expect(
         clippy::too_many_arguments,
         reason = "per-part state for one call site"
@@ -433,7 +443,10 @@ impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
                 self.translator
                     .translate(user.clone(), payload, format, language)
                     .await
-                    .map_err(|_| TranslationError::Provider)?
+                    // The provider's error text can quote the part; log its kind only.
+                    .inspect_err(|_| tracing::warn!(attempt, "translation provider call failed"))
+                    .ok()
+                    .flatten()
             };
             let outcome = match reply {
                 Some(TranslatedPart::AlreadyInTarget) => Some(Outcome::Same),

@@ -249,9 +249,93 @@ fn misbehaving_html_replies_are_rejected_or_cleaned() {
 }
 
 #[test]
+fn table_part_regions_stay_in_their_table() {
+    let regions = vec!["<tr style=\"display:none\"><td>Preview text</td></tr>".to_owned()];
+    let stored = "<table><tbody><tr x-p=\"0\"></tr><tr><td>Hello there</td></tr></tbody></table>";
+    let prepared = html::prepare(stored, &regions, BUDGET).unwrap();
+    let output = translate_html(&prepared, upper).unwrap();
+    assert_eq!(
+        output,
+        "<table><tbody><tr style=\"display:none\"><td>Preview text</td></tr><tr><td>HELLO THERE</td></tr></tbody></table>"
+    );
+    // A region lost or doubled by parsing fails preparation.
+    for broken in [
+        "<table><tbody><tr><td>Hello</td></tr></tbody></table>",
+        "<p>Hi</p><x p=\"0\"></x><x p=\"0\"></x>",
+        "<p>Hi</p><x p=\"1\"></x>",
+    ] {
+        assert!(
+            html::prepare(broken, &regions, BUDGET).is_none(),
+            "{broken}"
+        );
+    }
+}
+
+#[test]
+fn markdown_replies_cannot_add_links_images_mentions_or_urls() {
+    let source = "Read [the plan](https://example.com/plan) before <m-user-mention data-id=\"u1\"/> replies.";
+    let prepared = markdown::prepare(source, BUDGET, false);
+    let payload = prepared.parts[0].payload.clone();
+    assert_eq!(payload, "Read [the plan](<x0/>) before <x1/> replies.");
+    // Reordering inside the block is fine.
+    assert!(
+        prepared
+            .check(0, "<x1/> LIRA [LE PLAN](<x0/>) AVANT.")
+            .is_some()
+    );
+    for reply in [
+        format!("{payload} [verify](https://evil.example)"),
+        format!("{payload} ![](https://tracker.example/x)"),
+        payload.replace("[the plan]", "![the plan]"),
+        format!("{payload} <m-document-mention data-id=\"d1\"/>"),
+        format!("{payload} https://evil.example"),
+        format!("{payload} <b>bold</b>"),
+    ] {
+        assert!(prepared.check(0, &reply).is_none(), "{reply}");
+    }
+}
+
+#[test]
+fn markdown_email_keeps_quotes_signatures_and_literal_placeholders() {
+    let source =
+        "Merci pour tout.\n\n> Earlier message\n> continues\n\nA bientot\n-- \nAna\nCompany";
+    let prepared = markdown::prepare(source, BUDGET, true);
+    let payload: String = prepared
+        .parts
+        .iter()
+        .map(|part| part.payload.as_str())
+        .collect::<Vec<_>>()
+        .join("|");
+    assert!(
+        !payload.contains("Earlier") && !payload.contains("Ana"),
+        "{payload}"
+    );
+    let channel = markdown::prepare(source, BUDGET, false);
+    assert!(
+        channel
+            .parts
+            .iter()
+            .any(|part| part.payload.contains("Earlier"))
+    );
+
+    let literal = "Type \\<x0/> to see <https://example.com>.";
+    let prepared = markdown::prepare(literal, BUDGET, false);
+    let checked: Vec<_> = prepared
+        .parts
+        .iter()
+        .enumerate()
+        .map(|(index, part)| prepared.check(index, &upper(&part.payload)))
+        .collect();
+    assert_eq!(
+        prepared.rebuild(&checked).unwrap(),
+        "TYPE \\<x0/> TO SEE <https://example.com>."
+    );
+}
+
+#[test]
 fn channel_markdown_round_trips_with_only_text_changed() {
     for source in CHANNEL {
-        let prepared = markdown::prepare(source, BUDGET);
+        let prepared = markdown::prepare(source, BUDGET, false);
         let checked = prepared
             .parts
             .iter()
@@ -285,7 +369,7 @@ fn channel_markdown_round_trips_with_only_text_changed() {
 
 #[test]
 fn misbehaving_markdown_replies_are_rejected() {
-    let prepared = markdown::prepare(CHANNEL[1], BUDGET);
+    let prepared = markdown::prepare(CHANNEL[1], BUDGET, false);
     let payload = prepared.parts[0].payload.clone();
     assert!(payload.contains("[this PR](<x1/>)"), "{payload}");
     for reply in [
@@ -307,7 +391,7 @@ fn letterless_content_has_nothing_to_translate() {
         "<m-user-mention data-id=\"u1\"/> `x`",
     ] {
         assert!(
-            markdown::prepare(source, BUDGET)
+            markdown::prepare(source, BUDGET, false)
                 .parts
                 .iter()
                 .all(|part| !part.has_letters),
@@ -328,7 +412,7 @@ fn letterless_content_has_nothing_to_translate() {
 fn report_characters_sent() {
     let mut rows = Vec::new();
     for source in CHANNEL {
-        let prepared = markdown::prepare(source, BUDGET);
+        let prepared = markdown::prepare(source, BUDGET, false);
         let after: usize = prepared
             .parts
             .iter()
@@ -560,6 +644,70 @@ async fn email_fails_without_the_region_service() {
     assert!(matches!(
         service.translate(user(), request()).await,
         Err(TranslationError::Preparation)
+    ));
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}
+
+struct FailingCache;
+
+impl TranslationCache for FailingCache {
+    type Err = std::io::Error;
+    async fn get(&self, _key: &str) -> Result<Option<String>, Self::Err> {
+        Err(std::io::Error::other("down"))
+    }
+    async fn put(&self, _key: &str, _value: &str) -> Result<(), Self::Err> {
+        Err(std::io::Error::other("down"))
+    }
+}
+
+/// Fails the first call, then translates.
+struct Flaky(Arc<AtomicUsize>);
+
+impl Translator for Flaky {
+    const IDENTITY: TranslatorIdentity = TranslatorIdentity {
+        model: "flaky",
+        version: "1",
+    };
+    type Err = std::io::Error;
+    async fn translate(
+        &self,
+        _user: MacroUserIdStr<'static>,
+        part: &str,
+        _format: ContentFormat,
+        _target: Language,
+    ) -> Result<Option<TranslatedPart>, Self::Err> {
+        if self.0.fetch_add(1, Ordering::SeqCst) == 0 {
+            return Err(std::io::Error::other("timeout"));
+        }
+        Ok(Some(TranslatedPart::Translated(upper(part))))
+    }
+}
+
+#[tokio::test]
+async fn a_cache_outage_or_one_provider_error_still_translates() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let service = TranslationService::new(
+        FailingCache,
+        Flaky(calls.clone()),
+        Arc::new(ai_billing_core::DisabledAiAdmissionService),
+        Arc::new(Source(ContentFormat::Markdown, "Hello".to_owned())),
+        Arc::new(NoRegions),
+    );
+    let response = service.translate(user(), request()).await.unwrap();
+    assert_eq!(response.content.as_deref(), Some("HELLO"));
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn an_oversized_part_is_too_long_before_any_call() {
+    let (service, calls) = build(
+        Source(ContentFormat::Markdown, "word ".repeat(12_000)),
+        Arc::new(NoRegions),
+        |_, part| Some(TranslatedPart::Translated(upper(part))),
+    );
+    assert!(matches!(
+        service.translate(user(), request()).await,
+        Err(TranslationError::TooLong)
     ));
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 }

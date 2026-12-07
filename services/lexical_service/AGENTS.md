@@ -32,7 +32,9 @@ then bind it to a route here. Persistence and CRDT sync belong to
   unresolved references out of the update.
 - `POST /email/translation-regions` (message translation, cache misses only)
   swaps signatures, quoted history and hidden content for `<x p="N"></x>`
-  placeholders so they are never translated; keep the explicit close tag.
+  (table parts: emptied with `x-p="N"`, so parsers never move them) so they
+  are never translated; keep the explicit close tag, and bump the
+  translation `PREPARATION_VERSION` when these rules change.
 
 ## Checks
 
