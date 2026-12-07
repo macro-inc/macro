@@ -36,6 +36,5 @@ mod generated {
 
     /// The encoded `FileDescriptorSet` of `host.proto` and its imports, for
     /// the reflection service.
-    pub const FILE_DESCRIPTOR_SET: &[u8] =
-        include_bytes!(concat!(env!("OUT_DIR"), "/host_descriptor.bin"));
+    pub const FILE_DESCRIPTOR_SET: &[u8] = include_bytes!(env!("MACRO_RPC_DESCRIPTOR_SET"));
 }

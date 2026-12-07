@@ -11,8 +11,11 @@ reference service.
 
 1. `proto/<package>/v1/*.proto`, in a package whose first segment is not a Rust
    keyword (`macro.` is).
-2. `build.rs` with `protox` + `tonic_prost_build` (no `protoc`), writing the
-   descriptor set for reflection; the generated module stays private.
+2. `build.rs` is `macro_rpc_build::build()` (a build-dependency on
+   `macro_rpc_build`): it compiles every proto under `proto/` with `protox`
+   (no `protoc`), generates the tonic + prost code and writes the descriptor
+   set for reflection. The generated module stays private (`include_proto!`),
+   and `include_bytes!(env!("MACRO_RPC_DESCRIPTOR_SET"))` is the set.
 3. `convert.rs`: `From` domain → proto, `TryFrom` proto → domain with
    `macro_rpc::convert`; a round trip and a refusal per message.
 4. An `ErrorCodes` impl for the domain's error code, which derives strum's

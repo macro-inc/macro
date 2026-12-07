@@ -20,9 +20,7 @@ tonic-health = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 
 [build-dependencies]
-prost = { workspace = true }
-protox = { workspace = true }
-tonic-prost-build = { workspace = true }
+macro_rpc_build = { workspace = true }
 
 [dev-dependencies]
 hyper-util = { workspace = true, features = ["tokio"] }

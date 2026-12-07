@@ -457,6 +457,7 @@ members = [
   "crates/platform/events/user_events",
   "crates/platform/http/egress_guard",
   "crates/platform/http/macro_rpc",
+  "crates/platform/http/macro_rpc_build",
   "crates/platform/http/pinned_tls",
   "crates/platform/http/rate_limit/core",
   "crates/platform/http/rate_limit/inbound",
@@ -1380,6 +1381,7 @@ macro_middleware = { path = "crates/platform/http/macro_middleware", default-fea
 macro_queues = { path = "crates/platform/events/macro_queues" }
 macro_redis = { path = "crates/clients/vendors/macro_redis" }
 macro_rpc = { path = "crates/platform/http/macro_rpc" }
+macro_rpc_build = { path = "crates/platform/http/macro_rpc_build" }
 macro_sha_count_client = { path = "crates/clients/services/macro_sha_count_client" }
 macro_sync_service_jwt = { path = "crates/types/models/macro_sync_service_jwt" }
 macro_tower_layers = { path = "crates/platform/http/macro_tower_layers" }

@@ -12605,13 +12605,13 @@ dependencies = [
  "futures",
  "hyper-util",
  "macro_rpc",
+ "macro_rpc_build",
  "macro_tower_layers",
  "opentelemetry",
  "opentelemetry_sdk",
  "pretty_assertions",
  "prost 0.14.3",
  "prost-types 0.14.3",
- "protox",
  "serde_json",
  "strum 0.27.2",
  "tokio",
@@ -12619,7 +12619,6 @@ dependencies = [
  "tonic",
  "tonic-health",
  "tonic-prost",
- "tonic-prost-build",
  "tonic-types",
  "tower 0.5.3",
  "tracing",
@@ -18296,6 +18295,18 @@ dependencies = [
  "workspace-hack",
  "x509-parser",
  "zeroize",
+]
+
+[[package]]
+name = "macro_rpc_build"
+version = "0.1.0"
+dependencies = [
+ "pretty_assertions",
+ "prost 0.14.3",
+ "protox",
+ "tempfile",
+ "tonic-prost-build",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -31720,6 +31731,7 @@ dependencies = [
  "ipnet",
  "itertools 0.12.1",
  "itertools 0.13.0",
+ "itertools 0.14.0",
  "lazy_static",
  "libc",
  "libz-sys",
