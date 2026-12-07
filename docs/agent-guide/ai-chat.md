@@ -2045,9 +2045,10 @@ rename dialog. Do not expect a tap on the name itself to start
 an inline edit.
 
 When the session has opened a pull request, a compact `#N` status chip
-appears in the header (top right) and in the side-panel Details. Click it
-to open the pull request on GitHub; once GitHub has synced it, the chip
-previews it on hover. The icon and status word follow open / merged /
+appears in the header (top right) and in the side-panel Details. Until
+GitHub has synced the PR, clicking it opens the pull request on GitHub; once
+synced, the chip previews it on hover (with **Open on GitHub**) and a click
+opens the PR view in a new split beside the session (in place on a phone). The icon and status word follow open / merged /
 closed. Merging happens from the PR entity's top bar or from a channel
 Magic Chip's PR row, not from this header chip.
 

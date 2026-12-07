@@ -11,9 +11,12 @@ section separate from Macro tag lists. GitHub labels are also available in
 **Filter pull requests → Label** on desktop and **Open pull request filters →
 Label** on phones.
 
-For now, PR mentions (in messages, documents and Magic Chips) and an agent
-session's PR chip open the pull request on GitHub, not this view: a new tab on
-the web, the system browser in the desktop app. Reviews still opens it here.
+A PR mention (in messages, documents and agent replies), a PR shared on a
+channel message, and an agent session's PR chip open this view once Macro has
+synced the pull request: in a new split beside the conversation on desktop
+(Shift-click too), in place on a phone. The hover card keeps **Open on GitHub**
+one click away. A PR Macro has not synced, or the viewer cannot read, opens on
+GitHub. A channel Magic Chip's PR row still opens GitHub.
 
 Macro-linked GitHub pull requests open inside the Reviews shell. In Home's
 preview, PR title/actions contribute to the existing PreviewFrame header;
