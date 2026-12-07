@@ -19,6 +19,7 @@ import {
   $createCommentNode,
   $getId,
   $updateAllNodeIds,
+  COLLABORATION_TAG,
   CommentNode,
   peerIdPlugin,
 } from '@macro-inc/lexical-core';
@@ -54,6 +55,7 @@ const mocks = vi.hoisted(() => ({
   postBlock: vi.fn(),
   patchThread: vi.fn(),
   canEdit: (): boolean => false,
+  newMessageId: (): string => 'block-root',
   publish: vi.fn().mockResolvedValue(true),
   removePublished: vi.fn().mockResolvedValue(true),
 }));
@@ -112,7 +114,7 @@ vi.mock('@queries/messages/document-messages', () => ({
   }),
 }));
 vi.mock('@queries/messages/mutations', () => ({
-  newMessageId: () => 'block-root',
+  newMessageId: () => mocks.newMessageId(),
   usePatchThreadMutation: () => ({ mutate: mocks.patchThread }),
 }));
 vi.mock('@queries/messages/sync', () => ({
@@ -150,6 +152,7 @@ afterEach(() => {
   mocks.postBlock.mockReset();
   mocks.patchThread.mockReset();
   mocks.canEdit = () => false;
+  mocks.newMessageId = () => 'block-root';
 });
 
 function setup(lateEditor = false) {
@@ -714,6 +717,82 @@ describe('whole-block comments', () => {
       })
     );
     expect(f.state.comments.marks[markId]).toBeUndefined();
+  });
+
+  const draftOn = (f: Awaited<ReturnType<typeof setupBlock>>, key: string) =>
+    f.editor.update(
+      () => {
+        f.editor.dispatchCommand(COMMENT_ON_BLOCK_COMMAND, key);
+      },
+      { discrete: true }
+    );
+
+  async function setupTwoBlocks() {
+    const f = await setupBlock();
+    f.editor.update(
+      () => {
+        $getRoot().append(
+          $createParagraphNode().append($createTextNode('Another block'))
+        );
+      },
+      { discrete: true }
+    );
+    await f.synchronize();
+    const second = f.editor.getEditorState().read(() => {
+      const block = $getRoot().getLastChildOrThrow();
+      return { key: block.getKey(), blockId: $getId(block)! };
+    });
+    const ids = ['first', 'second', 'third'];
+    mocks.newMessageId = () => ids.shift()!;
+    return { ...f, second };
+  }
+
+  it('keeps an open draft when Comment is chosen on its block again', async () => {
+    const f = await setupTwoBlocks();
+    draftOn(f, f.key);
+    draftOn(f, f.key);
+    expect(Object.keys(f.state.comments.marks)).toEqual([`${f.blockId}#first`]);
+    expect(f.state.comments.threads[DRAFT_THREAD_ID]?.anchorId).toBe(
+      `${f.blockId}#first`
+    );
+  });
+
+  it('keeps a draft opened while an earlier block comment is still posting', async () => {
+    const f = await setupTwoBlocks();
+    draftOn(f, f.key);
+    let finish!: (value: { id: string }) => void;
+    mocks.postBlock.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    const posting = f.post({ threadId: DRAFT_THREAD_ID, content: 'First' });
+
+    draftOn(f, f.second.key);
+    const newer = `${f.second.blockId}#second`;
+    expect(f.state.comments.threads[DRAFT_THREAD_ID]?.anchorId).toBe(newer);
+
+    finish({ id: 'first' });
+    await posting;
+    expect(f.state.comments.marks[newer]?.isDraft).toBe(true);
+    expect(f.state.comments.activeCommentThread).toBe(DRAFT_THREAD_ID);
+    expect(f.state.comments.threads[DRAFT_THREAD_ID]?.anchorId).toBe(newer);
+  });
+
+  it('drops a draft whose block a collaborator deletes, and posts nothing', async () => {
+    const f = await setupBlock();
+    draftOn(f, f.key);
+    expect(f.state.comments.threads[DRAFT_THREAD_ID]).toBeDefined();
+
+    f.editor.update(() => $getRoot().getFirstChildOrThrow().remove(), {
+      discrete: true,
+      tag: COLLABORATION_TAG,
+    });
+    expect(f.state.comments.marks[`${f.blockId}#block-root`]).toBeUndefined();
+
+    await f.post({ threadId: DRAFT_THREAD_ID, content: 'Too late' });
+    expect(mocks.postBlock).not.toHaveBeenCalled();
+    expect(mocks.post).not.toHaveBeenCalled();
   });
 
   it('leaves a discussion open when a reader without edit access sees the block go', async () => {

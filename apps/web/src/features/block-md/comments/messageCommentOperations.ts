@@ -55,15 +55,32 @@ export function useCreateMessageComment(): MessageCommentOperations['createComme
     // A block discussion has no mark in the document to publish or commit.
     const blockMark = marks[anchorId];
     if (isBlockMark(blockMark)) {
-      const response = await createBlockMessage(
-        blockMark.block,
-        message.content,
-        message.mentions,
-        message.attachments
-      );
-      setActiveThread(response.id);
-      editor?.dispatchCommand(SELECT_BLOCK_COMMENT_COMMAND, anchorId);
-      deleteNewComments();
+      // While it posts, choosing Comment on the block opens a new draft
+      // instead of this one.
+      setMarks(anchorId, 'isDraft', false);
+      let response: Awaited<ReturnType<typeof createBlockMessage>>;
+      try {
+        response = await createBlockMessage(
+          blockMark.block,
+          message.content,
+          message.mentions,
+          message.attachments
+        );
+      } catch (error) {
+        if (marks[anchorId]) setMarks(anchorId, 'isDraft', true);
+        throw error;
+      }
+      // Drafts opened while this one posted stay open and selected.
+      const stillOpen =
+        commentState.activeCommentThread === threadId &&
+        threads[threadId]?.anchorId === anchorId;
+      // The posted discussion takes the draft's place once it loads.
+      if (marks[anchorId] && !marks[anchorId].existsOnServer)
+        setMarks(anchorId, undefined);
+      if (stillOpen) {
+        setActiveThread(response.id);
+        editor?.dispatchCommand(SELECT_BLOCK_COMMENT_COMMAND, anchorId);
+      }
       return response;
     }
 
