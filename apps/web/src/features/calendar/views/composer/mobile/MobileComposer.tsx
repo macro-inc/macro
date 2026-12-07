@@ -53,10 +53,16 @@ function MobileComposerFields(props: ParentProps<MobileComposerProps>) {
   );
   // The description wraps: its icon sits on the first line's 44px. A tap on
   // the row's icon or edge edits it too, so the whole row answers, with the
-  // sheet rows' pressed fill (their pill radius at one 44px line).
+  // sheet rows' pressed fill (their pill radius at one 44px line): the
+  // Button row's own state, so not the touch row press. A press inside the
+  // editor moves its caret instead, and a locked description doesn't press.
   const description = () => (
     <div
-      class="rounded-[22px] transition-colors duration-150 active:bg-button-tertiary-pressed motion-reduce:transition-none"
+      class="rounded-[22px] transition-colors duration-150 motion-reduce:transition-none"
+      classList={{
+        'active:not-has-[[contenteditable]:active]:bg-button-tertiary-pressed':
+          !model.fieldIsDisabled('description'),
+      }}
       onClick={(event) => {
         const target = event.target as Element;
         if (!event.currentTarget.contains(target)) return;

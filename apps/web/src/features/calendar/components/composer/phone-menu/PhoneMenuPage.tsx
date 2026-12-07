@@ -34,7 +34,9 @@ export function PhoneMenuPage(
   const header = (pinned: boolean) => (
     <div
       class={cn(
-        'flex items-center gap-2 bg-(--composer-title-surface,var(--color-menu)) px-4 pb-2',
+        'flex items-center gap-2 bg-(--composer-title-surface,var(--color-menu)) pb-2',
+        // Inside a padded page the page's sides already inset it.
+        (pinned || props.flush) && 'px-4',
         !pinned && 'sticky top-0 z-10'
       )}
       onKeyDown={onKeyDown}
@@ -48,7 +50,8 @@ export function PhoneMenuPage(
       >
         <BackIcon class="size-5" />
       </Button>
-      <h2 class="min-w-0 flex-1 truncate text-lg font-semibold">
+      {/* Long titles (German, Finnish) wrap rather than cut off. */}
+      <h2 class="min-w-0 flex-1 text-lg font-semibold text-balance wrap-break-word">
         {props.title}
       </h2>
       <Show when={props.done}>
