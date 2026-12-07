@@ -26,6 +26,17 @@
 # access only through Forgejo's OIDC tokens. A NetworkPolicy lets them reach
 # DNS, Forgejo, the cache server and the internet, but nothing else in the
 # VPC, the cluster's Services or instance metadata.
+#
+# That holds only for a job that stays in its containers. The Docker daemon is
+# privileged and every job can use it, so a job (or anything it runs: a build
+# script, a package's install hook, an action) can start a privileged
+# container and become root on its `ci` node. There it is outside the
+# NetworkPolicy, can take the `ci` node role (../aws: worker, image pulls
+# from the EKS add-on registry and network interfaces in this VPC only) and
+# can read the shared runner registration of the other pod on the node, with
+# which it could take later jobs, and their secrets, of any repository in the
+# organization. Accepted with the dind design: nothing else runs on `ci`
+# nodes, and only the organization's own repositories run jobs.
 {
   config,
   lib,
@@ -229,7 +240,13 @@ in
           jobTargetRef = {
             backoffLimit = 0;
             template = {
-              metadata.labels = runnerPods;
+              metadata = {
+                labels = runnerPods;
+                # The autoscaler never drains a node from under a running
+                # job (a node with one pod of two is under its utilization
+                # threshold); an idle pod ends by itself after `idleMinutes`.
+                annotations."cluster-autoscaler.kubernetes.io/safe-to-evict" = "false";
+              };
               spec = {
                 restartPolicy = "Never";
                 serviceAccountName = "forgejo-runner";
@@ -269,12 +286,14 @@ in
                       failureThreshold = 60;
                     };
                     resources = {
+                      # With the runner's 200m and 512Mi, two pods fit on an
+                      # m7a.2xlarge (README "Forgejo runners").
                       requests = {
-                        cpu = "3800m";
-                        memory = "13Gi";
+                        cpu = "3500m";
+                        memory = "12Gi";
                         ephemeral-storage = "40Gi";
                       };
-                      limits.memory = "13Gi";
+                      limits.memory = "12Gi";
                     };
                     volumeMounts = [
                       {

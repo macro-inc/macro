@@ -82,6 +82,12 @@ let
     {
       "macro.com/cluster-autoscaler" = group.autoscaled;
     }
+    # Without a node to look at, the autoscaler would otherwise take the
+    # disk size from the launch template, which it may not read.
+    // lib.optionalAttrs (group ? diskGiB) {
+      "k8s.io/cluster-autoscaler/node-template/resources/ephemeral-storage" =
+        "${toString group.diskGiB}Gi";
+    }
     // lib.mapAttrs' (
       key: value: lib.nameValuePair "k8s.io/cluster-autoscaler/node-template/label/${key}" value
     ) (group.labels or { })
@@ -148,7 +154,8 @@ in
         assume_role_policy = builtins.toJSON (iam.trust "ec2.amazonaws.com" [ "sts:AssumeRole" ]);
       };
       # Nodes that run untrusted CI jobs (node group role "ci"): the kubelet,
-      # the VPC CNI and image pulls only, no SSM.
+      # the VPC CNI and image pulls only (aws_iam_role_policy.ci_node), no
+      # SSM.
       ci_node = {
         name = "observability-k8s-ci-node";
         assume_role_policy = builtins.toJSON (iam.trust "ec2.amazonaws.com" [ "sts:AssumeRole" ]);
@@ -207,8 +214,84 @@ in
       node_ecr = attach "node" "AmazonEC2ContainerRegistryPullOnly";
       node_ssm = attach "node" "AmazonSSMManagedInstanceCore";
       ci_node_worker = attach "ci_node" "AmazonEKSWorkerNodePolicy";
-      ci_node_cni = attach "ci_node" "AmazonEKS_CNI_Policy";
-      ci_node_ecr = attach "ci_node" "AmazonEC2ContainerRegistryPullOnly";
+    };
+
+    # The `ci` nodes' CNI and image-pull permissions, narrower than the
+    # managed policies the other nodes use: a CI job can become root on its
+    # node through the runners' privileged Docker (../cluster README "Forgejo
+    # runners") and with it use this role. Network interfaces only in this
+    # VPC (instances, which have no VPC condition key, only this cluster's),
+    # and image pulls only from the EKS add-on registry, where the node's
+    # DaemonSet images come from; runner and job images are public.
+    aws_iam_role_policy.ci_node = {
+      name = "cni-and-image-pulls";
+      role = ref "aws_iam_role.ci_node.id";
+      policy = builtins.toJSON (
+        iam.policy [
+          {
+            Effect = "Allow";
+            Action = [
+              "ec2:DescribeInstances"
+              "ec2:DescribeInstanceTypes"
+              "ec2:DescribeNetworkInterfaces"
+              "ec2:DescribeSubnets"
+              "ec2:DescribeTags"
+              "ecr:GetAuthorizationToken"
+            ];
+            Resource = "*";
+          }
+          {
+            Effect = "Allow";
+            Action = [
+              "ec2:CreateNetworkInterface"
+              "ec2:AttachNetworkInterface"
+              "ec2:DetachNetworkInterface"
+              "ec2:DeleteNetworkInterface"
+              "ec2:ModifyNetworkInterfaceAttribute"
+              "ec2:AssignPrivateIpAddresses"
+              "ec2:UnassignPrivateIpAddresses"
+            ];
+            Resource = map (type: "arn:aws:ec2:${settings.region}:${settings.accountId}:${type}/*") [
+              "network-interface"
+              "subnet"
+              "security-group"
+            ];
+            Condition.StringEquals."ec2:Vpc" = ref "data.aws_vpc.observability.arn";
+          }
+          # A network interface being created has no VPC key yet; its subnet
+          # and security groups (above) do.
+          {
+            Effect = "Allow";
+            Action = "ec2:CreateNetworkInterface";
+            Resource = "arn:aws:ec2:${settings.region}:${settings.accountId}:network-interface/*";
+          }
+          {
+            Effect = "Allow";
+            Action = [
+              "ec2:AttachNetworkInterface"
+              "ec2:DetachNetworkInterface"
+              "ec2:ModifyNetworkInterfaceAttribute"
+            ];
+            Resource = "arn:aws:ec2:${settings.region}:${settings.accountId}:instance/*";
+            Condition.StringEquals."aws:ResourceTag/eks:cluster-name" = cluster.name;
+          }
+          {
+            Effect = "Allow";
+            Action = "ec2:CreateTags";
+            Resource = "arn:aws:ec2:${settings.region}:${settings.accountId}:network-interface/*";
+            Condition.StringEquals."ec2:Vpc" = ref "data.aws_vpc.observability.arn";
+          }
+          {
+            Effect = "Allow";
+            Action = [
+              "ecr:BatchGetImage"
+              "ecr:GetDownloadUrlForLayer"
+              "ecr:BatchCheckLayerAvailability"
+            ];
+            Resource = "arn:aws:ecr:${settings.region}:${settings.eksAddonRegistryAccount}:repository/*";
+          }
+        ]
+      );
     };
 
     aws_eks_cluster.observability = {
@@ -322,8 +405,7 @@ in
             if nodeRole group == "ci_node" then
               [
                 "aws_iam_role_policy_attachment.ci_node_worker"
-                "aws_iam_role_policy_attachment.ci_node_cni"
-                "aws_iam_role_policy_attachment.ci_node_ecr"
+                "aws_iam_role_policy.ci_node"
               ]
             else
               [

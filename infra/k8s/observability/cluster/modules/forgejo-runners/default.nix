@@ -83,8 +83,8 @@
       type = types.ints.positive;
       default = 8;
       description = ''
-        Most runner Jobs at once: two fit on each `ci` node, and the group has
-        at most four (../aws).
+        Most runner Jobs at once: two fit on each `ci` node (README "Forgejo
+        runners"), and the group has at most four (../aws).
       '';
     };
     privateCidrs = mkOption {

@@ -10,6 +10,8 @@ spec:
     backoffLimit: 0
     template:
       metadata:
+        annotations:
+          cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
         labels:
           app.kubernetes.io/name: forgejo-runner
       spec:
@@ -85,11 +87,11 @@ spec:
             name: dind
             resources:
               limits:
-                memory: 13Gi
+                memory: 12Gi
               requests:
-                cpu: 3800m
+                cpu: 3500m
                 ephemeral-storage: 40Gi
-                memory: 13Gi
+                memory: 12Gi
             restartPolicy: Always
             securityContext:
               privileged: true

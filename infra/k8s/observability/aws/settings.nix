@@ -4,6 +4,10 @@
 rec {
   region = "us-east-2";
   accountId = "569036502058";
+  # The account of the regional EKS add-on image registry
+  # (602401143452.dkr.ecr.<region>.amazonaws.com), the only ECR registry the
+  # `ci` nodes may pull from.
+  eksAddonRegistryAccount = "602401143452";
 
   # Applied to every resource through the provider's default_tags. Not
   # `project = observability`: the Pulumi stack's resources carry that tag and

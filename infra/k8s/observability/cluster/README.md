@@ -16,7 +16,7 @@ modules/*.nix ──nix run .#render──▶ manifests/prod/ (committed) ──
 | Application | Namespace | What it is |
 | --- | --- | --- |
 | `apps` | `argocd` | The app of apps: one Application per directory below. Applied once by hand (bootstrap); it is in `apps/` itself, so from then on it manages itself too. |
-| `argocd` | `argocd` | Argo CD, managing itself. Every Application syncs with prune and self-heal, automatically while `macro.cluster.autoSync` is on (below), except `forgejo`, which is synced by hand. UI and API at `argo.macro-internal.com`, Google sign-in, read-only ("Argo CD" below). |
+| `argocd` | `argocd` | Argo CD, managing itself. Every Application syncs with prune and self-heal, automatically while `macro.cluster.autoSync` is on (below), except `forgejo`, `keda`, `cluster-autoscaler` and `forgejo-runners`, which are synced by hand. UI and API at `argo.macro-internal.com`, Google sign-in, read-only ("Argo CD" below). |
 | `cert-manager` | `cert-manager` | Issues the load balancer controller's webhook certificate. |
 | `aws-load-balancer-controller` | `kube-system` | Registers pods in ALB/NLB target groups (`TargetGroupBinding`). Creates no load balancers: no IngressClass, Service controller, Service mutator or Ingress validation, and its role can only register targets. |
 | `external-secrets` | `external-secrets` | External Secrets Operator and the `secrets-manager` ClusterSecretStore over the Secrets Manager secret `observability/prod`. Only cluster admins can create stores (namespace `edit` and `admin` can't), since a store without credentials reads with the operator's. |
@@ -250,8 +250,13 @@ Forgejo ◀── waiting jobs (org API, every 15 s) ── KEDA ── one Job 
   `DOCKER_HOST` points the job at the same daemon. Labels: `ubuntu-24.04`, in
   catthehacker's weekly rebuild of GitHub's Ubuntu 24.04 image with Node,
   rustup, git and the Docker CLI (`images.job`, pinned by digest; bump the
-  date and digest together). The pod asks for 4 CPUs and 14 GiB, so two fit
-  on a node; at most 8 run at once. It runs one job, or gives up after 10
+  date and digest together). The pod asks for 3.7 CPUs and 12.5 GiB, so two fit
+  on a node: an m7a.2xlarge has 7910m allocatable (8 CPUs less EKS's 90m
+  kube-reserved), and the DaemonSets on it ask for about 240m (alloy-node
+  60m, kube-proxy 100m, aws-node 25m, the Pod Identity agent and EBS CSI
+  node about 55m), leaving 7670m for 2 × 3700m. At most 8 run at once. Runner
+  pods are `safe-to-evict: false`, so the autoscaler never removes a node
+  while a job runs on it. It runs one job, or gives up after 10
   minutes without one (another pod took it, or it was cancelled), and ends.
   Each pod pulls the job image anew (about 1 GB): a job on a fresh pod spends
   its first half minute or so pulling, and a new node two to three minutes
@@ -265,6 +270,16 @@ Forgejo ◀── waiting jobs (org API, every 15 s) ── KEDA ── one Job 
   internet, but not the VPC (10.88.0.0/16), the cluster's Services
   (172.20.0.0/16) or link-local addresses (`privateCidrs` in `env/prod.nix`).
   Actions checks out from Forgejo's public URL, through the NAT and the ALB.
+  This holds only for jobs that stay in their containers: the Docker daemon
+  is privileged and every job can use it, so a job, or anything it runs, can
+  become root on its `ci` node. There it is outside the NetworkPolicy, can
+  use the `ci` node role (`../aws`: worker, image pulls from the EKS add-on
+  registry and network interfaces in this VPC only), and can read the shared
+  runner registration of the other pod on its node, with which it could take
+  later jobs (and their secrets) of any repository in the organization. The
+  node Alloy runs on `ci` nodes too, with Forgejo's metrics token once Forgejo
+  is enabled. That is the accepted cost of Docker-in-Docker: nothing else
+  runs on `ci` nodes, and only the organization's repositories run jobs.
 - **The cache**: one `forgejo-runner cache-server` (`forgejo-runner-cache`,
   100 GiB gp3) that every runner's cache proxy uses, so `actions/cache` and
   `Swatinem/rust-cache` hit whichever pod runs the job. Only runner pods may
