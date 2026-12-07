@@ -9,7 +9,7 @@ import { tick } from '../../heartbeat/schedules.ts';
 import { mcpContext } from '../../mcp/context.ts';
 import { screenPorts } from '../../screen/context.ts';
 import { secretsContext } from '../../secrets/context.ts';
-import { aboutPorts } from '../context.ts';
+import { aboutPorts, libraryPorts } from '../context.ts';
 import { aboutModule } from '../index.ts';
 import { type AboutFacts, type AboutPorts, picture } from '../picture.ts';
 
@@ -113,16 +113,21 @@ test('about schedules show only non-internal entries, regardless of name', async
   await schedules.set('private-check', { every: '1h', internal: true });
   await schedules.set(tick, { every: '2h' });
   await schedules.set('public-check', { every: '3h', internal: false });
-  const ports = aboutPorts(base, {
-    mailbox: { info: async () => ({ address: '', notice: undefined }) },
-    jobs: { list: async () => ({ digests: [], invalid: [] }) },
-    schedules,
-    mcp: mcpContext(base).decorations.mcp,
-    secrets: secretsContext(base, schedules).decorations.secrets,
-    screen: screenPorts(base),
-    skills: { list: async () => [] },
-    credits: { read: async () => undefined },
-  });
+  const ports = aboutPorts(
+    base,
+    {
+      mailbox: { info: async () => ({ address: '', notice: undefined }) },
+      jobs: { list: async () => ({ digests: [], invalid: [] }) },
+      schedules,
+      mcp: mcpContext(base).decorations.mcp,
+      secrets: secretsContext(base, schedules).decorations.secrets,
+      screen: screenPorts(base),
+      skills: { list: async () => [], guides: () => [] },
+      credits: { read: async () => undefined },
+      own: [],
+    },
+    libraryPorts(base, [])
+  );
   expect((await ports.schedules()).map(({ name }) => name).sort()).toEqual([
     'public-check',
     tick,
