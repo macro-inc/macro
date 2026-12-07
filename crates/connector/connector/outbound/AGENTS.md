@@ -9,12 +9,9 @@ verifies is in `src/events.rs`, the secret's JSON shape in `src/secrets.rs`.
 - `AesSealer`, `KmsVault` (`macro_kms` envelope bound to the user's SHA-256
   and the connection), `AwsSecrets`/`LocalSecrets` (local-only),
   `JwtMacroTokens`, `SystemClock`, `OsIds`.
-- `OsIds::with_session_prefix` starts every session ID (and so every OAuth
-  `state`) with a `SessionPrefix` (`[A-Za-z0-9_-]{1,32}`, never `.`).
-  `ForwardedIds` wraps any `Ids` to start every session ID, and so every
-  `state`, with dev's callback forward prefix `fwd.<key>.<port>.`
-  (`CallbackForward`); the session keeps the prefix, so a callback without
-  it names no session. Local runs only.
+- Session IDs (so OAuth `state`s) can start with a `SessionPrefix`
+  (`OsIds::with_session_prefix`) or, wrapping any `Ids` in `ForwardedIds`,
+  dev's callback forward's `fwd.<key>.<port>.`; local runs only.
 - Never change the vault's context, sealed JSON or byte layouts: stored values
   stop opening. A KMS IAM denial makes every vault `open` `NeedsReauth`.
 

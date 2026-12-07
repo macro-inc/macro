@@ -1,0 +1,32 @@
+# The connector service's local dependencies: its own Postgres and LocalStack
+# KMS (the vault's key, alias/connector-local, made by the init hook). Started
+# by run.sh with a per-instance project name and free ports; see the README.
+name: ${CONNECTOR_LOCAL_PROJECT:?run it through run.sh}
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: password
+    ports:
+      - "127.0.0.1:${CONNECTOR_LOCAL_PG_PORT:?}:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  localstack:
+    image: localstack/localstack:4
+    environment:
+      SERVICES: kms
+    ports:
+      - "127.0.0.1:${CONNECTOR_LOCAL_KMS_PORT:?}:4566"
+    volumes:
+      - ./localstack/create-kms-alias.sh:/etc/localstack/init/ready.d/create-kms-alias.sh:ro
+    healthcheck:
+      # Ready once every init hook (the KMS alias) has run.
+      test: ["CMD-SHELL", "curl -fs localhost:4566/_localstack/init/ready | grep -q '\"completed\": true'"]
+      interval: 1s
+      timeout: 3s
+      retries: 120

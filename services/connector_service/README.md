@@ -11,8 +11,8 @@ alias origin when it differs: dev's `connect-dev.macro.com`, holding the
 callback for `slack`), `ConnectorHostedUrl` (where the hosted page is
 linked; the public origin everywhere, overridden only for the local testing
 below), `AppServiceUrl` (the only callback origin) and
-`ConnectorEventsUrl` (a placeholder for Macro's events receiver, which isn't
-built yet; see [AGENTS.md](AGENTS.md)). Override one with `OVERRIDE_<NAME>`
+`ConnectorEventsUrl` (cognition's public `POST /connectors/events`, where
+the signed connection events go; see [AGENTS.md](AGENTS.md)). Override one with `OVERRIDE_<NAME>`
 in the process environment.
 
 | Variable | Required | Meaning |
@@ -24,7 +24,8 @@ in the process environment.
 | `CONNECTOR_SECRET_IDS` | hosted | JSON array of Secrets Manager IDs (`connector_outbound::secrets`) |
 | `CONNECTOR_LOCAL_SECRETS_FILE` | local only | the same JSON from a file; refused unless `ENVIRONMENT=local`, never a fallback |
 | `CONNECTOR_CIMD_PARTITIONS` | no | JSON array of 32-hex per-customer CIMD partitions |
-| `CONNECTOR_SESSION_PREFIX` | no | what every session ID and OAuth `state` starts with (1–32 of `A-Z a-z 0-9 _ -`); for dev's state forward, below |
+| `CONNECTOR_SESSION_PREFIX` | no | what every session ID and OAuth `state` starts with (1–32 of `A-Z a-z 0-9 _ -`) |
+| `CONNECTOR_CALLBACK_FORWARD` | local only | `<key>:<port>` of dev's callback forward (below): every OAuth `state` starts `fwd.<key>.<port>.`; refused unless `ENVIRONMENT=local` |
 | `AUDIENCE`, `ISSUER`, `MACRO_API_TOKEN_ISSUER`, `JWT_SECRET_KEY`, `MACRO_API_TOKEN_PUBLIC_KEY` | yes | Macro token verification (`macro_auth`); locally the values, hosted the secret names |
 | `LOCAL_AWS_URL` | local only | LocalStack (`macro_aws_config`); refused unless local |
 
@@ -34,31 +35,49 @@ refreshing at once), `SESSION_TTL_SECS` 600, `REFRESH_EARLY_SECS` 120,
 `REFRESH_INTERVAL_SECS` 60, `REFRESH_HORIZON_SECS` 900, `REFRESH_BATCH` 100,
 `EXPIRE_INTERVAL_SECS` 60, `DELIVER_INTERVAL_SECS` 5, `DELIVER_BATCH` 100.
 
+## Migrating
+
+`connector_service migrate` applies the database migrations to
+`CONNECTOR_DATABASE_URL` and exits (nonzero on failure). It reads nothing
+else (`ENVIRONMENT` at most), so the one-off task before a deploy needs no
+KMS, secrets or token configuration. The boot migrates too; a no-op once
+applied.
+
 ## Run it locally
 
-From the repository root. Pick free ports (`ss -ltn`); these are examples.
-
 ```sh
-docker run -d --name connector-pg -e POSTGRES_PASSWORD=password \
-  -p 127.0.0.1:55491:5432 postgres:14
-docker run -d --name connector-localstack -e SERVICES=kms \
-  -p 127.0.0.1:45660:4566 localstack/localstack:4
-# once LocalStack answers (a few seconds):
-docker exec connector-localstack sh -c 'awslocal kms create-alias \
-  --alias-name alias/connector-local \
-  --target-key-id "$(awslocal kms create-key --query KeyMetadata.KeyId --output text)"'
-
-nix develop -c cargo build -p connector_service
-
-export ENVIRONMENT=local RUST_LOG=info PORT=18081 PUBLIC_PORT=18080
-export CONNECTOR_DATABASE_URL=postgres://postgres:password@127.0.0.1:55491/postgres
-export LOCAL_AWS_URL=http://127.0.0.1:45660 CONNECTOR_KMS_KEY_ID=alias/connector-local
-export CONNECTOR_LOCAL_SECRETS_FILE=services/connector_service/secrets.example.json
-export AUDIENCE=fake-local-audience ISSUER=fake-local-issuer \
-  MACRO_API_TOKEN_ISSUER=fake-local-api-token-issuer \
-  JWT_SECRET_KEY=fake-local-jwt-secret MACRO_API_TOKEN_PUBLIC_KEY=fake-local-public-key
-./target/debug/connector_service
+services/connector_service/local/run.sh            # foreground; Ctrl-C stops the service
+services/connector_service/local/run.sh --detach   # background; log in the state dir
+services/connector_service/local/run.sh --down     # remove what it started
 ```
+
+It starts Postgres 16 and LocalStack KMS (`local/compose.yaml`; an init hook
+makes `alias/connector-local`) as the compose project
+`connector-local-<instance>` on free ports, builds `connector_service` and
+the `connector` CLI, runs `connector_service migrate`, then boots the service
+with `ENVIRONMENT=local` and prints its URLs. The instance (`--instance`,
+default this checkout's directory name) keeps its ports and state in
+`~/.local/state/connector-local/<instance>/`, so a rerun reuses them;
+`--down` removes only that instance's service, containers, volumes and
+tailscale mapping. `--no-build` skips the build, `--traces off` the OTLP
+export (on by default when a collector listens on `127.0.0.1:4317`, e.g.
+the local stack's LGTM: Grafana on `:3001`, service `connector_service`).
+
+The public origin is `http://localhost:<public port>` (overriding
+`ConnectorPublicUrl` and friends), so the CIMD document and callback name
+the port in use. The private API wants a connector token on every route but
+`/health`; the script makes a local key pair once
+(`~/.local/state/connector-local/token/`, `connector keygen`), sets
+`CONNECTOR_TOKEN_*` to it and prints a `connector mint-token` command (a
+token lives at most 300 s; mint one per use).
+
+Secrets: `--secrets <file>` (default `secrets.example.json`). A plain JSON
+file must be outside the repository. A SOPS-encrypted one (any file with a
+top-level `sops` key) runs the service under `sops exec-file --no-fifo`, so
+the plaintext only exists in sops' temporary file while the service runs;
+the script never prints or copies it. `sops` comes from `nixpkgs#sops` when
+it isn't on `PATH`; the age key is `SOPS_AGE_KEY_FILE`, defaulting to
+`~/.config/connector-dev/age.key` for a file in that directory.
 
 `secrets.example.json` holds obviously fake values in the documented shape:
 an all-zero sealer key, a fake webhook key, and a fake OAuth client
@@ -69,61 +88,62 @@ added, a boot that stops at the check lists what's missing, one
 
 The log shows `connector database migrated`, the local-secrets warning,
 `provider catalog checked`, `scheduled job started` for `deliver_events`,
-`refresh_due` and `expire_sessions`, and `connector service listening,
-private_port: 18081, public_port: 18080`. A round that fails logs `scheduled
-round failed`; a good one logs nothing (it is a span). Then:
+`refresh_due` and `expire_sessions`, and `connector service listening`. A
+round that fails logs `scheduled round failed`; a good one logs nothing (it
+is a span). Then, with the printed ports:
 
-- `curl -i localhost:18081/health` and `localhost:18080/health`: 200
-  `healthy`.
-- `curl -i localhost:18081/providers` (no token): 401.
-- `curl -i localhost:18080/v1/oauth/client-metadata.json`: the shared Client
-  ID Metadata Document. The route answers only on the configured public
-  origin's host (`localhost:18080` locally), so with another `PUBLIC_PORT`
-  send `-H 'Host: localhost:18080'`. With `CONNECTOR_CIMD_PARTITIONS` set,
+- `/health` on both ports: 200 `healthy`.
+- `/providers` on the private port: 401 without a token, 200 with one.
+- `/v1/oauth/client-metadata.json` on the public port: the shared Client ID
+  Metadata Document. It answers only on the public origin's host. With
+  `CONNECTOR_CIMD_PARTITIONS` set,
   `/v1/oauth/clients/{partition}/client-metadata.json` serves each
   partition's; any other partition is 404.
 
-Ctrl-C logs `shutdown signal received` and `connector service stopped`.
-Remove the containers afterwards (`docker rm -f connector-pg
-connector-localstack`).
-
-## Testing against real vendors through dev's state forward
+## Testing against real vendors through dev's callback forward
 
 Vendors only send the browser back to callbacks registered with them:
 `https://connect.dev.macro.com/v1/oauth/callback` (and
 `https://connect-dev.macro.com/v1/oauth/callback` for slack and dialpad),
 served by the old dev Macro Connect. That deployment forwards a callback
-whose `state` starts with an agreed prefix to an allowlisted local or
-tailnet URL, with the query intact. A local run then completes real flows:
+whose `state` is `fwd.<key>.<port>.<own state>` to `<base of key>:<port>/v1/oauth/callback`
+with the query as the vendor sent it (keys: `localhost` is
+`http://localhost`, `bigpickle` is `https://big-pickle.tail41eab0.ts.net`;
+macro-connect's `docs/runbooks/callback-forward.md`). A local run then
+completes real flows:
 
-- Pretend to be dev's public host, so vendors get dev's registered
-  callbacks (and MCP vendors dev's CIMD client ID, which they fetch from
-  dev):
+```sh
+services/connector_service/local/run.sh --forward bigpickle \
+  --secrets ~/.config/connector-dev/secrets.dev.sops.json [--app-origin <url>]
+```
+
+- `--forward localhost`: the browser is on this machine; the forward's port
+  is the public port, and the hosted page is `http://localhost:<public port>`.
+- `--forward bigpickle`: the public port goes on the tailnet over HTTPS with
+  `tailscale serve --bg --https=<free port>`, which becomes the forward's
+  port and the hosted page's origin. `--down` removes that mapping only.
+- Either way the script sets `CONNECTOR_CALLBACK_FORWARD=<key>:<port>`, so
+  every `state` starts `fwd.<key>.<port>.` (the session ID carries the
+  prefix, so the callback reads its session from the whole `state` and
+  compares the whole value with what it sent; a callback without the prefix
+  names no session), and pretends to be dev's public host:
   `OVERRIDE_CONNECTOR_PUBLIC_URL=https://connect.dev.macro.com` and
-  `OVERRIDE_CONNECTOR_LEGACY_PUBLIC_URL=https://connect-dev.macro.com`.
-- Link the hosted page to this run instead, at an origin the browser
-  reaches `PUBLIC_PORT` on (e.g. a `tailscale serve` HTTPS URL):
-  `OVERRIDE_CONNECTOR_HOSTED_URL=https://<machine>.<tailnet>.ts.net:<port>`.
-  `POST /connect/...` then answers with `/connect/{session}` there; the
-  callback, CIMD client ID and documents keep the public origins. The boot
-  logs a warning naming both origins.
-- `CONNECTOR_SESSION_PREFIX=<prefix>`: every session ID, and so every OAuth
-  `state` (`{session}.{random}`), starts with it, so the forward recognises
-  this run's callbacks; the session is still read back from the `state`.
-- Provider secrets from a file, as in the local run above
-  (`CONNECTOR_LOCAL_SECRETS_FILE`, `ENVIRONMENT=local` only): a copy of
-  `secrets.example.json` with the dev OAuth clients of the providers under
-  test in place of their fakes. Keep it outside the repository.
-- If the web app calling `POST /connect/...` isn't on `AppServiceUrl`'s
-  local origin, override that too (`OVERRIDE_APP_SERVICE_URL`).
+  `OVERRIDE_CONNECTOR_LEGACY_PUBLIC_URL=https://connect-dev.macro.com`, so
+  vendors get dev's registered callbacks (and MCP vendors dev's CIMD client
+  ID, which they fetch from dev). `OVERRIDE_CONNECTOR_HOSTED_URL` is the
+  origin the browser reaches; the boot logs a warning naming both origins.
+- The secrets must hold dev's OAuth clients for the providers under test;
+  the dev secrets above do.
+- `--app-origin <url>` sets `OVERRIDE_APP_SERVICE_URL`, the only origin a
+  finished flow may land on (`ConnectOptions::callback_url`), e.g. a local
+  listener standing in for Macro's web app.
 
-The prefix and the forward's allowlist are set by Tod's deploy of the
-forward on the old dev Connect; use the values it publishes, and put this
-run's hosted origin on the allowlist. Expect: the hosted page opens on this
-run, the vendor's consent page shows dev's app, the vendor sends the
-browser to `connect.dev.macro.com`, which redirects it here to
-`/v1/oauth/callback?code=...&state=<prefix>...`, and the flow lands on
-Macro's callback with `?session=`. A callback that reaches the old Connect
+Expect: `POST /connect/{provider}` answers with the hosted page on this run;
+it redirects to the vendor with
+`redirect_uri=https://connect.dev.macro.com/v1/oauth/callback` and
+`state=fwd.<key>.<port>.…`; after consent the vendor sends the browser to
+dev, which 303s it here to `/v1/oauth/callback`, and the flow lands on the
+app origin with `?session=` and a confirm code. A callback reaching dev
 without the prefix (e.g. a marketplace install, which has no `state`) stays
 there. None of this is for a deployed environment: there the overrides and
-the prefix are unset.
+`CONNECTOR_CALLBACK_FORWARD` are unset (it is refused outside `local`).
