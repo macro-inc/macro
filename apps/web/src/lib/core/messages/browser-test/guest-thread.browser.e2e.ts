@@ -139,3 +139,63 @@ test('guest edits and deletes only their own message', async ({
   );
   expect(pageErrors).toEqual([]);
 });
+
+test('view-only discussions explain posting access and keep saved messages readable', async ({
+  page,
+}, testInfo) => {
+  await page.route('**/__macro_dev/**', (route) => route.abort());
+  await page.route('**/messages/**/timeline?*', (route) =>
+    route.fulfill({
+      json: { entries: [], next_cursor: null, previous_cursor: null },
+    })
+  );
+  await page.goto(
+    '/src/lib/core/messages/browser-test/guest-thread.html?conversation',
+    {
+      waitUntil: 'domcontentloaded',
+    }
+  );
+  const notice = page.getByText('You have view-only access.', { exact: true });
+  await expect(notice).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[contenteditable="true"]')).toHaveCount(0);
+  await expect(
+    page.getByText('Start a discussion', { exact: true })
+  ).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Add saved message' }).click();
+  if (testInfo.project.name === 'phone') {
+    await page.getByRole('button', { name: /View discussion/ }).click();
+  }
+  await expect(notice).toBeVisible();
+  await expect(
+    page.getByText('Shared discussion message', { exact: true }).last()
+  ).toBeVisible();
+  await expect(page.locator('[contenteditable="true"]')).toHaveCount(0);
+});
+
+test('comment access keeps the discussion composer available', async ({
+  page,
+}, testInfo) => {
+  await page.route('**/__macro_dev/**', (route) => route.abort());
+  await page.route('**/messages/**/timeline?*', (route) =>
+    route.fulfill({
+      json: { entries: [], next_cursor: null, previous_cursor: null },
+    })
+  );
+  await page.goto(
+    '/src/lib/core/messages/browser-test/guest-thread.html?conversation&canWrite',
+    {
+      waitUntil: 'domcontentloaded',
+    }
+  );
+  if (testInfo.project.name === 'phone') {
+    await page.getByRole('button', { name: 'Start a discussion' }).click();
+  }
+  const editor = page.getByRole('textbox', { name: 'Add to the discussion…' });
+  await expect(editor).toBeVisible({ timeout: 30_000 });
+  await editor.fill('Commenter draft');
+  await expect(editor).toContainText('Commenter draft');
+  await expect(
+    page.getByText('You have view-only access.', { exact: true })
+  ).toHaveCount(0);
+});

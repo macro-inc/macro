@@ -68,7 +68,7 @@ import { answerGraphql } from './stubs/graphql-soup';
 /**
  * The real sidebar (frame, header, panes) in a stand-in DM with Atlas, an
  * agent teammate, over data held in memory: nothing reaches a backend.
- * `?pane=tasks|computer|mail|people|access|costs`, `?state=empty`, `?people=empty`, `?mailbox=failed`, `?width=<px>`
+ * `?pane=tasks|computer|mail|people|access|costs`, `?state=empty`, `?people=empty|asleep|outdated|notyet|notfound|unavailable|failed`, `?mailbox=failed`, `?width=<px>`
  * for the DM pane on desktop (`?height=<px>` its height), `?sidebar=<px>` for its width, `?mail=empty`, `?dark`, `?draft` for the agent creator's
  * draft DM in Chat's layout.
  */

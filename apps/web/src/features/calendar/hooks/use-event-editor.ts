@@ -1,19 +1,21 @@
 import { t } from '@app/lib/i18n';
-import { getMeetingShareToken, getMeetingUrl } from '@channel/Call/call-link';
+import { startUiOperation } from '@app/observability/ui-operation';
+import { getMeetingShareToken } from '@channel/Call/call-link';
 import { toast } from '@core/component/Toast/Toast';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { useVisibleCalendarsQuery } from '@queries/calendar/calendars';
+import { onCalendarEventCreated } from '@queries/calendar/graphql/mutations';
 import {
+  type CreateCalendarEventArgs,
+  isCalendarEventGone,
   isGuestEditRefused,
   serverIssuedEventId,
+  type UpdateCalendarEventArgs,
   useCreateCalendarEventMutation,
   useInviteCalendarEventGuestsMutation,
   useUpdateCalendarEventMutation,
 } from '@queries/calendar/mutations';
-import {
-  fetchMeeting,
-  useCreateMeetingMutation,
-  useUpdateMeetingMutation,
-} from '@queries/call/meetings';
+import { fetchMeeting, useUpdateMeetingMutation } from '@queries/call/meetings';
 import type { CalendarUpdateScope } from '@service-email/client';
 import {
   type Accessor,
@@ -33,6 +35,10 @@ import { eventGuestOptions } from '../components/composer/guest-options';
 import type { CreatedCalendarEvent } from '../core/composer';
 import type { ComposerMetadataChanges } from '../core/composer-metadata';
 import type { EventReplacementRequest } from '../core/event-replacement';
+import {
+  isCalendarCallCreationRejected,
+  saveCalendarCall,
+} from '../queries/save-call';
 import {
   type CalendarEvent,
   DEFAULT_CALENDAR_SOURCE,
@@ -58,7 +64,7 @@ import {
 } from '../utils/event-guest-editing';
 import {
   attachCalendarMacroCall,
-  calendarMacroCallUrl,
+  calendarGeneratedMacroCallUrl as calendarMacroCallUrl,
   removeCalendarMacroCall,
 } from '../utils/macro-call-link';
 import { useCalendarSources } from './use-calendar-sources';
@@ -138,6 +144,8 @@ function callPlan(
     !values.outOfOffice &&
     event?.eventType !== 'out_of_office' &&
     event?.conferenceUrl &&
+    (event.conferenceProvider === 'google_meet' ||
+      event.conferenceProvider === 'microsoft_teams') &&
     (values.conferenceChoice === 'macro' || values.conferenceChoice === 'none')
       ? 'none'
       : undefined);
@@ -153,6 +161,9 @@ function callPlan(
 interface UseEventEditorProps {
   event: Accessor<CalendarEvent | undefined>;
   onSaved: () => void;
+  /** Restore a draft after its optimistic create was accepted locally, then refused. */
+  onCreateFailed?: (error: string) => void;
+  initialError?: string;
   /**
    * Called with a new event once it exists, under the id the server gave it.
    * A create saved locally first closes the editor before this runs.
@@ -224,6 +235,7 @@ export function useEventEditor(props: UseEventEditorProps) {
       return [
         {
           id: calendarId,
+          accountId: calendar?.emailLinkId ?? event.calendar.emailLinkId,
           provider: calendar?.provider ?? event.calendar.provider,
           capabilities: calendar?.capabilities ?? event.calendar.capabilities,
           label: event.calendar.name || t('calendar.calendarFallbackName'),
@@ -232,6 +244,7 @@ export function useEventEditor(props: UseEventEditorProps) {
           // The composer shows this swatch: use the color every other surface
           // shows, whichever copy of the event was opened.
           color: sourceById().get(calendarId)?.color ?? event.calendar.color,
+          source: sourceById().get(calendarId),
           defaultReminders: reminderCalendar?.defaultReminders,
           isPrimary: calendar?.isPrimary ?? event.calendar.isPrimary,
         },
@@ -240,6 +253,7 @@ export function useEventEditor(props: UseEventEditorProps) {
 
     return writableCalendars().map((calendar) => ({
       id: calendar.id,
+      accountId: calendar.emailLinkId,
       provider: calendar.provider,
       capabilities: calendar.capabilities,
       label: calendarDisplayLabel(calendar, spansInboxes()),
@@ -247,6 +261,7 @@ export function useEventEditor(props: UseEventEditorProps) {
       accountLabel: calendar.emailAddress,
       color:
         sourceById().get(calendar.id)?.color ?? DEFAULT_CALENDAR_SOURCE.color,
+      source: sourceById().get(calendar.id),
       defaultReminders: calendar.defaultReminders,
       isPrimary: calendar.isPrimary,
     }));
@@ -299,14 +314,10 @@ export function useEventEditor(props: UseEventEditorProps) {
   const update = useUpdateCalendarEventMutation();
   const invite = useInviteCalendarEventGuestsMutation();
 
-  const createMeeting = useCreateMeetingMutation();
   const [pending, setPending] = createSignal(false);
-  const [saveError, setSaveError] = createSignal<string>();
-  // If attaching the link to an existing event fails, retry the same meeting.
-  const [createdMeeting, setCreatedMeeting] = createSignal<{
-    url: string;
-    shareToken: string;
-  }>();
+  const [saveError, setSaveError] = createSignal<string | undefined>(
+    props.initialError
+  );
   const meetingSchedule = (values: EventEditorSubmitValues) =>
     values.time.kind === 'timed'
       ? {
@@ -317,21 +328,6 @@ export function useEventEditor(props: UseEventEditorProps) {
           scheduledStart: null,
           scheduledEnd: null,
         };
-
-  const createScheduledMeeting = async (values: EventEditorSubmitValues) => {
-    const existing = createdMeeting();
-    if (existing) {
-      await syncScheduledMeeting(existing.shareToken, values);
-      return existing.url;
-    }
-    const meeting = await createMeeting.mutateAsync({
-      title: values.title,
-      ...meetingSchedule(values),
-    });
-    const url = getMeetingUrl(meeting.shareToken);
-    setCreatedMeeting({ url, shareToken: meeting.shareToken });
-    return url;
-  };
 
   const syncScheduledMeeting = async (
     shareToken: string,
@@ -482,16 +478,63 @@ export function useEventEditor(props: UseEventEditorProps) {
     };
   };
 
+  const reportCallFailure = (
+    target: Omit<UpdateCalendarEventArgs, 'patch'>,
+    values: EventEditorSubmitValues
+  ) => {
+    let retryPending = false;
+    const retry = async () => {
+      if (retryPending) return;
+      retryPending = true;
+      const operation = startUiOperation('calendar.call.retry', {
+        attributes: {
+          'calendar.event_id': target.eventId,
+          'calendar.call.kind': values.conferenceChoice,
+        },
+      });
+      try {
+        const patch =
+          values.conferenceChoice === 'macro'
+            ? { macroCall: true }
+            : { conference: values.conferenceChoice };
+        await operation.run(() => saveCalendarCall({ ...target, patch }));
+        operation.span.setAttr('calendar.call.outcome', 'created');
+      } catch {
+        operation.span.error('Calendar call retry failed');
+        operation.span.setAttr('calendar.call.outcome', 'failed');
+        reportCallFailure(target, values);
+      } finally {
+        retryPending = false;
+        operation.afterPaint();
+      }
+    };
+    toast.failure(t('calendar.callLinkNotAdded'), {
+      actions: [
+        {
+          label: t('calendar.retry'),
+          onClick: () => fireAndForget(retry(), 'calendar.call.retry'),
+        },
+      ],
+    });
+  };
+
   const save = async (
     values: EventEditorSubmitValues,
     scope?: CalendarUpdateScope,
-    metadata: ComposerMetadataChanges = {}
+    metadata: ComposerMetadataChanges = {},
+    onCreateFailed = props.onCreateFailed
   ) => {
     if (pending()) return;
     setPending(true);
     setSaveError(undefined);
-
     const event = props.event();
+    const operation = startUiOperation('calendar.call.save', {
+      attributes: {
+        'calendar.call.kind': values.conferenceChoice,
+        'calendar.call.edit': event !== undefined,
+      },
+    });
+    let createRequest: CreateCalendarEventArgs | undefined;
     const {
       existingMeetingUrl,
       cleanContent,
@@ -500,6 +543,7 @@ export function useEventEditor(props: UseEventEditorProps) {
       conference,
     } = callPlan(event, values);
     const needsCall = () => props.macroCallsEnabled() && wantsMacroCall;
+    const addsCall = needsCall() && canManageCall && !existingMeetingUrl;
     if (
       needsCall() &&
       canManageCall &&
@@ -509,38 +553,86 @@ export function useEventEditor(props: UseEventEditorProps) {
     ) {
       setSaveError(t('calendar.macroCallNeedsDuration'));
       setPending(false);
+      operation.cancel();
       return;
     }
     let calendarSaved = false;
-    // A write saved locally and queued closes the editor before the server
-    // answers, as property saves do; a later refusal still reports below.
+    if (event) operation.span.setAttr('calendar.event_id', event.eventId);
     let closed = false;
     const closeAccepted = () => {
       if (closed) return;
       closed = true;
+      setSaveError(undefined);
       setPending(false);
       props.onSaved();
     };
-
+    let recoveryReported = false;
+    const reportCreateFailure = (error?: unknown) => {
+      if (recoveryReported) return;
+      recoveryReported = true;
+      const message =
+        error instanceof Error
+          ? error.message
+          : t('calendar.createEventFailed');
+      if (closed && onCreateFailed) onCreateFailed(message);
+      else {
+        setSaveError(message);
+        toast.failure(t('calendar.createEventFailed'), { subtext: message });
+      }
+    };
+    const createWithoutCall = async (request: CreateCalendarEventArgs) => {
+      const {
+        macroCall: _macroCall,
+        conference: _conference,
+        ...withoutCall
+      } = request;
+      let localId: string | undefined;
+      let reported = false;
+      const reportCreated = (eventId: string) => {
+        if (reported) return;
+        reported = true;
+        stop();
+        props.onCreated?.({ eventId, time: values.time });
+        reportCallFailure({ eventId, calendarId: values.calendarId }, values);
+      };
+      const stop = onCalendarEventCreated((createdLocalId, eventId) => {
+        if (createdLocalId === localId) reportCreated(eventId);
+      });
+      try {
+        const created = await operation.run(() =>
+          create.mutateAsync({
+            ...withoutCall,
+            onAccepted: (event) => {
+              localId = event.id;
+              closeAccepted();
+            },
+            onRefused: (error) => {
+              stop();
+              reportCreateFailure(error);
+            },
+          })
+        );
+        const eventId = created && serverIssuedEventId(created.id);
+        if (eventId) reportCreated(eventId);
+        closeAccepted();
+      } catch (error) {
+        stop();
+        throw error;
+      }
+    };
     try {
       if (!event) {
         const calendar = writableCalendars().find(
           (candidate) => candidate.id === values.calendarId
         );
-        // The server mints the call and writes its link into the event, so
-        // the one invitation attendees receive already carries it.
-        const created = await create.mutateAsync({
+        const request: CreateCalendarEventArgs = {
           title: values.title,
           time: values.time,
           calendarId: values.calendarId,
           ...(calendar ? { calendar } : {}),
           recurrenceLines: values.recurrenceLines ?? [],
-          location:
-            cleanContent.location === '' ? undefined : cleanContent.location,
-          description:
-            cleanContent.description === ''
-              ? undefined
-              : cleanContent.description,
+          location: cleanContent.location || undefined,
+          description: cleanContent.description || undefined,
           attendees: values.guestEmails.map((email) => ({ email })),
           ...(conference ? { conference } : {}),
           ...(needsCall() ? { macroCall: true } : {}),
@@ -552,19 +644,32 @@ export function useEventEditor(props: UseEventEditorProps) {
             ? { transparency: metadata.transparency }
             : {}),
           onAccepted: closeAccepted,
-          onRefused: (error) =>
-            toast.failure(t('calendar.createEventFailed'), {
-              subtext: error.message,
-            }),
-        });
-        // A create still queued behind older writes has only a local id,
-        // which names nothing to open yet.
+          onRefused: (error) => {
+            if (
+              createRequest &&
+              (needsCall() || conference) &&
+              isCalendarCallCreationRejected(error)
+            ) {
+              fireAndForget(
+                createWithoutCall(createRequest).catch(reportCreateFailure),
+                'calendar.call.save-without-link'
+              );
+            } else {
+              reportCreateFailure(error);
+            }
+          },
+        };
+        createRequest = request;
+        const created = await operation.run(() => create.mutateAsync(request));
         const eventId = created && serverIssuedEventId(created.id);
         if (eventId) props.onCreated?.({ eventId, time: values.time });
+        operation.span.setAttr(
+          'calendar.call.outcome',
+          needsCall() || conference ? 'requested' : 'none'
+        );
         closeAccepted();
         return;
       }
-
       const { updateArgs, invitedEmails } = editUpdate(
         event,
         values,
@@ -573,57 +678,134 @@ export function useEventEditor(props: UseEventEditorProps) {
       );
       const updates = Object.keys(updateArgs.patch).length > 0;
       const invites = invitedEmails.length > 0;
-      // A new Macro call is minted by its own request and linked by a second
-      // update, so that save waits for the server to finish.
-      const addsCall = needsCall() && canManageCall && !existingMeetingUrl;
-      const lastWrite = addsCall ? undefined : invites ? 'invite' : 'update';
-      if (updates) {
-        await update.mutateAsync({
-          ...updateArgs,
-          ...(lastWrite === 'update' ? { onAccepted: closeAccepted } : {}),
-        });
+      // Keep edits mounted until every write succeeds so a refusal retains the draft.
+      if (updates || addsCall) {
+        await operation.run(() =>
+          update.mutateAsync({
+            ...updateArgs,
+            ...(addsCall
+              ? { patch: { ...updateArgs.patch, macroCall: true } }
+              : {}),
+          })
+        );
       }
       if (invites) {
-        await invite.mutateAsync({
-          eventId: updateArgs.eventId,
-          calendarId: updateArgs.calendarId,
-          guests: invitedEmails.map((email) => ({ email })),
-          scope: updateArgs.scope,
-          recurrenceId: updateArgs.recurrenceId,
-          occurrenceKey: updateArgs.occurrenceKey,
-          ...(lastWrite === 'invite' ? { onAccepted: closeAccepted } : {}),
-        });
+        await operation.run(() =>
+          invite.mutateAsync({
+            eventId: updateArgs.eventId,
+            calendarId: updateArgs.calendarId,
+            guests: invitedEmails.map((email) => ({ email })),
+            scope: updateArgs.scope,
+            recurrenceId: updateArgs.recurrenceId,
+            occurrenceKey: updateArgs.occurrenceKey,
+          })
+        );
       }
       calendarSaved = true;
-
-      if (addsCall) {
-        const meetingUrl = await createScheduledMeeting(values);
-        const linkedContent = attachCalendarMacroCall(cleanContent, meetingUrl);
-        if (needsCall())
-          await update.mutateAsync({
-            ...updateArgs,
-            patch: {
-              location: linkedContent.location,
-              description: linkedContent.description,
-            },
-          });
-      } else if (needsCall() && canManageCall && existingMeetingUrl) {
+      // A recurring series can share one meeting; occurrence edits cannot move it.
+      if (
+        needsCall() &&
+        canManageCall &&
+        existingMeetingUrl &&
+        scope !== 'this_event'
+      ) {
         const shareToken = getMeetingShareToken(existingMeetingUrl);
-        if (shareToken) await syncScheduledMeeting(shareToken, values);
+        if (shareToken)
+          await operation.run(() => syncScheduledMeeting(shareToken, values));
       }
+      operation.span.setAttr('calendar.call.outcome', 'saved');
       closeAccepted();
     } catch (error) {
+      operation.span.error('Calendar call save failed');
+      operation.span.setAttr('calendar.call.outcome', 'failed');
       const subtext = error instanceof Error ? error.message : undefined;
-      if (calendarSaved) {
-        if (existingMeetingUrl) {
+      const gone = !calendarSaved && event && isCalendarEventGone(error);
+      setSaveError(
+        gone
+          ? t('calendar.previewEventGone')
+          : (subtext ??
+              t(
+                event
+                  ? 'calendar.updateEventFailed'
+                  : 'calendar.createEventFailed'
+              ))
+      );
+      if (calendarSaved && event) {
+        if (existingMeetingUrl)
           toast.alert(t('calendar.callDetailsNotUpdated'));
+        else
+          reportCallFailure(
+            {
+              eventId: event.eventId,
+              calendarId: event.calendarId,
+              scope: scope ?? 'all',
+              recurrenceId: event.recurrenceId ?? event.occurrenceKey,
+            },
+            values
+          );
+        closeAccepted();
+      } else if (
+        event &&
+        (addsCall ||
+          conference === 'google_meet' ||
+          conference === 'microsoft_teams') &&
+        isCalendarCallCreationRejected(error)
+      ) {
+        const { updateArgs, invitedEmails } = editUpdate(
+          event,
+          values,
+          scope,
+          metadata
+        );
+        const { conference: _conference, ...patch } = updateArgs.patch;
+        const hadProviderCall =
+          event.conferenceProvider === 'google_meet' ||
+          event.conferenceProvider === 'microsoft_teams';
+        const withoutCall = {
+          ...patch,
+          ...(hadProviderCall ? { conference: 'none' as const } : {}),
+        };
+        try {
+          if (Object.keys(withoutCall).length > 0) {
+            await operation.run(() =>
+              update.mutateAsync({ ...updateArgs, patch: withoutCall })
+            );
+          }
+          if (invitedEmails.length > 0) {
+            await operation.run(() =>
+              invite.mutateAsync({
+                eventId: updateArgs.eventId,
+                calendarId: updateArgs.calendarId,
+                guests: invitedEmails.map((email) => ({ email })),
+                scope: updateArgs.scope,
+                recurrenceId: updateArgs.recurrenceId,
+                occurrenceKey: updateArgs.occurrenceKey,
+              })
+            );
+          }
+          reportCallFailure(updateArgs, values);
           closeAccepted();
-        } else {
-          setSaveError(t('calendar.callLinkNotAdded'));
+        } catch {
+          toast.failure(t('calendar.updateEventFailed'));
         }
+      } else if (
+        !event &&
+        createRequest &&
+        (needsCall() || conference) &&
+        isCalendarCallCreationRejected(error)
+      ) {
+        try {
+          await createWithoutCall(createRequest);
+        } catch (error) {
+          reportCreateFailure(error);
+        }
+      } else if (!event && closed) {
+        reportCreateFailure(error);
       } else if (event && isGuestEditRefused(error)) {
         setDetailEditsRefused(true);
         toast.failure(guestEditsRestrictedMessage());
+      } else if (event && isCalendarEventGone(error)) {
+        toast.failure(t('calendar.previewEventGone'));
       } else {
         toast.failure(
           event
@@ -634,6 +816,7 @@ export function useEventEditor(props: UseEventEditorProps) {
       }
     } finally {
       setPending(false);
+      operation.afterPaint();
     }
   };
 

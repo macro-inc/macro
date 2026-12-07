@@ -2,8 +2,8 @@ import { dateLabelFormatter } from '@app/components/date-time-range/time-input';
 import { formatLocalDate, parseLocalDate } from '@core/util/local-date';
 import CalendarBlankIcon from '@icon/system/regular/calendar-blank.svg';
 import { Popover } from '@kobalte/core/popover';
+import { MenuLayer } from '@ui';
 import { Calendar } from '@ui/components/Calendar';
-import { Layer } from '@ui/components/Layer';
 import { cn } from '@ui/utils/classname';
 import { createSignal } from 'solid-js';
 
@@ -63,7 +63,7 @@ export function EventDateField(props: EventDateFieldProps) {
 
       <div class="hidden" ref={setPortalSearchRef} />
       <Popover.Portal mount={portalMount()}>
-        <Layer depth={3}>
+        <MenuLayer>
           <Popover.Content class="menu-surface z-action-menu w-72 max-w-[calc(100vw-1rem)] p-3 menu-open-animation">
             <Popover.Title class="sr-only">
               Choose {props.label.toLowerCase()} date
@@ -79,7 +79,7 @@ export function EventDateField(props: EventDateFieldProps) {
               }}
             />
           </Popover.Content>
-        </Layer>
+        </MenuLayer>
       </Popover.Portal>
     </Popover>
   );

@@ -4,6 +4,7 @@ import {
   builtInPropertyNamed,
   builtInPropertySuggestion,
 } from './builtInSuggestion';
+import { isFrozenCompanyDealField } from './company-deal-fields';
 
 it('suggests the built-in property a look-alike name duplicates', () => {
   expect(builtInPropertySuggestion('Contact')?.propertyDefinitionId).toBe(
@@ -42,4 +43,49 @@ it('finds the built-in property that owns a name, whatever its case', () => {
   expect(builtInPropertyNamed('Contact', definitions)).toBeUndefined();
   expect(builtInPropertyNamed('Region', definitions)).toBeUndefined();
   expect(builtInPropertyNamed('', definitions)).toBeUndefined();
+});
+
+const field = {
+  propertyDefinitionId: '01970000-0000-7000-8000-000000000001',
+  owner: {
+    scope: 'team' as const,
+    team_id: '01970000-0000-7000-8000-000000000002',
+  },
+  displayName: 'Deal Stage',
+  valueType: 'SELECT_STRING' as const,
+  isMultiSelect: false,
+};
+
+it('keeps uncopied company deal fields read-only without freezing the same field on other entities', () => {
+  expect(isFrozenCompanyDealField('COMPANY', field)).toBe(true);
+  expect(isFrozenCompanyDealField('CONTACT', field)).toBe(false);
+  expect(isFrozenCompanyDealField('DOCUMENT', field)).toBe(false);
+  for (const id of [
+    '00000001-0000-0000-0000-000000000010',
+    '00000001-0000-0000-0000-000000000011',
+    '00000001-0000-0000-0000-000000000012',
+  ]) {
+    expect(
+      isFrozenCompanyDealField('COMPANY', {
+        ...field,
+        propertyDefinitionId: id,
+        displayName: 'Renamed',
+      })
+    ).toBe(true);
+  }
+});
+
+it('preserves editable custom company fields that are not covered by the write freeze', () => {
+  expect(
+    isFrozenCompanyDealField('COMPANY', { ...field, isMultiSelect: true })
+  ).toBe(false);
+  expect(
+    isFrozenCompanyDealField('COMPANY', { ...field, valueType: 'STRING' })
+  ).toBe(false);
+  expect(
+    isFrozenCompanyDealField('COMPANY', {
+      ...field,
+      owner: { scope: 'user', user_id: 'user@example.com' },
+    })
+  ).toBe(false);
 });

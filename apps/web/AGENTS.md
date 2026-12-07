@@ -28,9 +28,9 @@ Run from `apps/web` unless noted (`bun` is the package manager and runner):
   modules at file top so collection pays cold-cache load.
 - **Browser suites (repo root):** `just test-functional` (built bundle),
   `just test-email-rendering`, `just email-e2e-browser`,
-  `just test-channels-e2e <instance>`, `just test-calendar-details-browser`,
-  `just test-database-browser`. Feature suites:
-  `src/features/<name>/browser-test/playwright.config.ts`.
+  `just test-channels-e2e <instance>`, `just test-database-browser`.
+  Add browser specs to CI-wired suites under `tests/` (FE-81). Keep harnesses
+  out of `src/`. Use `just run_local` or `local-preview` to verify the app.
 - **Nix hashes:** Refresh `nix-support/node_modules-hashes.json` (Linux and
   Darwin) when manifests, `bun.lock`, or patches change.
 
@@ -38,7 +38,7 @@ Run from `apps/web` unless noted (`bun` is the package manager and runner):
 
 | Path | Contents |
 | --- | --- |
-| `src/features/` | Product features (`core/`, `primitives/`, `components/`, `views/`, `queries/`). Reference: `entity`, `channel`, `block-md`, `next-soup`. Avoid copying legacy `block-channel`, `block-pdf`. |
+| `src/features/` | Layered features; reference `entity`, `channel`, `block-md`, `next-soup`. [Task properties](src/features/property/README.md). Avoid legacy `block-channel` and `block-pdf`. |
 | `src/components/` | Shared primitives (`ui/`), shells (`view-shell/`), split/mobile shell (`app/`). |
 | `src/routes/` | Route table and agent-open route declarations (`src/routes/AGENTS.md`). |
 | `src/lib/` | Queries (`queries/`), service clients (`service-clients/`), auth (`core/auth/`), GraphQL cache (`graphql-cache/`), native IPC (`tauri/`). |
@@ -66,6 +66,9 @@ Run from `apps/web` unless noted (`bun` is the package manager and runner):
 - **Imperative dialogs & verification:** Wrap imperative dialogs in their own
   `<Suspense>`. Exercise UI changes in a real browser — typecheck, Biome, and
   Vitest miss interaction bugs ([`docs/playwright-debugging.md`](docs/playwright-debugging.md)).
+- **IMAP connect:** keep credentials in the capture-excluded form and clear them
+  after each attempt; use the server's effective folder roles in settings
+  ([web enrollment](../../docs/architecture/imap-engine.md#web-enrollment)).
 
 ## Related
 

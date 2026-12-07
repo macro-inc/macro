@@ -1,0 +1,59 @@
+id: ts-lexical-core-headless-dom
+snapshots:
+  "class ImageNode extends DecoratorNode {\n  static importDOM() {\n    return { img: () => ({ conversion: (node) => (node instanceof HTMLImageElement ? convert(node) : null), priority: 0 }) };\n  }\n}\n":
+    labels:
+    - source: node instanceof HTMLImageElement
+      style: primary
+      start: 113
+      end: 145
+    - source: importDOM
+      style: secondary
+      start: 49
+      end: 58
+    - source: |-
+        static importDOM() {
+            return { img: () => ({ conversion: (node) => (node instanceof HTMLImageElement ? convert(node) : null), priority: 0 }) };
+          }
+      style: secondary
+      start: 42
+      end: 192
+  "class QuoteNode extends ElementNode {\n  createDOM(config) {\n    const element = document.createElement('blockquote');\n    if (element.firstChild instanceof Text) return element;\n    return element;\n  }\n}\n":
+    labels:
+    - source: element.firstChild instanceof Text
+      style: primary
+      start: 126
+      end: 160
+    - source: createDOM
+      style: secondary
+      start: 40
+      end: 49
+    - source: |-
+        createDOM(config) {
+            const element = document.createElement('blockquote');
+            if (element.firstChild instanceof Text) return element;
+            return element;
+          }
+      style: secondary
+      start: 40
+      end: 201
+  "class TaskListNode extends ListNode {\n  exportDOM(editor) {\n    const output = super.exportDOM(editor);\n    if (output.element instanceof HTMLElement) {\n      output.element.querySelector('.bar')?.remove();\n    }\n    return output;\n  }\n}\n":
+    labels:
+    - source: output.element instanceof HTMLElement
+      style: primary
+      start: 112
+      end: 149
+    - source: exportDOM
+      style: secondary
+      start: 40
+      end: 49
+    - source: |-
+        exportDOM(editor) {
+            const output = super.exportDOM(editor);
+            if (output.element instanceof HTMLElement) {
+              output.element.querySelector('.bar')?.remove();
+            }
+            return output;
+          }
+      style: secondary
+      start: 40
+      end: 235

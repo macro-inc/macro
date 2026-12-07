@@ -57,6 +57,9 @@ pub const MCP_OAUTH_KMS_ALIAS: &str = "alias/macro-local-mcp-oauth";
 /// credentials with, directly rather than through a data key.
 pub const AGENT_BROWSER_PROXY_KMS_ALIAS: &str = "alias/macro-local-agent-browser-proxy";
 
+/// Local key for link-bound IMAP/SMTP mailbox credentials.
+pub const IMAP_CREDENTIAL_KMS_ALIAS: &str = "alias/macro-local-imap-credentials";
+
 /// Key the authentication service encrypts Microsoft refresh tokens' data
 /// keys with.
 pub const MICROSOFT_TOKEN_KMS_ALIAS: &str = "alias/macro-local-microsoft-token";
@@ -354,10 +357,6 @@ pub const BUCKETS: &[Bucket] = &[
         // The patch behind each agent session's Changes pane.
         name: "agent-session-changes",
         env_key: "AGENT_SESSION_CHANGES_BUCKET",
-    },
-    Bucket {
-        name: TEAMMATE_RUNTIME_BUCKET,
-        env_key: "TEAMMATE_RUNTIME_BUCKET",
     },
     Bucket {
         // The patch behind each pull request's Changes pane, shared with the

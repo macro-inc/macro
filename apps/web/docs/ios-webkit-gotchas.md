@@ -17,7 +17,9 @@ Vite serves all workers as ES modules in dev mode regardless of `worker.format`
 **Rule:** never call `new Worker(...)` (directly or via `?worker` default
 import) at module-load time in code that runs on iOS; construct workers on first
 use (for worker-backed singletons, wrap behind a lazy `Proxy`). The `import Worker from './w?worker'` import itself is harmless — only
-`new Worker()` triggers the deadlock.
+`new Worker()` triggers the deadlock. Module-scope `new Worker(...)` and
+`new SharedWorker(...)` calls in `apps/web/src/` are enforced in CI by the
+`ts-no-eager-web-worker` and `tsx-no-eager-web-worker` ast-grep rules.
 
 **Symptom:** app loads HTML and runs initial JS, then JS silently stops. Safari
 Web Inspector attaches but shows nothing.

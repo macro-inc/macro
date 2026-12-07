@@ -10,5 +10,5 @@ export type EditOpOneOfTwoonethreeOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfTwoonethreeOp = {
-  deleteLayout: 'deleteLayout',
+  addLayout: 'addLayout',
 } as const;

@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                l.needs_reauth,\n                s.mailbox_issue AS \"mailbox_issue?\",\n                s.unreadable_messages AS \"unreadable_messages?\",\n                s.notification_revision AS \"notification_revision?\",\n                s.notification_sync_generation AS \"notification_sync_generation?\",\n                s.notification_grant_generation AS \"notification_grant_generation?\"\n            FROM\n                email_links l\n                LEFT JOIN email_imap_link_state s ON s.link_id = l.id\n            WHERE\n                l.id = $1\n                AND l.provider = 'IMAP'\n                AND l.is_sync_active\n                AND l.sync_generation = $2\n                AND l.grant_generation = $3\n            FOR NO KEY UPDATE OF l\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "needs_reauth",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "mailbox_issue?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "unreadable_messages?",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "notification_revision?",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "notification_sync_generation?",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "notification_grant_generation?",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "ba3e27437f3d692cb4fa83795cfa1485ed974c800e20e207038da96a8393f72b"
+}

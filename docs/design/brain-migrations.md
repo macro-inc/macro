@@ -1,6 +1,6 @@
 # Brain migrations
 
-A teammate's brain is its own git repository (`crates/agent_git`, seeded from
+A teammate's brain is its own git repository (`crates/ai/teammates/agent_git`, seeded from
 `packages/starter-agent`). The template only shapes new brains; existing ones
 keep whatever they were born with plus what the agent changed itself. A brain
 migration is a numbered change the teammate runtime suggests to its own
@@ -134,7 +134,7 @@ answered.
 
 ## CLI
 
-`brain-migrations` (`crates/agent_git`, `--features cli`, internal key, one
+`brain-migrations` (`crates/ai/teammates/agent_git`, `--features cli`, internal key, one
 environment), read only:
 
 - `status <agent>`: one teammate's answers.
@@ -172,5 +172,10 @@ migrations itself.
 - `applyMigration` runs `main.ts` in a child process with the brain as its
   working directory and a timeout; the brain is the agent's own, and the agent
   already has a shell there.
+- An answer commits outside `state/` (the change, the record), so where the
+  agent is supervised it restarts onto it once nothing runs, as onto a
+  landing (`restartPending`; `agent.migration.restart_pending`). Until then
+  it runs the behavior it booted with, and the guest's runtime updater
+  refuses while that differs from HEAD.
 - One `agent.migration` span per wake and one `agent_git.migration.index`
   span per index pass (brain, counts).

@@ -26,6 +26,31 @@ async function scriptServices(page: Page) {
         contentType: 'application/json',
         body: JSON.stringify(body),
       });
+    if (url.pathname.endsWith('/graphql')) {
+      const { variables } = route.request().postDataJSON();
+      const id = variables?.initiativeId;
+      if (id)
+        return json({
+          data: {
+            user: {
+              id: 'macro|ada@example.com',
+              visibleInitiative: {
+                __typename: 'GraphqlSoupInitiative',
+                id,
+                displayName: id.endsWith('d1')
+                  ? 'Alpha project'
+                  : 'Beta project',
+                appearance: null,
+                metadata: { ownerId: 'macro|ada@example.com' },
+                viewerPermission: {
+                  __typename: 'GraphqlAccessLevelPermission',
+                  accessLevel: 'OWNER',
+                },
+              },
+            },
+          },
+        });
+    }
     if (url.pathname.endsWith('/user/get_names')) {
       const { user_ids }: { user_ids: string[] } = route
         .request()
@@ -55,11 +80,17 @@ async function scriptServices(page: Page) {
   await page.routeWebSocket('**/*', (socket) => socket.close());
 }
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, info) => {
   await scriptServices(page);
-  await page.goto('/src/features/property/browser-test/outside-assignee.html');
+  const filters = info.tags.includes('@project-filter');
+  await page.goto(
+    '/src/features/property/browser-test/outside-assignee.html' +
+      (filters ? '?project-filter' : '')
+  );
   await expect(
-    page.getByRole('button', { name: 'Assignees', exact: true })
+    filters
+      ? page.getByRole('region', { name: 'List project', exact: true })
+      : page.getByRole('button', { name: 'Assignees', exact: true })
   ).toBeVisible({ timeout: 60_000 });
 });
 
@@ -189,4 +220,149 @@ test('the bulk editor says the typed address has no account above Clear all, whi
   await search.press('ArrowDown');
   await search.press('Enter');
   await expect(saved).toHaveText('');
+});
+
+test('an outside suggestion stays selected and returns from device recents after reload', async ({
+  page,
+}) => {
+  const viewer = 'macro|ada@example.com';
+  const teammate = 'macro|teammate@example.com';
+  const teamId = '0198a1b2-c3d4-7e5f-8061-728394a5b6c8';
+  await page.route('**/auth/team', (route) =>
+    route.fulfill({
+      json: {
+        team: {
+          id: teamId,
+          name: 'Fixture team',
+          slug: 'fixture-team',
+          owner_id: viewer,
+          allow_non_admin_invites: true,
+          crm_enabled: true,
+          enterprise: false,
+        },
+        members: [viewer, teammate].map((user_id) => ({
+          user_id,
+          team_id: teamId,
+          role: 'owner',
+          plan: 'premium',
+        })),
+        crm_member_access: {},
+      },
+    })
+  );
+  let suggested = true;
+  await page.route('**/outside_team_people', (route) =>
+    route.fulfill({ json: { user_ids: suggested ? [OUTSIDER] : [] } })
+  );
+  await page.reload();
+
+  const pill = page.getByRole('button', { name: 'Assignees', exact: true });
+  await pill.click();
+  const menu = page.getByRole('menu');
+  const heading = menu.getByText('Outside your team', { exact: true });
+  const outsider = menu.locator('[data-entity-index]').filter({
+    has: page.getByText('freelancer@example.com', { exact: true }),
+  });
+  await expect(heading).toBeVisible();
+  await expect(outsider).toBeVisible();
+  await expect(menu.locator('[data-entity-index]')).toContainText([
+    'teammate@example.com',
+    'freelancer@example.com',
+    'Macro',
+  ]);
+  await outsider.click();
+  await expect(outsider.getByRole('checkbox')).toBeChecked();
+  await page.keyboard.press('Escape');
+
+  // With no server suggestion and no saved property update, only this
+  // viewer's persisted recent pick can offer the outsider on the next load.
+  suggested = false;
+  await page.reload();
+  await pill.click();
+  await expect(heading).toBeVisible();
+  await expect(outsider).toBeVisible();
+  await expect(outsider.getByRole('checkbox')).not.toBeChecked();
+});
+
+test.describe('property hover filtering', { tag: '@project-filter' }, () => {
+  for (const surface of ['List project', 'Board project']) {
+    test(`${surface} filters by the chosen project and omits actions when empty`, async ({
+      page,
+    }) => {
+      const chip = page.getByRole('region', { name: surface, exact: true });
+      await chip.locator('[data-slot="property-pill"]').hover();
+      const action = page.getByRole('button', {
+        name: 'Filter by Beta project',
+        exact: true,
+      });
+      await expect(action).toBeVisible({ timeout: 10_000 });
+      await action.click();
+      await expect(page.getByTestId('filtered-project')).toHaveText(
+        '0198a1b2-c3d4-7e5f-8061-728394a5b6d2'
+      );
+      await expect(page.getByRole('menu')).toHaveCount(0);
+      await page.mouse.move(0, 0);
+      await expect(action).toBeHidden();
+      await page
+        .getByRole('button', { name: 'Clear fixture projects' })
+        .click();
+      await chip.locator('[data-slot="property-pill"]').hover();
+      await expect(
+        page.getByText('No Project set', { exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: /^Filter by/ })
+      ).toHaveCount(0);
+    });
+  }
+
+  test('project hover filtering stays absent without a filter host', async ({
+    page,
+  }) => {
+    await page
+      .getByRole('region', { name: 'Project without filter host' })
+      .locator('[data-slot="property-pill"]')
+      .hover();
+    await expect(page.getByText('Beta project', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Filter by/ })).toHaveCount(
+      0
+    );
+  });
+
+  test('the shared hover action still filters by an assignee', async ({
+    page,
+  }) => {
+    await page
+      .getByRole('region', { name: 'List assignee' })
+      .locator('[data-slot="property-pill"]')
+      .hover();
+    const action = page.getByRole('button', { name: /^Filter by/ });
+    await expect(action).toBeVisible();
+    await action.click();
+    await expect(page.getByTestId('filtered-project')).toHaveText(
+      'macro|ada@example.com'
+    );
+  });
+
+  test.describe('touch hover actions', () => {
+    test.use({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    test('neither project nor assignee chips expose hover actions on a phone', async ({
+      page,
+    }) => {
+      for (const name of ['List project', 'Board project', 'List assignee']) {
+        const chip = page
+          .getByRole('region', { name, exact: true })
+          .locator('[data-slot="property-pill"]');
+        await chip.tap({ force: true });
+        await expect(
+          page.getByRole('button', { name: /^Filter by/ })
+        ).toHaveCount(0);
+      }
+      await expect(page.getByTestId('filtered-project')).toBeEmpty();
+    });
+  });
 });

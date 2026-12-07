@@ -6,11 +6,13 @@ import { useThreadExclusionAction } from '@app/features/crm/thread-exclusion-ada
 import { downloadEmailMessageEml } from '@app/features/email-message/eml-download-adapter';
 import type { EmailThreadListNavigation } from '@app/features/email-thread/context/email-thread-context';
 import { useEmailThreadState } from '@app/features/email-thread/context/email-thread-state-context';
+import { useEmailThreadViewContext } from '@app/features/email-thread/context/email-thread-view-context';
 import { selectEmlMessage } from '@app/features/email-thread/core/thread-messages';
 import {
   emailSenderBucket,
   makeMoveToProjectAction,
 } from '@app/features/next-soup/actions';
+import { removeTrashedEmailsFromHistory } from '@app/features/next-soup/email-trash-history';
 import { useMaybeSoup } from '@app/features/next-soup/soup-context';
 import {
   openEntityInSplitFromUnifiedList,
@@ -44,6 +46,7 @@ import EyeSlashIcon from '@icon/system/regular/eye-slash.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import TaskIcon from '@icon/system/regular/list-checks.svg';
 import ProhibitIcon from '@icon/system/regular/prohibit.svg';
+import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import SignalIcon from '@icon/system/regular/wave-sine.svg';
 import NoiseIcon from '@icon/system/regular/waveform.svg';
@@ -118,6 +121,25 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
   );
 
   const isDone = () => emailCtx.isThreadDone();
+
+  // As the reply row offers it: the latest message has no reply draft and
+  // no reply is being written by hand.
+  const draftReply = useEmailThreadViewContext().draftReply;
+  const offersDraftReply = () => {
+    if (
+      !draftReply?.available() ||
+      draftReply.writing() ||
+      draftReply.offline()
+    )
+      return false;
+    if (
+      emailCtx.messages.bottomReplyOpen() ||
+      emailCtx.mobileReplyComposer.open()
+    )
+      return false;
+    const latest = emailCtx.messages.list().at(-1)?.db_id;
+    return !!latest && !emailCtx.drafts.getDraftForMessage(latest);
+  };
 
   const emailEntity = () => {
     const soupEntity = soup?.items.get(props.id)?.original;
@@ -209,6 +231,7 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
         'email-thread-tools'
       );
     }
+    const releaseHistory = removeTrashedEmailsFromHistory([thread.db_id]);
 
     const toastId = toast.success('Moved to Trash', {
       dismissStyle: 'icon',
@@ -222,9 +245,10 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
             // A host that shows the thread again confirms the Undo; one
             // that left it restores it off screen.
             const undone = undoTrashWithNotice(handle, {
-              restored: props.onTrashUndone
-                ? undefined
-                : () => toast.success('Restored from Trash'),
+              restored: () => {
+                releaseHistory();
+                if (!props.onTrashUndone) toast.success('Restored from Trash');
+              },
               failed: () => toast.failure('Failed to restore from Trash'),
             });
             props.onTrashUndone?.(thread.db_id, undone);
@@ -238,6 +262,8 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
     });
 
     handle.done.catch(() => {
+      // A failed Trash puts the thread back, as Undo does.
+      releaseHistory();
       toast.failure('Failed to move to Trash');
     });
   };
@@ -311,6 +337,14 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
         );
       },
       condition: () => !!emailCtx.thread()?.db_id,
+    },
+    draftReply: {
+      get label() {
+        return t('emailThread.draftReply');
+      },
+      icon: SparkleIcon,
+      action: () => draftReply?.draft(),
+      condition: offersDraftReply,
     },
     createTask: {
       label: 'Create task',

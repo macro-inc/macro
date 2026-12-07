@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { activeElement } from '@app/signal/focus';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { EmojiMenu } from '@core/component/LexicalMarkdown/component/menu/EmojiMenu';
@@ -23,6 +24,7 @@ import { useDocTags } from '@property/tags';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import { debounce } from '@solid-primitives/scheduled';
 import { useQueryClient } from '@tanstack/solid-query';
+import { Skeleton } from '@ui';
 import { $getRoot, COMMAND_PRIORITY_NORMAL, KEY_ESCAPE_COMMAND } from 'lexical';
 import { ResultAsync } from 'neverthrow';
 import {
@@ -393,9 +395,21 @@ export function TitleEditor(props: { autoFocusOnMount?: boolean } = {}) {
         useBlockBoundary={true}
       />
       <Show when={showFallback()}>
-        <div class="text-2xl font-semibold text-ink-placeholder absolute top-0 pointer-events-none">
-          {titlePlaceholder() ?? titlePlaceholderFallback}
-        </div>
+        <Show
+          when={savedName() !== undefined}
+          fallback={
+            <Skeleton.Root
+              label={t('documentLoading.title')}
+              class="pointer-events-none absolute inset-x-0 top-0"
+            >
+              <Skeleton.Line size="title" width="1/2" />
+            </Skeleton.Root>
+          }
+        >
+          <div class="text-2xl font-semibold text-ink-placeholder absolute top-0 pointer-events-none">
+            {titlePlaceholder() ?? titlePlaceholderFallback}
+          </div>
+        </Show>
       </Show>
     </div>
   );

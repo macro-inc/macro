@@ -96,7 +96,8 @@ pub(crate) fn config_values() -> serde_json::Value {
         "OPENAI_API_KEY": "openai-key",
         "GOOGLE_GENERATIVE_AI_API_KEY": "gemini-key",
         "FIREWORK_API_KEY": "firework-key",
-        "CAPSOLVER_API_KEY": "capsolver-key"
+        "CAPSOLVER_API_KEY": "capsolver-key",
+        "TEAMMATES_OPERATOR_KEY": "operator-key"
     })
 }
 
@@ -184,7 +185,8 @@ fn values() -> serde_json::Value {
         "OPENAI_API_KEY": "openai-key",
         "GOOGLE_GENERATIVE_AI_API_KEY": "gemini-key",
         "FIREWORK_API_KEY": "firework-key",
-        "CAPSOLVER_API_KEY": "capsolver-key"
+        "CAPSOLVER_API_KEY": "capsolver-key",
+        "TEAMMATES_OPERATOR_KEY": "operator-key"
     });
     for key in [
         "FUSIONAUTH_BASE_URL",
@@ -370,6 +372,7 @@ fn agent_repo_storage_limits_and_provider_credentials_are_required() {
         "GOOGLE_GENERATIVE_AI_API_KEY",
         "FIREWORK_API_KEY",
         "CAPSOLVER_API_KEY",
+        "TEAMMATES_OPERATOR_KEY",
         "AGENT_BROWSER_PROXY_KMS_KEY_ID",
     ] {
         let mut incomplete = values();

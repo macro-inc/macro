@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   handleFileFolderDrop,
@@ -6,6 +7,7 @@ import {
   openFolderPicker,
 } from '@core/util/upload';
 import { InlineTagsPill, useLocalDocTags } from '@property/tags';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, onMount, Suspense } from 'solid-js';
 import { FolderComposer } from '../components/folder-composer';
 import type {
@@ -66,7 +68,11 @@ export function CreateFolder(props: {
         showUploads={props.showUploads}
         tags={
           <Suspense
-            fallback={<span class="text-xs text-ink-muted">Loading tags…</span>}
+            fallback={
+              <Skeleton.Root label={t('drive.loadingTags')}>
+                <Skeleton.Box radius="full" class="h-6 w-20" />
+              </Skeleton.Root>
+            }
           >
             <InlineTagsPill docTags={tags} showAddButton />
           </Suspense>

@@ -9,7 +9,6 @@
 // feeds the shared Datadog Firehose.
 import * as aws from '@pulumi/aws';
 import * as pulumi from '@pulumi/pulumi';
-import * as tls from '@pulumi/tls';
 import { EcrImage } from '../../packages/service';
 import {
   CLOUDWATCH_KINESIS_STREAM_ROLE_ARN,
@@ -17,15 +16,22 @@ import {
   stack,
 } from '../../packages/shared';
 import { coparse_api_vpc_filtered_subnets } from '../../packages/vpc';
-import { DEPLOY_ROLE_ARN, OPENBAO_ACCOUNT_ID, openbaoAccount } from './account';
+import { OPENBAO_ACCOUNT_ID, openbaoAccount } from './account';
 import { BASE_NAME, DURABLE, HTTPS_PORT, TAGS } from './constants';
+import { createAlarms } from './alarms';
 import { createNetwork, ZONES } from './network';
+import { createNodeTls } from './node-tls';
 import { LAUNCH_HOOK_NAME, renderNodeUserData } from './node-bootstrap';
+import { createSealKey } from './seal-key';
+import {
+  createSnapshotStorage,
+  SNAPSHOT_PREFIX,
+  snapshotBucketName,
+} from './snapshots';
 import {
   API_PORT,
   CLUSTER_PORT,
   CLUSTER_TAG_KEY,
-  NODE_TLS_SERVER_NAME,
   renderClusterServerConfig,
 } from './server-config';
 import {
@@ -47,14 +53,6 @@ const PERMISSIONS_BOUNDARY = `arn:aws:iam::${OPENBAO_ACCOUNT_ID}:policy/openbao-
  * also matches `/`, so this covers both.
  */
 const BREAK_GLASS_ROLE_PATTERN = `arn:aws:iam::${OPENBAO_ACCOUNT_ID}:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_OpenBaoBreakGlass_*`;
-/** Changes to the seal key that EventBridge reports to the alarm topic. */
-const SEAL_KEY_ALARM_EVENTS = [
-  'CreateGrant',
-  'PutKeyPolicy',
-  'ScheduleKeyDeletion',
-  'DisableKey',
-  'DisableKeyRotation',
-];
 /**
  * Amazon Linux 2023 (`al2023-ami-2023.12.20261127.0-kernel-6.1-x86_64`),
  * pinned: a new AMI only changes the launch templates, and running nodes keep
@@ -69,8 +67,6 @@ const ROOT_VOLUME_GIB = 16;
  * predecessor to release the volume, installing Docker, pulling the image.
  */
 const LAUNCH_TIMEOUT_SECONDS = 20 * 60;
-/** A node that is down or sealed for this long raises an alarm. */
-const ALARM_MINUTES = 5;
 
 type AccountVaultArgs = {
   region: string;
@@ -79,6 +75,11 @@ type AccountVaultArgs = {
   sharedVpcId: string;
   /** The main account's `macro-internal.com` zone. */
   zoneId: pulumi.Input<string>;
+  /**
+   * Point `hostname` at the PrivateLink endpoint. Off while another vault
+   * (the legacy one) still owns the record.
+   */
+  publishHostname: boolean;
 };
 
 /**
@@ -96,7 +97,13 @@ export class AccountVault extends pulumi.ComponentResource {
 }
 
 function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
-  const { region, documentStorageSecurityGroupId, sharedVpcId, zoneId } = args;
+  const {
+    region,
+    documentStorageSecurityGroupId,
+    sharedVpcId,
+    zoneId,
+    publishHostname,
+  } = args;
   const topology = readTopology();
   const name = `${BASE_NAME}-account`;
   /** Every node's `openbao-cluster` tag, and so what `auto_join` looks for. */
@@ -108,7 +115,6 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
 
   const inAccount = { provider, parent };
   const mainAccountId = aws.getCallerIdentityOutput().accountId;
-  const accountRootArn = `arn:aws:iam::${OPENBAO_ACCOUNT_ID}:root`;
   const arnPrefix = (service: string) =>
     `arn:aws:${service}:${region}:${OPENBAO_ACCOUNT_ID}`;
 
@@ -118,6 +124,11 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
     region,
     cidrPrefix,
     accountId: OPENBAO_ACCOUNT_ID,
+    snapshotBucketName: snapshotBucketName({
+      clusterName,
+      accountId: OPENBAO_ACCOUNT_ID,
+      region,
+    }),
     tags,
     provider,
     parent,
@@ -162,138 +173,47 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
       instanceProfile,
     };
   });
-  const sealKey = new aws.kms.Key(
-    `${name}-seal-key`,
-    {
-      description: `OpenBao auto-unseal for ${stack}`,
-      deletionWindowInDays: 30,
-      enableKeyRotation: true,
-      policy: aws.iam.getPolicyDocumentOutput(
-        {
-          statements: [
-            // Administration only, and only by the deploy role or break-glass:
-            // no data-plane actions and no grants. Key administrators can still
-            // rewrite this policy, so policy, grant, disable and deletion
-            // events raise alarms (below).
-            {
-              sid: 'AllowKeyAdministration',
-              effect: 'Allow',
-              principals: [{ type: 'AWS', identifiers: [accountRootArn] }],
-              conditions: [
-                {
-                  test: 'ArnLike',
-                  variable: 'aws:PrincipalArn',
-                  values: [DEPLOY_ROLE_ARN, BREAK_GLASS_ROLE_PATTERN],
-                },
-              ],
-              actions: [
-                'kms:CancelKeyDeletion',
-                'kms:CreateAlias',
-                'kms:Delete*',
-                'kms:Describe*',
-                'kms:Disable*',
-                'kms:Enable*',
-                'kms:Get*',
-                'kms:List*',
-                'kms:Put*',
-                'kms:Revoke*',
-                'kms:ScheduleKeyDeletion',
-                'kms:TagResource',
-                'kms:UntagResource',
-                'kms:Update*',
-              ],
-              resources: ['*'],
-            },
-            // The only data-plane use: the node roles, to wrap the root key.
-            {
-              sid: 'AllowOpenBaoSeal',
-              effect: 'Allow',
-              principals: [
-                {
-                  type: 'AWS',
-                  identifiers: nodePlans.map(({ role }) => role.arn),
-                },
-              ],
-              actions: ['kms:Encrypt', 'kms:Decrypt', 'kms:DescribeKey'],
-              resources: ['*'],
-            },
-          ],
-        },
-        inAccount
-      ).json,
-      tags,
-    },
-    // Losing this key makes the Raft data unrecoverable.
-    { ...inAccount, ...DURABLE }
-  );
-  new aws.kms.Alias(
-    `${name}-seal-key-alias`,
-    { name: `alias/${BASE_NAME}-${stack}`, targetKeyId: sealKey.keyId },
-    inAccount
-  );
+  const { keyAdministration, sealKey, sealKeyReplica } = createSealKey({
+    name,
+    alias: `alias/${BASE_NAME}-${stack}`,
+    stack,
+    accountId: OPENBAO_ACCOUNT_ID,
+    replicaRegion: topology.replicaRegion,
+    nodeRoleArns: nodePlans.map(({ role }) => role.arn),
+    breakGlassRolePattern: BREAK_GLASS_ROLE_PATTERN,
+    tags,
+    provider,
+    parent,
+  });
+
+  const snapshots = createSnapshotStorage({
+    name,
+    clusterName,
+    accountId: OPENBAO_ACCOUNT_ID,
+    region,
+    replicaRegion: topology.replicaRegion,
+    retentionDays: topology.snapshotRetentionDays,
+    keyAdministration,
+    breakGlassRolePattern: BREAK_GLASS_ROLE_PATTERN,
+    rolePath: ROLE_PATH,
+    permissionsBoundary: PERMISSIONS_BOUNDARY,
+    stack,
+    writerRoleArns: nodePlans.map(({ role }) => role.arn),
+    tags,
+    provider,
+    parent,
+  });
 
   // --- Node TLS -----------------------------------------------------------------
 
-  // TLS runs end to end: DSS to the NLB (ACM), the NLB to the node, and node to
-  // node when joining. One private CA per vault, kept only in Pulumi state, and
-  // one certificate every node serves. Peers verify it by name when joining;
-  // the NLB doesn't verify targets. Raft traffic on the cluster port uses
-  // OpenBao's own mutual TLS on top.
-  const caKey = new tls.PrivateKey(
-    `${name}-ca-key`,
-    { algorithm: 'ECDSA', ecdsaCurve: 'P256' },
-    // Replacing the CA breaks joins until every node is rolled.
-    { parent, protect: true }
-  );
-  const caCertificate = new tls.SelfSignedCert(
-    `${name}-ca`,
-    {
-      privateKeyPem: caKey.privateKeyPem,
-      isCaCertificate: true,
-      subject: { commonName: `${clusterName} node CA` },
-      validityPeriodHours: 10 * 365 * 24,
-      allowedUses: ['cert_signing', 'crl_signing'],
-    },
-    { parent, protect: true }
-  );
-  const nodeKey = new tls.PrivateKey(
-    `${name}-node-key`,
-    { algorithm: 'ECDSA', ecdsaCurve: 'P256' },
-    { parent }
-  );
-  const nodeCertificate = new tls.LocallySignedCert(
-    `${name}-node-certificate`,
-    {
-      certRequestPem: new tls.CertRequest(
-        `${name}-node-certificate`,
-        {
-          privateKeyPem: nodeKey.privateKeyPem,
-          subject: { commonName: NODE_TLS_SERVER_NAME },
-          dnsNames: [NODE_TLS_SERVER_NAME],
-        },
-        { parent }
-      ).certRequestPem,
-      caPrivateKeyPem: caKey.privateKeyPem,
-      caCertPem: caCertificate.certPem,
-      validityPeriodHours: 3 * 365 * 24,
-      // Reissued on the first deploy in the last 30 days; nodes pick it up when
-      // rolled.
-      earlyRenewalHours: 30 * 24,
-      allowedUses: ['digital_signature', 'server_auth', 'client_auth'],
-    },
-    { parent }
-  );
-  // Not in user data, which anyone who can describe the instance may read.
-  const nodeKeyParameter = new aws.ssm.Parameter(
-    `${name}-node-key`,
-    {
-      name: `/openbao/${stack}/node-tls-key`,
-      type: 'SecureString',
-      value: nodeKey.privateKeyPem,
-      tags,
-    },
-    inAccount
-  );
+  const { caCertificate, nodeCertificate, nodeKeyParameter } = createNodeTls({
+    name,
+    clusterName,
+    stack,
+    tags,
+    provider,
+    parent,
+  });
 
   // --- Security groups ----------------------------------------------------------
 
@@ -595,6 +515,24 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
     },
     inAccount
   );
+  if (publishHostname) {
+    new aws.route53.Record(
+      `${name}-dns`,
+      {
+        zoneId,
+        name: topology.hostname,
+        type: 'A',
+        aliases: [
+          {
+            name: consumerEndpoint.dnsEntries[0].dnsName,
+            zoneId: consumerEndpoint.dnsEntries[0].hostedZoneId,
+            evaluateTargetHealth: false,
+          },
+        ],
+      },
+      inMain
+    );
+  }
 
   // --- Image and logs -----------------------------------------------------------
 
@@ -826,6 +764,13 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
                 Action: ['logs:CreateLogStream', 'logs:PutLogEvents'],
                 Resource: pulumi.interpolate`${logGroup.arn}:*`,
               },
+              {
+                // Write only: a node can't list, read or delete a snapshot.
+                Sid: 'WriteSnapshots',
+                Effect: 'Allow',
+                Action: ['s3:PutObject', 's3:AbortMultipartUpload'],
+                Resource: pulumi.interpolate`${snapshots.bucketArn}/${SNAPSHOT_PREFIX}*`,
+              },
             ],
           }),
         },
@@ -853,6 +798,7 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
           caCertificate.certPem,
           nodeCertificate.certPem,
           nodeKeyParameter.name,
+          snapshots.bucketName,
         ])
         .apply(
           ([
@@ -863,6 +809,7 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
             caPem,
             nodePem,
             keyName,
+            snapshotBucket,
           ]) =>
             Buffer.from(
               renderNodeUserData({
@@ -882,6 +829,8 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
                 caCertificatePem: caPem,
                 nodeCertificatePem: nodePem,
                 tlsKeyParameterName: keyName,
+                snapshotBucket,
+                snapshotPrefix: SNAPSHOT_PREFIX,
               })
             ).toString('base64')
         );
@@ -1027,132 +976,21 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
 
   // --- Alarms -------------------------------------------------------------------
 
-  // CloudWatch alarms notify only topics in their own account. Subscribing this
-  // topic to on-call is a follow-up (README "Moving the vault to the OpenBao
-  // account").
-  const alarmTopic = new aws.sns.Topic(
-    `${name}-alarms`,
-    { name: `${BASE_NAME}-alarms-${stack}`, tags },
-    inAccount
-  );
-  // Replaces the default policy: CloudWatch alarms and EventBridge rules in
-  // this account may publish.
-  const alarmTopicPolicy = new aws.sns.TopicPolicy(
-    `${name}-alarms`,
-    {
-      arn: alarmTopic.arn,
-      policy: pulumi.jsonStringify({
-        Version: '2012-10-17',
-        Statement: [
-          {
-            Sid: 'AlarmsAndEventsPublish',
-            Effect: 'Allow',
-            Principal: {
-              Service: ['cloudwatch.amazonaws.com', 'events.amazonaws.com'],
-            },
-            Action: 'sns:Publish',
-            Resource: alarmTopic.arn,
-            Condition: {
-              StringEquals: { 'aws:SourceAccount': OPENBAO_ACCOUNT_ID },
-            },
-          },
-        ],
-      }),
-    },
-    inAccount
-  );
-  // EventBridge sees the account's CloudTrail management events (the org
-  // trail) and AWS Backup's job events.
-  const eventAlarms = {
-    'seal-key-change': {
-      description:
-        'The OpenBao seal key got a grant, a new policy, was disabled, or was scheduled for deletion.',
-      eventPattern: pulumi.jsonStringify({
-        source: ['aws.kms'],
-        'detail-type': ['AWS API Call via CloudTrail'],
-        detail: {
-          eventSource: ['kms.amazonaws.com'],
-          eventName: SEAL_KEY_ALARM_EVENTS,
-          resources: { ARN: [sealKey.arn] },
-        },
-      }),
-    },
-    'backup-failed': {
-      description: 'An OpenBao volume backup failed, was aborted or expired.',
-      eventPattern: pulumi.jsonStringify({
-        source: ['aws.backup'],
-        'detail-type': ['Backup Job State Change'],
-        detail: {
-          state: ['FAILED', 'ABORTED', 'EXPIRED'],
-          backupVaultName: [backupVault.name],
-        },
-      }),
-    },
-  };
-  for (const [alarm, { description, eventPattern }] of Object.entries(
-    eventAlarms
-  )) {
-    const rule = new aws.cloudwatch.EventRule(
-      `${name}-${alarm}`,
-      {
-        name: `${clusterName}-${alarm}`,
-        description,
-        eventPattern,
-        tags,
-      },
-      inAccount
-    );
-    new aws.cloudwatch.EventTarget(
-      `${name}-${alarm}`,
-      { rule: rule.name, arn: alarmTopic.arn },
-      { ...inAccount, dependsOn: [alarmTopicPolicy] }
-    );
-  }
-  new aws.cloudwatch.MetricAlarm(
-    `${name}-unhealthy-alarm`,
-    {
-      name: `${BASE_NAME}-unhealthy-${stack}`,
-      namespace: 'AWS/NetworkELB',
-      metricName: 'HealthyHostCount',
-      statistic: 'Minimum',
-      period: 60,
-      evaluationPeriods: ALARM_MINUTES,
-      threshold: topology.nodeCount,
-      comparisonOperator: 'LessThanThreshold',
-      treatMissingData: 'breaching',
-      dimensions: {
-        LoadBalancer: loadBalancer.arnSuffix,
-        TargetGroup: targetGroup.arnSuffix,
-      },
-      alarmDescription:
-        'An OpenBao node is down, sealed, or not joined (healthy means active or standby).',
-      alarmActions: [alarmTopic.arn],
-      okActions: [alarmTopic.arn],
-      tags,
-    },
-    inAccount
-  );
-  autoScalingGroups.forEach((group, index) => {
-    new aws.cloudwatch.MetricAlarm(
-      `${name}-node-${index}-down-alarm`,
-      {
-        name: `${nodes[index].nodeId}-no-instance`,
-        namespace: 'AWS/AutoScaling',
-        metricName: 'GroupInServiceInstances',
-        statistic: 'Minimum',
-        period: 60,
-        evaluationPeriods: ALARM_MINUTES,
-        threshold: 1,
-        comparisonOperator: 'LessThanThreshold',
-        treatMissingData: 'breaching',
-        dimensions: { AutoScalingGroupName: group.name },
-        alarmDescription: `OpenBao node ${nodes[index].nodeId} has no instance in service: none launched, or none started OpenBao within the launch hook's timeout.`,
-        alarmActions: [alarmTopic.arn],
-        okActions: [alarmTopic.arn],
-        tags,
-      },
-      inAccount
-    );
+  createAlarms({
+    name,
+    clusterName,
+    stack,
+    nodeCount: topology.nodeCount,
+    sealKeyArn: sealKey.arn,
+    backupVaultName: backupVault.name,
+    loadBalancerArnSuffix: loadBalancer.arnSuffix,
+    targetGroupArnSuffix: targetGroup.arnSuffix,
+    nodeGroups: autoScalingGroups.map((group, index) => ({
+      nodeId: nodes[index].nodeId,
+      groupName: group.name,
+    })),
+    tags,
+    inAccount,
   });
 
   return {
@@ -1165,6 +1003,10 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
       autoScalingGroupName: autoScalingGroups[index].name,
     })),
     sealKeyArn: sealKey.arn,
+    /** The seal key's replica in `replicaRegion`, which a restore there unseals with. */
+    sealKeyReplicaArn: sealKeyReplica.arn,
+    snapshotBucketName: snapshots.bucketName,
+    snapshotKeyArn: snapshots.keyArn,
     /** Operators verify node TLS against this (not a secret). */
     nodeCaCertificatePem: caCertificate.certPem,
     backupRoleArn: backupRole.arn,

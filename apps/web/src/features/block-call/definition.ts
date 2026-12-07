@@ -10,8 +10,10 @@ import { callKeys } from '@queries/call/keys';
 import { queryClient } from '@queries/client';
 import { callServiceClient } from '@service-call/client';
 import { err, ok } from 'neverthrow';
+import { CallDetailBlockSkeleton } from './component/call-detail-skeleton';
 
 export const definition = defineBlock({
+  loading: CallDetailBlockSkeleton,
   name: 'call',
   description: '',
   defaultFilename: 'Call',

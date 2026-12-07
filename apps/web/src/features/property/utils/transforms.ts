@@ -1,11 +1,26 @@
 import type { PropertyDefinition } from '@service-properties/generated/schemas/propertyDefinition';
 import type { PropertyOption } from '@service-properties/generated/schemas/propertyOption';
 import { match } from 'ts-pattern';
+import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import type {
   Property,
   PropertyApiValues,
   PropertyDefinitionDomain,
 } from '../types';
+
+/** Accept the deployed dependency name in authored suggestions without rewriting labels. */
+export function propertyNameMatches(
+  definitionId: string,
+  serverName: string,
+  name: string
+): boolean {
+  const normalized = name.trim().toLowerCase();
+  return (
+    serverName.trim().toLowerCase() === normalized ||
+    (definitionId === SYSTEM_PROPERTY_IDS.DEPENDS_ON &&
+      normalized === 'depends on')
+  );
+}
 
 /** The property as it reads once `apiValues` is saved. */
 export function withApiValues(

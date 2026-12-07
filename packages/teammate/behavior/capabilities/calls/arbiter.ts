@@ -13,7 +13,7 @@
  * join asks Macro to fail rather than switch (`onOtherCall: "fail"`), for the
  * joins this function never saw.
  */
-import { after, elapsed, placePrefix } from './config.ts';
+import { after, elapsed, placedCallId } from './config.ts';
 import { rejoinDelay } from './retry.ts';
 import type {
   ActiveCall,
@@ -424,7 +424,7 @@ const seen = (world: World): readonly Seen[] => [
   ),
   ...(world.placed ?? []).map(
     (placed): Seen => ({
-      callId: `${placePrefix}${placed.id}`,
+      callId: placedCallId(placed.id),
       args: ['channel', placed.channelId],
       createdBy: world.me,
       name: 'placed',
@@ -731,7 +731,7 @@ export const arbitrate = (
   );
   const world: World = { ...world0, placed: swept.live };
   const decisions: Decided[] = swept.close.map((close) => ({
-    callId: `${placePrefix}${close.id}`,
+    callId: placedCallId(close.id),
     event: 'placed call',
     action: close.event,
     why: close.why,
@@ -906,7 +906,7 @@ export const sweepPlaced = (
   const live: Placed[] = [];
   const close: PlacedClose[] = [];
   for (const placed of pending) {
-    const key = `${placePrefix}${placed.id}`;
+    const key = placedCallId(placed.id);
     const tried = tries.get(key);
     const end = (event: PlaceEvent, why: string) =>
       close.push({ id: placed.id, event, why, placed });

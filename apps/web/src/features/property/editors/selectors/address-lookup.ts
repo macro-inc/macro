@@ -47,11 +47,13 @@ export function createAddressLookup(options: {
   text: Accessor<string>;
   listed: (address: string) => boolean;
 }): Accessor<TypedAddress | undefined> {
-  const unlisted = () => {
+  // A memo, so the debounce restarts only when the address itself changes,
+  // not whenever the listed people do.
+  const unlisted = createMemo(() => {
     if (!options.enabled()) return undefined;
     const address = completeAddress(options.text());
     return address && !options.listed(address) ? address : undefined;
-  };
+  });
   const settled = debouncedDependent(unlisted, LOOKUP_DEBOUNCE_MS);
   const account = useMacroAccountQuery(() => {
     const address = settled();

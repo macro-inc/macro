@@ -1,16 +1,22 @@
 import { expect, test } from 'bun:test';
 import type { MemoryDisk } from '../../../../testing/disk.ts';
-import { passthrough } from '../../../agent/trace.ts';
+import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { join, memoryDisk } from '../../../context/test/fakes.ts';
+import type { Git } from '../../heartbeat/repository.ts';
 import type { OwnProfileChange } from '../../profile/context.ts';
-import { behaviorSettingsPorts, voiceSettingPorts } from '../context.ts';
+import {
+  behaviorSettingsPorts,
+  checkoutBehaviorSettings,
+  tracedBehaviorSettings,
+  voiceSettingPorts,
+} from '../context.ts';
 import { changeSetting, mySettings } from '../index.ts';
 import { readBehavior } from '../registry.ts';
 
 const voiceDescription =
   'The voice you speak with on calls: a `model` from `listVoices` (let someone hear a few first with `sendVoiceSamples`). Kept in config/voice.json, which Macro commits for you; your next call speaks with it.';
 
-/** Macro's side of a voice change: the voices it lists, and an update that commits `config/voice.json` to the checkout's disk. */
+/** Macro's side of a voice change: the voices it lists, and an update that commits `config/voice.json` to the remote's main (`/remote` on the disk). */
 const macroProfile = (disk: MemoryDisk) => {
   const changes: OwnProfileChange[] = [];
   return {
@@ -32,7 +38,7 @@ const macroProfile = (disk: MemoryDisk) => {
         changes.push(change);
         if (change.voice !== undefined)
           disk.files.set(
-            '/agent/config/voice.json',
+            remoteVoice,
             `${JSON.stringify({ model: change.voice })}\n`
           );
         return { name: 'Ada', role: '' };
@@ -41,10 +47,35 @@ const macroProfile = (disk: MemoryDisk) => {
   };
 };
 
+/** Where the fake remote's main keeps the voice file Macro commits. */
+const remoteVoice = '/remote/config/voice.json';
+
+/** Git in the checkout: the remote's main as last fetched is `/remote` on the disk. */
+const remoteGit =
+  (disk: MemoryDisk): Git =>
+  async (args) => {
+    const shown = args[0] === 'show' ? args[1]?.split(':')[1] : undefined;
+    if (shown === undefined) return { code: 0, stdout: '', stderr: '' };
+    const text = disk.files.get(`/remote/${shown}`);
+    return text === undefined
+      ? {
+          code: 128,
+          stdout: '',
+          stderr: `fatal: path '${shown}' does not exist`,
+        }
+      : { code: 0, stdout: text, stderr: '' };
+  };
+
 /** Every port a settings change reads and writes, on one disk. */
 const settingsOn = (disk: MemoryDisk) => ({
   behaviorSettings: behaviorSettingsPorts({ disk, root: '/agent', join }),
-  voiceSetting: voiceSettingPorts({ disk, root: '/agent', join }),
+  voiceSetting: voiceSettingPorts({
+    git: remoteGit(disk),
+    disk,
+    root: '/agent',
+    join,
+    trace: passthrough,
+  }),
   profile: macroProfile(disk).profile,
   trace: passthrough,
   locked: lockOf(commit),
@@ -247,6 +278,7 @@ test('a file that is not valid reads as defaults, keeping the values that are, a
       reportUnansweredMail: true,
       typingKeyDelayMs: 30,
     },
+    invalid: ['greetOnJoin'],
     problem: 'config/behavior.json: greetOnJoin not valid, used the default',
   });
   const garbled = await read({ '/agent/config/behavior.json': 'not json' });
@@ -300,7 +332,7 @@ test('a change is committed on its own; a refused one commits nothing', async ()
 
 test('voice is a setting: set through Macro as setVoice sets it, confirmed, and never written to behavior.json', async () => {
   const disk = memoryDisk({
-    '/agent/config/voice.json': '{ "model": "aura-2-thalia-en" }\n',
+    [remoteVoice]: '{ "model": "aura-2-thalia-en" }\n',
   });
   const macro = macroProfile(disk);
   const asked: string[] = [];
@@ -355,7 +387,7 @@ test('a voice that is not listed, or not a model, is refused before Macro is ask
 });
 
 test('a voice file that is not a voice is said, and the voice can still be set', async () => {
-  const disk = memoryDisk({ '/agent/config/voice.json': 'not json' });
+  const disk = memoryDisk({ [remoteVoice]: 'not json' });
   const context = settingsOn(disk);
 
   const read = await mySettings(context);
@@ -395,4 +427,112 @@ test('a lock that stays busy changes nothing', async () => {
     changeSetting(context, { key: 'showTyping', value: false })
   ).rejects.toThrow('the git lock stayed busy');
   expect(disk.files.has('/agent/config/behavior.json')).toBe(false);
+});
+
+test("the voice is the one Macro committed to the remote's main as last fetched, before the checkout has pulled it", async () => {
+  const disk = memoryDisk({
+    '/agent/config/voice.json': '{ "model": "aura-2-thalia-en" }\n',
+    [remoteVoice]: '{ "model": "aura-2-orion-en" }\n',
+  });
+  expect(
+    (await mySettings(settingsOn(disk))).settings.find(
+      ({ key }) => key === 'voice'
+    )?.value
+  ).toBe('aura-2-orion-en');
+});
+
+test("a remote's main never fetched reads the checkout's voice, and says so", async () => {
+  const disk = memoryDisk({
+    '/agent/config/voice.json': '{ "model": "aura-2-orion-en" }\n',
+  });
+  const unfetched: Git = async () => ({
+    code: 128,
+    stdout: '',
+    stderr: 'fatal: invalid object name',
+  });
+  const read = await mySettings({
+    ...settingsOn(disk),
+    voiceSetting: voiceSettingPorts({
+      git: unfetched,
+      disk,
+      root: '/agent',
+      join,
+      trace: passthrough,
+    }),
+  });
+  expect(read.settings.find(({ key }) => key === 'voice')?.value).toBe(
+    'aura-2-orion-en'
+  );
+  expect(read.problem).toBe(
+    "config/voice.json: refs/remotes/origin/main hasn't been fetched, read the checkout's copy, which a voice change reaches only at the next pull"
+  );
+});
+
+test('a value that is not valid is recorded on the read span of whoever reads the settings', async () => {
+  const spans: {
+    name: string;
+    attributes: Record<string, string | number | boolean>;
+    failed?: string;
+  }[] = [];
+  const trace: Trace = (name, run) => {
+    const span: (typeof spans)[number] = { name, attributes: {} };
+    spans.push(span);
+    return run({
+      set: (key, value) => {
+        span.attributes[key] = value;
+      },
+      traceparent: () => undefined,
+      fail: (category) => {
+        span.failed = category;
+      },
+    });
+  };
+  const settingsIn = (text: string) =>
+    tracedBehaviorSettings(
+      behaviorSettingsPorts({
+        disk: memoryDisk({ '/agent/config/behavior.json': text }),
+        root: '/agent',
+        join,
+      }),
+      trace
+    );
+
+  expect(
+    (await settingsIn('{ "showTyping": "off", "typingKeyDelayMs": -1 }').read())
+      .settings
+  ).toMatchObject({ showTyping: true, typingKeyDelayMs: 30 });
+  await settingsIn('{ "showTyping": false }').read();
+  expect(spans).toEqual([
+    {
+      name: 'agent.settings.behavior_read',
+      attributes: {
+        'agent.settings.problem': true,
+        'agent.settings.invalid': 'showTyping,typingKeyDelayMs',
+      },
+      failed: 'settings_invalid',
+    },
+    {
+      name: 'agent.settings.behavior_read',
+      attributes: { 'agent.settings.problem': false },
+    },
+  ]);
+});
+
+test("the checkout's settings, which the browser reads for its key delay, are read on the settings span", async () => {
+  const spans: string[] = [];
+  const trace: Trace = (name, run, parent) => {
+    spans.push(name);
+    return passthrough(name, run, parent);
+  };
+  const settings = checkoutBehaviorSettings({
+    disk: memoryDisk({
+      '/agent/config/behavior.json': '{ "typingKeyDelayMs": -1 }',
+    }),
+    config: { root: '/agent' },
+    join,
+    trace,
+  });
+
+  expect((await settings.read()).settings.typingKeyDelayMs).toBe(30);
+  expect(spans).toEqual(['agent.settings.behavior_read']);
 });

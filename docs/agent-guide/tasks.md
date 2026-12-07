@@ -3,6 +3,25 @@
 On touch, **Show sidebar** stays on the left while **Search** and **Filters** float on the right over the full-height list with a list-local top fade. The initial chrome inset, tutorial, warning rows, and touch column headings scroll with the tasks. Above 720px on touch, the task or project list remains left of an empty or selected detail preview. At every touch width, Show sidebar opens navigation (task views, projects, saved views) in a sheet; there are no view pills.
 Search uses the same 40px glass island as Filters. Tasks and Projects lists reserve the greater of the bottom safe area and floating controls, plus 16px, so the final row can scroll fully clear of them.
 
+## Dependencies and blocked tasks
+
+- Edit **Blocked by** to choose prerequisite tasks, or **Blocking** to choose tasks that depend on the current task. Both directions use the existing task picker, in a desktop popover or phone sheet.
+- Desktop dependency pickers use a roughly 320px menu, clamped to available space. After a short pointer or keyboard highlight delay, a viewable task opens one preview anchored beside the menu, right first and flipping left near an edge. Moving across rows updates that preview without closing it. The default highlight alone does not open a preview; inaccessible references stay opaque. Phone sheets keep their existing layout without previews.
+- Adding or removing a link updates both tasks immediately. Dependency saves send only the tasks ticked or unticked in that draft, so a teammate's concurrent unrelated link survives. Failed writes roll back both sides and the pending picker selection. Adding Blocked by requires Edit on the current task and View on its blocker; removing a blocker needs only current-task Edit, including hidden blockers. Blocking changes require Edit on the affected dependent. Both pickers require Edit on the current task. Retained inaccessible tasks do not prevent unrelated edits. A refusal names a task only after a fresh authorized read identifies the denied side; hidden or unavailable tasks use a generic access message. Dependency links grant no access.
+- Blocking hides cached Quick Access tasks only when a known grant is View-only. Missing, unknown, or unavailable permission metadata keeps rows visible for server authorization; selected references always remain removable. Only dependency pickers refresh optional cached grants. More options load on scroll without a separate authorization request. **Retry options** retries a failed cached page. The server authorizes every save, including offline changes.
+- Both dependency pickers omit new choices with Completed/Canceled status categories, including future custom done statuses supplied by the authorized catalog. Existing finished links stay visible and removable. SDK, agents, and imports still accept finished-task links.
+- Status, Blocked by, and Blocking stay attached to tasks and do not offer **Remove from entity**. Clear relationship values through the task picker instead; custom properties retain their removal action.
+- A failed dependency read hides known values and shows one warning **Couldn't load** pill in that dependency row, including Details and task-list cells. Its tooltip names Blocked by or Blocking. Click to retry only dependency reads; the retry icon spins until the request settles. Status menus use one menu-styled row with Retry at the right. Each error episode is announced once, without repeated announcements while retrying.
+- The real status icon receives a red blocked mark from authoritative dependency facts. Completed and Canceled tasks suppress this decoration without changing their actual status. Completed and Canceled prerequisites resolve blockers in server facts, completion admission, and offline replay; reopening a prerequisite updates its dependents.
+- Title pills show Blocked by while blocked, and Blocking while the current task and a readable dependent remain open. The Details panel orders Status, Blocked by, Blocking, Due; it retains closed blockers in a neutral pill and offers empty add controls. Pills cap at 16rem or the narrower value cell and truncate long titles, with the full task title available on hover or keyboard focus. Dependency picker rows and pills share the live task preview title, so renames appear without reopening the picker. Rows retain their available search label while a preview loads or fails; explicit denied or deleted results show only an unavailable task and lock. Lists and boards show the status decoration without separate dependency counts.
+- Hovering Blocked by or a status's blocked mark opens the standard Blocked by property card. Badge reads start only after the shared hover delay; completing, canceling, or unblocking the task releases those reads, and reopening requires fresh hover intent. Hovering Blocking opens only that property's dependents. Empty cards never open. Cards share normal property spacing, icon/name headers, dividers, and the opaque menu surface, without a chain or current-task row. Readable task rows are buttons using the app's normal navigation: click opens the task, Shift-click opens a new split, and touch uses the same chip behavior. Hidden tasks show only a lock and never reveal their names or individual completion state.
+- The status menu keeps the app's existing search and option presentation, including hidden touch search. Its added Blocked by rows use the same task-opening buttons with separate tooltip-labeled Remove blocker buttons that never navigate. Remove controls fade over row content on hover or keyboard focus and stay visible on touch. Completed is disabled only when authoritative blocked state and resolved owner policy prove the restriction; unknown policies remain server-enforced.
+- **Settings → Blocks → Tasks** shows your editable personal completion policy and, when you belong to a team, a separate team policy. Only team members see Personal and Team section labels; users without a team see the setting directly, without explanatory copy. Team owners/admins can edit team policy; members see it read-only. Both default off. Unshared task creation suppresses inherited team/public link defaults. A task pins its personal or team controller when created: later sharing and membership changes do not change its policy scope. Missing controllers default off without switching scopes. When enabled, every backend Status writer rejects blocked completion; **Open blocker** opens an unfinished prerequisite in the app's split layout after rollback, without reloading the page.
+- Self-dependencies and direct two-task cycles are excluded from both pickers using the current task and every ID in the opposite canonical relationship, including opaque and completed references. Existing selections stay unchanged when adding another task. The server still rejects self-dependencies and direct cycles after races; longer cycles are allowed. The fallback error says **These tasks already block each other**. Deleted prerequisites no longer block a task; losing access hides their details without changing the dependency.
+- If unreadable prerequisites prevent proving an optimistic unblock, the badge stays conservative until the authoritative response arrives. The completion guard uses the full canonical dependency graph, not the viewer's redacted prerequisite list.
+
+Search keeps its original result order and index-based filter membership while refreshing dependency and Status assignments; unrelated properties stay intact. Apply canonical Status, Depends On, and Blocking assignments before view predicates. An authoritative cleared Status is not completed. Hydrate dependencies in 500-ID arrival-order batches, retaining unchanged batch identities as pages append. Read the batch source's non-suspending pending accessor for loading state, never its data accessor. If dependency enrichment fails, search rows remain available without enrichment badges. Primary search failures still show the normal list error. A later successful dependency refresh restores badges.
+
 ## Surface
 
 The main Tasks list (List layout, not project or CRM task lists) starts with the Tasks `TutorialRow` (from `features/video-tutorials`) once that video is in its catalog; it sits outside the virtualized rows, so list keyboard focus skips it. Enter on it plays or dismisses the tutorial instead of opening the highlighted task; any other button or link beside the task rows (a sidebar view, a column header, **Filter**, **New**, a group's **Retry** after more tasks failed to load) also does what a click does, a button inside a task row that a click left focused (its checkbox, status or priority) still leaves Enter to the list, and the arrow keys bring the keyboard back into the list (the list controller's `element` option).
@@ -19,10 +38,11 @@ the filter uses the legacy compact option rows and searchable Assignee, Created 
 Project, and Tags submenus. They use the [shared multiselect dropdown pattern](ui-conventions.md#multiselect-dropdowns):
 clicking a row or its checkbox toggles and stays open, Enter adds and closes, and
 Shift/Only selects just one option and stays open. Escape dismisses the menu.
-Assignee uses the team/agent roster and retains selected outsiders. Created by
+Assignee uses the team/agent roster, then the outsiders you assigned on this
+device, and retains selected outsiders. Created by
 loads bounded personal windows only while its submenu or mobile accordion is
-open; search starts a new list and scrolling loads further pages, without losing selections. Me
-is a semantic viewer choice, distinct from the named fixed self option.
+open; search starts a new list and scrolling loads further pages, without losing selections. Assignee shows one Me row for the viewer and recognizes existing fixed-self selections
+without rewriting them; Created by retains separate semantic and fixed-self options.
 Unavailable selected IDs remain selected, and Only changes its own group without
 clearing other restrictions.
 With Projects enabled, Project offers accessible task projects (not Drive folders),
@@ -181,7 +201,11 @@ does for its tag: it replaces the current filters, the default status filter
 included, with that one assignee and keeps the tab, so on **My tasks** it lists
 the tasks you share with them and on **All tasks** all of theirs, completed ones
 too. A filtered assignee outside the team keeps their
-name in the Assignee filter.
+name in the Assignee filter. Project hover cards offer the same
+**Filter by <project name>** action in list and board cards, replacing the current
+filters with that project while keeping the tab. The Project filter menu shows
+the selection and can clear it. Empty projects offer no shortcut. Both shortcuts
+stay desktop-only; touch uses the filter drawer.
 Editable property controls use ghost-button hover styling. Empty values are
 dimmed, without adding opacity to the already-muted No priority icon. Folder
 and assigned Project hover cards put their heading above the value; empty
@@ -478,9 +502,8 @@ this date the next full hour on its day; a due date on the day of a start with a
 time gets the hour after the start, as an event's end does. The other date keeps
 its own time, or stays a whole day. A date with a time opens to its clock times
 instead (**Set start time…** / **Set due time…**; typed times such as `3p`
-work); due times on a timed start's day show the length each gives in the
-interface language (`1h`, `1h 30min` in English). A new start time moves a timed due date with it, keeping the
-length. Below the times, **Change day** (with the day it changes, `Thu, Nov 26`)
+work); due times on a timed start's day show the length each gives (`1h`,
+`1h 30min`), in English like the picker's labels until it is translated. A new start time moves a timed due date with it, keeping the length. Below the times, **Change day** (with the day it changes, `Thu, Nov 26`)
 moves the date to another day at the same time, **Remove time** makes it a whole
 day again, and **Clear date** clears it. A due date without a time on a timed
 start's day is held at the end of that day. Times follow the calendar's
@@ -524,7 +547,7 @@ A date arriving starts routines with **Task is due** or **Task starts**
 (`task.due`, `task.starting`; see the Routines section of
 [navigation](navigation.md#routines)): at its time, or at 9:00 on its day in the
 task owner's zone without one. The server keeps the dates still ahead in
-`task_date_firings` (`crates/task_date_firings`), whoever wrote them, and
+`task_date_firings` (`crates/projects/tasks/task_date_firings`), whoever wrote them, and
 checks the task again when the moment comes.
 
 Verify dates around midnight and a daylight-saving transition. Check both sort
@@ -646,6 +669,18 @@ refused plan toasts. Writes trace as `time.session.plan` / `.remove` / `.log`
 with `time.surface` (`calendar.keyboard` for B, `calendar.popover`, `task.time`).
 With the flag off nothing about plans shows and no planned-session query runs.
 
+On desktop, dragging a task from the calendar's Tasks section onto a time opens
+the slot popover with **Plan time** selected each time. Enter plans an hour;
+left/right arrows choose **Due date** instead, which saves that date and time
+and previews its flag in the all-day row. Any old due date is struck through.
+An already planned task gets another session. A passed span opens on Due date
+with Plan time disabled. Escape, Cancel, Close or a press outside before saving
+changes nothing. Dropping on the all-day row or a day in Month immediately sets
+a whole-day due date. These drops share `useCalendarSessionsFlag`; the existing
+task date picker owns date adjustments and property saves, and `usePlanSpan`
+owns planning refusals and writes. See the calendar walkthrough for the paths
+and browser coverage.
+
 ### Time on a project
 
 With `enable-time-tracking` on, desktop and tablet projects get a **Time** tab
@@ -751,13 +786,13 @@ Saved views are available on main Tasks, not inside Project or CRM task lists.
 
 - Desktop and touch: saved task views appear directly below the built-in task views, with **Create view** as the final item. Saved project views follow the built-in project views inside **Projects**, also ending with **Create view**. There are no separate saved-view section headings or empty-state cards.
 - **Create view** stays available while the list is empty, loading, or showing an error. Enter on the focused button starts a draft rather than opening a task.
-- Every **Create view**, captured **Save view**, or **Duplicate** starts a fresh local draft at the end of its matching sidebar list, selected and marked **Draft**. Saving replaces the draft in place. Closing the naming dialog retains its name, sharing, and settings. Leaving a dirty new draft asks **Discard** or **Keep editing**; this includes switching lists/views, opening an item, and closing its pane or tab. A clean draft leaves without asking. Browser close/reload uses the browser's native warning.
+- Every **Create view**, captured **Save view**, or **Duplicate** starts a fresh local draft at the end of its matching sidebar list, selected and marked **Draft**; no built-in view stays highlighted beside it. A project view's draft opens on the Projects list, including when started from an open project. Saving replaces the draft in place. Closing the naming dialog retains its name, sharing, and settings. Leaving a dirty new draft asks **Discard** or **Keep editing**; this includes switching lists/views, opening an item, and closing its pane or tab. A clean draft leaves without asking. Browser close/reload uses the browser's native warning.
 
 With `enableEntityAppearance` enabled, owners can choose **Change icon** in a saved view's sidebar or header action menu. Desktop embeds the shared icon/color picker; touch opens its sheet. Pick an icon, change its color, choose an emoji, then Remove: every choice saves immediately and Remove preserves the color. Confirm sidebar and breadcrumb agree, including with unsaved filters. Disable the flag: saved appearance remains, but editing disappears and open pickers close. Another team member can see a shared view's appearance but cannot edit it.
 
 - Desktop **Save view** and draft **Cancel** are separate standalone buttons with a gap, not segments of a button group.
 - When filters, due date, layout, grouping, or sort differ from the built-in tab defaults, the filled **Save view** button appears immediately left of Filters on desktop and in an edge-to-edge mobile banner above the filter drawer footer. The borderless banner overlays content on a drawer-colored backing and has a leading bookmark icon on its button. Base settings and search alone do not show the banner. It captures current filters, relative due-date presets or custom calendar bounds, layout, grouping, and ordered sort directions, but excludes text search and scroll state. My Tasks adds **Me** to Assignee; Created by me adds it to Created by. Additional people in the same filter use OR matching.
-- Saved views use the normal Assignee and Created by filters, not a separate Scope control. **Me** stays relative; its tooltip says “Matches whoever opens this saved view.” A named person stays fixed. Removing Me removes that restriction.
+- Saved views use the normal Assignee and Created by filters, not a separate Scope control. **Me** is relative for new selections; its tooltip says “Matches whoever opens this saved view.” An existing fixed-self Assignee filter also appears as the single **Me** row, without the relative tooltip, and keeps its stored identity. Other named people stay fixed. Removing Me clears both self aliases.
 - Temporary filter, due-date, layout, grouping, or sort edits show a filled **Save changes** button and **Reset**. Opening or resetting a saved view restores all five, including due-date grouping and property sorts. Older definitions without a due-date filter remain unrestricted. Mobile still displays a list without replacing the stored desktop layout. On desktop, right-click a sidebar view or use its hover/focus **…** button for **Edit**, **Duplicate**, **Copy link**, and confirmed **Delete**. On touch, long-press the saved-view row to open these options in a sheet without selecting the view. On desktop, the selected view's topbar shows its saved icon and color before its name and an unframed ghost overflow button immediately after it. On touch, the sidebar sheet's rows carry those menus; creation and draft cancellation appear in the filter drawer's overlay banner above the footer; Save changes and Reset sit on the footer's right, opposite Clear all, not below the tabs. Non-owners cannot rename, share, overwrite, or delete a shared view.
 - **Edit** opens the shared create/edit dialog with the saved name and team-sharing checkbox prefilled, without saving temporary filter, layout, grouping, or sort changes. Edit and delete dialog titles identify the saved view by name and wrap long names. Both create and edit modes use a 600px-wide dialog that stays within narrow viewports. **Duplicate** opens a private copy with a prefilled “(copy)” name and the original icon and color; duplicating the selected view includes its temporary settings. If the original has unsupported or invalid settings, the dialog warns that the copy omits them and leaves the original unchanged. Edit and Delete leave the current selection unchanged; Duplicate immediately selects its new draft.
 - The optional **Share with team** checkbox shares only the view definition. Its adjacent info icon shows the explanation on hover; click, tap, or keyboard activation opens it without changing the checkbox. Each teammate still sees only permitted items. Both the owner and viewer must currently belong to that team; leaving disables access and rejoining restores it.
@@ -1639,11 +1674,13 @@ set or not, as on a task. Editors can rename the project; its owner can delete i
 Deleting a project leaves its tasks in the workspace. Deleted from its own
 title menu, the page keeps showing the project, with the dialog's Delete
 pending, until the server answers; then, with no toast, its pane goes back
-at once to what was open before the project (the Projects list when
-nothing was, which no longer lists it), and neither the app's Back and Forward
-nor, on the web, the browser's reach it again in any split, after a reload
-too, except a browser entry the pane's own Back had already left behind, which
-a reload lets through. In the desktop and mobile apps a webview's own Back
+at once to what was open before the project. When nothing was, the split
+closes if others are open beside it (a project opened beside the Projects list
+leaves that list alone, not twice), and otherwise shows the Projects list,
+which no longer lists it. Neither the app's Back and Forward
+nor, on the web, the browser's reach it again in any split. This also holds
+after reloads for the tab's newest 100 recorded browser entries.
+In the desktop and mobile apps a webview's own Back
 (such as a mouse back button it handles) can still reach it.
 Opening a project without access shows `You don't have access to this project`
 with the same Request access row and access level as documents. The owner
@@ -1823,10 +1860,15 @@ and the `Add property` picker doesn't list it.
 Desktop Discussion at the bottom of Overview uses the shared conversations system.
 Messages appear oldest to newest, with the message input below them. The heading
 collapses the section, and Load earlier messages adds older messages at the top.
+View-only readers see “You have view-only access.” in place of the composer,
+whether the discussion is empty or already has messages.
 On phones, the newest root appears in a two-line card above an avatar group,
 View discussion, and a caret. Avatars come from loaded messages; neither the entry
 nor the Discussion sheet heading shows an overall count. Empty discussions show
-Start a discussion without avatars. Tap to open Discussion at half height; drag
+Start a discussion without avatars when posting is allowed; view-only readers
+see the same muted access notice instead. A discussion with messages still opens
+for viewers, with the notice below the messages in the sheet. Tap to open
+Discussion at half height; drag
 the handle or heading up to full height, back to half, or down to dismiss. The
 thread scrolls independently until its top. Start a discussion also raises the
 keyboard. Typing expands the sheet to full height and keeps it there after the
@@ -1903,9 +1945,9 @@ Assignees lists and searches you, current team members and available agents,
 keeping each surface's existing search placeholder, styling, and selected-first
 ordering when opening the picker. You are listed once, also without a team, so
 an account with no team can assign itself (and see the item under **My tasks**
-or **My projects**). Unsearched, it lists you, then team members, then agents
-with Macro first; the Tasks filter keeps the saved-view **Me** above you, and the
-other Assignee filters put **Unassigned** right after you. A search ranks names
+or **My projects**). Unsearched, it lists you, then team members, then people
+outside the team, then agents with Macro first. The Tasks Assignee filter shows
+one **Me** row; other Assignee filters put **Unassigned** right after you. A search ranks names
 as the @ menu does, lists an agent only when its name or handle holds the typed
 words (not just their letters scattered), and never above a person whose name
 matches as well. Team-member limits on the list never hide agents. The rule lives
@@ -1915,8 +1957,40 @@ absent from contacts. They stay searchable for re-adding while the record stays
 mounted, even after the picker closes. Unrelated non-team contacts stay excluded
 from names and partial addresses.
 
+Besides the selections kept listed above, the list suggests outside people
+from two places, and nowhere else (not everyone you share a channel with or
+have emailed; a whole address, below, finds anyone with an account): up to 50
+who can already open the task or project you are editing, through a grant
+naming them or a channel it is shared into that you are a member of
+(`GET /entity/{type}/{id}/outside_team_people`, Edit access required; it reads
+only the 200 newest grants naming someone, the 20 channels shared most
+recently and 1,000 members of each, before leaving out teammates, so an item
+shared very widely can miss someone), and the outsiders you assigned before,
+newest first, up to
+8, kept per user on this device (`macro:assignees:recent-outside:v1`, recorded
+on pick, never for teammates, agents or yourself, and not while the team roster
+is loading). The composer and bulk Set assignee have no single item, so they
+offer only the recent ones. When you have a team and the list is not being
+searched, the first of them gets an **Outside your team** heading (below the
+selections pinned at the top) and a line separates them from the agents that
+follow; a search ranks everyone as before, without the heading. Without a team
+there is no heading. The people offered do not change while the picker is
+open: who can open the item is held from the first current answer (an older
+cached one shows until its refetch lands), so a later refetch waits for the
+next opening, and a pick shows up as a recent one in other pickers the next time
+they open. An outsider assigned while it is open, also by typing their whole
+address, joins the section checked, under the name the picker showed, and can
+be unticked there; people assigned before it opened stay pinned at the top. Team-member
+limits on the list never hide them. Check that someone the task is shared with
+by name (on a task shared with a few people) appears under the
+heading on its row, detail and touch sheet, that assigning
+them gives them the task, that someone assigned by address shows checked under
+the heading once the search clears, and that they are offered on a different
+task afterwards.
+
 The same roster scope applies to task/project creation and editing, bulk Set assignee,
-and desktop/mobile Assignee filters. In every Assignees picker (not the filters)
+and desktop/mobile Assignee filters (the filters list recent outsiders after
+the team, without a heading). In every Assignees picker (not the filters)
 a whole address is an identity: it lists that exact person alone, a teammate or,
 once `/user/get_names` finds their Macro account, anyone else, who is then
 assigned like a teammate. An address with no account is never assigned: on an

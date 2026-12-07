@@ -10,21 +10,24 @@ import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { Base } from '../../context/index.ts';
 import { aboutFacts } from './context.ts';
+import { type LibraryPorts, library, type MyCapabilities } from './library.ts';
 import { type AboutMe, type AboutPorts, picture } from './picture.ts';
 import { type MyUsage, periodStarts, type UsagePorts, usage } from './usage.ts';
 
 export type AboutNeeds = Pick<Base, 'config' | 'trace' | 'clock'> & {
   readonly about: AboutPorts;
   readonly usage: UsagePorts;
+  readonly library: LibraryPorts;
 };
 
 /**
  * Everything you are and can do right now, read live: who you are and work
  * for, your computer, your email address, what you use in Macro, your tasks
  * and schedules, the apps and MCP servers connected for you, your team's
- * passwords, your models, your budget and today's spend, your skills, what
- * is yours to change (almost everything), and how to ask your owner. Only
- * what is available is listed; `unavailable`
+ * passwords, your models, your budget and today's spend, your skills, the
+ * capabilities you wrote yourself (and which have no test), what is yours
+ * to change (almost everything), and how to ask your owner. Only what is
+ * available is listed; `unavailable`
  * says what isn't, and why. Use it to answer "what can you do?", and before
  * saying you can't do something.
  */
@@ -76,12 +79,39 @@ export const myUsage = (context: {
     return answered;
   });
 
+/**
+ * Your own library: every capability you wrote yourself
+ * (`capabilities/<name>/`), its functions, the tests beside it, which have
+ * none (`untested`), and how the latest check land ran on your brain came
+ * out. Read it before writing a script or a new capability: call what is
+ * already there, and give an untested one its test before changing it.
+ */
+export const myCapabilities = (context: {
+  readonly library: LibraryPorts;
+  readonly trace: Base['trace'];
+}): Promise<MyCapabilities> =>
+  context.trace('agent.about.capabilities', async (span) => {
+    const answered = await library(context.library);
+    span.set('library.capabilities', answered.capabilities.length);
+    span.set('library.untested', answered.untested.length);
+    span.set(
+      'library.functions',
+      answered.capabilities.reduce(
+        (total, { functions }) => total + functions.length,
+        0
+      )
+    );
+    if (answered.lastCheck !== undefined)
+      span.set('library.last_check', answered.lastCheck.outcome);
+    return answered;
+  });
+
 export const aboutModule = module({
   name: 'about',
   summary:
-    'What you are and can do right now (your computer, email, Macro, tasks, connected apps, passwords, models and budget), and what you cost and have done lately.',
+    'What you are and can do right now (your computer, email, Macro, tasks, connected apps, passwords, models and budget), what you cost and have done lately, and the library of capabilities you wrote yourself.',
   file: import.meta.path,
-  functions: { aboutMe, myUsage },
+  functions: { aboutMe, myUsage, myCapabilities },
 });
 
 export const aboutCapabilities = behavior<AboutNeeds>().capability(aboutModule);

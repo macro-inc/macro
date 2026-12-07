@@ -137,6 +137,16 @@ export const gitOf = (base: Base): Git => {
   return local;
 };
 
+/** HEAD's SHA, or undefined when git can't say. */
+const headOf = async (git: Git): Promise<string | undefined> => {
+  try {
+    const parsed = await git(['rev-parse', '--verify', '-q', 'HEAD']);
+    return parsed.code === 0 ? parsed.stdout.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 export const heartbeatContext = (base: Base, extras: Extras = {}) => {
   const { state, clock, join, config } = base;
   const worktrees = join(config.root, settings.worktrees);
@@ -151,12 +161,13 @@ export const heartbeatContext = (base: Base, extras: Extras = {}) => {
   // The checks a tick decided on: a source of their own, so each wakes as
   // its own event, with its own short profile.
   const checks = channel<StuckCheck>('dependent');
+  const git = gitOf(base);
   return behavior<Base>()
     .decorate({
       stuckChecks: { push: checks.push },
       heartbeat: {
         /** Git in the live checkout, as the agent (`gitOf`). */
-        git: gitOf(base),
+        git,
         paths: paths({ state, join }),
         /** The state directory and its buckets. */
         stateRoot: dirname(memory),
@@ -180,6 +191,15 @@ export const heartbeatContext = (base: Base, extras: Extras = {}) => {
         busy: extras.busy ?? [],
         /** When this process started: a landing before it is already running. */
         startedAt: clock.now(),
+        /**
+         * The HEAD this process booted on, read as it starts: in the agent's
+         * supervised process, the launcher's `boot-head`, written just before
+         * it started this one. Undefined elsewhere, or when HEAD can't be read.
+         */
+        booted:
+          base.side.kind === 'agent' && extras.restart !== undefined
+            ? headOf(git)
+            : Promise.resolve(undefined),
         /** The last reason a pending restart waited, so a wait is logged once. */
         restartSaid: new Map<'wait', string>(),
         /** Why the tick that is running now woke the agent. Undefined between ticks. */

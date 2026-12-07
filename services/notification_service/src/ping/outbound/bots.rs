@@ -1,7 +1,7 @@
 //! [`AgentProfiles`] over the bots repository.
 
 use bot_id::BotId;
-use bots::domain::ports::BotRepo;
+use bots_core::ports::BotRepo;
 use model_notifications::PingAgent;
 use rootcause::compat::IntoRootcause;
 
