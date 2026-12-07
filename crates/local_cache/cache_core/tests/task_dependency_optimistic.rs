@@ -672,6 +672,7 @@ fn generation_retirement_discards_recipes_at_enqueue_and_settlement() {
                 query: MUTATION, operation_name: Some("SetTaskProperty"), variables: &variables(),
                 data: &json!({"setTaskProperty":{"property":property("a-depends", DEPENDS, &["b"]),"tasks":[state("a", &["b"], &[])["taskDependencies"].clone(), state("b", &[], &["a"])["taskDependencies"].clone()]}}),
                 identity: None,
+                channel: None,
             }, Vec::new(), Some(authority.generation)).await.unwrap();
             let mut engine = application_engine(engine.into_storage());
             assert_eq!(tasks(&mut engine).await, original);

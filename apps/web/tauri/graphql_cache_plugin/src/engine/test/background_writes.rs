@@ -66,6 +66,7 @@ async fn claimed_mark_seen(handle: &EngineHandle) -> (String, String) {
             1_000,
             None,
             vec![],
+            None,
         )
         .await
         .unwrap();

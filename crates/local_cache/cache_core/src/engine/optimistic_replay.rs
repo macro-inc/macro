@@ -8,16 +8,12 @@ impl<S: Storage> Engine<S> {
         &mut self,
         read: &ReplayRead,
         layers: &[OptimisticLayer],
-        staged: &RecordUpdates,
+        staged: &StagedRecords,
     ) -> Result<Option<Json>, EngineError<S::Error>> {
         let mut keys = BTreeSet::from([read.key.clone()]);
         loop {
             let mut bases = self.load_bases(&keys).await?;
-            for key in &keys {
-                if let Some(record) = staged.get(key) {
-                    bases.insert(key.clone(), record.clone());
-                }
-            }
+            overlay_staged(&mut bases, staged, &keys);
             let effective = present_records(effective_records(&bases, layers, &keys));
             let mut deps = BTreeSet::new();
             match crate::denormalize::denormalize_record(
@@ -55,7 +51,7 @@ impl<S: Storage> Engine<S> {
         operation_name: Option<&str>,
         variables: &serde_json::Map<String, Json>,
         layers: &[OptimisticLayer],
-        staged: &RecordUpdates,
+        staged: &StagedRecords,
     ) -> Result<(Json, bool), EngineError<S::Error>> {
         let operation = Self::document(&mut self.docs, query)?
             .operation(operation_name)?
