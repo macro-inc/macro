@@ -269,6 +269,24 @@ async fn the_server_hands_each_request_the_callers_identity() {
 }
 
 #[test]
+fn a_certificates_expiry_is_read_and_reported() {
+    let ours = ca();
+    let mut params = CertificateParams::new(Vec::<String>::new()).unwrap();
+    params.not_after = rcgen::date_time_ymd(2031, 6, 1);
+    let leaf = leaf(&ours, params);
+
+    let expiry = super::report_certificate_expiry(&leaf.certificate).unwrap();
+
+    assert_eq!(
+        expiry.not_after(),
+        "2031-06-01T00:00:00Z"
+            .parse::<chrono::DateTime<chrono::Utc>>()
+            .unwrap()
+    );
+    assert!(super::report_certificate_expiry("not a certificate").is_err());
+}
+
+#[test]
 fn uri_names_are_read_from_a_leaf() {
     let ours = ca();
     let der = rustls::pki_types::CertificateDer::from_pem_slice(

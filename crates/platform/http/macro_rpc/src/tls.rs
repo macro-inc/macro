@@ -14,6 +14,10 @@
 
 use std::sync::Arc;
 
+use chrono::{DateTime, Utc};
+use opentelemetry::KeyValue;
+use opentelemetry::metrics::ObservableGauge;
+
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::client::verify_server_cert_signed_by_trust_anchor;
 use rustls::crypto::WebPkiSupportedAlgorithms;
@@ -84,6 +88,78 @@ fn roots(ca_bundle_pem: &str) -> Result<RootCertStore, InvalidCaCredentials> {
         return Err(InvalidCaCredentials::NoCa);
     }
     Ok(roots)
+}
+
+/// The gauge of our own certificate's remaining validity, in seconds.
+pub const CERTIFICATE_EXPIRY_METRIC: &str = "rpc.tls.certificate.expires_in";
+
+/// Our own certificate's expiry, reported: kept alive, it keeps the
+/// [`CERTIFICATE_EXPIRY_METRIC`] gauge reporting.
+#[derive(Debug)]
+pub struct CertificateExpiry {
+    not_after: DateTime<Utc>,
+    _gauge: ObservableGauge<f64>,
+}
+
+impl CertificateExpiry {
+    /// When the certificate stops being valid.
+    pub fn not_after(&self) -> DateTime<Utc> {
+        self.not_after
+    }
+}
+
+/// Our certificate cannot be read for its expiry.
+#[derive(Debug, thiserror::Error)]
+pub enum UnreadableCertificate {
+    /// The PEM holds no certificate that parses.
+    #[error("certificate PEM: {0}")]
+    Pem(#[source] rustls::pki_types::pem::Error),
+    /// The certificate's DER does not parse.
+    #[error("certificate: {0}")]
+    Der(String),
+    /// Its expiry is not a representable time.
+    #[error("certificate expiry out of range")]
+    Expiry,
+}
+
+/// When the first certificate of `certificate_pem` expires.
+pub fn not_after(certificate_pem: &str) -> Result<DateTime<Utc>, UnreadableCertificate> {
+    let der = CertificateDer::from_pem_slice(certificate_pem.as_bytes())
+        .map_err(UnreadableCertificate::Pem)?;
+    let (_, certificate) = x509_parser::parse_x509_certificate(der.as_ref())
+        .map_err(|error| UnreadableCertificate::Der(error.to_string()))?;
+    DateTime::from_timestamp(certificate.validity().not_after.timestamp(), 0)
+        .ok_or(UnreadableCertificate::Expiry)
+}
+
+/// Report when our own certificate (`certificate_pem`, pinned or CA-signed)
+/// expires, for the monitor that pages before it does: logs it once, and
+/// keeps the [`CERTIFICATE_EXPIRY_METRIC`] gauge (seconds left at each
+/// collection, with the certificate's identity) while the returned value
+/// lives. Call it at startup and keep the value.
+pub fn report_certificate_expiry(
+    certificate_pem: &str,
+) -> Result<CertificateExpiry, UnreadableCertificate> {
+    let not_after = not_after(certificate_pem)?;
+    let identity = CertificateDer::from_pem_slice(certificate_pem.as_bytes())
+        .ok()
+        .and_then(|der| uri_names(der.as_ref()).into_iter().next())
+        .unwrap_or_default();
+    tracing::info!(not_after = %not_after, identity = %identity, "rpc certificate expiry");
+    let attributes = [KeyValue::new("rpc.identity", identity)];
+    let gauge = opentelemetry::global::meter("macro_rpc")
+        .f64_observable_gauge(CERTIFICATE_EXPIRY_METRIC)
+        .with_description("Seconds until this service's own RPC certificate expires")
+        .with_unit("s")
+        .with_callback(move |observer| {
+            let left = not_after.signed_duration_since(Utc::now());
+            observer.observe(left.as_seconds_f64(), &attributes);
+        })
+        .build();
+    Ok(CertificateExpiry {
+        not_after,
+        _gauge: gauge,
+    })
 }
 
 /// The URI SANs of a DER certificate; none when it does not parse.

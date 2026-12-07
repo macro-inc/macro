@@ -13,6 +13,7 @@ hyper = { workspace = true, features = ["http2", "server"] }
 hyper-util = { workspace = true, features = ["service", "tokio"] }
 macro_tower_layers = { workspace = true }
 nom = { workspace = true }
+opentelemetry = { workspace = true, features = ["metrics"] }
 pinned_tls = { workspace = true }
 prost-types = { workspace = true }
 rustls = { workspace = true, features = ["std"] }
