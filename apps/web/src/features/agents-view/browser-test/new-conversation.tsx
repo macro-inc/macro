@@ -1,5 +1,7 @@
 import '@app/index.css';
+import { ConnectorsOutageNotice } from '@app/features/settings/connections/outage-banner';
 import { MobileSettingsProvider } from '@app/features/settings/context/mobile-settings';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { CURSOR_BOT_PRINCIPAL_ID } from '@core/constant/cursorAgent';
@@ -22,10 +24,11 @@ import { staticChannelDirectory } from '@queries/channel/directory';
 import { queryClient as client } from '@queries/client';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { createSignal, For } from 'solid-js';
+import { createSignal, For, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { buildAgentRoster } from '../core/roster';
 import { NewChatPage, type StartConversation } from '../views/NewChatPage';
+import { seedAiUsage } from './usage-fixture';
 import '../agents-view.css';
 
 const PEOPLE: UserItem[] = [
@@ -83,6 +86,34 @@ const ROSTER = buildAgentRoster({
 // `?compact` mounts the phone's floating accessory composer, as the Agents
 // view does on touch; otherwise the full new-conversation page.
 const COMPACT = new URLSearchParams(location.search).has('compact');
+// `?usage=low` or `?usage=out` shows AI usage running low or out.
+const USAGE = new URLSearchParams(location.search).get('usage');
+// `?outage` lays the page out as the Agents view does, with the dismissible
+// integrations outage notice above the greeting.
+const OUTAGE = new URLSearchParams(location.search).has('outage');
+
+/** The Agents view's new-conversation page under the outage notice. */
+function OutageFixture() {
+  const [shown, setShown] = createSignal(true);
+  return (
+    <div class="agents-view agents-scope h-screen">
+      <div class="body">
+        <NewChatPage
+          autoFocus={false}
+          roster={ROSTER}
+          rosterLoading={false}
+          onStart={() => {}}
+          onOpenRoster={() => {}}
+          notice={
+            <Show when={shown()}>
+              <ConnectorsOutageNotice onDismiss={() => setShown(false)} />
+            </Show>
+          }
+        />
+      </div>
+    </div>
+  );
+}
 
 /** The Agents page's new-conversation composer, with a log of what it starts. */
 function Fixture() {
@@ -122,12 +153,16 @@ function Fixture() {
 }
 
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
+// `?light` shows the light theme; otherwise the default dark one.
+if (new URLSearchParams(location.search).has('light'))
+  applyTheme('Macro Light');
 const root = document.getElementById('root');
 if (!root) throw new Error('Fixture root missing');
 // EntityProvider installs the app's own client, so the profiles are seeded
 // there for the mention chips to read; the outer provider shares it.
 client.setDefaultOptions({ queries: { retry: false } });
 // Model catalogs load only for a signed-in viewer; the tests answer them.
+if (USAGE) seedAiUsage(client, USAGE);
 client.setQueryData(authKeys.userInfo.queryKey, {
   id: 'macro|viewer@example.com',
   email: 'viewer@example.com',
@@ -155,7 +190,10 @@ render(
                   <QuickAccessContextProvider value={QUICK_ACCESS}>
                     <MobileSettingsProvider>
                       <MemoryRouter>
-                        <Route path="*" component={Fixture} />
+                        <Route
+                          path="*"
+                          component={OUTAGE ? OutageFixture : Fixture}
+                        />
                       </MemoryRouter>
                     </MobileSettingsProvider>
                   </QuickAccessContextProvider>

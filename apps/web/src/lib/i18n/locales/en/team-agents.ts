@@ -30,6 +30,8 @@ export default {
     "Couldn't set up the agent's workspace, so no computer was set up. Try again.",
   failed: "Couldn't invite the agent. Try again.",
   statusProvisioning: 'Setting up',
+  /** The status line of an agent in a listening session, hearing its computer's sound. */
+  activityListening: 'Listening · {{line}}',
   statusStarting: 'Starting',
   statusRunning: 'Running',
   statusPaused: 'Paused',
@@ -77,6 +79,7 @@ export default {
   railMore: { one: '{{count}} more', other: '{{count}} more' },
   railFewer: 'Show fewer',
   railDraft: 'Not added yet',
+  railDismissDraft: 'Dismiss {{name}}',
   connectClaudeTitle: 'Connect {{name}} to your Claude plan',
   connectClaudeBody:
     '{{name}} uses your Claude Pro or Max plan instead of Macro credits, starting with its next task.',

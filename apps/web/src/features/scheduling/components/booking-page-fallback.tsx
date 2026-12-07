@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { Button } from '@ui';
 import { Match, Switch } from 'solid-js';
 import type { LinkFailure } from '../core/booking-error';
@@ -9,14 +10,14 @@ export function BookingPageFallback(props: {
 }) {
   return (
     <div class="flex flex-col items-center gap-6 p-12 text-center text-ink-muted">
-      <Switch fallback={<p>Loading booking page…</p>}>
+      <Switch fallback={<p>{t('bookingPage.pageLoading')}</p>}>
         <Match when={props.failure === 'invalid-link'}>
-          <p>This booking page is unavailable.</p>
+          <p>{t('bookingPage.pageUnavailable')}</p>
         </Match>
         <Match when={props.failure === 'unreachable'}>
-          <p>We could not load this booking page.</p>
+          <p>{t('bookingPage.pageUnreachable')}</p>
           <Button variant="secondary" onClick={() => props.onRetry()}>
-            Try again
+            {t('common.tryAgain')}
           </Button>
         </Match>
       </Switch>

@@ -1,27 +1,30 @@
 //! Compose project templates with the primary-backed Teams membership.
 
-use activity::Attribution;
-use chrono::{NaiveDate, TimeZone, Utc};
+use activity_core::Attribution;
 use chrono_tz::Tz;
-use documents_hex::domain::{
-    create::{MarkdownSubtype, NewDocumentMetadata, NewMarkdownTextDocument},
-    models::PropertyInput,
-};
-use initiative::domain::models::InitiativeId;
 use model_owner::CreationPrincipal;
-use models_permissions::share_permission::InitialLinkShare;
-use models_properties::{EntityReference, EntityType, api::SetPropertyValue};
-use project_templates::{
-    application::{
-        self, ApplyRequest, ApplyResponse, Entities, PreparedProject, PreparedTask,
-        TaskConfigurations,
-    },
-    domain::Service,
-    outbound::{PgProjectTemplates, application::PgProjectApplications},
-};
-use system_properties::SystemPropertyKey;
-use task_templates::domain::TaskTemplateConfiguration;
+use permissions_types::share_permission::InitialLinkShare;
+use project_core::models::InitiativeId;
+use properties_core::ports::WholeDayDates;
+use properties_types::{EntityReference, EntityType, api::SetPropertyValue};
+use system_properties_core::model::SystemPropertyKey;
+use task_templates_core::TaskTemplateConfiguration;
 use uuid::Uuid;
+use {
+    documents_core::create::MarkdownSubtype, documents_core::create::NewDocumentMetadata,
+    documents_core::create::NewMarkdownTextDocument, documents_core::models::PropertyInput,
+};
+use {
+    project_templates_core::Service, project_templates_core::application,
+    project_templates_core::application::ApplyRequest,
+    project_templates_core::application::ApplyResponse,
+    project_templates_core::application::Entities,
+    project_templates_core::application::PreparedProject,
+    project_templates_core::application::PreparedTask,
+    project_templates_core::application::TaskConfigurations,
+    project_templates_outbound::PgProjectTemplates,
+    project_templates_outbound::application::PgProjectApplications,
+};
 
 use crate::api::context::{DocumentsState, InitiativeServiceType};
 
@@ -37,7 +40,7 @@ pub fn service(
 struct Configurations(sqlx::PgPool);
 
 impl TaskConfigurations for Configurations {
-    type Err = task_templates::domain::Error;
+    type Err = task_templates_core::Error;
 
     async fn resolve(
         &self,
@@ -49,7 +52,7 @@ impl TaskConfigurations for Configurations {
             .await
         {
             Ok(template) => Ok(Some(template.configuration)),
-            Err(task_templates::domain::Error::NotFound) => Ok(None),
+            Err(task_templates_core::Error::NotFound) => Ok(None),
             Err(error) => Err(error),
         }
     }
@@ -62,18 +65,15 @@ struct ProjectEntities<'a> {
     zone: Tz,
 }
 
-fn calendar_date(date: NaiveDate, zone: Tz) -> anyhow::Result<SetPropertyValue> {
-    let midnight = date
-        .and_hms_opt(0, 0, 0)
-        .ok_or_else(|| anyhow::anyhow!("invalid calendar day"))?;
-    let value = zone
-        .from_local_datetime(&midnight)
-        .earliest()
-        .ok_or_else(|| anyhow::anyhow!("invalid local midnight"))?
-        .with_timezone(&Utc);
+fn calendar_date(
+    task: &PreparedTask,
+    date: chrono::NaiveDate,
+    zone: Tz,
+) -> anyhow::Result<SetPropertyValue> {
     Ok(SetPropertyValue::Date {
-        value,
+        value: application::whole_day(date, zone, task.calendar_days)?,
         has_time: false,
+        time_zone: None,
     })
 }
 
@@ -107,13 +107,13 @@ fn task_properties(task: &PreparedTask, zone: Tz) -> anyhow::Result<Vec<Property
         },
     });
     let references = match &task.assignee {
-        project_templates::domain::StarterAssignee::Person { user_id } => vec![EntityReference {
+        project_templates_core::StarterAssignee::Person { user_id } => vec![EntityReference {
             entity_id: user_id.clone(),
             entity_type: EntityType::User,
             specific_message_id: None,
         }],
-        project_templates::domain::StarterAssignee::Unassigned => Vec::new(),
-        project_templates::domain::StarterAssignee::Lead => {
+        project_templates_core::StarterAssignee::Unassigned => Vec::new(),
+        project_templates_core::StarterAssignee::Lead => {
             return Err(anyhow::anyhow!("unresolved project lead"));
         }
     };
@@ -135,7 +135,9 @@ fn task_properties(task: &PreparedTask, zone: Tz) -> anyhow::Result<Vec<Property
         };
         let value = match legacy_date {
             Some(default) => Some(default.value.clone()),
-            None => date.map(|date| calendar_date(date, zone)).transpose()?,
+            None => date
+                .map(|date| calendar_date(task, date, zone))
+                .transpose()?,
         };
         if let Some(value) = value {
             values.push(PropertyInput {
@@ -226,7 +228,7 @@ impl Entities for ProjectEntities<'_> {
 #[derive(Debug, thiserror::Error)]
 pub enum ApplyError {
     #[error(transparent)]
-    Template(#[from] project_templates::domain::Error),
+    Template(#[from] project_templates_core::Error),
     #[error(transparent)]
     Application(#[from] application::Error),
 }
@@ -234,6 +236,7 @@ pub enum ApplyError {
 pub async fn apply(
     pool: sqlx::PgPool,
     repository: &PgProjectApplications,
+    whole_days: &dyn WholeDayDates,
     initiative: &InitiativeServiceType,
     documents: &DocumentsState,
     principal: &CreationPrincipal,
@@ -241,7 +244,7 @@ pub async fn apply(
 ) -> Result<ApplyResponse, ApplyError> {
     let user = principal
         .user()
-        .ok_or(project_templates::domain::Error::Forbidden)?;
+        .ok_or(project_templates_core::Error::Forbidden)?;
     let zone: Tz = request
         .time_zone
         .parse()
@@ -264,8 +267,15 @@ pub async fn apply(
             let template = service(pool)
                 .get(user.as_ref(), request.template_id)
                 .await?;
+            let calendar_days = whole_days.enabled_for(user).await;
             Ok(application
-                .apply(user.as_ref(), &template, request, &attribution)
+                .apply(
+                    user.as_ref(),
+                    &template,
+                    request,
+                    calendar_days,
+                    &attribution,
+                )
                 .await?)
         }
         Err(error) => Err(error.into()),
@@ -280,15 +290,16 @@ pub struct CaptureSource<'a> {
     pub access: &'a crate::api::context::EntityAccessService,
 }
 
-impl project_templates::capture::Source for CaptureSource<'_> {
+impl project_templates_core::capture::Source for CaptureSource<'_> {
     async fn project(
         &self,
-        receipt: entity_access::domain::models::EntityAccessReceipt<
-            entity_access::domain::models::ViewAccessLevel,
+        receipt: entity_access_core::models::EntityAccessReceipt<
+            entity_access_core::models::ViewAccessLevel,
         >,
-    ) -> Result<project_templates::capture::CapturedProject, project_templates::domain::Error> {
-        use initiative::domain::ports::InitiativeService;
-        use properties::PropertiesService;
+    ) -> Result<project_templates_core::capture::CapturedProject, project_templates_core::Error>
+    {
+        use project_core::ports::InitiativeService;
+        use properties_core::PropertiesService;
         let detail = self
             .initiative
             .get(receipt.clone())
@@ -304,14 +315,14 @@ impl project_templates::capture::Source for CaptureSource<'_> {
             .get_bulk_entity_properties(&[receipt], Vec::new())
             .await
             .map_err(capture_error)?;
-        Ok(project_templates::capture::CapturedProject {
+        Ok(project_templates_core::capture::CapturedProject {
             title: detail.name,
             markdown,
             properties: captured_properties(
                 properties
-                    .remove(&properties::domain::model::PropertyTargetKey {
+                    .remove(&properties_core::model::PropertyTargetKey {
                         entity_id: detail.id.to_string(),
-                        entity_type: entity_access::domain::models::EntityType::Initiative,
+                        entity_type: entity_access_core::models::EntityType::Initiative,
                     })
                     .unwrap_or_default(),
             ),
@@ -321,25 +332,34 @@ impl project_templates::capture::Source for CaptureSource<'_> {
 
     async fn task_properties(
         &self,
-        receipt: &entity_access::domain::models::EntityAccessReceipt<
-            entity_access::domain::models::ViewAccessLevel,
+        receipt: &entity_access_core::models::EntityAccessReceipt<
+            entity_access_core::models::ViewAccessLevel,
         >,
         ids: &[String],
     ) -> Result<
-        std::collections::HashMap<String, Vec<project_templates::capture::CapturedProperty>>,
-        project_templates::domain::Error,
+        std::collections::HashMap<String, Vec<project_templates_core::capture::CapturedProperty>>,
+        project_templates_core::Error,
     > {
-        use entity_access::domain::ports::EntityAccessService;
-        use properties::PropertiesService;
+        use entity_access_core::ports::EntityAccessService;
+        use properties_core::PropertiesService;
         let user = match receipt.auth() {
-            entity_access::domain::models::EntityAccessAuth::Authenticated(user) => user,
-            _ => return Err(project_templates::domain::Error::Forbidden),
+            entity_access_core::models::EntityAccessAuth::Authenticated(user) => user,
+            _ => return Err(project_templates_core::Error::Forbidden),
         };
         let mut result = std::collections::HashMap::new();
         for chunk in ids.chunks(100) {
             let mut receipts = Vec::with_capacity(chunk.len());
             for id in chunk {
-                let task = self.access.generate_entity_access_receipt::<entity_access::domain::models::ViewAccessLevel>(user, None, id, entity_access::domain::models::EntityType::Document).await.map_err(capture_error)?;
+                let task = self
+                    .access
+                    .generate_entity_access_receipt::<entity_access_core::models::ViewAccessLevel>(
+                        user,
+                        None,
+                        id,
+                        entity_access_core::models::EntityType::Document,
+                    )
+                    .await
+                    .map_err(capture_error)?;
                 receipts.push(task);
             }
             let rows = self
@@ -356,24 +376,24 @@ impl project_templates::capture::Source for CaptureSource<'_> {
 
     async fn task(
         &self,
-        receipt: &entity_access::domain::models::EntityAccessReceipt<
-            entity_access::domain::models::ViewAccessLevel,
+        receipt: &entity_access_core::models::EntityAccessReceipt<
+            entity_access_core::models::ViewAccessLevel,
         >,
         id: &str,
-    ) -> Result<project_templates::capture::CapturedTask, project_templates::domain::Error> {
-        use documents_hex::domain::ports::DocumentService;
-        use entity_access::domain::ports::EntityAccessService;
+    ) -> Result<project_templates_core::capture::CapturedTask, project_templates_core::Error> {
+        use documents_core::ports::DocumentService;
+        use entity_access_core::ports::EntityAccessService;
         let user = match receipt.auth() {
-            entity_access::domain::models::EntityAccessAuth::Authenticated(user) => user,
-            _ => return Err(project_templates::domain::Error::Forbidden),
+            entity_access_core::models::EntityAccessAuth::Authenticated(user) => user,
+            _ => return Err(project_templates_core::Error::Forbidden),
         };
         let access = self
             .access
-            .generate_entity_access_receipt::<entity_access::domain::models::ViewAccessLevel>(
+            .generate_entity_access_receipt::<entity_access_core::models::ViewAccessLevel>(
                 user,
                 None,
                 id,
-                entity_access::domain::models::EntityType::Document,
+                entity_access_core::models::EntityType::Document,
             )
             .await
             .map_err(capture_error)?;
@@ -384,7 +404,7 @@ impl project_templates::capture::Source for CaptureSource<'_> {
             .await
             .map_err(capture_error)?;
         let metadata = response.document_metadata.metadata;
-        let document = model::document::DocumentBasic {
+        let document = shared_types::document::DocumentBasic {
             document_id: metadata.document_id,
             document_name: metadata.document_name.clone(),
             owner: metadata.owner,
@@ -396,7 +416,7 @@ impl project_templates::capture::Source for CaptureSource<'_> {
             project_id: metadata.project_id,
             deleted_at: metadata.deleted_at,
         };
-        let markdown = documents_hex::domain::markdown_body::read_markdown(
+        let markdown = documents_core::markdown_body::read_markdown(
             self.documents.editing_worker.as_ref(),
             &self.documents.document_permission_jwt_secret,
             access,
@@ -405,7 +425,7 @@ impl project_templates::capture::Source for CaptureSource<'_> {
         .await
         .map_err(capture_error)?
         .markdown;
-        Ok(project_templates::capture::CapturedTask {
+        Ok(project_templates_core::capture::CapturedTask {
             title: document.document_name,
             markdown,
         })
@@ -414,24 +434,26 @@ impl project_templates::capture::Source for CaptureSource<'_> {
 
 fn captured_properties(
     values: Vec<
-        models_properties::service::entity_property_with_definition::EntityPropertyWithDefinition,
+        properties_types::service::entity_property_with_definition::EntityPropertyWithDefinition,
     >,
-) -> Vec<project_templates::capture::CapturedProperty> {
+) -> Vec<project_templates_core::capture::CapturedProperty> {
     values
         .into_iter()
-        .map(|property| project_templates::capture::CapturedProperty {
-            id: property.definition.id,
-            multi: property.definition.is_multi_select,
-            metadata: property.definition.is_metadata,
-            data_type: property.definition.data_type,
-            owner: property.definition.owner,
-            value: property.value,
-        })
+        .map(
+            |property| project_templates_core::capture::CapturedProperty {
+                id: property.definition.id,
+                multi: property.definition.is_multi_select,
+                metadata: property.definition.is_metadata,
+                data_type: property.definition.data_type,
+                owner: property.definition.owner,
+                value: property.value,
+            },
+        )
         .collect()
 }
 
 fn capture_error(
     error: impl std::error::Error + Send + Sync + 'static,
-) -> project_templates::domain::Error {
-    project_templates::domain::Error::Internal(rootcause::Report::new(error).into_dynamic())
+) -> project_templates_core::Error {
+    project_templates_core::Error::Internal(rootcause::Report::new(error).into_dynamic())
 }

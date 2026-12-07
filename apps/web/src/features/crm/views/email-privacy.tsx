@@ -8,12 +8,14 @@ import {
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import { Button, Dialog, Panel } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createSignal,
   createUniqueId,
   For,
   type JSX,
   Match,
+  onCleanup,
   onMount,
   Show,
   Switch,
@@ -255,19 +257,17 @@ function ThreadExclusions(props: {
       <Show
         when={!query.isPending && query.data}
         fallback={
-          <p class="text-sm text-ink-muted" role="status">
-            {query.isError
-              ? t('crm.privacyLoadFailed')
-              : t('crm.privacyLoading')}
-            <Show when={query.isError}>
+          <Show when={query.isError} fallback={<PrivacySettingsSkeleton />}>
+            <p class="text-sm text-ink-muted" role="status">
+              {t('crm.privacyLoadFailed')}
               <Button
                 variant="ghost"
                 onClick={() => fireAndForget(query.refetch(), 'crm')}
               >
                 {t('crm.privacyRetry')}
               </Button>
-            </Show>
-          </p>
+            </p>
+          </Show>
         }
       >
         <Show when={query.isError}>
@@ -370,7 +370,11 @@ function ConnectEmailButton(props: { onConnectEmail?: () => void }) {
 
 function LegacyEmailPrivacySettings(props: {
   onOptIn?: () => void;
-  onStopped?: (linkId: string | null | undefined) => void;
+  /** Sharing stopped; `returnFocus` is where focus goes after what follows. */
+  onStopped?: (
+    linkId: string | null | undefined,
+    returnFocus: () => HTMLElement | undefined
+  ) => void;
   onConnectEmail?: () => void;
   onOpenThread?: () => void;
   onOpenCompany?: () => void;
@@ -381,23 +385,25 @@ function LegacyEmailPrivacySettings(props: {
   const source = props.source;
   const settings = () =>
     source.query.isSuccess ? source.query.data : undefined;
+  let consentButton: HTMLButtonElement | undefined;
   return (
     <Show
       when={settings()}
       fallback={
-        <p class="text-sm text-ink-muted" role="status">
-          {source.query.isError
-            ? t('crm.privacyLoadFailed')
-            : t('crm.privacyLoading')}
-          <Show when={source.query.isError}>
+        <Show
+          when={source.query.isError}
+          fallback={<PrivacySettingsSkeleton />}
+        >
+          <p class="text-sm text-ink-muted" role="status">
+            {t('crm.privacyLoadFailed')}
             <Button
               variant="ghost"
               onClick={() => fireAndForget(source.query.refetch(), 'crm')}
             >
               {t('crm.privacyRetry')}
             </Button>
-          </Show>
-        </p>
+          </p>
+        </Show>
       }
     >
       <SettingsSection
@@ -425,6 +431,7 @@ function LegacyEmailPrivacySettings(props: {
                 <ConnectEmailButton onConnectEmail={props.onConnectEmail} />
               </Show>
               <Button
+                ref={consentButton}
                 variant={settings()?.enabled ? 'secondary' : 'primary'}
                 size="sm"
                 disabled={
@@ -445,7 +452,7 @@ function LegacyEmailPrivacySettings(props: {
                       onSuccess: (data) =>
                         data.enabled
                           ? props.onOptIn?.()
-                          : props.onStopped?.(linkId),
+                          : props.onStopped?.(linkId, () => consentButton),
                     }
                   );
                 }}
@@ -473,8 +480,11 @@ function LegacyEmailPrivacySettings(props: {
 
 type PrivacySettingsProps = {
   onOptIn?: () => void;
-  /** Sharing stopped from this mailbox. */
-  onStopped?: (linkId: string | null | undefined) => void;
+  /** Sharing stopped from this mailbox; `returnFocus` is where focus goes after what follows. */
+  onStopped?: (
+    linkId: string | null | undefined,
+    returnFocus: () => HTMLElement | undefined
+  ) => void;
   /** Called before the add-inbox flow opens, so a host dialog can step aside. */
   onConnectEmail?: () => void;
   onOpenThread?: () => void;
@@ -487,11 +497,16 @@ function SelectiveEmailPrivacy(
   props: PrivacySettingsProps & {
     source: PrivacySource;
     policySource: EmailPolicySource;
+    /** What only the stopped mailbox added is being counted. */
+    checking: boolean;
+    /** The stopped page closed: its question is no longer asked. */
+    onLeftStopped: () => void;
   }
 ) {
   const exclusions = useFeatureFlag(enableCrmThreadExclusions);
   const flag = useFeatureFlag(enableCrmSelectiveEmailContribution);
   const [page, setPage] = createSignal<EmailPolicyPage>('overview');
+  let stoppedBack: HTMLButtonElement | undefined;
   const settings = createEmailPolicySettings(
     props.policySource,
     () => !!flag().enabled,
@@ -505,8 +520,13 @@ function SelectiveEmailPrivacy(
   const mailbox = () => policy()?.mailbox_email;
   // Opt-in keys on the linked mailbox, so Connect email does too.
   const needsMailbox = () => !policy()?.enabled && !policy()?.link_id;
+  const leaveStopped = () => {
+    if (page() === 'stopped') props.onLeftStopped();
+  };
+  onCleanup(leaveStopped);
   const go = (next: EmailPolicyPage) => {
     if (settings.state.busy) return;
+    if (next !== 'stopped') leaveStopped();
     if (next === 'editor' || next === 'preview' || next === 'all')
       settings.beginEdit();
     setPage(next);
@@ -518,12 +538,15 @@ function SelectiveEmailPrivacy(
   onMount(() => fireAndForget(settings.loadHistory(), 'crm'));
   const stop = () => {
     const linkId = policy()?.link_id;
+    if (!settings.beginStop()) return;
     props.source.update.mutate(
       { action: 'set_consent', enabled: false },
       {
+        onError: () => settings.endStop(false),
         onSuccess: () => {
+          settings.endStop(true);
           setPage('stopped');
-          props.onStopped?.(linkId);
+          props.onStopped?.(linkId, () => stoppedBack);
         },
       }
     );
@@ -676,19 +699,20 @@ function SelectiveEmailPrivacy(
         </div>
       </SettingsSection>
       <Show when={props.source.query.isPending || props.source.query.isError}>
-        <p class="text-sm text-ink-muted" role="status">
-          {props.source.query.isError
-            ? t('crm.privacyLoadFailed')
-            : t('crm.privacyLoading')}
-          <Show when={props.source.query.isError}>
+        <Show
+          when={props.source.query.isError}
+          fallback={<PrivacySettingsSkeleton />}
+        >
+          <p class="text-sm text-ink-muted" role="status">
+            {t('crm.privacyLoadFailed')}
             <Button
               variant="ghost"
               onClick={() => fireAndForget(props.source.query.refetch(), 'crm')}
             >
               {t('crm.privacyRetry')}
             </Button>
-          </Show>
-        </p>
+          </p>
+        </Show>
       </Show>
       <Show when={!props.source.query.isPending && props.source.query.data}>
         <DomainBlocklist
@@ -715,6 +739,10 @@ function SelectiveEmailPrivacy(
           page={page()}
           go={go}
           stop={stop}
+          stoppedBack={(element) => {
+            stoppedBack = element;
+          }}
+          checking={props.checking}
         />
       }
     >
@@ -746,8 +774,14 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
     removal,
     removalNotices(context.feedback, 'own')
   );
-  const offerRemoval = (linkId: string | null | undefined) => {
-    if (linkId) fireAndForget(prompt.offer(linkId), 'crm');
+  let removalOpener: (() => HTMLElement | undefined) | undefined;
+  const offerRemoval = (
+    linkId: string | null | undefined,
+    returnFocus: () => HTMLElement | undefined
+  ) => {
+    if (!linkId) return;
+    removalOpener = returnFocus;
+    fireAndForget(prompt.offer(linkId), 'crm');
   };
   return (
     <>
@@ -766,6 +800,7 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
         unconfirmed={prompt.state.unconfirmed}
         onConfirm={() => fireAndForget(prompt.confirm(), 'crm')}
         onDismiss={prompt.dismiss}
+        returnFocus={() => removalOpener?.()}
       />
       <Switch>
         <Match
@@ -774,11 +809,7 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
             (policySource.query.isPending && !policySource.query.isError)
           }
         >
-          {renderOverview(
-            <p role="status" class="text-sm text-ink-muted">
-              {t('crm.privacyLoading')}
-            </p>
-          )}
+          {renderOverview(<PrivacySettingsSkeleton />)}
         </Match>
         <Match when={policySource.query.isError && !policy()}>
           {renderOverview(
@@ -808,6 +839,10 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
                 <SelectiveEmailPrivacy
                   {...props}
                   onStopped={offerRemoval}
+                  checking={prompt.state.phase === 'checking'}
+                  onLeftStopped={() => {
+                    if (prompt.state.phase === 'checking') prompt.dismiss();
+                  }}
                   source={source}
                   policySource={policySource}
                 />
@@ -828,12 +863,7 @@ export function CrmEmailOptInBanner() {
       <Show when={source.query.isSuccess && !source.query.data?.enabled}>
         <div class="min-h-5 shrink-0 flex flex-wrap items-center justify-center gap-x-2 bg-accent/10 px-3 py-0.5 text-xs text-ink">
           <span>{t('crm.privacyBanner')}</span>
-          <Button
-            variant="ghost"
-            size="sm"
-            data-owns-enter
-            onClick={() => setOpen(true)}
-          >
+          <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
             {t('crm.privacyReview')}
           </Button>
         </div>
@@ -887,5 +917,15 @@ export function CrmEmailPrivacyDialog(props: {
         </Panel.Body>
       </Panel>
     </Dialog>
+  );
+}
+
+/** An email-sharing settings card while its settings load. */
+function PrivacySettingsSkeleton() {
+  return (
+    <Skeleton.Root label={t('crm.privacyLoading')} class="flex flex-col gap-2">
+      <Skeleton.Line size="sm" width={160} />
+      <Skeleton.Box radius="xl" class="h-16 w-full" />
+    </Skeleton.Root>
   );
 }

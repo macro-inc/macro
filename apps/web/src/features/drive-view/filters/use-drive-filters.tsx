@@ -1,12 +1,19 @@
 import type { ListFilterGroup } from '@app/components/view-shell';
+import type {
+  SearchableOptionSource,
+  SearchableOptionSourceFactory,
+} from '@app/features/next-soup/soup-view/filters-bar/option-source';
+import type { SearchableOption } from '@app/features/next-soup/soup-view/filters-bar/searchable-multi-select';
 import { t } from '@app/lib/i18n';
 import { EntityIcon } from '@core/component/EntityIcon';
 import {
   useContactFilterLabels,
   useContactFilterOptions,
 } from '@core/user/use-contact-filter-options';
+import RobotIcon from '@icon/system/regular/robot.svg';
+import UserIcon from '@icon/system/regular/user.svg';
 import { useTagFilterGroup } from '@property/tags/use-tag-filter-group';
-import { createMemo } from 'solid-js';
+import { type Accessor, createMemo } from 'solid-js';
 import { useDriveView } from '../context/drive-context';
 import {
   DRIVE_CREATOR_PRESET_ME,
@@ -133,6 +140,37 @@ export function driveCreatorPresetLabel(id: string): string | undefined {
 }
 
 /**
+ * A contact source with the creator presets (Me / My agents / Team agents)
+ * listed above the people, matched by the same search. Preset ids never reach
+ * the contact lookup.
+ */
+function withCreatorPresets(
+  presets: Accessor<SearchableOption[]>,
+  createSource: SearchableOptionSourceFactory
+): SearchableOptionSourceFactory {
+  return (selected, enabled) => {
+    const source: SearchableOptionSource = createSource(
+      () => selected().filter((id) => !isDriveCreatorPreset(id)),
+      enabled
+    );
+    const matching = () => {
+      const query = source.search().trim().toLowerCase();
+      return presets().filter((preset) =>
+        preset.label.toLowerCase().includes(query)
+      );
+    };
+    return {
+      ...source,
+      options: createMemo(() => [...presets(), ...source.options()]),
+      visibleIds: () => [
+        ...matching().map((preset) => preset.id),
+        ...source.visibleIds(),
+      ],
+    };
+  };
+}
+
+/**
  * Filter model shared by Drive filter menus, drawers, and the redesign filter
  * bar. Preserves exact legacy groups and labels when `redesignEnabled` is off.
  */
@@ -173,6 +211,32 @@ export function useDriveFilters() {
 
   const creatorLabel = (id: string) =>
     driveCreatorPresetLabel(id) ?? contactLabels().get(id)?.label ?? id;
+
+  const creatorPresets = createMemo((): SearchableOption[] => [
+    ...(isShared()
+      ? []
+      : [
+          {
+            id: DRIVE_CREATOR_PRESET_ME,
+            label: t('drive.filterCreatedByMe'),
+            icon: () => <UserIcon class="size-3.5 text-ink-muted" />,
+          },
+        ]),
+    {
+      id: DRIVE_CREATOR_PRESET_MY_AGENTS,
+      label: t('drive.filterCreatedByMyAgents'),
+      icon: () => <RobotIcon class="size-3.5 text-ink-muted" />,
+    },
+    {
+      id: DRIVE_CREATOR_PRESET_TEAM_AGENTS,
+      label: t('drive.filterCreatedByTeamAgents'),
+      icon: () => <RobotIcon class="size-3.5 text-ink-muted" />,
+    },
+  ]);
+  const creatorSource = withCreatorPresets(
+    creatorPresets,
+    useContactFilterOptions
+  );
 
   const groups = createMemo(() => {
     const groups: ListFilterGroup<DriveFilterGroupId, string>[] = [];
@@ -221,7 +285,12 @@ export function useDriveFilters() {
     if (!isRecent()) {
       const tags = tagGroup();
 
-      if (tags.options.length > 0) groups.push(tags);
+      if (tags.options.length > 0)
+        groups.push({
+          ...tags,
+          label: t('drive.filterTagsLabel'),
+          searchPlaceholder: t('drive.filterTagsSearchPlaceholder'),
+        });
 
       groups.push({
         id: 'type',
@@ -233,31 +302,12 @@ export function useDriveFilters() {
         })),
       });
 
-      const creatorPresets = [
-        ...(isShared()
-          ? []
-          : [
-              {
-                id: DRIVE_CREATOR_PRESET_ME,
-                label: t('drive.filterCreatedByMe'),
-              },
-            ]),
-        {
-          id: DRIVE_CREATOR_PRESET_MY_AGENTS,
-          label: t('drive.filterCreatedByMyAgents'),
-        },
-        {
-          id: DRIVE_CREATOR_PRESET_TEAM_AGENTS,
-          label: t('drive.filterCreatedByTeamAgents'),
-        },
-      ];
-
       groups.push({
         id: 'created-by',
         label: t('drive.filterCreatorLabel'),
         searchPlaceholder: t('drive.filterPeopleSearchPlaceholder'),
-        options: creatorPresets,
-        createSource: useContactFilterOptions,
+        options: creatorPresets(),
+        createSource: creatorSource,
       });
 
       groups.push({
@@ -296,17 +346,8 @@ export function useDriveFilters() {
     state.setTags(ids);
   };
 
-  const setModifiedPreset = (id: string | undefined) => {
-    const current = state.value().facets.modified ?? [];
-    for (const existing of current) {
-      if (existing !== id) {
-        state.setFacetSelected('modified', existing, false);
-      }
-    }
-    if (id && !current.includes(id)) {
-      state.setFacetSelected('modified', id, true);
-    }
-  };
+  const setModifiedPreset = (id: string | undefined) =>
+    state.setFacetValues('modified', id ? [id] : []);
 
   const isSelected = (group: DriveFilterGroupId, id: string) => {
     if (group === 'scope') return state.value().scope === id;
@@ -338,6 +379,26 @@ export function useDriveFilters() {
     }
 
     state.setFacetSelected(group, id, selected);
+  };
+
+  /**
+   * Replaces a group's whole selection in one write, so a chip never sees
+   * its group empty on the way from one value to another.
+   */
+  const setGroupSelection = (
+    group: DriveFilterGroupId,
+    ids: readonly string[]
+  ) => {
+    if (group === 'scope') {
+      const [id] = ids;
+      if (id) setSelected('scope', id, true);
+      return;
+    }
+    if (group === 'tags') {
+      state.setTags([...ids]);
+      return;
+    }
+    state.setFacetValues(group, ids);
   };
 
   const clearGroup = (group: DriveFilterGroupId) => {
@@ -385,12 +446,15 @@ export function useDriveFilters() {
   return {
     groups,
     tagGroup,
+    creatorPresets,
+    creatorSource,
     isRecent,
     isShared,
     creatorLabel,
     shareScope,
     setShareScope,
     isSelected,
+    setGroupSelection,
     selectedIds: (group: DriveFilterGroupId) =>
       group === 'scope'
         ? [state.value().scope]

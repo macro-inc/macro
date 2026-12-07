@@ -30,11 +30,13 @@ import {
   mapGraphqlProperties,
   normalizeChannelType,
 } from '@queries/soup/graphql/record-fields';
+import type { EnrichedGithubPullRequest } from '@service-auth/generated/schemas';
 import { emailThreadSortTs } from '@service-storage/email-thread-sort';
 import type {
   GithubPullRequest,
   SoupCalendarEventTime,
   SoupProperty,
+  StoredGithubPullRequest,
 } from '@service-storage/generated/schemas';
 import type { GraphqlEmailView } from '@service-storage/graphql/generated/graphql';
 import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
@@ -158,7 +160,12 @@ export function graphqlSoupRecordProperties(
       },
       (record) =>
         'properties' in record
-          ? mapGraphqlProperties(record.properties)
+          ? mapGraphqlProperties(
+              record.properties,
+              record.__typename === 'GraphqlSoupDocument'
+                ? record.taskDependencies?.properties
+                : undefined
+            )
           : undefined
     )
     .exhaustive(() => undefined);
@@ -313,7 +320,10 @@ export function graphqlSoupEntity(
     })
 
     .with({ __typename: 'GraphqlSoupDocument' }, (record) => {
-      const rawSubType = mapDocumentSubType(record.subType);
+      const rawSubType = mapDocumentSubType(
+        record.subType,
+        record.taskDependencies
+      );
       if (
         rawSubType?.type === 'initiative_description' &&
         !options?.includeHidden
@@ -330,7 +340,19 @@ export function graphqlSoupEntity(
         viewedAt: record.viewedAt ?? undefined,
         deletedAt: record.deletedAt ?? undefined,
         documentVersionId: 0,
-        properties: mapGraphqlProperties(record.properties),
+        ...('viewerPermission' in record
+          ? { viewerPermission: record.viewerPermission }
+          : {}),
+        properties: mapGraphqlProperties(
+          record.properties,
+          record.taskDependencies?.properties
+        ),
+        ...(record.taskDependencies
+          ? {
+              isBlocked: record.taskDependencies.isBlocked,
+              openBlockerIds: record.taskDependencies.openBlockerIds,
+            }
+          : {}),
         notifications,
         type: 'document',
         frecencyScore,
@@ -686,15 +708,26 @@ function emailEntity(
 function foreignEntity(
   record: SoupRecord<'GraphqlSoupForeignEntity'>
 ): GithubPullRequestEntity {
-  // `authorLogin`/`authorId`/`labels` are enrichment-only fields the backend
-  // returns but that aren't on the base generated schema yet.
-  const metadata = record.sourceMetadata as unknown as GithubPullRequest & {
-    authorLogin?: string | null;
-    authorId?: number | null;
-    labels?: GithubPullRequestLabel[] | null;
-    description?: string | null;
-    head?: { name?: string | null } | null;
-  };
+  // Soup carries stored PR fields, but older records can lack later additions.
+  const metadata = record.sourceMetadata as unknown as GithubPullRequest &
+    EnrichedGithubPullRequest &
+    Partial<
+      Pick<
+        StoredGithubPullRequest,
+        | 'head'
+        | 'base'
+        | 'defaultBranch'
+        | 'githubCreatedAt'
+        | 'githubUpdatedAt'
+        | 'authorGithubUserId'
+        | 'assignees'
+        | 'requestedReviewers'
+        | 'requestedReviewerGithubUserIds'
+        | 'reviews'
+        | 'reviewDecision'
+        | 'stack'
+      >
+    > & { labels?: GithubPullRequestLabel[] | null };
   const status: GithubPullRequestEntity['metadata']['status'] = match(
     metadata.status
   )
@@ -727,6 +760,24 @@ function foreignEntity(
       authorId: metadata.authorId ?? undefined,
       description: metadata.description ?? undefined,
       headBranch: metadata.head?.name ?? undefined,
+      baseBranch: metadata.base?.name ?? undefined,
+      defaultBranch: metadata.defaultBranch ?? undefined,
+      githubCreatedAt: metadata.githubCreatedAt ?? undefined,
+      githubUpdatedAt: metadata.githubUpdatedAt ?? undefined,
+      authorGithubUserId:
+        metadata.authorGithubUserId ?? metadata.authorId?.toString(),
+      assignees: metadata.assignees ?? undefined,
+      requestedReviewers: metadata.requestedReviewers ?? undefined,
+      draft: metadata.draft ?? undefined,
+      requestedReviewerGithubUserIds:
+        metadata.requestedReviewerGithubUserIds ?? undefined,
+      reviews: metadata.reviews ?? undefined,
+      reviewDecision: metadata.reviewDecision ?? undefined,
+      stack: metadata.stack,
+      mergedBy: metadata.mergedBy ?? undefined,
+      closedBy: metadata.closedBy ?? undefined,
+      mergedAt: metadata.mergedAt ?? undefined,
+      closedAt: metadata.closedAt ?? undefined,
     },
   };
 }

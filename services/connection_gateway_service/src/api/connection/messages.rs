@@ -7,6 +7,7 @@ use crate::{
         websocket::ToWebsocketMessage,
     },
     service::{
+        connection::ExpiryRefresh,
         entity_grants::{Admission, EntityGrants},
         fanout,
         stream_event::handle_stream_events,
@@ -16,13 +17,14 @@ use crate::{
 use anyhow::{Context, Result};
 use axum::extract::ws::{Message, WebSocket};
 use cowlike::CowLike;
+use entity_kind::Entity;
 use futures::{StreamExt, stream::SplitStream};
 use macro_user_id::user_id::MacroUserIdStr;
-use model_entity::Entity;
 use tokio::{
     sync::mpsc::Sender,
     time::{Instant, MissedTickBehavior},
 };
+use tracing::Instrument;
 
 pub async fn handle_websocket_stream(
     connection_context: ConnectionContext<'_>,
@@ -35,11 +37,24 @@ pub async fn handle_websocket_stream(
         GRANT_REVALIDATION_INTERVAL,
     );
     revalidation.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut expiry = ExpiryRefresh::new();
 
     loop {
         tokio::select! {
             msg = stream.next() => match msg {
                 Some(Ok(msg)) => {
+                    // Any frame, keepalive pings included, shows the socket is
+                    // open, so its entries must outlive the TTL.
+                    if expiry.due() {
+                        // Off the read loop, so a slow write never holds up
+                        // the reply to a heartbeat.
+                        let connections = connection_context.api_context.connection_manager.clone();
+                        let connection_id = connection_context.connection_id.to_owned();
+                        tokio::spawn(
+                            async move { connections.refresh_expiry(&connection_id).await.ok() }
+                                .in_current_span(),
+                        );
+                    }
                     if let Err(e) =
                         handle_message(connection_context, msg, &sender, &mut grants).await
                     {
@@ -206,7 +221,7 @@ fn log_refused(connection_context: ConnectionContext<'_>, entity: &Entity<'_>, f
 fn log_check_failed(
     connection_context: ConnectionContext<'_>,
     entity: &Entity<'_>,
-    error: &entity_access::domain::models::AccessError,
+    error: &entity_access_core::models::AccessError,
 ) {
     tracing::error!(
         error = ?error,

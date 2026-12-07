@@ -33,6 +33,7 @@ import { refetchResources } from '@service-storage/util/refetchResources';
 import { type Component, createSignal, Show } from 'solid-js';
 import { MobileProjectHeader } from '../views/mobile/project-header';
 import { ProjectHeader } from '../views/project-header';
+import { ProjectBlockSkeleton } from './project-block-skeleton';
 import { useProjectScopedPanel } from './project-scoped-panel';
 import { ProjectSidePanelSections } from './sidepanel/ProjectSidePanelSections';
 
@@ -96,7 +97,7 @@ const Block: Component = () => {
   });
 
   return (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer loadingFallback={<ProjectBlockSkeleton />}>
       <div
         class="size-full flex flex-col relative"
         use:fileFolderDrop={{

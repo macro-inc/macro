@@ -9,6 +9,8 @@ import { editedFile, type Guard, scriptTool, type ToolCall } from '../guard.ts';
  * and are spans; a connection of the agent's own would skip all of it. Like
  * the shell guards, this stops a reflex, not someone determined: the
  * browser's DevTools are on loopback, which a script's process can reach.
+ * While a person drives, the guest's DevTools gate refuses such a
+ * connection's input calls (`nix/macro-box/files/macro-agent-cdpgate.py`).
  */
 export const browserReason =
   "Drive your browser with the browser capability (withPage for what its functions don't do), never over its DevTools yourself: that skips your owner's take-over of your screen, the CAPTCHA solver and your browser's telemetry.";

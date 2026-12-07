@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    INSERT INTO call_recording_parts\n                        (call_id, part_index, started_at, stopped_at, egress_id, recording_key, recording_started_at)\n                    VALUES ($1, 0, $2, $3, $4, $5, $6)\n                    ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "709b1720f2fd5f0b337e5d97b8bb739f0d2b4a3e3f8a9fd3e63b2e34ab9bb16d"
+}

@@ -86,10 +86,10 @@ describe('startSearchOperator', () => {
       'type:banana launch type:'
     );
     expect(startSearchOperator('“type:task” hello', 'type')).toBe(
-      'hello type:'
+      '“type:task” hello type:'
     );
     expect(startSearchOperator('"type:task" hello', 'type')).toBe(
-      'hello type:'
+      '"type:task" hello type:'
     );
   });
 });
@@ -114,14 +114,13 @@ describe('searchStarterLabel', () => {
   it('names the starter until the text sets a value', () => {
     expect(label('launch', 'from')).toBe('searchOperators.starterFrom');
     expect(label('launch from:', 'from')).toBe('searchOperators.starterFrom');
-    // Beside type:task, Mail's from: is a word and sets nothing.
-    expect(label('type:task from:me', 'from')).toBe(
-      'searchOperators.starterFrom'
-    );
   });
 
   it('shows the value the text sets', () => {
     expect(label('from:me', 'from')).toBe('searchOperators.you');
+    // Beside type:task, from: reads too, and the search says they find
+    // different kinds of items.
+    expect(label('type:task from:me', 'from')).toBe('searchOperators.you');
     expect(label('from:ana@example.com', 'from')).toBe('ana@example.com');
     expect(label('type:task', 'type')).toBe('searchOperators.typeTask');
     // Any name `type:` takes reads as its kind; a file type as written.

@@ -4,6 +4,7 @@
  * email_service
  * OpenAPI spec version: 0.1.0
  */
+import type { LinkMailboxIssue } from './linkMailboxIssue';
 import type { LinkPhotoUrl } from './linkPhotoUrl';
 import type { Settings } from './settings';
 import type { SyncStatus } from './syncStatus';
@@ -25,9 +26,14 @@ as the integration narrows, stranding data behind a capability check
 that no longer recognizes an older grant. */
   has_calendar_data: boolean;
   id: string;
+  /** Whether the caller owns this inbox. False for an inbox another account
+owns that the caller reaches through a delegation edge, the caller's
+own other Macro account's included. */
+  is_own: boolean;
   is_primary: boolean;
   is_sync_active: boolean;
   macro_id: string;
+  mailbox_issue?: LinkMailboxIssue;
   /** Whether the link's Google grant is missing the calendar scope. True for
 inboxes connected before the calendar capability existed (and for
 grants where the user declined it); drives the per-inbox calendar
@@ -41,5 +47,10 @@ per-inbox reconnect prompt independently of the sync-status badge. */
   provider: UserProvider;
   settings: Settings;
   sync_status: SyncStatus;
+  /**
+   * Messages whose headers could not be read; full scans retry them.
+   * @minimum 0
+   */
+  unreadable_messages?: number;
   updated_at: string;
 }

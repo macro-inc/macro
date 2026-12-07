@@ -52,6 +52,7 @@ mod code_check_analytics_proxy;
 mod code_check_cloud_storage;
 mod code_check_conventions;
 mod code_check_infra;
+mod code_check_repository;
 mod code_check_transcription;
 pub mod composite;
 mod connectors_e2e;
@@ -112,6 +113,7 @@ mod sdk_check;
 pub mod semantic_diff;
 mod steps;
 mod teammate_runtime_release;
+mod test_macro_box_vm;
 mod test_macrod_update;
 mod vars;
 mod web_app_check_main;
@@ -207,6 +209,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "channels_e2e",
         file_name: "channels_e2e.yml",
         render_yaml: || render_gh_workflow(channels_e2e::channels_e2e)(),
+    },
+    WorkflowFile {
+        slug: "test_macro_box_vm",
+        file_name: "test_macro_box_vm.yml",
+        render_yaml: || render_gh_workflow(test_macro_box_vm::test_macro_box_vm)(),
     },
     WorkflowFile {
         slug: "test_macrod_update",
@@ -335,6 +342,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "code_check_conventions",
         file_name: "code_check_conventions.yml",
         render_yaml: || render_gh_workflow(code_check_conventions::code_check_conventions)(),
+    },
+    WorkflowFile {
+        slug: "code_check_repository",
+        file_name: "code_check_repository.yml",
+        render_yaml: || render_gh_workflow(code_check_repository::code_check_repository)(),
     },
     WorkflowFile {
         slug: "deploy_ai_editing_worker",

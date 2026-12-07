@@ -15,6 +15,8 @@ export type PipelinesSource = {
   pipelines: Accessor<Pipeline[]>;
   loading: Accessor<boolean>;
   error: Accessor<boolean>;
+  /** When the listed pipelines were read from the server; unset until the server has returned a list. */
+  readAt: Accessor<number | undefined>;
   refresh(): Promise<void>;
   create(input: NewPipeline): Promise<Pipeline>;
   rename(id: string, name: string): Promise<void>;
@@ -27,6 +29,8 @@ export type LastPipeline = {
   known: Accessor<boolean>;
   id: Accessor<string | undefined>;
   remember(id: string): void;
+  /** Drops the memory, for a pipeline the viewer can no longer open. */
+  forget(): void;
 };
 
 /** Reads and writes one pipeline's entries in bulk, for CSV import and export. */
@@ -73,12 +77,16 @@ export type PipelineEditor = Component<{
   /** Compact host actions placed alongside the editor's record controls. */
   actions?: JSX.Element;
   /** Show the company or contact a row is for. */
-  onOpenRecord?(record: { type: 'company' | 'contact'; id: string }): void;
+  onOpenRecord?(
+    record: { type: 'company' | 'contact'; id: string },
+    event?: MouseEvent | KeyboardEvent
+  ): void;
 }>;
 
 export type PipelineSharing = Component<{
   pipeline: Pipeline;
-  onCopyLink(): void;
+  /** Resolves to whether the link was copied; the copy button checks in place. */
+  onCopyLink(): Promise<boolean>;
 }>;
 
 /** The pipeline rows that reference a company or contact, as editable cards. */

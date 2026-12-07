@@ -155,20 +155,19 @@ function FolderTreeNodeRow(props: {
                   </span>
                 </Show>
               </ViewSidebar.TreeItem>
+              {/* One place whether or not the row has a caret: the caret
+                  appears as the click opens the field, and a button that
+                  moved then would leave the pointer. */}
               <Show
                 when={isOwned() ? props.tree.onStartCreateSubfolder : undefined}
               >
                 {(startCreate) => (
-                  <div
-                    class={cn(
-                      'pointer-events-none absolute inset-y-0 flex items-center opacity-0 transition-opacity group-hover/folder-row:pointer-events-auto group-hover/folder-row:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100',
-                      props.node.children.length > 0 ? 'right-7' : 'right-1'
-                    )}
-                  >
+                  <div class="pointer-events-none absolute inset-y-0 right-7 flex items-center opacity-0 transition-opacity group-hover/folder-row:pointer-events-auto group-hover/folder-row:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100">
                     <Tooltip
                       label={t('drive.newSubfolderIn', {
                         name: props.node.name,
                       })}
+                      placement="top"
                     >
                       <button
                         type="button"
@@ -212,7 +211,14 @@ function FolderTreeNodeRow(props: {
         }
       >
         <Show when={isCreatingChildHere()}>
-          <div class="mb-0.5 flex h-(--sidebar-row-height) items-center gap-1.5 px-2">
+          {/* While the name is written the new folder's own row stands in for
+              the field; a failed write shows the field again, text intact. */}
+          <div
+            class={cn(
+              'mb-0.5 flex h-(--sidebar-row-height) items-center gap-1.5 px-2',
+              props.tree.inlinePending && 'hidden'
+            )}
+          >
             <FolderIcon class="size-4 shrink-0 text-accent" />
             <InlineNameInput
               initialValue=""

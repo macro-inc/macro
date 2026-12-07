@@ -8,8 +8,7 @@ import { createDriveDataSource } from './drive-data-source';
 
 /**
  * Dedicated live data source for a single folder (or My Drive root when
- * `folderId` is null). Used by inline expandable folders in List view and
- * individual panes in Miller Columns view.
+ * `folderId` is null). Used by inline expandable folders in List view.
  */
 export function createDriveFolderContentsSource(options: {
   folderId: Accessor<string | null>;

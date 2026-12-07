@@ -24,7 +24,6 @@ export function RecordVisibilityFilter(props: {
         size={props.iconOnly ? iconSize() : size()}
         aria-label={t('viewMenus.crmVisibility')}
         tooltip={props.iconOnly ? label() : undefined}
-        data-owns-enter
       >
         <FunnelIcon class="size-4" />
         <Show when={!props.iconOnly}>{label()}</Show>

@@ -5,6 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
+import { type WakeStops, wakeStops } from '../../agent/wake.ts';
 import type { Base } from '../../context/index.ts';
 import { wakeVariable } from '../secrets/config.ts';
 import {
@@ -21,6 +22,8 @@ export type SteerPorts = {
   readonly notes: Notes;
   readonly running: RunningWakes;
   readonly deliver: ReturnType<typeof deliverNotes>;
+  /** The running wakes' stops, in the agent's process: a cancelled job's wake is stopped through it. */
+  readonly stops: WakeStops;
   /** The wake this process runs in: a script's, from the running agent; undefined anywhere else. */
   readonly wakeId: () => string | undefined;
 };
@@ -56,6 +59,7 @@ export const steerPorts = (
       clock: base.clock,
       trace: base.trace,
     }),
+    stops: wakeStops(),
     wakeId: () => {
       const given = process.env[wakeVariable];
       return given === undefined || given === '' ? undefined : given;

@@ -357,7 +357,8 @@ export type AppEvents = {
       | 'left'
       | 'screen_share_toggled'
       | 'recording_consented'
-      | 'recording_declined';
+      | 'recording_disconnected'
+      | 'recording_consent_asked_again';
     channelId: string;
     callId?: string;
     /** On `left`: seconds since this client joined the call. */
@@ -387,6 +388,12 @@ export type AppEvents = {
 
   block_pdf_definition_open: Record<string, unknown>;
   block_pdf_section_open: Record<string, unknown>;
+  /**
+   * A PDF opened in a viewer, by size only: `bytes` (absent when pdf.js
+   * can't tell) and `pages`. Never its name or id. The next document's
+   * `native_webview_started` repeats them as `previous_document_last_pdf_*`.
+   */
+  pdf_opened: { bytes: number | undefined; pages: number };
 
   // --- Databases -----------------------------------------------------------
   /** A committed ops batch wrote rows of a database (grid, board, forms). */

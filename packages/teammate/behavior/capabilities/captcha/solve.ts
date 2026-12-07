@@ -14,7 +14,12 @@ import {
   solvePageUrl,
   type UnsupportedProvider,
 } from './detect.ts';
-import { type Measure, NavigatedAway, unmeasured } from './isolated.ts';
+import {
+  type Measure,
+  NavigatedAway,
+  navigatedAway,
+  unmeasured,
+} from './isolated.ts';
 import {
   injectToken,
   type Page,
@@ -84,6 +89,8 @@ type Found = {
   readonly pageUrl: string;
   readonly challenge: Challenge;
   readonly callback?: string;
+  /** The browser's user agent, for a solve through the agent's own exit. */
+  readonly userAgent?: string;
 };
 
 const sameChallenge = (detection: Detection, found: Found): boolean =>
@@ -96,7 +103,8 @@ export const findChallenge = async (
   page: Page,
   measure: Measure = unmeasured
 ): Promise<Found | Exclude<Outcome, { outcome: 'solved' }>> => {
-  const detection = detect(await readFacts(page, measure));
+  const facts = await readFacts(page, measure);
+  const detection = detect(facts);
   if (detection.kind === 'none') return { outcome: 'noChallenge' };
   if (detection.kind === 'unsupported')
     return {
@@ -114,17 +122,12 @@ export const findChallenge = async (
     ...(detection.callback === undefined
       ? {}
       : { callback: detection.callback }),
+    ...(facts.userAgent === undefined ? {} : { userAgent: facts.userAgent }),
   };
 };
 
 const isFound = (value: Found | Outcome): value is Found =>
   'challenge' in value;
-
-/** A page that navigated mid-read throws; that is the page moving on, not a failure. */
-export const contextDestroyed = (error: unknown): boolean =>
-  error instanceof NavigatedAway ||
-  (error instanceof Error &&
-    /context was destroyed|navigat/i.test(error.message));
 
 /** The frames of `urls` that are a check's own, as `detect` knows them. */
 const checkFrames = (urls: readonly string[]): readonly string[] =>
@@ -184,7 +187,7 @@ const apply = async (
     );
   } catch (error) {
     activity.stop();
-    if (!contextDestroyed(error)) throw error;
+    if (!navigatedAway(error)) throw error;
   }
   if (found.challenge.kind !== 'turnstile')
     span.set('captcha.enterprise', found.challenge.enterprise);
@@ -217,7 +220,7 @@ const apply = async (
   try {
     afterRead = await readPageFacts(page, measure, 'after');
   } catch (error) {
-    if (!contextDestroyed(error)) throw error;
+    if (!navigatedAway(error)) throw error;
     await settle(page, page.url());
     afterRead = await readPageFacts(page, measure, 'after');
   }
@@ -302,6 +305,9 @@ export const solveOnPage = (
         solveId,
         pageUrl: found.pageUrl,
         challenge: found.challenge,
+        ...(found.userAgent === undefined
+          ? {}
+          : { userAgent: found.userAgent }),
         traceparent: call.traceparent(),
       });
       call.set('captcha.outcome', result.outcome);

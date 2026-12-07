@@ -48,9 +48,10 @@ export type AgentPortrait = {
  */
 export type AgentSetupResponse = {
     /**
-     * The agent's API key. Shown only here; repeating setup revokes it.
+     * The agent's new API key, shown only here. Absent when setup already
+     * issued one and `rotate` was not asked: that key stays live.
      */
-    api_key: string;
+    api_key?: string | null;
     /**
      * Whether joining the inviting team failed. The invite stays pending:
      * repeating setup tries again, and the invite link works after confirming.
@@ -772,6 +773,10 @@ export type DenyReason = 'allowance_exhausted' | 'free_allowance_exhausted' | 'o
 export type EmailConnectionProviders = {
     gmail: boolean;
     /**
+     * Whether the user may connect a mailbox with IMAP and SMTP.
+     */
+    imap: boolean;
+    /**
      * Whether this user may start a new Outlook connection: the deployment
      * switch and their `enable-outlook` flag.
      */
@@ -836,9 +841,18 @@ export type EnrichedGithubPullRequest = {
      */
     checks?: Array<GithubPullRequestCheckRun> | null;
     /**
+     * When GitHub closed the pull request, including merges.
+     */
+    closedAt?: string | null;
+    closedBy?: null | GithubPullRequestUser;
+    /**
      * Comments collected from the pull request, when enrichment includes them.
      */
     comments?: Array<GithubPullRequestComment> | null;
+    /**
+     * The base repository's default branch, when known.
+     */
+    defaultBranch?: string | null;
     /**
      * The number of deleted lines reported by GitHub, when enrichment succeeds.
      */
@@ -852,6 +866,14 @@ export type EnrichedGithubPullRequest = {
      */
     displayName: string;
     /**
+     * Whether the pull request is a draft, when known.
+     */
+    draft?: boolean | null;
+    /**
+     * When GitHub opened the pull request, when known.
+     */
+    githubCreatedAt?: string | null;
+    /**
      * The stored GitHub association key, in `owner/repo/pull/number` format.
      */
     githubKey: string;
@@ -859,6 +881,11 @@ export type EnrichedGithubPullRequest = {
      * The pull request's labels, when known.
      */
     labels?: Array<GithubPullRequestLabel> | null;
+    /**
+     * When GitHub merged the pull request.
+     */
+    mergedAt?: string | null;
+    mergedBy?: null | GithubPullRequestUser;
     /**
      * The GitHub pull request title, when enrichment succeeds.
      */
@@ -881,6 +908,14 @@ export type EnrichedGithubPullRequest = {
      * The GitHub repository name.
      */
     repo: string;
+    /**
+     * Stable numeric GitHub user ids (as strings) of the users asked to review, when known.
+     */
+    requestedReviewerGithubUserIds?: Array<string> | null;
+    /**
+     * The users asked to review, when known.
+     */
+    requestedReviewers?: Array<GithubPullRequestUser> | null;
     /**
      * Each reviewer's latest submitted review, when known. Stored metadata merges this per
      * reviewer, so a write that knows one review keeps the others.
@@ -908,7 +943,7 @@ export type ErrorResponse = {
  * Why a computer gave up, in terms the team may see. The full error
  * stays in the logs and the operator page.
  */
-export type Failure = 'create' | 'power' | 'kept_crashing' | 'host_lost' | 'setup_exhausted' | 'agent_not_started' | 'agent_unsupported';
+export type Failure = 'create' | 'power' | 'kept_crashing' | 'host_lost' | 'setup_exhausted' | 'agent_not_started';
 
 export type GenerateEmailLinkRequest = {
     /**
@@ -1000,6 +1035,69 @@ export type GetUserInfo = {
     user_id: string;
 };
 
+/**
+ * GitHub's asynchronous merge result. Pending and enqueued never mean merged.
+ */
+export type GithubAsyncMergeResult = {
+    /**
+     * The head bound to the accepted operation.
+     */
+    expectedHeadSha: string;
+    /**
+     * GitHub's actual action, including `default` for existing requests.
+     */
+    mergeAction: string;
+    /**
+     * GitHub's actual method, including `default` for queue requests.
+     */
+    mergeMethod: string;
+    /**
+     * GitHub's description.
+     */
+    message: string;
+    status: 'pending';
+    /**
+     * The opaque operation handle, retained by GitHub for 24 hours after its last update.
+     */
+    uuid: string;
+} | {
+    /**
+     * GitHub's description.
+     */
+    message: string;
+    /**
+     * The resulting commit.
+     */
+    sha: string;
+    status: 'merged';
+} | {
+    /**
+     * GitHub's description.
+     */
+    message: string;
+    status: 'enqueued';
+} | {
+    /**
+     * GitHub's reason.
+     */
+    message: string;
+    status: 'failed';
+};
+
+/**
+ * Active native auto-merge request.
+ */
+export type GithubAutoMerge = {
+    /**
+     * GitHub login of the enabler, when present.
+     */
+    enabledByLogin?: string | null;
+    /**
+     * Selected merge method.
+     */
+    mergeMethod: GithubMergeMethod;
+};
+
 export type GithubLinkStatusResponse = {
     /**
      * Stable ID of the authenticated user's linked GitHub account.
@@ -1019,6 +1117,32 @@ export type GithubLinkStatusResponse = {
  * How GitHub combines a pull request's commits into its base branch.
  */
 export type GithubMergeMethod = 'merge' | 'squash' | 'rebase';
+
+/**
+ * Base branch queue and its PR membership.
+ */
+export type GithubMergeQueue = {
+    entry?: null | GithubMergeQueueEntry;
+    mergeMethod?: null | GithubMergeMethod;
+    /**
+     * The base branch requires the queue.
+     */
+    required: boolean;
+};
+
+/**
+ * A PR's current queue entry.
+ */
+export type GithubMergeQueueEntry = {
+    /**
+     * GitHub login of the enqueuer, when present.
+     */
+    enqueuedByLogin?: string | null;
+    /**
+     * Opaque GitHub entry ID.
+     */
+    id: string;
+};
 
 /**
  * A check run associated with a GitHub pull request.
@@ -1107,6 +1231,7 @@ export type GithubPullRequestComment = {
      * Only ever present on `review_comment` sources.
      */
     pullRequestReviewId?: number | null;
+    reviewState?: null | GithubPullRequestReviewState;
     /**
      * The GitHub source for the comment, such as `issue_comment` or `review_comment`.
      */
@@ -1133,6 +1258,39 @@ export type GithubPullRequestLabel = {
      * The label name, unique within its repository regardless of case.
      */
     name: string;
+};
+
+/**
+ * A viewer-authenticated snapshot of repository merge methods and PR state.
+ */
+export type GithubPullRequestMergeOptions = {
+    /**
+     * Methods currently permitted by the repository.
+     */
+    allowedMergeMethods: Array<GithubMergeMethod>;
+    autoMerge?: null | GithubAutoMerge;
+    /**
+     * Repository permits native auto-merge.
+     */
+    autoMergeAllowed: boolean;
+    defaultMergeMethod?: null | GithubMergeMethod;
+    /**
+     * Queue configuration and current entry.
+     */
+    mergeQueue: GithubMergeQueue;
+    mergeRequest?: null | GithubAsyncMergeResult;
+    /**
+     * GitHub reports native stack membership, so writes require explicit stack scope.
+     */
+    nativeStack?: boolean;
+    /**
+     * GitHub permits this viewer to disable auto-merge.
+     */
+    viewerCanDisableAutoMerge: boolean;
+    /**
+     * GitHub permits this viewer to enable auto-merge.
+     */
+    viewerCanEnableAutoMerge: boolean;
 };
 
 /**
@@ -1519,6 +1677,10 @@ export type MacroApiTokenResponse = {
  * A request to merge one pull request on the user's behalf.
  */
 export type MergeGithubPullRequestRequest = {
+    /**
+     * Explicit consent to merge this PR and all eligible open downstack PRs.
+     */
+    includeStack?: boolean;
     mergeMethod?: null | GithubMergeMethod;
     /**
      * The GitHub pull request number.
@@ -1535,18 +1697,18 @@ export type MergeGithubPullRequestRequest = {
 };
 
 /**
- * Response body for a merged pull request.
+ * A merge's actual state, including accepted work and queue admission.
  */
-export type MergeGithubPullRequestResponse = {
-    /**
-     * GitHub's own summary of the merge.
-     */
-    message: string;
+export type MergeGithubPullRequestResponse = GithubAsyncMergeResult & {
     pullRequest?: null | EnrichedGithubPullRequest;
-    /**
-     * The merge commit's SHA.
-     */
-    sha: string;
+};
+
+/**
+ * The owner's time zone, as the agent reads it: calendar settings' answer
+ * without the owner's own prompt switch.
+ */
+export type OwnerTimeZone = {
+    timeZone?: null | ResolvedTimeZone;
 };
 
 export type PasswordRequest = {
@@ -1659,6 +1821,10 @@ export type PatchTeamRequest = {
      * The new name for the team
      */
     name?: string | null;
+    /**
+     * Reject task completion while an unfinished dependency remains. Omit to leave unchanged.
+     */
+    prevent_completing_blocked_tasks?: boolean | null;
     /**
      * The new slug for the team. This is normalized to SCREAMING_SNAKE_CASE.
      */
@@ -1882,11 +2048,11 @@ export type PurchaseBody = {
 };
 
 /**
- * Why a purchase was refused, as a stable code the buy and add-agent dialogs
- * show their own way. One vocabulary for `/team/computers` and
- * `/team_agents`.
+ * Why a computer's purchase or release was refused, as a stable code the
+ * buy, add-agent and remove-agent paths handle their own way. One
+ * vocabulary for `/team/computers` and `/team_agents`.
  */
-export type PurchaseRefusalCode = 'team_on_trial' | 'no_room' | 'invite_in_progress';
+export type PurchaseRefusalCode = 'team_on_trial' | 'no_room' | 'invite_in_progress' | 'computer_busy';
 
 /**
  * Where a purchase stands when its request returns.
@@ -1963,6 +2129,28 @@ export type PutUserNameQueryParams = {
 };
 
 /**
+ * Reads one native asynchronous request using the same linked viewer identity.
+ */
+export type ReadGithubPullRequestMergeStatus = {
+    /**
+     * Pull request number.
+     */
+    number: number;
+    /**
+     * Repository owner.
+     */
+    owner: string;
+    /**
+     * Repository name.
+     */
+    repo: string;
+    /**
+     * The accepted operation handle.
+     */
+    uuid: string;
+};
+
+/**
  * Request body to redeem a link.
  */
 export type RedeemGtmInviteLinkRequest = {
@@ -1987,6 +2175,20 @@ export type ResendFusionauthVerifyUserEmailRequest = {
      * The email address to resend the verification email to
      */
     email: string;
+};
+
+/**
+ * The one answer to "what is this person's time zone", for every reader.
+ */
+export type ResolvedTimeZone = {
+    /**
+     * Where it came from.
+     */
+    source: TimeZoneSource;
+    /**
+     * The IANA zone.
+     */
+    timeZone: string;
 };
 
 /**
@@ -2056,6 +2258,33 @@ export type SendMobileWelcomeEmailResponse = {
      * Whether the lead was enrolled (false if they were already enrolled previously)
      */
     sent: boolean;
+};
+
+/**
+ * Enables or disables GitHub's native automatic merge or merge queue.
+ */
+export type SetGithubPullRequestAutoMergeRequest = {
+    /**
+     * Whether to enable merging when ready.
+     */
+    enabled: boolean;
+    /**
+     * Explicit consent to include eligible downstack PRs, or cancel their covering request.
+     */
+    includeStack?: boolean;
+    mergeMethod?: null | GithubMergeMethod;
+    /**
+     * Pull request number.
+     */
+    number: number;
+    /**
+     * Repository owner.
+     */
+    owner: string;
+    /**
+     * Repository name.
+     */
+    repo: string;
 };
 
 /**
@@ -2347,10 +2576,26 @@ export type Team = {
      * bookkeeping (no seat counts, no subscription backfill, no paying check).
      */
     enterprise: boolean;
+    /**
+     * The team identifier.
+     */
     id: string;
     language?: null | Language;
+    /**
+     * The team display name.
+     */
     name: string;
+    /**
+     * The team owner.
+     */
     owner_id: string;
+    /**
+     * Whether tasks owned by this team cannot complete while blocked.
+     */
+    prevent_completing_blocked_tasks: boolean;
+    /**
+     * The team slug.
+     */
     slug: string;
 };
 
@@ -2415,12 +2660,37 @@ export type TeamAgentActivity = {
      * What the agent is doing, in at most eight words.
      */
     line: string;
+    /**
+     * Until when the agent listens to its computer's sound, while a
+     * listening session runs: every viewer shows it listening until then.
+     * An agent that stops reporting stops showing as listening on its own.
+     */
+    listeningUntil?: string | null;
 };
 
 /**
  * Whether the agent is at work or waiting.
  */
 export type TeamAgentActivityKind = 'working' | 'idle';
+
+/**
+ * A changed line, pushed to the people viewing one of the agent's 1:1
+ * direct messages: realtime message `team_agent_activity`.
+ */
+export type TeamAgentActivityPush = {
+    /**
+     * The new line.
+     */
+    activity: TeamAgentActivity;
+    /**
+     * The direct message.
+     */
+    channel_id: string;
+    /**
+     * The agent (its user id, the team agent's id).
+     */
+    team_agent_id: string;
+};
 
 /**
  * One UTC day of an agent's costs.
@@ -2503,9 +2773,19 @@ export type TeamAgentMail = {
      */
     from: string;
     /**
+     * HTML body, sanitized, when the provider has one. Untrusted HTML:
+     * render it only through the email renderer with remote images blocked.
+     */
+    htmlBody?: string | null;
+    /**
      * The provider's id.
      */
     id: string;
+    /**
+     * [`Self::html_body`] without the quoted thread, so the renderer can
+     * fold it. Untrusted HTML, like `html_body`.
+     */
+    replylessHtmlBody?: string | null;
     /**
      * Subject line.
      */
@@ -2633,9 +2913,70 @@ export type TeamAgentMailboxSetup = {
 };
 
 /**
+ * What the agent cost lately, as it reads it of itself.
+ */
+export type TeamAgentOwnCosts = {
+    /**
+     * Always `usd`.
+     */
+    currency: CostCurrency;
+    /**
+     * Each of the last 30 UTC days, oldest first; a day without usage is
+     * zero.
+     */
+    days: Array<TeamAgentCostDay>;
+    /**
+     * The last 30 UTC days, today included.
+     */
+    last30Days: TeamAgentSpend;
+    /**
+     * The last 7 UTC days, today included.
+     */
+    last7Days: TeamAgentSpend;
+    /**
+     * Today, UTC.
+     */
+    today: TeamAgentSpend;
+};
+
+/**
+ * Model spend over a run of UTC days ending today.
+ */
+export type TeamAgentSpend = {
+    /**
+     * The part of `model_cost_cents` counted against the AI allowance, as
+     * billing counts it (`count_usage`).
+     */
+    countedCostCents: number;
+    /**
+     * Every model call the agent made, in cents at provider cost.
+     */
+    modelCostCents: number;
+    /**
+     * The first UTC day counted; the last is today.
+     */
+    since: string;
+};
+
+/**
  * Where an agent teammate is, from its computer.
  */
 export type TeamAgentStatus = 'provisioning' | 'starting' | 'running' | 'paused' | 'unhealthy' | 'failed' | 'released';
+
+/**
+ * Pushed to the people viewing one of the agent's 1:1 direct messages:
+ * realtime message `team_agent_tasks_changed`.
+ */
+export type TeamAgentTasksChangedPush = {
+    /**
+     * The direct message.
+     */
+    channel_id: string;
+    /**
+     * The agent (its user id, the team agent's id).
+     */
+    team_agent_id: string;
+};
 
 /**
  * A team's agents.
@@ -2797,6 +3138,11 @@ export type TeamWithMembers = {
 };
 
 /**
+ * Where a person's time zone came from.
+ */
+export type TimeZoneSource = 'setting' | 'primaryCalendar';
+
+/**
  * Response for the toggle auto-join domain endpoint.
  */
 export type ToggleAutoJoinDomainResponse = {
@@ -2901,6 +3247,11 @@ export type UpdateTeamAgent = {
      */
     name?: string | null;
     portrait?: null | AgentPortrait;
+    /**
+     * The call voice, `aura-2-<name>-<language>`, checked as at invite; the
+     * agent's next call speaks with it.
+     */
+    voice?: string | null;
 };
 
 /**
@@ -3046,6 +3397,13 @@ export type UserLinkResponse = {
 };
 
 export type UserName = {
+    /**
+     * The address to show and copy for this account. A person's is the
+     * email their id carries; an agent teammate's is its mailbox address,
+     * and it has none until its mailbox is made. Never an address under
+     * `.invalid`, the placeholder an agent teammate's account is made with.
+     */
+    email?: string | null;
     first_name?: string | null;
     id: string;
     /**
@@ -3679,6 +4037,33 @@ export type VerifyEmailLinkResponses = {
 
 export type VerifyEmailLinkResponse = VerifyEmailLinkResponses[keyof VerifyEmailLinkResponses];
 
+export type SetGithubPullRequestAutoMergeData = {
+    body: SetGithubPullRequestAutoMergeRequest;
+    path?: never;
+    query?: never;
+    url: '/github_pull_requests/auto_merge';
+};
+
+export type SetGithubPullRequestAutoMergeErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    422: ErrorResponse;
+    428: ErrorResponse;
+    500: ErrorResponse;
+    502: UpstreamErrorResponse;
+    503: UpstreamErrorResponse;
+};
+
+export type SetGithubPullRequestAutoMergeError = SetGithubPullRequestAutoMergeErrors[keyof SetGithubPullRequestAutoMergeErrors];
+
+export type SetGithubPullRequestAutoMergeResponses = {
+    200: GithubPullRequestMergeOptions;
+};
+
+export type SetGithubPullRequestAutoMergeResponse = SetGithubPullRequestAutoMergeResponses[keyof SetGithubPullRequestAutoMergeResponses];
+
 export type SetGithubPullRequestDraftData = {
     body: SetGithubPullRequestDraftRequest;
     path?: never;
@@ -3773,6 +4158,60 @@ export type MergeGithubPullRequestResponses = {
 };
 
 export type MergeGithubPullRequestResponse2 = MergeGithubPullRequestResponses[keyof MergeGithubPullRequestResponses];
+
+export type GetGithubPullRequestMergeOptionsData = {
+    body: GithubPullRequestNumber;
+    path?: never;
+    query?: never;
+    url: '/github_pull_requests/merge_options';
+};
+
+export type GetGithubPullRequestMergeOptionsErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    422: ErrorResponse;
+    428: ErrorResponse;
+    500: ErrorResponse;
+    502: UpstreamErrorResponse;
+    503: UpstreamErrorResponse;
+};
+
+export type GetGithubPullRequestMergeOptionsError = GetGithubPullRequestMergeOptionsErrors[keyof GetGithubPullRequestMergeOptionsErrors];
+
+export type GetGithubPullRequestMergeOptionsResponses = {
+    200: GithubPullRequestMergeOptions;
+};
+
+export type GetGithubPullRequestMergeOptionsResponse = GetGithubPullRequestMergeOptionsResponses[keyof GetGithubPullRequestMergeOptionsResponses];
+
+export type GetGithubPullRequestMergeStatusData = {
+    body: ReadGithubPullRequestMergeStatus;
+    path?: never;
+    query?: never;
+    url: '/github_pull_requests/merge_status';
+};
+
+export type GetGithubPullRequestMergeStatusErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    /**
+     * Request expired or is not visible; this does not prove a failed merge
+     */
+    404: ErrorResponse;
+    428: ErrorResponse;
+    500: ErrorResponse;
+    502: UpstreamErrorResponse;
+    503: UpstreamErrorResponse;
+};
+
+export type GetGithubPullRequestMergeStatusError = GetGithubPullRequestMergeStatusErrors[keyof GetGithubPullRequestMergeStatusErrors];
+
+export type GetGithubPullRequestMergeStatusResponses = {
+    200: MergeGithubPullRequestResponse;
+};
+
+export type GetGithubPullRequestMergeStatusResponse = GetGithubPullRequestMergeStatusResponses[keyof GetGithubPullRequestMergeStatusResponses];
 
 export type GetGithubPullRequestMergeabilityData = {
     body: GithubPullRequestMergeabilityRequest;
@@ -4387,6 +4826,13 @@ export type LogoutData = {
     path?: never;
     query?: never;
     url: '/logout';
+};
+
+export type LogoutErrors = {
+    /**
+     * A browser request from an origin outside Macro's
+     */
+    403: unknown;
 };
 
 export type LogoutResponses = {
@@ -5464,6 +5910,55 @@ export type CreateTeamAgentResponses = {
 
 export type CreateTeamAgentResponse = CreateTeamAgentResponses[keyof CreateTeamAgentResponses];
 
+export type UpdateOwnTeamAgentData = {
+    body: UpdateTeamAgent;
+    path?: never;
+    query?: never;
+    url: '/team_agents/me';
+};
+
+export type UpdateOwnTeamAgentErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+    /**
+     * Saved for Macro, but the agent's repository did not take it; saving again finishes
+     */
+    502: ErrorResponse;
+};
+
+export type UpdateOwnTeamAgentError = UpdateOwnTeamAgentErrors[keyof UpdateOwnTeamAgentErrors];
+
+export type UpdateOwnTeamAgentResponses = {
+    200: TeamAgent;
+};
+
+export type UpdateOwnTeamAgentResponse = UpdateOwnTeamAgentResponses[keyof UpdateOwnTeamAgentResponses];
+
+export type GetOwnTeamAgentCostsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/team_agents/me/costs';
+};
+
+export type GetOwnTeamAgentCostsErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetOwnTeamAgentCostsError = GetOwnTeamAgentCostsErrors[keyof GetOwnTeamAgentCostsErrors];
+
+export type GetOwnTeamAgentCostsResponses = {
+    200: TeamAgentOwnCosts;
+};
+
+export type GetOwnTeamAgentCostsResponse = GetOwnTeamAgentCostsResponses[keyof GetOwnTeamAgentCostsResponses];
+
 export type ReportTeamAgentOnlineData = {
     body?: never;
     path?: never;
@@ -5485,6 +5980,28 @@ export type ReportTeamAgentOnlineResponses = {
 };
 
 export type ReportTeamAgentOnlineResponse = ReportTeamAgentOnlineResponses[keyof ReportTeamAgentOnlineResponses];
+
+export type GetTeamAgentOwnerTimeZoneData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/team_agents/me/owner_time_zone';
+};
+
+export type GetTeamAgentOwnerTimeZoneErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetTeamAgentOwnerTimeZoneError = GetTeamAgentOwnerTimeZoneErrors[keyof GetTeamAgentOwnerTimeZoneErrors];
+
+export type GetTeamAgentOwnerTimeZoneResponses = {
+    200: OwnerTimeZone;
+};
+
+export type GetTeamAgentOwnerTimeZoneResponse = GetTeamAgentOwnerTimeZoneResponses[keyof GetTeamAgentOwnerTimeZoneResponses];
 
 export type DeleteTeamAgentData = {
     body?: never;
@@ -5797,7 +6314,13 @@ export type SetTeamAgentVoiceResponse = SetTeamAgentVoiceResponses[keyof SetTeam
 export type AgentSetupData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * Replace the agent's setup token with a new one, revoking the old. Without
+         * it, a repeat keeps the token already issued.
+         */
+        rotate?: boolean;
+    };
     url: '/user/agent_setup';
 };
 

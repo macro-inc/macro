@@ -4,6 +4,7 @@ import PlusIcon from '@icon/system/regular/plus.svg';
 import TableIcon from '@icon/system/regular/table.svg';
 import { createSignal, For, Show } from 'solid-js';
 import type { Pipeline } from '../core/pipeline';
+import { CrmListSkeleton } from './list-state';
 
 export function PipelineSidebar(props: {
   pipelines: Pipeline[];
@@ -24,7 +25,7 @@ export function PipelineSidebar(props: {
       onOpenChange={setOpen}
     >
       <CollapsibleSection.Header>
-        <CollapsibleSection.Trigger data-owns-enter>
+        <CollapsibleSection.Trigger>
           <span>{t('crm.pipelines')}</span>
           <CollapsibleSection.Indicator />
         </CollapsibleSection.Trigger>
@@ -34,7 +35,6 @@ export function PipelineSidebar(props: {
           <For each={props.pipelines}>
             {(pipeline) => (
               <ViewSidebar.Item
-                data-owns-enter
                 active={props.activeId === pipeline.id}
                 title={pipeline.name}
                 onClick={() => props.onSelect(pipeline.id)}
@@ -52,17 +52,18 @@ export function PipelineSidebar(props: {
             )}
           </For>
           <Show when={props.loading}>
-            <p class="px-3 py-2 text-xs text-ink-muted">
-              {t('crm.loadingPipelines')}
-            </p>
+            <CrmListSkeleton
+              label={t('crm.loadingPipelines')}
+              count={2}
+              panel
+            />
           </Show>
           <Show when={props.error}>
-            <ViewSidebar.Item data-owns-enter onClick={props.onRetry}>
+            <ViewSidebar.Item onClick={props.onRetry}>
               {t('crm.pipelinesLoadFailed')}
             </ViewSidebar.Item>
           </Show>
           <ViewSidebar.Item
-            data-owns-enter
             disabled={!props.canCreate}
             onClick={props.onCreate}
           >

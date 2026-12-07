@@ -1,3 +1,7 @@
+import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
+import type { BlockOrchestrator } from '@core/orchestrator';
+import type { NotificationSource } from '@notifications';
+import { MutationUndoProvider } from '@queries/undo';
 import '@fontsource-variable/inter';
 import '@app/index.css';
 import { CollectionPanes, ViewShell } from '@app/components/view-shell';
@@ -17,6 +21,7 @@ import {
   driveSplitRoute,
   legacyContentRoute,
 } from '@app/routes/routes';
+import { SplitBackButton } from '@components/app/split-layout/components/SplitBackButton';
 import {
   SplitPanelContext,
   type SplitPanelContextType,
@@ -34,6 +39,8 @@ import {
   KnownFoldersProvider,
 } from '@entity';
 import { TagSetsProvider } from '@property/tags/tag-sets-context';
+import { authKeys, type UserInfoData } from '@queries/auth/user-info';
+import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
@@ -46,11 +53,15 @@ import {
   createSignal,
   For,
   Match,
+  on,
   onCleanup,
   Show,
   Switch,
 } from 'solid-js';
 import { render } from 'solid-js/web';
+import { macroDarkTheme } from '../../theme/themes/macro-dark';
+import { macroLightTheme } from '../../theme/themes/macro-light';
+import { themeCssVars } from '../../theme/utils/themeCssVars';
 import { type DriveHostActions, DriveProvider } from '../context/drive-context';
 import {
   type DriveRedesignHostActions,
@@ -60,6 +71,7 @@ import type {
   DriveFolderMetadata,
   DriveListItem,
   DriveListSource,
+  DriveSharedSection,
   DriveSidebarSource,
 } from '../context/drive-source';
 import {
@@ -68,12 +80,18 @@ import {
   modifiedPresetRange,
   resolveCreatorOptionIds,
 } from '../core/drive-filters';
+import { OPTIMISTIC_FOLDER_ID_PREFIX } from '../core/drive-optimistic-folders';
 import {
+  DRIVE_SHARE_SOURCE_FACET_ID,
   type DriveShareProvenance,
   driveShareProvenanceKey,
+  driveShareScopeFromFacet,
 } from '../core/drive-share-provenance';
 import type { DriveTrashItem } from '../core/drive-trash';
+import { driveLocationKey } from '../core/location-label';
 import type { DriveState } from '../core/types';
+import { DriveCreateContextMenu } from '../drive-redesign-create-menu';
+import { createDriveActiveSelection } from '../primitives/drive-browse-state';
 import { createDriveInlineEdit } from '../primitives/drive-inline-edit';
 import { createDriveList } from '../primitives/drive-list';
 import { createDriveState } from '../primitives/drive-state';
@@ -81,16 +99,77 @@ import { createDriveUndoManager } from '../primitives/drive-undo';
 import { createDriveViewPreferences } from '../primitives/drive-view-preferences';
 import type { DriveTrashSource } from '../queries/drive-trash';
 import { DriveRedesignMobileWorkspace } from '../views/mobile/drive-redesign-mobile';
-import { DriveRedesignColumns } from '../views/redesign/drive-redesign-columns';
 import { DriveRedesignGrid } from '../views/redesign/drive-redesign-grid';
 import { DriveRedesignHeader } from '../views/redesign/drive-redesign-header';
 import { DriveRedesignList } from '../views/redesign/drive-redesign-list';
+import { DriveRedesignSidebar } from '../views/redesign/drive-redesign-sidebar';
 import { DriveRedesignStarred } from '../views/redesign/drive-redesign-starred';
 import { DriveRedesignTrash } from '../views/redesign/drive-redesign-trash';
 import { folderToProjectEntity } from '../views/shared/use-drive-display-items';
 
 const params = new URLSearchParams(location.search);
 const isMobileFixture = params.get('mobile') === '1';
+// The app's own sidebar instead of the stand-in navigation.
+const realSidebar = params.has('sidebar');
+// Thirty more root folders, documents, shared documents, trashed files and
+// favorites, so My Drive, Recent, Shared with me, Starred, Trash and the
+// sidebar outgrow a phone screen.
+const MANY_ITEMS = params.has('many');
+const MANY_COUNT = 30;
+const manyIndexes = () =>
+  MANY_ITEMS ? Array.from({ length: MANY_COUNT }, (_, index) => index + 1) : [];
+const padded = (n: number) => String(n).padStart(2, '0');
+// Root folders and files with 60-character names, in every kind a Grid card
+// previews, to hold card layouts to long titles and mixed previews.
+const STRESS_ITEMS = params.has('stress');
+declare global {
+  interface Window {
+    /**
+     * Fails the next inline rename or folder create, as a refused write does;
+     * `'held'` fails it only once `releaseDriveInlineCommit` is called.
+     */
+    failNextDriveInlineCommit?: boolean | 'held';
+    /** Holds the next inline folder create until `releaseDriveInlineCommit`. */
+    holdNextDriveInlineCreate?: boolean;
+    releaseDriveInlineCommit?: () => void;
+    /**
+     * Holds every rename, saved or not, until its release in
+     * `driveRenameReleases` (in the order the renames started) is called.
+     */
+    holdDriveRenames?: boolean;
+    driveRenameReleases?: Array<() => void>;
+    /** The ids each Share call was given, in order. */
+    driveShareCalls?: string[][];
+    /** The id of each entity whose link Drive's host copied, in order. */
+    driveCopyLinkCalls?: string[];
+  }
+}
+const holdRename = async () => {
+  if (!window.holdDriveRenames) return;
+  await new Promise<void>((resolve) => {
+    window.driveRenameReleases = [
+      ...(window.driveRenameReleases ?? []),
+      resolve,
+    ];
+  });
+};
+const shouldFailInlineCommit = async () => {
+  const fail = window.failNextDriveInlineCommit;
+  if (fail === undefined || fail === false) return false;
+  window.failNextDriveInlineCommit = false;
+  if (fail === 'held')
+    await new Promise<void>((resolve) => {
+      window.releaseDriveInlineCommit = resolve;
+    });
+  return true;
+};
+const holdInlineCreate = async () => {
+  if (!window.holdNextDriveInlineCreate) return;
+  window.holdNextDriveInlineCreate = false;
+  await new Promise<void>((resolve) => {
+    window.releaseDriveInlineCommit = resolve;
+  });
+};
 if (isMobileFixture) {
   document.documentElement.dataset.touchDevice = 'true';
   document.documentElement.dataset.platform = 'ios';
@@ -102,6 +181,15 @@ if (params.get('theme') === 'dark') {
   document.documentElement.setAttribute('data-theme-light', 'true');
   document.documentElement.style.colorScheme = 'light';
 }
+// The theme's CSS variables, resolved as the app's root resolves them:
+// without them a light document keeps the dark default surfaces.
+for (const [name, value] of Object.entries(
+  themeCssVars(
+    params.get('theme') === 'dark' ? macroDarkTheme : macroLightTheme
+  )
+)) {
+  document.documentElement.style.setProperty(name, value);
+}
 
 const ALICE_ID = 'user-alice';
 const BOB_ID = 'user-bob';
@@ -110,7 +198,7 @@ const NOW = new Date();
 const minsAgo = (m: number) =>
   new Date(NOW.getTime() - m * 60_000).toISOString();
 
-const INITIAL_FOLDERS: DriveFolderMetadata[] = [
+const SEEDED_FOLDERS: DriveFolderMetadata[] = [
   {
     id: 'folder-product',
     name: 'Product',
@@ -134,6 +222,15 @@ const INITIAL_FOLDERS: DriveFolderMetadata[] = [
     userId: ALICE_ID,
     createdAt: minsAgo(180),
     updatedAt: minsAgo(10),
+  },
+  {
+    // A fourth level, so the header's breadcrumbs collapse.
+    id: 'folder-q3-assets',
+    name: 'Launch Assets and Partner Review Materials',
+    parentId: 'folder-q3',
+    userId: ALICE_ID,
+    createdAt: minsAgo(170),
+    updatedAt: minsAgo(9),
   },
   {
     id: 'folder-design',
@@ -175,10 +272,132 @@ const INITIAL_FOLDERS: DriveFolderMetadata[] = [
     createdAt: minsAgo(120),
     updatedAt: minsAgo(25),
   },
+  // Shared folders below a shared parent, one named like an owned folder.
+  {
+    id: 'folder-partner-specs',
+    name: 'Specs',
+    parentId: 'folder-partner',
+    userId: BOB_ID,
+    createdAt: minsAgo(110),
+    updatedAt: minsAgo(24),
+  },
+  {
+    id: 'folder-partner-briefs',
+    name: 'Partner Briefs',
+    parentId: 'folder-partner-specs',
+    userId: BOB_ID,
+    createdAt: minsAgo(100),
+    updatedAt: minsAgo(23),
+  },
 ];
+
+const INITIAL_FOLDERS: DriveFolderMetadata[] = [
+  ...SEEDED_FOLDERS,
+  ...manyIndexes().map((i) => ({
+    id: `folder-many-${i}`,
+    name: `Client Folder ${padded(i)}`,
+    parentId: null,
+    userId: ALICE_ID,
+    createdAt: minsAgo(700 + i),
+    updatedAt: minsAgo(300 + i),
+  })),
+  ...(STRESS_ITEMS
+    ? [
+        {
+          id: 'folder-stress-long',
+          name: 'Customer Success Playbooks and Renewals Strategy Workstreams',
+          parentId: null,
+          userId: ALICE_ID,
+          createdAt: minsAgo(400),
+          updatedAt: minsAgo(11),
+        },
+        {
+          id: 'folder-stress-long-child',
+          name: 'Renewals',
+          parentId: 'folder-stress-long',
+          userId: ALICE_ID,
+          createdAt: minsAgo(390),
+          updatedAt: minsAgo(40),
+        },
+        {
+          id: 'folder-stress-shared',
+          name: 'Partner Integration Requirements and Joint Launch Plans 2027',
+          parentId: null,
+          userId: BOB_ID,
+          createdAt: minsAgo(380),
+          updatedAt: minsAgo(13),
+        },
+      ]
+    : []),
+];
+
+const STRESS_FILES: Array<{ name: string; fileType: string; owner?: string }> =
+  [
+    {
+      name: 'Enterprise Onboarding Runbook for Regional Support Team 2.md',
+      fileType: 'md',
+    },
+    {
+      name: 'Annual Security Compliance Audit Findings & Remediations.pdf',
+      fileType: 'pdf',
+    },
+    {
+      name: 'Homepage Hero Illustration Variants for Spring Campaigns.png',
+      fileType: 'png',
+    },
+    {
+      name: 'Revenue Forecast Model by Segment and Region for FY2027.xlsx',
+      fileType: 'xlsx',
+    },
+    {
+      name: 'Information Architecture Whiteboard for Settings Area.canvas',
+      fileType: 'canvas',
+    },
+    {
+      name: 'Product Walkthrough Recording for the New Billing Screen.mp4',
+      fileType: 'mp4',
+    },
+    {
+      name: 'Webhook Retry Scheduler with Exponential Backoff Handling.ts',
+      fileType: 'ts',
+    },
+    {
+      name: 'Master Services Agreement Template and Regional Addenda.docx',
+      fileType: 'docx',
+      owner: BOB_ID,
+    },
+  ];
 
 const LONG_FILENAME =
   'Quarterly Executive Business Review — Enterprise Expansion & Platform Architecture Notes (Final v4.2 Revised Edition).md';
+
+// One tag far longer than a menu row, to hold the Tags menu to its width.
+const FIXTURE_TAG_SETS = [
+  {
+    scope: 'user',
+    definition: { id: 'tags-definition' },
+    options: [
+      {
+        id: 'tag-launch',
+        propertyDefinitionId: 'tags-definition',
+        displayOrder: 0,
+        color: '#3b82f6',
+        value: { type: 'string', value: 'Launch' },
+      },
+      {
+        id: 'tag-long',
+        propertyDefinitionId: 'tags-definition',
+        displayOrder: 1,
+        color: '#22c55e',
+        value: {
+          type: 'string',
+          value:
+            'Quarterly planning follow-ups for the platform and infrastructure working group',
+        },
+      },
+    ],
+  },
+] as TagSetResponse[];
 
 function makeInitialDocs(): EntityData[] {
   const docs: EntityData[] = [
@@ -275,6 +494,16 @@ function makeInitialDocs(): EntityData[] {
       updatedAt: minsAgo(3),
       createdAt: minsAgo(30),
     },
+    {
+      // Shared in a group chat: a channel with no name of its own.
+      type: 'document',
+      id: 'doc-shared-group-chat',
+      name: 'Offsite Agenda.md',
+      fileType: 'md',
+      ownerId: BOB_ID,
+      updatedAt: minsAgo(19),
+      createdAt: minsAgo(120),
+    },
   ];
 
   // 40 archive documents inside Quarterly Archive to test large folder handling.
@@ -291,6 +520,44 @@ function makeInitialDocs(): EntityData[] {
     });
   }
 
+  for (const i of manyIndexes()) {
+    docs.push(
+      {
+        type: 'document',
+        id: `doc-many-${i}`,
+        name: `Planning Notes #${padded(i)}`,
+        fileType: 'md',
+        ownerId: ALICE_ID,
+        updatedAt: minsAgo(100 + i),
+        createdAt: minsAgo(800 + i),
+      },
+      {
+        type: 'document',
+        id: `doc-shared-many-${i}`,
+        name: `Partner Brief #${padded(i)}`,
+        fileType: 'md',
+        ownerId: BOB_ID,
+        updatedAt: minsAgo(200 + i),
+        createdAt: minsAgo(900 + i),
+      }
+    );
+  }
+
+  if (STRESS_ITEMS) {
+    // Interleaved with the seeded files by modified time.
+    STRESS_FILES.forEach((file, index) => {
+      docs.push({
+        type: 'document',
+        id: `doc-stress-${file.fileType}`,
+        name: file.name,
+        fileType: file.fileType,
+        ownerId: file.owner ?? ALICE_ID,
+        updatedAt: minsAgo(2 + index * 3),
+        createdAt: minsAgo(500 + index),
+      });
+    });
+  }
+
   return docs;
 }
 
@@ -300,6 +567,30 @@ function DriveRedesignFixture() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, enabled: false } },
   });
+  // With `?signedIn` the viewer is signed in, so Share opens instead of
+  // asking to log in. The real sidebar's folder menus read the same viewer:
+  // they offer Rename and New subfolder only to the folder's owner. No
+  // session exists, and tests abort every service call.
+  if (params.has('signedIn') || realSidebar) {
+    const viewer: UserInfoData = {
+      id: ALICE_ID,
+      userId: ALICE_ID,
+      authenticated: true,
+      permissions: [],
+      email: '',
+      name: null,
+      licenseStatus: 'inactive',
+      tutorialComplete: true,
+      isAgent: false,
+      group: null,
+      hasChromeExt: false,
+      hasTrialed: false,
+      aiDataConsent: false,
+      referralCode: '',
+      createdAt: undefined,
+    };
+    queryClient.setQueryData(authKeys.userInfo.queryKey, viewer);
+  }
   const router = createSplitRouter({
     routes: {
       definitions: [
@@ -339,6 +630,18 @@ function DriveRedesignFixture() {
       ownerId: ALICE_ID,
       parentFolderId: 'folder-product',
     },
+    ...manyIndexes().map(
+      (i): DriveTrashItem => ({
+        id: `trash-many-${i}`,
+        itemType: 'document',
+        name: `Old Draft #${padded(i)}.md`,
+        fileType: 'md',
+        deletedAt: minsAgo(20 + i),
+        updatedAt: minsAgo(40 + i),
+        ownerId: ALICE_ID,
+        parentFolderId: null,
+      })
+    ),
   ]);
   const [favorites, setFavorites] = createSignal<Favorite[]>([
     {
@@ -348,6 +651,15 @@ function DriveRedesignFixture() {
       sortOrder: 0,
       createdAt: minsAgo(10),
     },
+    ...manyIndexes().map(
+      (i): Favorite => ({
+        entityId: `doc-archive-${i}`,
+        entityType: 'document',
+        fileType: 'md',
+        sortOrder: i,
+        createdAt: minsAgo(10 + i),
+      })
+    ),
   ]);
   const [openedLog, setOpenedLog] = createSignal<string[]>([]);
 
@@ -444,7 +756,8 @@ function DriveRedesignFixture() {
         ? docs()
         : docs().filter((doc) => 'ownerId' in doc && doc.ownerId === ALICE_ID);
     }
-    if (location.tab === 'recent') return docs().slice(0, 8);
+    if (location.tab === 'recent')
+      return docs().slice(0, MANY_ITEMS ? 8 + MANY_COUNT : 8);
     return [];
   };
 
@@ -467,20 +780,73 @@ function DriveRedesignFixture() {
       .map((entity) => ({ kind: 'entity' as const, id: entity.id, entity }));
   };
 
-  const mainItems = createMemo(() =>
-    buildItemsFor(
+  // Shared with me (All) reads one paged query per section, as the data
+  // source does: Shared directly lists one row a page, Team & Channels the
+  // rest at once. `?sharedFail` fails Shared directly's first read until its
+  // Try again.
+  const readsSharedSections = () => {
+    const current = rawState();
+    return (
+      current.location.kind === 'tab' &&
+      current.location.tab === 'shared' &&
+      driveShareScopeFromFacet(current.facets[DRIVE_SHARE_SOURCE_FACET_ID]) ===
+        'all' &&
+      !current.search.trim()
+    );
+  };
+  const DIRECT_SECTION_IDS = ['doc-shared-direct', 'doc-shared-dm'];
+  const [directPages, setDirectPages] = createSignal(1);
+  const directListed = () => DIRECT_SECTION_IDS.slice(0, directPages());
+  const [directFailed, setDirectFailed] = createSignal(
+    params.has('sharedFail')
+  );
+  const sharedSections: readonly DriveSharedSection[] = [
+    {
+      scope: 'direct',
+      has: (id) => !directFailed() && directListed().includes(id),
+      hasMore: () =>
+        !directFailed() && directPages() < DIRECT_SECTION_IDS.length,
+      isLoading: () => false,
+      isLoadingMore: () => false,
+      failed: directFailed,
+      loadMore: async () => {
+        if (directFailed()) setDirectFailed(false);
+        else setDirectPages((pages) => pages + 1);
+      },
+    },
+    {
+      scope: 'team_or_channel',
+      has: (id) => !DIRECT_SECTION_IDS.includes(id),
+      hasMore: () => false,
+      isLoading: () => false,
+      isLoadingMore: () => false,
+      failed: () => false,
+      loadMore: async () => {},
+    },
+  ];
+
+  const mainItems = createMemo(() => {
+    const items = buildItemsFor(
       rawState().location,
       rawState().search,
       rawState().facets,
       rawState().scope
-    )
-  );
+    );
+    if (!readsSharedSections()) return items;
+    return items.filter(
+      (item) =>
+        !DIRECT_SECTION_IDS.includes(item.id) ||
+        (!directFailed() && directListed().includes(item.id))
+    );
+  });
 
   const source: DriveListSource = {
     items: mainItems,
     isLoading: () => false,
     isFetching: () => false,
     isLoadingMore: () => false,
+    sharedSections: () => (readsSharedSections() ? sharedSections : undefined),
+    // Sections page on their own, as in the data source.
     hasMore: () => false,
     hasData: () => true,
     error: () => undefined,
@@ -542,11 +908,13 @@ function DriveRedesignFixture() {
   };
 
   const preferences = createDriveViewPreferences();
-  const inlineEdit = createDriveInlineEdit();
-  const [selectedEntities, setSelectedEntities] = createSignal<EntityData[]>(
-    []
+  const locationKey = createMemo(() =>
+    driveLocationKey(state.value().location)
   );
-  let clearSelectionHandler: (() => void) | undefined;
+  const inlineEdit = createDriveInlineEdit({
+    visit: createMemo(on(locationKey, () => ({}))),
+  });
+  const activeSelection = createDriveActiveSelection();
   let focusSearchHandler: (() => void) | undefined;
 
   const undo = createDriveUndoManager({
@@ -679,6 +1047,24 @@ function DriveRedesignFixture() {
   let createdSeq = 1;
   const host: DriveRedesignHostActions = {
     createFolderInline: async (name, parentId) => {
+      // Lists the folder under a temporary id while the write runs, as the
+      // real host's optimistic overlay does.
+      const tempId = `${OPTIMISTIC_FOLDER_ID_PREFIX}${createdSeq}`;
+      setFolders((prev) => [
+        ...prev,
+        {
+          id: tempId,
+          name: name.trim(),
+          parentId,
+          userId: ALICE_ID,
+          createdAt: minsAgo(0),
+          updatedAt: minsAgo(0),
+        },
+      ]);
+      const failed = await shouldFailInlineCommit();
+      if (!failed) await holdInlineCreate();
+      setFolders((prev) => prev.filter((folder) => folder.id !== tempId));
+      if (failed) return undefined;
       const id = `folder-created-${createdSeq++}`;
       setFolders((prev) => [
         ...prev,
@@ -695,6 +1081,8 @@ function DriveRedesignFixture() {
     },
     openCreateFolderWithFiles: () => {},
     renameEntityInline: async (entity, nextName) => {
+      await holdRename();
+      if (await shouldFailInlineCommit()) return false;
       const previousName = entity.name;
       if (entity.type === 'project') {
         setFolders((prev) =>
@@ -807,8 +1195,18 @@ function DriveRedesignFixture() {
       setFavorites((prev) => prev.filter((f) => f.entityId !== fav.entityId));
     },
     duplicateEntities: async () => {},
-    shareEntities: () => {},
-    copyLink: async () => {},
+    shareEntities: (entities) => {
+      window.driveShareCalls = [
+        ...(window.driveShareCalls ?? []),
+        entities.map((entity) => entity.id),
+      ];
+    },
+    copyLink: async (entity) => {
+      window.driveCopyLinkCalls = [
+        ...(window.driveCopyLinkCalls ?? []),
+        entity.id,
+      ];
+    },
     createNewItem: (blockName) => {
       const id = `doc-created-${createdSeq++}`;
       setDocs((prev) => [
@@ -886,16 +1284,10 @@ function DriveRedesignFixture() {
     const loc = state.value().location;
     return loc.kind === 'tab' && loc.tab === 'starred';
   };
-  const isRecent = () => {
-    const loc = state.value().location;
-    return loc.kind === 'tab' && loc.tab === 'recent';
-  };
   const startInlineFolder = () => {
-    const mode = preferences.viewMode();
     inlineEdit.startCreateFolder({
       parentId: state.projectId() ?? null,
-      surface:
-        mode === 'grid' ? 'grid' : mode === 'columns' ? 'columns' : 'list',
+      surface: preferences.viewMode(),
     });
   };
 
@@ -905,327 +1297,375 @@ function DriveRedesignFixture() {
         <EmailLinksContextProvider>
           <SplitRouter.Root router={router}>
             <SplitRouter.Scope pane={router.panes()[0]!}>
-              <TagSetsProvider tagSets={() => []}>
+              <TagSetsProvider tagSets={() => FIXTURE_TAG_SETS}>
                 <DragDropProvider>
                   <DragDropSensors />
                   <KnownFoldersProvider value={knownFolders}>
-                    <SplitPanelContext.Provider value={panel}>
-                      <DriveProvider
-                        value={{
-                          state,
-                          source,
-                          list,
-                          sidebar,
-                          actions,
-                          tutorials: () => [],
-                          redesignEnabled: () => true,
-                        }}
-                      >
-                        <DriveRedesignProvider
-                          value={{
-                            preferences,
-                            inlineEdit,
-                            undo,
-                            trash: trashSource,
-                            host,
-                            today: startOfDay(new Date()),
-                            agents: {
-                              myAgents: () => [
-                                {
-                                  userId: AGENT_ID,
-                                  teamId: 'team-1',
-                                  name: 'Research Agent',
-                                  createdBy: ALICE_ID,
-                                  createdAt: minsAgo(500),
-                                  jobDescription: 'Research',
-                                  personality: 'Direct',
-                                  status: 'running',
-                                },
-                              ],
-                              teamAgents: () => [
-                                {
-                                  userId: AGENT_ID,
-                                  teamId: 'team-1',
-                                  name: 'Research Agent',
-                                  createdBy: ALICE_ID,
-                                  createdAt: minsAgo(500),
-                                  jobDescription: 'Research',
-                                  personality: 'Direct',
-                                  status: 'running',
-                                },
-                              ],
-                              myAgentIds: () => [AGENT_ID],
-                              teamAgentIds: () => [AGENT_ID],
-                              hasTeamAgents: () => true,
-                            },
-                            shareProvenance: (() => {
-                              const entries = new Map<
-                                string,
-                                DriveShareProvenance
-                              >([
-                                [
-                                  driveShareProvenanceKey(
-                                    'document',
-                                    'doc-shared-direct'
-                                  ),
-                                  {
-                                    entityType: 'document',
-                                    entityId: 'doc-shared-direct',
-                                    kind: 'direct',
-                                  },
-                                ],
-                                [
-                                  driveShareProvenanceKey(
-                                    'document',
-                                    'doc-shared-dm'
-                                  ),
-                                  {
-                                    entityType: 'document',
-                                    entityId: 'doc-shared-dm',
-                                    kind: 'dm',
-                                    channelId: 'dm-bob',
-                                  },
-                                ],
-                                [
-                                  driveShareProvenanceKey(
-                                    'document',
-                                    'doc-shared-channel'
-                                  ),
-                                  {
-                                    entityType: 'document',
-                                    entityId: 'doc-shared-channel',
-                                    kind: 'channel',
-                                    channelId: 'ch-eng',
-                                    channelName: 'engineering',
-                                  },
-                                ],
-                                [
-                                  driveShareProvenanceKey(
-                                    'document',
-                                    'doc-shared-sla'
-                                  ),
-                                  {
-                                    entityType: 'document',
-                                    entityId: 'doc-shared-sla',
-                                    kind: 'team',
-                                    teamId: 'team-1',
-                                    teamName: 'Acme Core',
-                                  },
-                                ],
-                                [
-                                  driveShareProvenanceKey(
-                                    'project',
-                                    'folder-partner'
-                                  ),
-                                  {
-                                    entityType: 'project',
-                                    entityId: 'folder-partner',
-                                    kind: 'channel',
-                                    channelId: 'ch-partners',
-                                    channelName: 'partnerships',
-                                  },
-                                ],
-                              ]);
-                              return {
-                                byKey: () => entries,
-                                get: (entity: { type: string; id: string }) =>
-                                  entries.get(
-                                    driveShareProvenanceKey(
-                                      entity.type,
-                                      entity.id
-                                    )
-                                  ),
-                                isLoading: () => false,
-                                hasError: () => false,
-                                refresh: () => {},
-                              };
-                            })(),
-                            createFolderContents,
-                            selectedEntities,
-                            setSelectedEntities,
-                            clearActiveSelection: () =>
-                              clearSelectionHandler?.(),
-                            registerClearSelection: (handler) => {
-                              clearSelectionHandler = handler;
-                              return () => {
-                                if (clearSelectionHandler === handler) {
-                                  clearSelectionHandler = undefined;
-                                }
-                              };
-                            },
-                            focusSearch: () => focusSearchHandler?.(),
-                            registerFocusSearch: (handler) => {
-                              focusSearchHandler = handler;
-                              return () => {
-                                if (focusSearchHandler === handler) {
-                                  focusSearchHandler = undefined;
-                                }
-                              };
-                            },
-                          }}
-                        >
-                          <div
-                            ref={(el) => attachGlobalDOMScope(el)}
-                            data-ask-ai-calls={askAiCalls()}
-                            class="flex h-screen w-screen overflow-hidden bg-page text-ink"
+                    <GlobalAppStateProvider
+                      // Item menus read who the viewer muted and unread
+                      // notifications; the sidebar listens for new ones.
+                      notificationSource={
+                        {
+                          mutedEntities: () => [],
+                          notificationsByEntity: () => ({}),
+                          subscribe: () => () => {},
+                        } as unknown as NotificationSource
+                      }
+                      blockOrchestrator={{} as BlockOrchestrator}
+                    >
+                      <MutationUndoProvider>
+                        <SplitPanelContext.Provider value={panel}>
+                          <DriveProvider
+                            value={{
+                              state,
+                              source,
+                              list,
+                              sidebar,
+                              actions,
+                              tutorials: () => [],
+                              redesignEnabled: () => true,
+                            }}
                           >
-                            <div
-                              id="fixture-main"
-                              ref={attachSplit}
-                              class="flex size-full min-h-0 min-w-0 flex-1 overflow-hidden"
+                            <DriveRedesignProvider
+                              value={{
+                                preferences,
+                                inlineEdit,
+                                undo,
+                                trash: trashSource,
+                                host,
+                                userName: (userId) =>
+                                  userId === BOB_ID ? 'Bob Rivera' : '',
+                                today: startOfDay(new Date()),
+                                agents: {
+                                  myAgents: () => [
+                                    {
+                                      userId: AGENT_ID,
+                                      teamId: 'team-1',
+                                      name: 'Research Agent',
+                                      createdBy: ALICE_ID,
+                                      createdAt: minsAgo(500),
+                                      jobDescription: 'Research',
+                                      personality: 'Direct',
+                                      status: 'running',
+                                    },
+                                  ],
+                                  teamAgents: () => [
+                                    {
+                                      userId: AGENT_ID,
+                                      teamId: 'team-1',
+                                      name: 'Research Agent',
+                                      createdBy: ALICE_ID,
+                                      createdAt: minsAgo(500),
+                                      jobDescription: 'Research',
+                                      personality: 'Direct',
+                                      status: 'running',
+                                    },
+                                  ],
+                                  myAgentIds: () => [AGENT_ID],
+                                  teamAgentIds: () => [AGENT_ID],
+                                  hasTeamAgents: () => true,
+                                },
+                                shareProvenance: (() => {
+                                  const entries = new Map<
+                                    string,
+                                    DriveShareProvenance
+                                  >([
+                                    [
+                                      driveShareProvenanceKey(
+                                        'document',
+                                        'doc-shared-direct'
+                                      ),
+                                      {
+                                        entityType: 'document',
+                                        entityId: 'doc-shared-direct',
+                                        kind: 'direct',
+                                      },
+                                    ],
+                                    [
+                                      driveShareProvenanceKey(
+                                        'document',
+                                        'doc-shared-dm'
+                                      ),
+                                      {
+                                        entityType: 'document',
+                                        entityId: 'doc-shared-dm',
+                                        kind: 'dm',
+                                        channelId: 'dm-bob',
+                                      },
+                                    ],
+                                    [
+                                      driveShareProvenanceKey(
+                                        'document',
+                                        'doc-shared-channel'
+                                      ),
+                                      {
+                                        entityType: 'document',
+                                        entityId: 'doc-shared-channel',
+                                        kind: 'channel',
+                                        channelId: 'ch-eng',
+                                        channelName: 'engineering',
+                                      },
+                                    ],
+                                    [
+                                      driveShareProvenanceKey(
+                                        'document',
+                                        'doc-shared-group-chat'
+                                      ),
+                                      {
+                                        entityType: 'document',
+                                        entityId: 'doc-shared-group-chat',
+                                        kind: 'channel',
+                                        channelId: 'ch-group-offsite',
+                                        channelName: null,
+                                      },
+                                    ],
+                                    [
+                                      driveShareProvenanceKey(
+                                        'document',
+                                        'doc-shared-sla'
+                                      ),
+                                      {
+                                        entityType: 'document',
+                                        entityId: 'doc-shared-sla',
+                                        kind: 'team',
+                                        teamId: 'team-1',
+                                        teamName: 'Acme Core',
+                                      },
+                                    ],
+                                    [
+                                      driveShareProvenanceKey(
+                                        'project',
+                                        'folder-partner'
+                                      ),
+                                      {
+                                        entityType: 'project',
+                                        entityId: 'folder-partner',
+                                        kind: 'channel',
+                                        channelId: 'ch-partners',
+                                        channelName: 'partnerships',
+                                      },
+                                    ],
+                                  ]);
+                                  return {
+                                    byKey: () => entries,
+                                    get: (entity: {
+                                      type: string;
+                                      id: string;
+                                    }) =>
+                                      entries.get(
+                                        driveShareProvenanceKey(
+                                          entity.type,
+                                          entity.id
+                                        )
+                                      ),
+                                    isLoading: () => false,
+                                    hasError: () => false,
+                                    refresh: () => {},
+                                  };
+                                })(),
+                                createFolderContents,
+                                ...activeSelection,
+                                focusSearch: () => focusSearchHandler?.(),
+                                registerFocusSearch: (handler) => {
+                                  focusSearchHandler = handler;
+                                  return () => {
+                                    if (focusSearchHandler === handler) {
+                                      focusSearchHandler = undefined;
+                                    }
+                                  };
+                                },
+                              }}
                             >
-                              <Show
-                                when={isMobileFixture}
-                                fallback={
-                                  <ViewShell.Root
-                                    contentLayout="collection"
-                                    asidePreferenceKey="documents"
-                                    aside={{ preserveDuringResize: false }}
-                                    main={{ preferredWidth: 680 }}
-                                  >
-                                    <ViewShell.Aside>
-                                      <nav
-                                        aria-label="Drive views"
-                                        class="flex h-full flex-col gap-1 border-r border-edge-muted bg-panel p-3 text-sm"
-                                      >
-                                        <button
-                                          type="button"
-                                          class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
-                                          onClick={() =>
-                                            state.selectTab('owned')
-                                          }
-                                        >
-                                          My Drive
-                                        </button>
-                                        <button
-                                          type="button"
-                                          class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
-                                          onClick={() =>
-                                            state.selectTab('recent')
-                                          }
-                                        >
-                                          Recent
-                                        </button>
-                                        <button
-                                          type="button"
-                                          class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
-                                          onClick={() =>
-                                            state.selectTab('shared')
-                                          }
-                                        >
-                                          Shared with me
-                                        </button>
-                                        <button
-                                          type="button"
-                                          class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
-                                          onClick={() =>
-                                            state.selectTab('starred')
-                                          }
-                                        >
-                                          Starred
-                                        </button>
-                                        <button
-                                          type="button"
-                                          class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
-                                          onClick={() =>
-                                            state.selectTab('trash')
-                                          }
-                                        >
-                                          Trash
-                                        </button>
-                                        <div class="mt-3 px-2.5 text-xs font-semibold text-ink-muted">
-                                          Folders
-                                        </div>
-                                        <For
-                                          each={folders().filter(
-                                            (f) =>
-                                              !f.parentId &&
-                                              f.userId === ALICE_ID
-                                          )}
-                                        >
-                                          {(folder) => (
-                                            <button
-                                              type="button"
-                                              class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
-                                              onClick={() =>
-                                                state.selectFolder(folder.id)
-                                              }
-                                            >
-                                              {folder.name}
-                                            </button>
-                                          )}
-                                        </For>
-                                      </nav>
-                                    </ViewShell.Aside>
-                                    <CollectionPanes
-                                      hasDetail={false}
-                                      list={
-                                        <div class="flex size-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
-                                          <DriveRedesignHeader
-                                            onStartInlineFolder={
-                                              startInlineFolder
-                                            }
-                                          />
-                                          <ViewShell.Content>
-                                            <div class="flex size-full min-h-0 min-w-0 flex-row overflow-hidden">
-                                              <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-                                                <Switch>
-                                                  <Match when={isTrash()}>
-                                                    <DriveRedesignTrash />
-                                                  </Match>
-                                                  <Match when={isStarred()}>
-                                                    <DriveRedesignStarred />
-                                                  </Match>
-                                                  <Match
-                                                    when={
-                                                      preferences.viewMode() ===
-                                                        'columns' && !isRecent()
-                                                    }
-                                                  >
-                                                    <DriveRedesignColumns />
-                                                  </Match>
-                                                  <Match
-                                                    when={
-                                                      preferences.viewMode() ===
-                                                      'grid'
-                                                    }
-                                                  >
-                                                    <DriveRedesignGrid
-                                                      onStartInlineFolder={
-                                                        startInlineFolder
-                                                      }
-                                                    />
-                                                  </Match>
-                                                  <Match when={true}>
-                                                    <DriveRedesignList
-                                                      onStartInlineFolder={
-                                                        startInlineFolder
-                                                      }
-                                                    />
-                                                  </Match>
-                                                </Switch>
-                                              </div>
-                                            </div>
-                                          </ViewShell.Content>
-                                        </div>
-                                      }
-                                    >
-                                      {null}
-                                    </CollectionPanes>
-                                  </ViewShell.Root>
-                                }
+                              <div
+                                ref={(el) => attachGlobalDOMScope(el)}
+                                data-ask-ai-calls={askAiCalls()}
+                                class="flex h-screen w-screen overflow-hidden bg-page text-ink"
                               >
-                                <DriveRedesignMobileWorkspace />
-                              </Show>
-                            </div>
-                            <div data-testid="opened-log" class="sr-only">
-                              {openedLog().join('|')}
-                            </div>
-                            <ImperativeDialogHost />
-                          </div>
-                        </DriveRedesignProvider>
-                      </DriveProvider>
-                    </SplitPanelContext.Provider>
+                                {/* The shell's Back control, for tests that
+                                    hold Drive's own Back to its look. */}
+                                <Show when={params.has('backReference')}>
+                                  <div
+                                    data-testid="split-back-reference"
+                                    class="fixed bottom-2 left-2 z-50"
+                                  >
+                                    <SplitBackButton onBack={() => {}} />
+                                  </div>
+                                </Show>
+                                <div
+                                  id="fixture-main"
+                                  ref={attachSplit}
+                                  class="flex size-full min-h-0 min-w-0 flex-1 overflow-hidden"
+                                >
+                                  <Show
+                                    when={isMobileFixture}
+                                    fallback={
+                                      <ViewShell.Root
+                                        contentLayout="collection"
+                                        asidePreferenceKey="documents"
+                                        aside={{ preserveDuringResize: false }}
+                                        main={{ preferredWidth: 680 }}
+                                      >
+                                        <ViewShell.Aside>
+                                          <Show
+                                            when={!realSidebar}
+                                            fallback={
+                                              <DriveRedesignSidebar
+                                                onStartInlineFolder={
+                                                  startInlineFolder
+                                                }
+                                              />
+                                            }
+                                          >
+                                            <nav
+                                              aria-label="Drive views"
+                                              class="flex h-full flex-col gap-1 border-r border-edge-muted bg-panel p-3 text-sm"
+                                            >
+                                              <button
+                                                type="button"
+                                                class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
+                                                onClick={() =>
+                                                  state.selectTab('owned')
+                                                }
+                                              >
+                                                My Drive
+                                              </button>
+                                              <button
+                                                type="button"
+                                                class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
+                                                onClick={() =>
+                                                  state.selectTab('recent')
+                                                }
+                                              >
+                                                Recent
+                                              </button>
+                                              <button
+                                                type="button"
+                                                class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
+                                                onClick={() =>
+                                                  state.selectTab('shared')
+                                                }
+                                              >
+                                                Shared with me
+                                              </button>
+                                              <button
+                                                type="button"
+                                                class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
+                                                onClick={() =>
+                                                  state.selectTab('starred')
+                                                }
+                                              >
+                                                Starred
+                                              </button>
+                                              <button
+                                                type="button"
+                                                class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
+                                                onClick={() =>
+                                                  state.selectTab('trash')
+                                                }
+                                              >
+                                                Trash
+                                              </button>
+                                              <div class="mt-3 px-2.5 text-xs font-semibold text-ink-muted">
+                                                Folders
+                                              </div>
+                                              <For
+                                                each={folders().filter(
+                                                  (f) =>
+                                                    !f.parentId &&
+                                                    f.userId === ALICE_ID
+                                                )}
+                                              >
+                                                {(folder) => (
+                                                  <button
+                                                    type="button"
+                                                    class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
+                                                    onClick={() =>
+                                                      state.selectFolder(
+                                                        folder.id
+                                                      )
+                                                    }
+                                                  >
+                                                    {folder.name}
+                                                  </button>
+                                                )}
+                                              </For>
+                                            </nav>
+                                          </Show>
+                                        </ViewShell.Aside>
+                                        <CollectionPanes
+                                          hasDetail={false}
+                                          list={
+                                            <div class="flex size-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
+                                              <DriveRedesignHeader
+                                                onStartInlineFolder={
+                                                  startInlineFolder
+                                                }
+                                              />
+                                              <ViewShell.Content>
+                                                <div class="flex size-full min-h-0 min-w-0 flex-row overflow-hidden">
+                                                  <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                                                    <DriveCreateContextMenu
+                                                      disabled={
+                                                        isTrash() || isStarred()
+                                                      }
+                                                      onStartInlineFolder={
+                                                        startInlineFolder
+                                                      }
+                                                    >
+                                                      <Switch>
+                                                        <Match when={isTrash()}>
+                                                          <DriveRedesignTrash />
+                                                        </Match>
+                                                        <Match
+                                                          when={isStarred()}
+                                                        >
+                                                          <DriveRedesignStarred />
+                                                        </Match>
+                                                        <Match
+                                                          when={
+                                                            preferences.viewMode() ===
+                                                            'grid'
+                                                          }
+                                                        >
+                                                          <DriveRedesignGrid
+                                                            onStartInlineFolder={
+                                                              startInlineFolder
+                                                            }
+                                                          />
+                                                        </Match>
+                                                        <Match when={true}>
+                                                          <DriveRedesignList
+                                                            onStartInlineFolder={
+                                                              startInlineFolder
+                                                            }
+                                                          />
+                                                        </Match>
+                                                      </Switch>
+                                                    </DriveCreateContextMenu>
+                                                  </div>
+                                                </div>
+                                              </ViewShell.Content>
+                                            </div>
+                                          }
+                                        >
+                                          {null}
+                                        </CollectionPanes>
+                                      </ViewShell.Root>
+                                    }
+                                  >
+                                    <DriveRedesignMobileWorkspace />
+                                  </Show>
+                                </div>
+                                <div data-testid="opened-log" class="sr-only">
+                                  {openedLog().join('|')}
+                                </div>
+                                <ImperativeDialogHost />
+                              </div>
+                            </DriveRedesignProvider>
+                          </DriveProvider>
+                        </SplitPanelContext.Provider>
+                      </MutationUndoProvider>
+                    </GlobalAppStateProvider>
                   </KnownFoldersProvider>
                 </DragDropProvider>
               </TagSetsProvider>

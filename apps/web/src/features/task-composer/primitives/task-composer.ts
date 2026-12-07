@@ -74,7 +74,7 @@ import {
   TASK_TEMPLATE_CONTEXTUAL_PROPERTY_IDS,
   templateContextualIds,
 } from '../property-defaults';
-import { initialTaskDraft } from './initial-draft';
+import { initialTaskDraft, titleTakesFocus } from './initial-draft';
 import { showTaskCreatedToast } from './taskCreatedToast';
 import { createTaskTemplateDates } from './template-dates';
 import {
@@ -942,13 +942,11 @@ export function createTaskComposer(
     setTitleEditorRoot: (el: HTMLDivElement) => {
       titleEditorRoot = el;
     },
-    /**
-     * Whether the title takes focus as the composer opens. Always on touch,
-     * where the opening tap raised the keyboard for it
-     * (`NEW_TASK_TITLE_SELECTOR`); elsewhere a title that already has
-     * text (a task started from an email) waits for the user.
-     */
-    autofocusTitle: isTouchDevice() || !title().trim(),
+    /** Whether the title takes focus as the composer opens. */
+    autofocusTitle: titleTakesFocus(
+      { title: title(), isDraftLoaded: initialState.isDraftLoaded },
+      isTouchDevice()
+    ),
     createEditorConfig,
     portalScope,
     isPopover: host.isPopover,

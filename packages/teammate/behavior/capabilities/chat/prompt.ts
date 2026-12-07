@@ -27,12 +27,22 @@ export const passedOnNote = (message: Queued): string =>
 /** The request for one conversation: what to do, the messages, and the conversation's recent history. */
 export const replyPrompt = (
   { messages }: Conversation,
-  recent: readonly Entry[]
+  recent: readonly Entry[],
+  /** Summaries of this conversation's calls in the last day. */
+  calls: readonly string[] = []
 ): string =>
   [
     replyRequest,
     section('Messages to consider', messages.map(promptMessage)),
     section('Recent history of this conversation', recent),
+    ...(calls.length === 0
+      ? []
+      : [
+          [
+            '## Calls in this conversation',
+            ...calls.map((call) => `- ${call}`),
+          ].join('\n'),
+        ]),
   ].join('\n\n');
 
 /** The task the agent hands itself when a reply run died before answering. */

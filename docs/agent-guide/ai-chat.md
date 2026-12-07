@@ -509,8 +509,11 @@ the shimmer.
   the top of the section showing the agent's face and its name as it is typed
   (**New agent** until named) and "Not added yet". Add replaces the creator
   with the agent's DM in the same pane, and the row then opens that DM until
-  the teammate's own row has it; a reload of the draft shows the Agents view
-  without it. The section's count leaves out agents not added yet. On a
+  the teammate's own row has it. The draft is UI state only, never saved:
+  leaving the creator without Add ends it and its row, so does the row's X
+  (**Dismiss <name>**), and a reload shows the Agents view without it.
+  Opening the creator closes a teammate's screen split left open beside the
+  last DM. The section's count leaves out agents not added yet. On a
   phone the section heads the Agents list and its rows and `+` open the DM,
   or the creator, as a page; for a viewer who can invite, that `+` is the
   list's one create control (no **New agent** bubble beside it). Teammates' DMs are listed here,
@@ -640,6 +643,24 @@ the shimmer.
   **Clear filters**; runs of routines with it on are always listed. Every
   routine run keeps its clock icon in the desktop row. The list starts without
   hidden runs each time the Agents view opens.
+- Every agent composer (a session, its split block, Home and new
+  conversations, on desktop and phone) shows AI usage beside the model
+  control: a ring that fills with the month's usage (Settings → Usage's
+  **Monthly limit**), turning warning-colored when a fifth of the allowance
+  or less is left to use (the credit balance counts as left, and with
+  automatic reload on, below its monthly limit, usage never reads low) and
+  failure-colored when usage is out. Its tooltip gives the percentage and the
+  reset date; pressing it opens Settings → Usage. While usage is low or out,
+  a plain line above the composer (no pill or background, on the phone's
+  floating Agents composer too) says "You've used 85% of your monthly limit"
+  or "Out of AI credits", with **View usage**. It never wraps: where that
+  doesn't fit on one line it says **Low usage** or **Out of usage**, and drops
+  **View usage** only when even that doesn't fit beside it. Unlimited
+  plans show neither. Usage is live: the server pushes the signed-in user's
+  own summary whenever it changes (their own or a teammate's spending on a
+  shared team account, credits, billing settings, plan, the month's reset)
+  over the `aiUsageUpdates` subscription, and the app reads the summary
+  again after the realtime socket reconnects.
 - The agent composer's **+ (Add)** menu offers **Add photos**, **Add files**,
   **Add from library** (`@` references), and **Use a skill** (`/`; sessions show
   **Skills & commands**). Desktop uses a scrollable menu; phones use a bottom
@@ -706,7 +727,7 @@ the shimmer.
   resumed after the change) runs on its replacement: Haiku 4.5 on Haiku 5.5,
   GPT-6.1 Sol, GPT-5.6 and GPT-5.5 on GPT-6.2 Sol, the minis on GPT-6 Luna,
   and Gemini 3.8 Flash on Gemini 4 Hydrogen
-  (`chat::domain::models::RETIRED_MODELS`, mirrored by the web's
+  (`ai_chat_core::models::RETIRED_MODELS`, mirrored by the web's
   `RETIRED_MODELS`).
   Selecting a model here selects
   the default runtime and applies that model to the next send, hiding the repository controls while keeping the mode bar visible.
@@ -894,7 +915,7 @@ the shimmer.
   This works in herdr 0.9 and in the herdr app (herdr-core, which names its `hc` in each terminal's `HC_BIN`),
   where session tabs open in macrod's space. Under herdr-core, Codex reports no
   status, so its permission prompts must be answered in Herdr; see "Herdr
-  versions" in `crates/coding_agent_worker/README.md`.
+  versions" in `crates/ai/teammates/macrod/README.md`.
   Native Herdr sessions offer `/compact`, `/init`, and `/fast` in the slash menu;
   Codex also offers `/ultrafast`. Macro confirms delivery of speed commands;
   check their result and any confirmation in Herdr. For Claude, use `/fast on`
@@ -1809,6 +1830,37 @@ who has prompted or answered the session also receive an `agent_session_waiting_
 notification (inbox, browser, and iOS push) when the question is asked; it stays until
 marked done.
 
+## Notification settings for one agent session
+
+Behind `enable-agent-session-notification-settings` (on in local development;
+`VITE_ENABLE_AGENT_SESSION_NOTIFICATION_SETTINGS` overrides it), a session's
+entity menu (right-click its row in the Agents list or Home, or the open
+session's title menu caret) has **Notification settings**, in a group of its
+own between separators, with the current choice under its name. On a phone the
+row's long-press sheet and the session title menu drill into the same choices,
+with the current choice at the end of the row. It is one choice, for you alone:
+
+- **Everything** (the default): turn ends (`agent_session_settled`), questions
+  (`agent_session_waiting_for_input`, which includes tool calls held for your
+  approval) and pings that link to the session.
+- **Only when it needs me**: questions and pings, no turn ends.
+- **Custom settings…**: a dialog (on a phone, a page of toggling rows) with
+  **Finished a turn**, **Waiting for input** and **Pings**; the choice reads
+  Custom whenever the boxes match no preset.
+- **Nothing**: no notifications from the session, with no duration.
+
+Settings only narrow what notifies: a type off in Settings → Notifications
+stays off, and agent sessions have no Mute entry. Other sessions, and other
+people's notifications from this one, are unaffected. To verify, choose **Only
+when it needs me** on a session, prompt it and let the turn end: no `agent_session_settled` row reaches the inbox, while an
+`/ask` question in the same session still does. The choice is stored on the
+server (`GET /notification_settings/agent_sessions` lists them, `PUT
+/notification_settings/agent_sessions/{session_id}` sets one, for a session
+you can see; any other answers 404), so it shows the same after a reload or on
+another device. The entry stays disabled while the settings load or while a
+change from any menu is saving. Programs read and set it with
+`AgentSession.notificationSettings()` and `setNotificationSettings()`.
+
 ## Tool calls waiting for the session owner
 
 Account-using session tools require an explicit `acting_as` choice. The agent
@@ -2178,7 +2230,9 @@ Sessions also support **Share** from entity list menus and the entity sharing
 shortcut; with several list rows selected, list **Share** opens the bulk dialog
 in [Entity action dialogs](navigation.md#entity-action-dialogs) instead.
 **People with access** lists the owner and shared conversations;
-the owner can change or remove a conversation's access. When that list holds
+the owner can change or remove a conversation's access. On desktop, hover or
+focus a group conversation's shortened name to see its participants in a compact,
+wrapping tooltip with commas between names. When that list holds
 nobody but the owner — what a participant who cannot read the other grants
 sees — the section is titled **Owner** instead. **Link sharing** offers
 None / Public / Team and an access level. **Team access** shares directly with
@@ -2522,7 +2576,7 @@ must stay hidden; subsequent live messages must still appear.
   shows the agent's rule text as its tooltip. `More options` holds any further
   remembered choices with their full rule text. Native Herdr sessions (Claude
   Code or Codex in herdr) offer `Always allow` for recognized approval
-  dialogs; see `crates/coding_agent_worker/README.md`. Channel Magic Chips expose the same
+  dialogs; see `crates/ai/teammates/macrod/README.md`. Channel Magic Chips expose the same
   approval card in place of their loading state, alongside existing questions.
   Only authenticated users with **Edit** or **Owner** session access may answer;
   bot, harness, and internal-service credentials cannot approve on their behalf.

@@ -1,5 +1,6 @@
 [
   "macro.activity",
+  "macro.agent_approvals",
   "macro.agent_mail",
   "macro.agent_session_lifecycle",
   "macro.agent_session_log",
@@ -22,6 +23,7 @@
   "macro.mentions",
   "macro.messages",
   "macro.notifications",
+  "macro.password_vault",
   "macro.passwords",
   "macro.projects",
   "macro.properties",

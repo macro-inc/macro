@@ -36,8 +36,8 @@ import { queryClient } from '@queries/client';
 import type { CallRecord } from '@service-storage/generated/schemas/callRecord';
 import {
   buildCallTeamSharePayload,
-  fetchCallSharePermission,
   isCallSharedWithTeam,
+  isCallTeamShareable,
   refetchLeftCallRecord,
   setActiveCallEndedCache,
   setActiveCallStartedCache,
@@ -129,6 +129,7 @@ const record = (over: Partial<CallRecord>): CallRecord => ({
   teamShareAccessLevel: null,
   shareWithTeam: false,
   recordingEnabled: true,
+  recordingParts: [],
   ...over,
 });
 
@@ -161,6 +162,29 @@ describe('call team sharing helpers', () => {
       shareWithTeam: false,
       teamShareAccessLevel: null,
     });
+  });
+
+  it('shares imported calls with the team though they have no channel', () => {
+    const imported = record({
+      callId: 'call-imported',
+      channelId: null,
+      source: { provider: 'granola', externalUrl: null },
+    });
+    expect(isCallTeamShareable(imported)).toBe(true);
+    expect(isCallTeamShareable(record({ channelId: null }))).toBe(false);
+
+    const key = callKeys.record(imported.callId).queryKey;
+    queryClient.setQueryData(key, imported);
+    setCallRecordTeamShareCache(imported.callId, true);
+    expect(queryClient.getQueryData<CallRecord>(key)).toMatchObject({
+      shareWithTeam: true,
+      teamShareAccessLevel: 'view',
+    });
+    const shared = { ...imported, shareWithTeam: true };
+    expect(isCallSharedWithTeam(shared)).toBe(true);
+    expect(sharePermissionFromCallRecord(shared).teamShareAccessLevel).toBe(
+      'view'
+    );
   });
 
   it('buildCallTeamSharePayload maps the checkbox to view or an explicit clear', () => {
@@ -201,33 +225,6 @@ describe('call team sharing helpers', () => {
       owner: 'macro|a@test.com',
       teamShareAccessLevel: null,
     });
-  });
-
-  it('fetchCallSharePermission maps a live shared call to view', async () => {
-    const { ok } = await import('neverthrow');
-    callClient.getCallRecord.mockResolvedValue(
-      ok(
-        record({
-          callId: 'call-live',
-          createdBy: 'macro|owner@test.com',
-          isActive: true,
-          shareWithTeam: true,
-          teamShareAccessLevel: null,
-        })
-      )
-    );
-
-    const result = await fetchCallSharePermission('call-live');
-
-    expect(callClient.getCallRecord).toHaveBeenCalledWith('call-live');
-    expect(result.isOk()).toBe(true);
-    if (result.isOk()) {
-      expect(result.value).toEqual({
-        id: 'call-live',
-        owner: 'macro|owner@test.com',
-        teamShareAccessLevel: 'view',
-      });
-    }
   });
 
   it('updateCallTeamShare sets view or an explicit null through the share policy', async () => {

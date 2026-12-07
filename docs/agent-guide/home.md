@@ -1,10 +1,11 @@
 # Home
 
-## Home (desktop) / Notifications (mobile) — `/app/home`
+## Home — `/app/home`
 
-Touch devices render the Inbox as **Notifications**: a floating Signal/Noise
-pill strip with a leading filter drawer (Status and Type), pull-to-refresh,
-and swipe-left to mark done. A swiped row folds away, divider and all, before
+On touch devices an explicit `/app/home` link renders the Inbox as a floating
+Signal/Noise pill strip (the dock's bell opens the separate Notifications
+view, [notifications.md](notifications.md)), with a leading filter drawer
+(Status and Type), pull-to-refresh, and swipe-left to mark done. A swiped row folds away, divider and all, before
 it leaves; a row the feed keeps (the viewer's own work) unfolds again once the
 done settles. The touch list shows no Undo for a done. On touch, Signal is a pure notification feed — the viewer's own
 touched-by-me recents are not merged in; that merge is desktop Home's Signal
@@ -140,12 +141,15 @@ message. Channel names
 prefer the current channel cache, then a matching thread notification's name,
 then **Unknown channel** if neither source has a name. Selecting a
 thread opens that thread in the channel preview; Shift-click opens it in a split.
-A click or Enter gives the conversation's composer focus, and Esc returns to the
-row; see [composer focus and Esc](channels.md#composer-focus-and-esc).
+Enter gives the conversation's composer focus, and Esc returns to the row; a
+click leaves the keyboard on the row; see
+[composer focus and Esc](channels.md#composer-focus-and-esc).
 If the channel is already open in another split or preview, clicking a message
 or reply notification focuses that view and jumps to the specific message,
 without a **Content already open** warning. Verify with two splits and a reply
-in a different thread from the one currently displayed; repeat on touch.
+in a different thread from the one currently displayed; repeat on touch. A
+comment notification for a task or document open in another split does the
+same: that split lands on the comment and highlights it.
 A Home URL containing only the channel `threadId` opens that thread's root,
 not the latest message. Reloading or opening the same URL on touch retains the
 target; an explicit reply `messageId` still takes precedence.
@@ -308,11 +312,13 @@ opening its details should show the expected occurrence. A newer reminder or you
 own later activity can move the row forward, but a calendar sync alone should not.
 
 On mobile, the dock uses the bell icon and **Notifications**
-label; Home is desktop-only. Notifications has no merged own-activity feed or
+label and has no Home button. Notifications has no merged own-activity feed or
 chat starting pane. Opening a row navigates to its entity. On iOS, rows fade
 underneath the filters and status bar using the shared top edge gradient.
-With `enable-unified-notifications` on, the bell opens the unified
-Notifications view instead (see [notifications.md](notifications.md)).
+The bell opens the Notifications view (see
+[notifications.md](notifications.md)). An authenticated visit to the app root
+on a touch device opens Notifications too; an explicit `/app/home` link still
+renders Home's Signal and Noise lists.
 
 Notifications have three lifecycle states: `unseen`, `seen`, and `done`. Active means
 unseen or seen. Viewing must not reopen a done notification; undoing done (`Ctrl+Z`
@@ -379,23 +385,35 @@ routine**), **Mark done** where taking it up finishes it, and **Dismiss**
 (**Stop the run and dismiss** while it runs).
 
 **Run** starts a background run at once (a run that posts or sends something
-says so at the start of its line, and first in the dialog); the row reads
+says so at the start of its line, and first in the dialog), its prompt sent
+after a mention chip for each item the suggestion is about; the row reads
 "Running…", and **Stop** stops the run and keeps the suggestion ("Stopping…"
 until the server opens it again). A finished run stays in place for the
 visit with a green check, the one line its run reported, and **Open**, which
 opens its session; a failed run turns red, and its dialog offers **Retry**.
-**Open chat** opens the composer with a prompt typed, unsent, and **Edit in
-chat** puts a run's prompt there without starting it. **Turn on** saves a
-routine switched on in one click: the row reads "<name> is on" with a green
+**Open chat** opens the composer with a prompt typed, unsent, after the items
+the suggestion is about as mention chips (in Auto, Chat and Code alike), and
+**Edit in chat** puts a run's prompt there the same way without starting it.
+**Turn on** saves a routine switched on in one click: the row reads "<name> is on" with a green
 dot and when it runs, **Edit** and its switch, and a toast offers **View
 routine**. Switched off there, it reads "<name> is off" with a grey dot. A
 To do row names the item it is about, who wrote, whether a reply is drafted,
 and how long it has waited. A reply stays open until the person replies on
-its thread, however often it is opened, and has no **Mark done**. **Open
+its thread, however often it is opened, and has no **Mark done**. A drafted
+reply deleted in Mail, from its composer or the Drafts list, stops showing as
+drafted at once, and one sent from Mail moves its row to Done once delivered,
+without a reload; For you also reads its list each time it opens. **Open
 draft** opens the thread with the draft in its reply composer and a footer
-under it that reads **Drafted by Macro**, links what else the suggestion
-cites, and offers **Rewrite**, which opens the agent composer with the thread
-mentioned and the request typed, unsent. **Mark done** strikes the row
+under it whose **Drafted by Macro** opens For you with that suggestion shown
+first, on Done once it is done (tooltip "Open in For you"). On desktop, when
+another split already shows For you, that split shows the suggestion and takes
+the keyboard, from a click, Enter or Shift-click alike. The suggestion's row
+takes it, so the arrow keys scroll the list on from there. The footer also
+offers **Rewrite**, which opens the agent composer with the thread
+mentioned and the request typed, unsent. When the session sent from it
+finishes, the reply shows the rewritten draft if nobody has typed in it, even
+with the thread left open beside the agent; a reply the person edited keeps
+their text. **Mark done** strikes the row
 through, "Done just now · Stays here until you leave this page" (the Done
 list already holds it), with **Undo** on the row and in a **Marked done**
 toast. With nothing waiting in Today, the page reads **You’re all caught up**

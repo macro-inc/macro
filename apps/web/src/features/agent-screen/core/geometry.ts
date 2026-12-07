@@ -4,8 +4,7 @@
  *
  * Everything here is in CSS pixels of the viewer element. The frame is laid out
  * at its native size (one CSS pixel per guest pixel) and placed with one
- * transform: rotate by quarter turns, scale to fit times the local zoom, centre,
- * then pan. Device pixel ratio does not enter the mapping: pointer events and
+ * transform: scale to fit times the local zoom, centre, then pan. Device pixel ratio does not enter the mapping: pointer events and
  * layout share CSS pixels, and only the transport's backing store cares about
  * it.
  */
@@ -14,25 +13,21 @@ export type Point = { x: number; y: number };
 
 export type Size = { width: number; height: number };
 
-/** Clockwise quarter turns of the frame inside the viewer. */
-export type Rotation = 0 | 90 | 180 | 270;
-
 /** The local viewport: zoom relative to fit (1 = whole frame visible) and pan in CSS px. */
 export type Viewport = { zoom: number; panX: number; panY: number };
 
 export type ViewGeometry = {
   container: Size;
   frame: Size;
-  rotation: Rotation;
 };
 
 export type FrameLayout = {
   /** CSS px per guest px. */
   scale: number;
-  /** Top-left of the rotated, scaled frame in the container. */
+  /** Top-left of the scaled frame in the container. */
   left: number;
   top: number;
-  /** Size of the rotated, scaled frame. */
+  /** Size of the scaled frame. */
   width: number;
   height: number;
 };
@@ -42,21 +37,13 @@ export const MAX_ZOOM = 6;
 
 export const FIT_VIEWPORT: Viewport = { zoom: 1, panX: 0, panY: 0 };
 
-function rotatedFrame(geometry: ViewGeometry): Size {
-  const quarter = geometry.rotation === 90 || geometry.rotation === 270;
-  if (quarter) {
-    return { width: geometry.frame.height, height: geometry.frame.width };
-  }
-  return geometry.frame;
-}
-
 function fitScale(geometry: ViewGeometry): number {
-  const rotated = rotatedFrame(geometry);
-  if (rotated.width <= 0 || rotated.height <= 0) return 0;
+  const { frame } = geometry;
+  if (frame.width <= 0 || frame.height <= 0) return 0;
 
   return Math.min(
-    geometry.container.width / rotated.width,
-    geometry.container.height / rotated.height
+    geometry.container.width / frame.width,
+    geometry.container.height / frame.height
   );
 }
 
@@ -64,10 +51,9 @@ export function layoutFrame(
   geometry: ViewGeometry,
   viewport: Viewport
 ): FrameLayout {
-  const rotated = rotatedFrame(geometry);
   const scale = fitScale(geometry) * viewport.zoom;
-  const width = rotated.width * scale;
-  const height = rotated.height * scale;
+  const width = geometry.frame.width * scale;
+  const height = geometry.frame.height * scale;
 
   return {
     scale,
@@ -114,21 +100,7 @@ export function frameTransform(
   viewport: Viewport
 ): string {
   const layout = layoutFrame(geometry, viewport);
-  const { width, height } = geometry.frame;
-  const scaledWidth = width * layout.scale;
-  const scaledHeight = height * layout.scale;
-
-  // After rotating about the origin the frame's bounding box starts at a
-  // negative offset; shift it back so its top-left is at (left, top).
-  const shift: Record<Rotation, Point> = {
-    0: { x: 0, y: 0 },
-    90: { x: scaledHeight, y: 0 },
-    180: { x: scaledWidth, y: scaledHeight },
-    270: { x: 0, y: scaledWidth },
-  };
-  const offset = shift[geometry.rotation];
-
-  return `translate(${layout.left + offset.x}px, ${layout.top + offset.y}px) rotate(${geometry.rotation}deg) scale(${layout.scale})`;
+  return `translate(${layout.left}px, ${layout.top}px) scale(${layout.scale})`;
 }
 
 /**
@@ -145,26 +117,15 @@ export function toGuestPoint(
   const layout = layoutFrame(geometry, viewport);
   if (layout.scale <= 0) return undefined;
 
-  // Position inside the rotated frame, in guest pixels.
-  const u = (point.x - layout.left) / layout.scale;
-  const v = (point.y - layout.top) / layout.scale;
-  const rotated = rotatedFrame(geometry);
-  const outside = u < 0 || v < 0 || u >= rotated.width || v >= rotated.height;
+  const x = (point.x - layout.left) / layout.scale;
+  const y = (point.y - layout.top) / layout.scale;
+  const { width, height } = geometry.frame;
+  const outside = x < 0 || y < 0 || x >= width || y >= height;
   if (outside && !clamp) return undefined;
 
-  // Undo the clockwise rotation.
-  const { width, height } = geometry.frame;
-  const unrotated: Record<Rotation, Point> = {
-    0: { x: u, y: v },
-    90: { x: v, y: height - u },
-    180: { x: width - u, y: height - v },
-    270: { x: width - v, y: u },
-  };
-  const guest = unrotated[geometry.rotation];
-
   return {
-    x: Math.min(width - 1, Math.max(0, Math.floor(guest.x))),
-    y: Math.min(height - 1, Math.max(0, Math.floor(guest.y))),
+    x: Math.min(width - 1, Math.max(0, Math.floor(x))),
+    y: Math.min(height - 1, Math.max(0, Math.floor(y))),
   };
 }
 
@@ -241,19 +202,9 @@ export function toViewerPoint(
   guest: Point
 ): Point {
   const layout = layoutFrame(geometry, viewport);
-  const { width, height } = geometry.frame;
-  const x = guest.x + 0.5;
-  const y = guest.y + 0.5;
-  const rotated: Record<Rotation, Point> = {
-    0: { x, y },
-    90: { x: height - y, y: x },
-    180: { x: width - x, y: height - y },
-    270: { x: y, y: width - x },
-  };
-  const { x: u, y: v } = rotated[geometry.rotation];
   return {
-    x: layout.left + u * layout.scale,
-    y: layout.top + v * layout.scale,
+    x: layout.left + (guest.x + 0.5) * layout.scale,
+    y: layout.top + (guest.y + 0.5) * layout.scale,
   };
 }
 

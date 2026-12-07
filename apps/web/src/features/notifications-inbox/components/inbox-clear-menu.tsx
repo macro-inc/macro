@@ -11,6 +11,7 @@ import { INBOX_FILTER_GROUPS } from './inbox-filter-groups';
 export type InboxClearMenuProps = {
   /** Under Unread, a clear takes unread notifications only. */
   unreadOnly: boolean;
+  disabled?: boolean;
   /** The kinds the type filter selects, the only ones a clear takes; empty when no type filter is on. */
   filteredKinds: readonly InboxCategory[];
   onClear: (choice: InboxClearChoice) => void;
@@ -108,6 +109,7 @@ export function InboxClearMenu(props: InboxClearMenuProps) {
   return (
     <Dropdown placement="bottom-end">
       <Dropdown.Trigger
+        disabled={props.disabled}
         variant="ghost"
         size="icon-xs"
         aria-label={t('notificationsInbox.clear')}

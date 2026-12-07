@@ -3,7 +3,8 @@ import { bumpSoupEntityTouchedAt } from './operations';
 /**
  * How long a document can sit unedited before the next edit starts a new
  * editing session. It matches the Activity consumer, which records only the
- * first edit of each session (`crates/documents`, `EDITING_IDLE`).
+ * first edit of each session (`EDITING_IDLE` in
+ * `crates/documents/documents/core/src/activity.rs`).
  */
 export const EDITING_IDLE_MS = 5 * 60 * 1000;
 

@@ -31,29 +31,72 @@ test.beforeEach(async ({ page }) => {
   await page.routeWebSocket('**/*', (socket) => socket.close());
 });
 
-/** Holds Space for about a second, with the keyboard's auto-repeat. */
-async function holdSpace(page: Page) {
-  await page.keyboard.down('Space');
-  for (let i = 0; i < 10; i++) {
-    await page.waitForTimeout(100);
-    await page.keyboard.down('Space');
-  }
-  await page.keyboard.up('Space');
-}
-
 const recordingPill = (page: Page) =>
-  page.locator('[data-call-recording-indicator]');
+  page.locator('[data-call-recording-pill], [data-call-recording-indicator]');
+const join = (page: Page) =>
+  page.getByRole('dialog', NOTICE).getByRole('button', { name: 'Join' });
+const disconnect = (page: Page) =>
+  page.getByRole('dialog', NOTICE).getByRole('button', { name: 'Disconnect' });
+/** The call bar's microphone; a modal notice hides it from the tree. */
+const micButton = (page: Page, name: string) =>
+  page
+    .getByRole('group', { name: 'Microphone', includeHidden: true })
+    .first()
+    .getByRole('button', { name, exact: true, includeHidden: true });
 
-test('recording consent: Space never answers the notice for the participant', async ({
+test('recording consent: the notice offers Join or Disconnect, and Join publishes the join defaults', async ({
   page,
 }, testInfo) => {
-  test.skip(
-    testInfo.project.name !== 'desktop',
-    'Hold-to-talk is a desktop keyboard shortcut.'
-  );
   await page.goto(PATH);
   const notice = page.getByRole('dialog', NOTICE);
   await expect(notice).toBeVisible();
+  await expect(notice).toContainText(
+    'Join to be included in the recording and transcript, or disconnect to leave the call.'
+  );
+  await expect(notice.getByRole('button')).toHaveText(['Disconnect', 'Join']);
+  await expect(page.getByText('Stay muted')).toHaveCount(0);
+  await expect(page.getByText('Agree', { exact: true })).toHaveCount(0);
+  // Nothing is published before Join.
+  await expect(micButton(page, 'Unmute microphone')).toBeAttached();
+  await expect(join(page)).toBeInViewport({ ratio: 1 });
+  await page.screenshot({
+    path: testInfo.outputPath(`consent-notice-${testInfo.project.name}.png`),
+  });
+
+  await join(page).click();
+  await expect(notice).toBeHidden();
+  // The fixture's join default: the microphone on, the camera off.
+  await expect(micButton(page, 'Mute microphone')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Turn on camera' }).first()
+  ).toBeVisible();
+  await expect(recordingPill(page)).toBeVisible();
+});
+
+test('recording consent: Disconnect leaves the call without publishing anything', async ({
+  page,
+}) => {
+  await page.goto(PATH);
+  const notice = page.getByRole('dialog', NOTICE);
+  await expect(notice).toBeVisible();
+
+  await disconnect(page).click();
+
+  await expect(page.getByText('You left the call')).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await expect(micButton(page, 'Unmute microphone')).toBeAttached();
+});
+
+test('recording consent: the notice cannot be dismissed into a listen-only call', async ({
+  page,
+}, testInfo) => {
+  const phone = testInfo.project.name === 'phone';
+  await page.goto(PATH);
+  const notice = page.getByRole('dialog', NOTICE);
+  await expect(notice).toBeVisible();
+  await expect(join(page)).toBeInViewport({ ratio: 1 });
+  // No close button, on the dialog or the phone's sheet.
+  await expect(notice.getByRole('button')).toHaveCount(2);
 
   // A freshly opened notice holds focus itself, so Space picks no option.
   const focused = () =>
@@ -61,77 +104,30 @@ test('recording consent: Space never answers the notice for the participant', as
       tag: document.activeElement?.tagName,
       inNotice: !!document.activeElement?.closest('[role="dialog"]'),
     }));
-  await expect.poll(focused).toEqual({ tag: 'DIV', inNotice: true });
-  await page.keyboard.press('Space');
-  await page.waitForTimeout(300);
-  await expect(notice).toBeVisible();
-
-  // Stay muted, then hold Space on the stage to talk: the notice opens on
-  // release and stays open.
-  await notice.getByRole('button', { name: 'Stay muted' }).click();
-  await expect(notice).toBeHidden();
-  // As a click on the stage background does: the call root takes focus.
-  await page.locator('[data-call-layout]').focus();
-  await holdSpace(page);
-  await expect(notice).toBeVisible();
+  if (!phone) {
+    await expect.poll(focused).toEqual({ tag: 'DIV', inNotice: true });
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Enter');
+  }
+  await page.keyboard.press('Escape');
+  // The backdrop, above the notice.
+  if (phone) await page.touchscreen.tap(195, 40);
+  else await page.mouse.click(20, 20);
+  if (phone) {
+    // A drag down on the sheet snaps back.
+    const box = await notice.boundingBox();
+    if (!box) throw new Error('notice has no box');
+    await page.mouse.move(box.x + box.width / 2, box.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + 400, { steps: 8 });
+    await page.mouse.up();
+  }
   await page.waitForTimeout(500);
+
   await expect(notice).toBeVisible();
-  await expect.poll(focused).toEqual({ tag: 'DIV', inNotice: true });
-  // The microphone stayed off (the modal hides the controls from roles).
-  await expect(
-    page.locator('button[aria-label="Unmute microphone"]').first()
-  ).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath('space-notice.png') });
-
-  // Agreeing turns on the microphone the participant tried to use.
-  await notice.getByRole('button', { name: 'Agree' }).click();
-  await expect(notice).toBeHidden();
-  await expect(
-    page.getByRole('button', { name: 'Mute microphone' }).first()
-  ).toBeVisible();
-});
-
-test('recording consent: a call that asks shows the notice and the Recording pill', async ({
-  page,
-}, testInfo) => {
-  await page.goto(PATH);
-  const notice = page.getByRole('dialog', NOTICE);
-  await expect(notice).toBeVisible();
-  await expect(notice.getByRole('button', { name: 'Agree' })).toBeInViewport({
-    ratio: 1,
-  });
-  await page.screenshot({
-    path: testInfo.outputPath(`consent-notice-${testInfo.project.name}.png`),
-  });
-
-  await notice.getByRole('button', { name: 'Agree' }).click();
-  await expect(notice).toBeHidden();
-  await expect(recordingPill(page)).toBeVisible();
-  await page.screenshot({
-    path: testInfo.outputPath(`recording-pill-${testInfo.project.name}.png`),
-  });
-});
-
-test('recording consent: after Stay muted, turning on the camera asks again and Agree turns on only the camera', async ({
-  page,
-}) => {
-  await page.goto(PATH);
-  const notice = page.getByRole('dialog', NOTICE);
-  await notice.getByRole('button', { name: 'Stay muted' }).click();
-  await expect(notice).toBeHidden();
-
-  await page.getByRole('button', { name: 'Turn on camera' }).first().click();
-  await expect(notice).toBeVisible();
-  await notice.getByRole('button', { name: 'Agree' }).click();
-  await expect(notice).toBeHidden();
-
-  await expect(
-    page.getByRole('button', { name: 'Turn off camera' }).first()
-  ).toBeVisible();
-  // Stay muted dropped the microphone the participant joined with.
-  await expect(
-    page.getByRole('button', { name: 'Unmute microphone' }).first()
-  ).toBeVisible();
+  await expect(join(page)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText('You left the call')).toHaveCount(0);
+  await expect(micButton(page, 'Unmute microphone')).toBeAttached();
 });
 
 test('recording consent: a recorded call that does not ask shows only the pill', async ({

@@ -1,6 +1,6 @@
 /**
- * Where a take-over's files are: the harness's, under the agent's home
- * (`services/agent_harness_service/src/computers/screen/guest_files.rs`), and
+ * Where a take-over's files are: the guest daemon's, under the agent's home
+ * (`tooling/teammates_admin/src/guest/agent_home/screen.rs`), and
  * the area's own record of what it handled. Nothing else in the area names a
  * path.
  */
@@ -25,6 +25,8 @@ export type ScreenConfig = {
   readonly acked: string;
   /** The drive a desktop or browser step was refused in, if any. */
   readonly interrupted: string;
+  /** When the agent last asked a person to take over its screen. */
+  readonly asked: string;
 };
 
 const harnessDirectory = 'state';
@@ -32,6 +34,7 @@ const advisoryFile = 'screen-driver';
 const driveFile = 'screen-drive.json';
 const ackedFile = 'control.json';
 const interruptedFile = 'interrupted.json';
+const askedFile = 'asked.json';
 
 export const screenConfig = ({
   config,
@@ -46,4 +49,5 @@ export const screenConfig = ({
   drive: join(config.home, harnessDirectory, driveFile),
   acked: join(state.run(owner), ackedFile),
   interrupted: join(state.run(owner), interruptedFile),
+  asked: join(state.run(owner), askedFile),
 });

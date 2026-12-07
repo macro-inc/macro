@@ -1,3 +1,4 @@
+import { interfaceLanguage } from '@app/lib/i18n';
 import { ThrownResultError, throwOnErr } from '@core/util/result';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
@@ -25,6 +26,7 @@ import {
   BookingRejectedError,
   type LinkFailure,
   RescheduleRefusedError,
+  TimeTakenError,
 } from '../core/booking-error';
 import type {
   Booking,
@@ -51,6 +53,19 @@ function validateReceipt(receipt: BookingReceipt): BookingReceipt {
   return receipt;
 }
 
+/**
+ * The service answers a booking 409 when the chosen time is no longer free:
+ * taken by someone else, or its day full. A reschedule 409 can also mean the
+ * booking changed elsewhere, which the receipt read back after it shows.
+ */
+function timeTaken(error: unknown) {
+  return (
+    error instanceof ThrownResultError &&
+    error.errors.length > 0 &&
+    error.errors.every((e) => e.code === 'CONFLICT')
+  );
+}
+
 function slotsQueryOptions(
   profile: string,
   event: string,
@@ -61,7 +76,7 @@ function slotsQueryOptions(
     queryKey: schedulingKeys.slots(profile, event, `${date}:${timeZone}`)
       .queryKey,
     staleTime: 0,
-    retry: false,
+    retry: retryTimesRead,
     queryFn: async () =>
       (
         await throwOnErr(() =>
@@ -132,6 +147,23 @@ function retryLinkRead(failureCount: number, error: unknown): boolean {
   return failureCount < LINK_READ_RETRIES && isTransientFailure(error);
 }
 
+/**
+ * A day's times answer 503 when a host's calendar cannot vouch for its free
+ * time: it needs reconnecting, or its sync has fallen behind. Seconds rarely
+ * change that, so only the other transient failures are read again.
+ */
+function retryTimesRead(failureCount: number, error: unknown): boolean {
+  return (
+    retryLinkRead(failureCount, error) &&
+    !(
+      error instanceof ThrownResultError &&
+      error.errors.some(
+        (e) => e.code === 'HTTP_ERROR' && /status: 503$/.test(e.message ?? '')
+      )
+    )
+  );
+}
+
 /** Why a link's read failed, once its retries have given up. */
 function linkFailure(query: {
   isError: boolean;
@@ -200,6 +232,7 @@ function replacementSlotsQueryOptions(
 }
 
 export function createPublicBookingSource() {
+  const client = useQueryClient();
   const book = useMutation(() => ({
     retry: false,
     mutationFn: async (args: {
@@ -210,10 +243,16 @@ export function createPublicBookingSource() {
       try {
         return validateReceipt(
           await throwOnErr(() =>
-            schedulingClient.book(args.profile, args.event, args.request)
+            schedulingClient.book(
+              args.profile,
+              args.event,
+              args.request,
+              interfaceLanguage()
+            )
           )
         );
       } catch (error) {
+        if (timeTaken(error)) throw new TimeTakenError();
         if (
           error instanceof ThrownResultError &&
           error.errors.length > 0 &&
@@ -226,9 +265,7 @@ export function createPublicBookingSource() {
                 /status: (400|413|422|429)$/.test(e.message ?? ''))
           )
         ) {
-          throw new BookingRejectedError(
-            'The request was not accepted. Check your details and refresh availability before trying again.'
-          );
+          throw new BookingRejectedError();
         }
         throw error;
       }
@@ -236,7 +273,7 @@ export function createPublicBookingSource() {
   }));
   return {
     slots: (profile: string, event: string, date: string, timeZone: string) =>
-      queryClient.fetchQuery(slotsQueryOptions(profile, event, date, timeZone)),
+      client.fetchQuery(slotsQueryOptions(profile, event, date, timeZone)),
     book: (profile: string, event: string, request: BookingRequest) =>
       book.mutateAsync({ profile, event, request }),
   };
@@ -275,9 +312,15 @@ export function createBookingReceiptSource(
     mutationFn: async (startsAt: string) => {
       try {
         return await throwOnErr(() =>
-          schedulingClient.reschedule(id(), token(), startsAt)
+          schedulingClient.reschedule(
+            id(),
+            token(),
+            startsAt,
+            interfaceLanguage()
+          )
         );
       } catch (error) {
+        if (timeTaken(error)) throw new TimeTakenError();
         if (
           error instanceof ThrownResultError &&
           error.errors.some(

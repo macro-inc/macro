@@ -229,6 +229,7 @@ fragment SoupItemPreviewFields on GraphqlSoupEntity {
 	}
 	... on GraphqlSoupDocument {
         appearance
+        taskDependencies { ...TaskDependencyStateFields }
 		documentName: name
 		ownerId
 		fileType
@@ -237,6 +238,10 @@ fragment SoupItemPreviewFields on GraphqlSoupEntity {
 		updatedAt
 		viewedAt
 		deletedAt
+		viewerPermission {
+			__typename
+			... on GraphqlAccessLevelPermission { accessLevel }
+		}
 		subType {
 			__typename
 			... on GraphqlTaskSubType {
@@ -765,6 +770,8 @@ fragment SoupNotificationNavigationMetadataFields on GraphqlNotifEvent {
 	... on GraphqlCrmEmailSharingChangedMetadata {
 		crmEmailSharingChangedTeamId: teamId
 		crmEmailSharingChangedReason: reason
+		crmEmailSharingChangedTrashedCompanies: trashedCompanies
+		crmEmailSharingChangedTrashedContacts: trashedContacts
 	}
 	... on GraphqlRoutineRunFinishedMetadata {
 		routineRunFinishedRoutineId: routineId
@@ -998,6 +1005,7 @@ fragment MailAccountFields on GraphqlEmailLink {
   isPrimary
   needsReauth
   draftIsSignal
+  senderName
   settings { signature signatureOnRepliesForwards }
 }
 

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.company_id, ep.property_definition_id\n           FROM unnest($1::uuid[]) requested(id)\n           JOIN crm_company_deal_copies l ON l.company_id = requested.id\n           JOIN entity_properties ep ON ep.entity_id = requested.id::text\n             AND ep.entity_type = 'COMPANY'\n           WHERE l.source_values -> ep.property_definition_id::text = ep.values\n             AND (ep.values ->> 'type' <> 'SelectOption' OR\n               lower(trim(coalesce(\n                 CASE WHEN ep.property_definition_id = '00000001-0000-0000-0000-000000000010' THEN (\n                   SELECT mapped.string_value FROM crm_companies company\n                   JOIN team_crm_settings settings ON settings.team_id = company.team_id\n                   JOIN property_options mapped ON mapped.id = (CASE\n                     WHEN (settings.legacy_stage_ids ->> (ep.values -> 'value' ->> 0))\n                       ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'\n                     THEN settings.legacy_stage_ids ->> (ep.values -> 'value' ->> 0) END)::uuid\n                   JOIN property_definitions definition ON definition.id = mapped.property_definition_id\n                     AND definition.team_id = company.team_id AND definition.display_name = 'Deal Stage'\n                     AND NOT definition.is_system AND definition.data_type = 'SELECT_STRING'\n                     AND NOT definition.is_multi_select\n                   WHERE company.id = l.company_id\n                 ) END,\n                 (SELECT o.string_value FROM property_options o\n                  WHERE o.id = (CASE WHEN (ep.values -> 'value' ->> 0) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN ep.values -> 'value' ->> 0 END)::uuid\n                    AND o.property_definition_id = ep.property_definition_id)\n               ))) = lower(trim(l.stage_label)))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "company_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "property_definition_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "08a385e854c22d07a0de96e257043b72ec9a1c85517ed0d223c33fadc17a0cca"
+}

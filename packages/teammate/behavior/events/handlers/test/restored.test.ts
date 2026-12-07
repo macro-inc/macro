@@ -8,6 +8,7 @@ import {
   restoredSource,
   type UsageRestored,
 } from '../../../agent/restored.ts';
+import { type Body, textOf } from '../../../capabilities/chat/macro.ts';
 import { claim, created, paused } from '../../../capabilities/jobs/digest.ts';
 import { jobStore } from '../../../capabilities/jobs/store.ts';
 import { requestKey } from '../../../capabilities/steer/context.ts';
@@ -88,6 +89,7 @@ const rig = (options: { readonly failSends?: number } = {}) => {
     pool: { ...pool(1), picking: true },
     holds: async () => undefined,
     status: { signal: () => undefined, jobEnded: () => undefined },
+    logCancelled: async () => undefined,
     steer: {
       running: runningWakes({
         disk,
@@ -116,8 +118,11 @@ const rig = (options: { readonly failSends?: number } = {}) => {
       setPriority: async () => {},
       priority: async () => undefined,
       comment: async () => {},
+      startTimer: async () => {},
+      stopTimer: async () => 'none' as const,
     },
     synced: new Map(),
+    timing: new Map(),
     wake: async () => ({ kind: 'done' as const, reply: 'ok' }),
     restores: { count: 0 },
     config: { owner: 'owner-1' },
@@ -126,11 +131,12 @@ const rig = (options: { readonly failSends?: number } = {}) => {
       credits: told,
       cursor,
       chat: {
-        send: (channelId: string, text: string) => posted({ channelId, text }),
-        reply: (channelId: string, root: string, text: string) =>
-          posted({ channelId, root, text }),
-        dm: (userId: string, text: string) =>
-          posted({ channelId: `dm:${userId}`, text }),
+        send: (channelId: string, text: Body) =>
+          posted({ channelId, text: textOf(text) }),
+        reply: (channelId: string, root: string, text: Body) =>
+          posted({ channelId, root, text: textOf(text) }),
+        dm: (userId: string, text: Body) =>
+          posted({ channelId: `dm:${userId}`, text: textOf(text) }),
       },
     },
   };

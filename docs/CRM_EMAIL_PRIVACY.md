@@ -220,8 +220,8 @@ messages, documents, or agent transcripts is not retroactively redacted.
   contributed copies. Their own copy remains visible there, matching personal
   blocked-domain behavior; thread exceptions do not change that mailbox access.
 - Owners add an exception from their thread's **Exclude thread from CRM**
-  action beside sharing in its menu, or the desktop icon before the reminder
-  bell. Both explain when ownership or mailbox consent prevents exclusion.
+  action beside sharing in its menu. It explains when ownership or mailbox
+  consent prevents exclusion.
   A failed background check preserves the last known exclusion state while
   disabling the action until a successful read.
   **Email settings → Excluded threads** lists only their own exclusions, fifty
@@ -233,8 +233,8 @@ messages, documents, or agent transcripts is not retroactively redacted.
   still allow it.
   The same controls are available in the phone menu and settings drawer.
   `GET /crm/email-privacy/threads?thread_id=<uuid>` returns zero or one own
-  exclusion for the header, with no continuation; `after` and `thread_id` are
-  mutually exclusive. Header and settings readers share cache invalidation;
+  exclusion for the thread menu, with no continuation; `after` and `thread_id` are
+  mutually exclusive. Thread menu and settings readers share cache invalidation;
   successful thread changes cancel pending owner reads before refreshing them,
   so a response from before the write cannot restore a removed exclusion.
 - Thread exceptions do not immediately recompute first/last interaction dates,
@@ -317,9 +317,9 @@ target-specific exclusion tables can keep their own foreign keys and add
 predicates alongside this one, without changing thread exceptions.
 `crm_email_domain_blocked` also honors
 legacy company `email_sync = false` exclusions. The ingestion interaction scan
-(`crates/crm/src/outbound/companies_repo/email_privacy/interactions.sql`) and the
+(`crates/databases/crm/outbound/src/companies_repo/email_privacy/interactions.sql`) and the
 Team view's read of one record's emails (`push_allowed` in
-`crates/email/src/outbound/email_pg_repo/dynamic/query/team_scope.rs`, with the
+`crates/email/email/outbound/src/email_pg_repo/dynamic/query/team_scope.rs`, with the
 contributing inboxes in `dynamic/resolve.rs`) apply the same rules set-based, once
 per call instead of once per thread and participant; change them together, and
 keep their parity tests against the functions passing.
@@ -327,7 +327,7 @@ The Team reader calls `crm_email_thread_excluded` for each candidate and each
 competing copy before choosing the conversation's representative.
 It also applies the reader's part of direct thread access to every thread
 outside the reader's own inboxes (`hidden_veto` in
-`crates/email/src/outbound/email_pg_repo/dynamic/query/`), in the optimized and
+`crates/email/email/outbound/src/email_pg_repo/dynamic/query/`), in the optimized and
 the general Team reads: a participant outside the reader's own domain, in any
 message including drafts, who is a team contact of a company with email sync
 off leaves the thread out for every role, and a hidden contact, or a contact of
@@ -625,7 +625,8 @@ contact's scan and its guards, so a page is not expected to repeat for the same
 contact.
 
 Thread-exclusion controls and API writes are gated by the remote
-`enable-crm-thread-exclusions` flag, off by default in every environment. The
+`enable-crm-thread-exclusions` flag, on for everyone in PostHog since
+2026-12-03 and off without a PostHog answer. The
 web registry has no dev default or local override; the CRM domain independently
 requires a successful enabled snapshot for the authenticated caller before
 setting or clearing an exception. Missing flags, failed evaluations and service

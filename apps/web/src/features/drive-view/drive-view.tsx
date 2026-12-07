@@ -17,9 +17,9 @@ import { toast } from '@core/component/Toast/Toast';
 import { enableDriveRedesign } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { createOpenTracker } from '@core/internal/open-tracker';
+import { getDisplayName, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
-  type EntityData,
   type KnownFolder,
   KnownFoldersProvider,
   ListEntityMetadataQueryProvider,
@@ -33,7 +33,6 @@ import {
   type Accessor,
   createEffect,
   createMemo,
-  createSignal,
   on,
   onCleanup,
   onMount,
@@ -48,7 +47,7 @@ import {
   topLevelFolders,
 } from './core/drive-items';
 import { DRIVE_SHARE_SOURCE_FACET_ID } from './core/drive-share-provenance';
-import { driveLocationLabel } from './core/location-label';
+import { driveLocationKey, driveLocationLabel } from './core/location-label';
 import {
   DriveDetailNavigationProvider,
   useDriveDetailNavigation,
@@ -56,6 +55,8 @@ import {
 import { createDriveHostActions } from './drive-host-actions';
 import { DriveRedesignEntry } from './drive-redesign-entry';
 import { createDriveRedesignHost } from './drive-redesign-host';
+import { DriveViewSkeleton } from './drive-view-skeleton';
+import { createDriveActiveSelection } from './primitives/drive-browse-state';
 import { createDriveInlineEdit } from './primitives/drive-inline-edit';
 import {
   createDriveList,
@@ -79,7 +80,7 @@ import {
 import { createDriveSidebarSource } from './queries/drive-sidebar-source';
 import { createDriveTrashSource } from './queries/drive-trash';
 import { documentsTour } from './tour';
-import { DriveLoading, DriveWorkspace } from './views/drive-workspace';
+import { DriveWorkspace } from './views/drive-workspace';
 import { SignedOutDriveWorkspace } from './views/signed-out-drive-workspace';
 
 export type DriveViewProps = { initialFacets?: FacetSelection };
@@ -354,7 +355,12 @@ function DriveComposition(props: { route: DriveRouteState }) {
   });
 
   function DriveRedesignBoundary() {
-    const inlineEdit = createDriveInlineEdit();
+    const locationKey = createMemo(() =>
+      driveLocationKey(selection().location)
+    );
+    const inlineEdit = createDriveInlineEdit({
+      visit: createMemo(on(locationKey, () => ({}))),
+    });
     const trash = createDriveTrashSource(() => {
       const loc = selection().location;
       return loc.kind === 'tab' && loc.tab === 'trash';
@@ -367,10 +373,7 @@ function DriveComposition(props: { route: DriveRouteState }) {
       baseActions: actions,
       optimisticFolders,
     });
-    const [selectedEntities, setSelectedEntities] = createSignal<EntityData[]>(
-      []
-    );
-    let clearSelectionHandler: (() => void) | undefined;
+    const activeSelection = createDriveActiveSelection();
     let focusSearchHandler: (() => void) | undefined;
 
     const createFolderContents = (folderId: Accessor<string | null>) =>
@@ -393,20 +396,11 @@ function DriveComposition(props: { route: DriveRouteState }) {
           trash,
           host,
           agents,
+          userName: (userId) => getDisplayName(tryMacroId(userId)),
           shareProvenance,
           today,
           createFolderContents,
-          selectedEntities,
-          setSelectedEntities,
-          clearActiveSelection: () => clearSelectionHandler?.(),
-          registerClearSelection: (handler) => {
-            clearSelectionHandler = handler;
-            return () => {
-              if (clearSelectionHandler === handler) {
-                clearSelectionHandler = undefined;
-              }
-            };
-          },
+          ...activeSelection,
           focusSearch: () => focusSearchHandler?.(),
           registerFocusSearch: (handler) => {
             focusSearchHandler = handler;
@@ -442,7 +436,7 @@ function DriveComposition(props: { route: DriveRouteState }) {
             !redesignFlag().loading ||
             !isDedicatedRedesignTab(view.value().location)
           }
-          fallback={<DriveLoading />}
+          fallback={<DriveViewSkeleton />}
         >
           <Show
             when={isRedesignEnabled()}
@@ -473,7 +467,7 @@ export function DriveView(props: DriveViewProps) {
   return (
     <DriveDetailNavigationProvider location={route.location}>
       <ListEntityMetadataQueryProvider>
-        <Suspense fallback={<DriveLoading />}>
+        <Suspense fallback={<DriveViewSkeleton />}>
           <DriveComposition route={route} />
         </Suspense>
       </ListEntityMetadataQueryProvider>

@@ -634,6 +634,82 @@ describe('project Soup source', () => {
       },
     ]);
   });
+  it('sends the whole-day zone with every page and revalidation, and none without one', async () => {
+    const requests = vi.fn(async (operation) => ({
+      operation,
+      data: {
+        user: {
+          id: 'viewer',
+          soup: {
+            items: [
+              initiative(
+                operation.variables.input.continuation ? 'second' : 'first'
+              ),
+            ],
+            nextCursor: operation.variables.input.continuation
+              ? null
+              : 'cursor',
+          },
+        },
+      },
+      stale: false,
+      hasNext: false,
+    }));
+    const exchange: Exchange = () => (operations) =>
+      pipe(
+        operations,
+        mergeMap((operation) => fromPromise(requests(operation)))
+      );
+    const client = createClient({
+      url: 'http://test.invalid/graphql',
+      exchanges: [exchange],
+    });
+    const [zone, setZone] = createSignal<string | undefined>(
+      'America/Los_Angeles'
+    );
+    const source = createRoot((cleanup) => {
+      dispose = cleanup;
+      return createProjectSoupSource(
+        () => client,
+        () => ({ dueBefore: '2026-02-10T07:59:59.999Z' }),
+        () => true,
+        zone
+      );
+    });
+    await vi.waitFor(() =>
+      expect(source.rows()?.map((r) => r.project.id)).toEqual(['first'])
+    );
+    await source.loadMore();
+    await vi.waitFor(() =>
+      expect(source.rows()?.map((r) => r.project.id)).toEqual([
+        'first',
+        'second',
+      ])
+    );
+    await refreshActiveGraphqlSoupQueries();
+    const sentZones = () =>
+      requests.mock.calls.map(([operation]) => {
+        const input = operation.variables.input;
+        return [
+          input.continuation ? 'continuation' : 'initial',
+          (input.continuation ?? input.initial).timeZone,
+        ];
+      });
+    expect(new Set(sentZones().map(([page]) => page))).toEqual(
+      new Set(['initial', 'continuation'])
+    );
+    expect(
+      sentZones().every(([, timeZone]) => timeZone === 'America/Los_Angeles')
+    ).toBe(true);
+
+    setZone(undefined);
+    await vi.waitFor(() =>
+      expect(requests.mock.calls.at(-1)?.[0].variables.input.initial).toEqual(
+        expect.not.objectContaining({ timeZone: expect.anything() })
+      )
+    );
+  });
+
   it('uses Soup cursors, resets on filters, and gates reads and revalidation', async () => {
     let failure: CombinedError | undefined;
     const requests = vi.fn(async (operation) => ({

@@ -1,37 +1,10 @@
 import { match } from 'ts-pattern';
-import type { DriveLocation } from './types';
 
-export type DriveViewMode = 'list' | 'grid' | 'columns';
+export type DriveViewMode = 'list' | 'grid';
 
 export type DriveRootBrowseMode = 'browse' | 'all';
 
 export type DriveSortDirection = 'asc' | 'desc';
-
-export function supportsColumnsView(options: {
-  location: DriveLocation;
-  rootMode: DriveRootBrowseMode;
-  isSearching: boolean;
-  hasFilters: boolean;
-}): boolean {
-  if (options.isSearching || options.hasFilters) return false;
-  if (options.location.kind === 'folder') return true;
-  return options.location.tab === 'owned' && options.rootMode === 'browse';
-}
-
-export function effectiveDesktopViewMode(
-  savedMode: DriveViewMode,
-  options: {
-    location: DriveLocation;
-    rootMode: DriveRootBrowseMode;
-    isSearching: boolean;
-    hasFilters: boolean;
-  }
-): DriveViewMode {
-  if (savedMode === 'columns' && !supportsColumnsView(options)) {
-    return 'list';
-  }
-  return savedMode;
-}
 
 export type GridMoveDirection =
   | 'left'
@@ -41,9 +14,9 @@ export type GridMoveDirection =
   | 'home'
   | 'end';
 
+/** Anything but Grid, including a stored `columns` from before, reads as List. */
 export function parseDriveViewMode(value: unknown): DriveViewMode {
-  if (value === 'grid' || value === 'columns') return value;
-  return 'list';
+  return value === 'grid' ? 'grid' : 'list';
 }
 
 export function parseDriveRootBrowseMode(value: unknown): DriveRootBrowseMode {
@@ -85,4 +58,55 @@ export function gridNextIndex(
       return currentRow < lastRow ? total - 1 : clamped;
     })
     .exhaustive();
+}
+
+/** One grid of cards as laid out: how many cards and how many columns. */
+export type GridBand = { count: number; columns: number };
+
+/**
+ * The next focused index over cards in grids stacked top to bottom (Folders
+ * above Files), each with its own column count. Up and Down keep the column
+ * and cross into the grid above or below; the other moves step the flat order.
+ */
+export function gridBandsNextIndex(
+  currentIndex: number,
+  bands: readonly GridBand[],
+  direction: GridMoveDirection
+): number {
+  const filled = bands.filter((band) => band.count > 0);
+  const total = filled.reduce((sum, band) => sum + band.count, 0);
+  if (total === 0) return -1;
+  if (currentIndex < 0 || (direction !== 'up' && direction !== 'down')) {
+    return gridNextIndex(currentIndex, total, 1, direction);
+  }
+
+  const clamped = Math.min(currentIndex, total - 1);
+  let bandIndex = 0;
+  let start = 0;
+  while (clamped >= start + filled[bandIndex].count) {
+    start += filled[bandIndex].count;
+    bandIndex += 1;
+  }
+  const band = filled[bandIndex];
+  const local = clamped - start;
+  const moved = gridNextIndex(local, band.count, band.columns, direction);
+  if (moved !== local) return start + moved;
+
+  const column = local % Math.max(1, Math.floor(band.columns));
+  if (direction === 'down') {
+    const next = filled[bandIndex + 1];
+    if (!next) return clamped;
+    const nextColumns = Math.max(1, Math.floor(next.columns));
+    return (
+      start + band.count + Math.min(column, nextColumns - 1, next.count - 1)
+    );
+  }
+  const previous = filled[bandIndex - 1];
+  if (!previous) return clamped;
+  const previousColumns = Math.max(1, Math.floor(previous.columns));
+  const lastRowStart =
+    Math.floor((previous.count - 1) / previousColumns) * previousColumns;
+  return (
+    start - previous.count + Math.min(lastRowStart + column, previous.count - 1)
+  );
 }

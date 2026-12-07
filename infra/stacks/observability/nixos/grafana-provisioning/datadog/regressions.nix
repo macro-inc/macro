@@ -120,6 +120,7 @@ in
   monitors = [
     (band {
       monitor = "apm-server-error-anomaly";
+      duplicateDelivery = true;
       datadogId = 23404594;
       name = "[PROD] HTTP server errors abnormally high";
       service = "apm";
@@ -129,6 +130,7 @@ in
     })
     (band {
       monitor = "apm-internal-error-anomaly";
+      duplicateDelivery = true;
       datadogId = 23404595;
       name = "[PROD] Internal span errors abnormally high";
       service = "apm";

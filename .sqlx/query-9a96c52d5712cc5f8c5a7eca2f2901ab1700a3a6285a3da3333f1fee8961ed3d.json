@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO user_agent_session_notification_setting\n                       (user_id, session_id, disabled_event_types)\n                   VALUES ($1, $2, $3::text[])\n                   ON CONFLICT (user_id, session_id) DO UPDATE\n                   SET disabled_event_types = EXCLUDED.disabled_event_types,\n                       updated_at = NOW()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9a96c52d5712cc5f8c5a7eca2f2901ab1700a3a6285a3da3333f1fee8961ed3d"
+}

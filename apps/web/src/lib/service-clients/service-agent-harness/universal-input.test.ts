@@ -21,14 +21,9 @@ it('passes the explicit inference parent across the HTTP boundary', async () => 
     })
   );
   const parent = Telemetry.span('test');
-  await universalInputClient.extract(
-    'Note body',
-    'note',
-    1,
-    [],
-    undefined,
-    parent
-  );
+  await universalInputClient.extract('Note body', 'note', 1, {
+    parentSpan: parent,
+  });
   expect(fetchWithToken).toHaveBeenCalledWith(
     expect.stringContaining('/universal_input/extract'),
     expect.objectContaining({
@@ -74,8 +69,7 @@ it('reads a document search from a harness older than the author field', async (
   const response = await universalInputClient.extract(
     'find the frogs doc',
     'search',
-    1,
-    []
+    1
   );
   expect(response.suggestions).toEqual({
     type: 'document-or-file',

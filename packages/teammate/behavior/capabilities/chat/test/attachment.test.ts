@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
-import type { Macro } from '@macro-inc/sdk';
+import { Macro } from '@macro-inc/sdk';
 import sharp from 'sharp';
 import { invoke } from '../../../../test/invoke.ts';
+import { keyHeader, startRelay } from '../../../context/relay.ts';
 import { type Fetched, type Shrink, textLimit, viewed } from '../attachment.ts';
 import {
   download,
@@ -129,17 +130,17 @@ test('a download that stalls is stopped at its deadline', async () => {
   // A host that sends headers, then nothing.
   const stalled = async () =>
     new Response(new ReadableStream({ start: () => undefined }));
-  await expect(
-    download(stalled, 'https://slow.test/i', 'image', 50)
-  ).rejects.toThrow('the image took over 0.05s to download');
+  await expect(download(stalled, 'image', 50)).rejects.toThrow(
+    'the image took over 0.05s to download'
+  );
   // A host that never answers, unless the request is aborted.
-  const silent = (_url: string, signal: AbortSignal) =>
+  const silent = (signal: AbortSignal) =>
     new Promise<Response>((_, reject) =>
       signal.addEventListener('abort', () => reject(signal.reason))
     );
-  await expect(
-    download(silent, 'https://slow.test/i', 'image', 50)
-  ).rejects.toThrow('the image took over 0.05s to download');
+  await expect(download(silent, 'image', 50)).rejects.toThrow(
+    'the image took over 0.05s to download'
+  );
 });
 
 /** Just enough of the SDK for attachments: a document, its extracted text, and its stored file. */
@@ -153,9 +154,6 @@ const fakeMacro = (document: {
 }) => {
   const reads: string[] = [];
   const macro = {
-    images: {
-      byId: (id: string) => ({ url: `https://files.test/file/${id}` }),
-    },
     documents: {
       byId: () => ({
         fileType: async () => document.fileType,
@@ -193,32 +191,56 @@ const fakeMacro = (document: {
 };
 const noEmail = async () => [];
 
-test('a static image is fetched from its URL', async () => {
-  const { macro } = fakeMacro({ fileType: null });
-  const asked: string[] = [];
-  const fetched = await fetchAttachment(
-    macro,
-    { type: 'static/image', id: 'i1' },
-    noEmail,
-    async (url) => {
-      asked.push(url);
-      return new Response(new Uint8Array([9, 9]));
-    }
-  );
-  expect(asked).toEqual(['https://files.test/file/i1']);
-  expect(fetched).toEqual({ kind: 'image', bytes: new Uint8Array([9, 9]) });
+test("a static image is read as the agent, through the relay a script's SDK goes by", async () => {
+  // Static files, as Macro serves them: to anyone with the agent's key here.
+  const files = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    fetch: (request) =>
+      request.headers.get(keyHeader) === 'agent-key' &&
+      new URL(request.url).pathname === '/file/i1'
+        ? new Response(new Uint8Array([9, 9]))
+        : new Response('no', { status: 403 }),
+  });
+  const relay = startRelay({
+    gate: async () => undefined,
+    targets: { 'static-files': `http://127.0.0.1:${files.port}` },
+    speech: 'http://127.0.0.1:1',
+    apiKey: 'agent-key',
+  });
+  try {
+    // A script's client: every service at the relay, its capability as the key.
+    const macro = new Macro({
+      auth: { type: 'user', apiKey: relay.token },
+      hosts: { 'static-files': `${relay.url}/static-files` },
+    });
+    expect(
+      await fetchAttachment(macro, { type: 'static/image', id: 'i1' }, noEmail)
+    ).toEqual({ kind: 'image', bytes: new Uint8Array([9, 9]) });
+  } finally {
+    relay.stop();
+    files.stop(true);
+  }
 });
 
 test('a static image that fails to download throws', async () => {
-  const { macro } = fakeMacro({ fileType: null });
-  await expect(
-    fetchAttachment(
-      macro,
-      { type: 'static/image', id: 'i1' },
-      noEmail,
-      async () => new Response('', { status: 404 })
-    )
-  ).rejects.toThrow('404');
+  const relay = startRelay({
+    gate: async () => undefined,
+    targets: { 'static-files': 'http://127.0.0.1:1' },
+    speech: 'http://127.0.0.1:1',
+    apiKey: 'agent-key',
+  });
+  try {
+    const macro = new Macro({
+      auth: { type: 'user', apiKey: relay.token },
+      hosts: { 'static-files': `${relay.url}/static-files` },
+    });
+    await expect(
+      fetchAttachment(macro, { type: 'static/image', id: 'i1' }, noEmail)
+    ).rejects.toThrow('502');
+  } finally {
+    relay.stop();
+  }
 });
 
 test('an image file is read from its signed URL, up to the cap', async () => {

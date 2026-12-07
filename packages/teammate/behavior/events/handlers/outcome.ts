@@ -1,26 +1,20 @@
-import type { Woke } from '@macro-inc/muppet/core/agent';
-import { budgetRefused, creditsRefused } from '../../agent/budget.ts';
+import type { WakeFailure, Woke } from '@macro-inc/muppet/core/agent';
 import type { TraceSpan } from '../../agent/trace.ts';
 
 /**
  * How a wake ended, as a span records it: `done`, or `failed` with a
- * category. Never the error's text, which can quote what the agent read.
+ * category (`cancelled`: called off, a job cancelled, which is no fault).
+ * Never the error's text, which can quote what the agent read.
  */
 export const wakeOutcome = (
   woke: Woke
 ): {
   readonly outcome: 'done' | 'failed';
-  readonly category?: 'budget' | 'credits' | 'timed_out' | 'error';
-} => {
-  if (woke.kind === 'done') return { outcome: 'done' };
-  if (budgetRefused(woke.error))
-    return { outcome: 'failed', category: 'budget' };
-  if (creditsRefused(woke.error))
-    return { outcome: 'failed', category: 'credits' };
-  if (woke.error.startsWith('timed out'))
-    return { outcome: 'failed', category: 'timed_out' };
-  return { outcome: 'failed', category: 'error' };
-};
+  readonly category?: WakeFailure | 'error';
+} =>
+  woke.kind === 'done'
+    ? { outcome: 'done' }
+    : { outcome: 'failed', category: woke.reason ?? 'error' };
 
 /** Records a wake's end on `span` under `prefix` (`<prefix>.outcome`, `<prefix>.error_category`). */
 export const recordOutcome = (
@@ -33,7 +27,8 @@ export const recordOutcome = (
   if (category !== undefined) {
     span.set(`${prefix}.error_category`, category);
     // Error status, so error filters find it; the category is all it says.
-    span.fail?.(category);
+    // A wake called off is no error.
+    if (category !== 'cancelled') span.fail?.(category);
   }
 };
 

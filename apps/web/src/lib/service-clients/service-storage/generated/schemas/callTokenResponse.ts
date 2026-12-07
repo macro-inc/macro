@@ -13,6 +13,12 @@ import type { CallTokenResponseShareToken } from './callTokenResponseShareToken'
 export interface CallTokenResponse {
   /** The call identifier. */
   callId: string;
+  /** Whether this participant may resume the stopped recording: the call's
+owner, while it is stopped. */
+  canResumeRecording: boolean;
+  /** Whether this participant may stop the recording: the call's owner,
+while the call is recorded. */
+  canStopRecording: boolean;
   /** The channel this call is associated with. */
   channelId?: CallTokenResponseChannelId;
   /** Whether this participant must agree to be recorded before their
@@ -24,6 +30,9 @@ whose owner asked for it, and never for the owner. */
   /** Whether the call is recorded and transcribed, so the client can say so
 for as long as the participant is in it. */
   recordingEnabled: boolean;
+  /** Whether the call's owner stopped its recording and it may resume:
+nothing is recorded now, and `recording_enabled` is false. */
+  recordingStopped: boolean;
   /** The RTC room name. */
   roomName: string;
   /** The RTC server URL for the frontend SDK to connect to. */

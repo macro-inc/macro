@@ -9,6 +9,9 @@ import {
 } from '@playwright/test';
 
 // Made-up mailboxes and records from removal-adapter.ts; nothing leaves the page.
+// The Trash names a removal by its time, so the clock and language are fixed.
+test.use({ locale: 'en-US', timezoneId: 'UTC' });
+
 test.beforeEach(async ({ page }) => {
   await page.route('**/*', (route) =>
     ['fetch', 'xhr'].includes(route.request().resourceType())
@@ -88,6 +91,59 @@ test('stopping asks about what only that mailbox added, and Keep removes nothing
   await expect(page.getByRole('heading', { name: 'Trash' })).toHaveCount(0);
 });
 
+test('the stopped page says it is checking until the question opens', async ({
+  page,
+}) => {
+  await openSettings(page, 'contributing&count-held');
+  await stopSharing(page);
+  const checking = page.getByRole('status').filter({
+    hasText: 'Checking what only your mailbox added…',
+  });
+  await expect(checking).toBeVisible();
+  await page.getByRole('button', { name: 'Finish count' }).click();
+  await expect(page.getByRole('dialog', { name: OWN_TITLE })).toBeVisible();
+  await expect(checking).toHaveCount(0);
+});
+
+test('leaving the stopped page while it checks drops the question', async ({
+  page,
+}) => {
+  await openSettings(page, 'contributing&count-held');
+  await stopSharing(page);
+  await page.getByRole('button', { name: 'Back to CRM', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Email sharing stopped' })
+  ).toHaveCount(0);
+  await page.getByRole('button', { name: 'Finish count' }).click();
+  await expect
+    .poll(() => calls(page))
+    .toEqual([
+      'preview 00000000-0000-4000-8000-000000000045',
+      'count answered',
+    ]);
+  await expect(page.getByRole('dialog', { name: OWN_TITLE })).toHaveCount(0);
+  await expect(page.getByTestId('toast')).toBeEmpty();
+});
+
+test('two removals of one mailbox have buttons that say which each acts on', async ({
+  page,
+}) => {
+  await openSettings(page, 'trash-twice');
+  // Each name starts with the button's visible text.
+  for (const [records, day] of [
+    ['1 person', 'Nov 29'],
+    ['1 company and 3 people', 'Nov 28'],
+  ])
+    for (const action of ['View the', 'Restore all:'])
+      await expect(
+        page.getByRole('button', {
+          name: new RegExp(
+            `^${action} ${records} removed from member@example\\.com on ${day}, 2026, 9:30\\sAM$`
+          ),
+        })
+      ).toHaveCount(1);
+});
+
 test('Remove moves the counted records to the Trash, where each comes back', async ({
   page,
 }, testInfo) => {
@@ -110,12 +166,7 @@ test('Remove moves the counted records to the Trash, where each comes back', asy
     page.getByRole('heading', { name: 'Trash', exact: true })
   );
 
-  await page
-    .getByRole('button', {
-      name: 'View what was removed from member@example.com',
-      exact: true,
-    })
-    .click();
+  await viewRemoval(page, 'member@example.com');
   await expect(
     page.getByText('Northwind Traders', { exact: true })
   ).toBeVisible();
@@ -238,6 +289,12 @@ test('an admin removes what a teammate’s mailbox added, which stops it sharing
     0
   );
   await expect(
+    page.getByRole('button', {
+      name: 'Options for riley@example.com',
+      exact: true,
+    })
+  ).toBeFocused();
+  await expect(
     page.getByText('From riley@example.com', { exact: true })
   ).toBeVisible();
   await shot(
@@ -335,11 +392,13 @@ async function removeOwn(page: Page) {
 const leaveRemoval = (page: Page) =>
   page.getByRole('button', { name: 'CRM', exact: true }).last().click();
 
+// The removals made here are all at 15:00 UTC on December 2.
 const viewRemoval = (page: Page, mailbox: string) =>
   page
     .getByRole('button', {
-      name: `View what was removed from ${mailbox}`,
-      exact: true,
+      name: new RegExp(
+        `^View the .+ removed from ${mailbox.replaceAll('.', '\\.')} on Dec 2, 2026, 3:00\\sPM$`
+      ),
     })
     .click();
 

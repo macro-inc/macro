@@ -50,11 +50,6 @@ export default {
   deleteConfirmBody: 'Channels and messages will not be deleted.',
   deleteSharedConfirmBody:
     'This section will be removed for everyone. Channels and messages will not be deleted.',
-  created: 'Created “{{name}}”',
-  updated: 'Updated “{{name}}”',
-  deleted: 'Deleted “{{name}}”',
-  movedChannel: 'Moved {{channel}} to “{{name}}”',
-  removedChannel: 'Removed {{channel}} from “{{name}}”',
   unnamedChannel: 'the channel',
   deleteLabelFailed: 'Failed to delete label',
   moveChannelFailed: 'Failed to move channel',
@@ -162,10 +157,6 @@ export default {
   addSelectedChannels: {
     one: 'Add {{count}} channel',
     other: 'Add {{count}} channels',
-  },
-  addedChannels: {
-    one: 'Added {{count}} channel',
-    other: 'Added {{count}} channels',
   },
   addChannelsFailed: {
     one: '{{count}} channel could not be added. Retry to add it.',

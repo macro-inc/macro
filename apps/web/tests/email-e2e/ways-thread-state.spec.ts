@@ -23,6 +23,7 @@ import {
   favorites,
   held,
   openFromList,
+  row,
   runThreadCommand,
   senderFilters,
 } from './harness/ways-thread';
@@ -51,15 +52,42 @@ for (const provider of PROVIDERS) {
       ]);
       await mailbox.open();
 
-      // s, and s again.
+      const favoriteReply = (favorite: boolean) =>
+        page.waitForResponse((response) => {
+          const request = response.request();
+          if (graphqlOperation(request) !== 'SetFavorite') return false;
+          const { variables } = request.postDataJSON();
+          return (
+            variables.entity.id === ids.Star && variables.favorite === favorite
+          );
+        });
+
+      // s stars the open thread.
       await openFromList(page, ids.Star, 'About Star.');
+      await keyboardInThread(page, 'Star');
+      const starred = favoriteReply(true);
       await page.keyboard.press('s');
       did('AL-144', 'F-073');
-      await expect.poll(() => favorites(mailbox)).toEqual([ids.Star]);
-      await expect(notice(page, 'Added to favorites')).toBeVisible();
+      expect((await starred).ok()).toBe(true);
+      expect(await favorites(mailbox)).toEqual([ids.Star]);
+
+      // The service write can commit while the first shortcut is still
+      // refreshing the browser's favorites. Reopen the starred row to
+      // exercise unstar in a fresh thread view.
+      await page.keyboard.press('Escape');
+      await expect(page).toHaveURL(/\/app\/mail$/);
+      const starredRow = row(page, ids.Star);
+      await starredRow.hover();
+      await expect(
+        starredRow.getByRole('button', { name: 'Unstar email' })
+      ).toBeVisible();
+      await openFromList(page, ids.Star, 'About Star.');
+      await keyboardInThread(page, 'Star');
+      const unstarred = favoriteReply(false);
       await page.keyboard.press('s');
       did('AL-144', 'F-074');
-      await expect.poll(() => favorites(mailbox)).toEqual([]);
+      expect((await unstarred).ok()).toBe(true);
+      expect(await favorites(mailbox)).toEqual([]);
       await page.keyboard.press('Escape');
       await expect(page).toHaveURL(/\/app\/mail$/);
 
@@ -199,11 +227,10 @@ for (const provider of PROVIDERS) {
       await expect
         .poll(async () => (await held(mailbox, 'Question'))?.read)
         .toBe(false);
-      await expect(notice(page, 'Marked as unread')).toBeVisible();
       await expect(toggle).toHaveAccessibleName('Mark as read');
       await page.keyboard.press('Shift+U');
       did('AL-140');
-      await expect(notice(page, 'Marked as read')).toBeVisible();
+      await expect(toggle).toHaveAccessibleName('Mark as unread');
       await expect
         .poll(async () => (await held(mailbox, 'Question'))?.read)
         .toBe(true);

@@ -3,7 +3,6 @@ import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-qu
 import { soupKeys } from '@queries/soup/keys';
 import type { patchTeamCrmSettings } from '@service-auth/crm';
 import type { PatchTeamCrmSettingsRequest } from '@service-auth/generated/schemas/patchTeamCrmSettingsRequest';
-import type { PatchTeamCrmSettingsResponse } from '@service-auth/generated/schemas/patchTeamCrmSettingsResponse';
 import { invalidateCachedCrmContacts } from '@service-storage/crm-contacts';
 import { useMutation } from '@tanstack/solid-query';
 import type { CrmQueryDependencies } from './dependencies';
@@ -18,7 +17,7 @@ export function usePatchTeamCrmSettingsMutation(
     () => ({
       mutationFn: async (req: PatchTeamCrmSettingsRequest) =>
         await throwOnErr(() => deps.patch(req)),
-      onSuccess: async (data: PatchTeamCrmSettingsResponse) => {
+      onSuccess: async () => {
         await invalidateCachedCrmContacts();
         await Promise.all([
           deps.client.invalidateQueries({ queryKey: soupKeys._def }),
@@ -27,7 +26,6 @@ export function usePatchTeamCrmSettingsMutation(
           refreshActiveGraphqlSoupQueries({ where: inputCanIncludeCrm }),
         ]);
         deps.invalidateTeams();
-        deps.feedback.success(data.enabled ? 'CRM enabled' : 'CRM disabled');
       },
       onError: (error: Error) => {
         console.error('Failed to update CRM settings', error);

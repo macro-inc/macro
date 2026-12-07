@@ -4,7 +4,9 @@ import {
 } from '@app/components/priority-collapse/createPriorityCollapser';
 import { t } from '@app/lib/i18n';
 import { getDisplayName, isDeactivatedAccount, tryMacroId } from '@core/user';
+import { createBefore } from '@core/util/before';
 import { fireAndForget } from '@core/util/fireAndForget';
+import Microphone from '@icon/system/regular/microphone.svg';
 import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
 import { useComputersQuery } from '@queries/computers/computers';
 import { useIsTeamAdmin } from '@queries/team/teams';
@@ -27,6 +29,7 @@ import { useSetupElapsed } from '../computers/primitives/setup-elapsed';
 import {
   type AgentSetupStage,
   agentSetupStages,
+  notRunningLabel,
   type TeamAgentRunState,
   teamAgentComputer,
 } from '../core/team-agent-setup';
@@ -94,33 +97,60 @@ function bannerText(state: NotRunning, name: string): string {
 }
 
 function chipText(state: DmAgentState): string {
-  return match(state)
-    .with('setting_up', () => t('teamAgents.statusProvisioning'))
-    .with('setup_failed', () => t('teamAgents.statusSetupFailed'))
-    .with('offline', () => t('teamAgents.statusOffline'))
-    .with('not_running', () => t('teamAgents.statusNotRunning'))
-    .with('removed', () => t('teamAgents.statusRemoved'))
-    .exhaustive();
+  return state === 'removed'
+    ? t('teamAgents.statusRemoved')
+    : notRunningLabel(state);
 }
 
 /**
- * Above the composer in a DM with an agent teammate that isn't running: what
- * to expect from a message sent now. Messages still send; owners and admins
- * can retry a failed setup from here. A removed teammate's DM has no
- * composer; `TeamAgentDmComposer` says so in its place.
+ * A channel view's agent teammate pieces, for a 1:1 DM with one; each shows
+ * nothing, or its fallback, in any other channel. The DM's agent account is
+ * derived once, here.
  */
-export function TeamAgentDmBanner(props: {
-  channelId: string;
-  /** The DM is empty, so its setup panel says what the banner would. */
-  setupShown: boolean;
-}) {
-  const agentUserId = useDmAgentAccount(() => props.channelId);
-  return (
-    <TeamAgentStatusBanner
-      userId={agentUserId()}
-      setupShown={props.setupShown}
-    />
-  );
+export function useTeamAgentDm(channelId: () => string) {
+  const agentUserId = useDmAgentAccount(channelId);
+  return {
+    /** The DM's agent teammate account, undefined in any other channel. */
+    agentUserId,
+    /**
+     * The middle of an empty DM while its agent teammate is being added: its
+     * setup steps until it says hello, or a failed setup, with Retry and
+     * Remove agent for owners and admins. Nothing once it is running.
+     */
+    Setup: (props: {
+      /** What a DM with anyone else shows. */
+      fallback: JSX.Element;
+    }) => (
+      <Show when={agentUserId()} fallback={props.fallback}>
+        {(userId) => <TeamAgentSetupPanel userId={userId()} />}
+      </Show>
+    ),
+    /**
+     * Above the composer while the agent teammate isn't running: what to
+     * expect from a message sent now. Messages still send; owners and admins
+     * can retry a failed setup from here. A removed teammate's DM has no
+     * composer; `Composer` says so in its place.
+     */
+    Banner: (props: {
+      /** The DM is empty, so its setup panel says what the banner would. */
+      setupShown: boolean;
+    }) => (
+      <TeamAgentStatusBanner
+        userId={agentUserId()}
+        setupShown={props.setupShown}
+      />
+    ),
+    /**
+     * The composer, given as children; once the agent teammate was removed
+     * from the team, a note in its place, since the conversation stays to
+     * read but nothing sent reaches the agent.
+     */
+    Composer: (props: ParentProps) => (
+      <RemovedTeamAgentGate userId={agentUserId()}>
+        {props.children}
+      </RemovedTeamAgentGate>
+    ),
+  };
 }
 
 /** The banner for the agent teammate `userId` names; nothing for anyone else. */
@@ -181,20 +211,6 @@ export function TeamAgentStatusBanner(props: {
         </div>
       )}
     </Show>
-  );
-}
-
-/**
- * The composer of a DM, given as children: in a 1:1 DM with an agent
- * teammate that was removed from the team, a note in its place, since the
- * conversation stays to read but nothing sent reaches the agent.
- */
-export function TeamAgentDmComposer(props: ParentProps<{ channelId: string }>) {
-  const agentUserId = useDmAgentAccount(() => props.channelId);
-  return (
-    <RemovedTeamAgentGate userId={agentUserId()}>
-      {props.children}
-    </RemovedTeamAgentGate>
   );
 }
 
@@ -260,15 +276,33 @@ export function TeamAgentDmActivityLine(props: { channelId: string }) {
           status.state() === 'running' ? status.activity() : undefined;
         return (
           <Show when={activity()}>
-            {(current) => (
-              <span
-                data-agent-dm-activity={current().kind}
-                class="flex min-w-0 max-w-full items-center gap-1 text-xs font-normal text-ink-muted"
-              >
-                <ActivityDot kind={current().kind} />
-                <span class="truncate">{current().line}</span>
-              </span>
-            )}
+            {(current) => {
+              const listening = createBefore(() => current().listeningUntil);
+              return (
+                <span
+                  data-agent-dm-activity={current().kind}
+                  class="flex min-w-0 max-w-full items-center gap-1 text-xs font-normal text-ink-muted"
+                >
+                  <Show
+                    when={listening()}
+                    fallback={<ActivityDot kind={current().kind} />}
+                  >
+                    <Microphone
+                      aria-hidden="true"
+                      data-agent-listening
+                      class="size-3.5 shrink-0 text-failure"
+                    />
+                  </Show>
+                  <span class="truncate">
+                    {listening()
+                      ? t('teamAgents.activityListening', {
+                          line: current().line,
+                        })
+                      : current().line}
+                  </span>
+                </span>
+              );
+            }}
           </Show>
         );
       }}
@@ -332,28 +366,31 @@ function StatusChip(props: {
   collapser: PriorityCollapser | undefined;
   label: string;
   /**
-   * The label's own fixed width, cut with an ellipsis: a label whose length
-   * changes (a status line) then never moves where the header collapses.
-   * Its full text is the tooltip.
+   * The label gives up room as the header runs out, cut with an ellipsis
+   * (a status line); its full text is the tooltip.
    */
-  fixedWidth?: boolean;
+  shrinks?: boolean;
   marker: JSX.Element;
   attributes: Record<`data-${string}`, string>;
 }) {
-  const compact = props.collapser
-    ? useRegisterPriorityCollapseItem(props.collapser, {
-        id: 'team-agent-status',
-        priority: 2,
-      })
-    : () => false;
+  // A chip that shrinks gives up width instead of collapsing to its dot.
+  const compact =
+    props.collapser && !props.shrinks
+      ? useRegisterPriorityCollapseItem(props.collapser, {
+          id: 'team-agent-status',
+          priority: 2,
+        })
+      : () => false;
 
   return (
     <span
       {...props.attributes}
       data-compact={compact() ? '' : undefined}
-      title={compact() || props.fixedWidth ? props.label : undefined}
+      title={compact() || props.shrinks ? props.label : undefined}
       class={cn(
-        'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-edge-muted py-0.5 text-xs text-ink-muted',
+        'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-edge-muted py-0.5 text-xs text-ink-muted',
+        // Gives up width before anything beside it (the title, the tabs).
+        props.shrinks && !compact() ? 'min-w-0 shrink-[1000]' : 'shrink-0',
         compact() ? 'h-5 px-1.5' : 'px-2'
       )}
     >
@@ -361,7 +398,7 @@ function StatusChip(props: {
       <span
         classList={{
           'sr-only': compact(),
-          'w-52 truncate': props.fixedWidth && !compact(),
+          'min-w-0 truncate': props.shrinks && !compact(),
         }}
       >
         {props.label}
@@ -405,16 +442,32 @@ export function TeamAgentActivityChip(props: {
   activity: TeamAgentActivity;
   collapser: PriorityCollapser | undefined;
 }) {
+  const listening = createBefore(() => props.activity.listeningUntil);
   return (
     <StatusChip
       collapser={props.collapser}
-      label={props.activity.line}
-      fixedWidth
+      label={
+        listening()
+          ? t('teamAgents.activityListening', { line: props.activity.line })
+          : props.activity.line
+      }
+      shrinks
       attributes={{
         'data-agent-dm-chip': 'activity',
         'data-activity-kind': props.activity.kind,
       }}
-      marker={<ActivityDot kind={props.activity.kind} />}
+      marker={
+        <Show
+          when={listening()}
+          fallback={<ActivityDot kind={props.activity.kind} />}
+        >
+          <Microphone
+            aria-hidden="true"
+            data-agent-listening
+            class="size-3.5 shrink-0 text-failure"
+          />
+        </Show>
+      }
     />
   );
 }
@@ -431,24 +484,6 @@ function setupPanelState(
     .with('setting_up', 'setup_failed', (shown) => shown)
     .with('offline', 'not_running', 'removed', () => undefined)
     .exhaustive();
-}
-
-/**
- * The middle of an empty DM with an agent teammate that is being added:
- * its setup steps until it says hello, or a failed setup, with Retry and
- * Remove agent for owners and admins. Nothing once it is running.
- */
-export function TeamAgentDmSetup(props: {
-  channelId: string;
-  /** What a DM with anyone else shows. */
-  fallback: JSX.Element;
-}) {
-  const agentUserId = useDmAgentAccount(() => props.channelId);
-  return (
-    <Show when={agentUserId()} fallback={props.fallback}>
-      {(userId) => <TeamAgentSetupPanel userId={userId()} />}
-    </Show>
-  );
 }
 
 /** The setup panel for the agent teammate `userId` names. */

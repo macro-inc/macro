@@ -13,7 +13,6 @@ import { DEFAULT_EMAIL_TAB } from '@app/features/email-view/constants';
 import { emailTabSearchUpdate } from '@app/features/email-view/email-route';
 import { requestSearchFocus } from '@app/features/next-soup/soup-view/search-controllers';
 import { useRecentViewFlag } from '@app/features/next-soup/use-recent-view-flag';
-import { useUnifiedNotificationsFlag } from '@app/features/notifications-inbox/use-unified-notifications-flag';
 import {
   InviteModal,
   setInviteModalOpen,
@@ -45,7 +44,6 @@ import {
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import { type HotkeyToken, TOKENS } from '@core/hotkey/tokens';
 import type { ValidHotkey } from '@core/hotkey/types';
-import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import ArrowRightIcon from '@icon/system/regular/arrow-right.svg';
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import ArrowsOutIcon from '@icon/system/regular/arrows-out.svg';
@@ -81,25 +79,17 @@ export interface SidebarItem {
   standaloneHotkey?: boolean;
 }
 
-/**
- * Home answers `g i` too, unless the Notifications link is on the rail: two
- * links on one key run only the first, so `i` belongs to Notifications then.
- */
-const homeLink = (hotkey: ValidHotkey | ValidHotkey[]): SidebarItem => ({
-  id: 'home',
-  get label() {
-    return isTouchDevice() ? t('nav.notifications') : t('nav.home');
-  },
-  href: LIST_VIEW_PATHS.home,
-  get icon() {
-    return isTouchDevice() ? BellIcon : HomeIcon;
-  },
-  hotkey,
-  hotkeyToken: TOKENS.sidebar.goTo.home,
-});
-
 const SIDEBAR_LINKS = [
-  homeLink(['h', 'i']),
+  {
+    id: 'home',
+    get label() {
+      return t('nav.home');
+    },
+    href: LIST_VIEW_PATHS.home,
+    icon: HomeIcon,
+    hotkey: 'h',
+    hotkeyToken: TOKENS.sidebar.goTo.home,
+  },
   {
     id: 'search',
     get label() {
@@ -225,7 +215,8 @@ export function sidebarContent(
 
 /**
  * Navigate through the layout, resuming only views that opted into retention.
- * Holding shift opens a fresh view in a new split.
+ * Search, as on the mobile dock, starts empty unless a split already shows it,
+ * which it brings up as it is. Holding shift opens a fresh view in a new split.
  */
 export function navigateToSidebarView(args: {
   viewId: SidebarItem['id'];
@@ -234,28 +225,20 @@ export function navigateToSidebarView(args: {
   shiftKey: boolean;
   openWithSplit: OpenWithSplitFn;
   referredFrom?: ReferredFrom;
-  onApplied?: () => void;
 }): SplitHandle | undefined {
-  const {
-    viewId,
-    params,
-    search,
-    shiftKey,
-    openWithSplit,
-    referredFrom,
-    onApplied,
-  } = args;
+  const { viewId, params, search, shiftKey, openWithSplit, referredFrom } =
+    args;
+  const isSearch = viewId === 'search';
 
   return openWithSplit(sidebarContent(viewId, params), {
     preferNewSplit: shiftKey,
     // A link that names its place (Email's Signal or Sent) lands there, not
     // wherever the view was left.
-    resume: !shiftKey && !search,
+    resume: !shiftKey && !search && !isSearch,
     search,
     mergeHistory: false,
-    allowDuplicate: viewId !== 'calendar',
+    allowDuplicate: isSearch ? shiftKey : viewId !== 'calendar',
     referredFrom,
-    onApplied,
   }).split;
 }
 
@@ -283,7 +266,6 @@ export const GoToHotkeys = () => {
   const activityFeedEnabled = useActivityFeedFlag();
   const recentViewEnabled = useRecentViewFlag();
   const reviews = useFeatureFlag(enableTasksReviews);
-  const notificationsEnabled = useUnifiedNotificationsFlag();
   const external = useFeatureFlag(enableWhatsappLinked);
   const customers = useCustomersEntry();
   const links = createMemo((): SidebarItem[] =>
@@ -291,7 +273,6 @@ export const GoToHotkeys = () => {
       activityFeedEnabled(),
       recentViewEnabled(),
       reviews().enabled,
-      notificationsEnabled(),
       external().enabled,
       customers()
     )
@@ -332,14 +313,6 @@ export const GoToHotkeys = () => {
           search: link.search,
           shiftKey: !!e?.shiftKey,
           openWithSplit,
-          onApplied:
-            link.id === 'search'
-              ? () => {
-                  const split = globalSplitManager()?.activeSplit();
-                  if (split?.content().id === 'search')
-                    requestSearchFocus(split.id);
-                }
-              : undefined,
         });
         if (link.id === 'search' && handle) {
           requestSearchFocus(handle.id);
@@ -451,9 +424,9 @@ const EXTERNAL_LINK: SidebarItem = {
 };
 
 /**
- * Assemble the ordered sidebar link list: the static links plus the
- * flag-gated Notifications, Recent, Activity, Calls, Reviews,
- * and External entries in their correct positions. Callers subscribe to the
+ * Assemble the ordered sidebar link list: the static links and Notifications
+ * plus the flag-gated Recent, Activity, Calls, Reviews, and External entries
+ * in their correct positions. Callers subscribe to the
  * flags and pass them in, so a flag that resolves after mount still rebuilds
  * the list.
  */
@@ -461,7 +434,6 @@ export const buildSidebarLinks = (
   showActivity: boolean,
   showRecent: boolean,
   showReviews: boolean,
-  showNotifications: boolean,
   showExternal: boolean,
   showCustomers: boolean
 ): SidebarItem[] => {
@@ -473,12 +445,8 @@ export const buildSidebarLinks = (
   };
 
   // Home leads; Notifications, Recent and Activity follow it in that order.
-  let anchorId = 'home';
-  if (showNotifications) {
-    links = links.map((link) => (link.id === 'home' ? homeLink('h') : link));
-    insertAfter(anchorId, NOTIFICATIONS_LINK);
-    anchorId = 'notifications';
-  }
+  insertAfter('home', NOTIFICATIONS_LINK);
+  let anchorId = 'notifications';
   if (showRecent) {
     insertAfter(anchorId, RECENT_LINK);
     anchorId = 'recent';

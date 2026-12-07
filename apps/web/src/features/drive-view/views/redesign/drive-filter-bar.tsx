@@ -1,30 +1,37 @@
+import {
+  type ListControlOption,
+  type ListFilterGroup,
+  nextGroupSelection,
+} from '@app/components/view-shell';
+import { FilterOptionList } from '@app/features/next-soup/soup-view/filters-bar/filter-menu';
+import type { SearchableOptionSource } from '@app/features/next-soup/soup-view/filters-bar/option-source';
+import { SearchableMultiSelectInline } from '@app/features/next-soup/soup-view/filters-bar/searchable-multi-select';
 import { t } from '@app/lib/i18n';
-import { EntityIcon } from '@core/component/EntityIcon';
-import { useContactFilterOptions } from '@core/user/use-contact-filter-options';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
-import CheckIcon from '@icon/system/regular/check.svg';
-import RobotIcon from '@icon/system/regular/robot.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
-import UserIcon from '@icon/system/regular/user.svg';
 import CloseIcon from '@icon/system/regular/x.svg';
 import { Button, Dropdown, Layer, Tabs } from '@ui';
-import { type Accessor, createMemo, createSignal, For, Show } from 'solid-js';
+import { createMemo, createSignal, type JSX, onCleanup, Show } from 'solid-js';
 import { useDriveView } from '../../context/drive-context';
 import { useDriveRedesign } from '../../context/drive-redesign-context';
-import {
-  DRIVE_CREATOR_PRESET_ME,
-  DRIVE_CREATOR_PRESET_MY_AGENTS,
-  DRIVE_CREATOR_PRESET_TEAM_AGENTS,
-  isDriveCreatorPreset,
-} from '../../core/drive-filters';
 import type { DriveShareScope } from '../../core/drive-share-provenance';
 import {
-  driveModifiedFilterOptions,
-  driveTypeFilterOptions,
+  type DriveFilterGroupId,
   useDriveFilters,
 } from '../../filters/use-drive-filters';
 import { createDriveAskAi } from '../../primitives/drive-ask-ai';
 import { folderToProjectEntity } from '../shared/use-drive-display-items';
+
+type DriveFilters = ReturnType<typeof useDriveFilters>;
+type DriveFilterGroup = ListFilterGroup<DriveFilterGroupId, string>;
+
+const TEST_IDS: Record<DriveFilterGroupId, string> = {
+  type: 'drive-filter-type',
+  'created-by': 'drive-filter-people',
+  modified: 'drive-filter-modified',
+  scope: 'drive-filter-source',
+  tags: 'drive-filter-tags',
+};
 
 type FilterPillProps = {
   label: string;
@@ -98,152 +105,163 @@ function FilterPillTrigger(props: FilterPillProps) {
   );
 }
 
-function PeopleFilterPill(props: {
-  selectedIds: Accessor<readonly string[]>;
-  activeLabel: Accessor<string | undefined>;
-  hideMePreset: Accessor<boolean>;
-  isSelected: (id: string) => boolean;
-  onToggle: (id: string, next: boolean) => void;
-  onSelectOnly: (id: string) => void;
-  onClear: () => void;
+/**
+ * The searchable picker the app's filter menu shows for a group with a search
+ * box (Tags, People), drawn as this button's own menu: a fixed-width list
+ * whose long names truncate, fed by the group's options or bounded source.
+ */
+function SearchableGroupMenu(props: {
+  group: DriveFilterGroup;
+  source?: SearchableOptionSource<string>;
+  activeIds: () => string[];
+  onChange: (ids: string[], options: ListControlOption<string>[]) => void;
+  close: () => void;
+  inputRef: (element: HTMLInputElement) => void;
 }) {
-  const { agents } = useDriveRedesign();
-  const [open, setOpen] = createSignal(false);
-  const nonPresetSelectedIds = createMemo(() =>
-    props.selectedIds().filter((id) => !isDriveCreatorPreset(id))
+  const options = () => props.source?.options() ?? props.group.options;
+  return (
+    <SearchableMultiSelectInline
+      source={props.source}
+      options={options}
+      activeIds={props.activeIds}
+      onChange={(ids) => props.onChange(ids, options())}
+      onSelectionComplete={props.close}
+      placeholder={props.group.searchPlaceholder}
+      createOption={props.group.createOption}
+      preserveOrder={props.group.preserveOrder}
+      footer={props.group.footer}
+      inputRef={props.inputRef}
+    />
   );
-  const contactSource = useContactFilterOptions(nonPresetSelectedIds, open);
-  const myAgentCount = () => agents?.myAgents().length ?? 0;
-  const teamAgentCount = () => agents?.teamAgents().length ?? 0;
+}
+
+/**
+ * One filter's button on the row. Its menu is the one the app's shared filter
+ * menu (`ListFilterDropdown`) shows for that group, opened straight from the
+ * button instead of from a submenu.
+ */
+function DriveFilterButton(props: {
+  group: DriveFilterGroup;
+  filters: DriveFilters;
+  /** Hands the bar a way to open this menu (the filter hotkey). */
+  registerOpen: (open: () => void) => () => void;
+}) {
+  const filters = props.filters;
+  const id = props.group.id;
+  const [isOpen, setIsOpen] = createSignal(false);
+  const activeIds = () => [...filters.selectedIds(id)];
+  // Built once per button, as the shared menu builds one per submenu: it
+  // reads only while the menu is open.
+  const source = props.group.createSource?.(activeIds, isOpen);
+  const setOpen = (open: boolean) => {
+    setIsOpen(open);
+    // Each opening starts from an empty search.
+    if (!open) source?.setSearch('');
+  };
+  // The open state lives in the button, so a button that goes away (Type
+  // leaving on Recent) takes its open menu with it.
+  onCleanup(props.registerOpen(() => setOpen(true)));
+  let searchInput: HTMLInputElement | undefined;
+
+  const setGroupIds = (
+    ids: readonly string[],
+    options: readonly ListControlOption<string>[] = props.group.options
+  ) => {
+    const next = nextGroupSelection(filters.selectedIds(id), ids, options);
+    if (next) filters.setGroupSelection(id, next);
+  };
+
+  const selected = () =>
+    filters
+      .selectedIds(id)
+      .filter((value) => value !== props.group.defaultOptionId);
+  const labelOf = (value: string) =>
+    id === 'created-by'
+      ? filters.creatorLabel(value)
+      : (props.group.options.find((option) => option.id === value)?.label ??
+        value);
+  const activeLabel = () => {
+    const ids = selected();
+    if (ids.length === 0) return undefined;
+    const first = labelOf(ids[0]);
+    return ids.length === 1 ? first : `${first} +${ids.length - 1}`;
+  };
+
+  const onSelect = (value: string) => {
+    if (props.group.selectionMode === 'single') {
+      // The radio list reports only a new value; the pill's × clears one.
+      filters.setSelected(id, value, true);
+      return;
+    }
+    filters.setSelected(id, value, !filters.isSelected(id, value));
+  };
+
+  const searchable = () => Boolean(props.group.searchPlaceholder);
 
   return (
-    <Dropdown open={open()} onOpenChange={setOpen} placement="bottom-start">
+    <Dropdown open={isOpen()} onOpenChange={setOpen} placement="bottom-start">
       <FilterPillTrigger
-        testId="drive-filter-people"
-        label={t('drive.filterCreatorLabel')}
-        activeLabel={props.activeLabel()}
-        active={props.selectedIds().length > 0}
-        onClear={props.onClear}
+        testId={TEST_IDS[id]}
+        label={props.group.label}
+        activeLabel={activeLabel()}
+        active={selected().length > 0}
+        onClear={() => filters.clearGroup(id)}
       />
-      <Dropdown.Content class="w-64 p-1.5">
-        <div class="px-2 py-1 text-[11px] font-semibold tracking-wide text-ink-subtle uppercase">
-          {t('drive.filterQuickPicks')}
-        </div>
-        <Show when={!props.hideMePreset()}>
-          <Dropdown.MultiSelectItem
-            label={t('drive.filterCreatedByMe')}
-            checked={props.isSelected(DRIVE_CREATOR_PRESET_ME)}
-            onChange={(checked) =>
-              props.onToggle(DRIVE_CREATOR_PRESET_ME, checked)
-            }
-            onOnly={() => props.onSelectOnly(DRIVE_CREATOR_PRESET_ME)}
-          >
-            <UserIcon
-              class="size-3.5 shrink-0 text-ink-muted"
-              aria-hidden="true"
+      <Show
+        when={searchable()}
+        fallback={
+          <Dropdown.Content class="max-h-80 min-w-44 overflow-y-auto">
+            <FilterOptionList
+              options={props.group.options}
+              selectionMode={props.group.selectionMode}
+              isSelected={(value) => filters.isSelected(id, value)}
+              onSelect={onSelect}
+              onOnly={(value) => setGroupIds([value])}
+              closeOnSelect
             />
-            <span class="min-w-0 flex-1 truncate">
-              {t('drive.filterCreatedByMe')}
-            </span>
-          </Dropdown.MultiSelectItem>
-        </Show>
-        <Dropdown.MultiSelectItem
-          label={t('drive.filterCreatedByMyAgents')}
-          checked={props.isSelected(DRIVE_CREATOR_PRESET_MY_AGENTS)}
-          onChange={(checked) =>
-            props.onToggle(DRIVE_CREATOR_PRESET_MY_AGENTS, checked)
-          }
-          onOnly={() => props.onSelectOnly(DRIVE_CREATOR_PRESET_MY_AGENTS)}
+          </Dropdown.Content>
+        }
+      >
+        <Dropdown.Content
+          class="w-65 max-w-[90vw]"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            // Kobalte focuses the menu itself on a deferred tick; land after it.
+            setTimeout(() =>
+              requestAnimationFrame(() => {
+                if (searchInput?.isConnected)
+                  searchInput.focus({ preventScroll: true });
+              })
+            );
+          }}
         >
-          <RobotIcon
-            class="size-3.5 shrink-0 text-ink-muted"
-            aria-hidden="true"
-          />
-          <span class="min-w-0 flex-1 truncate">
-            {t('drive.filterCreatedByMyAgents')}
-          </span>
-          <Show when={myAgentCount() > 0}>
-            <span class="text-[11px] tabular-nums text-ink-subtle">
-              {myAgentCount()}
-            </span>
-          </Show>
-        </Dropdown.MultiSelectItem>
-        <Show when={teamAgentCount() > myAgentCount()}>
-          <Dropdown.MultiSelectItem
-            label={t('drive.filterCreatedByTeamAgents')}
-            checked={props.isSelected(DRIVE_CREATOR_PRESET_TEAM_AGENTS)}
-            onChange={(checked) =>
-              props.onToggle(DRIVE_CREATOR_PRESET_TEAM_AGENTS, checked)
-            }
-            onOnly={() => props.onSelectOnly(DRIVE_CREATOR_PRESET_TEAM_AGENTS)}
-          >
-            <RobotIcon
-              class="size-3.5 shrink-0 text-ink-muted"
-              aria-hidden="true"
+          <Dropdown.Group class="p-0 gap-0">
+            <SearchableGroupMenu
+              group={props.group}
+              source={source}
+              activeIds={activeIds}
+              onChange={setGroupIds}
+              close={() => setOpen(false)}
+              inputRef={(element) => {
+                searchInput = element;
+              }}
             />
-            <span class="min-w-0 flex-1 truncate">
-              {t('drive.filterCreatedByTeamAgents')}
-            </span>
-            <span class="text-[11px] tabular-nums text-ink-subtle">
-              {teamAgentCount()}
-            </span>
-          </Dropdown.MultiSelectItem>
-        </Show>
-
-        <Dropdown.Separator />
-
-        <div class="px-1 py-1">
-          <input
-            type="search"
-            value={contactSource.search()}
-            placeholder={t('drive.filterPeopleSearchPlaceholder')}
-            aria-label={t('drive.filterPeopleSearchPlaceholder')}
-            class="h-7 w-full rounded-md border border-edge-muted bg-panel px-2 text-xs text-ink outline-none placeholder:text-ink-subtle focus:border-accent"
-            onInput={(event) =>
-              contactSource.setSearch(event.currentTarget.value)
-            }
-            onKeyDown={(event) => event.stopPropagation()}
-          />
-        </div>
-
-        <div class="max-h-48 overflow-y-auto">
-          <For each={contactSource.options()}>
-            {(option) => (
-              <Dropdown.MultiSelectItem
-                label={option.label}
-                checked={props.isSelected(option.id)}
-                onChange={(checked) => props.onToggle(option.id, checked)}
-                onOnly={() => props.onSelectOnly(option.id)}
-              >
-                <span class="min-w-0 flex-1 truncate">{option.label}</span>
-              </Dropdown.MultiSelectItem>
-            )}
-          </For>
-          <Show
-            when={
-              !contactSource.loading() &&
-              contactSource.options().length === 0 &&
-              contactSource.search().trim().length > 0
-            }
-          >
-            <div class="px-2 py-2 text-xs text-ink-subtle">
-              {t('drive.emptySearchTitle')}
-            </div>
-          </Show>
-        </div>
-      </Dropdown.Content>
+          </Dropdown.Group>
+        </Dropdown.Content>
+      </Show>
     </Dropdown>
   );
 }
 
 /**
- * Secondary desktop filter + Ask AI row directly below Drive's top header:
- * surfaces `Ask AI` beside `Type`, `People` (with Me / My agents / Team agents
- * presets), `Modified`, `Source`, and optional `Tags` dropdown pills.
+ * Secondary desktop row directly below Drive's top header: Ask AI, the Shared
+ * with me scope switcher, then a button per filter (Type, People, Modified,
+ * Source and, when tags exist, Tags), each opening that filter's menu from the
+ * app's shared filter menu.
  */
 export function DriveDesktopFilterBar(props: {
-  typeOpen?: boolean;
-  onTypeOpenChange?: (open: boolean) => void;
+  /** Receives the filter hotkey's action, which reports whether it opened a menu. */
+  registerOpenFilter?: (open: () => boolean) => void;
 }) {
   const { state, sidebar } = useDriveView();
   const { host, selectedEntities } = useDriveRedesign();
@@ -266,56 +284,36 @@ export function DriveDesktopFilterBar(props: {
       searchQuery: state.value().search,
     });
 
-  const selectOnlyInGroup = (
-    group: 'type' | 'created-by' | 'tags',
-    id: string
-  ) => {
-    filters.clearGroup(group);
-    filters.setSelected(group, id, true);
+  const group = (id: DriveFilterGroupId) =>
+    filters.groups().find((candidate) => candidate.id === id);
+  const openers: Partial<Record<DriveFilterGroupId, () => void>> = {};
+  const registerOpen = (id: DriveFilterGroupId) => (open: () => void) => {
+    openers[id] = open;
+    return () => {
+      if (openers[id] === open) delete openers[id];
+    };
   };
+  // The filter hotkey opens the first filter: Type, or Source where Type
+  // isn't offered.
+  props.registerOpenFilter?.(() => {
+    const open = openers.type ?? openers.scope;
+    open?.();
+    return Boolean(open);
+  });
 
-  const typeOptions = createMemo(() => driveTypeFilterOptions());
-  const selectedTypeIds = () => filters.selectedIds('type');
-  const typeActiveLabel = () => {
-    const ids = selectedTypeIds();
-    if (ids.length === 0) return undefined;
-    const first =
-      typeOptions().find((opt) => opt.id === ids[0])?.label ?? ids[0];
-    return ids.length === 1 ? first : `${first} +${ids.length - 1}`;
-  };
-
-  const selectedCreatorIds = () => filters.selectedIds('created-by');
-  const creatorActiveLabel = () => {
-    const ids = selectedCreatorIds();
-    if (ids.length === 0) return undefined;
-    const first = filters.creatorLabel(ids[0]);
-    return ids.length === 1 ? first : `${first} +${ids.length - 1}`;
-  };
-
-  const selectedModifiedId = () => filters.selectedIds('modified')[0];
-  const modifiedActiveLabel = () => {
-    const id = selectedModifiedId();
-    if (!id) return undefined;
-    return driveModifiedFilterOptions().find((opt) => opt.id === id)?.label;
-  };
-
-  const scopeValue = () => state.value().scope;
-  const scopeActiveLabel = () => {
-    const scope = scopeValue();
-    if (scope === 'all') return t('drive.filterScopeAll');
-    if (scope === 'attachments') return t('drive.filterScopeAttachments');
-    return undefined;
-  };
-
-  const tagOptions = () => filters.tagGroup().options;
-  const selectedTagIds = () => filters.selectedIds('tags');
-  const tagActiveLabel = () => {
-    const ids = selectedTagIds();
-    if (ids.length === 0) return undefined;
-    const first =
-      tagOptions().find((opt) => opt.id === ids[0])?.label ?? ids[0];
-    return ids.length === 1 ? first : `${first} +${ids.length - 1}`;
-  };
+  // A button stays mounted while its group is offered, so its open menu
+  // survives the group's options updating.
+  const button = (id: DriveFilterGroupId): JSX.Element => (
+    <Show when={group(id)}>
+      {(current) => (
+        <DriveFilterButton
+          group={current()}
+          filters={filters}
+          registerOpen={registerOpen(id)}
+        />
+      )}
+    </Show>
+  );
 
   return (
     <div
@@ -324,7 +322,6 @@ export function DriveDesktopFilterBar(props: {
       data-testid="drive-filter-bar"
       class="flex shrink-0 flex-wrap items-center gap-2 border-b border-edge-muted bg-panel/45 px-4 py-2"
     >
-      {/* Ask AI action pill */}
       <Button
         variant="secondary"
         size="sm"
@@ -340,7 +337,6 @@ export function DriveDesktopFilterBar(props: {
 
       <div class="h-4 w-px shrink-0 bg-edge-muted" aria-hidden="true" />
 
-      {/* Shared with me provenance scope switcher */}
       <Show when={filters.isShared()}>
         <Tabs<DriveShareScope>
           size="sm"
@@ -360,151 +356,11 @@ export function DriveDesktopFilterBar(props: {
         <div class="h-4 w-px shrink-0 bg-edge-muted" aria-hidden="true" />
       </Show>
 
-      <Show when={!filters.isRecent()}>
-        {/* Type */}
-        <Dropdown
-          open={props.typeOpen}
-          onOpenChange={props.onTypeOpenChange}
-          placement="bottom-start"
-        >
-          <FilterPillTrigger
-            testId="drive-filter-type"
-            label={t('drive.filterTypeLabel')}
-            activeLabel={typeActiveLabel()}
-            active={selectedTypeIds().length > 0}
-            onClear={() => filters.clearGroup('type')}
-          />
-          <Dropdown.Content class="max-h-72 min-w-48 overflow-y-auto">
-            <For each={typeOptions()}>
-              {(option) => (
-                <Dropdown.MultiSelectItem
-                  label={option.label}
-                  checked={filters.isSelected('type', option.id)}
-                  onChange={(checked) =>
-                    filters.setSelected('type', option.id, checked)
-                  }
-                  onOnly={() => selectOnlyInGroup('type', option.id)}
-                >
-                  <EntityIcon targetType={option.type} size="xs" />
-                  <span class="min-w-0 flex-1 truncate">{option.label}</span>
-                </Dropdown.MultiSelectItem>
-              )}
-            </For>
-          </Dropdown.Content>
-        </Dropdown>
-
-        {/* People (Me / My agents / Team agents / Contact search) */}
-        <PeopleFilterPill
-          selectedIds={selectedCreatorIds}
-          activeLabel={creatorActiveLabel}
-          hideMePreset={filters.isShared}
-          isSelected={(id) => filters.isSelected('created-by', id)}
-          onToggle={(id, checked) =>
-            filters.setSelected('created-by', id, checked)
-          }
-          onSelectOnly={(id) => selectOnlyInGroup('created-by', id)}
-          onClear={() => filters.clearGroup('created-by')}
-        />
-
-        {/* Modified */}
-        <Dropdown placement="bottom-start">
-          <FilterPillTrigger
-            testId="drive-filter-modified"
-            label={t('drive.filterModifiedLabel')}
-            activeLabel={modifiedActiveLabel()}
-            active={Boolean(selectedModifiedId())}
-            onClear={() => filters.clearGroup('modified')}
-          />
-          <Dropdown.Content class="min-w-44">
-            <Dropdown.RadioGroup
-              value={selectedModifiedId() ?? ''}
-              onChange={(value) => {
-                if (value === selectedModifiedId()) {
-                  filters.clearGroup('modified');
-                } else {
-                  filters.setSelected('modified', value, true);
-                }
-              }}
-            >
-              <For each={driveModifiedFilterOptions()}>
-                {(option) => (
-                  <Dropdown.RadioItem value={option.id} closeOnSelect>
-                    <span class="flex-1">{option.label}</span>
-                    <Dropdown.ItemIndicator>
-                      <CheckIcon class="size-3.5 text-accent" />
-                    </Dropdown.ItemIndicator>
-                  </Dropdown.RadioItem>
-                )}
-              </For>
-            </Dropdown.RadioGroup>
-          </Dropdown.Content>
-        </Dropdown>
-      </Show>
-
-      {/* Source (Drive files / All files / Email attachments) */}
-      <Dropdown placement="bottom-start">
-        <FilterPillTrigger
-          testId="drive-filter-source"
-          label={t('drive.filterSourceLabel')}
-          activeLabel={scopeActiveLabel()}
-          active={scopeValue() !== 'default'}
-          onClear={() => filters.clearGroup('scope')}
-        />
-        <Dropdown.Content class="min-w-48">
-          <Dropdown.RadioGroup
-            value={scopeValue()}
-            onChange={(value) => filters.setSelected('scope', value, true)}
-          >
-            <Dropdown.RadioItem value="default" closeOnSelect>
-              <span class="flex-1">{t('drive.filterSourceDefault')}</span>
-              <Dropdown.ItemIndicator>
-                <CheckIcon class="size-3.5 text-accent" />
-              </Dropdown.ItemIndicator>
-            </Dropdown.RadioItem>
-            <Dropdown.RadioItem value="all" closeOnSelect>
-              <span class="flex-1">{t('drive.filterScopeAll')}</span>
-              <Dropdown.ItemIndicator>
-                <CheckIcon class="size-3.5 text-accent" />
-              </Dropdown.ItemIndicator>
-            </Dropdown.RadioItem>
-            <Dropdown.RadioItem value="attachments" closeOnSelect>
-              <span class="flex-1">{t('drive.filterScopeAttachments')}</span>
-              <Dropdown.ItemIndicator>
-                <CheckIcon class="size-3.5 text-accent" />
-              </Dropdown.ItemIndicator>
-            </Dropdown.RadioItem>
-          </Dropdown.RadioGroup>
-        </Dropdown.Content>
-      </Dropdown>
-
-      {/* Tags (only when the user has tags defined) */}
-      <Show when={!filters.isRecent() && tagOptions().length > 0}>
-        <Dropdown placement="bottom-start">
-          <FilterPillTrigger
-            testId="drive-filter-tags"
-            label={t('drive.filterTagsLabel')}
-            activeLabel={tagActiveLabel()}
-            active={selectedTagIds().length > 0}
-            onClear={() => filters.clearGroup('tags')}
-          />
-          <Dropdown.Content class="max-h-64 min-w-44 overflow-y-auto">
-            <For each={tagOptions()}>
-              {(option) => (
-                <Dropdown.MultiSelectItem
-                  label={option.label}
-                  checked={filters.isSelected('tags', option.id)}
-                  onChange={(checked) =>
-                    filters.setSelected('tags', option.id, checked)
-                  }
-                  onOnly={() => selectOnlyInGroup('tags', option.id)}
-                >
-                  <span class="min-w-0 flex-1 truncate">{option.label}</span>
-                </Dropdown.MultiSelectItem>
-              )}
-            </For>
-          </Dropdown.Content>
-        </Dropdown>
-      </Show>
+      {button('type')}
+      {button('created-by')}
+      {button('modified')}
+      {button('scope')}
+      {button('tags')}
 
       <Show when={filters.activeCount() > 0}>
         <Button

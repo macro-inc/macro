@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   agentDraft,
   agentDrafts,
+  dismissAgentDraft,
   forgetAgentDraft,
   isAgentDraftId,
   openAgentDraftId,
@@ -37,6 +38,22 @@ describe('agent drafts', () => {
     forgetAgentDraft(id);
     forgetAgentDraft(next);
     expect(agentDrafts()).toEqual([]);
+  });
+
+  it('dismissing ends a draft not added yet, never an added one', () => {
+    const left = openAgentDraftId();
+    updateAgentDraft(left, { name: 'Ada' });
+    dismissAgentDraft(left);
+    expect(agentDraft(left)).toBeUndefined();
+    expect(agentDrafts()).toEqual([]);
+
+    const added = openAgentDraftId();
+    settleAgentDraft(added, 'channel-bo');
+    dismissAgentDraft(added);
+    expect(agentDrafts().map((draft) => draft.channelId)).toEqual([
+      'channel-bo',
+    ]);
+    forgetAgentDraft(added);
   });
 
   it('knows nothing of ids this tab did not open', () => {

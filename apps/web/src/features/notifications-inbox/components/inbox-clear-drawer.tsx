@@ -42,6 +42,7 @@ export function InboxClearDrawer(props: InboxClearMenuProps) {
       finalFocusEl={trigger()}
     >
       <MobileDrawer.Trigger
+        disabled={props.disabled}
         ref={setTrigger}
         as={Button}
         aria-label={t('notificationsInbox.clear')}

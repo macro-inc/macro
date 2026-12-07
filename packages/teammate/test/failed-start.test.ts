@@ -67,6 +67,7 @@ const agent = async (
       MUPPET_CREDENTIALS_FILE: join(workspace, 'agent.env'),
       OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
       OTEL_EXPORTER_OTLP_HEADERS: 'x-macro-computer-id=computer-1',
+      MACRO_COMPUTER_IMAGE: 'macro-box-agent/2026-12-03f',
       MACRO_SETUP_TRACEPARENT: `00-${setupTrace}-${setupSpan}-01`,
     },
     stdout: 'pipe',
@@ -120,6 +121,14 @@ test('a run its agent.json stops exports agent.start.failed, saying why, and exi
   const [resourceSpans] = OtlpExport.parse(request?.body).resourceSpans;
   expect(text(resourceSpans?.resource.attributes ?? [], 'macro.agent.id')).toBe(
     'unconfigured'
+  );
+  // Found by the computer's id too, as the harness's spans are.
+  expect(text(resourceSpans?.resource.attributes ?? [], 'computer_id')).toBe(
+    'computer-1'
+  );
+  // And by the image it ran on, as every span of the agent's is.
+  expect(text(resourceSpans?.resource.attributes ?? [], 'computer.image')).toBe(
+    'macro-box-agent/2026-12-03f'
   );
   const spans = resourceSpans?.scopeSpans.flatMap((scope) => scope.spans);
   expect(spans?.map((span) => span.name)).toEqual(['agent.start.failed']);

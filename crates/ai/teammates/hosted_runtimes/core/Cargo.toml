@@ -1,0 +1,53 @@
+[package]
+edition = "2024"
+name = "hosted_runtimes_core"
+publish = false
+version = "0.1.0"
+
+[features]
+default = ["schema"]
+# Fakes and service fixtures the adapters' tests share.
+test-utils = []
+image-upgrade-cli = ["tokio/macros"]
+schema = ["dep:utoipa", "teammate_guest_protocol/schema"]
+
+[dependencies]
+genai_telemetry = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+bot_id = {workspace = true, features = ["schema"]}
+chrono = { workspace = true, features = ["serde"] }
+computer_id = {workspace = true, features = ["schema"]}
+computer_types = {workspace = true, features = ["schema"]}
+feature_flags_core = { workspace = true }
+futures = { workspace = true }
+harness_id = { workspace = true }
+hex = { workspace = true }
+macro_user_id = { workspace = true }
+nom = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace", "metrics"] }
+pairing_id = {workspace = true, features = ["schema"]}
+rand = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+semver = { workspace = true }
+sha2 = { workspace = true }
+strum = { workspace = true }
+teammate_guest_protocol = { workspace = true }
+thiserror = { workspace = true }
+tokio = {workspace = true, features = ["io-util", "rt", "sync", "time"]}
+tokio-retry = { workspace = true }
+tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+url = { workspace = true, features = ["serde"] }
+utoipa = { workspace = true, optional = true }
+uuid = { workspace = true, features = ["serde", "v7"] }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+opentelemetry_sdk = { workspace = true, features = ["metrics", "testing", "trace"] }
+proptest = { workspace = true }
+tokio = {workspace = true, features = ["macros", "rt-multi-thread", "time"]}
+tracing-subscriber = { workspace = true }
+feature_flags_core = { workspace = true, features = ["test-utils"] }

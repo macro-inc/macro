@@ -4,16 +4,28 @@
  */
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
+import { parseUserId } from '../../context/user-id.ts';
+import {
+  type ContactContext,
+  chatOutsiders,
+  clearContact,
+} from '../approvals/contact.ts';
 import { type Viewed, viewed } from './attachment.ts';
 import type { ChatContext } from './context.ts';
-import type { Line, Posted } from './macro.ts';
+import type { Body, Line, Picture, Posted } from './macro.ts';
 import { answerOnce } from './receipts.ts';
 
 /**
  * The message to send, trimmed. A flag where a message should be is a
  * mistyped command, not something to send.
  */
-const message = (text: string): string => {
+const message = (text: Body): Body => {
+  if (typeof text !== 'string')
+    return { content: checked(text.content), mentions: text.mentions };
+  return checked(text);
+};
+
+const checked = (text: string): string => {
   const trimmed = text.trim();
   if (trimmed === '') throw new Error('text: empty message');
   if (/^--?\w[\w-]*$/.test(trimmed))
@@ -31,6 +43,53 @@ const answer = async (
 };
 
 type Receipt = Parameters<ChatContext['receipts']['record']>[0];
+
+/** A screenshot to show below a message, as the browser's `screenshot` returns it. */
+type Screenshot = {
+  readonly path: string;
+  readonly width: number;
+  readonly height: number;
+};
+
+/** Where a message with screenshots went, for its span. */
+type SentTo = 'post' | 'reply' | 'dm';
+
+const screenshotsSpan = 'chat.screenshots.send';
+/** The span records how many screenshots went, how big, and where: never their paths or pixels. */
+const screenshotsAttributes = {
+  count: 'chat.screenshots.count',
+  bytes: 'chat.screenshots.bytes',
+  to: 'chat.screenshots.to',
+} as const;
+
+/**
+ * Sends a message with its screenshots read from disk; with none, just the
+ * message. The span is the reading and the send together.
+ */
+const withScreenshots = async (
+  { readPicture, trace }: ChatContext,
+  to: SentTo,
+  screenshots: readonly Screenshot[] | undefined,
+  send: (pictures: readonly Picture[]) => Promise<Posted>
+): Promise<Posted> => {
+  if (screenshots === undefined || screenshots.length === 0) return send([]);
+  return trace(screenshotsSpan, async (span) => {
+    span.set(screenshotsAttributes.to, to);
+    span.set(screenshotsAttributes.count, screenshots.length);
+    const pictures = await Promise.all(
+      screenshots.map(async ({ path, width, height }) => ({
+        bytes: await readPicture(path),
+        width,
+        height,
+      }))
+    );
+    span.set(
+      screenshotsAttributes.bytes,
+      pictures.reduce((total, { bytes }) => total + bytes.length, 0)
+    );
+    return send(pictures);
+  });
+};
 
 /** The Macro channels you are in, with their ids. */
 export const listChannels = ({ chat }: ChatContext) => chat.channels();
@@ -59,16 +118,40 @@ export const leaveChannel = async (
  * Use it to answer in a DM. In any other channel, answer in the message's
  * thread with replyInThread. You must have joined a team channel
  * (joinChannel) before posting in it. Text is Macro markdown; mention people
- * and Macro things with mention tags, not URLs. `text` mustn't be empty or a
- * flag.
+ * and Macro things with chips and cards (`msg` and `card` from
+ * `@macro-inc/sdk`), not URLs. `text` mustn't be empty or a flag.
+ * `screenshots` (from the browser's `screenshot`) show below the text.
+ *
+ * Posting first where someone outside your team is a member and has never
+ * posted is a dangerous action (contact_outsider): refused until a person
+ * approves it with confirmWithPeople, then posted with `approval`, the
+ * request's id.
  */
 export const postMessage = async (
-  context: ChatContext,
-  { channelId, text }: { readonly channelId: string; readonly text: string }
+  context: ChatContext & ContactContext,
+  {
+    channelId,
+    text,
+    screenshots,
+    approval,
+  }: {
+    readonly channelId: string;
+    readonly text: Body;
+    readonly screenshots?: readonly Screenshot[];
+    readonly approval?: string;
+  }
 ): Promise<Posted> => {
   const body = message(text);
+  await clearContact(
+    context.contact,
+    await chatOutsiders(context.contact, channelId),
+    approval,
+    `post: ${channelId}`
+  );
   const posted = await answerOnce(context.receipts, channelId, undefined, () =>
-    context.chat.send(channelId, body)
+    withScreenshots(context, 'post', screenshots, (pictures) =>
+      context.chat.send(channelId, body, pictures)
+    )
   );
   await answer(context, {
     kind: 'post',
@@ -82,7 +165,8 @@ export const postMessage = async (
  * Reply in the thread of a Macro message.
  *
  * `root` is the message's `root` field, or its `id` when it has no root.
- * `text` mustn't be empty or a flag.
+ * `text` mustn't be empty or a flag. `screenshots` (from the browser's
+ * `screenshot`) show below the text.
  */
 export const replyInThread = async (
   context: ChatContext,
@@ -90,15 +174,19 @@ export const replyInThread = async (
     channelId,
     root,
     text,
+    screenshots,
   }: {
     readonly channelId: string;
     readonly root: string;
-    readonly text: string;
+    readonly text: Body;
+    readonly screenshots?: readonly Screenshot[];
   }
 ): Promise<Posted> => {
   const body = message(text);
   const posted = await answerOnce(context.receipts, channelId, root, () =>
-    context.chat.reply(channelId, root, body)
+    withScreenshots(context, 'reply', screenshots, (pictures) =>
+      context.chat.reply(channelId, root, body, pictures)
+    )
   );
   await answer(context, {
     kind: 'reply',
@@ -142,11 +230,14 @@ export const react = async (
 const dmOnce = async (
   context: ChatContext,
   userId: string,
-  body: string
+  body: Body,
+  screenshots: readonly Screenshot[] | undefined
 ): Promise<Posted> => {
   const channelId = await context.chat.dmChannel(userId);
   const posted = await answerOnce(context.receipts, channelId, undefined, () =>
-    context.chat.send(channelId, body)
+    withScreenshots(context, 'dm', screenshots, (pictures) =>
+      context.chat.send(channelId, body, pictures)
+    )
   );
   await context.receipts.record({ kind: 'post', ...posted });
   return posted;
@@ -154,28 +245,58 @@ const dmOnce = async (
 
 /**
  * DM your owner. It notifies them, so only for what needs them. `text`
- * mustn't be empty or a flag.
+ * mustn't be empty or a flag. `screenshots` (from the browser's
+ * `screenshot`) show below the text.
  */
 export const dmOwner = async (
   context: ChatContext,
-  { text }: { readonly text: string }
+  {
+    text,
+    screenshots,
+  }: { readonly text: Body; readonly screenshots?: readonly Screenshot[] }
 ): Promise<Posted> => {
-  return dmOnce(context, context.config.owner, message(text));
+  return dmOnce(context, context.config.owner, message(text), screenshots);
 };
 
 /**
  * DM someone in Macro, by their Macro id.
  *
  * The id looks like `macro|name@example.com`. `text` mustn't be empty or a
- * flag.
+ * flag. `screenshots` (from the browser's `screenshot`) show below the
+ * text.
+ *
+ * A first DM to someone outside your team who never wrote to you is a
+ * dangerous action (contact_outsider): refused until a person approves it
+ * with confirmWithPeople, then sent with `approval`, the request's id.
  */
 export const dmPerson = async (
-  context: ChatContext,
-  { userId, text }: { readonly userId: string; readonly text: string }
+  context: ChatContext & ContactContext,
+  {
+    userId,
+    text,
+    screenshots,
+    approval,
+  }: {
+    readonly userId: string;
+    readonly text: Body;
+    readonly screenshots?: readonly Screenshot[];
+    readonly approval?: string;
+  }
 ): Promise<Posted> => {
-  if (!userId.startsWith('macro|'))
-    throw new Error('userId: must start with "macro|"');
-  return dmOnce(context, userId, message(text));
+  const person = parseUserId(userId, 'userId');
+  const body = message(text);
+  const team = (await context.contact.team()).ids;
+  if (!team.has(person)) {
+    const channelId = await context.chat.dmChannel(person);
+    const posted = await context.contact.posted(channelId);
+    await clearContact(
+      context.contact,
+      posted.has(person) ? [] : [person],
+      approval,
+      `dm: ${person}`
+    );
+  }
+  return dmOnce(context, person, body, screenshots);
 };
 
 /**
@@ -317,4 +438,6 @@ export const chatModule = module({
   },
 });
 
-export const chatCapabilities = behavior<ChatContext>().capability(chatModule);
+export const chatCapabilities = behavior<
+  ChatContext & ContactContext
+>().capability(chatModule);

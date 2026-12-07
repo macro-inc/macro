@@ -157,7 +157,7 @@ const NOTICE = { name: 'This call is recorded and transcribed' };
 const recordingPill = (page: Page) =>
   page.locator('[data-call-recording-indicator]');
 
-test('a participant whose call owner asks joins muted and publishes once they agree', async ({
+test('a participant whose call owner asks joins muted and publishes once they join', async ({
   page,
 }, testInfo) => {
   await scriptCallService(page, { consentRequired: true });
@@ -167,35 +167,34 @@ test('a participant whose call owner asks joins muted and publishes once they ag
 
   const notice = page.getByRole('dialog', NOTICE);
   await expect(notice).toBeVisible();
-  await expect(page.getByText('Microphone off')).toBeVisible();
+  await expect(notice.getByRole('button')).toHaveText(['Disconnect', 'Join']);
+  await expect(page.getByText('Microphone off')).toBeAttached();
   // A phone's sheet slides up; shoot it once it has settled on screen.
-  await expect(notice.getByRole('button', { name: 'Agree' })).toBeInViewport({
+  await expect(notice.getByRole('button', { name: 'Join' })).toBeInViewport({
     ratio: 1,
   });
   await screenshot(page, testInfo, 'consent-notice');
-  await notice.getByRole('button', { name: 'Agree' }).click();
+  await notice.getByRole('button', { name: 'Join' }).click();
   await expect(notice).toHaveCount(0);
   await expect(page.getByText('Microphone on')).toBeVisible();
   await expect(recordingPill(page)).toBeVisible();
 });
 
-test('a participant who stays muted is asked again when they unmute', async ({
+test('a participant who disconnects leaves the call with nothing published', async ({
   page,
-}) => {
+}, testInfo) => {
   await scriptCallService(page, { consentRequired: true });
   await open(page, '/?view=join&dark');
 
   await page.getByRole('button', { name: 'Join call' }).click();
   const notice = page.getByRole('dialog', NOTICE);
-  await notice.getByRole('button', { name: 'Stay muted' }).click();
+  await expect(
+    notice.getByRole('button', { name: 'Disconnect' })
+  ).toBeInViewport({ ratio: 1 });
+  await screenshot(page, testInfo, 'consent-notice-dark');
+  await notice.getByRole('button', { name: 'Disconnect' }).click();
   await expect(notice).toHaveCount(0);
-  await expect(page.getByText('Microphone off')).toBeVisible();
-
-  await page.getByRole('button', { name: 'Unmute' }).click();
-  await expect(notice).toBeVisible();
-  await expect(page.getByText('Microphone off')).toBeAttached();
-  await notice.getByRole('button', { name: 'Agree' }).click();
-  await expect(page.getByText('Microphone on')).toBeVisible();
+  await expect(page.getByText('Not in a call')).toBeVisible();
 });
 
 test('without the setting nobody is asked, and a recorded call still says so', async ({

@@ -34,6 +34,7 @@ import type { PromptAttachment } from '@service-agent-harness/generated/schemas'
 import { Tabs } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
 import {
+  children,
   createEffect,
   createMemo,
   createSignal,
@@ -47,6 +48,7 @@ import {
   effortConfigOption,
   selectConfigOption,
 } from '../../block-agent/state/session-config';
+import { createChatUsage } from '../../usage/chat-usage';
 import { ChatComposer } from '../components/ChatComposer';
 import { type AgentKind, kindForMode, modeForKind } from '../core/agent-kind';
 import {
@@ -135,9 +137,16 @@ export function NewChatPage(props: {
   showUpdates?: boolean;
   /** Centered under the composer, such as the Agents tutorial pill. */
   belowComposer?: JSX.Element;
+  /**
+   * A notice in the space above the greeting, such as the integrations outage
+   * notice: it showing or going away never moves the composer.
+   */
+  notice?: JSX.Element;
 }) {
   const userId = useUserId();
   const billing = useAiBillingSummaryQuery();
+  const usage = createChatUsage();
+  const notice = children(() => props.notice);
   const { openSettings } = useSettingsState();
   const recentAgents = createMemo(() => createRecentAgentSelections(userId()));
   const repositories = createRecentRepositories(userId());
@@ -785,7 +794,9 @@ export function NewChatPage(props: {
       collapseOnBlur={props.compact}
       phoneLayout={phoneComposer()}
       settingsPlacement={homeLayout() ? 'below' : 'inside'}
-      controlsOpen={repositoryPickerActive() || modelSelectorActive()}
+      controlsOpen={
+        repositoryPickerActive() || modelSelectorActive() || usage.open()
+      }
       registerFocus={(focus) => {
         focusInput = focus;
         props.registerFocus?.(focus);
@@ -795,8 +806,11 @@ export function NewChatPage(props: {
       blockedReason={blocked()}
       selector={
         // Auto picks the agent per prompt, so it has no agent, model, or effort to choose.
-        <div class="flex min-w-0 items-center gap-1" hidden={auto()}>
-          {agentSelector()}
+        <div class="flex min-w-0 items-center gap-1">
+          {usage.meter()}
+          <div class="flex min-w-0 items-center gap-1" hidden={auto()}>
+            {agentSelector()}
+          </div>
         </div>
       }
       drawer={
@@ -844,8 +858,19 @@ export function NewChatPage(props: {
   );
 
   return (
-    <Show when={!props.compact} fallback={composer()}>
+    <Show
+      when={!props.compact}
+      fallback={
+        <>
+          {usage.notice()}
+          {composer()}
+        </>
+      }
+    >
       <section class="page newchat" data-active aria-label="New conversation">
+        <Show when={notice()}>
+          <div class="notice">{notice()}</div>
+        </Show>
         <div ref={tourTarget(AGENTS_TOUR.composer)} class="col">
           <div class="greeting">
             <ComposerGreeting wireframe={coding()}>
@@ -868,6 +893,7 @@ export function NewChatPage(props: {
               data-agent-new-composer={props.workspaceId}
               class="agents-view-portal agents-scope touch:px-(--mobile-chrome-gutter) pointer-events-auto min-w-0"
             >
+              {usage.notice()}
               {composer()}
             </div>
           </FloatRegionOrInline>

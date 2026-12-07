@@ -1,0 +1,50 @@
+[package]
+edition = "2024"
+name = "properties_inbound"
+publish = false
+version = "0.1.0"
+
+[features]
+default = ["ai_tools"]
+# The AI toolset.
+ai_tools = [
+  "dep:ai_toolset",
+  "dep:async-trait",
+  "dep:schemars",
+  "properties_core/ai_tools",
+]
+# The HTTP routes, router state and OpenAPI paths.
+
+[dependencies]
+ai_toolset = { workspace = true, optional = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true, optional = true }
+axum = {workspace = true}
+bot_id = { workspace = true }
+chrono = { workspace = true }
+macro_user_id = { workspace = true }
+entity_kind = { workspace = true }
+properties_types = { workspace = true }
+properties_core = { workspace = true,  default-features = false }
+schemars = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+system_properties_core = { workspace = true, default-features = false }
+tokio = {workspace = true, features = ["macros"]}
+tracing = { workspace = true }
+utoipa = {workspace = true}
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+entity_access_core = {workspace = true,  default-features = false}
+entity_access_inbound = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+
+[dev-dependencies]
+ai_toolset = { workspace = true }
+document_sub_type = { workspace = true }
+properties_core = { workspace = true, features = ["mock"], default-features = false }
+rootcause = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tower = { workspace = true }

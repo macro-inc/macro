@@ -1,15 +1,22 @@
 use std::str::FromStr;
 use std::sync::Mutex;
 
-use documents::domain::content::{DocumentContent, DocumentContentLocation, DocumentContentState};
-use documents::domain::legacy_office_upgrade::{
-    LegacyOfficeUpgradeRequest, UpgradedObjectDestination,
-};
-use documents::domain::models::DocumentError;
-use documents::domain::notion_markdown::NotionMarkdown;
-use documents::domain::ports::markdown::{MarkdownInitializationOptions, MarkdownSnapshot};
-use model::document::DocumentBasic;
+use documents_core::models::DocumentError;
+use documents_core::notion_markdown::NotionMarkdown;
 use model_owner::Owner;
+use shared_types::document::DocumentBasic;
+use {
+    documents_core::content::DocumentContent, documents_core::content::DocumentContentLocation,
+    documents_core::content::DocumentContentState,
+};
+use {
+    documents_core::legacy_office_upgrade::LegacyOfficeUpgradeRequest,
+    documents_core::legacy_office_upgrade::UpgradedObjectDestination,
+};
+use {
+    documents_core::ports::markdown::MarkdownInitializationOptions,
+    documents_core::ports::markdown::MarkdownSnapshot,
+};
 
 use super::*;
 

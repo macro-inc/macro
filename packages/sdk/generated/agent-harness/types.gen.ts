@@ -10,6 +10,16 @@ export type ClientOptions = {
 export type AccessLevel = 'view' | 'comment' | 'edit' | 'owner';
 
 /**
+ * The last event handled.
+ */
+export type AckTeammateEventsRequest = {
+    /**
+     * Every event up to this seq is handled.
+     */
+    seq: number;
+};
+
+/**
  * One activity row on the wire — the realtime projection of an inserted
  * `activity_events` row.
  */
@@ -131,56 +141,6 @@ export type AgentActor = {
      * The person it acts for.
      */
     on_behalf_of: MacroUserIdStr;
-};
-
-/**
- * What an agent's computer starts its browser with.
- */
-export type AgentBrowserNetwork = {
-    /**
-     * Hosts the browser reaches directly: Macro's own, as the computer
-     * addresses them.
-     */
-    bypass: Array<string>;
-    /**
-     * Where the exit is: the proxy's country.
-     */
-    country: ProxyCountry;
-    /**
-     * The lease's generation, which the computer names with the proxy:
-     * a new lease or a new sign-in changes it.
-     */
-    generation: number;
-    /**
-     * The browser's locale, the country's.
-     */
-    locale: string;
-    mode: 'residential';
-    /**
-     * The leased proxy, which the computer names when it renews or
-     * reports it failing.
-     */
-    proxyId: string;
-    /**
-     * The browser's IANA time zone, the country's.
-     */
-    timeZone: string;
-    /**
-     * Where the forwarder connects.
-     */
-    upstream: ProxyUpstream;
-    /**
-     * Seconds the proxy may still be used, by its provider's expiry at
-     * Macro's clock; absent when the provider gave none. The computer
-     * stops using it then, whatever the network does.
-     */
-    validForSeconds?: number | null;
-} | {
-    mode: 'direct';
-    /**
-     * Why.
-     */
-    reason: DirectReason;
 };
 
 /**
@@ -998,6 +958,24 @@ export type BrowserNetworkEvents = {
 };
 
 /**
+ * How often the agent dealt with someone, by channel.
+ */
+export type ByChannel = {
+    /**
+     * Calls.
+     */
+    call: number;
+    /**
+     * Chat messages.
+     */
+    chat: number;
+    /**
+     * Mail.
+     */
+    mail: number;
+};
+
+/**
  * Editable fields for calendar inference, before submission and identity resolution.
  */
 export type CalendarSuggestions = {
@@ -1209,6 +1187,11 @@ export type ChangesetDto = {
 export type ChangesetSourceDto = 'github_pull_request';
 
 /**
+ * Where something was said.
+ */
+export type Channel = 'chat' | 'call' | 'mail';
+
+/**
  * Message filters remain display names until resolved against the user's directory.
  */
 export type ChannelSearchSuggestions = {
@@ -1399,6 +1382,16 @@ export type CodingPreferencesBody = {
      * Whether new coding sessions deliver their work as a pull request.
      */
     openPullRequests: boolean;
+};
+
+/**
+ * `computer.control_taken` and `computer.control_returned`.
+ */
+export type ComputerControl = {
+    /**
+     * The drive: one person's control of the computer, from take to return.
+     */
+    driveId: string;
 };
 
 /**
@@ -1797,11 +1790,6 @@ export type CredentialRejectedResponse = {
 export type DecisionVia = 'card' | 'chat' | 'inbox';
 
 /**
- * Why an agent's browser runs directly from its computer.
- */
-export type DirectReason = 'noResidentialIp';
-
-/**
  * HTTP request selecting one provider to probe.
  */
 export type DiscoverAgentCapabilitiesRequest = {
@@ -2057,6 +2045,16 @@ export type EventCursor = {
 };
 
 /**
+ * `events.overflowed`.
+ */
+export type EventsOverflowed = {
+    /**
+     * The seq of the first event that was dropped.
+     */
+    fromSeq: number;
+};
+
+/**
  * A bounded SDK operation observed during execution; not an authorization or write receipt.
  */
 export type ExecutionActivity = {
@@ -2188,36 +2186,44 @@ export type ExtractInputResponse = InputSuggestions & {
 };
 
 /**
- * How a proxy failed on the computer.
+ * How the agent feels about someone, -100 to 100 on each dimension; or,
+ * on an interaction, what its act moves.
  */
-export type FailureReason = 'probeFailed' | 'forwarderExited';
+export type Feeling = {
+    /**
+     * Liking.
+     */
+    like: number;
+    /**
+     * Respect.
+     */
+    respect: number;
+    /**
+     * Trust.
+     */
+    trust: number;
+};
 
 /**
- * Why a computer runs its agent's browser directly though residential was
- * wanted, as it tells Macro.
+ * The feeling on one day.
  */
-export type FallbackReason = 'unreachable' | 'probeFailed' | 'forwarderExited';
-
-/**
- * A fallback to direct, as the computer reports it while it lasts.
- */
-export type FallbackReport = {
+export type FeelingPoint = {
     /**
-     * That lease's generation.
+     * The day's moment it was worked out for.
      */
-    generation?: number | null;
+    at: string;
     /**
-     * Its id, made by the computer when it fell back: recorded once.
+     * Liking.
      */
-    id: string;
+    like: number;
     /**
-     * The proxy it fell back from, if it held one.
+     * Respect.
      */
-    proxyId?: string | null;
+    respect: number;
     /**
-     * Why.
+     * Trust.
      */
-    reason: FallbackReason;
+    trust: number;
 };
 
 /**
@@ -2238,6 +2244,11 @@ export type GitRefDto = {
      */
     sha?: string | null;
 };
+
+/**
+ * How much an act counts.
+ */
+export type Importance = 1 | 2 | 3;
 
 /**
  * A destination the composer can prepare, but never execute through inference.
@@ -2334,23 +2345,39 @@ export type IntentScore = {
 };
 
 /**
- * What a computer's lease renewal found.
+ * One notable thing someone did, as the agent recorded it.
  */
-export type LeaseRenewal = 'kept' | 'changed' | 'none';
-
-/**
- * The renewal's answer.
- */
-export type LeaseRenewed = {
+export type Interaction = {
     /**
-     * What the renewal found.
+     * The act, by the teammate's act table's name. The table grows with
+     * the teammate runtime, so Macro passes the name through.
      */
-    lease: LeaseRenewal;
+    act: string;
     /**
-     * For a kept lease, the seconds the proxy may still be used by its
-     * provider's expiry at Macro's clock, if it gave one.
+     * When.
      */
-    validForSeconds?: number | null;
+    at: string;
+    channel?: null | Channel;
+    /**
+     * Opaque; never a message id.
+     */
+    id: string;
+    /**
+     * How much it counts.
+     */
+    importance: Importance;
+    /**
+     * What the act moves.
+     */
+    moved: Feeling;
+    /**
+     * Said where only the agent and they could see it.
+     */
+    private: boolean;
+    /**
+     * One line; empty once forgotten, and for a private one.
+     */
+    summary: string;
 };
 
 /**
@@ -2468,7 +2495,43 @@ export type LogFrameDto = {
     direction: LogDirectionDto;
 };
 
+/**
+ * One event as the agent's computer reads it.
+ */
+export type LoggedEvent = TeammateEvent & {
+    /**
+     * UUIDv7: what the guest dedupes redelivered events by.
+     */
+    id: string;
+    /**
+     * When it was emitted.
+     */
+    occurredAt: string;
+    /**
+     * Its place in the agent's log; increases in commit order.
+     */
+    seq: number;
+    /**
+     * The producer's W3C trace context, so handling it joins that trace.
+     */
+    traceparent?: string | null;
+};
+
 export type MacroUserIdStr = string;
+
+/**
+ * `mail.received`.
+ */
+export type MailReceived = {
+    /**
+     * The mail provider's id of the message.
+     */
+    messageId: string;
+    /**
+     * The mail provider's id of the agent's mailbox.
+     */
+    providerMailboxId: string;
+};
 
 /**
  * The entity whose permissions and lifecycle govern a message.
@@ -2509,6 +2572,20 @@ export type MessageParent = {
      */
     id: string;
     type: 'call';
+};
+
+/**
+ * `message.posted`.
+ */
+export type MessagePosted = {
+    /**
+     * The channel it was posted in.
+     */
+    channelId: string;
+    /**
+     * The message.
+     */
+    messageId: string;
 };
 
 /**
@@ -2599,6 +2676,39 @@ export type OpenInApp = {
 };
 
 /**
+ * `GET /teammates/{agent}/people`.
+ */
+export type PeopleAnswer = (PeopleList & {
+    state: 'ready';
+}) | {
+    state: 'asleep';
+} | {
+    /**
+     * Why.
+     */
+    reason: UnavailableReason;
+    state: 'unavailable';
+};
+
+/**
+ * The people an agent knows, as its computer worked them out.
+ */
+export type PeopleList = {
+    /**
+     * The moment the feelings were worked out for.
+     */
+    asOf: string;
+    /**
+     * Everyone it has a record of.
+     */
+    people: Array<PersonRow>;
+    /**
+     * Records it couldn't read, skipped.
+     */
+    unreadable: number;
+};
+
+/**
  * The decision carried by an [`AgentPermissionAction`].
  */
 export type PermissionAnswer = {
@@ -2609,6 +2719,104 @@ export type PermissionAnswer = {
     optionId: string;
 } | {
     kind: 'cancelled';
+};
+
+/**
+ * `GET /teammates/{agent}/people/{person_key}`.
+ */
+export type PersonAnswer = (PersonCard & {
+    state: 'ready';
+}) | {
+    state: 'asleep';
+} | {
+    /**
+     * Why.
+     */
+    reason: UnavailableReason;
+    state: 'unavailable';
+};
+
+/**
+ * One person's card, as the agent's computer worked it out.
+ */
+export type PersonCard = {
+    /**
+     * The moment the feelings were worked out for.
+     */
+    asOf: string;
+    person?: null | PersonView;
+};
+
+/**
+ * A person in the agent's records, opaquely: the first 16 lowercase hex
+ * characters of the SHA-256 of their id. Keeps ids (emails) out of URLs.
+ */
+export type PersonKey = string;
+
+/**
+ * One person the agent knows, as the list shows them.
+ */
+export type PersonRow = {
+    /**
+     * How the agent feels about them now.
+     */
+    feeling: Feeling;
+    /**
+     * Whether they asked to be forgotten.
+     */
+    forgotten: boolean;
+    /**
+     * Their key, for reading their card.
+     */
+    key: PersonKey;
+    /**
+     * Whether anything they did moved the agent (and isn't forgotten).
+     */
+    known: boolean;
+    /**
+     * When the agent last dealt with them.
+     */
+    lastContact?: string | null;
+    /**
+     * Their name, as the agent recorded it.
+     */
+    name: string;
+    /**
+     * Its stance toward them.
+     */
+    stance: Stance;
+    /**
+     * Their id in the agent's records (`macro|…` for Macro users).
+     */
+    userId: string;
+};
+
+/**
+ * Everything the person view shows of someone.
+ */
+export type PersonView = PersonRow & {
+    byChannel?: null | ByChannel;
+    /**
+     * When the agent first dealt with them.
+     */
+    firstMet?: string | null;
+    /**
+     * When they were forgotten.
+     */
+    forgottenAt?: string | null;
+    /**
+     * How often it dealt with them.
+     */
+    interactionCount?: number | null;
+    /**
+     * The notable things they did, newest first.
+     */
+    interactions: Array<Interaction>;
+    reflection?: null | Reflection;
+    /**
+     * The feeling over the last 90 days, a point a day, oldest first.
+     */
+    series: Array<FeelingPoint>;
 };
 
 /**
@@ -2633,7 +2841,7 @@ export type PresentView = {
 export type PreviewAgentSessionsRequest = {
     /**
      * The sessions to preview. Duplicates are collapsed server-side; at most
-     * [`MAX_PREVIEW_SESSION_IDS`](crate::domain::model::MAX_PREVIEW_SESSION_IDS)
+     * [`MAX_PREVIEW_SESSION_IDS`](agent_session_core::model::MAX_PREVIEW_SESSION_IDS)
      * distinct ids per request.
      */
     sessionIds: Array<string>;
@@ -2686,60 +2894,6 @@ export type PromptAttachment = {
  * Macro buys exits in, as its alpha-2 code.
  */
 export type ProxyCountry = 'AU' | 'BR' | 'CA' | 'DE' | 'ES' | 'FR' | 'GB' | 'IE' | 'IN' | 'IT' | 'JP' | 'MX' | 'NL' | 'SG' | 'US';
-
-/**
- * The computer's report that its proxy stopped working.
- */
-export type ProxyFailed = {
-    /**
-     * The id of the fallback it applied for it: recorded once.
-     */
-    fallbackId: string;
-    /**
-     * The lease generation it ran on; a report for an older one is
-     * ignored.
-     */
-    generation: number;
-    /**
-     * The proxy the browser ran on.
-     */
-    proxyId: string;
-    /**
-     * How it failed; the browser runs directly meanwhile.
-     */
-    reason: FailureReason;
-};
-
-/**
- * The protocol the computer's forwarder speaks to the pool.
- */
-export type ProxyScheme = 'http' | 'https' | 'socks5';
-
-/**
- * Where a leased proxy is and how to sign in to it.
- */
-export type ProxyUpstream = {
-    /**
-     * The proxy's host.
-     */
-    host: string;
-    /**
-     * The password.
-     */
-    password: string;
-    /**
-     * The proxy's port.
-     */
-    port: number;
-    /**
-     * How the forwarder talks to the proxy.
-     */
-    scheme: ProxyScheme;
-    /**
-     * The username.
-     */
-    username: string;
-};
 
 /**
  * Who associated a pull request with a session.
@@ -2956,6 +3110,20 @@ export type RecurrenceSuggestion = {
 };
 
 /**
+ * The agent's own words about someone, the shared one only.
+ */
+export type Reflection = {
+    /**
+     * When it wrote them.
+     */
+    at: string;
+    /**
+     * The words.
+     */
+    text: string;
+};
+
+/**
  * Request body for renaming an agent session.
  */
 export type RenameAgentSessionRequest = {
@@ -2963,22 +3131,6 @@ export type RenameAgentSessionRequest = {
      * New user-facing name. Leading and trailing whitespace is discarded.
      */
     name: string;
-};
-
-/**
- * The computer's renewal: the proxy and generation it runs on, or none
- * while direct.
- */
-export type RenewLease = {
-    fallback?: null | FallbackReport;
-    /**
-     * The lease generation the browser runs on, or none.
-     */
-    generation?: number | null;
-    /**
-     * The proxy the browser runs on, or none.
-     */
-    proxyId?: string | null;
 };
 
 /**
@@ -3134,7 +3286,7 @@ export type RoutineCause = {
  * Named compute tier for a managed sandbox.
  *
  * The API and database store the name. CPU, RAM, and disk live in
- * `crates/agent_harness/sandbox_sizes.json`.
+ * `crates/ai/sessions/agent_harness/core/sandbox_sizes.json`.
  */
 export type SandboxSize = 'small' | 'default' | 'large';
 
@@ -3340,6 +3492,11 @@ export type SharePermissionV2 = {
 export type SignInRecoveryCode = 'invalid_code' | 'malformed_code' | 'sign_in_expired' | 'computer_unreachable' | 'computer_busy' | 'rollout_disabled';
 
 /**
+ * The agent's stance toward someone, from its feeling.
+ */
+export type Stance = 'warm' | 'neutral' | 'cold';
+
+/**
  * The session the user is choosing to leave behind.
  */
 export type StartFreshAgentConversationRequest = {
@@ -3395,6 +3552,71 @@ export type TaskSuggestions = {
      * Suggested note, task, or event title.
      */
     title?: string | null;
+};
+
+/**
+ * One event in an agent teammate's log, as `{"kind": ..., "payload": ...}`.
+ */
+export type TeammateEvent = {
+    kind: 'message.posted';
+    /**
+     * A message the agent must hear about: in a direct message or a thread
+     * it is in, or one that mentions it.
+     */
+    payload: MessagePosted;
+} | {
+    kind: 'mail.received';
+    /**
+     * Mail arrived in the agent's mailbox.
+     */
+    payload: MailReceived;
+} | {
+    kind: 'computer.control_taken';
+    /**
+     * A person took control of the agent's computer.
+     */
+    payload: ComputerControl;
+} | {
+    kind: 'computer.control_returned';
+    /**
+     * The person who took control handed the computer back.
+     */
+    payload: ComputerControl;
+} | {
+    kind: 'usage.restored';
+    /**
+     * The agent's payer, out of AI credits when its work was refused, can
+     * spend again.
+     */
+    payload: UsageRestored;
+} | {
+    kind: 'events.overflowed';
+    /**
+     * The agent left too many events unacked, so later ones were dropped:
+     * resync every kind from its source of truth (chat history, mail).
+     * Written only by the log itself.
+     */
+    payload: EventsOverflowed;
+};
+
+/**
+ * A page of the agent's events.
+ */
+export type TeammateEventPage = {
+    /**
+     * At most 100, oldest first; empty when none came within the wait.
+     */
+    events: Array<LoggedEvent>;
+};
+
+/**
+ * The agent's cursor after the ack.
+ */
+export type TeammateEventsAcked = {
+    /**
+     * Every event up to this seq is acked; an older ack never lowers it.
+     */
+    ackedSeq: number;
 };
 
 /**
@@ -3514,6 +3736,11 @@ export type UiDeclineReason = 'turned_off' | 'not_allowed_route' | 'rate_limited
  */
 export type UiPlacement = 'beside-agent' | 'new';
 
+/**
+ * Why the agent's people can't be read now.
+ */
+export type UnavailableReason = 'noComputer' | 'agentStopped' | 'outdated' | 'unreachable';
+
 export type UpdateChannelSharePermission = {
     accessLevel?: null | AccessLevel;
     /**
@@ -3537,6 +3764,16 @@ export type UpdateSharePermissionRequestV2 = {
     linkShare?: null | LinkShare;
     linkShareAccessLevel?: null | AccessLevel;
     teamShareAccessLevel?: null | AccessLevel;
+};
+
+/**
+ * `usage.restored`.
+ */
+export type UsageRestored = {
+    /**
+     * The credit pause that closed.
+     */
+    pauseId: string;
 };
 
 /**
@@ -3597,28 +3834,6 @@ export type WithAgentSessionId = {
      * The session id.
      */
     id: string;
-};
-
-/**
- * One account's active registration of one session as its work.
- */
-export type WorkRegistrationResponse = {
-    /**
-     * The account whose work this is.
-     */
-    accountId: string;
-    /**
-     * The session registered.
-     */
-    agentSessionId: string;
-    /**
-     * The registration.
-     */
-    id: string;
-    /**
-     * When the account registered it.
-     */
-    registeredAt: string;
 };
 
 export type GetAgentAutoArchivePreferencesData = {
@@ -5248,81 +5463,6 @@ export type PresentSessionViewResponses = {
 
 export type PresentSessionViewResponse = PresentSessionViewResponses[keyof PresentSessionViewResponses];
 
-export type UnregisterAgentSessionWorkData = {
-    body?: never;
-    path: {
-        /**
-         * ID of the agent session
-         */
-        session_id: string;
-    };
-    query?: never;
-    url: '/agent-sessions/{session_id}/work-registration';
-};
-
-export type UnregisterAgentSessionWorkErrors = {
-    401: string;
-    500: string;
-};
-
-export type UnregisterAgentSessionWorkError = UnregisterAgentSessionWorkErrors[keyof UnregisterAgentSessionWorkErrors];
-
-export type UnregisterAgentSessionWorkResponses = {
-    /**
-     * The caller has no active registration of the session
-     */
-    204: void;
-};
-
-export type UnregisterAgentSessionWorkResponse = UnregisterAgentSessionWorkResponses[keyof UnregisterAgentSessionWorkResponses];
-
-export type RegisterAgentSessionWorkData = {
-    body?: never;
-    path: {
-        /**
-         * ID of the agent session
-         */
-        session_id: string;
-    };
-    query?: never;
-    url: '/agent-sessions/{session_id}/work-registration';
-};
-
-export type RegisterAgentSessionWorkErrors = {
-    401: string;
-    403: string;
-    409: string;
-    500: string;
-};
-
-export type RegisterAgentSessionWorkError = RegisterAgentSessionWorkErrors[keyof RegisterAgentSessionWorkErrors];
-
-export type RegisterAgentSessionWorkResponses = {
-    200: WorkRegistrationResponse;
-};
-
-export type RegisterAgentSessionWorkResponse = RegisterAgentSessionWorkResponses[keyof RegisterAgentSessionWorkResponses];
-
-export type ListAgentWorkRegistrationsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/agent-work-registrations';
-};
-
-export type ListAgentWorkRegistrationsErrors = {
-    401: string;
-    500: string;
-};
-
-export type ListAgentWorkRegistrationsError = ListAgentWorkRegistrationsErrors[keyof ListAgentWorkRegistrationsErrors];
-
-export type ListAgentWorkRegistrationsResponses = {
-    200: Array<WorkRegistrationResponse>;
-};
-
-export type ListAgentWorkRegistrationsResponse = ListAgentWorkRegistrationsResponses[keyof ListAgentWorkRegistrationsResponses];
-
 export type ListCodingAgentsData = {
     body?: never;
     path?: never;
@@ -5349,6 +5489,68 @@ export type ListCodingAgentsResponses = {
 };
 
 export type ListCodingAgentsResponse = ListCodingAgentsResponses[keyof ListCodingAgentsResponses];
+
+export type ListTeammateEventsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Read events after this seq; after the last ack when absent.
+         */
+        after?: number;
+        /**
+         * Seconds to wait for an event when there is none yet; at most 30, 0
+         * when absent.
+         */
+        wait?: number;
+    };
+    url: '/computers/agents/me/events';
+};
+
+export type ListTeammateEventsErrors = {
+    /**
+     * Not signed in
+     */
+    401: unknown;
+    /**
+     * Storage failed
+     */
+    500: unknown;
+};
+
+export type ListTeammateEventsResponses = {
+    200: TeammateEventPage;
+};
+
+export type ListTeammateEventsResponse = ListTeammateEventsResponses[keyof ListTeammateEventsResponses];
+
+export type AckTeammateEventsData = {
+    body: AckTeammateEventsRequest;
+    path?: never;
+    query?: never;
+    url: '/computers/agents/me/events/ack';
+};
+
+export type AckTeammateEventsErrors = {
+    /**
+     * Not signed in
+     */
+    401: unknown;
+    /**
+     * The seq was never issued
+     */
+    409: unknown;
+    /**
+     * Storage failed
+     */
+    500: unknown;
+};
+
+export type AckTeammateEventsResponses = {
+    200: TeammateEventsAcked;
+};
+
+export type AckTeammateEventsResponse = AckTeammateEventsResponses[keyof AckTeammateEventsResponses];
 
 export type SetAgentNextWakeData = {
     body: NextWakeRequest;
@@ -5512,88 +5714,6 @@ export type ClaudeSignOutResponses = {
 
 export type ClaudeSignOutResponse = ClaudeSignOutResponses[keyof ClaudeSignOutResponses];
 
-export type GetOwnTeamAgentBrowserNetworkData = {
-    body?: never;
-    headers: {
-        /**
-         * The computer's browser network key, issued with its enrollment
-         */
-        'x-macro-browser-network-key': string;
-    };
-    path?: never;
-    query?: never;
-    url: '/team_agents/me/browser_network';
-};
-
-export type GetOwnTeamAgentBrowserNetworkErrors = {
-    401: ErrorResponse;
-    403: ErrorResponse;
-    404: ErrorResponse;
-    500: ErrorResponse;
-};
-
-export type GetOwnTeamAgentBrowserNetworkError = GetOwnTeamAgentBrowserNetworkErrors[keyof GetOwnTeamAgentBrowserNetworkErrors];
-
-export type GetOwnTeamAgentBrowserNetworkResponses = {
-    200: AgentBrowserNetwork;
-};
-
-export type GetOwnTeamAgentBrowserNetworkResponse = GetOwnTeamAgentBrowserNetworkResponses[keyof GetOwnTeamAgentBrowserNetworkResponses];
-
-export type ReportOwnTeamAgentBrowserProxyFailedData = {
-    body: ProxyFailed;
-    headers: {
-        /**
-         * The computer's browser network key, issued with its enrollment
-         */
-        'x-macro-browser-network-key': string;
-    };
-    path?: never;
-    query?: never;
-    url: '/team_agents/me/browser_network/failed';
-};
-
-export type ReportOwnTeamAgentBrowserProxyFailedErrors = {
-    401: ErrorResponse;
-    403: ErrorResponse;
-    404: ErrorResponse;
-    500: ErrorResponse;
-};
-
-export type ReportOwnTeamAgentBrowserProxyFailedError = ReportOwnTeamAgentBrowserProxyFailedErrors[keyof ReportOwnTeamAgentBrowserProxyFailedErrors];
-
-export type ReportOwnTeamAgentBrowserProxyFailedResponses = {
-    202: unknown;
-};
-
-export type RenewOwnTeamAgentBrowserProxyData = {
-    body: RenewLease;
-    headers: {
-        /**
-         * The computer's browser network key, issued with its enrollment
-         */
-        'x-macro-browser-network-key': string;
-    };
-    path?: never;
-    query?: never;
-    url: '/team_agents/me/browser_network/renew';
-};
-
-export type RenewOwnTeamAgentBrowserProxyErrors = {
-    401: ErrorResponse;
-    403: ErrorResponse;
-    404: ErrorResponse;
-    500: ErrorResponse;
-};
-
-export type RenewOwnTeamAgentBrowserProxyError = RenewOwnTeamAgentBrowserProxyErrors[keyof RenewOwnTeamAgentBrowserProxyErrors];
-
-export type RenewOwnTeamAgentBrowserProxyResponses = {
-    200: LeaseRenewed;
-};
-
-export type RenewOwnTeamAgentBrowserProxyResponse = RenewOwnTeamAgentBrowserProxyResponses[keyof RenewOwnTeamAgentBrowserProxyResponses];
-
 export type ListTeamAgentBrowserNetworkEventsData = {
     body?: never;
     path: {
@@ -5740,6 +5860,63 @@ export type ListOwnConnectedAppToolsResponses = {
 };
 
 export type ListOwnConnectedAppToolsResponse = ListOwnConnectedAppToolsResponses[keyof ListOwnConnectedAppToolsResponses];
+
+export type ListTeammatePeopleData = {
+    body?: never;
+    path: {
+        /**
+         * The agent teammate's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: never;
+    url: '/teammates/{agent_user_id}/people';
+};
+
+export type ListTeammatePeopleErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type ListTeammatePeopleError = ListTeammatePeopleErrors[keyof ListTeammatePeopleErrors];
+
+export type ListTeammatePeopleResponses = {
+    200: PeopleAnswer;
+};
+
+export type ListTeammatePeopleResponse = ListTeammatePeopleResponses[keyof ListTeammatePeopleResponses];
+
+export type GetTeammatePersonData = {
+    body?: never;
+    path: {
+        /**
+         * The agent teammate's Macro user id.
+         */
+        agent_user_id: string;
+        /**
+         * The person's key, from the list.
+         */
+        person_key: string;
+    };
+    query?: never;
+    url: '/teammates/{agent_user_id}/people/{person_key}';
+};
+
+export type GetTeammatePersonErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type GetTeammatePersonError = GetTeammatePersonErrors[keyof GetTeammatePersonErrors];
+
+export type GetTeammatePersonResponses = {
+    200: PersonAnswer;
+};
+
+export type GetTeammatePersonResponse = GetTeammatePersonResponses[keyof GetTeammatePersonResponses];
 
 export type ClassifyData = {
     body: ClassifyInputRequest;

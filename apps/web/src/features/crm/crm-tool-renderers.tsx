@@ -6,6 +6,7 @@ import GitMergeIcon from '@icon/system/regular/git-merge.svg';
 import Globe from '@icon/system/regular/globe.svg';
 import UserPlus from '@icon/system/regular/user-plus.svg';
 import { queryClient } from '@queries/client';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Show, Suspense } from 'solid-js';
 import {
   GetCompanyToolResponse,
@@ -41,9 +42,6 @@ const listCompaniesHandler = createToolRenderer({
             <Show when={ctx.tool.data.search}>
               {(search) => <> matching "{search()}"</>}
             </Show>
-            <Show when={ctx.tool.data.stage}>
-              {(stage) => <> in stage {stage()}</>}
-            </Show>
           </span>
           <Show when={statusText()}>
             {(text) => (
@@ -61,11 +59,7 @@ const listCompaniesHandler = createToolRenderer({
 const getCompanyHandler = createToolRenderer({
   name: 'GetCompany',
   render: (ctx) => {
-    const statusText = () => {
-      if (!ctx.response) return undefined;
-      const data = ctx.response.data;
-      return data.stage?.label ?? data.domains[0];
-    };
+    const statusText = () => ctx.response?.data.domains[0];
 
     return (
       <BaseTool
@@ -100,7 +94,7 @@ const getCompanyHandler = createToolRenderer({
 
 function CompanyPreview(props: { companyId: string }) {
   return (
-    <Suspense>
+    <Suspense fallback={<Skeleton.Chip label="Loading company" />}>
       <ItemPreview
         class="inline-flex align-middle ring-0"
         id={props.companyId}

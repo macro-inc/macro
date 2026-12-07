@@ -1,3 +1,5 @@
+import { isAgentDraftId } from '@app/features/agent-creator/primitives/agent-drafts';
+import { AGENT_SCREEN_ROUTE_ID } from '@app/features/agent-screen/core/route';
 import { t } from '@app/lib/i18n';
 import type { SplitManager } from '@components/app/split-layout/layoutManager';
 import { toast } from '@core/component/Toast/Toast';
@@ -13,6 +15,8 @@ import { agentDmRouteId } from '../core/route';
  */
 export function createOpenTeammateDm(options: {
   layout: Pick<SplitManager, 'openWithSplit'>;
+  /** Every split on screen, to close one that doesn't belong beside a DM. */
+  splits: Pick<SplitManager, 'splits' | 'removeSplit'>;
   /** The id of the content the workspace shows now. */
   currentId: () => string;
 }) {
@@ -26,6 +30,12 @@ export function createOpenTeammateDm(options: {
     setFocusRequest((request) => request + 1);
     const id = agentDmRouteId(channelId);
     if (options.currentId() === id) return;
+    // An agent being invited has no computer: a teammate's screen open
+    // beside the last DM isn't its.
+    if (isAgentDraftId(channelId))
+      for (const split of options.splits.splits())
+        if (split.content.id === AGENT_SCREEN_ROUTE_ID)
+          options.splits.removeSplit(split.id);
 
     const result = options.layout.openWithSplit(
       { type: 'component', id },

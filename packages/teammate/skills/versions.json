@@ -4,12 +4,12 @@
     "hash": "81cec9991f5f495d95d5a5bc40edafbc676e7bb53051d4109729205c6da7aee5"
   },
   "sign-up": {
-    "version": 1,
-    "hash": "0ade39c892845c93949c6d18e1f4463ced5be35a353b6145dce884bb9e596a45"
+    "version": 5,
+    "hash": "72c8a7b22f0bd91b1c9f97c4c9280da6c257dafe87f8192f7e97e8afa1bd0be9"
   },
   "log-in": {
-    "version": 1,
-    "hash": "506650952a45c91972db1eaff5fcb4f79f613d2a9af19d531f08bd0a5141c290"
+    "version": 3,
+    "hash": "6cbc0e0cfc9512b1035eb4792aeb52af55d4b9505c38d3e41613229a7f49a629"
   },
   "tune-schedules": {
     "version": 1,

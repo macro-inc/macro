@@ -95,7 +95,8 @@ export type GraphqlSoupItemsQuery = {
   /** Whether the list has the row with this `soupItemKey` key. */
   holds?: (key: string) => boolean;
   /** The record a Mail list renders for the row with this key, as it
-   * renders it. */
+   * renders it, while the list shows the cache's evaluation of its own
+   * records; none while it shows a server page or server-backed rows. */
   shownRecord?: (key: string) => SoupLiveRecord | undefined;
   /** The identity this list takes feed inserts under, while it takes them. */
   insertTarget?: () => FeedInsertTarget | undefined;
@@ -375,7 +376,17 @@ export function createGraphqlSoupItemsQuery(
         records?.find(
           (record) => record.id === id && record.__typename === typename
         );
-      return shown(source.data()) ?? shown(inserted());
+      // Only rows the cache's evaluation lists from its own records: not a
+      // server page's, nor one the evaluation keeps on server evidence alone
+      // (`cacheMaintained` is false while it keeps any). The cache may not
+      // hold such a thread yet, and a restore predicted from its row does not
+      // keep it listed once the Trash's answer is written: it would show at
+      // Undo and drop out until the restore is answered. Inserts are read
+      // through the cache.
+      const fromCache = source.cachedMail() && source.cacheMaintained();
+      return (
+        (fromCache ? shown(source.data()) : undefined) ?? shown(inserted())
+      );
     },
     insertTarget: () => (feed() ? insertList(source.inputKey()) : undefined),
     takesInserts: async (key) =>

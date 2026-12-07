@@ -99,7 +99,9 @@ export const listLater = async ({ world }: WorldContext): Promise<string> => {
 /**
  * Tells whoever is waiting on a task you're doing where it stands, in a
  * plain line: kind "blocker" for something you can't get past on your own,
- * or "milestone" for progress worth knowing.
+ * or "milestone" for progress worth knowing. `stillWaiting` says the blocker
+ * the task was resumed from still stands; no task here was resumed from one,
+ * so, as in the runtime then, it is ignored and the line is reported.
  */
 export const reportProgress = async (
   context: WorldContext,
@@ -111,6 +113,7 @@ export const reportProgress = async (
     readonly taskId: string;
     readonly kind: 'milestone' | 'blocker';
     readonly text: string;
+    readonly stillWaiting?: boolean;
   }
 ): Promise<{ readonly delivery: Delivery['status'] }> => {
   if (text.trim() === '') throw new Error('text: empty');
@@ -189,7 +192,8 @@ export const readIdentity = async ({
 
 /**
  * Writes who you are, replacing what was there. `markdown` is the whole of
- * it, in your own words: your name, your purpose, how you work.
+ * it, in your own words: your name, your purpose, how you work, and your
+ * profile (the facts a sign-up form asks of a person, which you choose).
  */
 export const writeIdentity = async (
   { world }: WorldContext,
@@ -216,7 +220,7 @@ export const laterModule = module({
 export const peopleModule = module({
   name: 'people',
   summary:
-    'Your relationships: what you remember of someone, and forgetting it. All of it stays on this machine.',
+    'Your relationships: what you remember of someone, and forgetting it. All of it is yours alone.',
   file: import.meta.path,
   functions: mirror<typeof people>()({ whatIRemember, forgetPerson }),
 });

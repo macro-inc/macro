@@ -8,8 +8,11 @@
  *
  * Each use has its own file, since uses overlap (a script's `withPage`
  * beside the session's steps). A long use touches its file every
- * `refreshEveryMs`, and a file stays `lingerMs` after its use ends, so the
- * short gaps between the steps of one job don't count as quiet. The lease
+ * `refreshEveryMs`. When it ends its file becomes `<name>.linger`, kept
+ * `lingerMs`, so the short gaps between the steps of one job don't count as
+ * quiet, while the lease can still tell a use in flight (no suffix) from
+ * one that just ended: a switch onto a residential IP that has waited long
+ * enough goes ahead between steps, never during one. The lease
  * counts a file older than two minutes as left by a process that died. The
  * marker is advisory: one that can't be written never stops a step, and is
  * reported instead.
@@ -38,6 +41,9 @@ export type Busy = {
   /** Runs `use` with the browser marked busy. */
   readonly hold: <Value>(use: () => Promise<Value>) => Promise<Value>;
 };
+
+/** The suffix a use's file takes when the use ends, for its linger. */
+export const lingerSuffix = '.linger';
 
 /** Where no image watches the browser (a self-hosted agent): nothing to mark. */
 export const unmarked: Busy = { hold: (use) => use() };
@@ -72,10 +78,16 @@ export const busyMarker = ({
       return await use();
     } finally {
       stop();
-      // Its last touch now, so the linger counts from the use's end.
-      marked = marked.then(() => files.mark(path)).catch(failed);
+      // The linger file first, so the browser never looks quiet between
+      // the two; its time is the use's end.
+      const lingering = `${path}${lingerSuffix}`;
+      marked = marked
+        .then(() => files.mark(lingering))
+        .catch(failed)
+        .then(() => files.clear(path))
+        .catch(failed);
       timers.after(lingerMs, () =>
-        marked.then(() => files.clear(path)).catch(failed)
+        marked.then(() => files.clear(lingering)).catch(failed)
       );
     }
   },

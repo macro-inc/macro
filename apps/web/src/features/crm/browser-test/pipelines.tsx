@@ -153,6 +153,7 @@ function Fixture() {
     pipelines,
     loading: () => false,
     error: () => false,
+    readAt: () => 1,
     refresh: async () => {},
     create: async (input) => {
       setCalls((count) => count + 1);
@@ -215,7 +216,7 @@ function Fixture() {
                     source={source}
                     Editor={Editor}
                     Sharing={() => null}
-                    onCopyLink={() => {}}
+                    onCopyLink={async () => true}
                     onTrashed={() => setSelected(undefined)}
                     transfer={{
                       source: createTransfer(setEntries),

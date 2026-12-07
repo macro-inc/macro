@@ -2,7 +2,7 @@
 
 The threat model and isolation design of Macro computers: Firecracker microVMs
 run by the host agent (`services/firecracker_host_service`,
-`crates/firecracker_host_api`) from the `nix/macro-box` image. How computers
+`crates/clients/services/firecracker_host_api`) from the `nix/macro-box` image. How computers
 work is in [Macro computers](macro-computers.md) and
 [Firecracker computers: the host agent](firecracker-computers.md). The checks
 behind each claim, and the hardening items still open, are in the
@@ -157,7 +157,7 @@ address leaves the VMM and the guest never reaches the cloud's metadata
 server; the host drops link-local destinations anyway. The guest cannot write
 MMDS.
 
-MMDS holds `macro.identity` (computer id, host time, network, role) and, until
+MMDS holds `macro.identity` (computer id, host time, network, role, image) and, until
 macrod claims it, `macro.enrollment`: the enrollment JSON with the one-time
 device secret. The agent deletes the enrollment once the control plane sees
 macrod connect, and the pairing is single-use, so a secret read after the claim
@@ -171,15 +171,13 @@ it. Unprivileged code and the agent sandbox (`macro-agent`) never see it.
 A computer is a person's or an agent's (`identity.role` in MMDS, written by
 the host). `macro-restore` applies it as root: a person's computer gives
 `macro` sudo and the Docker socket; an agent's computer gives neither and
-runs the agent in its sandbox. Root units on an agent's computer that act on
-files the `macro` user can write (such as the inbox macrod stages the agent's
-environment in) rename, read and remove them only as `macro`, never as root,
-and never follow a symlink there. One module (`nix/macro-box/_agent-inbox.nix`)
-holds the inbox and the root unit that installs from it for every backend: a
-Firecracker computer takes the role from the restore (`/run/macro/role`), which
-the root unit checks; a local Docker computer's role is its image (the fleet
-starts the agent image only for an agent, and the person image has no inbox,
-so its macrod refuses).
+runs the agent in its sandbox. An agent's computer runs no macrod: the root
+teammate guest daemon holds its only socket to the harness and installs the
+agent's environment itself (`agent.deliver`), so nothing the `macro` user can
+write carries a credential to root. A Firecracker computer takes the role from
+the restore (`/run/macro/role`), which the macrod units and the daemon check
+before they run; a local Docker computer's role is its image (the fleet starts
+the agent image only for an agent).
 
 ## vsock
 

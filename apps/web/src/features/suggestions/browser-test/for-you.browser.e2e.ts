@@ -733,6 +733,120 @@ test('the suggestion a link names is scrolled to, in its place', async ({
     'data-suggestion',
     'suggestion-drafted-reply'
   );
+  await expect(
+    row(page, 'suggestion-failed').locator('[data-suggestion-press]')
+  ).toBeFocused();
+});
+
+test('a link to a suggestion For you already shows scrolls to it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await page.goto('/');
+  await expect(rows(page).first()).toBeInViewport();
+  await expect(row(page, 'suggestion-failed')).not.toBeInViewport();
+
+  // As the app's link does with For you open in another split: the same
+  // view, now naming one suggestion.
+  await page.evaluate(() => {
+    history.pushState(null, '', '/?suggestion=suggestion-failed');
+    dispatchEvent(new PopStateEvent('popstate'));
+  });
+
+  await expect(row(page, 'suggestion-failed')).toBeInViewport();
+});
+
+/** Show `id` as the app's link does with For you open in another split. */
+const linkTo = (page: Page, id: string) =>
+  page.evaluate((id) => {
+    history.pushState(null, '', `/?suggestion=${id}`);
+    dispatchEvent(new PopStateEvent('popstate'));
+  }, id);
+
+test('a link to a suggestion gives its row the keyboard, and the arrow keys go on from there', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await page.goto('/');
+  await expect(rows(page).first()).toBeInViewport();
+  // The keyboard is outside For you, as on the thread the link is in.
+  await page.getByRole('button', { name: 'Finish runs' }).focus();
+
+  await linkTo(page, 'suggestion-failed');
+
+  const press = row(page, 'suggestion-failed').locator(
+    '[data-suggestion-press]'
+  );
+  await expect(press).toBeFocused();
+  const scroller = row(page, 'suggestion-failed').locator(
+    'xpath=ancestor::section[1]'
+  );
+  const top = await scroller.evaluate((element) => element.scrollTop);
+  expect(top).toBeGreaterThan(0);
+  await page.keyboard.press('ArrowUp');
+  await expect
+    .poll(() => scroller.evaluate((element) => element.scrollTop))
+    .toBeLessThan(top);
+});
+
+test('a link to a suggestion in a split that is not active gives its row the keyboard once the split is', async ({
+  page,
+}) => {
+  await page.goto('/?inactive&suggestion=suggestion-failed');
+  await expect(row(page, 'suggestion-failed')).toBeInViewport();
+  const press = row(page, 'suggestion-failed').locator(
+    '[data-suggestion-press]'
+  );
+  await expect(press).not.toBeFocused();
+
+  await page.getByRole('button', { name: 'Activate split' }).click();
+
+  await expect(press).toBeFocused();
+});
+
+test('a link to a suggestion gives its row the keyboard from the split it opened in, and from a feed that loads after', async ({
+  page,
+}) => {
+  await page.goto('/?scenario=loading');
+  const split = page.locator('[data-for-you-split]');
+  // The split focus tracker gives an opened split the keyboard on itself.
+  await split.focus();
+
+  await linkTo(page, 'suggestion-failed');
+  await page.getByRole('button', { name: 'Read feed' }).dispatchEvent('click');
+
+  await expect(
+    row(page, 'suggestion-failed').locator('[data-suggestion-press]')
+  ).toBeFocused();
+});
+
+test('a link to a suggestion leaves a field outside every split its keyboard', async ({
+  page,
+}) => {
+  await page.goto('/?scenario=loading');
+  const search = page.getByRole('textbox', { name: 'App search' });
+  await search.focus();
+
+  await linkTo(page, 'suggestion-failed');
+  await page.getByRole('button', { name: 'Read feed' }).dispatchEvent('click');
+
+  await expect(row(page, 'suggestion-failed')).toBeVisible();
+  await expect(search).toBeFocused();
+});
+
+test('a link to a suggestion leaves the keyboard where the person put it in For you', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await page.goto('/');
+  await expect(rows(page).first()).toBeInViewport();
+  const today = sidebarList(page, 'today');
+  await today.focus();
+
+  await linkTo(page, 'suggestion-failed');
+
+  await expect(row(page, 'suggestion-failed')).toBeInViewport();
+  await expect(today).toBeFocused();
 });
 
 test('Run on a suggestion that changed shows the new text and starts nothing until pressed again', async ({

@@ -1,4 +1,5 @@
 import { propertyValueLabel } from '@app/features/activity/queries/property-value';
+import { openChatWithAgent } from '@app/features/chat/ChatWithAgentButton';
 import { useCreateContext } from '@app/features/command/context/create-context';
 import {
   useCrmCompanyPickerSearch,
@@ -6,7 +7,7 @@ import {
   useQuickAccessCrmContactsQuery,
 } from '@app/features/crm/crm-search';
 import { composeEmail } from '@app/features/email-view/compose-email';
-import { openAddInboxDialog } from '@app/features/inbox/AddInboxDialog';
+import { openAddInboxFlow } from '@app/features/inbox/AddInboxFlow';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
@@ -27,7 +28,6 @@ import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
 import { usePrimaryEmailLinkId } from '@queries/email/link';
 import { queryReadyGate } from '@queries/gate';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
-import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { type SoupItemsQuery, useSoupItemsQuery } from '@queries/soup/items';
 import {
   invalidateUserTeams,
@@ -60,7 +60,6 @@ import {
   openCreateCompanyModal,
   openCreateContactModal,
 } from './creation-adapter';
-import { createAppCrmDisplayOptions } from './display-adapter';
 import { downloadCrmCsv } from './download-adapter';
 import { EmailThreadMention } from './email-thread-mention';
 import {
@@ -96,6 +95,7 @@ import { useContactEmailsQuery } from './queries/contact-emails';
 import {
   useContactQuery,
   useSetContactHiddenMutation,
+  useSetContactLinkedinMutation,
   useSetContactNameMutation,
 } from './queries/contacts';
 import { createEmailPolicySource } from './queries/email-policy';
@@ -116,12 +116,13 @@ import {
 import { usePersonalCrmViews, useTeamCrmViews } from './queries/saved-views';
 import { usePatchTeamCrmSettingsMutation } from './queries/settings-commands';
 import {
+  useCrmDefaultStages,
   useReplaceCrmStagesMutation,
   useResetCrmStagesMutation,
 } from './queries/stages';
 import { useTeamCrmConfig } from './queries/team-config';
 import { useCrmContactSearch } from './record-adapter';
-import { createAppDealStages } from './stage-adapter';
+import { ShareCrmRecord } from './share-record-adapter';
 import { crmTaskComposerContext } from './task-composer';
 
 // Loaded on demand: the Tasks list imports soup, which imports CRM entry points.
@@ -269,7 +270,7 @@ export function createAppCrmContext(): CrmContext {
         userId
       );
     },
-    connectMailbox: () => openAddInboxDialog(),
+    connectMailbox: () => openAddInboxFlow(),
     createEmailPrivacy: () => {
       const team = useCurrentTeamQuery();
       return createEmailPrivacySource(
@@ -324,29 +325,37 @@ export function createAppCrmContext(): CrmContext {
       const flag = useFeatureFlag(enableCrmLists);
       return () => flag().enabled;
     },
-    createCompanyEmails: (...args) =>
+    createCompanyEmails: (domains, scope, signal, pageSize) =>
       withRowNotifications(
         useCompanyEmailsQuery(
           useSoupItemsQuery,
-          ...args,
-          usePrimaryEmailLinkId()
+          domains,
+          scope,
+          signal,
+          usePrimaryEmailLinkId(),
+          pageSize
         )
       ),
-    createContactEmails: (...args) =>
+    createContactEmails: (emails, scope, signal, pageSize) =>
       withRowNotifications(
         useContactEmailsQuery(
           useSoupItemsQuery,
-          ...args,
-          usePrimaryEmailLinkId()
+          emails,
+          scope,
+          signal,
+          usePrimaryEmailLinkId(),
+          pageSize
         )
       ),
     openCreateItem: (kind) => fireAndForget(openCreateItem(kind), 'crm'),
-    openEmailComposer: (recipient) =>
-      composeEmail(
-        layout.openWithSplit,
-        undefined,
-        recipient ? [recipient] : undefined
-      ),
+    openEmailComposer: (recipient) => {
+      let recipients: string[] | undefined;
+      if (typeof recipient === 'string') recipients = [recipient];
+      else if (recipient) recipients = [...recipient];
+      composeEmail(layout.openWithSplit, undefined, recipients);
+    },
+    ShareRecord: ShareCrmRecord,
+    openRecordChat: (record) => fireAndForget(openChatWithAgent(record), 'crm'),
     createActivity: (tab, options) => {
       const tags = useTagSets();
       const tagsReady = useTagSetsReady();
@@ -391,7 +400,6 @@ export function createAppCrmContext(): CrmContext {
     RecordTasks: CrmRecordTasks,
     RecordProjects: CrmRecordProjects,
     RecordActivity: CrmRecordActivity,
-    createPropertyCommands: useBulkSaveEntityPropertiesMutation,
     createMergeCommands: (recordType) => createMergeCommands(deps, recordType),
     createPropertyValueLabel: () => {
       const definitions = useAllProperties();
@@ -407,6 +415,7 @@ export function createAppCrmContext(): CrmContext {
         patch: patchTeamCrmSettings,
         invalidateTeams: invalidateUserTeams,
       }),
+    createDefaultStages: () => useCrmDefaultStages(deps),
     createReplaceStages: () => useReplaceCrmStagesMutation(deps),
     createResetStages: () => useResetCrmStagesMutation(deps),
     exportCompanies: fetchCrmExportCompanies,
@@ -442,7 +451,6 @@ export function createAppCrmContext(): CrmContext {
         },
       };
     },
-    createDisplayOptions: createAppCrmDisplayOptions,
     openCreateCompany: openCreateCompanyModal,
     openCreateContact: openCreateContactModal,
     userId,
@@ -457,7 +465,6 @@ export function createAppCrmContext(): CrmContext {
     createBlockedDomains: () => useBlockedDomains(deps),
     createCapabilities: () =>
       createCrmPermissions(userId, useCurrentTeamQuery(), createSettings()),
-    createDealStages: createAppDealStages,
     createPersonalViews: () => usePersonalCrmViews(deps),
     createTeamViews: () => useTeamCrmViews(deps, userId, createSettings()),
     createLists: (teamId) => useCrmLists(deps, teamId),
@@ -468,6 +475,7 @@ export function createAppCrmContext(): CrmContext {
     renameContact: (...args) => useSetContactNameMutation(deps, ...args),
     editContactEmail: () => useSetContactEmailMutation(deps),
     editContactCompany: () => useSetContactCompanyMutation(deps),
+    editContactLinkedin: () => useSetContactLinkedinMutation(deps),
     editCompanyDomain: () => useEditCompanyDomainMutation(deps),
     hideCompany: (...args) => useSetCompanyHiddenMutation(deps, ...args),
     hideContact: (...args) => useSetContactHiddenMutation(deps, ...args),

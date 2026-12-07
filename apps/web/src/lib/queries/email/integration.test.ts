@@ -13,6 +13,7 @@ vi.mock('@service-email/client', () => ({ emailClient: {} }));
 vi.mock('@service-storage/client', () => ({ storageServiceClient: {} }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => mocks.client ?? { mutation: mocks.mutation },
+  getGraphqlCacheHost: () => undefined,
 }));
 vi.mock('../reminders/email-collection', () => ({
   invalidateEmailReminderCollection: mocks.reminders,
@@ -28,9 +29,19 @@ import {
   SetEmailThreadsArchivedDocument,
   SoupDocument,
 } from '@service-storage/graphql/generated/graphql';
+import {
+  QueryAccountChangedError,
+  resetQueryAccountSession,
+} from '../auth/account-scope';
 import { soupOptimisticResolvers } from '../optimistic-resolvers';
 import { createRevalidatingClient } from '../soup/graphql/revalidating-client.test-helpers';
 import { archiveEmailThread, archiveEmailThreads } from './integration';
+import {
+  emailFolderWrite,
+  emailRestoresKeptInInbox,
+  holdEmailRestore,
+  restoredEmailKeys,
+} from './trash-visibility';
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -88,6 +99,24 @@ describe('GraphQL email archive writes', () => {
       expect(mocks.revalidations).toHaveBeenCalledOnce();
     }
   );
+
+  it('retires archive Undo when its initial request rejects after sign-in changes', async () => {
+    const response = Promise.withResolvers<never>();
+    mocks.mutation.mockReturnValue({ toPromise: () => response.promise });
+    const undo = archiveEmailThread({
+      id: 'thread',
+      value: true,
+      awaitQueuedSettlement: true,
+    });
+    const result = expect(undo).rejects.toBeInstanceOf(
+      QueryAccountChangedError
+    );
+
+    await resetQueryAccountSession();
+    response.reject(new Error('Archive request refused'));
+
+    await result;
+  });
 
   it('reads a mounted list once after the write without the normalized cache', async () => {
     const server = createRevalidatingClient(() => ({
@@ -382,5 +411,77 @@ describe('bulk email archive writes', () => {
       ids.slice(1).map(() => ({ status: 'fulfilled', value: 'committed' }))
     );
     expect(mocks.reminders).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Done right after an Undo', () => {
+  it('takes the thread out of the inbox and leaves the rest of the restore hold', async () => {
+    mocks.mutation.mockReturnValue({
+      toPromise: async () => ({
+        extensions: {
+          normalizedCacheMutationDisposition: {
+            kind: 'queued',
+            transactionId: 'tx',
+          },
+        },
+      }),
+    });
+    const threads = ['single', 'bulk', 'untouched'];
+    const restore = holdEmailRestore(emailFolderWrite(), threads, threads);
+    try {
+      await archiveEmailThread({ id: 'single', value: false });
+      expect(emailRestoresKeptInInbox()).toEqual(new Set(threads));
+
+      await archiveEmailThread({ id: 'single', value: true });
+      await archiveEmailThreads(['bulk'], true);
+      expect(emailRestoresKeptInInbox()).toEqual(new Set(['untouched']));
+      // The hold stands: its Trash's deletion still waits for the restore.
+      expect(restoredEmailKeys()).toEqual(
+        new Set(threads.map((id) => `GraphqlSoupEmailThread:${id}`))
+      );
+    } finally {
+      restore.release();
+    }
+  });
+
+  it('gives a refused Done its thread back while the restore is unanswered', async () => {
+    const error = new CombinedError({ graphQLErrors: ['not authorized'] });
+    let refuse = () => {};
+    mocks.mutation.mockReturnValue({
+      toPromise: () =>
+        new Promise((resolve) => {
+          refuse = () => resolve({ error });
+        }),
+    });
+    const unanswered = holdEmailRestore(
+      emailFolderWrite(),
+      ['single', 'bulk'],
+      ['single', 'bulk']
+    );
+    const answered = holdEmailRestore(
+      emailFolderWrite(),
+      ['answered'],
+      ['answered']
+    );
+    try {
+      const single = archiveEmailThread({ id: 'single', value: true });
+      refuse();
+      await expect(single).rejects.toThrow();
+      const bulk = archiveEmailThreads(['bulk'], true);
+      refuse();
+      expect((await bulk).map((result) => result.status)).toEqual(['rejected']);
+      expect(emailRestoresKeptInInbox()).toEqual(
+        new Set(['single', 'bulk', 'answered'])
+      );
+
+      const late = archiveEmailThread({ id: 'answered', value: true });
+      answered.settle(['answered']);
+      refuse();
+      await expect(late).rejects.toThrow();
+      expect(emailRestoresKeptInInbox()).toEqual(new Set(['single', 'bulk']));
+    } finally {
+      unanswered.release();
+      answered.release();
+    }
   });
 });

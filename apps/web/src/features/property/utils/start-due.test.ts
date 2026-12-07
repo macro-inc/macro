@@ -1,4 +1,14 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { formatDuration } from '@app/components/date-time-range/time-options';
+import { interfaceLanguageReady, setInterfaceLanguage } from '@app/lib/i18n';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import type { Property } from '../types';
 
@@ -13,11 +23,14 @@ import {
   clearDate,
   formatStartDueCompact,
   pickDay,
+  pickerTimeOptions,
   pickMoment,
   pickTime,
   removeTime,
   rescheduledStartDue,
   startDueOf,
+  startsAtDue,
+  timelineDates,
   withStartDateBeforeDue,
 } from './start-due';
 
@@ -879,6 +892,92 @@ describe('rescheduledStartDue', () => {
       ).map((end) => end.field)
     ).toEqual(['start', 'due']);
   });
+
+  it('saves the start of a bar drawn from its due date when only its due date moves', () => {
+    expect(
+      rescheduledStartDue(
+        { start: at(18, 0), due: at(18, 0), startsAtDue: true },
+        { start: at(18, 0), end: at(21, 0), allDay: true }
+      )
+    ).toEqual([
+      { field: 'start', value: at(18, 0), hasTime: false },
+      { field: 'due', value: at(21, 0), hasTime: false },
+    ]);
+    expect(
+      rescheduledStartDue(
+        { start: at(18, 15), due: at(18, 15), startsAtDue: true },
+        { start: at(18, 15), end: at(18, 17), allDay: false }
+      )
+    ).toEqual([
+      { field: 'start', value: at(18, 15), hasTime: true },
+      { field: 'due', value: at(18, 17), hasTime: true },
+    ]);
+    expect(
+      rescheduledStartDue(
+        { start: at(18, 0), due: at(18, 0), startsAtDue: true },
+        { start: at(18, 0), end: at(18, 0), allDay: true }
+      )
+    ).toEqual([]);
+  });
+});
+
+describe('timelineDates', () => {
+  const created = at(20, 9);
+
+  it('starts a bar without a Start Date at its creation, or at a due date that came first', () => {
+    expect(
+      timelineDates({ start: undefined, due: at(27, 0), created })
+    ).toEqual({ start: created, end: at(27, 0) });
+    expect(
+      timelineDates({ start: undefined, due: at(19, 0), created })
+    ).toEqual({ start: at(19, 0), end: at(19, 0) });
+    expect(
+      timelineDates({
+        start: undefined,
+        due: at(20, 8),
+        dueHasTime: true,
+        created,
+      })
+    ).toEqual({ start: at(20, 8), end: at(20, 8) });
+    expect(timelineDates({ start: undefined, due: null, created })).toEqual({
+      start: created,
+      end: null,
+    });
+  });
+
+  it('compares a due date without a time to the created date by day', () => {
+    expect(startsAtDue({ start: undefined, due: at(20, 0), created })).toBe(
+      false
+    );
+    expect(startsAtDue({ start: undefined, due: at(19, 0), created })).toBe(
+      true
+    );
+    expect(
+      startsAtDue({
+        start: undefined,
+        due: at(20, 8),
+        dueHasTime: true,
+        created,
+      })
+    ).toBe(true);
+    expect(
+      startsAtDue({
+        start: undefined,
+        due: at(20, 9),
+        dueHasTime: true,
+        created,
+      })
+    ).toBe(false);
+  });
+
+  it('keeps a Start Date, even after the due date', () => {
+    expect(
+      timelineDates({ start: at(23, 0), due: at(18, 0), created })
+    ).toEqual({ start: at(23, 0), end: at(18, 0) });
+    expect(startsAtDue({ start: at(23, 0), due: at(18, 0), created })).toBe(
+      false
+    );
+  });
 });
 
 it('offers exactly one Start before Due when the selected controls already include Start', () => {
@@ -901,4 +1000,32 @@ it('offers exactly one Start before Due when the selected controls already inclu
     due,
   ]);
   expect(withStartDateBeforeDue([other], start)).toEqual([other]);
+});
+
+describe('pickerTimeOptions', () => {
+  afterEach(() => {
+    setInterfaceLanguage('en');
+  });
+
+  // The picker isn't translated yet: German lengths ("2 Std.") beside its
+  // English labels would mix two languages in one list.
+  it("keeps due times' lengths English in another interface language", async () => {
+    setInterfaceLanguage('de');
+    await interfaceLanguageReady(10_000);
+    expect(formatDuration(120)).toBe('2 Std.');
+
+    const options = pickerTimeOptions(
+      {
+        start: new Date(2026, 10, 26, 14),
+        due: new Date(2026, 10, 26, 16),
+        timed: true,
+      },
+      'due',
+      true
+    );
+
+    expect(options.find((option) => option.value === '16:00')?.detail).toBe(
+      '2h'
+    );
+  });
 });

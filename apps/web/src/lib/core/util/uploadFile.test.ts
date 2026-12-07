@@ -7,6 +7,7 @@ import { createStaticUploadFile, createUploadFile } from './uploadFile';
 
 vi.mock('@core/mobile/nativeStagedUpload', () => ({
   getNativeStagedUpload: () => undefined,
+  stageForNativeUpload: async () => undefined,
   uploadNativeStagedFileToPresignedUrl: vi.fn(),
 }));
 vi.mock('@queries/auth', () => ({ invalidateUserQuota: async () => {} }));

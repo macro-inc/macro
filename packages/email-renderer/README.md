@@ -82,7 +82,10 @@ There is no implicit fetch client or native-platform detection in this package.
 - Prefer supplied replyless HTML. If absent/empty, derive it by removing the
   first recognized `.macro_quote`; otherwise show the full body. Missing
   generated replyless data must never blank a valid HTML message.
-- Collapse recognized Gmail and Macro signatures and trailing breaks by default.
+- Collapse the sender's recognized signature (Gmail, Macro, Outlook, Apple Mail
+  on iOS and Thunderbird markers; `core/signature.ts`) and trailing breaks by
+  default, but not one inside a quoted message or one that holds the whole
+  message.
   `showQuotedContent` restores the original body, signature, and trailing breaks.
   `showFullContent` chooses the full body while retaining signature trimming.
 - Parse with parse5 before DOM insertion. Drop active/embedded markup, form
@@ -129,8 +132,14 @@ There is no implicit fetch client or native-platform detection in this package.
 - The app decides when to adapt colors and normalize fonts. Its current policy
   adapts personal/table-less email and preserves designed newsletters on a white
   background. `hasTable` (and the browser's `hasLayoutTable`) ignores tables
-  inside the signature. Sender classification and Macro-specific rendering
-  stay in the app.
+  inside a recognized signature, including one Outlook quoted, and a narrow
+  table after all of the message's visible text: an unmarked signature such as
+  classic Outlook's or a pasted signature card. A table is narrow when neither
+  it nor a table or cell inside it declares a width of 480px or more (or the
+  table 90% or more), and it holds no more text than a signature. The
+  exception never applies inside a quoted message or when a style sheet rule
+  sizes anything 480px or wider (media query conditions don't count). These unmarked tables are never collapsed. Sender
+  classification and Macro-specific rendering stay in the app.
 - In a dark theme, an email whose dark-scheme rules paint a background is
   shown in that dark design and adapted for contrast, never on the white
   panel. Dark rules that paint no background (a link color, say) apply only

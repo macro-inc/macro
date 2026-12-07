@@ -142,7 +142,17 @@ vi.mock('../components/AgentGlyph', async (importOriginal) => ({
   AgentIcon: () => <span />,
 }));
 
+// AI usage reads the billing summary; it has its own browser coverage.
+vi.mock('../../usage/chat-usage', () => ({
+  createChatUsage: () => ({
+    meter: () => null,
+    notice: () => null,
+    open: () => false,
+  }),
+}));
 vi.mock('@queries/auth/ai-billing', () => ({
+  invalidateAiBillingSummary: async () => {},
+  setAiBillingSummary: async () => {},
   useAiBillingSummaryQuery: () => ({
     isSuccess: true,
     get data() {

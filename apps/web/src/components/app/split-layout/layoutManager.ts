@@ -238,6 +238,12 @@ export type OpenWithSplitOptions = {
   referredFrom?: ReferredFrom;
   /** Shell components only; entity blocks are always single-instance. */
   allowDuplicate?: boolean;
+  /**
+   * With `preferNewSplit`, duplicate a shell component only when a new split
+   * fits where it opens (below its source on an Option+Shift click); without
+   * room the split already showing it is brought up.
+   */
+  duplicateWhenRoom?: boolean;
   replaceWhenFull?: boolean;
   /** If true, prefers opening in a new split. May still replace if layout is at capacity. */
   preferNewSplit?: boolean;
@@ -379,11 +385,20 @@ export type SplitManager = {
   readonly events: Accessor<SplitEventWithType | undefined>;
 
   // methods
+  settled: () => Promise<void>;
   /** Get a split by its split id */
   getSplit: (id: SplitId) => SplitHandle | undefined;
 
   /** Remove a split by its split id */
   removeSplit: (id: SplitId) => void;
+
+  /**
+   * An Undo brought back what splits' `removeFromHistory(predicate)` removed:
+   * the browser's Back and Forward reach it again.
+   */
+  releaseHistoryRemoval: (
+    predicate: (content: SplitContent) => boolean
+  ) => void;
 
   /** Swap a split with its immediate neighbor in the requested direction. */
   swapSplit: (id: SplitId, direction: 'left' | 'right') => void;
@@ -1060,14 +1075,30 @@ export function createSplitLayout(
     fireAndForget(router.navigatePane(paneOf(id), 1), 'split-layout');
   }
 
+  // One entry predicate per content predicate: the router keeps one rule per removal, not one per split.
+  const entryPredicates = new WeakMap<
+    (content: SplitContent) => boolean,
+    (entry: Entry) => boolean
+  >();
+
   function removeFromHistory(
     id: SplitId,
     predicate: (content: SplitContent) => boolean
   ) {
-    fireAndForget(
-      router.removeEntries(paneOf(id), (entry) => predicate(contentAt(entry))),
-      'split-layout'
-    );
+    let matches = entryPredicates.get(predicate);
+    if (!matches) {
+      matches = (entry: Entry) => predicate(contentAt(entry));
+      entryPredicates.set(predicate, matches);
+    }
+
+    fireAndForget(router.removeEntries(paneOf(id), matches), 'split-layout');
+  }
+
+  function releaseHistoryRemoval(
+    predicate: (content: SplitContent) => boolean
+  ) {
+    const matches = entryPredicates.get(predicate);
+    if (matches) router.releaseRemoval(matches);
   }
 
   /**
@@ -1850,6 +1881,14 @@ export function createSplitLayout(
     return { ...open, beside: { split: source.id, side: 'below' } };
   }
 
+  /** A shell duplicates under `duplicateWhenRoom` only where a new split fits. */
+  function withDuplicateWhenRoom(
+    open: OpenWithSplitOptions
+  ): OpenWithSplitOptions {
+    if (!open.duplicateWhenRoom || !open.preferNewSplit) return open;
+    return hasRoomFor(open.beside) ? { ...open, allowDuplicate: true } : open;
+  }
+
   /**
    * Cmd+click and "Open in new tab" open `content` as a new desktop tab here,
    * before reuse and the current split's leave guards: the current tab is
@@ -1882,7 +1921,7 @@ export function createSplitLayout(
     content: SplitContent,
     requested: OpenWithSplitOptions = {}
   ): OpenSplitResult {
-    let options = withClickedSide(requested);
+    let options = withDuplicateWhenRoom(withClickedSide(requested));
     const sourceOwner = options.handle?.id;
     if (options.resume && !options.preferNewSplit) {
       const source = options.handle ?? activeSplit();
@@ -2081,6 +2120,8 @@ export function createSplitLayout(
       }
     },
     removeSplit,
+    releaseHistoryRemoval,
+    settled: () => router.settled(),
     swapSplit,
     canSwapSplit,
     adjacentSplit,

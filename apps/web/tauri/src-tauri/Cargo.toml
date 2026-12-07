@@ -119,6 +119,12 @@ windows = { version = "0.61", features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 
+# The upload file picker (src/desktop/upload_files.rs) returns paths, so Rust
+# streams picked files from disk. Linux keeps the page's file input: rfd's GTK
+# backend runs its own GTK thread beside the app's.
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+rfd = { version = "0.15.4", default-features = false }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 futures-util = "0.3"
 gtk = "0.18"

@@ -2,7 +2,6 @@
 
 pub mod agent_connections;
 pub mod agent_mailboxes;
-pub mod agent_model_costs;
 pub mod agent_picture_events;
 pub mod crm_member_access;
 pub mod email_code_signup;
@@ -15,6 +14,7 @@ pub mod stripe_audit;
 pub mod stripe_consumers;
 pub mod stripe_identity;
 pub mod subscription_checkout;
+pub mod team_channels;
 pub mod team_owned_entity_cleanup;
 pub mod user_deletion;
 
