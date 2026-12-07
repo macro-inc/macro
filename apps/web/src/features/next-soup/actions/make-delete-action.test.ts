@@ -449,13 +449,103 @@ function removedByCleanup(call: number, id: string) {
   return predicate({ id });
 }
 
+describe('deleted task history', () => {
+  const deleted = entity('document', { id: 'deleted-task' });
+  const taskEntry = (routeId: string, taskId: unknown) => ({
+    type: 'component',
+    id: 'tasks',
+    entryMetadata: {
+      route: { matches: [{ id: routeId, params: { taskId } }] },
+    },
+  });
+
+  it('removes both desktop task routes and standalone entries while preserving other history', async () => {
+    mocks.splitManager = { settled: async () => {} };
+    const kept = [
+      taskEntry('tasks-task', 'surviving-task'),
+      taskEntry('tasks-project-task', 'surviving-task'),
+      taskEntry('tasks-project', deleted.id),
+      taskEntry('tasks-task', 42),
+      { type: 'component', id: 'tasks' },
+      { type: 'document', id: 'surviving-document' },
+      {
+        type: 'component',
+        id: 'tasks',
+        entryMetadata: { route: { matches: null } },
+      },
+    ];
+    let history = [
+      ...kept,
+      taskEntry('tasks-task', deleted.id),
+      taskEntry('tasks-project-task', deleted.id),
+      { type: 'document', id: deleted.id },
+    ];
+    const removed = Promise.withResolvers<void>();
+    mocks.removeHistory.mockImplementationOnce((_manager, predicate) => {
+      history = history.filter((entry) => !predicate(entry));
+      removed.resolve();
+    });
+    await execute([deleted]);
+    currentDeleteModal().onFinish();
+    await removed.promise;
+    expect(history).toEqual(kept);
+  });
+
+  it('lets the caller leave the task and waits for navigation before removing its history', async () => {
+    const navigation = Promise.withResolvers<void>();
+    let leaving = false;
+    let shown = deleted.id;
+    let history = [deleted.id, 'tasks'];
+    mocks.splitManager = {
+      settled: () => (leaving ? navigation.promise : Promise.resolve()),
+    };
+    const removed = Promise.withResolvers<void>();
+    mocks.removeHistory.mockImplementationOnce((_manager, predicate) => {
+      // Pruning aborts in-flight navigation; a premature prune keeps the deleted pane.
+      if (shown === 'tasks')
+        history = history.filter((id) => !predicate({ id }));
+      removed.resolve();
+    });
+    const action = makeDeleteAction({
+      userId: () => ME,
+      onDeleted: () => {
+        leaving = true;
+      },
+    });
+    await action.execute([deleted]);
+    currentDeleteModal().onFinish();
+    await Promise.resolve();
+    expect(history).toEqual([deleted.id, 'tasks']);
+    shown = 'tasks';
+    navigation.resolve();
+    await removed.promise;
+    expect(history).toEqual(['tasks']);
+  });
+
+  it('does not prune history after the split manager changes during navigation', async () => {
+    const navigation = Promise.withResolvers<void>();
+    mocks.splitManager = { settled: () => navigation.promise };
+    let history = [deleted.id];
+    mocks.removeHistory.mockImplementation((_manager, predicate) => {
+      history = history.filter((id) => !predicate({ id }));
+    });
+    await execute([deleted]);
+    currentDeleteModal().onFinish();
+    await Promise.resolve();
+    mocks.splitManager = { settled: async () => {} };
+    navigation.resolve();
+    await navigation.promise;
+    expect(history).toEqual([deleted.id]);
+  });
+});
+
 describe('confirmed partial deletion cleanup', () => {
   const deleted = entity('document', { id: 'deleted' });
   const failed = entity('document', { id: 'failed' });
   const survivor = entity('document', { id: 'survivor' });
 
   it('notifies direct callers immediately and does not report the same success again after retry', async () => {
-    mocks.splitManager = {};
+    mocks.splitManager = { settled: async () => {} };
     const onDeleted = vi.fn();
     const action = makeDeleteAction({ userId: () => ME, onDeleted });
     await action.execute([deleted, failed]);
@@ -463,23 +553,29 @@ describe('confirmed partial deletion cleanup', () => {
     modal.onPartialDelete([deleted], [failed]);
     expect(onDeleted).toHaveBeenCalledWith([deleted]);
     expect(mocks.success).not.toHaveBeenCalled();
+    await Promise.resolve();
+    await Promise.resolve();
     expect(removedByCleanup(0, deleted.id)).toBe(true);
     expect(removedByCleanup(0, failed.id)).toBe(false);
     modal.onFinish();
     expect(onDeleted).toHaveBeenNthCalledWith(2, [failed]);
     expect(onDeleted).toHaveBeenCalledTimes(2);
+    await Promise.resolve();
+    await Promise.resolve();
     expect(removedByCleanup(1, deleted.id)).toBe(false);
     expect(removedByCleanup(1, failed.id)).toBe(true);
   });
 
   it('cleans successful history/selection before Cancel and restores focus to a failed item', async () => {
-    mocks.splitManager = {};
+    mocks.splitManager = { settled: async () => {} };
     const { soup, selected, focusSet } = listState([deleted, failed, survivor]);
     const action = makeDeleteAction({ userId: () => ME });
     await action.executeWithSoup([deleted, failed], soup);
     const modal = currentDeleteModal();
     modal.onPartialDelete([deleted], [failed]);
     expect(selected.size).toBe(0);
+    await Promise.resolve();
+    await Promise.resolve();
     expect(removedByCleanup(0, deleted.id)).toBe(true);
     expect(removedByCleanup(0, failed.id)).toBe(false);
     expect(mocks.success).not.toHaveBeenCalled();
@@ -490,7 +586,7 @@ describe('confirmed partial deletion cleanup', () => {
   });
 
   it('avoids already deleted focus targets after multiple partial attempts and a final success', async () => {
-    mocks.splitManager = {};
+    mocks.splitManager = { settled: async () => {} };
     const second = entity('document', { id: 'second-deleted' });
     const { soup, focusSet } = listState([deleted, second, failed, survivor]);
     const action = makeDeleteAction({ userId: () => ME });
@@ -499,6 +595,8 @@ describe('confirmed partial deletion cleanup', () => {
     modal.onPartialDelete([deleted], [second, failed]);
     modal.onPartialDelete([second], [failed]);
     modal.onFinish();
+    await Promise.resolve();
+    await Promise.resolve();
     expect(mocks.removeHistory).toHaveBeenCalledTimes(3);
     expect(removedByCleanup(2, deleted.id)).toBe(false);
     expect(removedByCleanup(2, second.id)).toBe(false);
