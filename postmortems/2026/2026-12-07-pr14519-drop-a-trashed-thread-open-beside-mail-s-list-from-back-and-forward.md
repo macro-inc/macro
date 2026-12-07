@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14519
 title: "fix(mail): drop a trashed thread open beside Mail's list from Back and Forward"
 date: 2026-12-07
 area: "mail"
@@ -14,13 +14,14 @@ paths:
   - "apps/web/src/features/next-soup/email-trash-history.ts"
   - "docs/agent-guide/email.md"
   - "postmortems/2026/2026-12-04-pr13824-let-the-browser-s-back-reach-a-thread-whose-trash-was-undone.md"
+  - "postmortems/2026/2026-12-07-pr14519-drop-a-trashed-thread-open-beside-mail-s-list-from-back-and-forward.md"
 severity: user-facing
 source: written
 ---
 
 # fix(mail): drop a trashed thread open beside Mail's list from Back and Forward
 
-[#0](https://github.com/macro-inc/macro/pull/0), not yet merged.
+[#14519](https://github.com/macro-inc/macro/pull/14519), not yet merged.
 
 ## Symptom
 
