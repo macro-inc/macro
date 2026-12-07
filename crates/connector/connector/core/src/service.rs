@@ -28,6 +28,8 @@ mod lifecycle;
 mod metadata;
 mod refresh;
 #[cfg(test)]
+mod test;
+#[cfg(test)]
 mod testing;
 
 /// The service's OAuth callback path, under a public origin.

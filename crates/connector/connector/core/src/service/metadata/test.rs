@@ -90,3 +90,23 @@ fn other_hosts_are_not_found() {
         );
     }
 }
+
+#[test]
+fn an_origin_with_a_port_is_served_by_host_and_port() {
+    let mut h = Harness::new();
+    h.service.config.public_origin = url::Url::parse("https://connect.example.com:8443").unwrap();
+    let doc = h
+        .service
+        .client_metadata_document("connect.example.com:8443", None)
+        .unwrap();
+    let id = "https://connect.example.com:8443/v1/oauth/client-metadata.json";
+    assert_eq!(
+        String::from_utf8_lossy(&doc),
+        document(id, "connect.example.com:8443")
+    );
+    assert_eq!(
+        h.service
+            .client_metadata_document("connect.example.com", None),
+        Err(Error::NotFound)
+    );
+}

@@ -129,3 +129,46 @@ async fn expire_sessions_finishes_only_overdue_pending_sessions() {
     ));
     assert_eq!(h.service.expire_sessions().await, Ok(0));
 }
+
+#[tokio::test]
+async fn expire_sessions_takes_every_batch() {
+    let h = Harness::new();
+    let ada = user("ada");
+    let opts = || crate::model::ConnectOptions {
+        scopes: vec![],
+        callback_url: url::Url::parse(WEB_CALLBACK).unwrap(),
+    };
+    let mut last = T0;
+    for _ in 0..200 {
+        let s = h
+            .service
+            .begin(
+                &ada,
+                crate::model::ConnectTarget::Provider(provider()),
+                opts(),
+            )
+            .await
+            .unwrap();
+        last = s.expires_at;
+    }
+    h.set_now(last + 1);
+    assert_eq!(h.service.expire_sessions().await, Ok(200));
+    assert_eq!(h.service.expire_sessions().await, Ok(0));
+}
+
+#[tokio::test]
+async fn refresh_due_rechecks_the_row_it_reads() {
+    // Expiring at exactly the horizon: not due (the horizon is exclusive).
+    let h = Harness::new();
+    let ada = user("ada");
+    h.stored(&ada, "c1", "alice-1", Some(T0 + 10)).await;
+    *h.repo.on_get.lock().unwrap() = Some((1, Box::new(|row| row.expires_at = Some(T0 + 600))));
+    assert_eq!(h.service.refresh_due(600, 10).await, Ok(0));
+    assert_eq!(h.refreshes(), 0);
+    // Refreshed by someone else meanwhile: no longer due.
+    let h = Harness::new();
+    h.stored(&ada, "c1", "alice-1", Some(T0 + 10)).await;
+    *h.repo.on_get.lock().unwrap() = Some((1, Box::new(|row| row.expires_at = Some(T0 + TTL))));
+    assert_eq!(h.service.refresh_due(600, 10).await, Ok(0));
+    assert_eq!(h.refreshes(), 0);
+}

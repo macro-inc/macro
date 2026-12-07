@@ -166,6 +166,9 @@ pub struct MemRepo {
     /// Run on the given `get` (1-based), before reading: another request
     /// changing the row meanwhile.
     pub on_get: Mutex<Option<(usize, RowHook)>>,
+    /// `list` shows nothing: a row stored by a racing connect after the
+    /// pipeline looked.
+    pub hide_from_list: std::sync::atomic::AtomicBool,
 }
 
 impl MemRepo {
@@ -197,6 +200,9 @@ impl ConnectionRepo for MemRepo {
         Ok(row.clone())
     }
     async fn list(&self, user: &MacroUserId) -> Result<Vec<Connection>> {
+        if self.hide_from_list.load(Ordering::SeqCst) {
+            return Ok(Vec::new());
+        }
         Ok(self
             .rows
             .lock()
@@ -759,13 +765,22 @@ impl ConnectMethod for FakeConnect {
                 }))
             }
             (Method::KeyForm, Input::Start) => Ok(Advance::Show(
-                Step::Form(vec![Field {
-                    name: "key".into(),
-                    label: "API key".into(),
-                    secret: true,
-                    config: false,
-                    note: None,
-                }]),
+                Step::Form(vec![
+                    Field {
+                        name: "workspace".into(),
+                        label: "Workspace".into(),
+                        secret: false,
+                        config: true,
+                        note: None,
+                    },
+                    Field {
+                        name: "key".into(),
+                        label: "API key".into(),
+                        secret: true,
+                        config: false,
+                        note: None,
+                    },
+                ]),
                 FlowState(ASKED.to_vec()),
             )),
             (Method::KeyForm, Input::Form(form)) if state.0 == ASKED => {

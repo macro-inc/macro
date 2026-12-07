@@ -556,3 +556,34 @@ async fn a_whole_body_of_known_size_is_peeked_without_a_content_length() {
     assert_eq!(h.refreshes(), 1);
     assert_eq!(read(res.into_body()).await, r#"{"ok":true}"#);
 }
+
+#[tokio::test]
+async fn a_body_longer_than_its_content_length_is_unavailable() {
+    let (h, _) = slack_harness();
+    let ada = user("ada");
+    let id = h.stored(&ada, "c1", "alice-1", None).await;
+    let mut res = whole(200, "application/json", r#"{"ok":true,"x":"long"}"#);
+    res.headers_mut()
+        .insert(http::header::CONTENT_LENGTH, 5.into());
+    h.http.script(res);
+    let res = h.service.call(&ada, &id, get("/api/x")).await;
+    assert_eq!(res.map(|r| r.status()), Err(Error::Unavailable));
+}
+
+#[tokio::test]
+async fn a_401_after_an_early_refresh_refreshes_again_from_the_new_version() {
+    let h = Harness::new();
+    let ada = user("ada");
+    let id = h.stored(&ada, "c1", "alice-1", Some(T0)).await;
+    h.http.script(
+        http::Response::builder()
+            .status(401)
+            .body(crate::model::Body::default())
+            .unwrap(),
+    );
+    let res = h.service.call(&ada, &id, get("/v1/x")).await.unwrap();
+    assert_eq!(res.status(), 200);
+    assert_eq!(h.refreshes(), 2, "the early refresh, then one for the 401");
+    assert_eq!(h.token_of(&id).await, "alice-3");
+    assert_eq!(h.repo.row(&id).version, 3);
+}

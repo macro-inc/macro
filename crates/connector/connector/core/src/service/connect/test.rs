@@ -203,6 +203,11 @@ async fn reconnecting_an_account_keeps_its_connection_and_another_account_gets_i
         "alice-7",
         "sealed for the kept ID"
     );
+    assert_eq!(
+        h.repo.row(&first.id).version,
+        2,
+        "found before storing: sealed once, no second swap"
+    );
     let other = connect(&h, &ada, "bob-1").await;
     assert_ne!(other.id, first.id);
     assert_eq!(h.service.list(&ada).await.unwrap().len(), 2);
@@ -271,7 +276,7 @@ async fn a_declined_consent_fails_the_session_and_lands_with_only_the_session() 
     assert_back_to_macro(&screen, &session);
     assert!(matches!(
         h.service.session(&ada, &session.id).await,
-        Ok(SessionOutcome::Failed { reason }) if !reason.is_empty()
+        Ok(SessionOutcome::Failed { reason }) if reason == "the provider refused the connection"
     ));
     assert!(h.repo.rows.lock().unwrap().is_empty());
     assert!(h.events().is_empty());
@@ -362,6 +367,8 @@ async fn a_typed_key_identify_refuses_is_asked_for_again_with_a_reason() {
     match h.service.page(&session.id, form("mistyped-1")).await {
         Ok(Screen::Step(Step::Form(again))) => {
             let key = again.iter().find(|f| f.name == "key").unwrap();
+            let workspace = again.iter().find(|f| f.name == "workspace").unwrap();
+            assert_eq!(workspace.note, None, "only the secret field is refused");
             assert!(key.note.as_deref().is_some_and(|n| !n.is_empty()));
             assert!(
                 !key.note.as_deref().unwrap_or_default().contains("mistyped"),
@@ -404,4 +411,51 @@ async fn providers_are_the_catalogs() {
     let listed = h.service.providers().await.unwrap();
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].id, provider());
+}
+
+#[tokio::test]
+async fn a_form_the_method_refuses_is_an_error_and_the_session_stays_pending() {
+    let h = Harness::with(Setup {
+        method: Method::KeyForm,
+        ..Setup::default()
+    });
+    let ada = user("ada");
+    let session = begin(&h, &ada).await;
+    h.service.page(&session.id, Input::Start).await.unwrap();
+    let res = h
+        .service
+        .page(&session.id, Input::Form(BTreeMap::new()))
+        .await;
+    assert!(matches!(res, Err(Error::Invalid(_))), "{res:?}");
+    assert!(matches!(
+        h.service.session(&ada, &session.id).await,
+        Ok(SessionOutcome::Pending)
+    ));
+}
+
+#[tokio::test]
+async fn an_account_stored_by_a_racing_connect_is_resealed_for_its_kept_id() {
+    let h = Harness::new();
+    let ada = user("ada");
+    let first = connect(&h, &ada, "alice-1").await;
+    h.repo
+        .hide_from_list
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let again = connect(&h, &ada, "alice-2").await;
+    assert_eq!(again.id, first.id, "the repo kept the ID");
+    assert_eq!(
+        h.token_of(&first.id).await,
+        "alice-2",
+        "the credential opens under the kept ID"
+    );
+}
+
+#[test]
+fn state_comparison_is_exact() {
+    use super::same;
+    assert!(same("sess.abc", "sess.abc"));
+    assert!(!same("ab", "ba"), "differences must not cancel out");
+    assert!(!same("sess.abc", "sess.abd"));
+    assert!(!same("sess.abc", "sess.ab"));
+    assert!(!same("", "x"));
 }
