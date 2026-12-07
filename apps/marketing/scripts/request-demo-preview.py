@@ -22,7 +22,7 @@ else:
         text = re.sub(r"""(?<=[\"'`(])/(video/|fonts/|og/|macro-favicon\.svg|logo\.png)""", r"https://macro.com/\1", text)
         bundle.write_text(text)
     for item in dist.iterdir():
-        if item.name in ("assets", "index.html"):
+        if item.name in ("assets", "fonts", "index.html"):
             continue
         shutil.rmtree(item) if item.is_dir() else item.unlink()
     page = dist / "index.html"
