@@ -166,8 +166,7 @@ An empty worker startup error does not by itself establish that the tab is stale
 While a reply streams, the transcript follows its end. Pressing a disclosure in
 it (a tool group, a tool row, a thought) stops following, so what you open stays
 under the pointer while text keeps arriving below; scrolling back to the bottom
-or the jump-to-latest button follows again. The backend-free desktop/phone check
-is `bunx playwright test --config apps/web/src/features/block-agent/browser-test/playwright.config.ts transcript.browser.e2e.ts`.
+or the jump-to-latest button follows again.
 
 Repeat from Home, Agents, and the create menu with an already-ready session.
 The first prompt can be accepted before its destination mounts; navigating into
@@ -517,8 +516,7 @@ the shimmer.
   phone the section heads the Agents list and its rows and `+` open the DM,
   or the creator, as a page; for a viewer who can invite, that `+` is the
   list's one create control (no **New agent** bubble beside it). Teammates' DMs are listed here,
-  not in Chat. Backend-free regression:
-  `bunx playwright test --config src/features/agents-view/browser-test/teammate-agents/playwright.config.ts`.
+  not in Chat.
 
 - If session creation fails, the session view shows **Unable to start this agent**
   with the service's reason. Repository access requires a GitHub connection to
@@ -992,24 +990,22 @@ in the page below the islands; desktop breadcrumbs and toolbar stay unchanged.
 
 Routine lists summarize multiple triggers as the first trigger followed by `+N`, without dot separators. Search still matches every trigger and its condition; desktop tooltips retain the complete descriptions, and opening the routine exposes every trigger.
 
-A routine's **Runs** tab can contain both legacy chats and agent sessions. Each
-row opens the surface created by that run; changing the routine's execution
-target does not change older links. Shift-click opens the run in a new split.
-Loading metadata affects only its row. Deleted, inaccessible, or missing resources
-show **Run unavailable** without a link, including failed preparation that created
-no resource. Runs of routines with steps that never reached an agent read **Ran
-steps**; a line under each such row lists what every step did. Live pending rows remain neutral; persisted unsuccessful runs keep
-the failure-colored timestamp even when their transcript is still available.
-A run's detail lists a code step's SDK calls in order, with how each ended
-(**Would do** in a dry run)
-and how long it took; arguments and results are never shown. Under its title,
-a line says what started the run (the schedule and its time zone, the event,
-or **Run by** a person), when it was due if it started a minute or more
-later, and **since** the previous run's start (**first run** otherwise); an
-email, channel or task event adds **Open item**. Each code step has
-**Show output**, collapsed by default, with what the step returned as JSON.
-Runs recorded before this change have neither, and runs recorded with the
-removed tool or decision steps show their outcome without per-step detail.
+A routine's **Runs** tab can contain both legacy chats and agent sessions.
+Choosing a row opens the run's details, including runs that only asked AI. An
+**Ask AI** step's **Open conversation** opens the surface created by that run,
+and changing the routine's execution target does not change older links.
+Shift-click on a row opens the run's conversation in a new split. A code step
+folds its SDK calls into one line (**30 calls · 2 writes, 28 reads**); opened,
+each call shows how it ended (**Would do** in a dry run) and how long it took,
+but never its arguments or returned data. Under the run's title, a line says
+what started the run (the schedule and its time zone, the event, or **Run by**
+a person), when it was due if it started a minute or more later, and **since**
+the previous run's start (**first run** otherwise); an email, channel or task
+event adds **Open item**. A code step shows what it returned by field, with
+**Show JSON** for the raw value. Runs recorded before step history have
+neither, and runs recorded with the removed tool or decision steps show their
+outcome without per-step detail. [Routines](navigation.md#routines) describes
+the whole tab.
 
 **Draft it** on a new routine writes code and Ask AI steps. The
 scheduler drafts on the server (`POST /scheduled-actions/drafts`, one request
@@ -2552,10 +2548,9 @@ must stay hidden; subsequent live messages must still appear.
   becomes the next user message in the transcript.
 - Keyboard: Up at the very start of the composer input opens the bottom
   (next-to-send) queue row for editing; further Up presses walk toward newer entries,
-  Down walks back and past the bottom row returns to the input. The queued-message
-  fixture at `apps/web/src/features/block-agent/browser-test/queued.html` renders
-  these rows over the real composer, with `?count=N` entries. With an empty composer the
-  busy action is Stop, and a plain Enter steers the top (newest) row, once per press;
+  Down walks back and past the bottom row returns to the input. With an empty
+  composer the busy action is Stop, and a plain Enter steers the top (newest)
+  row, once per press;
   otherwise the queue drains in order, oldest first,
   as each turn ends. Steer on a queued row is the interrupt for that one message. Each
   Steer shows its message as a pending bubble at once and drops its row; consecutive

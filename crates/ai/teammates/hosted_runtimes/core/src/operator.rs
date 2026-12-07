@@ -27,7 +27,7 @@ mod agent_redelivery;
 mod computer_admin;
 mod effects;
 mod goldens;
-pub use goldens::GoldensPass;
+pub use goldens::{GoldenVerdict, GoldensPass, GoldensPrune, KeptImages, KeptReason};
 mod hosts;
 mod image_upgrade;
 pub use image_upgrade::start_image_upgrade;

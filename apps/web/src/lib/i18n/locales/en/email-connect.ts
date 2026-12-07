@@ -10,7 +10,7 @@ export default {
   loadProvidersFailed: 'Could not load email providers. Try again.',
   gmail: 'Gmail',
   outlook: 'Outlook / Microsoft 365',
-  otherProvider: 'Other email (IMAP / SMTP)',
+  otherProvider: 'Other',
   connectSuggestedAddress: 'Connect {{email}}',
   connectYourEmail: 'Connect your email',
   suggestedInboxDescription:

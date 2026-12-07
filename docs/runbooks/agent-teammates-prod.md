@@ -149,8 +149,11 @@ Already in the repository; check them against 1.1 and 1.2 before 1.4:
   `package` option), as the
   [provisioning guide](../guides/firecracker-host-provisioning.md) describes:
   `networking.hostName = "firecracker-prod-1"`, its own `networking.hostId`,
-  the disko layout (boot disk `google-persistent-disk-0`; `tank` on
-  `/dev/disk/by-id/google-durable`), and in `macro.firecrackerHost`:
+  the disko layout (boot disk `google-persistent-disk-0`; `tank` on the whole of
+  `/dev/disk/by-id/google-durable` with `autoexpand=on`, so the pool grows
+  online with the disk:
+  [Grow a host's storage pool](firecracker-computers.md#grow-a-hosts-storage-pool)),
+  and in `macro.firecrackerHost`:
   `listenAddress` = `internalAddress` from the stack, `apiSources` = the
   addresses from 1.1, no `tunnel`,
   `clientCertificates = [ ./certs/control-plane-prod.crt ]` (the public half
@@ -542,6 +545,12 @@ Never delete a host's durable disk or its pool: it holds every computer.
   bump: a harness sets aside names it doesn't know (the connect span's
   `unknown_capabilities`) and sends them nothing, so only a removed or
   changed shape needs this order.
+- **Host agents before a harness that enrolls agents without a pairing.**
+  From the release that dropped agent computers' harness pairings, the
+  harness creates an agent computer with no `pairingId`. A Firecracker host
+  agent from before it refuses that create, so roll the host agents first;
+  they also restart `teammate-guest.service`, not macrod's units, when an
+  unclaimed agent computer is enrolled again.
 - **Stored daemon state changes need a recreate.** The guest daemon keeps its
   credential, generation and deployment under `/home/.system/teammate-guest/`,
   which an image upgrade keeps, and there is no compatibility shim. An image

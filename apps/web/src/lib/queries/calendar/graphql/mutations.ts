@@ -166,6 +166,11 @@ function tellsSettlements(
 const SERVER_ERROR_CODES = new Set<string>(
   Object.values(CalendarMutationErrorCode)
 );
+/**
+ * Refuses a write to an event whose create the server has not answered: a
+ * client code, so it never reads as the server's `not_found`.
+ */
+const STILL_CREATING_ERROR_CODE = 'still_creating';
 /** A delete refused with one of these found nothing left to delete. */
 const GONE_ERROR_CODES = new Set<string>([
   CalendarMutationErrorCode.not_found,
@@ -423,7 +428,7 @@ export function withServerEventId<T extends { eventId: string }>(args: T): T {
     readUnread(args.eventId);
     throw new CalendarMutationError(
       'This event is still being created. Try again once it syncs.',
-      'not_found',
+      STILL_CREATING_ERROR_CODE,
       false
     );
   }

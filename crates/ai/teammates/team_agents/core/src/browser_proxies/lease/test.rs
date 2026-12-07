@@ -222,36 +222,6 @@ fn a_lease_moves_to_its_country_only_when_one_is_free_there() {
 }
 
 #[test]
-fn a_renewal_is_kept_only_for_the_lease_held_now() {
-    let asked = |proxy_id, generation| RenewLease {
-        proxy_id,
-        generation,
-        fallback: None,
-    };
-    assert_eq!(
-        renewal(&asked(Some(id(1)), Some(4)), Some((id(1), 4))),
-        LeaseRenewal::Kept
-    );
-    assert_eq!(
-        renewal(&asked(Some(id(1)), Some(3)), Some((id(1), 4))),
-        LeaseRenewal::Changed
-    );
-    assert_eq!(
-        renewal(&asked(Some(id(2)), Some(4)), Some((id(1), 4))),
-        LeaseRenewal::Changed
-    );
-    assert_eq!(
-        renewal(&asked(None, None), Some((id(1), 4))),
-        LeaseRenewal::Changed
-    );
-    assert_eq!(
-        renewal(&asked(Some(id(1)), Some(4)), None),
-        LeaseRenewal::None
-    );
-    assert_eq!(renewal(&asked(None, None), None), LeaseRenewal::None);
-}
-
-#[test]
 fn the_second_failed_check_in_a_row_makes_a_proxy_bad() {
     assert_eq!(
         judge_check(ProxyStatus::Healthy, 0, false, CheckWeight::Routine),

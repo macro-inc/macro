@@ -24,6 +24,41 @@ const DEFINITION: Uuid = Uuid::from_u128(1);
 const OPTION: Uuid = Uuid::from_u128(2);
 const TARGET: Uuid = Uuid::from_u128(3);
 
+#[test]
+fn catalog_task_errors_preserve_completion_and_retryable_contention_codes() {
+    let blocked = catalog_error(PropertiesErr::TaskCompletionBlocked);
+    assert_eq!(
+        blocked
+            .extensions
+            .as_ref()
+            .and_then(|extensions| extensions.get("code")),
+        Some(&async_graphql::Value::from("TASK_BLOCKED"))
+    );
+    let contended = catalog_error(PropertiesErr::DependencyContended);
+    let extensions = contended
+        .extensions
+        .as_ref()
+        .expect("contention extensions");
+    assert_eq!(
+        extensions.get("code"),
+        Some(&async_graphql::Value::from("DEPENDENCY_BUSY"))
+    );
+    assert_eq!(
+        extensions.get("retryable"),
+        Some(&async_graphql::Value::from(true))
+    );
+    let unsupported = catalog_error(PropertiesErr::DependencyOptionDeltaUnsupported);
+    assert_eq!(
+        unsupported
+            .extensions
+            .as_ref()
+            .and_then(|extensions| extensions.get("code")),
+        Some(&async_graphql::Value::from(
+            "DEPENDENCY_OPTION_DELTA_UNSUPPORTED"
+        ))
+    );
+}
+
 /// What the fake writer was asked to do, with requests as JSON.
 #[derive(Debug, PartialEq)]
 enum Call {
@@ -190,6 +225,24 @@ impl EntityPropertyWriter for FakeWriter {
         _value: Option<SetPropertyValue>,
     ) -> Result<EntityPropertyWithDefinition, rootcause::Report> {
         unreachable!("catalog tests write no values")
+    }
+
+    async fn set_task_property(
+        &self,
+        _task_id: Uuid,
+        _property_definition_id: Uuid,
+        _value: Option<SetPropertyValue>,
+    ) -> Result<properties_core::model::EntityPropertyMutation, rootcause::Report> {
+        Err(rootcause::report!("catalog tests write no task values"))
+    }
+
+    async fn apply_task_dependency_delta(
+        &self,
+        _task_id: Uuid,
+        _property_definition_id: Uuid,
+        _delta: properties_core::model::TaskDependencyDelta,
+    ) -> Result<properties_core::model::EntityPropertyMutation, rootcause::Report> {
+        Err(rootcause::report!("catalog tests write no task values"))
     }
 
     async fn update_entity_property_options(

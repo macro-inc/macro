@@ -203,7 +203,7 @@ export function createSmartArt(deps: SmartArtDeps) {
         h,
       },
     ]);
-    const id = result?.created[0]?.shape;
+    const id = result?.created[0]?.shape ?? undefined;
     if (id !== undefined) {
       deps.select(id);
       setActiveNode(undefined);
@@ -219,7 +219,7 @@ export function createSmartArt(deps: SmartArtDeps) {
     const result = await deps.apply([
       { op: 'convertSmartArt', slide: s.id, shape: f.id, to },
     ]);
-    const id = result?.created[0]?.shape;
+    const id = result?.created[0]?.shape ?? undefined;
     setActiveNode(undefined);
     openPane(false);
     if (id !== undefined) deps.select(id);
