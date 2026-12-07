@@ -4,7 +4,6 @@
   "form": {
     "id": "01a25258-3fe6-7267-8c8a-8eb015c51852",
     "name": "Request a Macro demo — routing trial",
-    "description": "Tell us what you’re evaluating so we can point you to the right next step.",
     "confirmationMessage": "We’ve received your request. The Macro team will review it.",
     "status": "open",
     "audience": "public",
