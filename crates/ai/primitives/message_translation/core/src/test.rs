@@ -379,6 +379,18 @@ async fn already_in_target_and_letterless_messages() {
     let response = service.translate(user(), channel()).await.unwrap();
     assert!(response.already_in_target);
     assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+    // Text after an unclosed `<` or a bare `&` still counts.
+    for content in ["5 <apples and oranges", "&nbsp a"] {
+        let (service, calls) = build(
+            MemoryCache::default(),
+            Source(ContentFormat::Markdown, content.to_owned()),
+            Arc::new(Paragraphs::default()),
+            translated,
+        );
+        service.translate(user(), channel()).await.unwrap();
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "{content}");
+    }
 }
 
 #[tokio::test]

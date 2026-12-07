@@ -437,25 +437,24 @@ impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
 /// Letters outside tags (`<ZQxxxx/>` keys, HTML elements) and character
 /// references; a part without any is not sent.
 fn has_letters(part: &str) -> bool {
-    let mut chars = part.chars().peekable();
-    while let Some(value) = chars.next() {
-        let tag = value == '<'
-            && chars
-                .peek()
-                .is_some_and(|next| next.is_ascii_alphabetic() || *next == '/');
-        let reference = value == '&'
-            && chars
-                .peek()
-                .is_some_and(|next| next.is_ascii_alphanumeric() || *next == '#');
-        if tag {
-            chars.by_ref().find(|value| *value == '>');
-        } else if reference {
-            chars
-                .by_ref()
-                .find(|value| *value == ';' || value.is_whitespace());
-        } else if value.is_alphabetic() {
-            return true;
-        }
+    let mut rest = part;
+    while let Some(value) = rest.chars().next() {
+        let after = &rest[value.len_utf8()..];
+        let next = after.chars().next();
+        let skip = match value {
+            '<' if next.is_some_and(|next| next.is_ascii_alphabetic() || next == '/') => {
+                after.find('>')
+            }
+            '&' if next.is_some_and(|next| next.is_ascii_alphanumeric() || next == '#') => after
+                .find(|value: char| value == ';' || value.is_whitespace())
+                .filter(|end| after.as_bytes()[*end] == b';'),
+            value if value.is_alphabetic() => return true,
+            _ => None,
+        };
+        rest = match skip {
+            Some(end) => &after[end + 1..],
+            None => after,
+        };
     }
     false
 }

@@ -182,12 +182,12 @@ export function maskEmailHtml(
   const body = parseBody(content);
   const document = body.ownerDocument;
   // Regions come out first, so nothing inside them is collapsed or searched.
-  const keyed: Node[] = regions(body).map((region) => {
-    const stub = document.createElement('zq');
+  const keyed = regions(body);
+  const stubs = keyed.map((region) => {
+    const stub = document.createElement('span');
     region.parentNode?.replaceChild(stub, region);
-    return region;
+    return stub;
   });
-  const stubs = Array.from(body.querySelectorAll('zq'));
   collapseWhitespace(body);
   const found = links(body);
   const originals = [...keyed, ...found].map(serialize);
@@ -220,9 +220,11 @@ export function maskEmailHtml(
     element.setAttribute('k', key);
   }
 
+  // Only our markers: an element the content already had keeps its tag.
+  const ours = new Set(keys);
   const blocks = Array.from(body.childNodes).map((node) =>
-    serialize(node).replace(MARKER, (_, key: string) =>
-      textKey(key.toUpperCase())
+    serialize(node).replace(MARKER, (element, key: string) =>
+      ours.has(key.toUpperCase()) ? textKey(key.toUpperCase()) : element
     )
   );
   return {
@@ -245,7 +247,7 @@ function shape(body: HTMLElement): string[] {
       } else if (
         child.nodeType === TEXT_NODE &&
         TABLE_PARENTS.has(tagOf(node)) &&
-        child.textContent?.trim()
+        /[^ \t\n\f\r]/.test(child.textContent ?? '')
       ) {
         out.push('#text');
       }
@@ -283,6 +285,6 @@ export function unmaskEmailHtmlPart(
   }
   return replyBody.innerHTML.replace(
     MARKER,
-    (_, key: string) => masked.originals.get(key.toUpperCase()) ?? ''
+    (element, key: string) => masked.originals.get(key.toUpperCase()) ?? element
   );
 }

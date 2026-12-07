@@ -60,10 +60,12 @@ export const KEY_SPELLINGS =
 export function rewriteKeys(
   text: string,
   known: ReadonlySet<string>,
-  write: (key: string) => string
+  write: (key: string, offset: number, spelling: string) => string
 ): string {
-  return text.replace(KEY_SPELLINGS, (spelling, key: string) =>
-    known.has(key.toUpperCase()) ? write(key.toUpperCase()) : spelling
+  return text.replace(KEY_SPELLINGS, (spelling, key: string, offset: number) =>
+    known.has(key.toUpperCase())
+      ? write(key.toUpperCase(), offset, spelling)
+      : spelling
   );
 }
 
