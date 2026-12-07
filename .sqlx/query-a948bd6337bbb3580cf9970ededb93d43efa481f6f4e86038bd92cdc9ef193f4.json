@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE hosted_runtime c SET harness_id = h.id\n            FROM harnesses h\n            WHERE c.id = $1\n              AND h.computer_id = c.id\n              AND h.deleted_at IS NULL\n              AND c.harness_id IS DISTINCT FROM h.id\n              AND NOT EXISTS (\n                  SELECT 1 FROM hosted_runtime other\n                  WHERE other.harness_id = h.id AND other.id <> c.id\n              )\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a948bd6337bbb3580cf9970ededb93d43efa481f6f4e86038bd92cdc9ef193f4"
+}

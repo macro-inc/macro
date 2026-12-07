@@ -11,6 +11,7 @@ import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authKeys } from '../../auth/keys';
 import {
+  CalendarMutationError,
   createdCalendarEventId,
   isCalendarEventCreating,
 } from '../graphql/mutations';
@@ -21,6 +22,7 @@ import {
 import { invalidateInvitationScheduling } from '../invitations';
 import { calendarKeys } from '../keys';
 import {
+  isCalendarEventGone,
   isGuestInviteRefused,
   useCreateCalendarEventMutation,
   useDeleteCalendarEventMutation,
@@ -849,6 +851,41 @@ describe('useUpdateCalendarEventMutation', () => {
     expect(descriptionAt(keys[1])).toBe('shared notes');
     expect(descriptionAt(keys[2])).toBe('shared notes');
   });
+
+  it('reads a save refused for an event or occurrence removed elsewhere as gone', async () => {
+    const update = renderHook(() => useUpdateCalendarEventMutation());
+    const refusal = async (answer: unknown) => {
+      updateCalendarEventMock.mockResolvedValueOnce(answer);
+      try {
+        await update.mutateAsync({
+          eventId: 'event-1',
+          patch: { title: 'Renamed' },
+        });
+      } catch (caught) {
+        return caught;
+      }
+      return undefined;
+    };
+
+    for (const code of ['not_found', 'occurrence_not_found'] as const) {
+      const error = await refusal(
+        err([{ code, message: 'the event is gone' }])
+      );
+      expect(isCalendarEventGone(error)).toBe(true);
+    }
+    expect(isCalendarEventGone(await refusal(failure()))).toBe(false);
+    // The cache's GraphQL path refuses with the same codes.
+    expect(
+      isCalendarEventGone(
+        new CalendarMutationError('gone', 'occurrence_not_found', false)
+      )
+    ).toBe(true);
+    expect(
+      isCalendarEventGone(
+        new CalendarMutationError('no', 'guests_cannot_modify', false)
+      )
+    ).toBe(false);
+  });
 });
 
 describe('useCreateCalendarEventMutation before the local cache answers', () => {
@@ -889,13 +926,18 @@ describe('useCreateCalendarEventMutation before the local cache answers', () => 
     });
   });
 
-  it('shows the new event on every week holding it before the provider answers, then the provider’s copy', async () => {
+  it('shows the new event on every week holding it before the provider answers, then settles under the provider’s id while the week is read again', async () => {
     const answer = deferredResult();
     createCalendarEventMock.mockReturnValue(answer.promise);
     const viewport = watchViewportA();
     const create = renderHook(() => useCreateCalendarEventMutation());
+    let settled = false;
 
-    const saved = create.mutateAsync(standup());
+    const saved = (async () => {
+      const event = await create.mutateAsync(standup());
+      settled = true;
+      return event;
+    })();
     await vi.waitFor(() => expect(createCalendarEventMock).toHaveBeenCalled());
     const [localId] = standupIds(viewportA);
     expect(localId).toBeDefined();
@@ -906,14 +948,50 @@ describe('useCreateCalendarEventMutation before the local cache answers', () => 
     serverCopy.event.id = 'server-1';
     serverCopy.event.title = 'Standup';
     answer.resolve(ok(serverCopy.event));
-    await vi.waitFor(() => expect(viewport.refetch).toHaveBeenCalledTimes(1));
+    // The composer closes when the create settles: at the provider's answer,
+    // not after the week's reread, which can take seconds.
+    await vi.waitFor(() => expect(settled).toBe(true));
+    expect(viewport.refetch).toHaveBeenCalledTimes(1);
     expect(createdCalendarEventId(localId!)).toBe('server-1');
-    expect(standupIds(viewportA)).toEqual([localId]);
+    expect(standupIds(viewportA)).toEqual(['server-1']);
+    expect(standupIds(viewportB)).toEqual(['server-1']);
 
     viewport.answer({ items: [serverCopy], syncStatus: 'ready' });
     await saved;
+    await vi.waitFor(() =>
+      expect(
+        testQueryClient.getQueryState(
+          calendarKeys.occurrences('user', viewportA).queryKey
+        )?.fetchStatus
+      ).toBe('idle')
+    );
     expect(standupIds(viewportA)).toEqual(['server-1']);
     viewport.unsubscribe();
+  });
+
+  it('deletes the chip a settled create leaves on the week under the provider’s id', async () => {
+    const answer = deferredResult();
+    createCalendarEventMock.mockReturnValue(answer.promise);
+    deleteCalendarEventMock.mockResolvedValue(ok({}));
+    const actions = renderHook(() => ({
+      create: useCreateCalendarEventMutation(),
+      remove: useDeleteCalendarEventMutation(),
+    }));
+
+    const saved = actions.create.mutateAsync(standup());
+    await vi.waitFor(() => expect(standupIds(viewportA)).toHaveLength(1));
+    answer.resolve(ok({ id: 'server-1' }));
+    await saved;
+
+    // Before the week is read again, its chip is the provider's event.
+    const [shownId] = standupIds(viewportA);
+    expect(shownId).toBe('server-1');
+    await actions.remove.mutateAsync({ eventId: shownId! });
+    expect(deleteCalendarEventMock).toHaveBeenCalledWith(
+      'server-1',
+      expect.anything()
+    );
+    expect(standupIds(viewportA)).toEqual([]);
   });
 
   it('takes the new event off every week when the provider refuses it, leaving the composer to its caller', async () => {
@@ -934,6 +1012,37 @@ describe('useCreateCalendarEventMutation before the local cache answers', () => 
     expect(standupIds(viewportB)).toEqual([]);
     expect(isCalendarEventCreating(localId!)).toBe(false);
     expect(accepted).not.toHaveBeenCalled();
+  });
+
+  it('refuses an edit of the new event before the provider answers without calling it gone', async () => {
+    const answer = deferredResult();
+    createCalendarEventMock.mockReturnValue(answer.promise);
+    const actions = renderHook(() => ({
+      create: useCreateCalendarEventMutation(),
+      update: useUpdateCalendarEventMutation(),
+    }));
+
+    const saved = actions.create.mutateAsync(standup());
+    await vi.waitFor(() => expect(standupIds(viewportA)).toHaveLength(1));
+    const [localId] = standupIds(viewportA);
+
+    let refusal: unknown;
+    try {
+      await actions.update.mutateAsync({
+        eventId: localId!,
+        patch: { title: 'Standup notes' },
+      });
+    } catch (caught) {
+      refusal = caught;
+    }
+    expect(refusal).toMatchObject({
+      message: expect.stringContaining('still being created'),
+    });
+    expect(isCalendarEventGone(refusal)).toBe(false);
+    expect(updateCalendarEventMock).not.toHaveBeenCalled();
+
+    answer.resolve(ok({ id: 'server-1' }));
+    await saved;
   });
 
   it('sends a write on the new event to the provider’s id once it has one, and none before', async () => {

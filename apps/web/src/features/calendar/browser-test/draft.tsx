@@ -20,9 +20,12 @@ declare global {
       /** Hands the app a `refresh_calendar` frame, as its socket does. */
       refreshCalendar: (payload: unknown) => void;
     };
+    /** The drafts the card created, as the agent receives them. */
+    createdDrafts: CreateCalendarEvent[];
   }
 }
 window.calendarFixture = { refreshCalendar: handleRefreshCalendar };
+window.createdDrafts = [];
 initializeLexical();
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
 queryClient.setQueryData(authKeys.userInfo.queryKey, {
@@ -30,14 +33,18 @@ queryClient.setQueryData(authKeys.userInfo.queryKey, {
   authenticated: true,
 });
 
+const params = new URLSearchParams(location.search);
+
 /**
- * An agent's drafted event, noon to one on 2 January 2030, in the real draft
- * composer and its preview over the real calendar and inbox queries.
- * `?calendar=<id>` is the calendar the agent asked for.
+ * An agent's drafted event, noon to one New York time on Wednesday 2 January
+ * 2030, in the real draft composer and its preview over the real calendar and
+ * inbox queries. `?calendar=<id>` is the calendar the agent asked for;
+ * `?weekly` makes it repeat on Wednesdays.
  */
 const DRAFT = {
   title: 'Customer demo',
-  calendarId: new URLSearchParams(location.search).get('calendar') ?? undefined,
+  calendarId: params.get('calendar') ?? undefined,
+  recurrenceLines: params.has('weekly') ? ['RRULE:FREQ=WEEKLY;BYDAY=WE'] : [],
   time: {
     kind: 'timed',
     startsAt: '2030-01-02T17:00:00Z',
@@ -59,7 +66,10 @@ function Fixture() {
           sink={{
             canAct: () => true,
             lockedNotice: () => undefined,
-            onExecute: async () => true,
+            onExecute: async (created) => {
+              window.createdDrafts.push(created);
+              return true;
+            },
             onReject: async () => true,
           }}
         />

@@ -7,7 +7,6 @@ import { itemToBlockName } from '@core/constant/allBlocks';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import Plus from '@icon/system/regular/plus.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import DropIcon from '@icon/system/regular/tray-arrow-down.svg';
 import DeleteIcon from '@icon/system/regular/x.svg';
 import { Property as PropertyNS, useProperty } from '@property';
@@ -21,6 +20,7 @@ import type { EntityReference } from '@service-properties/generated/schemas/enti
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import { Key } from '@solid-primitives/keyed';
 import { Button, Layer } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { cn } from '@ui/utils/classname';
 import {
   batch,
@@ -33,6 +33,7 @@ import {
   type Signal,
   Switch,
 } from 'solid-js';
+import { EntityDisplayName } from '../../component/EntityDisplayName';
 import { createEntityCollectionDropTarget } from './entity-collection-drop';
 
 type PendingEntityReference = EntityReference & { displayName?: string };
@@ -434,7 +435,7 @@ function NonUserEntityChip(props: {
     entity_type: props.entityType,
     specific_message_id: props.specificMessageId,
   }));
-  const { name, icon } = display;
+  const { name, icon, isLoading } = display;
   const previewBlockType = () =>
     getDocumentPreviewFallbackBlockType(props.entityType);
   const isDocumentPreviewEntity = () =>
@@ -452,7 +453,11 @@ function NonUserEntityChip(props: {
             // Nothing to open: a person, a call record, a calendar event.
             <span class="flex min-w-0 max-w-full items-center gap-1.5 px-2">
               <span class="shrink-0 flex items-center">{icon()}</span>
-              <span class="min-w-0 truncate">{name()}</span>
+              <EntityDisplayName
+                name={name()}
+                loading={isLoading()}
+                class="min-w-0"
+              />
             </span>
           }
         >
@@ -462,10 +467,7 @@ function NonUserEntityChip(props: {
               <span class="min-w-0 truncate">
                 {props.pendingLabel ?? name()}
               </span>
-              <SpinnerIcon
-                class="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
-                aria-hidden="true"
-              />
+              <Spinner size="sm" decorative class="size-3.5" />
             </span>
           </Match>
           <Match when={isDocumentPreviewEntity()}>
@@ -483,7 +485,11 @@ function NonUserEntityChip(props: {
               {...navHandlers}
             >
               <span class="shrink-0 flex items-center">{icon()}</span>
-              <span class="min-w-0 truncate">{name()}</span>
+              <EntityDisplayName
+                name={name()}
+                loading={isLoading()}
+                class="min-w-0"
+              />
             </button>
           </Match>
         </Switch>

@@ -43,6 +43,9 @@ import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 <button aria-label="Search"><SearchIcon class="size-4" /></button>
 ```
 
+Verify new SVG imports against real asset paths and Vite transforms; wildcard
+module types do not prove an asset exists.
+
 Use 20 px for rail navigation, 16 px for header actions and status glyphs,
 and 14 px for compact secondary controls. Keep the enclosing hit target
 independent of the drawing size. Avoid scaling detailed glyphs below 14 px.
@@ -101,9 +104,23 @@ unchanged.
 Status and Priority option glyphs share a 12 px default, including title property
 pills. Status and Priority selector dropdowns use 16 px icons on desktop and touch,
 including empty-value options. Explicit caller sizing takes precedence: leading task
-status controls use 18 px, leading priority controls use 16 px on desktop and
-20 px on phones, and side-panel values use 16 px. Leading priority glyphs never
+status controls use 16 px, leading priority controls use 16 px on desktop and
+20 px on phones, and task side-panel statuses use 12 px desktop/16 px touch. Leading priority glyphs never
 flex-shrink. Group-header carets use 16 px; hit targets stay unchanged.
+
+Dependency glyphs are `regular/task-blocked-by.svg` and `regular/task-blocking.svg`;
+`fill/task-blocked-badge-fill.svg` supplies the filled mark with a stroke-free path.
+Blocked by uses red only while the authoritative aggregate is blocked; Blocking
+always uses muted ink. `TaskStatusIcon` keeps the real status and knocks out a
+surface-independent ring beneath the mark. Use `badgeSize="md"` / `"sm"` / `"xs"`
+for its 16/12/10 px status slots; `md` is the default. Preserve the corresponding
+8/7/6 px marks, 11/9/8 px badge boxes, and 2 px right/bottom overhang. Fix clipping
+ancestors instead of scaling glyphs or deriving layout dimensions from badge size.
+Compose `TaskDependencyHoverCard` around `TaskStatusIcon` in the caller; the glyph
+owns no hover prop or mode. Size the composed root and keep hover reads disabled
+for unblocked and terminal statuses.
+A preview wrapper can own `resolveTaskStatusColor` and caller color overrides while a
+fill-sized monochrome glyph inherits that color. Apply spacing classes only once.
 
 Prefer one recognizable silhouette and only the detail needed to identify its
 action. Chat variants share one bubble, task variants one checked square,

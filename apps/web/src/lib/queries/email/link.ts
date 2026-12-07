@@ -4,6 +4,7 @@ import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
+import { fetchEmailConnectionProviders } from '@queries/auth/outlook-link';
 import { invalidateUserInfo } from '@queries/auth/user-info';
 import { invalidateCalendarViews } from '@queries/calendar/sync';
 import { queryClient } from '@queries/client';
@@ -26,6 +27,7 @@ import { type MutationCallbacks, withCallbacks } from '../utils';
 import { emailKeys } from './keys';
 import {
   finishedRemovals,
+  rememberInboxRemoval,
   usableLinks,
   withInboxRemoved,
 } from './link-removal';
@@ -78,15 +80,14 @@ function copyUsableLinksForReconcile(
 }
 
 /**
- * Announces each inbox that was being removed and is no longer listed: its
- * background deletion finished. Whichever refresh notices it (the
- * `link_removed` event, a window focus), it passes through this read.
+ * Announces successful removals initiated in this tab once deletion finishes.
+ * Other tabs and devices only refresh their lists.
  */
 function announceFinishedRemovals(
-  previous: ListLinksResponse | undefined,
+  account: QueryAccount,
   next: ListLinksResponse
 ): void {
-  for (const link of finishedRemovals(previous, next)) {
+  for (const link of finishedRemovals(queryClient, account, next)) {
     toast.success(t('emailAccounts.removed', { address: link.email_address }));
   }
 }
@@ -101,11 +102,10 @@ export function emailLinksQueryOptions(
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
       assertQueryAccount(account);
       signal.throwIfAborted();
-      const previous = queryClient.getQueryData<ListLinksResponse>(queryKey);
       const links = await throwOnErr(() => emailClient.getLinks());
       signal.throwIfAborted();
       assertQueryAccount(account);
-      announceFinishedRemovals(previous, links);
+      announceFinishedRemovals(account, links);
       return links;
     },
     enabled: !!account && enabled,
@@ -135,6 +135,43 @@ export function useEmailLinksQuery(
       : copyUsableLinksForReconcile,
     reconcile: 'id' as const,
   }));
+}
+
+export function inboxSuggestionQueryOptions(
+  viewer: QueryAccount | undefined,
+  enabled: boolean
+) {
+  return {
+    queryKey: emailKeys.inboxSuggestion(viewer?.userId, viewer?.session)
+      .queryKey,
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      assertQueryAccount(viewer);
+      const suggestion = await throwOnErr(() =>
+        emailClient.imapSuggestion(signal)
+      );
+      assertQueryAccount(viewer);
+      // An MX hint identifies hosting, not permission to enroll with OAuth.
+      // Use the same capability policy as the generic provider chooser.
+      if (suggestion.offer === 'gmail' || suggestion.offer === 'outlook') {
+        const providers = await fetchEmailConnectionProviders();
+        assertQueryAccount(viewer);
+        const available =
+          suggestion.offer === 'gmail'
+            ? providers.gmail !== false
+            : providers.outlook;
+        if (!available) return { ...suggestion, offer: 'none' as const };
+      }
+      return suggestion;
+    },
+    enabled: !!viewer && enabled,
+    staleTime: LINK_STALE_TIME,
+  };
+}
+
+/** Offer the signed-in address only after the caller has established that it needs an inbox. */
+export function useInboxSuggestion(enabled: Accessor<boolean>) {
+  const account = useQueryAccount();
+  return useQuery(() => inboxSuggestionQueryOptions(account(), enabled()));
 }
 
 /**
@@ -359,6 +396,10 @@ export function useRemoveInboxMutation(callbacks?: RemoveInboxCallbacks) {
         onSuccess: async (_data, linkId, result, context) => {
           const owner = mutationQueryAccount(context);
           if (!isCurrentQueryAccount(owner)) return;
+          const removed = result?.previousLinks?.links.find(
+            (link) => link.id === linkId
+          );
+          if (removed) rememberInboxRemoval(queryClient, owner, removed);
           // The server now reports an owned inbox as removing until its
           // teardown finishes, and a delegated one as gone. Reading it again
           // also moves the GraphQL account catalog (Mail's account list and
@@ -371,9 +412,6 @@ export function useRemoveInboxMutation(callbacks?: RemoveInboxCallbacks) {
           invalidateAllSoup();
           // The same holds for the Spam and Trash server pages: read them now only
           // for an inbox that is not known to be the viewer's own.
-          const removed = result?.previousLinks?.links.find(
-            (link) => link.id === linkId
-          );
           if (removed?.macro_id !== owner.userId) {
             fireAndForget(revalidateMailFolderLists(), 'email-link-remove');
           }

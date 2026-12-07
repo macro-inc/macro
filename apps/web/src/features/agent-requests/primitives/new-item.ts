@@ -5,7 +5,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { KIND_LAYOUTS } from '../../passwords/core/kinds';
 import { type PasswordDraft, validateDraft } from '../../passwords/core/types';
 import type { AgentRequestsContext } from '../context/agent-requests-context';
-import { type AgentRequestEvent, newItemDraft } from '../core/request';
+import { type CredentialRequestEvent, newItemDraft } from '../core/request';
 import type { AnswerOutcome } from './request-card';
 
 export type NewItemValidation = 'name' | 'url' | 'totp';
@@ -19,7 +19,7 @@ export type NewItemValidation = 'name' | 'url' | 'totp';
  */
 export function createNewItem(
   context: Pick<AgentRequestsContext, 'createItem' | 'setTotp'>,
-  request: AgentRequestEvent,
+  request: CredentialRequestEvent,
   answer: (itemId: string) => Promise<AnswerOutcome>
 ) {
   const [draft, setDraft] = createSignal<PasswordDraft>(

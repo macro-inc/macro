@@ -2,24 +2,61 @@ import type {
   Link as EmailLink,
   ListLinksResponse,
 } from '@service-email/generated/schemas';
+import type { QueryClient } from '@tanstack/solid-query';
+import type { QueryAccount } from '../auth/account-scope';
 
 // A server that predates `removing` omits it, which reads as not removing.
 export function usableLinks(links: readonly EmailLink[]): EmailLink[] {
   return links.filter((link) => !link.removing);
 }
 
-/**
- * The inboxes `previous` listed as removing that `next` no longer lists:
- * their background deletion finished.
- */
+// The query client owns this tab's successful removals. Nothing is persisted or
+// broadcast: observing another tab's removal never opts this tab into its toast.
+const pendingRemovals = new WeakMap<
+  QueryClient,
+  Map<string, { account: QueryAccount; link: EmailLink }>
+>();
+
+export function rememberInboxRemoval(
+  client: QueryClient,
+  account: QueryAccount,
+  link: EmailLink
+): void {
+  if (link.macro_id !== account.userId) return;
+  let pending = pendingRemovals.get(client);
+  if (!pending) {
+    pending = new Map();
+    pendingRemovals.set(client, pending);
+  }
+  pending.set(link.id, { account, link });
+}
+
+export function forgetInboxRemovals(client: QueryClient): void {
+  pendingRemovals.delete(client);
+}
+
+/** Consume only this tab's completed removals, once, in the initiating session. */
 export function finishedRemovals(
-  previous: ListLinksResponse | undefined,
+  client: QueryClient,
+  account: QueryAccount,
   next: ListLinksResponse
 ): EmailLink[] {
+  const pending = pendingRemovals.get(client);
+  if (!pending) return [];
   const listed = new Set(next.links.map((link) => link.id));
-  return (previous?.links ?? []).filter(
-    (link) => link.removing && !listed.has(link.id)
-  );
+  const finished: EmailLink[] = [];
+  for (const [id, removal] of pending) {
+    if (
+      removal.account.userId !== account.userId ||
+      removal.account.session !== account.session
+    ) {
+      pending.delete(id);
+    } else if (!listed.has(id)) {
+      pending.delete(id);
+      finished.push(removal.link);
+    }
+  }
+  return finished;
 }
 
 /**

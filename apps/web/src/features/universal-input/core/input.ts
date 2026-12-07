@@ -122,6 +122,21 @@ export const draftSchema = z.object({
       calendar: [],
       message: [],
     }),
+  /**
+   * What inference found for the draft as it stands, so a draft brought back
+   * shows it as it was instead of inferring it again. Any change drops it.
+   */
+  inferred: z
+    .object({
+      scores: scoresSchema.optional(),
+      extracted: z
+        .object({
+          intent: intentSchema,
+          suggested: z.array(z.enum(fieldsSchema.keyof().options)),
+        })
+        .optional(),
+    })
+    .optional(),
 });
 export type Draft = z.infer<typeof draftSchema>;
 export function emptyDraft(): Draft {
@@ -222,7 +237,7 @@ export type SubmissionResult = {
 export function missingFields(input: Submission): string | undefined {
   const f = input.fields;
   if (!input.text.trim()) return 'Type something to begin';
-  if (['note', 'task', 'calendar'].includes(input.intent) && !f.title.trim())
+  if (['note', 'task'].includes(input.intent) && !f.title.trim())
     return 'Add a title';
   if (['email', 'message'].includes(input.intent)) {
     const addresses =
@@ -231,16 +246,4 @@ export function missingFields(input: Submission): string | undefined {
     if (!f.body.trim()) return 'Add the outgoing message';
   }
   if (input.intent === 'email' && !f.subject.trim()) return 'Add a subject';
-  if (input.intent === 'calendar') {
-    const start = new Date(f.start).getTime();
-    const end = new Date(f.end).getTime();
-    if (
-      !f.start ||
-      !f.end ||
-      !Number.isFinite(start) ||
-      !Number.isFinite(end) ||
-      end <= start
-    )
-      return 'Choose a valid start and end time';
-  }
 }

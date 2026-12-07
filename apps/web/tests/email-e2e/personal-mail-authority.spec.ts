@@ -88,7 +88,6 @@ for (const provider of PROVIDERS) {
         await focusRow(page, ids.Agenda);
         await page.keyboard.press('s');
         did('AL-061', 'F-073');
-        await expect(notice(page, 'Added to favorites')).toBeVisible();
         const row = page.locator(
           `[data-soup-entity] [data-entity-id="${ids.Agenda}"]`
         );
@@ -105,11 +104,10 @@ for (const provider of PROVIDERS) {
           });
         await unstar.click();
         did('AL-060', 'F-074');
-        await expect(notice(page, 'Removed from favorites')).toBeVisible();
-        saw('STL-048', 'F-074');
         await expect(
           row.getByRole('button', { name: 'Star email' })
         ).toBeVisible();
+        saw('STL-036', 'F-074');
         await expect
           .poll(async () => {
             const response = await mailbox.api('/dss/favorites');

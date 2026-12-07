@@ -89,7 +89,7 @@ describe('applyTeamAgentActivityMessage', () => {
     });
   });
 
-  it('keeps a newer line over one that arrives late, and takes a cleared one', () => {
+  it('keeps a newer line over one that arrives late, and drops a null one the server never sends', () => {
     applyTeamAgentActivityMessage({
       type: 'team_agent_activity',
       data: JSON.stringify({
@@ -112,7 +112,7 @@ describe('applyTeamAgentActivityMessage', () => {
         activity: null,
       }),
     });
-    expect(agents()?.agents[0]?.activity).toBeNull();
+    expect(agents()?.agents[0]?.activity?.line).toBe('Reading the inbox');
   });
 
   it('replaces a cached line whose time does not parse, and drops a pushed one', () => {

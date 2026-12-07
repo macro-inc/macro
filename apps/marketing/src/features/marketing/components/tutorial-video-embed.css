@@ -1,4 +1,4 @@
-.tutorial-video-embed { --tutorial-video-radius: 44px; width: min(100% - 48px, 1000px); margin: 0 auto 72px; overflow: hidden; border: 0; border-radius: var(--tutorial-video-radius); corner-shape: squircle; font-family: 'Inter Variable', Inter, sans-serif; }
+.tutorial-video-embed { --tutorial-video-radius: 32px; width: min(100% - 48px, 1000px); margin: 0 auto 72px; overflow: hidden; border: 0; border-radius: var(--tutorial-video-radius); corner-shape: squircle; font-family: 'Inter Variable', Inter, sans-serif; }
 .tutorial-video-stage { position: relative; display: flex; flex: 1; min-height: 0; align-items: center; justify-content: center; margin: 0; aspect-ratio: 16 / 9; overflow: hidden; border-radius: inherit; corner-shape: inherit; background: #000; }
 .tutorial-video-stage video { display: block; width: 100%; max-height: 100%; object-fit: contain; outline: none; }
 /* Play hands focus to the video; show it for keyboards, inside the stage's rounded clip. */
@@ -21,7 +21,7 @@
 
 
 @media (max-width: 599px) {
- .tutorial-video-embed { --tutorial-video-radius: 28px; width: calc(100% - 32px); margin-bottom: 48px; }
+ .tutorial-video-embed { --tutorial-video-radius: 20px; width: calc(100% - 32px); margin-bottom: 48px; }
  .product-page .tutorial-video-embed { width: 100%; }
  .tutorial-video-embed .tutorial-video-play { height: auto; min-height: 48px; width: max-content; max-width: calc(100% - 24px); gap: 8px; padding: 6px 12px 6px 6px; white-space: normal; }
  .tutorial-video-disc { width: 40px; height: 40px; }
@@ -60,11 +60,10 @@
 .tutorial-video-poster-window {
   position: absolute;
   top: 19.6%;
-  left: -13%;
-  width: 110%;
+  inset-inline: var(--tutorial-video-radius);
   aspect-ratio: 1700 / 918;
   overflow: hidden;
-  border-radius: 1.5%;
+  border-radius: 6px;
   box-shadow: 0 8px 24px #0004;
 }
 
@@ -121,17 +120,6 @@ html[data-theme-light='true'] .tutorial-video-play:focus-visible { outline-color
     background: var(--color-surface-4);
     border-color: color-mix(in srgb, var(--color-ink) 24%, transparent);
   }
-}
-
-/* A light preview is a capture of the whole window, so show it edge to edge,
-   sidebar included, with the wallpaper on both sides; it still runs off the
-   bottom. The side margins equal the stage's corner radius, which keeps the
-   window off the rounded corners: clipped there, a light window lets the dark
-   layers beneath it show as a hairline along the curve. Dark previews are
-   video frames and keep their framing. */
-.tutorial-video-poster-window:has(> img.tutorial-video-preview-light) {
-  left: var(--tutorial-video-radius);
-  width: calc(100% - 2 * var(--tutorial-video-radius));
 }
 
 @media (max-width: 399px) {

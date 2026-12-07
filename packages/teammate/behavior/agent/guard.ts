@@ -4,6 +4,8 @@
  * Every tool call of a wake is held to them before it runs (Pi's `tool_call`
  * hook), by the names and inputs the model sees.
  */
+import { codeTools } from '@macro-inc/muppet/agents/code-tools';
+
 export type ToolCall = {
   /** The tool's name as the model sees it: `bash`, `write`, `RunCapabilityScript`, or a desktop tool's `mcp__<server>__<tool>`. */
   readonly tool: string;
@@ -37,8 +39,8 @@ export const refusal = (
     .find((reason) => reason !== undefined);
 
 /** The wake's own tools, by the names the model calls them. */
-export const scriptTool = 'RunCapabilityScript';
-export const describeTool = 'DescribeCapabilities';
+export const scriptTool = codeTools.run;
+export const describeTool = codeTools.describe;
 
 /** The command of a bash call, or undefined for any other tool. */
 export const bashCommand = ({ tool, input }: ToolCall): string | undefined =>

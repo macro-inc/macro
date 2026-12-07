@@ -27,6 +27,7 @@ export function emailThreadMenu(actions: EmailThreadMenuActions): BlockTool[] {
     actions.markUnread,
     actions.markRead,
     actions.askMacro,
+    actions.draftReply,
     actions.createTask,
     actions.createEvent,
     actions.share,

@@ -41,6 +41,7 @@ import { calendarKeys } from '../keys';
 import {
   holdShownEvent,
   invalidateCalendarOccurrences,
+  landShownEvent,
   patchOccurrenceViewports,
   showCreatedOccurrence,
   useCalendarOccurrencesQuery,
@@ -1039,6 +1040,50 @@ describe('calendar week while a new event’s create is out', () => {
     await readFromServer(cache, query, [existing, landed]);
     expect(eventIds(query.data)).toEqual(['event-1', 'event-3']);
     cache.controller.dispose();
+  });
+
+  it('keeps an event deleted right after its REST create lands off the week the server reads back', async () => {
+    mocks.directPage.mockResolvedValue(graphqlOccurrencePage([existing]));
+    const query = renderWeek();
+    await vi.waitFor(() => expect(eventIds(query.data)).toEqual(['event-1']));
+    const account = signIn();
+    expect(
+      showCreatedOccurrence(client, mapCalendarOccurrence(created), account)
+    ).toBe(1);
+    await vi.waitFor(() =>
+      expect(eventIds(query.data)).toEqual(['event-1', 'event-2'])
+    );
+    const local = mapCalendarOccurrence(created).event;
+    const shown = holdShownEvent(client, {
+      ids: () => ['event-2', 'event-3'],
+      live: () => true,
+      sent: {
+        title: local.title,
+        calendarId: local.calendarId,
+        time: local.time,
+      },
+    });
+
+    // The provider answers: the create settles under its id.
+    landShownEvent(client, 'event-2', 'event-3');
+    shown.release();
+    await vi.waitFor(() =>
+      expect(eventIds(query.data)).toEqual(['event-1', 'event-3'])
+    );
+
+    // Deleted from its chip before the week is read again.
+    const deleted = patchOccurrenceViewports(client, (items) =>
+      items.filter((item) => item.event.id !== 'event-3')
+    );
+    await vi.waitFor(() => expect(eventIds(query.data)).toEqual(['event-1']));
+
+    // The create's reread answers with the provider's copy.
+    mocks.directPage.mockResolvedValue(
+      graphqlOccurrencePage([existing, landed])
+    );
+    await query.refetch();
+    expect(eventIds(query.data)).toEqual(['event-1']);
+    deleted.release();
   });
 
   it('keeps nothing once the create is refused where it was not heard', async () => {

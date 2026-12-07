@@ -2,6 +2,7 @@ import type { DateValue } from '@core/util/date';
 import type { ArchiveCause } from '@service-agent-harness/generated/schemas';
 import type { ApiLabel } from '@service-email/generated/schemas';
 import type {
+  CodeReviewStack,
   GithubPullRequestCheckRun,
   GithubPullRequestComment,
   GithubPullRequestReview,
@@ -18,6 +19,7 @@ import type {
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { EntityAppearance } from '@service-storage/generated/schemas/entityAppearance';
 import type {
+  GraphqlDocumentQuickAccessPermissionFragment,
   GraphqlEmailFocusCategory,
   GraphqlEmailImportanceTrend,
 } from '@service-storage/graphql/generated/graphql';
@@ -100,6 +102,8 @@ export type GithubPullRequestEntity = ForeignEntityBase & {
     requestedReviewers?: GithubPullRequestUser[];
     requestedReviewerGithubUserIds?: string[];
     reviews?: GithubPullRequestReview[];
+    /** Sync-owned native stack; absent until a complete provider read succeeds. */
+    stack?: CodeReviewStack | null;
     reviewDecision?: GithubPullRequestReviewDecision | null;
     hasConflicts?: boolean;
     mergedBy?: GithubPullRequestUser | null;
@@ -283,6 +287,11 @@ export type BaseDocumentEntity = EntityBase & {
   projectId?: string;
   subType?: SubType;
   properties?: SoupProperty[];
+  /** Cached viewer access, absent on non-Soup history. */
+  viewerPermission?: GraphqlDocumentQuickAccessPermissionFragment['viewerPermission'];
+  /** Batched authoritative dependency facts from GraphQL. */
+  isBlocked?: boolean;
+  openBlockerIds?: readonly string[];
 };
 
 export type TaskEntity = EntityBase & {
@@ -290,6 +299,11 @@ export type TaskEntity = EntityBase & {
   fileType: 'md';
   subType: { type: 'task'; is_completed?: boolean };
   projectId?: string;
+  /** Cached viewer access, absent on non-Soup history. */
+  viewerPermission?: GraphqlDocumentQuickAccessPermissionFragment['viewerPermission'];
+  /** Batched authoritative dependency facts from GraphQL. */
+  isBlocked?: boolean;
+  openBlockerIds?: readonly string[];
 };
 
 export type SnippetEntity = EntityBase & {

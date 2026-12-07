@@ -5,17 +5,10 @@ import LinkIcon from '@icon/system/regular/link.svg';
 import PushPinIcon from '@icon/system/regular/push-pin.svg';
 import StackIcon from '@icon/system/regular/stack.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
-import {
-  Button,
-  ButtonGroup,
-  cn,
-  copyFromMenu,
-  Dropdown,
-  Tabs,
-  Tooltip,
-} from '@ui';
+import { Button, ButtonGroup, cn, copyFromMenu, Dropdown, Tabs } from '@ui';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import { unwrap } from 'solid-js/store';
+import { CrmListSkeleton } from '../components/list-state';
 import { useCrmContext } from '../context/crm-context';
 import { useCrmWorkspace } from '../context/workspace-context';
 import type { CrmViewConfig } from '../core/saved-view';
@@ -53,50 +46,44 @@ const SavedViewRow = (props: {
     </Show>
     <Show when={props.onSetDefault}>
       {(onSetDefault) => (
-        <Tooltip label={props.isDefault ? 'Remove default' : 'Set as default'}>
-          <Button
-            aria-label={props.isDefault ? 'Remove default' : 'Set as default'}
-            tooltip={props.isDefault ? 'Remove default' : 'Set as default'}
-            variant="ghost"
-            size="icon-sm"
-            class={cn(
-              'size-6 shrink-0 p-1 text-ink-muted',
-              !props.isDefault &&
-                'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
-            )}
-            onClick={() => onSetDefault()()}
-          >
-            <PushPinIcon class="size-3.5" />
-          </Button>
-        </Tooltip>
+        <Button
+          aria-label={props.isDefault ? 'Remove default' : 'Set as default'}
+          tooltip={props.isDefault ? 'Remove default' : 'Set as default'}
+          variant="ghost"
+          size="icon-sm"
+          class={cn(
+            'size-6 shrink-0 p-1 text-ink-muted',
+            !props.isDefault &&
+              'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+          )}
+          onClick={() => onSetDefault()()}
+        >
+          <PushPinIcon class="size-3.5" />
+        </Button>
       )}
     </Show>
-    <Tooltip label="Copy link">
-      <Button
-        aria-label="Copy link"
-        tooltip="Copy link"
-        variant="ghost"
-        size="icon-sm"
-        class="size-6 shrink-0 p-1 text-ink-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-        onClick={props.onCopyLink}
-      >
-        <LinkIcon class="size-3.5" />
-      </Button>
-    </Tooltip>
+    <Button
+      aria-label="Copy link"
+      tooltip="Copy link"
+      variant="ghost"
+      size="icon-sm"
+      class="size-6 shrink-0 p-1 text-ink-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+      onClick={props.onCopyLink}
+    >
+      <LinkIcon class="size-3.5" />
+    </Button>
     <Show when={props.onDelete}>
       {(onDelete) => (
-        <Tooltip label="Delete view">
-          <Button
-            aria-label="Delete view"
-            tooltip="Delete view"
-            variant="ghost"
-            size="icon-sm"
-            class="size-6 shrink-0 p-1 text-ink-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-            onClick={() => onDelete()()}
-          >
-            <TrashIcon class="size-3.5" />
-          </Button>
-        </Tooltip>
+        <Button
+          aria-label="Delete view"
+          tooltip="Delete view"
+          variant="ghost"
+          size="icon-sm"
+          class="size-6 shrink-0 p-1 text-ink-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+          onClick={() => onDelete()()}
+        >
+          <TrashIcon class="size-3.5" />
+        </Button>
       )}
     </Show>
   </div>
@@ -169,6 +156,7 @@ export function CompanyViewsMenu(
     setSaveFormOpen(false);
     setSaveName('');
     setOpen(false);
+    // The menu that lists the new view closes with the save.
     toast.success('View saved');
   };
 
@@ -208,7 +196,16 @@ export function CompanyViewsMenu(
           <Dropdown.GroupLabel>My views</Dropdown.GroupLabel>
           <For
             each={personal.views()}
-            fallback={<EmptyViewsHint>No saved views</EmptyViewsHint>}
+            fallback={
+              <Show
+                when={!personal.isLoading()}
+                fallback={
+                  <CrmListSkeleton label="Loading views" count={2} panel />
+                }
+              >
+                <EmptyViewsHint>No saved views</EmptyViewsHint>
+              </Show>
+            }
           >
             {(view) => (
               <SavedViewRow
@@ -231,7 +228,16 @@ export function CompanyViewsMenu(
           <Dropdown.GroupLabel>Team views</Dropdown.GroupLabel>
           <For
             each={team.views()}
-            fallback={<EmptyViewsHint>No team views</EmptyViewsHint>}
+            fallback={
+              <Show
+                when={!team.isLoading()}
+                fallback={
+                  <CrmListSkeleton label="Loading views" count={2} panel />
+                }
+              >
+                <EmptyViewsHint>No team views</EmptyViewsHint>
+              </Show>
+            }
           >
             {(view) => (
               <SavedViewRow

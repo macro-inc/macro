@@ -23,6 +23,7 @@ import type { LeaveCallResponse } from '@service-storage/generated/schemas/leave
 import type { Meeting as ApiMeeting } from '@service-storage/generated/schemas/meeting';
 import type { MeetingPreparation } from '@service-storage/generated/schemas/meetingPreparation';
 import type { ReactionInput } from '@service-storage/generated/schemas/reactionInput';
+import type { SharePermissionV2 } from '@service-storage/generated/schemas/sharePermissionV2';
 import type { UpdateMeetingRequest } from '@service-storage/generated/schemas/updateMeetingRequest';
 import type { Message } from '@service-storage/messages';
 
@@ -354,6 +355,14 @@ export const callServiceClient = {
     return await fetchWithToken<CallRecordingResumed>(
       `${host}/call/record/${callId}/recording/resume`,
       { method: 'POST' }
+    );
+  },
+
+  /** The owner's saved channel grants and link policy, without the transcript. */
+  getCallSharePermissions(callId: string) {
+    return fetchWithToken<SharePermissionV2>(
+      `${host}/call/record/${encodeURIComponent(callId)}/permissions`,
+      { method: 'GET' }
     );
   },
 

@@ -335,7 +335,7 @@ export const storageServiceClient = {
     company = {
       ...company,
       hidden,
-      emailSync: hidden ? false : company.emailSync,
+      emailSync: !hidden && !params.has('teamBlocked'),
     };
     contacts = contacts.map((contact) => ({ ...contact, hidden }));
     return ok(undefined);

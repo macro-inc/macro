@@ -3,6 +3,11 @@ import { shell } from '../../../context/index.ts';
 import { output } from '../../../context/shell.ts';
 import { commit } from '../commit.ts';
 import { conflictLine, uncommittedLine } from '../guard.ts';
+import {
+  type RestartRecord,
+  restartOnHeadMove,
+  restartPending,
+} from '../idle-restart.ts';
 import { githubRepo } from '../repository.ts';
 import { type Sandbox, sandbox } from './sandbox.ts';
 
@@ -282,4 +287,154 @@ test("a GitHub remote's URL names its repository; anything else doesn't", () => 
   );
   expect(githubRepo(`git@${'github.com'}:example/agent`)).toBe('example/agent');
   expect(githubRepo('/tmp/remote.git')).toBeUndefined();
+});
+
+/**
+ * The agent's process booted on the live checkout's HEAD now; each commit
+ * then checks HEAD against it, with the heartbeat's restart file in memory.
+ */
+const booted = async (box: Sandbox) => {
+  const restart: { record: RestartRecord | undefined } = { record: undefined };
+  const armed: string[] = [];
+  const ports = {
+    locked: <Value>(act: () => Promise<Value>) => act(),
+    read: async () => restart.record,
+    write: async (next: RestartRecord) => {
+      restart.record = next;
+    },
+    now: () => box.clock.now(),
+    arm: async () => {
+      armed.push('restart-check');
+    },
+  };
+  const boot = (await box.git(box.live, 'rev-parse', 'HEAD')).trim();
+  const commitChecked = (message: string) =>
+    commit(box.repository(), message, wait, () =>
+      restartOnHeadMove(box.repository(), {
+        booted: boot,
+        read: ports.read,
+        record: restartPending(ports),
+      })
+    );
+  return { boot, restart, armed, commitChecked };
+};
+
+/**
+ * What the guest's runtime updater refuses on (`liveBehaviorDiffersFromHead`,
+ * `tooling/teammates_admin/src/guest/transaction`): the paths that differ
+ * between the boot and HEAD outside `state/`.
+ */
+const behaviorChanges = async (box: Sandbox, boot: string) =>
+  (
+    await box.git(
+      box.live,
+      'diff',
+      '--name-only',
+      boot,
+      'HEAD',
+      '--',
+      '.',
+      ':(exclude)state'
+    )
+  )
+    .trim()
+    .split('\n')
+    .filter((path) => path !== '');
+
+const headMoves = (box: Sandbox) =>
+  box.spans
+    .filter(({ name }) => name === 'agent.restart.head_move')
+    .map(({ attributes }) => attributes['agent.restart.head_move']);
+
+test("the agent's own commit of its code leaves a restart onto it pending", async () => {
+  const box = await setup();
+  const agent = await booted(box);
+  await box.write(`${box.live}/code.ts`, 'one\n');
+  await box.git(box.live, 'commit', '-qam', 'feat: my change');
+  await box.write(`${box.live}/state/jobs/j1.json`, '{}\n');
+
+  expect(await agent.commitChecked('tick: ok')).toBe('pushed');
+
+  expect(await behaviorChanges(box, agent.boot)).toEqual(['code.ts']);
+  const head = (await box.git(box.live, 'rev-parse', 'HEAD')).trim();
+  expect(agent.restart.record).toEqual({
+    pending: {
+      sha: head,
+      branch: 'main',
+      since: '2026-11-09T15:00:00Z',
+      at: '2026-11-09T15:00:00Z',
+    },
+  });
+  expect(agent.armed).toEqual(['restart-check']);
+  expect(headMoves(box)).toEqual(['recorded']);
+});
+
+test("the owner's commit a pull brings in leaves a restart onto it pending", async () => {
+  const box = await setup();
+  const agent = await booted(box);
+  const theirs = await box.theirs('owner.ts', 'from the owner\n');
+
+  expect(await agent.commitChecked('tick: ok')).toBe('clean');
+
+  expect(await box.git(box.live, 'rev-parse', 'HEAD')).toBe(`${theirs}\n`);
+  expect(await behaviorChanges(box, agent.boot)).toEqual(['owner.ts']);
+  expect(agent.restart.record?.pending).toMatchObject({
+    sha: theirs,
+    branch: 'main',
+  });
+  expect(headMoves(box)).toEqual(['recorded']);
+});
+
+test('commits only under state/, or uncommitted code, leave no restart', async () => {
+  const box = await setup();
+  const agent = await booted(box);
+  // Nothing moved yet.
+  expect(await agent.commitChecked('tick: ok')).toBe('clean');
+  await box.theirs('state/memory/owner.md', 'o\n');
+  await box.write(`${box.live}/state/memory/notes.md`, 'mine\n');
+  // Not committed: a restart runs HEAD, so it can't take this in.
+  await box.write(`${box.live}/code.ts`, 'uncommitted\n');
+
+  expect(await agent.commitChecked('tick: ok')).toBe('pushed');
+
+  expect(await box.git(box.live, 'rev-parse', 'HEAD')).not.toBe(
+    `${agent.boot}\n`
+  );
+  expect(await behaviorChanges(box, agent.boot)).toEqual([]);
+  expect(agent.restart.record).toBeUndefined();
+  expect(agent.armed).toEqual([]);
+  expect(headMoves(box)).toEqual(['unmoved', 'state-only']);
+});
+
+test('a restart already pending keeps its wait, and the same HEAD is not written again', async () => {
+  const box = await setup();
+  const agent = await booted(box);
+  // A landing an hour ago is still waiting for the agent to be idle.
+  agent.restart.record = {
+    pending: {
+      sha: 'a'.repeat(40),
+      branch: 'feat',
+      since: '2026-11-09T14:00:00Z',
+      at: '2026-11-09T14:00:00Z',
+    },
+  };
+  await box.write(`${box.live}/code.ts`, 'one\n');
+  await box.git(box.live, 'commit', '-qam', 'feat: my change');
+
+  expect(await agent.commitChecked('tick: ok')).toBe('pushed');
+  const head = (await box.git(box.live, 'rev-parse', 'HEAD')).trim();
+  const recorded = {
+    pending: {
+      sha: head,
+      branch: 'main',
+      since: '2026-11-09T14:00:00Z',
+      at: '2026-11-09T15:00:00Z',
+    },
+  };
+  expect(agent.restart.record).toEqual(recorded);
+
+  box.clock.advance(60_000);
+  expect(await agent.commitChecked('tick: ok')).toBe('clean');
+  expect(agent.restart.record).toEqual(recorded);
+  expect(headMoves(box)).toEqual(['recorded', 'pending']);
 });

@@ -4,6 +4,7 @@
  * email_service
  * OpenAPI spec version: 0.1.0
  */
+import type { LinkMailboxIssue } from './linkMailboxIssue';
 import type { LinkPhotoUrl } from './linkPhotoUrl';
 import type { Settings } from './settings';
 import type { SyncStatus } from './syncStatus';
@@ -32,6 +33,7 @@ own other Macro account's included. */
   is_primary: boolean;
   is_sync_active: boolean;
   macro_id: string;
+  mailbox_issue?: LinkMailboxIssue;
   /** Whether the link's Google grant is missing the calendar scope. True for
 inboxes connected before the calendar capability existed (and for
 grants where the user declined it); drives the per-inbox calendar
@@ -50,5 +52,10 @@ in the background. It leaves the list once that finishes. */
   /** Reports `INACTIVE` while the inbox is being removed: clients released
 before `removing` existed only know these values. */
   sync_status: SyncStatus;
+  /**
+   * Messages whose headers could not be read; full scans retry them.
+   * @minimum 0
+   */
+  unreadable_messages?: number;
   updated_at: string;
 }

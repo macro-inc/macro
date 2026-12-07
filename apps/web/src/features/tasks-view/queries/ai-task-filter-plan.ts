@@ -3,7 +3,7 @@ import { isCurrentQueryAccount } from '@queries/auth/account-scope';
 import { useQueryAccount } from '@queries/auth/use-query-account';
 import { createContactReferenceReader } from '@queries/contacts/reference-reader';
 import { useContactDirectoryScope } from '@queries/contacts/use-directory';
-import { dcsCompletion } from '@service-cognition/client';
+import { cognitionApiServiceClient } from '@service-cognition/client';
 import { err, ok, type Result, ResultAsync } from 'neverthrow';
 import { onCleanup } from 'solid-js';
 import {
@@ -35,7 +35,7 @@ export async function requestAiTaskFilterPlan(
 ): Promise<Result<AiTaskFilterPlan, AiTaskFilterPlanError>> {
   return Telemetry.span('tasks.plan_filters', async (span) => {
     if (!isCurrent()) return err({ code: 'STALE' });
-    const completion = await dcsCompletion(
+    const completion = await cognitionApiServiceClient.structuredCompletion(
       buildAiTaskFilterRequest(query, catalog)
     );
     if (!isCurrent()) return err({ code: 'STALE' });
@@ -43,9 +43,11 @@ export async function requestAiTaskFilterPlan(
       span.error('Task filter extraction failed');
       return err({ code: 'UNAVAILABLE' });
     }
-    const reply = parseAiTaskFilterResponse(
-      completion.value.choices[0]?.message?.content
-    );
+    const { outcome } = completion.value;
+    const reply =
+      outcome.status === 'completed'
+        ? parseAiTaskFilterResponse(outcome.result)
+        : undefined;
     if (!reply) return err({ code: 'UNREADABLE' });
     const labels = [...reply.assignees, ...reply.createdBy]
       .map((value) => value.trim())

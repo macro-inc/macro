@@ -5,6 +5,7 @@ import solid from 'vite-plugin-solid';
 import solidSvg from 'vite-plugin-solid-svg';
 import wasm from 'vite-plugin-wasm';
 import tsconfigPaths from 'vite-tsconfig-paths';
+import { sandboxedFrameBundle } from '../../../../scripts/sandboxed-frame-bundle.ts';
 import { shellStubs } from './stub-plugin';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
@@ -18,7 +19,7 @@ const stub = (name: string) => `${directory}stubs/${name}`;
 // The app's shell, replaced by its real file path so relative imports of
 // these modules are caught too: the account, feature flags, the query
 // client's persistence, and the contexts a mounted calendar provides.
-const STUBS: Record<string, string> = {
+export const STUBS: Record<string, string> = {
   [source('components/app/split-layout/split-router/mention-links.ts')]:
     stub('mention-links.ts'),
   [source('lib/queries/client.ts')]: stub('query-client.ts'),
@@ -51,12 +52,9 @@ const STUBS: Record<string, string> = {
 
 // Sidebar sections these pages never mount: each listed export renders
 // nothing, and the module's other exports are inert placeholders.
-const EMPTY_COMPONENTS: Record<string, string[]> = {
+export const EMPTY_COMPONENTS: Record<string, string[]> = {
   [source('features/calendar/availability/CopyAvailabilityButton.tsx')]: [
     'CopyAvailabilityButton',
-  ],
-  [source('features/calendar/components/CalendarSettingsDropdown.tsx')]: [
-    'CalendarSettingsDropdown',
   ],
   [source('features/routine-suggestions/routine-suggestions.tsx')]: [
     'SidebarRoutineSuggestions',
@@ -97,6 +95,7 @@ export default defineConfig({
     }),
     tailwindcss(),
     wasm(),
+    sandboxedFrameBundle({ root: webDirectory, minify: false }),
     solid(),
     solidSvg({ defaultAsComponent: true }),
     tsconfigPaths({ projects: [`${webDirectory}tsconfig.json`] }),
@@ -120,6 +119,7 @@ export default defineConfig({
       'agenda.html',
       'setup.html',
       'busy-calendars.html',
+      'settings.html',
     ],
     esbuildOptions: { target: 'esnext' },
   },

@@ -63,6 +63,7 @@ export const createBlockInstance: typeof productionCreateBlockInstance = (
           },
         }}
         canEdit={false}
+        decks={false}
         isNested
         view={params?.view}
         {...{ onLocationChange }}

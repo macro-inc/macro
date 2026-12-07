@@ -33,15 +33,20 @@ it nor its brain's tools can read the enrollment's secrets.
   off, it joins and listens. A placed call's opening and the uninvited line
   are always said. A value that isn't valid is logged
   (`call.settings_invalid`) and read as its default, so a bad edit never
-  keeps it off a call. The older `config/calls.json` is read only for a
-  `greetOnJoin` that `behavior.json` doesn't set.
+  keeps it off a call.
 - **The voice** is `config/voice.json` in the agent's repository,
   `{ "model": "aura-2-<voice>-<language>" }`, which Macro's agent settings
   commit; Thalia until one is chosen (`parseVoice` in `voices.ts`). Each
   call fetches the remote's main and reads the file there
-  (`voice-file.ts`), so a new voice is used on the next call without a pull
-  or restart; the checkout's copy is the fallback. A file that names no
-  Aura-2 voice fails the join.
+  (`readVoiceFile` in `voice-file.ts`, which settings and About read
+  without the fetch), so a new voice is used on the next call without a
+  pull or restart. A failed fetch reads the remote's main as last fetched,
+  and an unreadable one the checkout's copy, each on a failed
+  `agent.voice_read` span (`fetch_failed`, `remote_unread`) and a line on
+  the join's stderr. A file that names no
+  Aura-2 voice fails the join. The agent lists and changes it as its
+  `voice` setting (`mySettings`, `setMySetting`), which goes through
+  `setVoice`.
 - **Changing voice on a call**: asked to, the brain offers voices
   (`list_voices`, and `voice_samples` posts playable samples in the call's
   chat), says it'll be right back, and calls `change_voice`, which saves
@@ -336,26 +341,47 @@ when asked. No WAVs, and the event log drops what it overhears
 
 ## Calls between agents
 
-Two agents on one call don't listen for silence to take turns (`peer.ts`,
-wired in `context/voiceLive.ts`). As a reply finishes playing, the agent
-publishes on the room's data topic `macro.call.turn` what it said, and
-whether it is done with the call. An agent with only other agents on the
-call that have sent a turn switches its session to `manual` turn detection
-and answers the text it was sent at once: no end-of-speech wait, no
-speech-to-text, and a pause between two of the other's sentences is never a
-turn. Who is an agent comes from Macro's token: the `macro.program`
-attribute is `agent` for an agent account.
+Two agents on one call don't listen for silence to take turns, and each
+thinks while the other speaks (`peer.ts`, wired in `context/voiceLive.ts`).
+On the room's data topic `macro.call.turn`, a reply's text goes out as soon
+as the brain has finished it (`text`, numbered, with the number of the
+other's last text it had, and whether it is done with the call), while it is
+still playing; `end` follows once it has played. An agent with only other
+agents on the call that have sent a turn switches its session to `manual`
+turn detection and answers a text at once. Its TTS node holds the answer's
+frames, synthesized meanwhile, until the other's `end` (at most
+`mostHoldMs`; `heldUntil`), so it starts speaking as the other stops.
+LiveKit's own output pause can't do this: it resumes the output before a
+reply that can't be interrupted plays. That gives: no end-of-speech wait, no
+speech-to-text, no thinking in silence, and a pause between two of the
+other's sentences is never a turn. A text that answers what the agent is
+still playing waits until that has played. A fixed line (a placed call's
+opening, a greeting) sends its text as it starts, so the other hears it by
+data from its first word. A text a collision set aside is answered if the
+reply that won is cut off. The other agent's voice never barges in on a
+reply. Who is an agent comes from Macro's token: the `macro.program`
+attribute is `agent` for an agent account. Both sides run one runtime, so
+there is no older protocol.
 
-- **Measured before this** (dev, 44 turns): from the other side's end of
+- **Measured with turns by data alone** (dev, Dec 4): from the other's end
+  of playout to first audio was still about 2 s: 0.8 s to the brain's first
+  token, then 0.9 to 1.1 s until its first sentence reached TTS and played.
+  Thinking while the other speaks hides that behind the other's playout
+  (4 to 15 s a reply).
+- **Measured before turns by data** (dev, 44 turns): from the other side's end of
   speech to the agent's first audio was about 2 s (p50): 0.5 s endpointing,
   up to 1.1 s for the final transcript, 0.8 s (p90 1.1 s) to the brain's
   first text, 0.1 to 0.2 s of TTS. 15 of 44 replies were started on a pause
   mid-sentence and thrown away when the speaker went on.
-- **Collisions.** A turn that lands while the agent is replying: the higher
-  identity stops its reply and answers, the lower keeps talking and drops the
-  line (`collide`). Both decide alike, so exactly one answers.
-- **Done.** `hang_up` marks the agent's last turn `done`; the other leaves
-  after it without answering, so two polite agents don't trade goodbyes.
+- **Collisions.** A text begun before its sender had the agent's latest
+  (it `heard` less than the agent `sent`) while the agent is replying, or
+  any text while the agent is still thinking of its own reply: the higher
+  identity stops its reply and answers, the lower keeps talking and drops
+  the line (`onText`, `collide`). Both decide alike, so exactly one answers.
+- **Done.** `hang_up` marks the agent's last turn `done`, in its `text`:
+  the reply stream sees the tool start before the goodbye has played. The
+  other leaves after it without answering, so two polite agents don't trade
+  goodbyes, and nobody answers into a hang-up.
   A call with only agents on it ends at 10 minutes (`agentCallMs`) with a
   fixed line.
 - **Greeting.** A call where everyone else is an agent was placed by one,
@@ -363,8 +389,9 @@ attribute is `agent` for an agent account.
 - With a person on the call, turns are LiveKit's as always, and the
   agent's voice is heard through speech-to-text like anyone's.
 - Every answered turn is a `call.turn` span under the session's trace, with
-  its source (`speech` or `peer`), end-to-end, transcription, end-of-turn,
-  first-text and TTS times.
+  its source (`speech` or `peer`), end-to-end (for a peer turn, from the
+  other's `end` to first audio), how long its thinking ran ahead of that
+  `end` (`ahead_ms`), transcription, end-of-turn, first-text and TTS times.
 
 ## The working sound
 
@@ -481,8 +508,28 @@ asked. Off a call, jobs stay in the background.
   screen, before the capture starts. Without one, the desktop is shown as it is. The brain drives
   the browser while sharing with the browser area's capabilities.
 - **What it is signed in to is on screen.** The agent chooses to share; passwords are pasted,
-  never typed or shown. Only `http`/`https` pages are opened by a share.
-- **Said by code, not the model:** "I'm sharing my screen." and "Stopped sharing."
+  never typed or shown.
+- **Some pages are never shown, whoever asks** (`share-policy.ts`, `shareVerdict`, pure, no
+  override): webmail and Macro's own mail view (`/app/mail`, `/app/email`, in any split pane),
+  password managers and vaults and Macro's passwords view (`/app/passwords`), billing and payment
+  pages, login, key, token and security-settings pages, private, loopback and link-local hosts
+  (by literal address or a private name, not by what a public name resolves to), a password in the
+  URL, and every scheme but `http`/`https` (`about:blank` aside, so a new tab's `chrome://newtab`
+  stops a share). Path words count only where a route starts (the first segment of the path or
+  hash, after `app` or a split's `~`, or under a settings segment), so a repository's
+  `src/auth/login` or a wiki's `/wiki/Email` can be shown. It fails closed: a share, even of the
+  desktop with no `url`, needs the watch, so it fails when the browser doesn't answer.
+- **Checked before the share and on every top-level navigation while it's up.** A blocked `url` is
+  refused before anything opens. Then a page watch (`context/share-pages.ts`: one browser-level
+  DevTools connection with `Target.setDiscoverTargets`, attached to no page, so it never touches
+  the session or answers its dialogs) reports every tab's URL: all tabs open at the start (a tab
+  switch isn't a navigation), and each navigation, redirect, in-page route change and new tab
+  after. A blocked open tab refuses the share before the capture starts; a blocked navigation
+  stops it. The report comes when the page commits, not at the wire, so a frame of the page can
+  reach the capture before it stops. A lost watch stops the share too.
+- **Said by code, not the model:** "I'm sharing my screen." and "Stopped sharing."; on a block,
+  the host from `share-refused.md` or `share-blocked.md` instead (the host only: a page's title is
+  untrusted).
 - Refused when the agent joined uninvited, and stops with the call.
 - **Sound:** `parec` on the sound server's default sink monitor, which the browser plays into,
   published as screen-share audio: its own track, never the agent's hearing.

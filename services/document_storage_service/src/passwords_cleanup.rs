@@ -1,11 +1,11 @@
 //! Cancellation-aware scheduling for explicit item deletion, retained TOTP
-//! cleanup, committed agent access-request event delivery and unfinished team
-//! vault setups.
+//! cleanup, committed agent access-request and credential-request event
+//! delivery and unfinished team vault setups.
 
-use passwords::domain::{agent::service::AgentVaultService, service::PasswordService};
 use std::{sync::Arc, time::Duration};
 use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
+use {passwords_core::agent::service::AgentVaultService, passwords_core::service::PasswordService};
 
 const CLEANUP_INTERVAL: Duration = Duration::from_secs(60);
 /// Setups that a write started and could not finish wait for this pass; their
@@ -52,6 +52,35 @@ pub(crate) async fn run(
             result = agents.deliver_access_events() => {
                 let _ = result.inspect_err(|error| {
                     tracing::warn!(error = ?error, "passwords agent access event delivery failed");
+                });
+            }
+        }
+    }
+}
+
+/// Credential request cards appear in their channel and answers reach the
+/// agent within a couple of seconds; most passes find nothing due.
+const CREDENTIAL_REQUEST_INTERVAL: Duration = Duration::from_secs(2);
+
+/// Deliver committed credential request events until shutdown.
+pub(crate) async fn deliver_credential_requests(
+    agents: Arc<AgentVaultService>,
+    cancellation: CancellationToken,
+) {
+    let mut interval = tokio::time::interval(CREDENTIAL_REQUEST_INTERVAL);
+    interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    loop {
+        tokio::select! {
+            biased;
+            _ = cancellation.cancelled() => return,
+            _ = interval.tick() => {}
+        }
+        tokio::select! {
+            biased;
+            _ = cancellation.cancelled() => return,
+            result = agents.deliver_credential_request_events() => {
+                let _ = result.inspect_err(|error| {
+                    tracing::warn!(error = ?error, "passwords credential request event delivery failed");
                 });
             }
         }

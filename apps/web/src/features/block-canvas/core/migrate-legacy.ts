@@ -215,7 +215,7 @@ function legacyParents(
   return parents;
 }
 
-function legacyLayout(canvas: Canvas) {
+function legacyLayout(canvas: Canvas, notes: Set<string>) {
   const nodes = canvas.nodes ?? [],
     edges = canvas.edges ?? [],
     groups = canvas.groups ?? [];
@@ -257,23 +257,31 @@ function legacyLayout(canvas: Canvas) {
       y = order(b);
     return x[0] - y[0] || x[1] - y[1];
   });
-  const rootOrder: string[] = [],
+  // Legacy groups were membership only, so other items could paint between a
+  // group's members. A graphics group is one contiguous layer: each group
+  // takes the place of its topmost member.
+  const topmost = new Map<string, number>(),
     memberOrder = new Map<string, string[]>();
-  let previous: string | undefined;
-  for (const item of ordered) {
+  let previous: string | undefined,
+    interleaved = false;
+  ordered.forEach((item, index) => {
     const parent = parents.get(item.id);
     const root = parent ?? item.id;
-    if (root !== previous) {
-      if (rootOrder.includes(root))
-        throw new Error('Interleaved group layers cannot be migrated yet');
-      rootOrder.push(root);
-      previous = root;
-    }
+    if (root !== previous && topmost.has(root)) interleaved = true;
+    topmost.set(root, index);
+    previous = root;
     if (parent)
       memberOrder.set(parent, [...(memberOrder.get(parent) ?? []), item.id]);
-  }
+  });
+  if (interleaved)
+    notes.add(
+      'Some grouped items were restacked to keep each group together; their original order is retained in the migration source.'
+    );
+  const rootOrder = [...topmost.keys()].sort(
+    (a, b) => topmost.get(a)! - topmost.get(b)!
+  );
   for (const group of groups)
-    if (!rootOrder.includes(group.id)) rootOrder.push(group.id);
+    if (!topmost.has(group.id)) rootOrder.push(group.id);
   const placements = new Map<string, Placement>();
   for (const [parentId, siblings] of [[rootId, rootOrder], ...memberOrder] as [
     string,
@@ -374,8 +382,8 @@ export function migrateLegacyCanvas(
   const nodes = canvas.nodes ?? [],
     edges = canvas.edges ?? [],
     groups = canvas.groups ?? [];
-  const { rootId, placements, byNode } = legacyLayout(canvas);
   const notes = new Set<string>();
+  const { rootId, placements, byNode } = legacyLayout(canvas, notes);
   const items: GraphicsItem[] = groups.map((g) => ({
     id: g.id,
     type: 'group',

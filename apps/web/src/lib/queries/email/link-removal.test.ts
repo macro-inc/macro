@@ -1,7 +1,10 @@
 import type { Link as EmailLink } from '@service-email/generated/schemas';
+import { QueryClient } from '@tanstack/solid-query';
 import { describe, expect, it } from 'vitest';
 import {
   finishedRemovals,
+  forgetInboxRemovals,
+  rememberInboxRemoval,
   usableLinks,
   withInboxRemoved,
 } from './link-removal';
@@ -36,25 +39,50 @@ describe('usableLinks', () => {
 });
 
 describe('finishedRemovals', () => {
-  it('names a removing inbox once it is no longer listed', () => {
-    const previous = { links: [link('a', { removing: true }), link('b')] };
-    expect(ids(finishedRemovals(previous, { links: [link('b')] }))).toEqual([
-      'a',
+  const account = { userId: VIEWER, session: 1 };
+
+  it('announces a finished removal only in the initiating tab, once', () => {
+    const initiatingTab = new QueryClient();
+    const observingTab = new QueryClient();
+    const inbox = link('a');
+    rememberInboxRemoval(initiatingTab, account, inbox);
+    const removing = { links: [link('a', { removing: true })] };
+    expect(finishedRemovals(initiatingTab, account, removing)).toEqual([]);
+    expect(finishedRemovals(observingTab, account, removing)).toEqual([]);
+    expect(finishedRemovals(observingTab, account, { links: [] })).toEqual([]);
+    expect(finishedRemovals(initiatingTab, account, { links: [] })).toEqual([
+      inbox,
     ]);
+    expect(finishedRemovals(initiatingTab, account, { links: [] })).toEqual([]);
   });
 
-  it('names nothing while the inbox is still listed as removing', () => {
-    const previous = { links: [link('a', { removing: true })] };
-    expect(finishedRemovals(previous, previous)).toEqual([]);
+  it('does not announce an unconfirmed or delegated removal', () => {
+    const client = new QueryClient();
+    rememberInboxRemoval(
+      client,
+      account,
+      link('shared', { macro_id: 'macro|owner' })
+    );
+    expect(finishedRemovals(client, account, { links: [] })).toEqual([]);
   });
 
-  it('names nothing for an inbox that leaves without being removed', () => {
-    const previous = { links: [link('a'), link('b')] };
-    expect(finishedRemovals(previous, { links: [link('b')] })).toEqual([]);
+  it('forgets pending notices when the account session resets', () => {
+    const client = new QueryClient();
+    rememberInboxRemoval(client, account, link('a'));
+    forgetInboxRemovals(client);
+    expect(finishedRemovals(client, account, { links: [] })).toEqual([]);
   });
 
-  it('names nothing on the first read', () => {
-    expect(finishedRemovals(undefined, { links: [] })).toEqual([]);
+  it('does not announce removals from another account or sign-in', () => {
+    for (const next of [
+      { userId: 'macro|other', session: 1 },
+      { ...account, session: 2 },
+    ]) {
+      const client = new QueryClient();
+      rememberInboxRemoval(client, account, link('a'));
+      expect(finishedRemovals(client, next, { links: [] })).toEqual([]);
+      expect(finishedRemovals(client, account, { links: [] })).toEqual([]);
+    }
   });
 });
 

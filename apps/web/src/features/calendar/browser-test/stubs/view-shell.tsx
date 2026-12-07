@@ -54,3 +54,24 @@ export const ViewSidebar = {
     <Show when={props.open}>{props.children}</Show>
   ),
 };
+// The phone Calendar settings page's frame: its header bar over a column.
+export const ViewShell = {
+  Root: (props: { children: JSX.Element }) => (
+    <div class="flex min-h-0 flex-1 flex-col">{props.children}</div>
+  ),
+  Main: (props: ComponentProps<'div'>) => (
+    <div
+      {...props}
+      class={`flex min-h-0 flex-1 flex-col ${props.class ?? ''}`}
+    />
+  ),
+  TopBar: (props: { navigation?: JSX.Element; children: JSX.Element }) => (
+    <header class="flex h-12 shrink-0 items-center">
+      {props.navigation}
+      {props.children}
+    </header>
+  ),
+  TopBarTitle: (props: { children: JSX.Element }) => (
+    <div class="min-w-0 flex-1">{props.children}</div>
+  ),
+};

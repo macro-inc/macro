@@ -56,6 +56,30 @@ export const MENTIONED_EVENTS = [
     }),
   },
   {
+    label: 'Next week',
+    id: '01a16d56-0000-7000-8000-000000000007',
+    event: meeting({
+      title: 'Quarterly kickoff',
+      time: {
+        kind: 'timed',
+        startsAt: '2030-01-10T15:00:00Z',
+        endsAt: '2030-01-10T16:00:00Z',
+      },
+    }),
+  },
+  {
+    label: 'Next year',
+    id: '01a16d56-0000-7000-8000-000000000008',
+    event: meeting({
+      title: 'Annual review',
+      time: {
+        kind: 'timed',
+        startsAt: '2031-02-03T15:00:00Z',
+        endsAt: '2031-02-03T16:00:00Z',
+      },
+    }),
+  },
+  {
     label: 'Invited meeting',
     id: '01a16d56-0000-7000-8000-000000000004',
     event: meeting({

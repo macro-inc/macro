@@ -14,6 +14,17 @@ const rig = () => {
   const recalled: number[] = [];
   const spans: Record<string, unknown>[] = [];
   const context = {
+    // Everyone here is on the team: contact_outsider never applies.
+    contact: {
+      team: async () => ({
+        ids: new Set(['macro|owner@example.com', 'macro|ada@example.com']),
+      }),
+      mine: async () => new Set<string>(),
+      mailedMe: async () => new Set<string>(),
+      others: async () => [],
+      posted: async () => new Set<string>(),
+      useApproval: async () => false,
+    },
     chat: {
       send: async (
         channelId: string,
@@ -223,4 +234,39 @@ test('recall takes 50 unless told, and a whole count from 1 to 1000', async () =
     );
   }
   expect(recalled).toEqual([50, 1000]);
+});
+
+test('a first DM to someone outside the team who never wrote asks first, and goes with an approval', async () => {
+  const { context, sent } = rig();
+  const used: string[] = [];
+  const asking = {
+    ...context,
+    contact: {
+      ...context.contact,
+      useApproval: async (approval: string) => {
+        used.push(approval);
+        return approval === 'approved-1';
+      },
+    },
+  };
+
+  const refused = await invoke(chatModule, 'dmPerson', asking, {
+    userId: 'macro|stranger@example.net',
+    text: 'Hi, I work with your team',
+  });
+  const approved = await invoke(chatModule, 'dmPerson', asking, {
+    userId: 'macro|stranger@example.net',
+    text: 'Hi, I work with your team',
+    approval: 'approved-1',
+  });
+
+  expect(refused.kind === 'failed' && refused.error).toContain(
+    'dangerous_action: '
+  );
+  expect(refused.kind === 'failed' && refused.error).toContain(
+    'contact_outsider'
+  );
+  expect(approved.kind).not.toBe('failed');
+  expect(used).toEqual(['approved-1']);
+  expect(sent).toHaveLength(1);
 });

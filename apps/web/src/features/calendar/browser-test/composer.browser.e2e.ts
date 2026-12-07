@@ -17,7 +17,7 @@ import {
   calendarOccurrencesAnswer,
   isCalendarOccurrencesRead,
 } from './graphql-occurrences';
-import { expectNoEnglish, LANGUAGES, wordsIn } from './language';
+import { durationIn, expectNoEnglish, LANGUAGES, wordsIn } from './language';
 import { openFixture } from './serve-from-node';
 import { VIEWER_ID } from './stubs/user-context';
 
@@ -151,13 +151,16 @@ async function turnOffTeams(page: Page, device: 'desktop' | 'phone') {
   const composer = page.getByRole('region', { name: 'Event composer' });
   await expect(composer.getByLabel('Title')).toHaveValue('Design review');
   const meeting = composer.getByRole('button', { name: 'Video conferencing' });
-  await expect(meeting).toContainText('Microsoft Teams');
+  await expect(meeting).toHaveAccessibleName(
+    'Video conferencing: Microsoft Teams'
+  );
   await meeting.click();
   // Outlook keeps the meeting or drops it with a replacement; no other link.
   // The desktop lists the choices in a menu, the phone as buttons in its sheet.
   if (device === 'desktop') {
+    // A call shows its link under its name; "No meeting link" is one line.
     await expect(page.getByRole('menuitemradio')).toHaveText([
-      'Microsoft Teams',
+      /^Microsoft Teams/,
       'No meeting link',
     ]);
     await page.getByRole('menuitemradio', { name: 'No meeting link' }).click();
@@ -170,7 +173,10 @@ async function turnOffTeams(page: Page, device: 'desktop' | 'phone') {
     ).toHaveCount(0);
     await composer.getByRole('button', { name: 'No meeting link' }).click();
   }
-  await expect(meeting).toContainText('No meeting link');
+  // With no call and Teams the calendar's only one, the row adds it directly.
+  await expect(meeting).toHaveAccessibleName(
+    'Video conferencing: Add Microsoft Teams'
+  );
   return composer;
 }
 
@@ -196,7 +202,7 @@ test.describe('removing Teams from an Outlook meeting', () => {
     await expect(notice).toHaveCount(0);
     await expect(
       composer.getByRole('button', { name: 'Video conferencing' })
-    ).toContainText('Microsoft Teams');
+    ).toHaveAccessibleName('Video conferencing: Microsoft Teams');
     await expect(save).toBeEnabled();
 
     await composer.getByLabel('Title').fill('Design review, moved');
@@ -890,6 +896,31 @@ for (const { locale, messages } of LANGUAGES) {
         .getByRole('button', { name: common.cancel, exact: true })
         .click();
       await capture(page, `language-${locale}`);
+    });
+
+    // Class web-cal-interface-language: when this fails, the end times read
+    // how long each makes the event in English (15min, 1h, 1h 15min).
+    test('lists the end times with their lengths in the interface language', async ({
+      page,
+    }) => {
+      const composer = await editInLanguage(page);
+      await composer
+        .getByRole('button', {
+          name: new RegExp(
+            `^${literal(day({ weekday: 'short', month: 'short', day: 'numeric' }))}`
+          ),
+        })
+        .click();
+      await composer
+        .getByRole('combobox', { name: words.endTime, exact: true })
+        .click();
+      const ends = page.getByRole('listbox', { name: words.endTime });
+      for (const minutes of [15, 60, 75]) {
+        await expect(
+          ends.getByText(durationIn(words, minutes), { exact: true })
+        ).toHaveCount(1);
+      }
+      await expectNoEnglish(ends, messages);
     });
 
     // Class web-cal-interface-language: when this fails, an out-of-office

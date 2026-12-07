@@ -594,6 +594,69 @@ test('the shared global Search input pastes formatted text as plain words', asyn
   );
 });
 
+test('names the clear key in the Clear tooltip on a Mac, where it clears the search', async ({
+  page,
+}) => {
+  // The app reads the platform as it loads.
+  await page.addInitScript(() =>
+    Object.defineProperty(Navigator.prototype, 'platform', {
+      get: () => 'MacIntel',
+    })
+  );
+  await page.goto('/?searchbar&clear-key');
+  const input = page.getByRole('textbox', {
+    name: 'Standalone search',
+    exact: true,
+  });
+  await input.click();
+  await page.keyboard.type('budget forecast');
+  const clear = page.getByRole('button', { name: 'Clear search' });
+  await clear.hover();
+  await expect(page.getByRole('tooltip')).toHaveText('Clear⌘⌫');
+
+  await page.mouse.move(0, 0);
+  await expect(page.getByRole('tooltip')).toBeHidden();
+  await page.keyboard.press('Tab');
+  await expect(clear).toBeFocused();
+  await expect(page.getByRole('tooltip')).toHaveText('Clear⌘⌫');
+
+  // From the start of the line, where the editor's own Cmd+Backspace
+  // deletes nothing, only the field's clear key empties it.
+  await input.click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Meta+Backspace');
+  await expect(page.getByTestId('standalone-query')).toHaveText('');
+});
+
+test('shows Clear alone where the search has no clear key', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'platform', {
+      get: () => 'Linux x86_64',
+    });
+    Object.defineProperty(Navigator.prototype, 'userAgent', {
+      get: () =>
+        'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
+    });
+  });
+  await page.goto('/?searchbar&clear-key');
+  const input = page.getByRole('textbox', {
+    name: 'Standalone search',
+    exact: true,
+  });
+  await input.click();
+  await page.keyboard.type('budget forecast');
+  await page.getByRole('button', { name: 'Clear search' }).hover();
+  await expect(page.getByRole('tooltip')).toHaveText('Clear');
+
+  // Ctrl+Backspace deletes a word, as in any field.
+  await input.click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Control+Backspace');
+  await expect(page.getByTestId('standalone-query')).toHaveText('budget');
+});
+
 test('keeps typing in Search for in place while a sender is unresolved', async ({
   page,
 }) => {

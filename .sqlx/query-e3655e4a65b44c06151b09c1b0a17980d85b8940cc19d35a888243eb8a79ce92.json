@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH expired AS (\n                SELECT command.id\n                FROM hosted_runtime_guest_command AS command\n                WHERE command.outcome_at < $1\n                    AND EXISTS (\n                        SELECT 1 FROM hosted_runtime_guest_command AS newer\n                        WHERE newer.computer_id = command.computer_id\n                            AND newer.capability = command.capability\n                            AND (newer.sent_at, newer.id) > (command.sent_at, command.id)\n                    )\n                ORDER BY command.outcome_at\n                LIMIT $2\n                FOR UPDATE SKIP LOCKED\n            )\n            DELETE FROM hosted_runtime_guest_command AS command\n            USING expired\n            WHERE command.id = expired.id\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e3655e4a65b44c06151b09c1b0a17980d85b8940cc19d35a888243eb8a79ce92"
+}

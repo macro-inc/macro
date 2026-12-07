@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 // A cold Vite server compiles the app's shared modules for the first page.
 test.setTimeout(120_000);
@@ -23,6 +23,32 @@ function shownOf(element: Element) {
     clipped: element.scrollWidth > element.clientWidth,
     inside: own.right <= visibleRight + 0.5,
   };
+}
+
+// A row fits its record to the line on the frame after the line resizes.
+function nextFrame(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+}
+
+// The line keeps the person's whole icon and at least `letters` px of the name.
+async function expectPersonShown(row: Locator, letters: number, label = '') {
+  const name = row.getByText('Sam Rivera');
+  const icon = await name
+    .locator('xpath=preceding-sibling::*[1]')
+    .evaluate(shownOf);
+  expect(
+    icon.visible,
+    `${label}the person's icon shows whole`
+  ).toBeGreaterThanOrEqual(icon.width - 0.5);
+  expect(
+    (await name.evaluate(shownOf)).visible,
+    `${label}the person keeps its first letters`
+  ).toBeGreaterThanOrEqual(letters);
 }
 
 // Words of an Activity line that draw over the next one, left to right.
@@ -338,7 +364,7 @@ for (const device of DEVICES) {
       });
     });
 
-    test('a property change on a narrow Activity screen shows its value, its name giving way first', async ({
+    test('a property change on a narrow Activity screen lists its value under the line and keeps the person', async ({
       page,
     }) => {
       await page.routeWebSocket('**', (socket) => socket.close());
@@ -350,11 +376,11 @@ for (const device of DEVICES) {
         .locator('[data-activity-action="property-changed"]')
         .filter({ hasText: 'Expected Story Points' });
       await expect(row).toContainText('2 changes', { timeout: 30_000 });
-      const value = row.getByText('3', { exact: true });
-      const shown = await value.evaluate(shownOf);
-      expect(shown.width, 'the new value keeps its width').toBeGreaterThan(0);
-      expect(shown.clipped, 'the new value is not cut').toBe(false);
-      expect(shown.inside, 'the new value is inside the row').toBe(true);
+      await expect(row.getByText('3', { exact: true })).toHaveCount(0);
+      const values = row
+        .locator('xpath=following-sibling::*[1]')
+        .locator('[data-activity-property-values]');
+      await expect(values.getByText('3', { exact: true })).toBeVisible();
       const name = row.getByText('Expected Story Points', { exact: true });
       expect(
         await name.evaluate(
@@ -362,17 +388,13 @@ for (const device of DEVICES) {
         ),
         'the property name gives way'
       ).toBe(true);
-      const person = await row.getByText('Sam Rivera').evaluate(shownOf);
-      expect(
-        person.visible,
-        'the person keeps its first letters'
-      ).toBeGreaterThanOrEqual(10);
+      await expectPersonShown(row, 20);
       await page.screenshot({
         path: test.info().outputPath('single-value-screen.png'),
       });
     });
 
-    test('a long single option on a narrow Activity screen keeps its letters and draws over nothing', async ({
+    test('a long single option on a narrow Activity screen is listed whole under the line, which keeps the person', async ({
       page,
     }) => {
       await page.routeWebSocket('**', (socket) => socket.close());
@@ -386,20 +408,35 @@ for (const device of DEVICES) {
       const row = feed
         .locator('[data-activity-action="property-changed"]')
         .filter({ hasText: 'Expected renewal stage this quarter' });
-      const value = row.getByText('Negotiation underway', { exact: true });
+      const value = row
+        .locator('xpath=following-sibling::*[1]')
+        .getByText('Negotiation underway', { exact: true });
       await expect(value).toBeVisible({ timeout: 30_000 });
-      for (const width of [390, 360]) {
+      // Below 390px the line can't hold every floor, so it clips at its edge.
+      for (const [width, letters] of [
+        [390, 20],
+        [360, 0],
+      ]) {
         await feed.evaluate((element, px) => {
           (element as HTMLElement).style.width = `${px}px`;
         }, width);
         await expect
           .poll(() => feed.evaluate((element) => element.clientWidth))
           .toBe(width);
-        const shown = await value.evaluate(shownOf);
         expect(
-          shown.visible,
-          `${width}px: the option keeps its first letters`
-        ).toBeGreaterThanOrEqual(20);
+          await value.evaluate(
+            (element) => element.scrollWidth > element.clientWidth
+          ),
+          `${width}px: the option shows whole`
+        ).toBe(false);
+        const edge = await feed.boundingBox();
+        const box = await value.boundingBox();
+        expect(box!.x + box!.width).toBeLessThanOrEqual(edge!.x + edge!.width);
+        await expectPersonShown(row, letters, `${width}px: `);
+        expect(
+          (await row.getByText('Sam Rivera').evaluate(shownOf)).clipped,
+          `${width}px: the person's name ends in an ellipsis`
+        ).toBe(true);
         expect(
           await row.evaluate(overlapsOf),
           `${width}px: no word draws over the next`
@@ -443,6 +480,188 @@ for (const device of DEVICES) {
       }
     });
 
+    test('a cut record name on a narrow Activity screen ends in an ellipsis, its count shortening on a phone', async ({
+      page,
+    }) => {
+      // Tall enough that the narrow feed is on screen for its screenshots.
+      await page.setViewportSize({ width: device.width, height: 2400 });
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto('/src/features/crm/browser-test/merge-activity.html');
+      await expect(
+        page.locator('[data-activity-action="property-changed"]').first()
+      ).toBeVisible({ timeout: 30_000 });
+      const widths: Record<string, number[]> = {
+        'Activity screen in a narrow split': [400, 390, 375, 360],
+      };
+      for (const [name, steps] of Object.entries(widths)) {
+        const feed = page.getByRole('region', { name, exact: true });
+        for (const width of steps) {
+          await feed.evaluate((element, px) => {
+            (element as HTMLElement).style.width = `${px}px`;
+          }, width);
+          await expect
+            .poll(() => feed.evaluate((element) => element.clientWidth))
+            .toBeLessThanOrEqual(width);
+          await nextFrame(page);
+          const rows = feed
+            .locator('[data-activity-action="property-changed"]')
+            .filter({ hasText: 'Sam Rivera' });
+          expect(await rows.count()).toBeGreaterThan(0);
+          for (const row of await rows.all()) {
+            const label = `${name} at ${width}px, ${await row.innerText()}: `;
+            const shown = await row.getByText('Sam Rivera').evaluate(shownOf);
+            expect(
+              shown.inside,
+              `${label}the person's name, or its ellipsis when cut, ends inside the line`
+            ).toBe(true);
+            expect(
+              shown.width,
+              `${label}the person's name has room for its ellipsis`
+            ).toBeGreaterThanOrEqual(10);
+            await expectPersonShown(row, 0, label);
+          }
+          const run = rows.filter({ hasText: 'Regions covered' });
+          const short = run.getByText('×4', { exact: true });
+          const words = run.getByText('4 changes', { exact: true });
+          if (width >= 400) {
+            await expect(
+              short,
+              `${width}px: a line with room keeps the count's words`
+            ).toBeHidden();
+          }
+          if (width <= 375) {
+            await expect(
+              short,
+              `${width}px: the count drops its word for the record's ellipsis`
+            ).toBeVisible();
+            expect(
+              (await words.evaluate(shownOf)).width,
+              `${width}px: the count's words stay for screen readers only`
+            ).toBeLessThanOrEqual(1);
+          }
+          const spoken = await run.ariaSnapshot();
+          expect(
+            spoken,
+            `${width}px: screen readers hear the count's words`
+          ).toContain('4 changes');
+          expect(spoken).not.toContain('×4');
+          await feed.screenshot({
+            path: test.info().outputPath(`cut-record-names-${width}.png`),
+          });
+        }
+      }
+    });
+
+    test("a change to a deleted property keeps 'a property' whole until the person is down to its icon and the count to its number", async ({
+      page,
+    }) => {
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto('/src/features/crm/browser-test/merge-activity.html');
+      const feed = page.getByRole('region', {
+        name: 'Activity screen',
+        exact: true,
+      });
+      const row = feed
+        .locator('[data-activity-action="property-changed"]')
+        .filter({ hasText: 'a property' });
+      await expect(row).toContainText('2 changes', { timeout: 30_000 });
+      for (const [width, whole, words] of [
+        [440, true, true],
+        [390, true, false],
+        [360, false, false],
+      ] as const) {
+        await feed.evaluate((element, px) => {
+          (element as HTMLElement).style.width = `${px}px`;
+        }, width);
+        await expect
+          .poll(() => feed.evaluate((element) => element.clientWidth))
+          .toBe(width);
+        await nextFrame(page);
+        const phrase = await row
+          .getByText('a property', { exact: true })
+          .evaluate(shownOf);
+        const person = await row.getByText('Sam Rivera').evaluate(shownOf);
+        await expectPersonShown(row, 0, `${width}px: `);
+        expect(
+          person.inside,
+          `${width}px: the person's name, or its ellipsis, ends inside the line`
+        ).toBe(true);
+        expect(
+          person.width,
+          `${width}px: the person's name has room for its ellipsis`
+        ).toBeGreaterThanOrEqual(10);
+        expect(person.clipped, `${width}px: the person gives way first`).toBe(
+          true
+        );
+        expect(
+          phrase.clipped,
+          whole
+            ? `${width}px: 'a property' keeps its words`
+            : `${width}px: 'a property' shortens once the person is down to its icon`
+        ).toBe(!whole);
+        await expect(
+          row.getByText('×2', { exact: true }),
+          words
+            ? `${width}px: the count keeps its words`
+            : `${width}px: the count drops its word before 'a property' shortens`
+        ).toBeVisible({ visible: !words });
+      }
+    });
+
+    test("a person's short name stays whole on a narrow Activity screen, the property's name making room", async ({
+      page,
+    }) => {
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto('/src/features/crm/browser-test/merge-activity.html');
+      const feed = page.getByRole('region', {
+        name: 'Activity screen for a short name',
+        exact: true,
+      });
+      const row = feed.locator('[data-activity-action="property-changed"]');
+      await expect(row).toContainText('Li', { timeout: 30_000 });
+      // Down to 320px the property's name has room to give; past that the line clips.
+      for (const width of [400, 360, 340, 320]) {
+        await feed.evaluate((element, px) => {
+          (element as HTMLElement).style.width = `${px}px`;
+        }, width);
+        await expect
+          .poll(() => feed.evaluate((element) => element.clientWidth))
+          .toBe(width);
+        await nextFrame(page);
+        const person = await row
+          .getByText('Li', { exact: true })
+          .evaluate(shownOf);
+        expect(
+          person.inside && !person.clipped,
+          `${width}px: the person's name shows whole inside the line`
+        ).toBe(true);
+      }
+    });
+
+    test('screen readers hear an Activity row without its dots', async ({
+      page,
+    }) => {
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto('/src/features/crm/browser-test/merge-activity.html');
+      const rows = page
+        .getByRole('region', { name: 'Activity screen', exact: true })
+        .locator('[data-activity-action]');
+      await expect(rows.first()).toBeVisible({ timeout: 30_000 });
+      for (const row of await rows.all()) {
+        const spoken = await row.ariaSnapshot();
+        expect(spoken, `${spoken}: the row is read`).toContain('You');
+        expect(spoken, `${spoken}: the dots are not read`).not.toContain('·');
+      }
+    });
+
     test('adding one option to several on the Activity screen names the one added', async ({
       page,
     }) => {
@@ -467,6 +686,43 @@ for (const device of DEVICES) {
         before,
         'the option already there shows once, before'
       ).toHaveLength(1);
+    });
+
+    test("an Activity card keeps the record's icon and first letters beside several long options", async ({
+      page,
+    }) => {
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.route('**/__macro_dev/**', (route) => route.abort());
+      await page.goto('/src/features/crm/browser-test/merge-activity.html');
+      const card = page.getByRole('region', { name: 'Activity card' });
+      const row = card
+        .locator('[data-activity-action="property-changed"]')
+        .filter({ hasText: 'Regions covered' });
+      const first = row.getByText(REGIONS[0], { exact: true });
+      await expect(first).toBeVisible({ timeout: 30_000 });
+      await card.evaluate((element) => {
+        (element as HTMLElement).style.maxWidth = '480px';
+        (element as HTMLElement).style.width = '480px';
+      });
+      await expect
+        .poll(() => card.evaluate((element) => element.clientWidth))
+        .toBeLessThanOrEqual(480);
+      const name = row.getByText('Regions covered', { exact: true });
+      expect(
+        await name.evaluate(
+          (element) => element.scrollWidth > element.clientWidth
+        ),
+        'the property name gives way first'
+      ).toBe(true);
+      await expectPersonShown(row, 40);
+      expect(
+        (await first.evaluate(shownOf)).visible,
+        'the first option keeps its first letters'
+      ).toBeGreaterThanOrEqual(20);
+      await page.screenshot({
+        path: test.info().outputPath('record-beside-options-card.png'),
+      });
     });
 
     test("an Activity card too narrow for several options keeps the first one's letters", async ({

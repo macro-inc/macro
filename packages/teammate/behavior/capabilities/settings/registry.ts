@@ -1,17 +1,17 @@
 /**
- * The agent's behavior settings: the code-driven parts of how it behaves that
- * its owner can change, as one typed registry in its repository's
- * `config/behavior.json`. The agent reads and changes them with `mySettings`
- * and `setMySetting`; the parts named in `settingDocs` read them with
- * `readBehavior`. Pure: the only IO is the read it is handed.
+ * The agent's settings: the code-driven parts of how it behaves that its
+ * owner can change, as one typed registry. The behavior settings live in its
+ * repository's `config/behavior.json`, read with `readBehavior` by the parts
+ * named in `settingDocs`; its call `voice` lives in `config/voice.json`, which
+ * Macro commits (the profile's `setVoice`). The agent reads and changes them
+ * all with `mySettings` and `setMySetting`. Pure: the only IO is the read it
+ * is handed.
  */
 import { z } from 'zod';
+import { voiceFile } from '../calls/config.ts';
 
 /** In the agent's repository, beside `config/voice.json` and `config/persona.json`. */
 export const behaviorFile = 'config/behavior.json';
-
-/** Where `greetOnJoin` was kept before this registry (the `callPreferences` capability): read only when `behavior.json` doesn't set it. */
-export const legacyCallsFile = 'config/calls.json';
 
 /** The bounds of `typingKeyDelayMs`: from as fast as the page takes keys to a slow, visible typist. */
 export const minKeyDelayMs = 0;
@@ -30,8 +30,24 @@ export const BehaviorSettings = z.object({
 });
 export type BehaviorSettings = z.infer<typeof BehaviorSettings>;
 
-export const SettingKey = BehaviorSettings.keyof();
+/** The settings kept in `config/behavior.json`. */
+export const BehaviorSettingKey = BehaviorSettings.keyof();
+export type BehaviorSettingKey = z.infer<typeof BehaviorSettingKey>;
+
+/** The call voice: a setting, but kept in `config/voice.json` by Macro, never in `behavior.json`. */
+export const voiceSettingKey = 'voice';
+
+/** Every setting the agent can list and change. */
+export const SettingKey = z.enum([
+  ...BehaviorSettingKey.options,
+  voiceSettingKey,
+]);
 export type SettingKey = z.infer<typeof SettingKey>;
+
+/** For `P.when`: a setting kept in `config/behavior.json`. */
+export const isBehaviorSettingKey = (
+  key: SettingKey
+): key is BehaviorSettingKey => BehaviorSettingKey.safeParse(key).success;
 
 export const defaultSettings: BehaviorSettings = BehaviorSettings.parse({});
 
@@ -59,14 +75,20 @@ export const settingDocs: Readonly<
     readBy:
       'browser: typing key by key (the type step, and the fast loop on a split code)',
   },
+  voice: {
+    description: `The voice you speak with on calls: a \`model\` from \`listVoices\` (let someone hear a few first with \`sendVoiceSamples\`). Kept in ${voiceFile}, which Macro commits for you; your next call speaks with it.`,
+    readBy: 'calls: joining a call',
+  },
 };
 
-/** A setting's value: on or off, or a number in its bounds. */
-export type SettingValue = BehaviorSettings[SettingKey];
+/** A setting's value: on or off, a number in its bounds, or a voice model. */
+export type SettingValue = BehaviorSettings[BehaviorSettingKey] | string;
 
 /** The settings in force, and why the file wasn't wholly used when it wasn't. */
 export type BehaviorRead = {
   readonly settings: BehaviorSettings;
+  /** The settings whose value in the file isn't valid: each is its default. */
+  readonly invalid?: readonly BehaviorSettingKey[];
   /** Set when `config/behavior.json` couldn't be read or a value in it isn't valid: that value is its default. */
   readonly problem?: string;
 };
@@ -104,9 +126,8 @@ const parseObject = async (
 };
 
 /**
- * The settings in force: `config/behavior.json` with defaults filled in, and
- * `greetOnJoin` from the legacy `config/calls.json` when `behavior.json`
- * doesn't set it. Never throws: a file that can't be read or parsed, or a
+ * The settings in force: `config/behavior.json` with defaults filled in.
+ * Never throws: a file that can't be read or parsed, or a
  * value that isn't valid, is its default plus a `problem`, so a bad edit
  * never keeps the agent off a call or out of a chat.
  */
@@ -119,33 +140,30 @@ export const readBehavior = async ({
   const problems =
     own.kind === 'invalid' ? [`${behaviorFile}: ${own.why}`] : [];
 
-  // Nothing the agent set with `callPreferences` is lost.
-  const legacy =
-    given.greetOnJoin === undefined
-      ? await parseObject(read, `${root}/${legacyCallsFile}`)
-      : undefined;
-  const legacyGreet =
-    legacy?.kind === 'object' && typeof legacy.value.greetOnJoin === 'boolean'
-      ? { greetOnJoin: legacy.value.greetOnJoin }
-      : {};
-  const raw = { ...legacyGreet, ...given };
-
-  const parsed = BehaviorSettings.safeParse(raw);
+  const parsed = BehaviorSettings.safeParse(given);
   if (parsed.success)
     return problems.length === 0
       ? { settings: parsed.data }
       : { settings: parsed.data, problem: problems.join('; ') };
 
   // Only the values that aren't valid fall back to their defaults.
-  const invalid = new Set(parsed.error.issues.map(({ path }) => path[0]));
-  const kept = BehaviorSettings.safeParse(
-    Object.fromEntries(Object.entries(raw).filter(([key]) => !invalid.has(key)))
+  const invalid = BehaviorSettingKey.options.filter(
+    (key) => !BehaviorSettings.shape[key].safeParse(given[key]).success
+  );
+  // Never throws: every value that wasn't valid is left out, so it is its default.
+  const settings = BehaviorSettings.parse(
+    Object.fromEntries(
+      Object.entries(given).filter(
+        ([key]) => !invalid.some((invalidKey) => invalidKey === key)
+      )
+    )
   );
   return {
-    settings: kept.success ? kept.data : defaultSettings,
+    settings,
+    invalid,
     problem: [
       ...problems,
-      `${behaviorFile}: ${[...invalid].map(String).join(', ')} not valid, used the default`,
+      `${behaviorFile}: ${invalid.join(', ')} not valid, used the default`,
     ].join('; '),
   };
 };

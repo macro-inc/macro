@@ -36,7 +36,7 @@ import {
   useSearchSoupQuery,
   validateSearchServiceText,
 } from '@queries/soup/search';
-import { Button, cn, EmptyStatePanel, Layer } from '@ui';
+import { Button, cn, EmptyStatePanel, MenuLayer } from '@ui';
 import {
   createEffect,
   createMemo,
@@ -197,10 +197,21 @@ function CalendarSearchControl(props: {
   const [filters, setFilters] = createSignal(DEFAULT_CALENDAR_SEARCH_FILTERS);
   let inputRef: HTMLInputElement | undefined;
   let searchButton: HTMLButtonElement | undefined;
+  let popupRef: HTMLDivElement | undefined;
+  let refocusingField = false;
   const dismissSearch = () => {
+    // Closing the results unmounts whatever inside them held focus, which
+    // would drop it to the page body and send the next Tab to the top of the
+    // page: give it back to the field the results opened from.
+    const focusInPopup = !!popupRef?.contains(document.activeElement);
     inputRef?.blur();
     setOpen(false);
     if (props.onDismiss) queueMicrotask(() => searchButton?.focus());
+    else if (focusInPopup) {
+      refocusingField = true;
+      inputRef?.focus({ preventScroll: true });
+      refocusingField = false;
+    }
   };
   let listRef: HTMLDivElement | undefined;
   const [activeRow, setActiveRow] = createSignal(0);
@@ -472,6 +483,16 @@ function CalendarSearchControl(props: {
   );
 
   const handleSearchKeyDown = (event: KeyboardEvent) => {
+    // Escape from inside the results leaves the field focused with them
+    // closed: keys must not act on results no one can see, and an arrow opens
+    // them again.
+    if (!props.page && !open()) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        setOpen(true);
+      }
+      return;
+    }
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       moveActive(1);
@@ -530,6 +551,7 @@ function CalendarSearchControl(props: {
         onClick: () =>
           fireAndForget(
             openEventComposer({
+              useConferencePreference: true,
               initialValues: {
                 ...defaultComposerValues(new Date(), true),
                 title: query(),
@@ -803,7 +825,9 @@ function CalendarSearchControl(props: {
               onValueChange={changeQuery}
               actions={filterActions()}
               onClick={() => setOpen(true)}
-              onFocus={() => setOpen(true)}
+              onFocus={() => {
+                if (!refocusingField) setOpen(true);
+              }}
               onKeyDown={handleSearchKeyDown}
               onEscape={dismissSearch}
               hotkey="cmd+f"
@@ -813,7 +837,7 @@ function CalendarSearchControl(props: {
         </Popover.Anchor>
       </div>
       <Popover.Portal>
-        <Layer depth={3}>
+        <MenuLayer>
           {/* While the popup is hidden, clicks must reach the header under it:
               Kobalte sets `pointer-events: auto` inline on the content (only
               `!` beats it) and wraps it in a positioner of the same size. */}
@@ -825,6 +849,7 @@ function CalendarSearchControl(props: {
             }}
           >
             <Popover.Content
+              ref={popupRef}
               class="portal-scope z-modal outline-none transition-opacity duration-200 ease-out motion-reduce:transition-none"
               classList={{
                 'pointer-events-none! opacity-0': !popupVisible(),
@@ -887,7 +912,7 @@ function CalendarSearchControl(props: {
               </div>
             </Popover.Content>
           </div>
-        </Layer>
+        </MenuLayer>
       </Popover.Portal>
     </Popover>
   );

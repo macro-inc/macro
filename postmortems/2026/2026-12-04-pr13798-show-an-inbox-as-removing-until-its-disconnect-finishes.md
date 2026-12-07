@@ -4,25 +4,29 @@ title: "fix(email): show an inbox as removing until its disconnect finishes"
 date: 2026-12-04
 area: "email"
 crates:
-  - "email"
+  - "email_core"
+  - "email_outbound"
   - "email_db_client"
   - "graphql_email"
-  - "models_email"
+  - "email_types"
   - "email_service"
   - "web"
   - "docs"
   - "sdk"
 paths:
+  - ".sqlx/query-f5e6cf03b9244793f0ad2e6fb1d13491e4fa0bcfafd2bdcf6ccbb65cd01b128c.json"
   - "apps/docs/product/email.mdx"
+  - "apps/web/src/features/email-compose/browser-test/sender-adapters.tsx"
   - "apps/web/src/features/email-compose/queries/inbox-source.test.ts"
   - "apps/web/src/features/email-view/components/EmailInboxSelector.tsx"
   - "apps/web/src/features/settings/Email.tsx"
   - "apps/web/src/features/settings/browser-test/signatures/services.ts"
-  - "apps/web/src/lib/queries/email/link-selection.test.tsx"
   - "apps/web/src/lib/i18n/locales/en.ts"
   - "apps/web/src/lib/i18n/locales/en/email-accounts.ts"
+  - "apps/web/src/lib/queries/auth/account-scope.ts"
   - "apps/web/src/lib/queries/email/link-removal.test.ts"
   - "apps/web/src/lib/queries/email/link-removal.ts"
+  - "apps/web/src/lib/queries/email/link-selection.test.tsx"
   - "apps/web/src/lib/queries/email/link.ts"
   - "apps/web/src/lib/queries/email/mail-accounts.ts"
   - "apps/web/src/lib/queries/email/settings.test.ts"
@@ -30,19 +34,22 @@ paths:
   - "apps/web/src/lib/service-clients/service-email/openapi.json"
   - "apps/web/src/lib/service-clients/service-storage/graphql/generated/graphql.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql/soup.graphql"
-  - "crates/email/AGENTS.md"
-  - "crates/email/src/domain/mailbox/catalog.rs"
-  - "crates/email/src/domain/mailbox/catalog/test.rs"
-  - "crates/email/src/domain/mailbox/link_manager/deletion.rs"
-  - "crates/email/src/domain/models/link.rs"
-  - "crates/email/src/domain/models/link/test.rs"
-  - "crates/email/src/domain/service/user/test.rs"
-  - "crates/email/src/outbound/email_pg_repo/link.rs"
-  - "crates/email/src/outbound/email_pg_repo/test/link.rs"
-  - "crates/email_db_client/src/links/get.rs"
-  - "crates/email_db_client/src/links/get/test.rs"
-  - "crates/graphql_email/src/user_objects.rs"
-  - "crates/models_email/src/email/api/link.rs"
+  - "crates/email/email/core/AGENTS.md"
+  - "crates/email/email/core/src/mailbox/catalog.rs"
+  - "crates/email/email/core/src/mailbox/catalog/test.rs"
+  - "crates/email/email/core/src/mailbox/link_manager/deletion.rs"
+  - "crates/email/email/core/src/models/link.rs"
+  - "crates/email/email/core/src/models/link/test.rs"
+  - "crates/email/email/core/src/service/user/test.rs"
+  - "crates/email/email/outbound/src/email_pg_repo/link.rs"
+  - "crates/email/email/outbound/src/email_pg_repo/test/link.rs"
+  - "crates/email/email_db_client/src/links/get.rs"
+  - "crates/email/email_db_client/src/links/get/test.rs"
+  - "crates/graphql/graphql_email/src/user_objects.rs"
+  - "crates/local_cache/soup_filter_cache_adapter/fixtures/web-viewer-inboxes.json"
+  - "crates/types/models/email_types/src/email/api/link.rs"
+  - "crates/types/models/email_types/src/email/api/link/test.rs"
+  - "docs/agent-guide/email.md"
   - "packages/sdk/generated/email/types.gen.ts"
   - "packages/sdk/specs/email.json"
   - "postmortems/2026/2026-12-04-pr13798-show-an-inbox-as-removing-until-its-disconnect-finishes.md"
@@ -67,7 +74,7 @@ The server records a removal (`disconnect_requested_at`, then `deleting_at`) and
 
 ## Fix
 
-The domain derives `Removing` first from either timestamp. REST `/email/links` adds `removing: bool` (keeping `sync_status: INACTIVE` for released clients), and GraphQL `syncStatus` gains `REMOVING`. The web's links and Mail account queries leave removing inboxes out of every picker by default. Settings and Mail's account switcher list them as "Removing…" with no actions, and the links read announces each one that leaves the list.
+The domain derives `Removing` first from either timestamp. REST `/email/links` adds `removing: bool` (keeping `sync_status: INACTIVE` for released clients), and GraphQL `syncStatus` gains `REMOVING`. The web's links and Mail account queries leave removing inboxes out of every picker by default. Settings and Mail's account switcher list them as "Removing…" with no actions, and only the tab that successfully started an owned removal announces when that inbox leaves the list. Pending notices stay in that tab’s query-client memory and are cleared on sign-in changes.
 
 ## How it was found
 
@@ -75,7 +82,7 @@ A user report of a disconnect that seemed not to take effect, then code reading 
 
 ## Prevention
 
-`link-removal.test.ts` covers the helpers the links read and the remove mutation use (own inbox marked removing, shared inbox dropped, removing inboxes left out of usable links, which inboxes finished removing); a local stack walk covered their wiring in Settings and Mail; `email_db_client/src/links/get/test.rs` and `email_pg_repo/test/link.rs` cover both inbox reads reporting removal from disconnect through deletion; `domain/models/link/test.rs` covers the status precedence.
+`link-removal.test.ts` covers the helpers the links read and the remove mutation use (own inbox marked removing, shared inbox dropped, removing inboxes left out of usable links, which inboxes finished removing, and completion notices confined to the initiating tab and session); a local stack walk covered their wiring in Settings and Mail; `email/email_db_client/src/links/get/test.rs` and `email/email/outbound/src/email_pg_repo/test/link.rs` cover both inbox reads reporting removal from disconnect through deletion; `email/email/core/src/models/link/test.rs` covers the status precedence.
 
 ## Prior art
 

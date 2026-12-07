@@ -391,6 +391,14 @@ export type SplitManager = {
   /** Remove a split by its split id */
   removeSplit: (id: SplitId) => void;
 
+  /**
+   * An Undo brought back what splits' `removeFromHistory(predicate)` removed:
+   * the browser's Back and Forward reach it again.
+   */
+  releaseHistoryRemoval: (
+    predicate: (content: SplitContent) => boolean
+  ) => void;
+
   /** Swap a split with its immediate neighbor in the requested direction. */
   swapSplit: (id: SplitId, direction: 'left' | 'right') => void;
 
@@ -1066,14 +1074,30 @@ export function createSplitLayout(
     fireAndForget(router.navigatePane(paneOf(id), 1), 'split-layout');
   }
 
+  // One entry predicate per content predicate: the router keeps one rule per removal, not one per split.
+  const entryPredicates = new WeakMap<
+    (content: SplitContent) => boolean,
+    (entry: Entry) => boolean
+  >();
+
   function removeFromHistory(
     id: SplitId,
     predicate: (content: SplitContent) => boolean
   ) {
-    fireAndForget(
-      router.removeEntries(paneOf(id), (entry) => predicate(contentAt(entry))),
-      'split-layout'
-    );
+    let matches = entryPredicates.get(predicate);
+    if (!matches) {
+      matches = (entry: Entry) => predicate(contentAt(entry));
+      entryPredicates.set(predicate, matches);
+    }
+
+    fireAndForget(router.removeEntries(paneOf(id), matches), 'split-layout');
+  }
+
+  function releaseHistoryRemoval(
+    predicate: (content: SplitContent) => boolean
+  ) {
+    const matches = entryPredicates.get(predicate);
+    if (matches) router.releaseRemoval(matches);
   }
 
   /**
@@ -2095,6 +2119,7 @@ export function createSplitLayout(
       }
     },
     removeSplit,
+    releaseHistoryRemoval,
     swapSplit,
     canSwapSplit,
     adjacentSplit,

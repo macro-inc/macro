@@ -37,7 +37,7 @@ calendar account metadata and other conferencing providers keep their original U
 - Desktop trackpads and phone swipes use the same native horizontal scroll track.
   Seven stable, fully laid-out frames recycle during movement, and the month/year
   heading follows the viewport centre. Phone snap stops are one page. If a fast
-  touch fling outruns those frames, it stops at the last complete frame while the
+  touch fling outruns those frames, it stops at the last frame in the window while the
   window and lookahead extend, never waiting for settlement or event data.
   Desktop wheel and mouse gestures that stop between pages align to the nearest
   page only after motion is quiet; phone swipes retain native mandatory snapping.
@@ -78,8 +78,12 @@ the write is saved locally and queued (as property saves do), before the provide
 answers; the event is already on the grid under a local id. The create puts that
 copy on every week whose dates hold it as the queue takes the create, without
 waiting for the cache to read the week again (`calendar.create_event` records
-how many as `calendar.create.shown_viewports`). The composer hands
-the create the calendar it shows, so the create reads no calendar list first.
+how many as `calendar.create.shown_viewports`). The create reads no calendar
+list first: the composer hands it the calendar it shows. A create given only a
+calendar id builds its local copy from the id, coloured once the list names that
+calendar; one made before the composer had a list carries no calendar, in the
+default colour, until the server's copy lands (with the cache, the cache's own
+ranges leave such a copy out, so only the weeks open at the time show it).
 Its details open while the reply is on its way and move to the server's copy
 the create's answer carries as soon as it arrives, before the grid's own reads
 draw it; only then does the URL name the event, and the new chip stays selected
@@ -87,10 +91,14 @@ until the grid replaces it. A local copy, new or moved, shows no
 `Original time` line: the server keeps a time zone on the event, never on its
 occurrences. A refused save shows
 `Failed to create event` or `Failed to update event` afterwards, and a refused
-create leaves the grid. An edit that adds a new Macro call still waits for the
-call to be linked. Over REST the composer closes when the provider answers;
-a create sent before the cache has answered a read still shows the same local
-copy at once, until the week is read again after the provider answers.
+create leaves the grid. A save, move or Add guests refused because the event or
+occurrence was deleted or cancelled elsewhere shows only `This event was deleted
+or cancelled.` An edit that adds a new Macro call still waits for the
+call to be linked. Over REST the composer closes when the provider answers,
+without waiting for the week to be read again; a create sent before the cache
+has answered a read still shows the same local copy at once, and the copy takes
+the provider's id as the provider answers, so a delete or move made on it
+before the week is read again addresses the provider's event.
 
 A moved event keeps its id, but its occurrence is keyed by its start, so the
 server's answer to a drag or a time edit that changes the start replaces the
@@ -185,9 +193,17 @@ Desktop creation/editing uses one floating composer. Pinning moves the same draf
 into the left sidebar. The agent tool shares desktop fields and footer, while its
 review/apply actions and phone composition remain separate.
 The legacy split route opens the active composer; old forms remain unwired references.
+Floating composers and event details use the same glass rim and elevation as
+menus, with Layer depth 3 inside their portal. Pinned variants stay flat with a
+sidebar boundary edge. Desktop tool drafts share the menu surface; phone sheets
+keep their native glass and inline phone drafts keep their Card frame.
 The floating composer flips and shifts within the visible calendar pane with
 16px collision padding. Narrow splits cap its width and height to that pane;
 content scrolls inside the editor rather than clipping beyond either edge.
+The desktop header sizes to its controls. The body uses the F3 476px layout with
+spacing between rows and no dividers. Only the rounded value column fills on hover;
+icons and surrounding whitespace do not light up. Placeholders have no fill, border,
+or pill at rest. Inputs use a neutral filled focus cue; rows keep keyboard focus rings.
 
 Drag an empty header toward the sidebar target to pin, or away to float. Editing
 pinned details keeps the composer pinned. Controls do not start drags. Escape,
@@ -199,63 +215,133 @@ Pinned event identity is captured with the split history entry and restored
 when its matching occurrence loads. Loading, filtering, and ordinary navigation
 do not discard pin intent; explicit unpin or confirmed disappearance clears it.
 
-Desktop creation shows Event/Out of office choices and session-local summary groups
-for dates/repeat, guests, and calendar/reminders/visibility. Opening a group replaces
-its summary in place and moves focus to its first field; several groups can remain
-open. Tab and Shift+Tab leave Description like any field, and an Escape there that
-no menu takes moves to the next field (on touch it only leaves the field). A new
-event opened as a popover split (`b` on an email thread, a Mail draft's Create
-event) starts on its title. A title is one line: Enter saves, Shift+Enter adds
-nothing, and a pasted line break goes in as a space at the caret; a save sends
-it on one line, except an edited event's untouched title. Dates and times join with a
-comma. The date group contains the shared All day switch, Time zone, and Repeat,
-without Duration or More/Fewer. Desktop and agent date/time controls use the same
-control surface, height, and radius. Guest/reminder multiselects preserve protected
-guests and non-popup reminders; Custom accepts minutes. Long Description/Location
-fields scroll inside. The footer keeps Cancel and Create event/Save on the right.
+Creation uses session-local summary groups for dates/repeat, guests, and calendar
+metadata. Opening replaces the summary in place; groups stay open until the composer
+closes and several may remain open. Add guests opens its picker immediately, focuses
+search, and shows suggestions. A guest's remove action appears on hover/focus and
+always on touch; the organizer cannot be removed.
+The picker is the task assignee picker (`EditorPopover`, mounted only while open)
+and never offers the organizer. Closed summaries read the same text on desktop and
+phone (`rows/composer-summary-text.ts`). On a guest's copy, every row the organizer
+owns, including the date, renders dimmed and inert; guests and calendar settings
+stay live when the guest policy allows them. While an edit saves, every row dims.
+The open calendar group shows calendar, reminder, visibility, and busy as full-width
+value fields with a caret, on desktop and phone.
+
+The title starts focused with Add title, wraps up to three lines, and then scrolls.
+Enter and Cmd/Ctrl+Enter save. Text remains one logical line when submitted.
+Description and Location are plain rows at rest, including existing values. Pressing
+one mounts a filled, slightly rounded editor at the same text inset. Location remains
+one line; Description displays its full wrapped text at rest and focuses the editor
+at the end. Outside press or Escape leaves editing; empty content restores the
+placeholder. Neither row has an x or a close control. Portalled mention/link menus
+belong to the editor and do not count as an outside press.
+
+The date group contains the shared All day switch, Time zone, and Repeat, without
+Duration or More/Fewer. All day hides clocks and Time zone and restores the last
+clocks when switched off. Guest permissions use one checkmarked menu on desktop and
+inline checkboxes on phone. Show permissions only when guests exist. The description
+placeholder advertises the shared @mention syntax.
 For recurring edits, Save opens exactly two translated choices: Apply to this event
 or Apply to all events. Enter on Save or in a single-line form field opens the
 menu; arrow keys and Enter select and save.
 Following-event updates are not supported by the current API. Cancelling the menu does not save or change scope.
 Eligible invitation forwarding appears as a labelled icon button on the left.
-Desktop field groups use a 10px gap (`gap-2.5`). Capped desktop/agent descriptions
-use the shared Scroll area with a visible scrollbar while overflowing and keep
-short descriptions at natural height. Guest summaries and selectors show neutral avatar stacks before
-selected names. The agent draft and preview share equal columns once their container
-reaches 48rem; below that width they stack. Invalid preview drafts show composer
-date/range/zone feedback, missing-title feedback, or the calendar/conference reason;
-other rendering failures show preview unavailable.
+Descriptions grow without an editor height cap and scroll with the composer body.
+At rest, description links and document mentions open their targets; other text opens
+the editor. Location remains plain text in the composer. Empty titles can be saved;
+the grid shows (No title). The agent draft and preview share equal columns once their
+container reaches 48rem; below that width they stack. Invalid preview drafts show
+date/range/zone or calendar/conference feedback; other rendering failures show preview unavailable.
+
+Date/time edits update one transient grid block for the current composer, without
+saving or mutating cached occurrences. Editing a date outside the displayed period
+moves the calendar to that period; later manual paging keeps the chosen period.
+The floating composer follows the new chip even after a settled manual drag, with
+a short position transition; reduced motion and active header dragging skip it.
+View changes remeasure the replacement chip without remounting the editor.
+Closing discards the projection; saving keeps the existing queued-create/update path.
 
 New drafts default to the next half hour for thirty minutes. Supplied ranges stay
-intact. Desktop start changes preserve duration until an end is chosen; crossing
-that end preserves the last duration. Type clock values, use arrows to step, and
+intact. Start changes preserve duration, measured in the composer's zone, so a
+daylight-saving change only the device has never stretches or shrinks a moved
+event; end changes change duration and an end before
+the start shows the range error. Type clock values, use arrows to step, and
 Enter/Tab to commit. Invalid blur or Escape restores the prior value. Field menus
 consume Escape before the composer closes.
+A single grid click creates a fifteen-minute timed selection; a drag keeps its chosen
+length. Desktop and phone clock fields accept typing or quarter-hour list selection.
+The date summary uses locale-formatted times and always names the time zone beneath
+its date while timed. Calendar-default reminders follow calendar changes until edited;
+Custom opens an inline number and minutes/hours/days control, and Enter adds the offset.
+
+The call row keeps its summary in place. With no chosen call, it shows a camera
+and Add meeting link on one line. A chosen Macro call, Google Meet, or Microsoft
+Teams shows the official provider logo, name, and an inert host stub until saved.
+Saved links offer Copy while editing. Desktop opens a shared dropdown menu;
+phone expands neutral choices inside the grouped card. Neither uses a chevron.
+The choices are the selected account's provider, Macro when enabled, and No meeting
+link. Pasted third-party URLs are not detected or offered as calls.
+
+Event details show the same provider summary with Copy and Join, including for
+guests. The row and Join open a new tab; Join uses primary emphasis only from ten
+minutes before start through the end. Copy uses the shared temporary check and
+Copied tooltip, not a toast.
+
+Call preferences are scoped to both the signed-in user and connected calendar
+account, including No meeting link. A new account starts with no call selected.
+Explicit event choices win. Switching accounts maps Meet to Teams and vice versa,
+retains Macro where enabled, or uses the new account's supported remembered choice.
+Changing a type affects the draft only until Save. A confirmed Macro-call creation
+failure saves the event without a link and offers a separate Retry action. Generic
+provider rejections retain the original request and report failure; they do not
+trigger another create or remove the chosen call. Updating one occurrence never
+reschedules a Macro meeting shared by the recurring series.
+
+Edits currently use the safe waiting fallback: the composer stays open with a spinner
+until its writes finish; failures retain the draft and show an inline error. The current
+update API cannot suppress guest-update emails, so no misleading Don't send action
+is shown. A refused queued create reopens its captured draft while the originating
+calendar remains mounted. After leaving that view, the failure toast offers Reopen,
+which returns to Calendar with the draft and inline error in local navigation state;
+draft content never enters URL parameters.
 
 ## Phone composer
 
 One sheet owns the header, scroll body, and fixed footer. Its order is title,
-creation kind, When, People, Call/Calendar/Reminders/Visibility, optional fields,
-and guest permissions. The compact title overlays scrolling without shifting
-content. Return in the title puts the keyboard away (its key reads Done) and adds
-no line. Adding an optional field opens it in place; blur leaves it open and its
-remove action restores the add row.
+creation kind, date summary, description, guests, call, location, and calendar summary.
+Date, guest, and calendar groups stay expanded for the current composer session.
+Opening a date or calendar summary transfers keyboard focus to its first enabled
+control. Both date endpoints remain available, including on same-day events.
+The compact title overlays scrolling without shifting
+content. Title Enter saves without inserting a line. Description and Location use
+the same plain-rest/filled-edit states as desktop and have no removal affordance.
+Description shows all its text at rest; its editor retains markdown-lite shortcuts.
 Drawer input focus leaves already visible fields and pinned chrome in place.
 When the keyboard covers a field, only the drawer's scroll body moves enough to
 reveal that field; switching fields during keyboard opening targets the latest one.
 
 Dates and short fixed menus expand inline. Longer/searchable menus use pages in
 the same sheet, never stacked drawers. Custom repeat stages edits: Done applies,
-Back discards. People stages contacts or literal-address invites until Done;
-Back or permission loss discards the selection. Availability marks only reported
-team conflicts; unsupported guests and failed reads remain unknown.
+Back discards. The guest picker toggles checked selections immediately and remains
+open until dismissal; Enter/comma adds a typed address and pasting adds multiple
+addresses. Selected people appear above suggestions, and the open group shows one
+row per guest below the selector. The organizer stays first and cannot be removed.
+Rows show an avatar, name, adjacent busy indicator, and an RSVP mark only on saved
+events. Desktop hover/focus swaps RSVP for remove; phone removal uses the picker.
+Availability marks only reported team conflicts; unsupported guests and failed reads remain unknown.
+Guest permissions appear as inline checkboxes once guests are present; desktop
+uses one multi-select field with checkmarked menu choices.
+The call field keeps its summary visible while neutral choices expand below it
+inside the same grouped card, without a chevron or hairline dividers. Provider logos
+replace the camera. Leading icons align with the first line; actions stay centered.
 
-Time pills open hour/minute wheels, with AM/PM when applicable. Settlement applies
-values; arrows step rows. Hours carry across noon/midnight; off-step minutes survive
-until changed. Start changes preserve duration and end changes require a positive
-range. The shared All day switch hides clocks/Time zone and restores times when
-switched off. Only one picker remains open. Recurring phone edits use the same
-Save-button scope menu; eligible forwarding sits to its left in the fixed footer.
+Time fields accept typed values such as `3p`, `15:30`, and `3:15pm`, with quarter-hour
+suggestions; Enter or blur commits and invalid text reverts. Start changes preserve
+duration, and end changes require a positive range. The shared All day switch hides
+clocks/Time zone and restores times when switched off. Only one picker remains open.
+Recurring phone edits use the same Save-button scope menu; eligible forwarding sits
+to its left in the fixed footer.
 Agent drafts share the all-day control and field surfaces; they create events,
 so recurring edit scope and invitation forwarding do not apply to their flow.
 
@@ -270,6 +356,9 @@ Visibility offers Calendar default, Public, and Private. Synced confidential eve
 show Private without rewriting untouched values. Single-occurrence visibility stays
 unavailable. Busy/Free and explicit time-zone edits reach save and conference
 replacement. A new zone reinterprets wall-clock fields; nonexistent DST times error.
+The form reads those fields, and writes a custom repeat's end date, in the
+composer's zone, not the device's: a time only the device's zone skips saves,
+and the series ends at the end of its last day in the event's zone.
 Untouched metadata and RRULE fields survive. Calendar clocks follow the chosen
 format; generic controls retain their host/locale preference. Agent tools offer
 one proposed time without unsupported visibility or invented alternatives.
@@ -291,11 +380,15 @@ response and a failed write followed by another click.
 Grid views mount seven stable slots on a wide virtual track. Slots leaving the
 three-page buffer are assigned new dates during scrolling, without changing
 scrollLeft. No finite-ring edge or settlement-only mount queue gates a swipe.
-Every slot renders its real dated grid throughout gestures and loading. FullCalendar
+When the calendar opens only the visible slot builds its grid; the others follow
+one per idle moment while the pager is still, nearest first. Next, Previous and
+Today build their slot before it paints; a swipe builds a slot on the first
+scroll sample that shows any of it. Every built
+slot renders its real dated grid throughout gestures and loading. FullCalendar
 instances survive recycled date assignments and are replaced only when the view type
 changes. Phone Month uses MonthGrid without a hidden FullCalendar. Scroll position
 stays shared. No projected page or separate shared live grid sits behind the real grid.
-Ten exact data ranges stay warm: seven mounted periods and three ahead of the pool.
+Ten exact data ranges stay warm: the seven slots' periods and three ahead of the pool.
 The pool already retains three periods behind the viewport for a reversal. Reversing direction swaps the lookahead; obsolete observers
 release reads unless another consumer needs them. Only idle movement near the
 virtual track's distant boundary recentres its coordinates. Pending
@@ -320,7 +413,10 @@ grid. Long touch/trackpad sequences must keep adjacent real grids visible;
 recycled inactive pages must not take keyboard focus.
 Background refreshes retain current events without skeletons or a transient loading
 pill. On a cold reload, the first event paint waits for calendar metadata so events
-appear in their configured colors. A handoff between the cache and a read without it for the same user and
+appear in their configured colors. A list read with no list on screen gives the
+cache the read deadline, then takes whichever of the cache and REST answers
+first, as week reads do; a failed REST read waits on a cache that has answered
+before (`calendar.read_list` records the source and why). A handoff between the cache and a read without it for the same user and
 date range keeps the visible events and calendar list while the new reader loads;
 changing the user or date range must not retain the old events. Verify both handoff
 directions with delayed responses and delay calendar metadata past occurrences.
@@ -703,10 +799,34 @@ tracking's shared windows (`createPlannedSessionsInRange`) and draws them as tim
 blocks (`calendar/core/calendar-session.ts`, ids `task-session:<id>` and
 `task-logged:<id>`): planned outlined, logged tinted, and a planned block that
 ended unlogged dashed (missed). Dragging a desktop Tasks row (a FullCalendar
-`Draggable` over `data-calendar-task`) onto a timed slot plans an hour there,
-snapped to 30 minutes, with no dialog; all-day and Month drops are refused
-(`selectAllow`, since a `create: false` drag never reaches `eventAllow`), and a
-page that can't plan refuses the row (`dropAccept`). A planned or missed block of
+`Draggable` over `data-calendar-task`) onto a timed slot opens the slot popover
+beside it (`CalendarTaskDrops` / `TaskDropQuestion`). **Plan time** is selected
+on every drop: Enter or **Plan** adds an hour there, snapped to 30 minutes,
+including another session on an already planned task. Left/right arrows switch
+between **Plan time** and **Due date** and keep focus on the choices. Due date
+previews a faded flag in that day's all-day row and strikes through any previous
+due date in the popover; Enter or **Set due date** saves the dropped date and time.
+Escape, Cancel, Close or a press outside before saving discards the preview and
+changes nothing; an outside press on the grid does not also create an event.
+A span the planning flow refuses (including one that has ended) opens on Due
+date, with Plan time disabled and the refusal shown. A failed plan stays open
+with its reason. Dropping on the all-day row or a day in Month sets a whole-day
+due date immediately, without asking. Due-date writes reuse the task date
+picker's start/due adjustment and property mutation, including optimistic updates,
+rollback and failure toast; neither that picker nor this drop adds an Undo toast.
+The handler reads the dropped task by id, so rows loaded beyond the sidebar's
+first page work too; Escape or another drop cancels a pending read. Task reads
+and date saves share a per-viewer/task queue across calendar mounts, and each
+due confirmation rereads the settled task before calculating its changes. When
+both dates move, each save waits for the preceding one and a failure or account
+change stops the rest.
+Planning keeps `time.session.plan` with `time.surface=calendar.drag`; due-date
+drops trace as `calendar.task.drop_due` with the task id and day/time target.
+All of this is desktop-only and under `useCalendarSessionsFlag`; due-date drops
+remain available when the page's planned-session reads fail. The calendar browser suite's
+`sessions.browser.e2e.ts` exercises both choices, keyboard focus, dismissals,
+past time, replaced due dates, repeated planning, all-day and Month drops.
+A planned or missed block of
 an open task moves by drag (long press on touch), resizes by its edges, and
 Option-drag plans a copy; logged blocks and a closed task's blocks don't move. A
 block's circle completes its task, and a closed task's sessions that have not
@@ -1127,6 +1247,13 @@ preselect that Google account. The consent callback explains that it is finishin
 the connection, provides `Back to app`, and restores the previous layout on completion.
 It applies the grant even if the old inbox list is still loading.
 
+An AI event draft shows and edits its times in the zone the agent gave it, or
+the person's own when it gave none, as the composer does a new event (a time in
+that zone's repeated daylight-saving hour stays in the device's zone): a device
+in another zone still reads the agent's noon New York as noon New York, with
+its repeat rule's weekday there, and creating it keeps the agent's zone unless
+the person changed it.
+
 An AI event draft defaults to the primary inbox's primary calendar. If that calendar
 is disconnected or still syncing, the draft offers reconnection or an explicit
 calendar choice and disables submission until a usable calendar is selected. It
@@ -1140,9 +1267,9 @@ Failed calendar or account queries show `Could not load your calendars.` with
 `Try again`, rather than offering consent or presenting the failure as backfill.
 
 `New event` opens the calendar composer with an All day switch in its date group.
-The meeting-link selector lists `Macro call`, `Google Meet`, then `No meeting link`
-for new events, defaulting to `Macro call` when quick calls are enabled. Keeping
-that selection creates the Macro call together with the event in one save, so the
+The call row offers Macro call and the account's supported provider, plus No
+meeting link; new events use the remembered supported choice or Macro call.
+Keeping Macro call creates the call together with the event in one save, so the
 invitation attendees receive already carries the link; if the call cannot be
 created, nothing is saved and `Failed to create event` shows. Selecting
 `Google Meet` or `No meeting link` skips the Macro call. Out-of-office entries do
@@ -1152,8 +1279,8 @@ Adding a call to an existing event attaches it after the update; a failed
 attachment keeps the composer open with a retry message, and Save reuses the same
 call instead of creating duplicates. The invitation includes
 the call link in its description and, when no location was entered, its location.
-Event details show a plain icon row with a standard gray `Join Macro call` button
-and `Copy call link`, without an enclosing border or the full URL.
+Event details show the shared two-line provider row with the saved URL and
+separate Copy and Join actions; editing shows Copy alone.
 Day-view chips, which show an event's location under its time on desktop and phone,
 leave out a location that is only the call link and keep a location typed beside it.
 Editing or rescheduling an owned event retains and updates its selected Macro call.
@@ -1208,7 +1335,13 @@ meeting countdown, and flag-gated team sharing. The Settings page places its car
 at Layer depth 2 over the page surface in both themes, including the busy-calendar subpage.
 Its Back action uses the shared circular mobile-header control. Cards use the
 32px radius token and consistent 8px vertical row padding, including account
-connection actions and the Busy calendars drill-in. While a persistent prompt
+connection actions and the Busy calendars drill-in, and every row starts on one
+left edge with its first word or icon: a choice's label, Connect another
+account's plus icon, each busy calendar's checkbox. A row that is one button is
+a `CalendarSettingsButtonRow`, never a button inside a `CalendarSettingsRow`,
+whose padding would add to the button's, and its inset follows the root font
+size as the other rows' does (`settings-rows.browser.e2e.ts` in the calendar
+browser suite checks the edge at a 16px and a 24px root). While a persistent prompt
 such as Enable notifications shows, both pages leave room under their last row
 for it, so that row scrolls above the prompt instead of sitting under it.
 
@@ -1590,6 +1723,18 @@ A classic `@Macro` reply that
 mentions an event does not share
 it by posting the chip. It asks whether to share with the channel, and a yes in that thread
 writes the same channel grant. Private and confidential events are never shared this way.
+A calendar mention's chip says when the event starts after its title, in the interface
+language and on the 12- or 24-hour clock chosen in Calendar settings: the time alone for an
+event today (`Today` for an all-day one), the weekday for one within the next six days, and the
+date (with the year outside this one) for anything further ahead or already past, so a meeting
+next Monday never reads as this week's. Outside an editor on desktop, the keyboard reaches the
+card too: focusing the chip opens it, `Tab` moves into its buttons, `Shift+Tab` from the first
+returns to the chip, `Tab` past the last goes on to what follows the chip, and `Escape`, on the
+chip or in the card, closes the card and leaves the keyboard on the chip, before the channel's
+own `Escape` would return it to the message list. A card that closes another way while the
+keyboard is in it (a scroll, the pointer leaving) leaves the keyboard on the chip too, and a
+button that goes away under it (`Ask to join` turning into `Requested`) hands it to the control
+now in its place. The label moves on with the day while the channel stays open.
 Every calendar mention's hover card shows the schedule, location, organizer and attendee
 count, plus the first lines of the event description (its links open), and no last-updated
 byline. A Macro call's generated `Join Macro call` line and a location that is only its link are

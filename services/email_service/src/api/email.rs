@@ -31,14 +31,17 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
         .nest("/links", links::router())
         .nest(
             "/agent-mailbox",
-            agent_mailbox::inbound::axum_router::agent_mailbox_router(
+            agent_mailbox_inbound::axum_router::agent_mailbox_router(
                 state.agent_mailbox_router_state(),
-            ),
+            )
+            .merge(agent_mailbox_inbound::axum_router::mail_snapshot_router(
+                state.agent_mail_snapshot_router_state(),
+            )),
         )
         // The provider's signed webhook: no Macro credential.
         .nest(
             "/agent-mailbox/webhooks/deadsimple",
-            agent_mailbox::inbound::webhook::webhook_router(state.agent_mail_webhook_state()),
+            agent_mailbox_inbound::webhook::webhook_router(state.agent_mail_webhook_state()),
         )
         .nest("/contacts", contacts::router(state.clone()))
         .nest("/filters", filters::router())

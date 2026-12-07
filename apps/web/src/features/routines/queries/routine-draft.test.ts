@@ -1,22 +1,34 @@
 import type { ScheduledAction } from '@service-scheduled-action/generated/schemas';
 import { describe, expect, it, vi } from 'vitest';
 import type { ScheduleDraft } from '../core/draft';
+import { type KnobEntity, withKnobValue } from '../core/knobs';
 import {
   clampDescription,
   createEmptyDraft,
   draftSteps,
   validateRoutineDraft,
   withDraftSteps,
+  withNewDraftSteps,
 } from '../core/routine-draft';
+import { codeSteps } from '../core/routine-steps';
+import {
+  type TemplateDraft,
+  templateDraftFor,
+  templateReview,
+  withPickedItemsShared,
+} from '../core/template-draft';
 import {
   draftFromSchedule,
+  draftFromTemplateDraft,
   draftToCreateBody,
   draftToUpdateBody,
   isUnchangedUpdate,
+  MissingMentionError,
   onceFromCron,
   routineTargetKind,
   scheduleToDuplicateBody,
 } from './routine-draft';
+import { templateItems } from './templates';
 
 vi.mock('@core/component/AI/constant', () => ({
   DEFAULT_MODEL: 'claude-sonnet-4-6',
@@ -837,5 +849,606 @@ describe('descriptions', () => {
     // A description drafted from a long request fits once clamped.
     expect(clampDescription(`  ${'y'.repeat(1200)}  `)).toHaveLength(1000);
     expect(clampDescription('  Label invoices.  ')).toBe('Label invoices.');
+  });
+});
+
+describe('routines opened from a template', () => {
+  const PLACEHOLDER =
+    '<m-document-mention>{"documentId":"missing-1","documentName":"channel","blockName":"missing"}</m-document-mention>';
+  const OWN_CHANNEL =
+    '<m-document-mention>{"documentId":"channel-mine","documentName":"growth","blockName":"channel"}</m-document-mention>';
+  const PROJECT = '00000001-0000-0000-0000-000000000014';
+  const OPENED: TemplateDraft = {
+    template: {
+      id: 'template-1',
+      author: 'macro|eric@macro.com',
+      name: 'Weekly digest',
+      description: '',
+      appearance: { color: 'blue' },
+      active_count: 2,
+      updated_at: '2026-10-20T00:00:00Z',
+    },
+    routine: {
+      name: 'Weekly digest',
+      kind: 'Agent',
+      enabled: true,
+      run_visibility: 'unlisted',
+      trigger: {
+        type: 'multiple',
+        triggers: [
+          {
+            type: 'events',
+            filters: [
+              { events: ['channel.mentioned'], ids: [] },
+              {
+                events: ['task.property_changed'],
+                property: { definitionId: PROJECT, values: [] },
+              },
+            ],
+          },
+          { type: 'once', at: '2026-11-01T09:00:00Z' },
+        ],
+      },
+      task: {
+        steps: [
+          {
+            type: 'code',
+            id: 'post',
+            title: 'Post it',
+            source: 'export async function main() {}',
+            knobs: [
+              {
+                type: 'entity',
+                name: 'channel',
+                label: 'Channel to post in',
+                entity_types: ['channel'],
+                value: null,
+              },
+            ],
+          },
+          {
+            type: 'agent',
+            agent: { bot_id: '' },
+            instructions: `Post it in ${PLACEHOLDER}.`,
+          },
+        ],
+      },
+    },
+    references: [
+      {
+        at: { part: 'knob', step: 'post', knob: 'channel' },
+        kind: 'channel',
+        label: 'Channel to post in',
+        state: 'needs_pick',
+      },
+      {
+        at: { part: 'mention', step: 1, id: 'missing-1' },
+        kind: 'channel',
+        label: 'channel',
+        state: 'needs_pick',
+      },
+      {
+        at: { part: 'trigger_scope', filter: 0 },
+        kind: 'channel',
+        label: 'Channels it watches',
+        state: 'needs_pick',
+      },
+      {
+        at: { part: 'trigger_property', filter: 1 },
+        kind: 'property',
+        label: 'Task property',
+        state: 'needs_pick',
+      },
+      {
+        at: { part: 'once', trigger: 0 },
+        kind: 'time',
+        label: 'When it runs',
+        state: 'needs_pick',
+      },
+      {
+        at: { part: 'agent', step: 1 },
+        kind: 'agent',
+        label: 'Agent',
+        state: 'needs_pick',
+      },
+    ],
+  };
+  const NOW = new Date('2026-12-03T00:00:00Z');
+
+  function opened(): ScheduleDraft {
+    const draft = draftFromTemplateDraft(OPENED);
+    if (!draft) throw new Error('The template has no draft');
+    return draft;
+  }
+
+  /** Each missing value of the fixture, filled in by the viewer. */
+  const FILLS: Record<string, (draft: ScheduleDraft) => ScheduleDraft> = {
+    knob: (draft) =>
+      withNewDraftSteps(
+        draft,
+        draftSteps(draft).map((step) =>
+          step.kind === 'code'
+            ? {
+                ...step,
+                knobs: withKnobValue(step.knobs, 'channel', {
+                  type: 'channel',
+                  id: 'channel-mine',
+                }),
+              }
+            : step
+        )
+      ),
+    mention: (draft) =>
+      withNewDraftSteps(
+        draft,
+        draftSteps(draft).map((step) =>
+          step.kind === 'agent'
+            ? {
+                ...step,
+                instructions: step.instructions.replace(
+                  PLACEHOLDER,
+                  OWN_CHANNEL
+                ),
+              }
+            : step
+        )
+      ),
+    trigger_scope: (draft) => ({
+      ...draft,
+      triggers: draft.triggers?.map((trigger) =>
+        trigger.kind === 'event' && !trigger.property
+          ? { ...trigger, ids: ['0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a02'] }
+          : trigger
+      ),
+    }),
+    trigger_property: (draft) => ({
+      ...draft,
+      triggers: draft.triggers?.map((trigger) =>
+        trigger.kind === 'event' && trigger.property
+          ? {
+              ...trigger,
+              property: {
+                ...trigger.property,
+                values: ['0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a04'],
+              },
+            }
+          : trigger
+      ),
+    }),
+    agent: (draft) =>
+      withNewDraftSteps(
+        draft,
+        draftSteps(draft).map((step) =>
+          step.kind === 'agent'
+            ? {
+                ...step,
+                target: {
+                  kind: 'agent',
+                  agentId: '0195a096-3d24-7000-8000-000000000001',
+                },
+              }
+            : step
+        )
+      ),
+    once: (draft) => ({
+      ...draft,
+      triggers: draft.triggers?.map((trigger) =>
+        trigger.kind === 'schedule'
+          ? { ...trigger, onceAt: '2026-12-10T09:00:00.000Z' }
+          : trigger
+      ),
+    }),
+  };
+
+  it('carries the template, so creating it activates the template', () => {
+    const draft = opened();
+    expect(draft.template?.id).toBe('template-1');
+    expect(draft.template?.author).toBe('macro|eric@macro.com');
+    // Each event filter's reference is tied to the draft trigger it became.
+    const events = (draft.triggers ?? []).filter(
+      (trigger) => trigger.kind === 'event'
+    );
+    expect(
+      draft.template?.references.flatMap((reference) =>
+        reference.at.part === 'trigger_scope' ||
+        reference.at.part === 'trigger_property'
+          ? [reference.at.trigger]
+          : []
+      )
+    ).toEqual(events.map((trigger) => trigger.id));
+    expect(draft.appearance).toEqual({ color: 'blue' });
+  });
+
+  it('needs every value it couldn’t fill in, each in its own field', () => {
+    const review = templateReview(opened(), NOW);
+    expect(
+      review?.missing.map((value) => value.reference.at.part).sort()
+    ).toEqual([
+      'agent',
+      'knob',
+      'mention',
+      'once',
+      'trigger_property',
+      'trigger_scope',
+    ]);
+    expect(review?.knobs).toEqual(['post:channel']);
+    expect(review?.agents).toHaveLength(1);
+    expect(review?.triggers).toHaveLength(3);
+  });
+
+  for (const part of Object.keys(FILLS)) {
+    it(`still needs the rest once ${part} is filled in`, () => {
+      const fill = FILLS[part];
+      if (!fill) throw new Error(part);
+      const review = templateReview(fill(opened()), NOW);
+      expect(review?.missing).toHaveLength(5);
+      expect(
+        review?.missing.map((value) => value.reference.at.part)
+      ).not.toContain(part);
+    });
+  }
+
+  it('keeps a project filter required after another trigger is removed', () => {
+    const draft = opened();
+    const withoutScope = {
+      ...draft,
+      triggers: draft.triggers?.filter(
+        (trigger) => trigger.kind !== 'event' || trigger.property
+      ),
+    };
+    expect(
+      templateReview(withoutScope, NOW)?.missing.map(
+        (value) => value.reference.at.part
+      )
+    ).toContain('trigger_property');
+  });
+
+  it('keeps an agent required once its step is the routine’s only one', () => {
+    const draft = opened();
+    const alone = withNewDraftSteps(
+      draft,
+      draftSteps(draft).filter((step) => step.kind === 'agent')
+    );
+    expect(alone.steps).toBeUndefined();
+    expect(templateReview(alone, NOW)?.agents).toHaveLength(1);
+  });
+
+  it('can be created once every missing value is filled in', () => {
+    const filled = Object.values(FILLS).reduce(
+      (draft, fill) => fill(draft),
+      opened()
+    );
+    expect(templateReview(filled, NOW)?.missing).toEqual([]);
+    expect(validateRoutineDraft(filled, true)).toBeNull();
+    const body = JSON.stringify(draftToCreateBody(filled));
+    expect(body).toContain('channel-mine');
+    expect(body).not.toContain('"blockName":"missing"');
+  });
+
+  it('never posts a placeholder for an item to pick', () => {
+    expect(() => draftToCreateBody(opened())).toThrow(MissingMentionError);
+  });
+});
+
+describe('one of the author’s items in several places', () => {
+  const DOC =
+    '<m-document-mention>{"documentId":"doc-private","documentName":"Board notes","blockName":"md"}</m-document-mention>';
+  const NOW = new Date('2026-12-03T00:00:00Z');
+  const CHANNEL_ID = '0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a01';
+  const OWN_CHANNEL = '0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a02';
+
+  function opened(): ScheduleDraft {
+    const draft = draftFromTemplateDraft(
+      templateDraftFor({
+        template: {
+          id: 'template-1',
+          author: 'macro|eric@macro.com',
+          name: 'Digest',
+          description: '',
+          active_count: 0,
+          created_at: '2026-10-20T00:00:00Z',
+          updated_at: '2026-10-20T00:00:00Z',
+          appearance: {},
+          trigger: {
+            type: 'events',
+            filters: [{ events: ['channel.mentioned'], ids: [CHANNEL_ID] }],
+          },
+          task: {
+            steps: [
+              {
+                type: 'code',
+                id: 'post',
+                title: 'Post it',
+                source: 'export async function main() {}',
+                knobs: [
+                  {
+                    type: 'entity',
+                    name: 'plan',
+                    label: 'Plan',
+                    entity_types: ['document'],
+                    value: { type: 'document', id: 'doc-private' },
+                  },
+                  {
+                    type: 'entity',
+                    name: 'channel',
+                    label: 'Channel',
+                    entity_types: ['channel'],
+                    value: { type: 'channel', id: CHANNEL_ID },
+                  },
+                  // The same id as another kind: a value of its own.
+                  {
+                    type: 'entity',
+                    name: 'folder',
+                    label: 'Folder',
+                    entity_types: ['project'],
+                    value: { type: 'project', id: 'doc-private' },
+                  },
+                ],
+              },
+              { type: 'agent', model: 'model', instructions: `Read ${DOC}` },
+            ],
+          },
+          variables: [],
+        },
+        viewer: {
+          userId: 'macro|jun@macro.com',
+          email: 'jun@macro.com',
+          timezone: 'UTC',
+        },
+        access: new Map([
+          ['doc-private', false],
+          [CHANNEL_ID, false],
+        ]),
+        agents: new Set(),
+        now: NOW,
+      })
+    );
+    if (!draft) throw new Error('The template has no draft');
+    return draft;
+  }
+
+  const pickKnob = (draft: ScheduleDraft, name: string, value: KnobEntity) =>
+    withNewDraftSteps(
+      draft,
+      draftSteps(draft).map((step) =>
+        step.kind === 'code'
+          ? { ...step, knobs: withKnobValue(step.knobs, name, value) }
+          : step
+      )
+    );
+
+  it('is one value to fill in, shown in every place', () => {
+    const missing = templateReview(opened(), NOW)?.missing ?? [];
+    expect(missing.map((value) => value.fields.length)).toEqual([2, 2, 1]);
+    expect(templateReview(opened(), NOW)?.asked).toBe(3);
+  });
+
+  it('fills every place once it is picked in one', () => {
+    const draft = opened();
+    const picked = withPickedItemsShared(
+      draft,
+      pickKnob(draft, 'plan', { type: 'document', id: 'doc-mine' }),
+      NOW
+    );
+    const instructions = draftSteps(picked).find(
+      (step) => step.kind === 'agent'
+    );
+    expect(instructions?.kind === 'agent' && instructions.instructions).toBe(
+      'Read <m-document-mention>{"documentId":"doc-mine","documentName":"","blockName":"md"}</m-document-mention>'
+    );
+    // The folder of the same id stays the viewer's to pick.
+    expect(templateReview(picked, NOW)?.missing).toHaveLength(2);
+
+    const scoped = {
+      ...picked,
+      triggers: picked.triggers?.map((trigger) =>
+        trigger.kind === 'event' ? { ...trigger, ids: [OWN_CHANNEL] } : trigger
+      ),
+    };
+    const shared = withPickedItemsShared(picked, scoped, NOW);
+    const channel = codeSteps(draftSteps(shared))[0]?.knobs.find(
+      (knob) => knob.name === 'channel'
+    );
+    expect(channel?.value).toEqual({ type: 'channel', id: OWN_CHANNEL });
+    expect(
+      templateReview(shared, NOW)?.missing.map((value) => value.reference.label)
+    ).toEqual(['Folder']);
+  });
+});
+
+describe('an item picked for a group of another kind', () => {
+  it('fills nothing else, and a PDF in two places is one value', () => {
+    const PDF =
+      '<m-document-mention>{"documentId":"pdf-private","documentName":"Board deck","blockName":"pdf"}</m-document-mention>';
+    const NOW = new Date('2026-12-03T00:00:00Z');
+    const draft = draftFromTemplateDraft(
+      templateDraftFor({
+        template: {
+          id: 'template-1',
+          author: 'macro|eric@macro.com',
+          name: 'Digest',
+          description: '',
+          active_count: 0,
+          created_at: '2026-10-20T00:00:00Z',
+          updated_at: '2026-10-20T00:00:00Z',
+          appearance: {},
+          trigger: { type: 'cron', schedule: '0 0 9 * * 2', timezone: 'UTC' },
+          task: {
+            steps: [
+              {
+                type: 'code',
+                id: 'post',
+                title: 'Post it',
+                source: 'export async function main() {}',
+                knobs: [
+                  {
+                    type: 'entity',
+                    name: 'source',
+                    label: 'Source',
+                    entity_types: ['document', 'task'],
+                    value: { type: 'document', id: 'pdf-private' },
+                  },
+                ],
+              },
+              { type: 'agent', model: 'model', instructions: `Read ${PDF}` },
+            ],
+          },
+          variables: [],
+        },
+        viewer: {
+          userId: 'macro|jun@macro.com',
+          email: 'jun@macro.com',
+          timezone: 'UTC',
+        },
+        access: new Map([['pdf-private', false]]),
+        agents: new Set(),
+        now: NOW,
+      })
+    );
+    if (!draft) throw new Error('The template has no draft');
+    expect(templateReview(draft, NOW)?.missing).toHaveLength(1);
+
+    // A task picked where the author had a document doesn't become a
+    // document mention.
+    const picked = withPickedItemsShared(
+      draft,
+      withNewDraftSteps(
+        draft,
+        draftSteps(draft).map((step) =>
+          step.kind === 'code'
+            ? {
+                ...step,
+                knobs: withKnobValue(step.knobs, 'source', {
+                  type: 'task',
+                  id: 'task-mine',
+                }),
+              }
+            : step
+        )
+      ),
+      NOW
+    );
+    expect(
+      templateReview(picked, NOW)?.missing.map(
+        (value) => value.reference.at.part
+      )
+    ).toEqual(['mention']);
+  });
+});
+
+describe('templates with several one-off times', () => {
+  it('needs each past time once', () => {
+    const draft = draftFromTemplateDraft(
+      templateDraftFor({
+        template: {
+          id: 'template-1',
+          author: 'macro|eric@macro.com',
+          name: 'Kickoffs',
+          description: '',
+          active_count: 0,
+          created_at: '2026-10-20T00:00:00Z',
+          updated_at: '2026-10-20T00:00:00Z',
+          appearance: {},
+          trigger: {
+            type: 'multiple',
+            triggers: [
+              { type: 'once', at: '2026-11-01T09:00:00Z' },
+              { type: 'once', at: '2026-11-02T09:00:00Z' },
+            ],
+          },
+          task: { model: 'model', prompt: '', user_prompt: 'Kick off' },
+          variables: [],
+        },
+        viewer: {
+          userId: 'macro|jun@macro.com',
+          email: 'jun@macro.com',
+          timezone: 'UTC',
+        },
+        access: new Map(),
+        agents: new Set(),
+        now: new Date('2026-12-03T00:00:00Z'),
+      })
+    );
+    if (!draft) throw new Error('The template has no draft');
+    const missing = templateReview(
+      draft,
+      new Date('2026-12-03T00:00:00Z')
+    )?.missing;
+    expect(missing).toHaveLength(2);
+    expect(new Set(missing?.map((value) => value.field)).size).toBe(2);
+  });
+});
+
+describe('templateItems', () => {
+  it('lists every item of the author’s a template names, once', () => {
+    expect(
+      templateItems({
+        id: 'template-1',
+        author: 'macro|eric@macro.com',
+        name: 'Weekly digest',
+        description: '',
+        active_count: 0,
+        created_at: '2026-10-20T00:00:00Z',
+        updated_at: '2026-10-20T00:00:00Z',
+        appearance: {},
+        trigger: {
+          type: 'multiple',
+          triggers: [
+            {
+              type: 'events',
+              filters: [
+                { events: ['channel.mentioned'], ids: ['channel-1'] },
+                {
+                  events: ['task.property_changed'],
+                  property: {
+                    definitionId: '00000001-0000-0000-0000-000000000014',
+                    values: ['project-1'],
+                  },
+                },
+              ],
+            },
+          ],
+        },
+        task: {
+          steps: [
+            {
+              type: 'code',
+              id: 'post',
+              title: 'Post it',
+              source: 'export async function main() {}',
+              knobs: [
+                {
+                  type: 'entity',
+                  name: 'plan',
+                  label: 'Plan',
+                  entity_types: ['document'],
+                  value: { type: 'document', id: 'doc-1' },
+                },
+                {
+                  type: 'entity',
+                  name: 'person',
+                  label: 'Person',
+                  entity_types: ['user'],
+                  value: { type: 'user', id: 'macro|eric@macro.com' },
+                },
+              ],
+            },
+          ],
+        },
+        variables: [
+          {
+            kind: 'item',
+            id: 'channel-1',
+            block_name: 'channel',
+            label: 'launch',
+            fill: 'shared',
+          },
+        ],
+      })
+    ).toEqual([
+      { id: 'channel-1', blockName: 'channel' },
+      { id: 'doc-1', blockName: 'md' },
+      { id: 'project-1', blockName: 'initiative' },
+    ]);
   });
 });

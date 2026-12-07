@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT family AS \"family: ImageFamily\", version, set_by, set_at\n            FROM desired_image\n            ORDER BY family\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "family: ImageFamily",
+        "type_info": {
+          "Custom": {
+            "name": "image_family",
+            "kind": {
+              "Enum": [
+                "regular",
+                "agent"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "version",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "set_by",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "set_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "cfc279da40c4e1cc54211537e285e1c54dd541fcd7ef91701034c781fdff93f9"
+}

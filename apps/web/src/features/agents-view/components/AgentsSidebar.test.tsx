@@ -112,6 +112,8 @@ afterEach(() => {
 
 vi.mock('@solid-primitives/resize-observer', () => ({
   createResizeObserver: () => {},
+  // The New button's label measure (ViewCreateButton): unmeasured, as before mount.
+  createElementSize: () => ({ width: null, height: null }),
 }));
 const splitPanel = vi.hoisted(() => ({
   splitHotkeyScope: 'test',

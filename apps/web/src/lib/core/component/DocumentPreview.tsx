@@ -1,3 +1,4 @@
+import type { CalendarTimeFormat } from '@app/features/calendar/types';
 import {
   parseMacroAppLink,
   sanitizeCalendarDescription,
@@ -6,6 +7,7 @@ import {
   calendarMacroCallUrl,
   removeCalendarMacroCall,
 } from '@app/features/calendar/utils/macro-call-link';
+import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
 import { SharedEventActions } from '@app/features/calendar-view/components/SharedEventActions';
 import {
   type CalendarMentionTarget,
@@ -13,6 +15,7 @@ import {
   copyCalendarEventMentionTarget,
 } from '@app/features/calendar-view/copy-event-mention';
 import { calendarMentionOpen } from '@app/features/calendar-view/mention-open-target';
+import { mentionClockTime } from '@app/features/calendar-view/mention-time-label';
 import { openCalendarEventSplit } from '@app/features/calendar-view/open-calendar-event';
 import { CALENDAR_VIEW_ID } from '@app/features/calendar-view/types';
 import { openChatWithAgent } from '@app/features/chat/ChatWithAgentButton';
@@ -65,7 +68,6 @@ import HighlightIcon from '@icon/system/regular/highlighter-circle.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import MapPinIcon from '@icon/system/regular/map-pin-simple.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
-import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import TextAlignLeftIcon from '@icon/system/regular/text-align-left.svg';
 import TextTIcon from '@icon/system/regular/text-t.svg';
 import TrashSimple from '@icon/system/regular/trash-simple.svg';
@@ -84,6 +86,8 @@ import { fetchBinary } from '@service-storage/util/fetchBinary';
 import { createCallback } from '@solid-primitives/rootless';
 import { useNavigate } from '@solidjs/router';
 import { Button, Card, cn, Dropdown, Item } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
+import { Spinner } from '@ui/components/Spinner';
 import type { Component, JSX } from 'solid-js';
 import {
   createEffect,
@@ -101,10 +105,6 @@ import { formatDate } from '../util/date';
 import NotFound from './AccessErrorViews/NotFound';
 import Unauthorized from './AccessErrorViews/Unauthorized';
 import { DocumentDownloadButton } from './DocumentDownloadButton';
-import {
-  DocumentPreviewIconSkeleton,
-  DocumentPreviewSkeleton,
-} from './DocumentPreviewSkeleton';
 import { useItemPreviewData } from './ItemPreview';
 import {
   TaskPropertiesPreview,
@@ -301,7 +301,7 @@ function ImageCoverStrip(props: {
       <Suspense
         fallback={
           <div class="absolute inset-0 flex items-center justify-center">
-            <LoadingSpinner class="size-5 animate-spin text-ink-muted" />
+            <Spinner decorative class="size-5 text-ink-muted" />
           </div>
         }
       >
@@ -337,23 +337,19 @@ const CALENDAR_PREVIEW_DATE: Intl.DateTimeFormatOptions = {
   month: 'short',
   day: 'numeric',
 };
-const CALENDAR_PREVIEW_TIME: Intl.DateTimeFormatOptions = {
-  hour: 'numeric',
-  minute: '2-digit',
-};
 
 /**
  * One compact local-time schedule line for a calendar mention preview, in the
- * interface language.
+ * interface language, on the person's calendar clock.
  */
 export function calendarPreviewSchedule(
-  event: PreviewCalendarEventAccess['event']
+  event: PreviewCalendarEventAccess['event'],
+  timeFormat: CalendarTimeFormat
 ): string | undefined {
   const locale = formatLocale();
   const date = (value: Date) =>
     value.toLocaleDateString(locale, CALENDAR_PREVIEW_DATE);
-  const time = (value: Date) =>
-    value.toLocaleTimeString(locale, CALENDAR_PREVIEW_TIME);
+  const time = (value: Date) => mentionClockTime(value, timeFormat);
   if (event.time.kind === 'allDay') {
     const start = parseLocalDate(event.time.startDate);
     if (!start) return undefined;
@@ -415,6 +411,7 @@ function CalendarEventPreviewDetails(props: {
   /** Runs once Join has left the card; native apps join in-app, behind it. */
   onJoin?: () => void;
 }) {
+  const [calendarPreferences] = useCalendarPreferences();
   const organizer = () =>
     props.event.organizerName ?? props.event.organizerEmail;
   const macroMeetingUrl = () => calendarMacroCallUrl(props.event);
@@ -464,7 +461,12 @@ function CalendarEventPreviewDetails(props: {
           </MetadataInfo>
         </Match>
       </Switch>
-      <Show when={calendarPreviewSchedule(props.event)}>
+      <Show
+        when={calendarPreviewSchedule(
+          props.event,
+          calendarPreferences.timeFormat
+        )}
+      >
         {(schedule) => (
           <MetadataInfo icon={ClockIcon}>
             <Show when={props.event.isRecurring} fallback={schedule()}>
@@ -598,6 +600,7 @@ export type DocumentPreviewContentProps = {
 function aliasNoun(alias: BlockAlias): string | undefined {
   return match(alias)
     .with('task', 'skill', 'snippet', (named) => named)
+    .with('slides', () => 'deck')
     .with('csv', () => undefined)
     .exhaustive();
 }
@@ -1059,7 +1062,12 @@ export function DocumentPreviewContent(props: DocumentPreviewContentProps) {
                       >
                         <Suspense
                           fallback={
-                            <DocumentPreviewIconSkeleton label="Loading task status" />
+                            <Skeleton.Root
+                              label="Loading task status"
+                              class="size-4 shrink-0"
+                            >
+                              <Skeleton.Circle size={4} />
+                            </Skeleton.Root>
                           }
                         >
                           <TaskPropertiesPreview
@@ -1285,11 +1293,13 @@ export function PopupPreview(
   props: DocumentPreviewContentProps & {
     mouseEnter: () => void;
     mouseLeave: () => void;
+    /** Optional viewport constraints for previews beside a menu. */
+    class?: string;
   }
 ) {
   return (
     <div
-      class="select-none w-80 text-ink"
+      class={cn('select-none w-80 text-ink', props.class)}
       onMouseEnter={props.mouseEnter}
       onMouseLeave={props.mouseLeave}
     >
@@ -1312,5 +1322,22 @@ export function PopupPreview(
         </Suspense>
       </Card>
     </div>
+  );
+}
+
+/** A preview card's shape while its document loads: icon, title and a line. */
+export function DocumentPreviewSkeleton() {
+  return (
+    <Skeleton.Root label="Loading document preview" class="w-full px-3 py-2.5">
+      <span class="grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2">
+        <span class="pt-0.5">
+          <Skeleton.Circle size={4} />
+        </span>
+        <span class="flex min-w-0 flex-col">
+          <Skeleton.Line size="sm" width="3/4" />
+          <Skeleton.Line size="sm" width="1/2" />
+        </span>
+      </span>
+    </Skeleton.Root>
   );
 }

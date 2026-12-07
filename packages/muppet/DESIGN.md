@@ -103,6 +103,28 @@ listens to. A source may be one the library (or a plugin) provides, which the ag
 or one the agent writes for itself, which it defines using the library's mechanisms, then instantiates
 and exports. Handlers never instantiate their own sources; they import them from here.
 
+#### Delivery guarantees
+
+- Within one source, events are delivered one at a time, in order: the source
+  is pulled again only once every handler on it has finished the event.
+  Sources aren't ordered against each other.
+- The core never retries an event and never dedupes one. A handler that throws
+  is reported on `hooks.failed`, and its source moves on.
+- Each source says what an update may do to it (`delivery`): `replayable`, an
+  event it has handed out and not finished comes again in the next runtime, so
+  an update's fence may hold it; `dependent`, it would be lost, so it runs
+  through the fence. A runtime with a source that says neither is never
+  drained for an update.
+- `serverEvents` (`utilities/server-events`) reads a server's per-agent event
+  log: in log order, at least once. Once every handler has finished an event,
+  it writes the event's receipt (`{seq, id, occurredAt}`) to a file the agent
+  keeps out of git, then acks the server; acks go one at a time and may lag.
+  After a crash, an update or a restart it reads again from the receipt, so the
+  event being handled comes again: handlers dedupe by `id`. An update's drain
+  waits for the receipt. Failed reads are tried again after 1 s, doubling to
+  60 s. Its events give the wake's `EventContext` their `id`, `traceparent`
+  and `occurredAt`.
+
 #### `behavior/events/handlers/`
 
 Handlers decide what happens when an event fires. Many handlers may handle a single source; the library

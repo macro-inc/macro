@@ -22,6 +22,8 @@ data:
             record: "macro:error_tracking_issue:first_seen_timestamp_seconds"
           - expr: "min_over_time(macro:error_tracking:started_timestamp_seconds[1h]) or vector(time())"
             record: "macro:error_tracking:started_timestamp_seconds"
+          - expr: "(last_over_time(macro:error_tracking_service:started_timestamp_seconds[10m]) and on (deployment_environment, service) max by (deployment_environment, service) (present_over_time(traces_spanmetrics_calls_total{service!=\"\"}[1h]))) or (max by (deployment_environment, service) (present_over_time(traces_spanmetrics_calls_total{service!=\"\"}[1h])) * 0 + time())"
+            record: "macro:error_tracking_service:started_timestamp_seconds"
 kind: ConfigMap
 metadata:
   name: mimir-rules

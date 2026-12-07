@@ -1,0 +1,3 @@
+export const CALENDAR_PAGER_BROWSER_PORT = Number(
+  process.env.CALENDAR_PAGER_BROWSER_PORT ?? 3094
+);

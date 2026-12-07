@@ -23,7 +23,7 @@ source: written
 
 # fix(calendar): keep an event's title on one line
 
-[#13747](https://github.com/macro-inc/macro/pull/13747), merged YYYY-MM-DD.
+[#13747](https://github.com/macro-inc/macro/pull/13747), merged 2026-12-04.
 
 ## Symptom
 
