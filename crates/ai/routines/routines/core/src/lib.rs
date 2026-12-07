@@ -91,9 +91,9 @@ pub enum RoutineTrigger {
         /// IANA time zone, e.g. America/New_York.
         timezone: String,
     },
-    /// Run when matching activity happens in Macro. Only people's actions
-    /// trigger routines, changes made by routines and agents never do, and
-    /// so does a task's date arriving, whoever set it.
+    /// Run when matching activity happens in Macro: people's, agents', bots'
+    /// and other routines' changes, except a routine's own and an agent's
+    /// working for the owner, and a task's date arriving, whoever set it.
     Event {
         /// Any of these events starts a run.
         events: Vec<RoutineEvent>,
