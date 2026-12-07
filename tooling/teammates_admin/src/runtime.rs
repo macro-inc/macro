@@ -10,13 +10,13 @@ use std::path::PathBuf;
 use std::str::FromStr;
 use std::time::Duration;
 
-use hosted_runtimes::domain::ids::ComputerId;
-use hosted_runtimes::domain::runtime_admin::{
+use hosted_runtimes_core::ids::ComputerId;
+use hosted_runtimes_core::runtime_admin::{
     AbandonedBy, DesiredRuntime, RuntimeChoice, RuntimeCommand, RuntimeOutcome,
 };
-use hosted_runtimes::domain::runtime_update::{AbandonReason, RuntimeBundle, RuntimeUpdateOutcome};
+use hosted_runtimes_core::runtime_update::{AbandonReason, RuntimeBundle, RuntimeUpdateOutcome};
 use semver::Version;
-use teammates_control::domain::{AdminCommand, AdminOutcome};
+use teammates_control_core::{AdminCommand, AdminOutcome};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 

@@ -52,7 +52,7 @@ source: written
 
 # fix(calendar): speak the interface language in a mentioned event's card
 
-[#13770](https://github.com/macro-inc/macro/pull/13770), merged YYYY-MM-DD.
+[#13770](https://github.com/macro-inc/macro/pull/13770), merged 2026-12-04.
 
 ## Symptom
 

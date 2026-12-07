@@ -15,13 +15,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, consumer_span, record_span_error};
-use macro_event_broker::{
-    KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
+use macro_event_broker_core::{
+    MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
 };
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use macro_user_id::user_id::MacroUserIdStr;
-use messages::domain::events::MessagePostedMetadata;
-use messages::domain::models::MessageParent;
-use messages::outbound::broker::{MessageMacroEvent, MessageTopicEvent};
+use messages_core::events::MessagePostedMetadata;
+use messages_core::events::{MessageMacroEvent, MessageTopicEvent};
+use messages_core::models::MessageParent;
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::BorrowedMessage;
 use tokio_retry::{Retry, strategy::ExponentialBackoff};
@@ -46,7 +47,7 @@ impl GroupName for AgentWakeConsumerGroup {
     const INITIAL_OFFSET: InitialOffset = InitialOffset::Latest;
 }
 
-macro_event_broker::declare_topics!(DeclaredMacroEvent: MessageMacroEvent);
+macro_event_broker_core::declare_topics!(DeclaredMacroEvent: MessageMacroEvent);
 
 type WakeKafkaAdapter = KafkaConsumerAdapter<AgentWakeConsumerGroup, DeclaredMacroEvent>;
 type WakeConsumer = MacroEventConsumerService<DeclaredMacroEvent, WakeKafkaAdapter>;
@@ -256,7 +257,7 @@ pub async fn run<Waker: AgentWaker>(
                         continue;
                     }
                 };
-                let kafka_message = message.inner();
+                let kafka_message = &**message.inner();
                 let span = consumer_span(kafka_message, AgentWakeConsumerGroup::GROUP_NAME);
                 let woke = async {
                     match message.decode_payload() {

@@ -1,14 +1,12 @@
 //! What approvals need from other domains: agent teammate admission from
 //! `team_agents`, and current channel participants, both read fresh on every
 //! call.
-use agent_approvals::domain::ports::{
-    ApprovalAgent, ApprovalAgents, ApprovalChannels, ApprovalError,
-};
+use agent_approvals_core::ports::{ApprovalAgent, ApprovalAgents, ApprovalChannels, ApprovalError};
 use agent_credentials::AgentCreators;
-use hosted_runtimes::domain::agent::ComputerAgents;
+use hosted_runtimes_core::agent::ComputerAgents;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::PgPool;
-use team_agents::domain::{
+use team_agents_core::{
     admission::{AdmissionError, AgentAdmission},
     ports::AgentAccounts,
 };

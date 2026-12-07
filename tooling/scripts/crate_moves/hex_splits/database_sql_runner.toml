@@ -1,0 +1,12 @@
+# The SQL service and its catalog, row source and ops sink bind other crates'
+# ports without I/O, so they are the domain; the agent tools are inbound.
+[place]
+catalog = "core"
+ops_sink = "core"
+outcome = "core"
+row_source = "core"
+service = "core"
+test_support = "core"
+view_only = "core"
+view_rows = "core"
+toolset = "inbound"

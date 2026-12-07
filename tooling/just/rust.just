@@ -9,8 +9,7 @@ rust-check:
 clippy:
     RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" RUSTDOCFLAGS=-Dwarnings CARGO_TERM_COLOR=always SQLX_OFFLINE=true cargo clippy --workspace --all-features --exclude sync_service
     RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" RUSTDOCFLAGS=-Dwarnings CARGO_TERM_COLOR=always SQLX_OFFLINE=true cargo clippy -p sync_service -- -A clippy::unnecessary_map_or -A clippy::collapsible_if
-    RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" RUSTDOCFLAGS=-Dwarnings CARGO_TERM_COLOR=always SQLX_OFFLINE=true cargo clippy -p soup --no-default-features
-    RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" RUSTDOCFLAGS=-Dwarnings CARGO_TERM_COLOR=always SQLX_OFFLINE=true cargo clippy -p soup --no-default-features --features ports
+    RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" RUSTDOCFLAGS=-Dwarnings CARGO_TERM_COLOR=always SQLX_OFFLINE=true cargo clippy -p soup_core --no-default-features
 
 # This can be used in any crate that uses macrodb under the hood
 [no-cd]
@@ -35,7 +34,7 @@ clean:
 build:
     SQLX_OFFLINE=true cargo build
 
-# The end-to-end email suite (crates/email_e2e/AGENTS.md): the real
+# The end-to-end email suite (crates/testing/email_e2e/AGENTS.md): the real
 # email_service, its workers and calendar_service against the provider emulators. Needs
 # EMAIL_E2E_SQS_URL (ElasticMQ) and EMAIL_E2E_KAFKA_BROKERS besides Postgres
 # and Redis, and for building document_storage_service either the
@@ -50,9 +49,9 @@ email-e2e *args:
 # which still fail, and which now pass and should start gating.
 email-e2e-known-bugs *args:
     SQLX_OFFLINE=true cargo build -p email_service --bin email_service --bin pubsub_workers -p email_scheduled_handler --bin email_scheduled_handler -p user_link_cleanup_handler --bin user_link_cleanup_handler -p email_sfs_delete_handler --bin email_sfs_delete_handler -p email_suppression_handler --bin email_suppression_handler -p email_refresh_handler --bin email_refresh_handler -p calendar_service --bin calendar_service -p document_storage_service --bin document_storage_service -p email_focus_worker --bin email_focus_worker -p search_processing_service --bin search_processing_service --features search_processing_service/no_pdf
-    SQLX_OFFLINE=true crates/email_e2e/scripts/known_bugs.sh {{ args }}
+    SQLX_OFFLINE=true crates/testing/email_e2e/scripts/known_bugs.sh {{ args }}
 
-# The connectors suite (crates/connectors_e2e/AGENTS.md): Macro's connectors on
+# The connectors suite (crates/testing/connectors_e2e/AGENTS.md): Macro's connectors on
 # dev, as two test accounts. Skips without CONNECTORS_E2E_FLAGGED_API_KEY and
 # CONNECTORS_E2E_UNFLAGGED_API_KEY. Arguments go to nextest, e.g.
 # `just connectors-e2e pipedream` or `just connectors-e2e --run-ignored only`.
@@ -123,69 +122,70 @@ build_lambdas compiler="":
 
 # Copies over necessary .env files for sqlx tests
 setup_test_envs:
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/contacts/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/comms/contacts/outbound/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/delete_chat_service/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/email_sfs_delete_service/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/scheduled_action/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/notification_db_client/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/notification/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/macro_db_client/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/email_db_client/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/ai/routines/scheduled_action/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/notifications/notification_db_client/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/notifications/notification/outbound/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/macro_db/macro_db_client/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/email/email_db_client/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/email_refresh_service/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/comms_db_client/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/comms/comms_db_client/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/document_text_extractor_service/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/organization_retention_service/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/organization_retention_trigger_service/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/organization_retention_service/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/sha_cleanup_service/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/roles_and_permissions/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/teams/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/frecency/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/favorites/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/reminders/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/slack_integration/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/access/roles_and_permissions/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/accounts/teams/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/frecency/outbound/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/favorites/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/email/reminders/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/comms/slack_integration/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/slack_import_service/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/user_api_key/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/soup/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/email/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/system_properties/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/properties/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/name_search/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/accounts/user_api_key/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/search/soup/soup/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/email/email/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/databases/system_properties/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/databases/properties/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/search/name_search/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/email_scheduled_service/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/saved_views/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/channels/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/documents/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/projects/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/foreign_entity/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/stream/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entity_access/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/github/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/initiative/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/referral/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/chat/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/memory/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/ai_usage/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/call/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entity_access_management/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/mobile_welcome_email_db_client/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entity_access_db_utils/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entity_registry/entity_registry/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entity_registry/entity_registry_db_utils/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/connectors/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/databases/saved_views/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/comms/channels/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/comms/channels/outbound/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/documents/documents/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/projects/folder/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/foreign_entity/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/platform/events/stream/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/access/entity_access/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/integrations/github/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/projects/project/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/billing/referral/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/comms/ai_chat/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/ai/primitives/memory/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/billing/ai_usage/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/comms/call/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/access/entity_access_management/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/accounts/mobile_welcome_email_db_client/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/access/entity_access_db_utils/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/registry/entity_registry/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/registry/entity_registry_db_utils/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/integrations/connectors/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/document_storage_service/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/task_dedup/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/crm/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/bots/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/projects/tasks/task_dedup/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/databases/crm/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/ai/cloud_agents/bots/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/call_recording_preview_service/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/share_permission_db_utils/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/ai_billing/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/webhook/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/calendar_events/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/access/share_permission_db_utils/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/billing/ai_billing/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/integrations/webhook/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/calendar/calendar_events/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/email_service/.env
 
 setup_macrodb:
-    just crates/macro_db_client/create_db
-    just crates/macro_db_client/migrate_db
+    just crates/macro_db/macro_db_client/create_db
+    just crates/macro_db/macro_db_client/migrate_db
 
 initialize_dbs: setup_macrodb
 
@@ -194,4 +194,4 @@ initialize_dbs: setup_macrodb
 # nothing to apply. Every database created on this server afterwards gets the schema
 # too, so only run it against a Postgres dedicated to one checkout, such as CI's.
 setup_test_template:
-    cd crates/macro_db_client && sqlx migrate run --database-url {{ replace(DATABASE_URL, "/macrodb", "/template1") }}
+    cd crates/macro_db/macro_db_client && sqlx migrate run --database-url {{ replace(DATABASE_URL, "/macrodb", "/template1") }}

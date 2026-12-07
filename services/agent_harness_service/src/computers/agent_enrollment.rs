@@ -3,13 +3,15 @@
 
 use std::time::Duration;
 
-use hosted_runtimes::domain::{
-    agent::{AgentEnrollment, AgentEnrollmentError, AgentEnrollmentFuture, AgentEnrollmentSource},
-    enrollment::EnrollmentGeneration,
-    ids::ComputerId,
-};
-use macro_authorization::INTERNAL_API_KEY_HEADER;
+use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
 use reqwest::{StatusCode, header::HeaderValue};
+use {
+    hosted_runtimes_core::agent::AgentEnrollment,
+    hosted_runtimes_core::agent::AgentEnrollmentError,
+    hosted_runtimes_core::agent::AgentEnrollmentFuture,
+    hosted_runtimes_core::agent::AgentEnrollmentSource,
+    hosted_runtimes_core::enrollment::EnrollmentGeneration, hosted_runtimes_core::ids::ComputerId,
+};
 
 #[cfg(test)]
 mod test;
@@ -19,7 +21,7 @@ mod test;
 /// credentials are logged.
 pub(crate) struct AuthAgentEnrollment {
     http: reqwest::Client,
-    base: macro_service_urls::AuthServiceUrl,
+    base: service_urls::AuthServiceUrl,
     key: HeaderValue,
 }
 
@@ -35,7 +37,7 @@ impl AuthAgentEnrollment {
             http: reqwest::Client::builder()
                 .timeout(Duration::from_secs(60))
                 .build()?,
-            base: macro_service_urls::AuthServiceUrl::new()?,
+            base: service_urls::AuthServiceUrl::new()?,
             key,
         })
     }

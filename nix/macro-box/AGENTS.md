@@ -44,5 +44,5 @@ Docs: `docs/architecture/firecracker-computers.md`,
 - Teammate Home Manager (`_home.nix`, `_macro-base/`, `home-*` units):
   `docs/architecture/teammate-home-manager.md`; verify `macro-box-home`.
 - Match ACP adapter to `claude_code.rs`, run `claude-agent-acp/lock.sh`; herdr matches `Cargo.toml`.
-- Guest daemon (`teammates_admin guest`): `agent.deliver` writes `agent.env` and
-  `browser-network.env`; its state is masked from the agent; verify `macro-box-guest`.
+- Guest daemon (`teammates_admin guest`) writes `agent.env` and configures gost
+  (`macro-browser-net.service`); state masked from the agent; verify `macro-box-guest`.

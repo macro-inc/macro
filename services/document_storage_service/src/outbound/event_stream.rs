@@ -1,12 +1,12 @@
 //! Event stream ports backed by DSS-owned services: bot ownership and GitHub
 //! installation claims.
 
-use bots::domain::models::{BotId, BotOwner};
-use bots::domain::ports::BotRepo;
-use event_stream::domain::ports::{GithubClaims, InstallationOwners};
-use event_stream::inbound::stream_router::BotOwners;
-use github::domain::models::GithubAppInstallationSource;
-use github::domain::ports::{GithubInstallationClaims, GithubSyncRepo};
+use bots_core::models::{BotId, BotOwner};
+use bots_core::ports::BotRepo;
+use event_stream_core::ports::{GithubClaims, InstallationOwners};
+use event_stream_inbound::stream_router::BotOwners;
+use github_core::models::GithubAppInstallationSource;
+use github_core::ports::{GithubInstallationClaims, GithubSyncRepo};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
 use uuid::Uuid;

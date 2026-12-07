@@ -1,0 +1,35 @@
+[package]
+name = "calendar_scheduling_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+client = ["dep:reqwest"]
+postgres = ["dep:sqlx"]
+calendar = ["dep:calendar_events_core", "dep:stripe_sdk_types", "dep:teams_core", "dep:macro_user_id", "dep:reqwest"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+calendar_scheduling_core = {workspace = true, default-features = false, features = ["schema"]}
+chrono = { workspace = true }
+macro_user_id = { workspace = true, optional = true }
+model_user = { workspace = true }
+reqwest = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true, optional = true }
+strum = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+calendar_events_core = {workspace = true, default-features = false, optional = true}
+stripe_sdk_types = {workspace = true, optional = true}
+teams_core = {workspace = true,  default-features = false, optional = true}
+
+[dev-dependencies]
+calendar_event_id = { workspace = true }
+chrono-tz = { workspace = true }
+reqwest = { workspace = true }
+rootcause = { workspace = true }
+tokio = { workspace = true }
+wiremock = { workspace = true }
