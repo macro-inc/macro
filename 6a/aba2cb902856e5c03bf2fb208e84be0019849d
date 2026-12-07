@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-07-pr14568-offer-only-apps-macro-serves-natively.md
+  s_7b204123dc5663::t_2a69508dc8f967 1-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6aaba2cb902856e5c03bf2fb208e84be0019849d",
+  "prompts": {},
+  "sessions": {
+    "s_7b204123dc5663": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6f78a29-564f-41da-a541-a42eda33f1a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
