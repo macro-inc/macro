@@ -15,7 +15,7 @@ use firecracker_host_api::exec::{ExecRequest, Frame, MAX_FRAME_BYTES, read_frame
 use firecracker_host_api::moves::{AdoptComputer, ExpectMove, MoveHolding, Replicate, Replication};
 use firecracker_host_api::{
     Action, Computer, ComputerId, CreateComputer, ErrorCode, ErrorResponse, GoldenImage, GoldenKey,
-    HostInfo, HostLimits, ReplaceSystemDisk, SetEnrollment, StageImage, StagedImage,
+    GoldenUsage, HostInfo, HostLimits, ReplaceSystemDisk, SetEnrollment, StageImage, StagedImage,
 };
 use firecracker_host_rpc::{
     ExecInput, ExecInputStream, ExecOutput, ExecOutputStream, HostControl, HostMoves,
@@ -76,6 +76,19 @@ impl<Operations: HostOperations> HostControl for GrpcHost<Operations> {
     #[tracing::instrument(skip_all, fields(image = %key.image), err)]
     async fn build_golden(&self, key: GoldenKey) -> Result<GoldenImage, ErrorResponse> {
         self.service.build_golden(key).map_err(error_response)
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn golden_usage(&self) -> Result<Vec<GoldenUsage>, ErrorResponse> {
+        self.service.golden_usage().await.map_err(error_response)
+    }
+
+    #[tracing::instrument(skip_all, fields(image = %key.image, vcpus = key.vcpus, memory_mib = key.memory_mib), err)]
+    async fn delete_golden(&self, key: GoldenKey) -> Result<(), ErrorResponse> {
+        self.service
+            .delete_golden(key)
+            .await
+            .map_err(error_response)
     }
 
     #[tracing::instrument(skip_all, err)]

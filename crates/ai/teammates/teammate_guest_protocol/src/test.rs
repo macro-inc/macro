@@ -5,6 +5,10 @@ use serde::de::DeserializeOwned;
 use strum::IntoEnumIterator;
 use uuid::Uuid;
 
+use crate::browser::{
+    BrowserCommand, BrowserFallback, BrowserOutcome, BrowserSetting, FallbackReason, ProxyScheme,
+    ProxyUpstream,
+};
 use crate::command::{
     AgentCommand, AgentOutcome, AgentRefusal, Capabilities, Capability, ClipboardCommand,
     ClipboardOutcome, Environment, GuestCommand, GuestOutcome, HandBack, HomeCommand, HomeOutcome,
@@ -36,6 +40,26 @@ fn environment(key: &str) -> Environment {
     )]))
 }
 
+fn setting() -> BrowserSetting {
+    BrowserSetting {
+        proxy_id: Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_000a),
+        generation: 3,
+        country: "DE".to_owned(),
+        time_zone: "Europe/Berlin".to_owned(),
+        locale: "de-DE".to_owned(),
+        bypass: vec!["macro.test".to_owned(), "*.macro.com".to_owned()],
+        upstream: ProxyUpstream {
+            scheme: ProxyScheme::Http,
+            host: "pool.example".to_owned(),
+            port: 3128,
+            username: "pool-user".to_owned(),
+            password: "pool-pass".to_owned(),
+        },
+        probe: "https://gateway.example".to_owned(),
+        valid_for_ms: 600_000,
+    }
+}
+
 fn drive() -> ScreenDrive {
     ScreenDrive {
         id: "0123456789abcdef01234567".to_owned(),
@@ -49,7 +73,6 @@ fn command(capability: Capability) -> GuestCommand {
     match capability {
         Capability::AgentDeliver => GuestCommand::Agent(AgentCommand::Deliver {
             environment: environment("MACRO_API_KEY"),
-            browser_network: environment("MACRO_BROWSER_NETWORK_KEY"),
         }),
         Capability::AgentRemove => GuestCommand::Agent(AgentCommand::Remove {}),
         Capability::RuntimeInstall => {
@@ -72,6 +95,10 @@ fn command(capability: Capability) -> GuestCommand {
             harness_id: Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0a01),
         }),
         Capability::ClipboardCheck => GuestCommand::Clipboard(ClipboardCommand::Check {}),
+        Capability::BrowserLease => GuestCommand::Browser(BrowserCommand::Lease {
+            setting: Box::new(setting()),
+        }),
+        Capability::BrowserNone => GuestCommand::Browser(BrowserCommand::None {}),
     }
 }
 
@@ -101,7 +128,14 @@ fn outcomes() -> Vec<GuestOutcome> {
         GuestOutcome::Home(HomeOutcome::Failed {}),
         GuestOutcome::Home(HomeOutcome::NoConfiguration {}),
         GuestOutcome::Home(HomeOutcome::Busy {}),
+        GuestOutcome::Browser(BrowserOutcome::Residential {}),
+        GuestOutcome::Browser(BrowserOutcome::Direct {}),
+        GuestOutcome::Browser(BrowserOutcome::Malformed {}),
+        GuestOutcome::Browser(BrowserOutcome::Failed {}),
     ];
+    outcomes.extend(
+        fallbacks().map(|fallback| GuestOutcome::Browser(BrowserOutcome::Fallback { fallback })),
+    );
     outcomes.extend(
         AgentRefusal::iter().map(|reason| GuestOutcome::Agent(AgentOutcome::Refused { reason })),
     );
@@ -112,6 +146,16 @@ fn outcomes() -> Vec<GuestOutcome> {
         })
     }));
     outcomes
+}
+
+/// A fallback for every reason.
+fn fallbacks() -> impl Iterator<Item = BrowserFallback> {
+    FallbackReason::iter().map(|reason| BrowserFallback {
+        reason,
+        id: Uuid::now_v7(),
+        proxy_id: Uuid::from_u128(0x0000_0000_0000_4000_8000_0000_0000_000a),
+        generation: 3,
+    })
 }
 
 /// Every runtime result, every refusal among them, so a new kind fails
@@ -165,7 +209,7 @@ fn every_guest_frame_round_trips() {
                 },
                 capabilities: Capabilities {
                     known: Capability::iter().collect(),
-                    unknown: vec!["browserLease".to_owned()],
+                    unknown: vec!["screenZoom".to_owned()],
                 },
                 image: Some("macro-box-agent-2026.12.05".to_owned()),
                 generation: 3,
@@ -191,6 +235,15 @@ fn every_guest_frame_round_trips() {
     frames.extend(HomeStatus::iter().map(|status| GuestFrame::Event {
         event: GuestEvent::Home { status },
     }));
+    frames.extend(fallbacks().map(|fallback| GuestFrame::Event {
+        event: GuestEvent::BrowserFallback { fallback },
+    }));
+    frames.push(GuestFrame::Event {
+        event: GuestEvent::BrowserUsage {
+            run_id: Uuid::now_v7(),
+            total_bytes: 1 << 40,
+        },
+    });
     frames.extend(
         outcomes()
             .into_iter()
@@ -207,11 +260,32 @@ fn the_json_is_flat_and_camel_case() {
     assert_eq!(json["area"], "runtime");
     assert_eq!(json["command"], "update");
     assert_eq!(json["bundle"]["version"], "a".repeat(40));
-    let json = serde_json::to_value(command(Capability::AgentDeliver)).expect("serializes");
+    let json = serde_json::to_value(command(Capability::BrowserLease)).expect("serializes");
+    assert_eq!(json["area"], "browser");
+    assert_eq!(json["command"], "lease");
     assert_eq!(
-        json["browserNetwork"]["MACRO_BROWSER_NETWORK_KEY"],
-        "secret-value"
+        json["setting"]["proxyId"],
+        "00000000-0000-4000-8000-00000000000a"
     );
+    assert_eq!(json["setting"]["timeZone"], "Europe/Berlin");
+    assert_eq!(json["setting"]["validForMs"], 600_000);
+    assert_eq!(json["setting"]["upstream"]["scheme"], "http");
+    let json = serde_json::to_value(GuestEvent::BrowserFallback {
+        fallback: fallbacks().nth(1).expect("a probe failure"),
+    })
+    .expect("serializes");
+    assert_eq!(json["event"], "browserFallback");
+    assert_eq!(json["fallback"]["reason"], "probeFailed");
+    assert_eq!(json["fallback"]["generation"], 3);
+}
+
+/// `agent.deliver` carries the agent's environment alone: the field the
+/// browser network's key once rode in is refused.
+#[test]
+fn a_deliver_has_no_browser_network() {
+    let json = r#"{"area": "agent", "command": "deliver", "environment": {"A": "b"}, "browserNetwork": {}}"#;
+    assert!(serde_json::from_str::<GuestCommand>(json).is_err());
+    assert_eq!(PROTOCOL_VERSION, 4);
 }
 
 #[test]
@@ -253,6 +327,7 @@ fn a_stray_field_is_refused_even_on_a_command_without_fields() {
         r#"{"area": "home", "command": "rebuild", "extra": 1}"#,
         r#"{"area": "agent", "command": "remove", "extra": 1}"#,
         r#"{"area": "clipboard", "command": "check", "extra": 1}"#,
+        r#"{"area": "browser", "command": "none", "extra": 1}"#,
     ] {
         assert!(
             serde_json::from_str::<GuestCommand>(json).is_err(),
@@ -268,6 +343,58 @@ fn debug_never_shows_a_credential_or_the_download_url() {
     assert!(!debug.contains("secret-value"), "{debug}");
     let debug = format!("{:?}", command(Capability::RuntimeUpdate));
     assert!(!debug.contains("X-Amz-Signature"), "{debug}");
+}
+
+#[test]
+fn debug_never_shows_a_proxys_host_or_sign_in() {
+    let debug = format!("{:?}", command(Capability::BrowserLease));
+    assert!(debug.contains("Http"), "{debug}");
+    for secret in ["pool.example", "pool-user", "pool-pass"] {
+        assert!(!debug.contains(secret), "{debug}");
+    }
+}
+
+#[test]
+fn a_setting_is_well_formed_only_with_names_of_their_shape() {
+    assert!(setting().well_formed());
+    assert_eq!(
+        setting().probe_target(),
+        Some(("gateway.example".to_owned(), 443))
+    );
+    let broken: [fn(&mut BrowserSetting); 13] = [
+        |s| s.country = "DEU".to_owned(),
+        |s| s.time_zone = "Europe//Berlin".to_owned(),
+        |s| s.time_zone = "Europe/Ber lin".to_owned(),
+        |s| s.locale = "d-DE".to_owned(),
+        |s| s.bypass = vec!["macro.test;rm".to_owned()],
+        |s| s.bypass = vec![String::new()],
+        |s| s.generation = -1,
+        |s| s.upstream.host = "pool.example:3128".to_owned(),
+        |s| s.upstream.port = 0,
+        |s| s.upstream.password = "two\nlines".to_owned(),
+        |s| s.probe = "ftp://gateway.example".to_owned(),
+        |s| s.probe = "not a url".to_owned(),
+        |s| s.valid_for_ms = 0,
+    ];
+    for (index, breaks) in broken.iter().enumerate() {
+        let mut setting = setting();
+        breaks(&mut setting);
+        assert!(!setting.well_formed(), "case {index}: {setting:?}");
+    }
+}
+
+#[test]
+fn a_renewal_is_the_same_lease_whatever_its_validity() {
+    let renewed = BrowserSetting {
+        valid_for_ms: 1,
+        ..setting()
+    };
+    assert!(setting().same_lease(&renewed));
+    let moved = BrowserSetting {
+        generation: 4,
+        ..setting()
+    };
+    assert!(!setting().same_lease(&moved));
 }
 
 #[test]
@@ -329,7 +456,7 @@ fn a_hello_with_a_capability_this_build_does_not_know_decodes_without_it() {
         "hello": {
             "protocol": PROTOCOL_VERSION,
             "build": {"version": "0.1.0", "commit": "d".repeat(40)},
-            "capabilities": ["agentDeliver", "browserLease", "runtimeStatus", "screenZoom"],
+            "capabilities": ["agentDeliver", "screenZoom", "runtimeStatus", "browserZoom"],
             "image": null,
             "generation": 3,
             "runtime": null,
@@ -343,7 +470,7 @@ fn a_hello_with_a_capability_this_build_does_not_know_decodes_without_it() {
         hello.capabilities.known,
         [Capability::AgentDeliver, Capability::RuntimeStatus]
     );
-    assert_eq!(hello.capabilities.unknown, ["browserLease", "screenZoom"]);
+    assert_eq!(hello.capabilities.unknown, ["screenZoom", "browserZoom"]);
     assert!(hello.capabilities.contains(Capability::RuntimeStatus));
     assert!(!hello.capabilities.contains(Capability::ScreenTake));
     // A capability list that is not names still fails.

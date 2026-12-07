@@ -6,9 +6,9 @@ use firecracker_host_api::moves::{
 use firecracker_host_api::{
     Computer, ComputerId, ComputerResources, ComputerRole, ControlPlaneId, CreateComputer,
     DiskBackend, EnrollmentDocument, EnrollmentGeneration, GoldenImage, GoldenKey, GoldenState,
-    GuestImage, HostInfo, HostLimits, ImageFileDigest, ImageFileName, ImageFileSource, ImageState,
-    LaunchSource, LaunchTimings, NetworkSlots, PairingId, PowerState, ReplaceSystemDisk,
-    SetEnrollment, Sha256Digest, SourceUrl, StageImage, StagedImage, Usage,
+    GoldenUsage, GuestImage, HostInfo, HostLimits, ImageFileDigest, ImageFileName, ImageFileSource,
+    ImageState, LaunchSource, LaunchTimings, NetworkSlots, PairingId, PowerState,
+    ReplaceSystemDisk, SetEnrollment, Sha256Digest, SourceUrl, StageImage, StagedImage, Usage,
 };
 use macro_rpc::convert::ConversionError;
 use pretty_assertions::assert_eq;
@@ -183,6 +183,70 @@ fn host() -> HostInfo {
         ],
         move_address: Some("10.88.0.2:8446".to_owned()),
     }
+}
+
+#[test]
+fn golden_usage_survives_the_round_trip_and_one_without_its_golden_is_refused() {
+    let usage = GoldenUsage {
+        key: GoldenKey {
+            image: GuestImage::try_new("macro-box/2026-11-24").unwrap(),
+            vcpus: 2,
+            memory_mib: 2048,
+        },
+        state: GoldenState::Failed {
+            message: "boot timed out".to_owned(),
+        },
+        clones: 3,
+        computers: 1,
+    };
+    let without_golden = proto::GoldenUsage {
+        golden: None,
+        ..usage.clone().into()
+    };
+
+    assert_eq!(
+        GoldenUsage::try_from(proto::GoldenUsage::from(usage.clone())),
+        Ok(usage)
+    );
+    assert_eq!(
+        GoldenUsage::try_from(without_golden),
+        Err(ConversionError::Missing {
+            field: "usage.golden"
+        })
+    );
+}
+
+#[test]
+fn a_golden_key_out_of_range_or_with_a_bad_image_is_refused() {
+    let key = proto::GoldenKey {
+        image: "macro-box/2026-11-24".to_owned(),
+        vcpus: 2,
+        memory_mib: 2048,
+    };
+    let too_many_vcpus = proto::GoldenKey {
+        vcpus: 256,
+        ..key.clone()
+    };
+    let bad_image = proto::GoldenKey {
+        image: "macro box".to_owned(),
+        ..key.clone()
+    };
+
+    assert!(GoldenKey::try_from(key).is_ok());
+    assert!(matches!(
+        GoldenKey::try_from(too_many_vcpus),
+        Err(ConversionError::Invalid {
+            field: "key.vcpus",
+            ..
+        })
+    ));
+    assert!(matches!(
+        GoldenKey::try_from(bad_image),
+        Err(ConversionError::Invalid {
+            field: "key.image",
+            ..
+        })
+    ));
 }
 
 #[test]

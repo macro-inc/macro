@@ -20,7 +20,9 @@ impl ErrorCodes for HostErrors {
             ErrorCode::NotFound => Code::NotFound,
             ErrorCode::GenerationMismatch | ErrorCode::ImageConflict => Code::AlreadyExists,
             ErrorCode::InvalidRequest => Code::InvalidArgument,
-            ErrorCode::ImageMissing | ErrorCode::InvalidState => Code::FailedPrecondition,
+            ErrorCode::ImageMissing | ErrorCode::InvalidState | ErrorCode::GoldenInUse => {
+                Code::FailedPrecondition
+            }
             ErrorCode::GoldenNotReady | ErrorCode::GuestUnreachable => Code::Unavailable,
             ErrorCode::NoNetworkSlot => Code::ResourceExhausted,
             ErrorCode::Internal => Code::Internal,
@@ -38,6 +40,7 @@ impl ErrorCodes for HostErrors {
             ErrorCode::InvalidState => "INVALID_STATE",
             ErrorCode::GuestUnreachable => "GUEST_UNREACHABLE",
             ErrorCode::ImageConflict => "IMAGE_CONFLICT",
+            ErrorCode::GoldenInUse => "GOLDEN_IN_USE",
             ErrorCode::Internal => "INTERNAL",
         }
     }
@@ -53,6 +56,7 @@ impl ErrorCodes for HostErrors {
             "INVALID_STATE" => ErrorCode::InvalidState,
             "GUEST_UNREACHABLE" => ErrorCode::GuestUnreachable,
             "IMAGE_CONFLICT" => ErrorCode::ImageConflict,
+            "GOLDEN_IN_USE" => ErrorCode::GoldenInUse,
             "INTERNAL" => ErrorCode::Internal,
             _ => return None,
         })

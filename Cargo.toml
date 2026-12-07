@@ -773,7 +773,6 @@ zlib-rs = { version = "0.6.3", default-features = false, features = ["rust-alloc
 mockall = "0.13"
 nutype = { version = "0.8.0", features = ["serde", "derive_unchecked"] }
 nom = "8"
-openssl-sys = "0.9"
 opus-pure = "0.2.1"
 opentelemetry = { version = "0.31.0", default-features = false }
 opentelemetry-appender-tracing = { version = "0.31.1", default-features = false }

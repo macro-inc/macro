@@ -14,8 +14,8 @@ use firecracker_host_api::moves::{
 use firecracker_host_api::{
     Action, Computer, ComputerId, ComputerResources, ComputerRole, ControlPlaneId, CreateComputer,
     EnrollmentDocument, EnrollmentGeneration, ErrorCode, ErrorResponse, GoldenImage, GoldenKey,
-    GoldenState, GuestImage, HostInfo, HostLimits, ImageState, NetworkSlots, PairingId, PowerState,
-    ReplaceSystemDisk, SetEnrollment, StageImage, StagedImage,
+    GoldenState, GoldenUsage, GuestImage, HostInfo, HostLimits, ImageState, NetworkSlots,
+    PairingId, PowerState, ReplaceSystemDisk, SetEnrollment, StageImage, StagedImage,
 };
 use futures::StreamExt;
 use hyper_util::rt::TokioIo;
@@ -155,6 +155,32 @@ impl HostControl for FakeHost {
             key,
             state: GoldenState::Building,
         })
+    }
+
+    async fn golden_usage(&self) -> Result<Vec<GoldenUsage>, ErrorResponse> {
+        Ok(vec![GoldenUsage {
+            key: GoldenKey {
+                image: image(),
+                vcpus: 2,
+                memory_mib: 2048,
+            },
+            state: GoldenState::Ready {
+                created_at: "2026-11-24T08:00:00Z".parse().unwrap(),
+            },
+            clones: 1,
+            computers: 2,
+        }])
+    }
+
+    /// The 2048 MiB golden is in use; any other is deleted (or absent).
+    async fn delete_golden(&self, key: GoldenKey) -> Result<(), ErrorResponse> {
+        if key.memory_mib == 2048 {
+            return Err(ErrorResponse {
+                code: ErrorCode::GoldenInUse,
+                message: format!("golden {} is in use", key.image),
+            });
+        }
+        Ok(())
     }
 
     async fn images(&self) -> Result<Vec<StagedImage>, ErrorResponse> {
@@ -435,6 +461,18 @@ async fn every_control_call_answers_over_the_wire_what_the_host_answers() {
         client.build_golden(key.clone()).await.unwrap(),
         host.build_golden(key).await.unwrap()
     );
+    assert_eq!(
+        client.golden_usage().await.unwrap(),
+        host.golden_usage().await.unwrap()
+    );
+    client
+        .delete_golden(GoldenKey {
+            image: image(),
+            vcpus: 2,
+            memory_mib: 4096,
+        })
+        .await
+        .unwrap();
     assert_eq!(client.images().await.unwrap(), host.images().await.unwrap());
     assert_eq!(
         client.stage_image(stage.clone()).await.unwrap(),
@@ -540,8 +578,18 @@ async fn the_hosts_error_code_reaches_the_client() {
         .await
         .unwrap_err();
 
+    let in_use = client
+        .delete_golden(GoldenKey {
+            image: image(),
+            vcpus: 2,
+            memory_mib: 2048,
+        })
+        .await
+        .unwrap_err();
+
     assert_eq!(missing.code(), Some(ErrorCode::NotFound));
     assert_eq!(mismatch.code(), Some(ErrorCode::GenerationMismatch));
+    assert_eq!(in_use.code(), Some(ErrorCode::GoldenInUse));
 }
 
 #[tokio::test]

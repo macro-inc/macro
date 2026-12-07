@@ -12,8 +12,8 @@ use std::time::Duration;
 use firecracker_host_api::exec::ExecRequest;
 use firecracker_host_api::moves::{AdoptComputer, ExpectMove, MoveHolding, Replicate, Replication};
 use firecracker_host_api::{
-    Action, Computer, ComputerId, CreateComputer, GoldenImage, GoldenKey, HostInfo, HostLimits,
-    ReplaceSystemDisk, SetEnrollment, StageImage, StagedImage,
+    Action, Computer, ComputerId, CreateComputer, GoldenImage, GoldenKey, GoldenUsage, HostInfo,
+    HostLimits, ReplaceSystemDisk, SetEnrollment, StageImage, StagedImage,
 };
 use futures::StreamExt;
 use futures::stream::BoxStream;
@@ -239,6 +239,38 @@ impl HostControl for HostRpcClient {
         )
         .await?;
         Ok(required(answer.golden, "golden")?.try_into()?)
+    }
+
+    async fn golden_usage(&self) -> Result<Vec<GoldenUsage>, HostRpcError> {
+        let answer = unary(
+            control("ListGoldenUsage"),
+            Idempotency::Idempotent,
+            self.timeout,
+            proto::ListGoldenUsageRequest {},
+            |request| {
+                let mut client = self.control.clone();
+                async move { client.list_golden_usage(request).await }
+            },
+        )
+        .await?;
+        all(answer.goldens)
+    }
+
+    async fn delete_golden(&self, key: GoldenKey) -> Result<(), HostRpcError> {
+        unary(
+            control("DeleteGolden"),
+            Idempotency::Idempotent,
+            self.timeout,
+            proto::DeleteGoldenRequest {
+                key: Some(key.into()),
+            },
+            |request| {
+                let mut client = self.control.clone();
+                async move { client.delete_golden(request).await }
+            },
+        )
+        .await?;
+        Ok(())
     }
 
     async fn images(&self) -> Result<Vec<StagedImage>, HostRpcError> {

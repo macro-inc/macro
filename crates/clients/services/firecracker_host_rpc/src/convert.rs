@@ -13,9 +13,9 @@ use firecracker_host_api::moves::{
 use firecracker_host_api::{
     Action, Computer, ComputerId, ComputerResources, ComputerRole, ControlPlaneId, CreateComputer,
     DiskBackend, EnrollmentDocument, EnrollmentGeneration, GoldenImage, GoldenKey, GoldenState,
-    GuestImage, HostInfo, HostLimits, ImageFileDigest, ImageFileName, ImageFileSource, ImageState,
-    LaunchSource, LaunchTimings, NetworkSlots, PairingId, PowerState, ReplaceSystemDisk,
-    SetEnrollment, Sha256Digest, SourceUrl, StageImage, StagedImage, Usage,
+    GoldenUsage, GuestImage, HostInfo, HostLimits, ImageFileDigest, ImageFileName, ImageFileSource,
+    ImageState, LaunchSource, LaunchTimings, NetworkSlots, PairingId, PowerState,
+    ReplaceSystemDisk, SetEnrollment, Sha256Digest, SourceUrl, StageImage, StagedImage, Usage,
 };
 use macro_rpc::convert::{
     ConversionError, date_time, enumeration, invalid, narrow, optional_date_time, required,
@@ -474,6 +474,36 @@ impl TryFrom<proto::GoldenImage> for GoldenImage {
         Ok(Self {
             key: required(golden.key, "golden.key")?.try_into()?,
             state,
+        })
+    }
+}
+
+impl From<GoldenUsage> for proto::GoldenUsage {
+    fn from(usage: GoldenUsage) -> Self {
+        Self {
+            golden: Some(
+                GoldenImage {
+                    key: usage.key,
+                    state: usage.state,
+                }
+                .into(),
+            ),
+            clones: usage.clones,
+            computers: usage.computers,
+        }
+    }
+}
+
+impl TryFrom<proto::GoldenUsage> for GoldenUsage {
+    type Error = ConversionError;
+
+    fn try_from(usage: proto::GoldenUsage) -> Result<Self, Self::Error> {
+        let golden = GoldenImage::try_from(required(usage.golden, "usage.golden")?)?;
+        Ok(Self {
+            key: golden.key,
+            state: golden.state,
+            clones: usage.clones,
+            computers: usage.computers,
         })
     }
 }

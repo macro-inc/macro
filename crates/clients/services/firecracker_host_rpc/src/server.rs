@@ -136,6 +136,27 @@ where
         }))
     }
 
+    async fn list_golden_usage(
+        &self,
+        _request: Request<proto::ListGoldenUsageRequest>,
+    ) -> Result<Response<proto::ListGoldenUsageResponse>, Status> {
+        let goldens = self.control.golden_usage().await.map_err(status)?;
+        Ok(Response::new(proto::ListGoldenUsageResponse {
+            goldens: goldens.into_iter().map(Into::into).collect(),
+        }))
+    }
+
+    async fn delete_golden(
+        &self,
+        request: Request<proto::DeleteGoldenRequest>,
+    ) -> Result<Response<proto::DeleteGoldenResponse>, Status> {
+        let key = macro_rpc::convert::required(request.into_inner().key, "key")
+            .and_then(TryInto::try_into)
+            .map_err(malformed)?;
+        self.control.delete_golden(key).await.map_err(status)?;
+        Ok(Response::new(proto::DeleteGoldenResponse {}))
+    }
+
     async fn list_images(
         &self,
         _request: Request<proto::ListImagesRequest>,

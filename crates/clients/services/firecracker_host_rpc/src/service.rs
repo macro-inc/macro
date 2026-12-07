@@ -9,8 +9,8 @@ use std::future::Future;
 use firecracker_host_api::exec::ExecRequest;
 use firecracker_host_api::moves::{AdoptComputer, ExpectMove, MoveHolding, Replicate, Replication};
 use firecracker_host_api::{
-    Action, Computer, ComputerId, CreateComputer, GoldenImage, GoldenKey, HostInfo, HostLimits,
-    ReplaceSystemDisk, SetEnrollment, StageImage, StagedImage,
+    Action, Computer, ComputerId, CreateComputer, GoldenImage, GoldenKey, GoldenUsage, HostInfo,
+    HostLimits, ReplaceSystemDisk, SetEnrollment, StageImage, StagedImage,
 };
 use futures::stream::BoxStream;
 use tokio::time::Instant;
@@ -94,6 +94,15 @@ pub trait HostControl: Send + Sync + 'static {
         &self,
         key: GoldenKey,
     ) -> impl Future<Output = Result<GoldenImage, Self::Error>> + Send;
+
+    /// Every golden and what depends on it.
+    fn golden_usage(&self) -> impl Future<Output = Result<Vec<GoldenUsage>, Self::Error>> + Send;
+
+    /// Delete a golden; absent is fine. Refused with
+    /// [`ErrorCode::GoldenInUse`](firecracker_host_api::ErrorCode::GoldenInUse)
+    /// while anything depends on it.
+    fn delete_golden(&self, key: GoldenKey)
+    -> impl Future<Output = Result<(), Self::Error>> + Send;
 
     /// Every image and where its staging stands.
     fn images(&self) -> impl Future<Output = Result<Vec<StagedImage>, Self::Error>> + Send;

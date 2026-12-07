@@ -29,6 +29,12 @@ service HostControl {
   rpc ListGoldens(ListGoldensRequest) returns (ListGoldensResponse);
   // Build a golden unless it is ready or building.
   rpc BuildGolden(BuildGoldenRequest) returns (BuildGoldenResponse);
+  // Every golden and what depends on it.
+  rpc ListGoldenUsage(ListGoldenUsageRequest) returns (ListGoldenUsageResponse);
+  // Delete a golden; absent is fine. Refused (`GOLDEN_IN_USE`) while a
+  // computer runs its image in its shape, a dataset is cloned from it or a
+  // golden build is under way.
+  rpc DeleteGolden(DeleteGoldenRequest) returns (DeleteGoldenResponse);
   // Every image and where its staging stands.
   rpc ListImages(ListImagesRequest) returns (ListImagesResponse);
   // Stage an image unless it is in place with these contents. Answers at
@@ -107,6 +113,18 @@ message BuildGoldenRequest {
 message BuildGoldenResponse {
   GoldenImage golden = 1;
 }
+
+message ListGoldenUsageRequest {}
+
+message ListGoldenUsageResponse {
+  repeated GoldenUsage goldens = 1;
+}
+
+message DeleteGoldenRequest {
+  GoldenKey key = 1;
+}
+
+message DeleteGoldenResponse {}
 
 message ListImagesRequest {}
 
@@ -401,6 +419,16 @@ message GoldenImage {
 }
 
 message GoldenBuilding {}
+
+// One golden and what still depends on it.
+message GoldenUsage {
+  GoldenImage golden = 1;
+  // Datasets cloned from its snapshots, other than the host's own spare
+  // disk sets.
+  uint32 clones = 2;
+  // Computers on this host whose image and shape it is.
+  uint32 computers = 3;
+}
 
 message GoldenReady {
   google.protobuf.Timestamp created_at = 1;

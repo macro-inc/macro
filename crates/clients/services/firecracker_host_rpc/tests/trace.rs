@@ -10,7 +10,8 @@ use std::time::Duration;
 use firecracker_host_api::exec::ExecRequest;
 use firecracker_host_api::{
     Action, Computer, ComputerId, CreateComputer, ErrorCode, ErrorResponse, GoldenImage, GoldenKey,
-    HostInfo, HostLimits, NetworkSlots, ReplaceSystemDisk, SetEnrollment, StageImage, StagedImage,
+    GoldenUsage, HostInfo, HostLimits, NetworkSlots, ReplaceSystemDisk, SetEnrollment, StageImage,
+    StagedImage,
 };
 use firecracker_host_rpc::client::HostRpcClient;
 use firecracker_host_rpc::{ExecInputStream, ExecOutputStream, HostControl};
@@ -70,6 +71,14 @@ impl HostControl for TracedHost {
     }
 
     async fn build_golden(&self, _key: GoldenKey) -> Result<GoldenImage, ErrorResponse> {
+        Err(not_here())
+    }
+
+    async fn golden_usage(&self) -> Result<Vec<GoldenUsage>, ErrorResponse> {
+        Err(not_here())
+    }
+
+    async fn delete_golden(&self, _key: GoldenKey) -> Result<(), ErrorResponse> {
         Err(not_here())
     }
 

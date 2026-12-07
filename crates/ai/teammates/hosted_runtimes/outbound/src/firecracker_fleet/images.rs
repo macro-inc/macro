@@ -1,4 +1,4 @@
-//! [`HostImages`] through the host agent's image and system disk routes,
+//! [`HostImages`] through the host agent's image, golden and system disk RPCs,
 //! and for [`ConfiguredFleet`], whose Docker backend upgrades nothing.
 
 use firecracker_host_api::{
@@ -12,8 +12,8 @@ use crate::configured_fleet::ConfiguredFleet;
 use hosted_runtimes_core::ids::ComputerId;
 use hosted_runtimes_core::image::GuestImage;
 use hosted_runtimes_core::image_upgrade::{
-    GoldenState, HostImageError, HostImages, ImageFile, ImageFileName, ImageSource, ImageVersion,
-    Sha256, StagedImage, SystemDiskState,
+    GoldenDeletion, GoldenState, HostGolden, HostImageError, HostImages, ImageFile, ImageFileName,
+    ImageSource, ImageVersion, Sha256, StagedImage, SystemDiskState,
 };
 use hosted_runtimes_core::spec::ComputerResources;
 
@@ -205,6 +205,40 @@ impl HostImages for FirecrackerFleet {
         let golden = self.agent.build_golden(golden_key(image, shape)?).await?;
         Ok(golden_state(golden.state))
     }
+
+    async fn goldens(&self) -> Result<Vec<HostGolden>, FirecrackerFleetError> {
+        Ok(self
+            .agent
+            .golden_usage()
+            .await?
+            .into_iter()
+            .map(|usage| HostGolden {
+                image: usage.key.image,
+                vcpus: usage.key.vcpus,
+                memory_mib: usage.key.memory_mib,
+                state: golden_state(usage.state),
+                clones: usage.clones,
+                computers: usage.computers,
+            })
+            .collect())
+    }
+
+    #[tracing::instrument(name = "firecracker_fleet.delete_golden", skip_all, fields(host = %self.config.host_name, image = %golden.image, vcpus = golden.vcpus, memory_mib = golden.memory_mib), err)]
+    async fn delete_golden(
+        &self,
+        golden: &HostGolden,
+    ) -> Result<GoldenDeletion, FirecrackerFleetError> {
+        let key = GoldenKey {
+            image: golden.image.clone(),
+            vcpus: golden.vcpus,
+            memory_mib: golden.memory_mib,
+        };
+        match self.agent.delete_golden(key).await {
+            Ok(()) => Ok(GoldenDeletion::Deleted),
+            Err(error) if error.code() == Some(ErrorCode::GoldenInUse) => Ok(GoldenDeletion::InUse),
+            Err(error) => Err(error.into()),
+        }
+    }
 }
 
 /// Why a [`ConfiguredFleet`] could not upgrade.
@@ -300,6 +334,24 @@ impl HostImages for ConfiguredFleet {
         match self {
             Self::Firecracker(fleet) => Ok(fleet.build_golden(image, shape).await?),
             Self::Docker(_) => Ok(GoldenState::Ready),
+        }
+    }
+
+    /// Docker keeps no goldens.
+    async fn goldens(&self) -> Result<Vec<HostGolden>, ConfiguredImageError> {
+        match self {
+            Self::Firecracker(fleet) => Ok(fleet.goldens().await?),
+            Self::Docker(_) => Ok(Vec::new()),
+        }
+    }
+
+    async fn delete_golden(
+        &self,
+        golden: &HostGolden,
+    ) -> Result<GoldenDeletion, ConfiguredImageError> {
+        match self {
+            Self::Firecracker(fleet) => Ok(fleet.delete_golden(golden).await?),
+            Self::Docker(_) => Err(ConfiguredImageError::Unsupported),
         }
     }
 }

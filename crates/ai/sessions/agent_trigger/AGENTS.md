@@ -19,6 +19,8 @@ state → `agent_session`. Layers: [`core`](core/AGENTS.md), [`outbound`](outbou
 
 ## Gotchas
 
+- Treat project-inheritance validation, dependency denials, and blocked-completion refusals as terminal; propagate dependency contention and infrastructure failures for retry.
+
 - `NewAgentSessionEvent::origin` says what opened the session
   (`trigger_context::TriggerOrigin`); attachments travel on each `ContextMessage`.
 - The judge's transcript names people and labels agents `agent N (name)`

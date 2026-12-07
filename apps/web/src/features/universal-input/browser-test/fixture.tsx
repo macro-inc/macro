@@ -92,6 +92,7 @@ const FIXTURE_VIEWER = 'macro|viewer@example.com';
 const [commandSubmissions, setCommandSubmissions] = createSignal<Submission[]>(
   []
 );
+const [commandInferences, setCommandInferences] = createSignal(0);
 
 function FixtureLayout(parts: InputLayoutParts) {
   return (
@@ -555,6 +556,8 @@ export function UniversalInputFixture(
   );
   const [classifications, setClassifications] = createSignal(0);
   const [extractions, setExtractions] = createSignal(0);
+  const countCommandInference = () =>
+    props.command && setCommandInferences((count) => count + 1);
   let focus: (() => void) | undefined;
   const [sent, setSent] = createSignal<Submission[]>([]);
   const [personTargets, setPersonTargets] = createSignal<Recipient[]>([]);
@@ -657,6 +660,7 @@ export function UniversalInputFixture(
   const state = createUniversalInput({
     async classify(text, revision) {
       setClassifications((count) => count + 1);
+      countCommandInference();
       await new Promise((r) => setTimeout(r, classifyDelay));
       const intent: Intent =
         intents.find((intent) => intent === params.get('classification')) ??
@@ -691,6 +695,7 @@ export function UniversalInputFixture(
     async extract(text, intent, revision) {
       const delay = extractions() ? laterExtractDelay : extractDelay;
       setExtractions((count) => count + 1);
+      countCommandInference();
       await new Promise((r) => setTimeout(r, delay));
       // `extract-fail` stands in for a model that times out or errors.
       if (params.has('extract-fail')) throw new InputInferenceError('timeout');
@@ -926,6 +931,9 @@ export function UniversalInputFixture(
                   <output data-testid="last-command-submission">
                     {JSON.stringify(commandSubmissions().at(-1))}
                   </output>
+                  <output data-testid="command-inference-count">
+                    {commandInferences()}
+                  </output>
                 </Show>
                 <Show when={!params.has('mobile-search') || props.embedded}>
                   <div
@@ -943,6 +951,10 @@ export function UniversalInputFixture(
                           <DraftEditor
                             config={buildConfig('chat')
                               .withHistory()
+                              .withLinks({
+                                floatingMenu: true,
+                                autoLinkMatchMode: 'common-tlds',
+                              })
                               .withFloatingFormatMenu()}
                             text={state.draft().text}
                             disabled={state.sending()}

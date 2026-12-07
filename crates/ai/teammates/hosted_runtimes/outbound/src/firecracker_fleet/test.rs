@@ -1,8 +1,8 @@
 use std::sync::Mutex;
 
 use firecracker_host_api::{
-    ComputerRole, ErrorResponse, GoldenImage, GoldenKey, GoldenState as HostGoldenState, HostInfo,
-    NetworkSlots, ReplaceSystemDisk, StageImage, StagedImage,
+    ComputerRole, ErrorResponse, GoldenImage, GoldenKey, GoldenState as HostGoldenState,
+    GoldenUsage, HostInfo, NetworkSlots, ReplaceSystemDisk, StageImage, StagedImage,
 };
 use firecracker_host_rpc::ExecInputStream;
 use macro_rpc::server::{ServerBuilder, ServerSettings};
@@ -40,6 +40,8 @@ struct Agent {
     set_host_limits: Answer<()>,
     goldens: Answer<Vec<GoldenImage>>,
     build_golden: Answer<GoldenImage>,
+    golden_usage: Answer<Vec<GoldenUsage>>,
+    delete_golden: Answer<()>,
     computers: Answer<Vec<HostComputer>>,
     computer: Answer<HostComputer>,
     create: Answer<HostComputer>,
@@ -57,6 +59,8 @@ enum Call {
     SetHostLimits(HostLimits),
     Goldens,
     BuildGolden(GoldenKey),
+    GoldenUsage,
+    DeleteGolden(GoldenKey),
     Computers,
     Computer(ComputerId),
     Create(ComputerId, CreateComputer),
@@ -110,6 +114,14 @@ impl HostControl for Agent {
 
     async fn build_golden(&self, key: GoldenKey) -> Result<GoldenImage, ErrorResponse> {
         self.answer(Call::BuildGolden(key), &self.build_golden)
+    }
+
+    async fn golden_usage(&self) -> Result<Vec<GoldenUsage>, ErrorResponse> {
+        self.answer(Call::GoldenUsage, &self.golden_usage)
+    }
+
+    async fn delete_golden(&self, key: GoldenKey) -> Result<(), ErrorResponse> {
+        self.answer(Call::DeleteGolden(key), &self.delete_golden)
     }
 
     async fn images(&self) -> Result<Vec<StagedImage>, ErrorResponse> {
@@ -745,6 +757,60 @@ async fn goldens_are_asked_for_in_the_shape_new_computers_are_restored_in() {
         .filter(|call| matches!(call, Call::BuildGolden(_)))
         .collect();
     assert_eq!(builds, vec![Call::BuildGolden(key)]);
+}
+
+#[tokio::test]
+async fn goldens_report_their_dependents_and_a_golden_in_use_is_kept_not_failed() {
+    use hosted_runtimes_core::image_upgrade::{
+        GoldenDeletion, GoldenState, HostGolden, HostImages,
+    };
+
+    let key = GoldenKey {
+        image: GuestImage::try_new("macro-box/2026-11-17").unwrap(),
+        vcpus: 4,
+        memory_mib: 8192,
+    };
+    let golden = HostGolden {
+        image: key.image.clone(),
+        vcpus: key.vcpus,
+        memory_mib: key.memory_mib,
+        state: GoldenState::Building,
+        clones: 2,
+        computers: 1,
+    };
+    let (listing, _) = serve(Agent {
+        golden_usage: Some(Ok(vec![GoldenUsage {
+            key: key.clone(),
+            state: HostGoldenState::Building,
+            clones: 2,
+            computers: 1,
+        }])),
+        delete_golden: Some(Ok(())),
+        ..Default::default()
+    })
+    .await;
+    let (in_use, in_use_agent) = serve(Agent {
+        delete_golden: Some(Err(ErrorCode::GoldenInUse)),
+        ..Default::default()
+    })
+    .await;
+    let (failing, _) = serve(Agent {
+        delete_golden: Some(Err(ErrorCode::Internal)),
+        ..Default::default()
+    })
+    .await;
+
+    assert_eq!(listing.goldens().await.unwrap(), vec![golden.clone()]);
+    assert_eq!(
+        listing.delete_golden(&golden).await.unwrap(),
+        GoldenDeletion::Deleted
+    );
+    assert_eq!(
+        in_use.delete_golden(&golden).await.unwrap(),
+        GoldenDeletion::InUse
+    );
+    assert_eq!(in_use_agent.calls(), vec![Call::DeleteGolden(key)]);
+    assert!(failing.delete_golden(&golden).await.is_err());
 }
 
 /// The one program the agent ran.
