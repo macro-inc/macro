@@ -47,7 +47,7 @@ pub struct PresentationReadQuery {
     /// 1-based slide numbers to read; omit for the whole deck.
     #[serde(default, rename = "slide")]
     #[param(style = Form, explode)]
-    pub slides: Vec<u32>,
+    pub slides: Vec<SlideNumber>,
 }
 
 /// A presentation described as text.
@@ -67,8 +67,9 @@ pub struct PresentationEditRequest {
     pub operations: Vec<EditOp>,
     /// The version the operations were planned on (a structured read's
     /// `version`). Given, the edit applies only while it is the latest
-    /// version (409 otherwise, nothing saved); omitted, an edit raced by
-    /// another save is applied again to the newer version.
+    /// version: an older one answers 409 and a version that does not exist
+    /// yet 400, nothing saved. Omitted, an edit raced by another save is
+    /// applied again to the newer version.
     #[serde(default)]
     pub expected_version: Option<i64>,
 }
@@ -307,8 +308,13 @@ pub async fn read_presentation_handler<
 ) -> Result<Json<PresentationDescription>, DocumentRejection<DocumentError>> {
     let result: Result<_, DocumentError> = async {
         ensure_presentation(&document)?;
-        let slides: Option<Vec<usize>> = (!query.slides.is_empty())
-            .then(|| query.slides.iter().map(|&slide| slide as usize).collect());
+        let slides: Option<Vec<usize>> = (!query.slides.is_empty()).then(|| {
+            query
+                .slides
+                .iter()
+                .map(|slide| slide.get() as usize)
+                .collect()
+        });
         let content = state
             .presentations
             .read(access.entity_access_receipt, slides.as_deref())
@@ -343,7 +349,8 @@ pub async fn read_presentation_handler<
         (status = 500, body = model_error_response::ErrorResponse)
     )
 )]
-#[tracing::instrument(skip_all, fields(document_id = %document.document_id, slides = query.slides.len()), err)]
+// No `err`: the error's text can quote the deck; the service logs its kind.
+#[tracing::instrument(skip_all, fields(document_id = %document.document_id, slides = query.slides.len()))]
 pub async fn read_presentation_structure_handler<
     T: DocumentService,
     Svc: EntityAccessService,
@@ -359,8 +366,13 @@ pub async fn read_presentation_structure_handler<
 ) -> Result<Json<PresentationStructure>, DocumentRejection<DocumentError>> {
     let result: Result<_, DocumentError> = async {
         ensure_presentation(&document)?;
-        let slides: Option<Vec<usize>> = (!query.slides.is_empty())
-            .then(|| query.slides.iter().map(|&slide| slide as usize).collect());
+        let slides: Option<Vec<usize>> = (!query.slides.is_empty()).then(|| {
+            query
+                .slides
+                .iter()
+                .map(|slide| slide.get() as usize)
+                .collect()
+        });
         state
             .presentations
             .structure(access.entity_access_receipt, slides.as_deref())
@@ -384,7 +396,7 @@ pub async fn read_presentation_structure_handler<
     request_body = PresentationEditRequest,
     responses(
         (status = 200, body = PresentationEdited),
-        (status = 400, description = "Not a PowerPoint presentation, a batch outside 1 to 100 operations, or an operation the deck rejected; nothing was saved", body = model_error_response::ErrorResponse),
+        (status = 400, description = "Not a PowerPoint presentation, a batch outside 1 to 100 operations, an operation the deck rejected, or an `expectedVersion` that does not exist yet; nothing was saved", body = model_error_response::ErrorResponse),
         (status = 401, description = "Authentication required"),
         (status = 403, description = "Document edit access denied"),
         (status = 404, description = "Document not found"),

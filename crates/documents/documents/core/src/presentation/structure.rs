@@ -58,7 +58,7 @@ pub struct LayoutStructure {
 #[serde(rename_all = "camelCase")]
 pub struct ThemeStructure {
     /// Color slots (`dk1`, `lt1`, `accent1`...) and their `#RRGGBB` values.
-    pub colors: Vec<ThemeColor>,
+    pub colors: Vec<ThemeColorStructure>,
     /// Heading typeface.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub heading_font: Option<String>,
@@ -71,7 +71,7 @@ pub struct ThemeStructure {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
-pub struct ThemeColor {
+pub struct ThemeColorStructure {
     /// Slot name (`accent1`).
     pub name: String,
     /// `#RRGGBB`.
@@ -363,7 +363,7 @@ fn theme(deck: &DeckOutline) -> ThemeStructure {
         colors: deck
             .theme_colors
             .iter()
-            .map(|(name, value)| ThemeColor {
+            .map(|(name, value)| ThemeColorStructure {
                 name: name.clone(),
                 value: value.clone(),
             })

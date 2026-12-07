@@ -1845,10 +1845,12 @@ Code Mode programs work on a deck through `macro.documents.presentation(document
 (also what `macro.documents.createPresentation({ name })` returns): `read({ slides? })`
 returns structured data from `GET /documents/{id}/presentation/structure`: the
 `version`, layouts with their placeholder types, theme, and each slide's shapes
-with the ids edit operations take. A read over 60,000 bytes is refused (400) with
-the slide ranges to read separately. `applyEdits(operations, { expectedVersion? })`
+with the ids edit operations take. A read of several slides over 60,000 bytes is
+refused (400) with the slide ranges to read separately; one slide is always
+returned, however large. `applyEdits(operations, { expectedVersion? })`
 posts to `/presentation/edits` and returns the new `version` and `created` ids;
-with `expectedVersion`, a newer version answers 409 and saves nothing. `describe()`
+with `expectedVersion`, a newer saved version answers 409 and a version that does
+not exist yet 400; neither saves anything. `describe()`
 is the text description, `render({ slides })` the PNGs, and `copyEdited(name, …)`
 an edited copy.
 
