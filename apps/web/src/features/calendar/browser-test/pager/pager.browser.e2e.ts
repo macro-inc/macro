@@ -131,6 +131,82 @@ test('Next, Previous and Today right after opening land on a built page', async 
   await expect(builtPages(page)).toHaveCount(4);
 });
 
+const viewButton = (page: Page, name: string) =>
+  page.getByRole('button', { name, exact: true });
+const hourScroller = (frame: Locator) =>
+  frame.locator('.fc-timegrid .fc-scroller-harness-liquid > .fc-scroller');
+
+test('changing the view builds only the visible page, on the date shown', async ({
+  page,
+}) => {
+  await open(page, 'idle=held');
+  for (let built = 1; built <= 7; built += 1)
+    expect(await runIdle(page)).toBe(true);
+  await expect(builtPages(page)).toHaveCount(7);
+  for (const date of ['2030-01-06', '2030-01-13']) {
+    await page.getByRole('button', { name: 'Next' }).click();
+    await expect.poll(() => firstDate(activePage(page))).toBe(date);
+  }
+
+  // Two weeks on from Wednesday 2 January 2030.
+  for (const [view, grid, date] of [
+    ['day', '.fc-timeGridDay-view', '2030-01-16'],
+    ['month', '.fc-dayGridMonth-view', '2029-12-30'],
+    ['week', '.fc-timeGridWeek-view', '2030-01-13'],
+  ]) {
+    await viewButton(page, view).click();
+    await expect(activePage(page).locator(grid)).toBeVisible();
+    expect(await firstDate(activePage(page))).toBe(date);
+    await expect(builtPages(page)).toHaveCount(1);
+  }
+
+  // The others follow in idle time, in the new view.
+  expect(await runIdle(page)).toBe(true);
+  await expect(
+    page.locator('.snap-pager-page .fc-timeGridWeek-view')
+  ).toHaveCount(2);
+});
+
+test('a page turn right after changing the view lands on a built page', async ({
+  page,
+}) => {
+  await open(page, 'idle=held');
+  await sampleFrames(page);
+
+  await viewButton(page, 'month').click();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect.poll(() => firstDate(activePage(page))).toBe('2030-01-27');
+  await expect(activePage(page).locator('.fc-dayGridMonth-view')).toBeVisible();
+  await page.getByRole('button', { name: 'Previous' }).click();
+  await expect.poll(() => firstDate(activePage(page))).toBe('2029-12-30');
+
+  await expectNoBlankFrames(page);
+  await expect(builtPages(page)).toHaveCount(2);
+});
+
+test('the hour scrolled to survives a view change', async ({ page }) => {
+  await open(page, '');
+  await hourScroller(activePage(page)).evaluate((scroller) => {
+    scroller.scrollTop = 300;
+    scroller.dispatchEvent(new Event('scroll'));
+  });
+
+  await viewButton(page, 'day').click();
+  await expect
+    .poll(() =>
+      hourScroller(activePage(page)).evaluate((scroller) => scroller.scrollTop)
+    )
+    .toBe(300);
+  await viewButton(page, 'month').click();
+  await expect(activePage(page).locator('.fc-dayGridMonth-view')).toBeVisible();
+  await viewButton(page, 'week').click();
+  await expect
+    .poll(() =>
+      hourScroller(activePage(page)).evaluate((scroller) => scroller.scrollTop)
+    )
+    .toBe(300);
+});
+
 test.describe('on a phone', () => {
   test.use({
     viewport: { width: 390, height: 844 },
