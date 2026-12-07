@@ -33,6 +33,7 @@ Layers: core, inbound, outbound
   CRM denial removes only team grants.
 - Access checks never follow merged CRM ids (`crm_company_aliases`/`crm_contact_aliases`):
   call `current_entity_id` before authorization and writes; wrappers delegate both lookups.
+  Old-id activity rows go through `visible_crm_history`.
 - Fence grant checks by attachment thread or parent document and shared/fresh
   channel-source lookups by viewer row; preserve fences and timeouts for team-bot
   CRM, pipeline, and `queries/share_provenance/` lookups against stale statistics.
