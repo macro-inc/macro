@@ -1,0 +1,41 @@
+packages/sdk/src/coverage/skipped.ts
+  s_2a3e5fa0ce1a19::t_c1f1bc37d6db86 213
+apps/web/src/lib/service-clients/service-cognition/client.ts
+  s_2a3e5fa0ce1a19::t_e213660a9c2ce1 27-28,215-218,220,222
+apps/web/src/lib/queries/connectors/callback.ts
+  s_2a3e5fa0ce1a19::t_e25122049ed1a4 23-24,39-40
+apps/web/src/lib/service-clients/service-cognition/generated/client.ts
+  s_2a3e5fa0ce1a19::t_4c8e4c08528514 21-22,1420-1495,1721-1724
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/connectCallbackRequest.ts
+  s_2a3e5fa0ce1a19::t_60ebda7e3c4294 1-24
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/connectCallbackRequestCode.ts
+  s_2a3e5fa0ce1a19::t_bf3b0d1b714ffe 8-11
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/connectCallbackRequestError.ts
+  s_2a3e5fa0ce1a19::t_c5a60bc7401f38 8-11
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/connectCallbackResponse.ts
+  s_2a3e5fa0ce1a19::t_a0c78585618b5d 1-19
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/connectCallbackResponseAccount.ts
+  s_2a3e5fa0ce1a19::t_19bb92a1ba7d5d 9,11
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/connectCallbackResponseConnector.ts
+  s_2a3e5fa0ce1a19::t_2222aa6ed4c9cd 1-9
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/index.ts
+  s_2a3e5fa0ce1a19::t_30c1697fb0a873 105-110
+apps/web/src/lib/service-clients/service-cognition/openapi.json
+  s_2a3e5fa0ce1a19::t_6cb1a3e8b79d88 1214-1282,1535,1599,3736,5005,5007-5008,5010-5022,5024-5035,5037-5048,5050
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6a470c56f79de900ce86e383b7cf47e4a6b14260",
+  "prompts": {},
+  "sessions": {
+    "s_2a3e5fa0ce1a19": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d5935845-3f33-4ef1-b990-2d178f7d49e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
