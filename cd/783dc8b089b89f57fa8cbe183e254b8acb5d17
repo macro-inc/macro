@@ -1,0 +1,23 @@
+packages/sdk/src/entities/agents/agent.ts
+  s_8a8b73a8233ad7::t_5fbd110c62a457 81
+deny.toml
+  s_8a8b73a8233ad7::t_5fbd110c62a457 235
+tooling/just/rust.just
+  s_8a8b73a8233ad7::t_5fbd110c62a457 57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cd783dc8b089b89f57fa8cbe183e254b8acb5d17",
+  "prompts": {},
+  "sessions": {
+    "s_8a8b73a8233ad7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8fdd3a31-31ce-4d8c-8c1f-b98f4f977c75",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
