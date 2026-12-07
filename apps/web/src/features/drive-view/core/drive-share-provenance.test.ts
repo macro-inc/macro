@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   type DriveShareProvenance,
+  driveShareProvenanceChip,
   driveShareProvenanceKey,
   driveShareScopeFromFacet,
   isDirectShareProvenance,
@@ -59,6 +60,61 @@ describe('drive-share-provenance', () => {
     expect(matchesDriveShareScope('team_or_channel', dm)).toBe(false);
     expect(matchesDriveShareScope('direct', undefined, false)).toBe(false);
     expect(matchesDriveShareScope('direct', undefined, true)).toBe(true);
+  });
+
+  it('shows a chip only for a direct share, a named channel, or a team', () => {
+    expect(driveShareProvenanceChip(makeProv('1', 'direct'))).toEqual({
+      kind: 'direct',
+    });
+    expect(
+      driveShareProvenanceChip(
+        makeProv('2', 'channel', { channelId: 'c', channelName: ' design ' })
+      )
+    ).toEqual({ kind: 'channel', name: 'design' });
+    expect(
+      driveShareProvenanceChip(makeProv('3', 'team', { teamName: 'Core' }))
+    ).toEqual({ kind: 'team', name: 'Core' });
+    expect(
+      driveShareProvenanceChip(makeProv('4', 'team', { teamName: null }))
+    ).toEqual({ kind: 'team', name: undefined });
+
+    // A direct message (also what an item shared both in a DM and a channel
+    // resolves to) and a group chat, a channel with no name, show none.
+    expect(
+      driveShareProvenanceChip(makeProv('5', 'dm', { channelId: 'd' }))
+    ).toBe(undefined);
+    expect(
+      driveShareProvenanceChip(
+        makeProv('6', 'channel', { channelId: 'g', channelName: null })
+      )
+    ).toBe(undefined);
+    expect(
+      driveShareProvenanceChip(
+        makeProv('7', 'channel', { channelId: 'g', channelName: '  ' })
+      )
+    ).toBe(undefined);
+    expect(driveShareProvenanceChip(undefined)).toBe(undefined);
+
+    // A kind this client doesn't know yet shows no chip instead of throwing.
+    const fromNewerServer: DriveShareProvenance = JSON.parse(
+      '{"entityType":"document","entityId":"8","kind":"group_dm"}'
+    );
+    expect(driveShareProvenanceChip(fromNewerServer)).toBe(undefined);
+  });
+
+  it('keeps chipless direct messages and group chats in their share sources', () => {
+    const dm = makeProv('1', 'dm', { channelId: 'd' });
+    const groupChat = makeProv('2', 'channel', { channelId: 'g' });
+    expect(matchesDriveShareScope('direct', dm)).toBe(true);
+    expect(matchesDriveShareScope('team_or_channel', groupChat)).toBe(true);
+    expect(
+      partitionSharedByProvenance([dm, groupChat], (item) => item).groups.map(
+        (group) => [group.bucket, group.items.map((item) => item.entityId)]
+      )
+    ).toEqual([
+      ['direct', ['1']],
+      ['team_or_channel', ['2']],
+    ]);
   });
 
   it('partitions shared items into Shared directly and Team & Channels sections', () => {

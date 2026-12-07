@@ -72,6 +72,24 @@ impl EntityPropertyWriter for Writer {
         unreachable!()
     }
 
+    async fn set_task_property(
+        &self,
+        _: Uuid,
+        _: Uuid,
+        _: Option<SetPropertyValue>,
+    ) -> Result<properties_core::model::EntityPropertyMutation, Report> {
+        unreachable!()
+    }
+
+    async fn apply_task_dependency_delta(
+        &self,
+        _: Uuid,
+        _: Uuid,
+        _: properties_core::model::TaskDependencyDelta,
+    ) -> Result<properties_core::model::EntityPropertyMutation, Report> {
+        unreachable!()
+    }
+
     async fn update_entity_property_options(
         &self,
         _: ModelEntityType,

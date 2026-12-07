@@ -9,8 +9,15 @@ import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.
 import { raceTimeout, until } from '@solid-primitives/promise';
 import { createSignal } from 'solid-js';
 import type { SoupRow } from '../create-soup-state';
+import { removeTrashedEmailsFromHistory } from '../email-trash-history';
 import { restoreSoupFocus, trashEmails, undoTrashWithNotice } from '../utils';
 import type { EntityActionListState } from './entity-action-context';
+
+type TrashedEmailThreads = {
+  handle: ReturnType<typeof trashEmails>;
+  /** The threads are back (Undo, or a failed Trash): the browser's Back and Forward reach them again. */
+  releaseHistory: () => void;
+};
 
 /**
  * Move email threads to Trash and drop them from split history.
@@ -19,27 +26,22 @@ import type { EntityActionListState } from './entity-action-context';
  * cannot delete them at all, and the TRASH label is reversible, so the Undo
  * toast is the safety net the modal gives everything else.
  */
-function trashEmailThreads(emails: EmailEntity[]) {
+function trashEmailThreads(emails: EmailEntity[]): TrashedEmailThreads {
   const handle = trashEmails(
     emails.map((email) => ({ id: email.id, linkId: email.linkId }))
   );
+  const releaseHistory = removeTrashedEmailsFromHistory(
+    emails.map(({ id }) => id)
+  );
 
-  const splitManager = globalSplitManager();
-  if (splitManager) {
-    const entityIdSet = new Set(emails.map(({ id }) => id));
-    globalRemoveFromSplitHistory(splitManager, (entry) =>
-      entityIdSet.has(entry.id)
-    );
-  }
-
-  return handle;
+  return { handle, releaseHistory };
 }
 
 /** How long the list waits for the row after the restore settles. */
 const RESTORED_ROW_WAIT_MS = 5_000;
 
 function reportTrashedEmails(
-  handle: ReturnType<typeof trashEmails>,
+  { handle, releaseHistory }: TrashedEmailThreads,
   count: number,
   /** Takes over confirming the Undo, including any replay the cursor waits for. */
   onUndo?: (undone: Promise<void>, ready: () => Promise<boolean>) => void
@@ -64,6 +66,7 @@ function reportTrashedEmails(
             const undone = undoTrashWithNotice(handle, {
               restored: () => {
                 restored = true;
+                releaseHistory();
                 if (!onUndo)
                   toast.success(t('entityActions.toastRestoredFromTrash'));
               },
@@ -88,6 +91,8 @@ function reportTrashedEmails(
 
   // Surface background API failures
   handle.done.catch(() => {
+    // A failed Trash puts the threads back, as Undo does.
+    releaseHistory();
     toast.failure(t('entityActions.toastMoveToTrashFailed'));
   });
 }
@@ -388,7 +393,7 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
       const restoreRowId =
         (focusedBefore && soup.items.get(focusedBefore)?.id) ??
         soup.items.get(emailEntities[0].id)?.id;
-      const handle = trashEmailThreads(emailEntities);
+      const trashed = trashEmailThreads(emailEntities);
 
       soup.selection.clear();
       const next = nextSurvivingRow([...trashedIds]);
@@ -398,7 +403,7 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
       const leftOnRowId = soup.focus.id();
       const isCurrentList = listFocusGuard(soup);
 
-      reportTrashedEmails(handle, emailEntities.length, (_undone, ready) =>
+      reportTrashedEmails(trashed, emailEntities.length, (_undone, ready) =>
         fireAndForget(
           confirmUndoInList(
             soup,

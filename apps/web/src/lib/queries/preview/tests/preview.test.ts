@@ -58,6 +58,7 @@ const {
   setPreviewName,
   setPreviewOnCreate,
   useItemIdentity,
+  useItemIdentityQuery,
   useItemPreview,
   useItemRawName,
 } = await import('../preview');
@@ -217,6 +218,48 @@ describe('preview transport facade', () => {
         loading: false,
       });
       expect(identity()).toBeUndefined();
+      dispose();
+    });
+  });
+
+  it('retains explicit denial and deletion while live identity titles change', () => {
+    createRoot((dispose) => {
+      const [data, setData] = createSignal<PreviewItem | undefined>();
+      const [fallback, setFallback] = createSignal(false);
+      createGraphqlItemPreviewQueryMock.mockReturnValue({
+        data,
+        shouldFallback: fallback,
+      });
+      const identity = useItemIdentityQuery(() => ({
+        id: 'doc-1',
+        type: 'document',
+      }));
+      expect(identity.data()).toBeUndefined();
+      setData({ id: 'doc-1', type: 'document', loading: true });
+      expect(identity.data()).toEqual({
+        id: 'doc-1',
+        type: 'document',
+        loading: true,
+      });
+      setData(preview);
+      expect(identity.data()).toMatchObject({ name: 'Document' });
+      setData({ ...preview, name: 'Renamed' });
+      expect(identity.data()).toMatchObject({ name: 'Renamed' });
+      setData({ ...preview, name: '' });
+      expect(identity.data()).toMatchObject({ name: '' });
+      for (const access of ['no_access', 'does_not_exist'] as const) {
+        setData({ id: 'doc-1', type: 'document', access, loading: false });
+        expect(identity.data()).toEqual({
+          id: 'doc-1',
+          type: 'document',
+          access,
+          loading: false,
+        });
+      }
+      setData(undefined);
+      expect(identity.data()).toBeUndefined();
+      setFallback(true);
+      expect(identity.data()).toBeUndefined();
       dispose();
     });
   });

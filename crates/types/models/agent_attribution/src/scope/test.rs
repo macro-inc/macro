@@ -27,6 +27,8 @@ fn a_generation_session_reads_and_writes_only_its_own_tools() {
     }
     for (method, path) in [
         ("POST", "/email/messages"),
+        ("POST", "/email/agent-mailbox/expectations"),
+        ("POST", "/email/agent-mailbox/me/snapshots"),
         ("POST", "/email/drafts/01a1/transfer"),
         ("DELETE", "/email/drafts/01a1"),
         ("POST", "/suggestions/01a1/accept"),
@@ -182,6 +184,7 @@ fn a_run_that_sends_nothing_reaches_nobody() {
         ("POST", "/dss/search"),
         ("PATCH", "/email/threads/01a1/archived"),
         ("PATCH", "/email/links/01a1/imap/settings"),
+        ("POST", "/email/agent-mailbox/expectations"),
         // Presenting a review asks the person; removing a queued prompt
         // starts nothing.
         ("POST", "/agent-harness/agent-sessions/01a1/reviews"),
@@ -191,9 +194,11 @@ fn a_run_that_sends_nothing_reaches_nobody() {
     }
     for (method, path) in [
         ("POST", "/email/messages"),
+        ("POST", "/email/agent-mailbox/me/snapshots"),
         ("POST", "/email/links/imap"),
         ("POST", "/email/links/imap/discover"),
         ("POST", "/email/v1/email/links/imap/discover"),
+        ("POST", "/call/record/01a1/recording/resume"),
         ("POST", "/cognition/email/send-confirmed"),
         // Booking changes the guest or host hears of.
         ("POST", "/calendar/scheduling/bookings/01a1/approve"),
@@ -340,6 +345,8 @@ fn a_dry_run_reads_and_writes_nothing() {
     }
     for (method, path) in [
         ("POST", "/email/messages"),
+        ("POST", "/email/agent-mailbox/expectations"),
+        ("POST", "/email/agent-mailbox/me/snapshots"),
         ("POST", "/email/drafts"),
         ("DELETE", "/email/drafts/01a1"),
         ("PUT", "/email/drafts/scheduled/01a1"),

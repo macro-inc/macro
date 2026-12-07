@@ -293,7 +293,8 @@ export function RoutineRowMenu(props: ParentProps<RoutineRowMenuProps>) {
 
 /**
  * The same actions as the row's right-click menu, behind a "…" button for a
- * routine card. It shows on the card's hover or focus, and stays while open.
+ * routine card. It is always visible on touch and appears on hover or focus
+ * with a pointer.
  */
 export function RoutineRowMenuButton(
   props: RoutineRowMenuProps & { actions: RoutineRowMenuActions }
@@ -305,7 +306,7 @@ export function RoutineRowMenuButton(
         variant="ghost"
         size="icon-xs"
         aria-label={t('routinesList.moreFor', { name: props.row.name })}
-        class="opacity-0 group-hover/routine-card:opacity-100 focus-visible:opacity-100 data-expanded:opacity-100"
+        class="not-touch:opacity-0 group-hover/routine-card:opacity-100 focus-visible:opacity-100 data-expanded:opacity-100"
         onClick={(event: MouseEvent) => event.stopPropagation()}
       >
         <DotsThreeIcon class="size-4" />

@@ -31,6 +31,7 @@ import type {
 } from '@property/types';
 import { isDateProperty } from '@property/utils';
 import { type DateField, dateFieldOf } from '@property/utils/start-due';
+import { TaskDependencyPills } from '@property/views/task-dependency-pills';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { isTemporaryGraphqlProperty } from '@queries/properties/graphql-optimistic';
 import { useTagsQuery } from '@queries/properties/tags';
@@ -261,6 +262,22 @@ export function InlineTaskProperties() {
             class={documentKind === 'task' ? 'touch:min-h-9' : undefined}
             showAddButton={documentKind === 'document' && canEdit()}
           />
+          <Show
+            when={
+              documentKind === 'task' &&
+              !inlineProperties().some(
+                (property) =>
+                  property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS
+              )
+            }
+          >
+            <TaskDependencyPills
+              taskId={blockId}
+              properties={properties}
+              canEdit={canEdit()}
+              onSave={saveOne}
+            />
+          </Show>
           {/* A placeholder keeps its chip, and a pick in it, when saving assigns its ID. */}
           <Key each={inlineProperties()} by="propertyDefinitionId">
             {(property) => {
@@ -269,27 +286,43 @@ export function InlineTaskProperties() {
                 untrack(() => property().propertyDefinitionId)
               );
               return (
-                <InlinePropertyValue
-                  property={property()}
-                  entityId={blockId}
-                  showLabel={
-                    (documentKind === 'task' &&
+                <>
+                  <InlinePropertyValue
+                    property={property()}
+                    entityId={blockId}
+                    showLabel={
+                      (documentKind === 'task' &&
+                        property().propertyDefinitionId ===
+                          SYSTEM_PROPERTY_IDS.DUE_DATE) ||
+                      datePrefix(property())
+                        ? false
+                        : undefined
+                    }
+                    canManage={
+                      !property().propertyId.startsWith('pending:') ||
+                      defaultDefinitionIds().includes(
+                        property().propertyDefinitionId
+                      ) ||
+                      !!datePrefix(property())
+                    }
+                    editor={editor}
+                    prefix={datePrefix(property())}
+                  />
+                  <Show
+                    when={
+                      documentKind === 'task' &&
                       property().propertyDefinitionId ===
-                        SYSTEM_PROPERTY_IDS.DUE_DATE) ||
-                    datePrefix(property())
-                      ? false
-                      : undefined
-                  }
-                  canManage={
-                    !property().propertyId.startsWith('pending:') ||
-                    defaultDefinitionIds().includes(
-                      property().propertyDefinitionId
-                    ) ||
-                    !!datePrefix(property())
-                  }
-                  editor={editor}
-                  prefix={datePrefix(property())}
-                />
+                        SYSTEM_PROPERTY_IDS.STATUS
+                    }
+                  >
+                    <TaskDependencyPills
+                      taskId={blockId}
+                      properties={properties}
+                      canEdit={canEdit()}
+                      onSave={saveOne}
+                    />
+                  </Show>
+                </>
               );
             }}
           </Key>

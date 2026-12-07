@@ -17,6 +17,7 @@ import { toast } from '@core/component/Toast/Toast';
 import { enableDriveRedesign } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { createOpenTracker } from '@core/internal/open-tracker';
+import { getDisplayName, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   type KnownFolder,
@@ -395,6 +396,7 @@ function DriveComposition(props: { route: DriveRouteState }) {
           trash,
           host,
           agents,
+          userName: (userId) => getDisplayName(tryMacroId(userId)),
           shareProvenance,
           today,
           createFolderContents,

@@ -119,7 +119,7 @@ test('mail rated a high injection risk wakes no model and tells the owner what w
   await started?.turn;
   expect(wakes).toEqual([]);
   expect(told).toEqual([
-    "An email to my mailbox (message `in-risky`) was rated a high\nprompt-injection risk by the mail provider, so I didn't open it or act on\nit. It's in my Mail if you want to look at it.",
+    "An email to my mailbox was rated a high prompt-injection risk by the mail\nprovider, so I didn't open it or act on it. It's in my Mail if you want to\nlook at it.",
   ]);
   expect(spans).toEqual([
     {
@@ -204,6 +204,52 @@ test('a turn that told the owner itself gets no second DM', async () => {
   expect(told).toEqual([]);
 });
 
+test('a turn that asked its owner on an approval card gets no second DM about the same mail', async () => {
+  const { context, told, spans } = rig(memoryDisk(), {
+    sent: [
+      {
+        kind: 'approval',
+        channelId: ownerDm,
+        messageId: 'request-1',
+        at: '2026-12-01T10:10:09Z',
+      },
+    ],
+    said: 'Asked my owner before confirming the sign-up.',
+  });
+  await (await mailArrived(arrival, context))?.turn;
+  expect(told).toEqual([]);
+  expect(spans[0]?.attributes['mailbox.turn.unanswered']).toBe(false);
+});
+
+test("what the owner is told of mail names no message id, even where the agent's own words did", async () => {
+  const messageId = '710e2d63-5b1f-4c3e-9a40-7f2d8c1e6b55';
+  for (const [said, shown] of [
+    [
+      `Message \`${messageId}\` is a newsletter; I left it.`,
+      'This email is a newsletter; I left it.',
+    ],
+    [
+      `I left ${messageId}: it asked for nothing.`,
+      'I left this email: it asked for nothing.',
+    ],
+  ] as const) {
+    const { context, told } = rig(memoryDisk(), { said });
+    await (await mailArrived({ ...arrival, messageId }, context))?.turn;
+    expect(told).toEqual([
+      `An email came in to my mailbox and I didn't reply.\n${shown}`,
+    ]);
+  }
+  for (const options of [{ wakeFails: true }, {}]) {
+    const { context, told } = rig(memoryDisk(), options);
+    const mail = options.wakeFails
+      ? { ...arrival, messageId }
+      : { ...arrival, messageId, injectionRisk: 'high' as const };
+    await (await mailArrived(mail, context))?.turn;
+    expect(told).toHaveLength(1);
+    expect(told[0]).not.toContain(messageId);
+  }
+});
+
 test('a turn that answered nobody tells the owner what it made of the mail, not what the mail says', async () => {
   const { context, told } = rig(memoryDisk(), {
     sent: [
@@ -218,7 +264,7 @@ test('a turn that answered nobody tells the owner what it made of the mail, not 
   });
   await (await mailArrived(arrival, context))?.turn;
   expect(told).toEqual([
-    "An email to my mailbox (message `in-new`) came in and I didn't reply.\nI left it: it asked for nothing you need.",
+    "An email came in to my mailbox and I didn't reply.\nI left it: it asked for nothing you need.",
   ]);
 });
 
@@ -237,7 +283,7 @@ test('a turn that ended with no words still tells the owner', async () => {
   const { context, told } = rig(memoryDisk(), { said: '  ' });
   await (await mailArrived(arrival, context))?.turn;
   expect(told).toEqual([
-    "An email to my mailbox (message `in-new`) came in and I didn't reply.\nI had nothing to add.",
+    "An email came in to my mailbox and I didn't reply.\nI had nothing to add.",
   ]);
 });
 
@@ -245,7 +291,7 @@ test('a turn that failed tells the owner it failed, and the mail is handled', as
   const { context, told, spans, disk } = rig(memoryDisk(), { wakeFails: true });
   await (await mailArrived(arrival, context))?.turn;
   expect(told).toEqual([
-    "An email to my mailbox (message `in-new`) came in, but my run for it\nfailed, so I may not have read or answered it. It's in my Mail if you want to\nlook at it.",
+    "An email came in to my mailbox, but my run for it failed, so I may not have\nread or answered it. It's in my Mail if you want to look at it.",
   ]);
   expect(spans[0]?.attributes['mailbox.turn.result']).toBe('failed');
   expect(spans[0]?.attributes['mailbox.turn.notice']).toBe('sent');
@@ -457,8 +503,9 @@ test("the same arrivals and server events make the same turns: one per message, 
 
   expect(failures).toEqual([]);
   expect(wakes.map((wake) => wake.match(/`(m\d)`/)?.[1])).toEqual(['m2', 'm4']);
-  expect(told).toHaveLength(1);
-  expect(told[0]).toContain('`m3`');
+  expect(told).toEqual([
+    "An email to my mailbox was rated a high prompt-injection risk by the mail\nprovider, so I didn't open it or act on it. It's in my Mail if you want to\nlook at it.",
+  ]);
   expect(
     spans.map(({ attributes, parent }) => ({
       message: attributes['mailbox.message_id'],

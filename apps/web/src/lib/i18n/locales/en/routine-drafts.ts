@@ -1,4 +1,15 @@
 export default {
+  draftSection: 'Draft a routine',
+  describe: 'Describe your routine',
+  tryExample: 'Try “{{example}}”',
+  exampleMeetings: 'Every weekday at 9 AM, summarize today’s meetings',
+  exampleInvoices: 'When an invoice arrives, label it Finance',
+  exampleTasks: 'On Fridays, summarize my open tasks',
+  exampleMentions: 'When I’m mentioned in chat, create a follow-up task',
+  describePlaceholder:
+    'Describe what should happen, and when. “When an invoice arrives, label it Finance and make a task to pay it.”',
+  draftIt: 'Draft it',
+  draftingRequest: 'Drafting…',
   drafting: 'Drafting routine',
   draftingMany: { other: 'Drafting {{count}} routines' },
   findingNames: 'Looking up what it names',
