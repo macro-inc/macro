@@ -45,7 +45,11 @@ pub(crate) async fn read_at_startup<F: ServiceFeatureFlags>(flags: &F) -> bool {
         match flags.load_service(FLAG_CONTEXT).await {
             Ok(snapshot) => break snapshot.is_enabled(SOURCE_ITEMS_FLAG),
             Err(error) if attempt < ATTEMPTS => {
-                tracing::warn!(?error, attempt, "could not read the soup source_items flag; retrying");
+                tracing::warn!(
+                    ?error,
+                    attempt,
+                    "could not read the soup source_items flag; retrying"
+                );
                 tokio::time::sleep(RETRY_DELAY).await;
             }
             Err(error) => {
