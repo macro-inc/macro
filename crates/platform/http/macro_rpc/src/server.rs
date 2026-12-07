@@ -147,7 +147,10 @@ impl ServerBuilder {
         for descriptor_set in self.descriptor_sets {
             reflection = reflection.register_encoded_file_descriptor_set(descriptor_set);
         }
-        let (health, health_service) = tonic_health::server::health_reporter();
+        let health = tonic_health::server::HealthReporter::new();
+        let health_service = tonic_health::pb::health_server::HealthServer::new(DrainingHealth(
+            tonic_health::server::HealthService::from_health_reporter(health.clone()),
+        ));
         for service in &self.services {
             health
                 .set_service_status(*service, tonic_health::ServingStatus::Serving)
@@ -162,6 +165,38 @@ impl ServerBuilder {
             services: Arc::from(self.services),
             settings: self.settings,
         })
+    }
+}
+
+/// `grpc.health.v1`, its `Watch` streams ended at [`Draining`]: a watcher
+/// lasts as long as it wants, and a stop must not wait on it.
+struct DrainingHealth(tonic_health::server::HealthService);
+
+// `#[async_trait]`: tonic-health's generated trait is declared with it.
+#[tonic::async_trait]
+impl tonic_health::pb::health_server::Health for DrainingHealth {
+    async fn check(
+        &self,
+        request: tonic::Request<tonic_health::pb::HealthCheckRequest>,
+    ) -> Result<tonic::Response<tonic_health::pb::HealthCheckResponse>, tonic::Status> {
+        self.0.check(request).await
+    }
+
+    type WatchStream = futures::stream::BoxStream<
+        'static,
+        Result<tonic_health::pb::HealthCheckResponse, tonic::Status>,
+    >;
+
+    async fn watch(
+        &self,
+        request: tonic::Request<tonic_health::pb::HealthCheckRequest>,
+    ) -> Result<tonic::Response<Self::WatchStream>, tonic::Status> {
+        let draining = Draining::of(&request);
+        let statuses = self.0.watch(request).await?.into_inner();
+        let statuses = end_on_drain(statuses, draining, || {
+            tonic::Status::unavailable("the server is stopping")
+        });
+        Ok(tonic::Response::new(Box::pin(statuses)))
     }
 }
 

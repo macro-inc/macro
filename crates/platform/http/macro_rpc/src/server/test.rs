@@ -77,6 +77,37 @@ async fn a_connection_ends_once_shutdown_is_asked_and_nothing_is_in_flight() {
     assert!(tasks.is_empty());
 }
 
+#[tokio::test]
+async fn shutdown_ends_a_health_watch_instead_of_waiting_on_it() {
+    let server = ServerBuilder::new(ServerSettings::default())
+        .build()
+        .await
+        .unwrap();
+    let tasks = TaskTracker::new();
+    let shutdown = CancellationToken::new();
+    let mut health = HealthClient::new(connect(&server, &tasks, &shutdown).await);
+    let mut statuses = health
+        .watch(HealthCheckRequest {
+            service: String::new(),
+        })
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(
+        statuses.message().await.unwrap().unwrap().status(),
+        ServingStatus::Serving
+    );
+
+    shutdown.cancel();
+    tasks.close();
+    tokio::time::timeout(Duration::from_secs(10), tasks.wait())
+        .await
+        .unwrap();
+
+    let ended = statuses.message().await.unwrap_err();
+    assert_eq!(ended.code(), tonic::Code::Unavailable);
+}
+
 /// Whether a connection to a server with `settings` has ended once a
 /// minute has passed with nothing in flight.
 async fn ended_within_a_minute(settings: ServerSettings) -> bool {
