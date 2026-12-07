@@ -266,7 +266,10 @@ pairing_id = "00000000-0000-0000-0000-00000000000a"
         loaded.credentials.map(|credentials| credentials.token),
         Some("mhns_claimed".to_owned())
     );
-    assert_eq!(enrollment.pairing_id.as_uuid(), Uuid::from_u128(0xa));
+    assert_eq!(
+        enrollment.pairing_id().map(|pairing| pairing.as_uuid()),
+        Some(Uuid::from_u128(0xa))
+    );
 
     let host = FakeHost::default();
     own_like_parent(&config, &host).unwrap();
@@ -345,7 +348,7 @@ path = "/"
     let client = crate::outbound::pairing::PairingClient::new(&Config::load(&config).unwrap())
         .with_trace_parent(Some(parent.to_owned()));
     let status = client
-        .claim(enrollment().pairing_id, "mhds_secret")
+        .claim(enrollment().pairing_id().unwrap(), "mhds_secret")
         .await
         .unwrap();
     assert!(matches!(
@@ -580,69 +583,22 @@ pairing_id = "00000000-0000-0000-0000-00000000000a"
     );
 }
 
-/// The runtime updater reads the enrollment's bucket from a root file, as
-/// one line without the URL's trailing slash; an enrollment naming none
-/// removes it, so the updater keeps the deployed bucket.
+/// An agent's computer runs the teammate guest daemon: its enrollment has a
+/// guest secret and no pairing, so macrod claims nothing with it.
 #[tokio::test]
-async fn the_runtime_bucket_is_recorded_for_the_updater_and_removed_without_one() {
+async fn an_agent_computers_enrollment_is_not_macrods_to_claim() {
     let directory = tempfile::tempdir().expect("temp dir");
     let config = directory.path().join("macrod.toml");
-    // Already claimed, so enrolling needs no server.
-    std::fs::write(
-        &config,
-        r#"
-[macro]
-api_url = "http://127.0.0.1:9/agent-harness"
-storage_url = "http://127.0.0.1:9/dss"
+    let mut agent: serde_json::Value = serde_json::from_str(ENROLLMENT_JSON).unwrap();
+    let fields = agent.as_object_mut().unwrap();
+    fields.remove("pairing_id");
+    fields.remove("device_secret");
+    fields.insert("role".to_owned(), "agent".into());
+    fields.insert("guest_secret".to_owned(), "ab".repeat(32).into());
+    let agent: Enrollment = serde_json::from_value(agent).unwrap();
 
-[harness]
-command = "claude-code-acp"
+    let refused = ensure_credentials(&config, &agent).await.unwrap_err();
 
-[workspace]
-path = "/"
-
-[credentials]
-harness_id = "00000000-0000-0000-0000-0000000000a1"
-token = "mhns_claimed"
-pairing_id = "00000000-0000-0000-0000-00000000000a"
-"#,
-    )
-    .unwrap();
-    let source = directory.path().join("enrollment.json");
-    let marker = directory.path().join("var/lib/macrod/enrolled");
-    let recorded = directory.path().join("var/lib/macrod/runtime-bucket-url");
-    let options = || EnrollOptions {
-        from: EnrollmentSource::File(source.clone()),
-        config: config.clone(),
-        workspace: directory.path().join("work"),
-        agent: "claude-code".to_owned(),
-        root: directory.path().to_owned(),
-    };
-
-    let mut enrollment: serde_json::Value = serde_json::from_str(ENROLLMENT_JSON).unwrap();
-    enrollment["deployment"]["runtime_bucket_url"] =
-        "https://macro-nix-cache.s3.us-east-1.amazonaws.com/".into();
-    std::fs::write(&source, enrollment.to_string()).unwrap();
-    run_enroll_with_host(options(), &FakeHost::default(), |_| ())
-        .await
-        .unwrap();
-    assert_eq!(
-        std::fs::read_to_string(&recorded).unwrap(),
-        "https://macro-nix-cache.s3.us-east-1.amazonaws.com\n"
-    );
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        let mode = std::fs::metadata(&recorded).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o644);
-    }
-
-    // A newer generation from a control plane that names no bucket.
-    let mut enrollment: serde_json::Value = serde_json::from_str(ENROLLMENT_JSON).unwrap();
-    enrollment["generation"] = 2.into();
-    std::fs::write(&source, enrollment.to_string()).unwrap();
-    run_enroll_with_host(options(), &FakeHost::default(), |_| ())
-        .await
-        .unwrap();
-    assert!(marker.exists());
-    assert!(!recorded.exists());
+    assert!(refused.to_string().contains("runs no macrod"), "{refused}");
+    assert!(!config.exists());
 }

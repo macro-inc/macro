@@ -45,6 +45,19 @@ export function createUrl(options: {
       )
     );
 
+  /** Back and Forward pass over host entries showing `entryIds` until `showed`'s removal is released. */
+  const forgetFor = (
+    entryIds: readonly string[],
+    showed: (entry: Entry) => boolean
+  ) => {
+    if (entryIds.length === 0 || released.has(showed)) return;
+
+    const remember = history.forget?.(entryIds);
+    if (!remember) return;
+
+    remembers.set(showed, [...(remembers.get(showed) ?? []), remember]);
+  };
+
   const shownPanes = () =>
     untrack(panes.ids).flatMap((pane) => {
       const entry = untrack(() => panes.current(pane));
@@ -82,25 +95,31 @@ export function createUrl(options: {
     },
 
     /** Entries `showed`'s removal dropped from the panes' histories, which Back and Forward pass over. */
-    forget(entryIds: readonly string[], showed: (entry: Entry) => boolean) {
-      if (entryIds.length === 0 || released.has(showed)) return;
-
-      const remember = history.forget?.(entryIds);
-      if (!remember) return;
-
-      remembers.set(showed, [...(remembers.get(showed) ?? []), remember]);
-    },
+    forget: forgetFor,
 
     /**
-     * Until `release`, for the rest of the session, Back and Forward also pass
-     * over a host entry showing what `showed` matches under an id no pane
-     * holds: one the router's own Back rewrote, one from before a reload, or
-     * one of a closed pane.
+     * Until `release`, Back and Forward also pass over a host entry showing
+     * what `showed` matches under an id no pane holds: one the router's own
+     * Back rewrote, one from before a reload, or one of a closed pane. The
+     * host locations the tab has shown name most of them, and forgetting
+     * those keeps them passed over after later reloads; the rule covers the
+     * rest for the rest of the session.
      */
     passOverShowing(showed: (entry: Entry) => boolean) {
       if (released.has(showed) || removals.includes(showed)) return;
 
       removals = [...removals, showed].slice(-REMOVALS_LIMIT);
+
+      const shown = history.shown?.() ?? [];
+      if (shown.length === 0) return;
+
+      const held = heldIds();
+      const unheldShowing = shown.flatMap((location) =>
+        decodePanes(routes, location).panes.flatMap(({ entry }) =>
+          !held.has(entry.id) && showed(entry) ? [entry.id] : []
+        )
+      );
+      forgetFor([...new Set(unheldShowing)], showed);
     },
 
     /**

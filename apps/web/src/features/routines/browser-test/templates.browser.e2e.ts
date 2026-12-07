@@ -28,6 +28,24 @@ for (const device of DEVICES) {
       await expect(card.getByRole('button')).toHaveText(['Open routine']);
     });
 
+    test('New routine previews four templates and shows the rest on request', async ({
+      page,
+    }) => {
+      await page.goto(`${FIXTURE}?view=start`, { waitUntil: 'networkidle' });
+      const templates = page.getByRole('button', { name: /^Use template / });
+      await expect(templates).toHaveCount(4);
+      const toggle = page.getByRole('button', { name: 'Show all templates' });
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await toggle.click();
+      await expect(templates).toHaveCount(6);
+      await page
+        .getByRole('button', { name: 'Use template Chase stuck tasks' })
+        .click();
+      await expect(page.getByRole('status')).toHaveText('Chase stuck tasks');
+      await page.getByRole('button', { name: 'Show fewer templates' }).click();
+      await expect(templates).toHaveCount(4);
+    });
+
     test('a template opens with every value it couldn’t fill in required', async ({
       page,
     }) => {
@@ -187,3 +205,20 @@ for (const device of DEVICES) {
     });
   });
 }
+
+test.describe('phone draft controls', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test('keeps the floating New button out of the draft until it closes', async ({
+    page,
+  }) => {
+    await page.goto(`${FIXTURE}?stage=mapped&floatingNew`);
+    const create = page.getByRole('button', { name: 'Create routine' }).last();
+    await expect(create).toBeEnabled();
+    const newButton = page.getByRole('button', { name: 'New', exact: true });
+    await expect(newButton).toHaveCount(0);
+    await create.tap();
+    await expect(page.getByText('From a template')).toBeVisible();
+    await expect(newButton).toBeVisible();
+  });
+});

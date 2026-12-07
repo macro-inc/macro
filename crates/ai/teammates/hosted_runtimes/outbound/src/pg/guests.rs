@@ -365,6 +365,25 @@ impl PgComputerRepo {
         Ok(())
     }
 
+    pub(super) async fn guest_claim_made(
+        &self,
+        computer_id: ComputerId,
+        generation: EnrollmentGeneration,
+    ) -> Result<bool, PgComputerError> {
+        let claimed = sqlx::query_scalar!(
+            r#"
+            SELECT claimed_at IS NOT NULL AS "claimed!"
+            FROM hosted_runtime_guest_claim
+            WHERE computer_id = $1 AND generation = $2
+            "#,
+            computer_id.as_uuid(),
+            i64::from(generation.get()),
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(claimed.unwrap_or(false))
+    }
+
     pub(super) async fn revoke_guests(
         &self,
         computer_id: ComputerId,
