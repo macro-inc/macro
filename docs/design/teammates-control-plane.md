@@ -678,9 +678,8 @@ sign-ins and restarting the daemon.
   needed, and sends `agent.deliver` through `GuestCommands`
   (`AgentEnrollment::deliver_command` splits the browser network's key and
   addresses from the agent's file). An operator's redelivery answers whether the
-  guest installed it. The harness no longer sends macrod `ApplyAgent`; the
-  protocol message and macrod's handling stay for now (person computers' macrod
-  is untouched).
+  guest installed it. The harness no longer sends macrod `ApplyAgent`; step 9
+  removed the protocol message and macrod's handling.
 - **Runtime updates.** The operator's updates (the CLI's and the rollout's) go
   through `GuestSocketRuntimeUpdate` (`HostFleets::with_guest_commands`); the
   fleet-exec updater and its nom parser are gone, and so is DockerFleet's root
