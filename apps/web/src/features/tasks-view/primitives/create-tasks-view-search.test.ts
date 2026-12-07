@@ -695,7 +695,11 @@ it('saves the tree layout and its collapsed tasks in the entry snapshot and rest
     collapsedTaskIds: ['parent'],
   });
 
-  const blank = { ...state, layout: 'list' as const, collapsedTaskIds: [] };
+  const blank: TasksViewState = {
+    ...state,
+    layout: 'list',
+    collapsedTaskIds: [],
+  };
   const restore = (stored: unknown) => {
     entry = { [TASKS_ENTRY_STATE_KEY]: stored };
     return storages.reduce(
