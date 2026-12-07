@@ -333,6 +333,79 @@ fn sse_or_json(body: &[u8]) -> serde_json::Value {
     serde_json::from_str(json.trim()).unwrap_or_else(|e| panic!("not JSON-RPC ({e}): {text}"))
 }
 
+/// Disconnect deletes the connection whatever happened upstream, and its
+/// `connector.disconnect` span's `revoke` says what did: `revoked` (RFC 7009
+/// answered 200), `failed` (the authorization server refused the client,
+/// 401 `invalid_client`, as Todoist's and Atlassian's did), or
+/// `not_revocable` (nothing sent: no `revocation_endpoint`, or a
+/// `revoke_never` definition).
+pub async fn disconnect_reports_whether_the_grant_was_revoked_upstream(imp: &dyn Implementation) {
+    let never = {
+        let text = format!(
+            "{}hooks:\n  revoker: revoke_never\n",
+            include_str!("../../fixtures/modes/oauth_code.yaml")
+        );
+        let def = crate::defs::parse(&text).expect("oauth_code with revoke_never");
+        let resolved = crate::defs::resolve(&def, &[]).expect("resolves");
+        let mut mode = modes::oauth_code();
+        mode.profile = crate::Profile::from_def(&resolved).expect("a vendor plays it");
+        mode.def = Some(def);
+        mode.resolved = Some(resolved);
+        mode
+    };
+    let mut no_endpoint = modes::mcp_cimd();
+    no_endpoint.profile = no_endpoint.profile.mcp_revocation(false);
+    let cases: [(Mode, bool, &str); 5] = [
+        (modes::mcp_cimd(), false, "revoked"),
+        (modes::mcp_cimd(), true, "failed"),
+        (modes::oauth_pkce_rotating(), true, "failed"),
+        (no_endpoint, false, "not_revocable"),
+        (never, false, "not_revocable"),
+    ];
+    for (mode, refuse, want) in cases {
+        let world = world(imp, vec![mode.clone()]).await;
+        let ada = World::user("ada");
+        let conn = world.connect_ok(&ada, &mode, "alice").await;
+        let name = mode.profile.name.clone();
+        world.vendor.controls(&name).refuse_revocations(refuse);
+        let before = world.vendor.stats(&name);
+        let start = crate::canary::logs::len();
+        world
+            .service
+            .disconnect(&ada, &conn.id)
+            .await
+            .unwrap_or_else(|e| panic!("{} ({want}): disconnect: {e:?}", mode.name));
+        let got = disconnect_revoke(start);
+        assert_eq!(got.as_deref(), Some(want), "{} refuse={refuse}", mode.name);
+        let revoked = world.vendor.stats(&name).revocations - before.revocations;
+        assert_eq!(revoked, usize::from(want == "revoked"), "{}", mode.name);
+        assert_eq!(
+            world.service.get(&ada, &conn.id).await,
+            Err(Error::NotFound),
+            "{}: deleted whatever happened upstream",
+            mode.name
+        );
+        assert!(world.events.events().contains(&Event::Disconnected {
+            user: ada.clone(),
+            connection: conn.id.clone(),
+        }));
+        world.assert_no_canary_leaked();
+    }
+}
+
+/// The `revoke` this test's thread recorded on a `connector.disconnect`
+/// span since log line `start`.
+fn disconnect_revoke(start: usize) -> Option<String> {
+    let thread = format!("[{}]", std::thread::current().name().unwrap_or("?"));
+    crate::canary::logs::since(start)
+        .into_iter()
+        .filter(|l| l.starts_with(&thread) && l.contains("connector.disconnect recorded"))
+        .find_map(|l| {
+            l.split_whitespace()
+                .find_map(|w| w.strip_prefix("revoke=").map(str::to_owned))
+        })
+}
+
 /// The parent and its alias: the alias's vendor is the parent's.
 async fn alias_world(imp: &dyn Implementation) -> (World, Mode, Mode) {
     let world = world(

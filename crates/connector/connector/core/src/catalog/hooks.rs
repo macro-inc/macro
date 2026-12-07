@@ -26,7 +26,7 @@ use crate::model::{
 };
 use crate::ports::outbound::Transport;
 use crate::provider::{
-    Classify, ConnectMethod, Endpoints, Identify, Refresher, Revoker, Signer, Verdict,
+    Classify, ConnectMethod, Endpoints, Identify, Refresher, Revocation, Revoker, Signer, Verdict,
 };
 use crate::provider_def::{ConnectDef, ProviderDef};
 
@@ -290,11 +290,11 @@ fn access_of(c: &Credential) -> Option<&str> {
 }
 
 /// Sends a revocation; any 2xx is done, 5xx and 429 retry later.
-async fn send_revoke(http: &dyn Transport, req: http::Request<Bytes>) -> Result<()> {
+async fn send_revoke(http: &dyn Transport, req: http::Request<Bytes>) -> Result<Revocation> {
     let res = http.send(req).await?;
     let status = res.status();
     if status.is_success() {
-        Ok(())
+        Ok(Revocation::Revoked)
     } else if status.is_server_error() || status == http::StatusCode::TOO_MANY_REQUESTS {
         Err(Error::Unavailable)
     } else {
@@ -423,8 +423,13 @@ pub(crate) struct RevokeNever;
 
 #[async_trait]
 impl Revoker for RevokeNever {
-    async fn revoke(&self, _: &Credential, _: &ConnectionConfig, _: &dyn Transport) -> Result<()> {
-        Ok(())
+    async fn revoke(
+        &self,
+        _: &Credential,
+        _: &ConnectionConfig,
+        _: &dyn Transport,
+    ) -> Result<Revocation> {
+        Ok(Revocation::NotRevocable)
     }
 }
 
@@ -442,9 +447,9 @@ impl Revoker for BearerRevoke {
         c: &Credential,
         config: &ConnectionConfig,
         http: &dyn Transport,
-    ) -> Result<()> {
+    ) -> Result<Revocation> {
         let Some(access) = access_of(c) else {
-            return Ok(());
+            return Ok(Revocation::NotRevocable);
         };
         let req = http::Request::builder()
             .method(self.method.clone())
@@ -470,9 +475,9 @@ impl Revoker for JsonBasicRevoke {
         c: &Credential,
         config: &ConnectionConfig,
         http: &dyn Transport,
-    ) -> Result<()> {
+    ) -> Result<Revocation> {
         let Some(access) = access_of(c) else {
-            return Ok(());
+            return Ok(Revocation::NotRevocable);
         };
         let client = issuing(&self.clients, config)?;
         let secret = client.secret.as_ref().ok_or(Error::Unavailable)?;
@@ -505,9 +510,9 @@ impl Revoker for GithubRevoke {
         c: &Credential,
         config: &ConnectionConfig,
         http: &dyn Transport,
-    ) -> Result<()> {
+    ) -> Result<Revocation> {
         let Some(access) = access_of(c) else {
-            return Ok(());
+            return Ok(Revocation::NotRevocable);
         };
         let client = issuing(&self.clients, config)?;
         let secret = client.secret.as_ref().ok_or(Error::Unavailable)?;

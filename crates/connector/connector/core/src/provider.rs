@@ -121,6 +121,18 @@ pub trait Refresher: Send + Sync {
     ) -> Result<Refreshed>;
 }
 
+/// What a revoke came to, short of an error (a provider that refused or
+/// couldn't be reached is an `Err`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Revocation {
+    /// The provider ended the grant (or said it was already gone).
+    Revoked,
+    /// Nothing was sent: the provider offers no revocation, the grant is
+    /// shared and must outlive the connection, or the credential isn't one
+    /// a provider can revoke.
+    NotRevocable,
+}
+
 /// Ends a grant at the provider.
 #[async_trait]
 pub trait Revoker: Send + Sync {
@@ -129,7 +141,7 @@ pub trait Revoker: Send + Sync {
         c: &Credential,
         config: &ConnectionConfig,
         http: &dyn Transport,
-    ) -> Result<()>;
+    ) -> Result<Revocation>;
 }
 
 /// A provider, ready to use.

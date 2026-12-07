@@ -67,7 +67,7 @@ impl State {
             "/.well-known/oauth-authorization-server" if get => self.as_metadata(m),
             "/authorize" => wire::text(400, "this page is for a browser, not a server"),
             "/token" if post => self.token_endpoint(v, seen, &Vars::new(), &rules),
-            "/revoke" if post => self.revoke_endpoint(v, seen, &rules),
+            "/revoke" if post && m.revocation => self.revoke_endpoint(v, seen, &rules),
             "/register" if post && m.registration != McpRegistration::Cimd => {
                 self.register(v, seen)
             }
@@ -81,15 +81,17 @@ impl State {
             "issuer": m.issuer,
             "authorization_endpoint": m.endpoint("/authorize"),
             "token_endpoint": m.endpoint("/token"),
-            "revocation_endpoint": m.endpoint("/revoke"),
             "response_types_supported": ["code"],
             "grant_types_supported": ["authorization_code", "refresh_token"],
             "code_challenge_methods_supported": ["S256"],
             "token_endpoint_auth_methods_supported": methods,
-            "revocation_endpoint_auth_methods_supported": methods,
             "authorization_response_iss_parameter_supported": true,
             "scopes_supported": m.scopes,
         });
+        if m.revocation {
+            doc["revocation_endpoint"] = json!(m.endpoint("/revoke"));
+            doc["revocation_endpoint_auth_methods_supported"] = json!(methods);
+        }
         if m.registration != McpRegistration::Cimd {
             doc["registration_endpoint"] = json!(m.endpoint("/register"));
         }

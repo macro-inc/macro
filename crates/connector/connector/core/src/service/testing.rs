@@ -32,7 +32,7 @@ use crate::ports::outbound::{
 };
 use crate::provider::{
     Advance, Catalog, Classify, ConnectContext, ConnectMethod, Endpoints, Identify, Identity,
-    ProviderSpec, Refreshed, Refresher, Revoker, Signer, Upstream, Verdict,
+    ProviderSpec, Refreshed, Refresher, Revocation, Revoker, Signer, Upstream, Verdict,
 };
 
 pub const PROVIDER: &str = "acme";
@@ -705,7 +705,7 @@ impl Revoker for SharedRevoker {
         c: &Credential,
         config: &ConnectionConfig,
         _: &dyn Transport,
-    ) -> Result<()> {
+    ) -> Result<Revocation> {
         if self.0.fail.load(Ordering::SeqCst) {
             return Err(Error::Unavailable);
         }
@@ -714,7 +714,7 @@ impl Revoker for SharedRevoker {
             .lock()
             .unwrap()
             .push((access_of(c).unwrap_or_default().to_owned(), config.clone()));
-        Ok(())
+        Ok(Revocation::Revoked)
     }
 }
 

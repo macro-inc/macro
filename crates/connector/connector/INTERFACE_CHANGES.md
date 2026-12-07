@@ -47,3 +47,9 @@ with why. Only the project manager makes them.
   against 900 s) was refreshed on every round; with its lifetime known it
   is due at `min(horizon, lifetime / 2)` before expiry. Approved by the
   launch manager.
+- 2026-12-07: `provider::Revocation { Revoked, NotRevocable }`, and
+  `Revoker::revoke` returns `Result<Revocation>` (was `Result<()>`). Why:
+  disconnect recorded "revoked" when nothing was sent (`revoke_never`, an
+  MCP authorization server with no `revocation_endpoint`); its span now
+  says `revoked`, `not_revocable` or `failed`. Approved by the launch
+  manager.

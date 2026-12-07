@@ -56,6 +56,8 @@ pub(super) struct Vendor {
     /// Open MCP sessions by ID, and whether each has had
     /// `notifications/initialized`.
     pub(super) mcp_sessions: BTreeMap<String, bool>,
+    /// Revocation requests are refused ([`super::Controls::refuse_revocations`]).
+    pub(super) refuse_revocations: bool,
 }
 
 /// A registered OAuth client.
@@ -295,6 +297,7 @@ impl State {
             stats: Stats::default(),
             app_key,
             mcp_sessions: BTreeMap::new(),
+            refuse_revocations: false,
         });
         secrets
     }

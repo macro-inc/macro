@@ -20,7 +20,7 @@ use crate::model::{
     Result, Scope, Secret,
 };
 use crate::ports::outbound::{Clock, Transport};
-use crate::provider::{Refreshed, Refresher, Revoker};
+use crate::provider::{Refreshed, Refresher, Revocation, Revoker};
 
 const FORM: &str = "application/x-www-form-urlencoded";
 const JSON: &str = "application/json";
@@ -394,12 +394,12 @@ impl Revoker for Rfc7009 {
         c: &Credential,
         config: &ConnectionConfig,
         http: &dyn Transport,
-    ) -> Result<()> {
+    ) -> Result<Revocation> {
         let Credential::Token {
             access, refresh, ..
         } = c
         else {
-            return Ok(());
+            return Ok(Revocation::NotRevocable);
         };
         let (token, hint) = match refresh {
             Some(r) => (r, "refresh_token"),
@@ -410,7 +410,7 @@ impl Revoker for Rfc7009 {
         // 200 means revoked, or already invalid (RFC 7009 §2.2).
         let (status, json) = self.endpoint.send(&config.0, client, &params, http).await?;
         if status.is_success() {
-            return Ok(());
+            return Ok(Revocation::Revoked);
         }
         let error = json
             .get("error")

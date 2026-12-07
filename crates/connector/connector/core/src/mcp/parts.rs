@@ -24,8 +24,8 @@ use crate::conventions::issuing_client as issuing_client_id;
 use crate::model::{Account, AccountId, ConnectionConfig, Credential, Error, OAuthClient, Result};
 use crate::ports::outbound::Transport;
 use crate::provider::{
-    Classify, Endpoints, Identify, Identity, Refreshed, Refresher, Revoker, Signer, Upstream,
-    Verdict,
+    Classify, Endpoints, Identify, Identity, Refreshed, Refresher, Revocation, Revoker, Signer,
+    Upstream, Verdict,
 };
 
 const INSUFFICIENT_SCOPE: &str = "insufficient_scope";
@@ -251,28 +251,33 @@ impl McpRevoker {
 
 #[async_trait]
 impl Revoker for McpRevoker {
-    /// RFC 7009, when the authorization server advertises an endpoint.
-    /// Revokes the refresh token (which ends its access tokens too), else
-    /// the access token.
+    /// RFC 7009, when the authorization server advertises an endpoint
+    /// (else `NotRevocable`). Revokes the refresh token (which ends its
+    /// access tokens too), else the access token. 200 is revoked (also for
+    /// a token already invalid, RFC 7009 section 2.2); 5xx and 429 are
+    /// `Unavailable`; any other answer is a refusal (`Invalid`, naming the
+    /// OAuth `error` code), and the grant may still be alive.
     async fn revoke(
         &self,
         c: &Credential,
         config: &ConnectionConfig,
         http: &dyn Transport,
-    ) -> Result<()> {
+    ) -> Result<Revocation> {
         let Credential::Token {
             access, refresh, ..
         } = c
         else {
-            return Ok(());
+            return Ok(Revocation::NotRevocable);
         };
         let issuer = config_get(config, ISSUER)?;
         let auth = self.deps.discovery.auth_server(http, issuer).await?;
         let Some(endpoint) = &auth.revocation_endpoint else {
-            return Ok(());
+            return Ok(Revocation::NotRevocable);
         };
         let Some(client) = grant_client(&self.deps, issuer, config).await? else {
-            return Ok(());
+            return Err(Error::Invalid(
+                "the client that issued the grant is gone, so it can't be revoked".into(),
+            ));
         };
         let (token, hint) = match refresh {
             Some(r) => (&r.0, "refresh_token"),
@@ -284,11 +289,29 @@ impl Revoker for McpRevoker {
             &[("token", token), ("token_type_hint", hint)],
         )?;
         let res = http.send(req).await?;
-        if res.status().is_server_error() {
+        let status = res.status();
+        if status.is_success() {
+            return Ok(Revocation::Revoked);
+        }
+        if status.is_server_error() || status == http::StatusCode::TOO_MANY_REQUESTS {
             return Err(Error::Unavailable);
         }
-        Ok(())
+        Err(Error::Invalid(format!(
+            "the authorization server refused to revoke ({}: {})",
+            status.as_u16(),
+            oauth_error_code(res.body())
+        )))
     }
+}
+
+/// The OAuth `error` code of a refusal, if it is a short code (RFC 6749
+/// section 5.2 limits it to printable ASCII); never the description.
+fn oauth_error_code(body: &[u8]) -> String {
+    serde_json::from_slice::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| v.get("error")?.as_str().map(str::to_owned))
+        .filter(|e| e.len() <= 64 && e.bytes().all(|b| b.is_ascii_graphic()))
+        .unwrap_or_else(|| "no error code".into())
 }
 
 #[cfg(test)]

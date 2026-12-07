@@ -128,6 +128,9 @@ pub(super) struct Mcp {
     /// The authorization server's issuer, e.g. `https://auth.mcp.example.com`.
     pub(super) issuer: String,
     pub(super) registration: McpRegistration,
+    /// Whether the authorization server offers RFC 7009 revocation (a
+    /// `revocation_endpoint` and `/revoke`); see [`Profile::mcp_revocation`].
+    pub(super) revocation: bool,
     /// `scopes_supported`; the first is the one a 401 challenges for.
     pub(super) scopes: Vec<String>,
     /// Scopes every authorize request must ask for (a catalog definition's
@@ -559,6 +562,17 @@ impl Profile {
         self
     }
 
+    /// For an MCP server: whether its authorization server offers
+    /// revocation (on by default; off, its metadata names no
+    /// `revocation_endpoint` and `/revoke` is 404, as Airtable's and
+    /// Calendly's). No effect on other vendors.
+    pub fn mcp_revocation(mut self, on: bool) -> Self {
+        if let Kind::Mcp(m) = &mut self.kind {
+            m.revocation = on;
+        }
+        self
+    }
+
     /// Adds the APIs `other` serves that this profile doesn't (by base URL):
     /// one vendor for a definition and the aliases sharing its app.
     pub(crate) fn absorb(&mut self, other: &Profile) {
@@ -594,6 +608,7 @@ impl Profile {
             path,
             url_resource: false,
             registration,
+            revocation: true,
             scopes: vec!["mcp:read".into(), "mcp:write".into()],
             required_scopes: Vec::new(),
             params: Vec::new(),

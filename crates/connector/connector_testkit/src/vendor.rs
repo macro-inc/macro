@@ -623,6 +623,13 @@ impl Controls {
         self.with(|s, v| s.vendors[v].misbehave = Some(m));
     }
 
+    /// Every revocation request is refused with 401 `invalid_client`, as
+    /// Todoist's and Atlassian's answered a public client's, until called
+    /// with `false`; nothing is revoked.
+    pub fn refuse_revocations(&self, on: bool) {
+        self.with(|s, v| s.vendors[v].refuse_revocations = on);
+    }
+
     /// API calls answer normally again.
     pub fn behave(&self) {
         self.with(|s, v| s.vendors[v].misbehave = None);

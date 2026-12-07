@@ -573,6 +573,9 @@ impl State {
         rules: &Rules,
     ) -> Response<Bytes> {
         let res = (|| {
+            if self.vendors[v].refuse_revocations {
+                return Err(error(401, "invalid_client", "client authentication failed"));
+            }
             // A form (RFC 7009), a JSON object (Notion's `token`, GitHub's
             // `access_token`), or nothing but a Bearer header.
             let form = if seen.body.is_empty() {

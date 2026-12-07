@@ -270,6 +270,51 @@ async fn revoke_ends_the_refresh_token_else_the_access_token() {
     );
 }
 
+#[tokio::test]
+async fn revoke_says_what_the_authorization_server_answered() {
+    let spec = env().server_spec();
+    let revoker = spec.revoker.as_ref().unwrap();
+    let answer = |status: u16, body: &str| {
+        let mut world = World::new();
+        world.routes.insert(
+            "POST https://auth.example.com/revoke".into(),
+            (status, body.into()),
+        );
+        world
+    };
+    let world = answer(200, "");
+    assert_eq!(
+        revoker
+            .revoke(&token(Some("rt-2")), &config(CIMD), &world)
+            .await,
+        Ok(Revocation::Revoked)
+    );
+    let world = answer(401, r#"{"error":"invalid_client","error_description":"x"}"#);
+    let refused = revoker
+        .revoke(&token(Some("rt-2")), &config(CIMD), &world)
+        .await;
+    assert!(
+        matches!(&refused, Err(Error::Invalid(m)) if m.contains("401") && m.contains("invalid_client") && !m.contains('x')),
+        "{refused:?}"
+    );
+    let world = answer(400, "not json");
+    assert!(matches!(
+        revoker
+            .revoke(&token(Some("rt-2")), &config(CIMD), &world)
+            .await,
+        Err(Error::Invalid(_))
+    ));
+    for status in [429, 503] {
+        let world = answer(status, "");
+        assert_eq!(
+            revoker
+                .revoke(&token(Some("rt-2")), &config(CIMD), &world)
+                .await,
+            Err(Error::Unavailable)
+        );
+    }
+}
+
 struct Signed<'a>(&'a World, &'static str);
 
 #[async_trait]
