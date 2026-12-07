@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { MobileHeader } from '@components/app/mobile-header/mobile-header';
+import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import { Button } from '@ui';
 import { type JSX, onCleanup, onMount, type ParentProps } from 'solid-js';
@@ -27,14 +28,19 @@ export function MobileListSearchField(
   );
 }
 
-/** Back from a hardware keyboard works after Search has blurred the field too. */
+/**
+ * Escape leaves the search page, keeping the search, from the field and after
+ * Search has blurred it. Only the active pane's search answers it.
+ */
 export function useMobileListSearchEscape(options: {
   input(): HTMLInputElement | undefined;
   onLeave(): void;
 }) {
+  const panel = useSplitPanel();
   onMount(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (panel && !panel.isPanelActive()) return;
       const input = options.input();
       // Android Back arrives as Escape while the input is focused. A menu
       // or sheet with focus handles its own Escape.
