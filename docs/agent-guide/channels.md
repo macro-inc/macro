@@ -1214,7 +1214,13 @@ on `SearchbarInput`, `channelMembersTyped`: a word of each name, or the
 address, starting with what is typed, at most eight), and `From <member>` for
 a word of three letters or more that starts a member's name. Enter on an active row writes it; otherwise Enter submits, then steps to
 the next match (Shift+Enter the previous one), the arrows step when no row is
-shown, and Escape hides the rows first and then closes the bar. Closing it
+shown, and Escape hides the rows first and then closes the bar. Only a new
+search's first results and those steps move the list to a match and flash it:
+results that change under the same search (another page, a refetch, the same
+matches derived again when a live update changes the channel directory, or no
+results for a moment) keep the current match, found again by message id (or
+the one now at its place once it leaves the list), without scrolling
+(`createFindBarController`). Closing it
 (Escape, its close button, `Cmd+F` again) gives the focus back to what had it
 when the bar opened, or to where the person was when they last went back into
 the field (`Cmd+F`, a click or a tap). An editor takes it back through its
