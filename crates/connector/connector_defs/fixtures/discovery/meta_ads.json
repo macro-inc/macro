@@ -1,0 +1,55 @@
+{
+  "mcp_url": "https://mcp.facebook.com/ads",
+  "protected_resource": {
+    "resource": "https://mcp.facebook.com/ads",
+    "authorization_servers": [
+      "https://www.facebook.com/ads"
+    ],
+    "scopes_supported": [
+      "ads_management",
+      "ads_read",
+      "catalog_management",
+      "business_management",
+      "pages_show_list",
+      "pages_manage_ads",
+      "facebook_branded_content_ads_brand",
+      "instagram_basic",
+      "instagram_branded_content_ads_brand",
+      "ads_mcp_management"
+    ],
+    "bearer_methods_supported": [
+      "header"
+    ]
+  },
+  "authorization_server": {
+    "issuer": "https://www.facebook.com/ads",
+    "authorization_endpoint": "https://www.facebook.com/v27.0/dialog/oauth",
+    "token_endpoint": "https://graph.facebook.com/v27.0/oauth/access_token",
+    "response_types_supported": [
+      "code"
+    ],
+    "grant_types_supported": [
+      "authorization_code"
+    ],
+    "code_challenge_methods_supported": [
+      "S256"
+    ],
+    "token_endpoint_auth_methods_supported": [
+      "none"
+    ],
+    "scopes_supported": [
+      "ads_management",
+      "ads_read",
+      "catalog_management",
+      "business_management",
+      "pages_show_list",
+      "pages_manage_ads",
+      "facebook_branded_content_ads_brand",
+      "instagram_basic",
+      "instagram_branded_content_ads_brand",
+      "ads_mcp_management"
+    ],
+    "registration_endpoint": "https://mcp.facebook.com/.well-known/register/ads",
+    "logo_uri": "https://www.facebook.com/images/icons/meta_icon.png"
+  }
+}

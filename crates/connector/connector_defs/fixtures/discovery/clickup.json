@@ -1,0 +1,56 @@
+{
+  "mcp_url": "https://mcp.clickup.com/mcp",
+  "protected_resource": {
+    "resource": "https://mcp.clickup.com/mcp",
+    "resource_name": "ClickUp MCP Server",
+    "resource_description": "API for managing ClickUp tasks, documents, and chat via MCP.",
+    "resource_type": "api",
+    "resource_owner": "ClickUp",
+    "resource_owner_url": "https://mcp.clickup.com",
+    "resource_server_origin": "https://api.clickup.com",
+    "authorization_servers": [
+      "https://mcp.clickup.com"
+    ],
+    "scopes_supported": [
+      "read",
+      "write"
+    ],
+    "bearer_methods_supported": [
+      "header"
+    ],
+    "resource_indicators_supported": true
+  },
+  "authorization_server": {
+    "issuer": "https://mcp.clickup.com",
+    "authorization_endpoint": "https://mcp.clickup.com/oauth/authorize",
+    "token_endpoint": "https://mcp.clickup.com/oauth/token",
+    "registration_endpoint": "https://mcp.clickup.com/oauth/register",
+    "response_types_supported": [
+      "code"
+    ],
+    "response_modes_supported": [
+      "query"
+    ],
+    "grant_types_supported": [
+      "authorization_code"
+    ],
+    "token_endpoint_auth_methods_supported": [
+      "none"
+    ],
+    "scopes_supported": [
+      "read",
+      "write"
+    ],
+    "code_challenge_methods_supported": [
+      "S256"
+    ],
+    "authorization_response_iss_parameter_supported": true,
+    "resource_indicators_supported": true,
+    "mcp_authorization_spec_version": "2026-07-28",
+    "mcp_server_capabilities": [
+      "task_management",
+      "document_management",
+      "chat"
+    ]
+  }
+}

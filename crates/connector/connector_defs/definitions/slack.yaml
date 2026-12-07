@@ -1,0 +1,38 @@
+# Slack (Connect app `slack`, an API connector whose MCP tools Connect served
+# itself), on Macro's own Slack app A0CE0UU5P8F "Macro Connect". Slack's
+# combined install: the user's scopes go as `user_scope` (comma-joined, as
+# Connect sent them) and come back as the user's token under `authed_user`,
+# which is the credential; `scope=team:read` asks for the bot Connect used
+# for App Home (its token, the top-level access_token, is not kept: App Home
+# is dropped). Token rotation is off: tokens last until revoked, no refresh
+# token. Client auth in the form body (ClientAuth::Post).
+# Grants from before Real-time Search hold `search:read` instead of the four
+# `search:read.*` scopes; Slack still serves them, and nothing here checks a
+# grant's scopes against the definition, so they need no field.
+# Disconnect never revokes: auth.revoke ends the Slack user's token for
+# every install of the app (all their connections), and dev shares this app
+# with prod.
+id: slack
+name: Slack
+connect:
+  kind: oauth2_code
+  authorize_url: https://slack.com/oauth/v2/authorize
+  token_url: https://slack.com/api/oauth.v2.access
+  scopes: [team:read]
+  params:
+    user_scope: channels:history,channels:read,chat:write,groups:history,groups:read,im:history,im:read,im:write,mpim:history,mpim:read,mpim:write,reactions:write,search:read.im,search:read.mpim,search:read.private,search:read.public,users:read,users:read.email
+  token_path: authed_user.access_token
+  token_config:
+    team_id: /team/id
+api:
+  base_url: https://slack.com/api
+  auth: { kind: bearer }
+# auth.test (docs.slack.dev/reference/methods/auth.test): the token's user
+# and workspace.
+identify:
+  request: GET /auth.test
+  account_id: /user_id
+  label: /team
+hooks:
+  classify: slack_ok_false
+  revoker: revoke_never

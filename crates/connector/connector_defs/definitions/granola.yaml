@@ -1,0 +1,22 @@
+# Granola's REST API (public-api.granola.ai), which takes only API keys the
+# user makes (Business or Enterprise plans) and refuses Granola's OAuth
+# tokens. Connect asked for the key inside the `granola` connect (its
+# `[api_key]`) and stored it beside the MCP grant; here it is its own
+# provider. Granola's MCP server is `granola-mcp`.
+id: granola
+name: Granola API
+connect:
+  kind: form
+  fields:
+    - { name: api_key, label: Granola API key, secret: true }
+  credential: key
+api:
+  base_url: https://public-api.granola.ai
+  auth: { kind: bearer }
+# Granola's API has no "who am I" (docs.granola.ai/api-reference): the
+# newest note's owner is the nearest thing. It fails for a key that can read
+# no notes and may name a teammate for a workspace key (GAPS.md).
+identify:
+  request: GET /v1/notes
+  account_id: /notes/0/owner/email
+  label: /notes/0/owner/email

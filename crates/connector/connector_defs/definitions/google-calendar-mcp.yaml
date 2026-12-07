@@ -1,0 +1,38 @@
+# Google Calendar's MCP server, https://calendarmcp.googleapis.com/mcp/v1 (Connect app `google_calendar`), on Macro's own
+# OAuth client: Macro's own verified Google project (macro-435922), through Connect's
+# "Macro Connect agent" client; the old macro-connect client is retired.
+#
+# Authorize as Connect does (rmcp): PKCE, and `resource` = the server URL;
+# the endpoints are the ones its discovery returns (Connect's recorded
+# metadata, tests/vendor_observations/google_calendar). The same Google token also
+# reaches the REST API, listed in allowed_hosts.
+# Disconnect never revokes: Macro's sign-in holds the same user's grant (`grant_shared_with = "macro"`).
+id: google-calendar-mcp
+name: Google Calendar
+connect:
+  kind: oauth2_code
+  authorize_url: https://accounts.google.com/o/oauth2/v2/auth
+  token_url: https://oauth2.googleapis.com/token
+  scopes:
+    - openid
+    - https://www.googleapis.com/auth/calendar.events
+    - https://www.googleapis.com/auth/calendar.calendarlist.readonly
+  pkce: true
+  params:
+    access_type: offline
+    prompt: consent
+    resource: https://calendarmcp.googleapis.com/mcp/v1
+api:
+  base_url: https://calendarmcp.googleapis.com
+  allowed_hosts: [www.googleapis.com]
+  mcp_endpoint: /mcp/v1
+  auth: { kind: bearer }
+# MCP has no "who am I": the account is the server itself, proven by one
+# server/discover call at the endpoint.
+identify:
+  request: POST /
+  account_id: /result/serverInfo/name
+  label: /result/serverInfo/name
+hooks:
+  classify: google_rate_limit
+  revoker: revoke_never

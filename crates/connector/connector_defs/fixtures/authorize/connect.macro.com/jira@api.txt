@@ -1,0 +1,1 @@
+https://auth.atlassian.com/authorize?response_type=code&client_id={client_id}&redirect_uri=https%3A%2F%2Fconnect.macro.com%2Fv1%2Foauth%2Fcallback&state={state}&audience=api.atlassian.com&prompt=consent&scope=read%3Ajira-work+read%3Ajira-user+offline_access

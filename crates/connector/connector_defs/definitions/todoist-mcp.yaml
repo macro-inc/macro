@@ -1,0 +1,16 @@
+# Todoist's MCP server, https://ai.todoist.net/mcp (Connect app `todoist`), signed in by MCP
+# authorization; Connect's client was the service's Client ID Metadata Document (CIMD).
+id: todoist-mcp
+name: Todoist
+connect:
+  kind: mcp_oauth
+api:
+  base_url: https://ai.todoist.net
+  mcp_endpoint: /mcp
+  auth: { kind: bearer }
+# MCP has no "who am I": the account is the server itself, proven by one
+# server/discover call at the endpoint.
+identify:
+  request: POST /
+  account_id: /result/serverInfo/name
+  label: /result/serverInfo/name

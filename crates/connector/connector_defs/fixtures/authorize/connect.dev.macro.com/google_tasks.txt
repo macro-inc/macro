@@ -1,0 +1,1 @@
+https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id={client_id}&redirect_uri=https%3A%2F%2Fconnect.dev.macro.com%2Fv1%2Foauth%2Fcallback&state={state}&access_type=offline&prompt=consent&scope=openid+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Ftasks

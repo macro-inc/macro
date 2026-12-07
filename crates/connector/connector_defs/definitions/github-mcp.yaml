@@ -1,0 +1,35 @@
+# GitHub's MCP server, https://api.githubcopilot.com/mcp (Connect app
+# `github`), on Macro's own GitHub OAuth app "Macro Connect" (owned by the
+# user connect-tod; an org owner must approve it for org repositories).
+#
+# Authorize as Connect does (rmcp): PKCE, and `resource` = the server URL;
+# the endpoints are the ones its discovery returns (Connect's recorded
+# metadata, tests/vendor_observations/github). A GitHub OAuth token also
+# reaches the REST API (allowed host api.github.com). Tokens don't expire.
+# Revoke: GitHub's "Delete an app authorization", DELETE
+# https://api.github.com/applications/{client_id}/token with the app's Basic
+# auth (hook `github_revoke`, which owns that URL: `{client_id}` isn't a
+# config value, so it can't be a revoke_url template).
+id: github-mcp
+name: GitHub
+connect:
+  kind: oauth2_code
+  authorize_url: https://github.com/login/oauth/authorize
+  token_url: https://github.com/login/oauth/access_token
+  scopes: [repo, read:org, read:user, user:email, gist, notifications, project]
+  pkce: true
+  params:
+    resource: https://api.githubcopilot.com/mcp
+api:
+  base_url: https://api.githubcopilot.com
+  allowed_hosts: [api.github.com]
+  mcp_endpoint: /mcp
+  auth: { kind: bearer }
+# MCP has no "who am I": the account is the server itself, proven by one
+# server/discover call at the endpoint.
+identify:
+  request: POST /
+  account_id: /result/serverInfo/name
+  label: /result/serverInfo/name
+hooks:
+  revoker: github_revoke

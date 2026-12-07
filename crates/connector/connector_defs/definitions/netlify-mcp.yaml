@@ -1,0 +1,17 @@
+# Netlify's MCP server, https://netlify-mcp.netlify.app/mcp (Connect app `netlify`), signed in by MCP
+# authorization; Connect's client was dynamic client registration (DCR).
+# Refresh tokens die after 7 idle days (Connect kept them alive with a sweep).
+id: netlify-mcp
+name: Netlify
+connect:
+  kind: mcp_oauth
+api:
+  base_url: https://netlify-mcp.netlify.app
+  mcp_endpoint: /mcp
+  auth: { kind: bearer }
+# MCP has no "who am I": the account is the server itself, proven by one
+# server/discover call at the endpoint.
+identify:
+  request: POST /
+  account_id: /result/serverInfo/name
+  label: /result/serverInfo/name

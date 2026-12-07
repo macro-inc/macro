@@ -1,0 +1,41 @@
+# Meta's Ads MCP server, https://mcp.facebook.com/ads (Connect app
+# `meta_ads`), on Macro's own Meta app "Macro Ads" (1719445282884616, Macro's
+# business; App Review filed 2026-11-19).
+#
+# Authorize as Connect does (rmcp): PKCE, and `resource` = the server URL;
+# the endpoints are the ones its discovery returns (Connect's recorded
+# metadata, tests/vendor_observations/meta_ads, Graph API v27.0). The same
+# token reaches the Graph API (graph.facebook.com).
+# Disconnect never revokes: Meta's revoke (DELETE /me/permissions) ends the
+# user's whole grant to the app, and dev shares this app with prod.
+id: meta-mcp
+name: Meta Ads
+connect:
+  kind: oauth2_code
+  authorize_url: https://www.facebook.com/v27.0/dialog/oauth
+  token_url: https://graph.facebook.com/v27.0/oauth/access_token
+  scopes:
+    - ads_mcp_management
+    - ads_read
+    - ads_management
+    - catalog_management
+    - business_management
+    - pages_show_list
+    - pages_read_engagement
+    - instagram_basic
+  pkce: true
+  params:
+    resource: https://mcp.facebook.com/ads
+api:
+  base_url: https://mcp.facebook.com
+  allowed_hosts: [graph.facebook.com]
+  mcp_endpoint: /ads
+  auth: { kind: bearer }
+# MCP has no "who am I": the account is the server itself, proven by one
+# server/discover call at the endpoint.
+identify:
+  request: POST /
+  account_id: /result/serverInfo/name
+  label: /result/serverInfo/name
+hooks:
+  revoker: revoke_never
