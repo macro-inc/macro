@@ -107,7 +107,8 @@ struct CommandRow {
 }
 
 /// The commands sent to `COMPUTER`, by id, and the sockets whose presence
-/// a command is sent to: the one held for `COMPUTER`, serving `screen.identify`.
+/// a command is sent to: the one held for `COMPUTER`, serving every
+/// capability, so what reaches a guest is decided by its hello alone.
 struct FakeCommands(Arc<Mutex<HashMap<Uuid, CommandRow>>>, Arc<GuestSockets>);
 
 impl GuestCommandStore for FakeCommands {
@@ -120,7 +121,7 @@ impl GuestCommandStore for FakeCommands {
             .map(|connection| GuestPresence {
                 replica: self.1.replica,
                 connection,
-                capabilities: vec![Capability::ScreenIdentify],
+                capabilities: <Capability as strum::IntoEnumIterator>::iter().collect(),
             }))
     }
 
@@ -194,12 +195,18 @@ impl GuestCommandStore for FakeCommands {
 }
 
 /// Keeps what is published, and forwards to the sockets it is given as the
-/// runtime bus would to this replica; nothing is subscribed here.
+/// runtime bus would to this replica, and wakes the waiters of what it
+/// publishes.
 #[derive(Default)]
 struct FakeBus(
     Arc<Mutex<Vec<(Uuid, CommandEvent)>>>,
     Option<Arc<GuestSockets>>,
+    /// Each command's waiters, as the runtime bus would wake them.
+    Waiters,
 );
+
+/// Each command's waiters, by id.
+type Waiters = Arc<Mutex<HashMap<Uuid, Vec<tokio::sync::mpsc::UnboundedSender<CommandEvent>>>>>;
 
 impl GuestCommandBus for FakeBus {
     type Err = FakeError;
@@ -218,13 +225,21 @@ impl GuestCommandBus for FakeBus {
 
     async fn subscribe(
         &self,
-        _id: Uuid,
+        id: Uuid,
     ) -> Result<futures::stream::BoxStream<'static, CommandEvent>, FakeError> {
-        Ok(futures::stream::pending().boxed())
+        let (waiter, events) = tokio::sync::mpsc::unbounded_channel();
+        self.2.lock().unwrap().entry(id).or_default().push(waiter);
+        Ok(futures::stream::unfold(events, |mut events| async move {
+            events.recv().await.map(|event| (event, events))
+        })
+        .boxed())
     }
 
     async fn publish(&self, id: Uuid, event: &CommandEvent) -> Result<(), FakeError> {
         self.0.lock().unwrap().push((id, event.clone()));
+        for waiter in self.2.lock().unwrap().get(&id).into_iter().flatten() {
+            let _ = waiter.send(event.clone());
+        }
         Ok(())
     }
 }
@@ -278,7 +293,7 @@ async fn serve(verdict: ClaimVerdict) -> Served {
         Uuid::from_u128(7),
     )));
     let commands = FakeCommands(Arc::default(), Arc::clone(&sockets));
-    let bus = FakeBus(Arc::default(), Some(Arc::clone(&sockets)));
+    let bus = FakeBus(Arc::default(), Some(Arc::clone(&sockets)), Arc::default());
     let rows = Arc::clone(&commands.0);
     let published = Arc::clone(&bus.0);
     let presence = Arc::new(RecordedPresence::default());
@@ -534,16 +549,23 @@ async fn a_socket_without_this_protocols_hello_is_closed() {
 }
 
 /// Read until the harness sends a frame.
+/// The harness's next frame; a test whose frame never comes fails rather
+/// than hangs.
 async fn harness_frame(client: &mut Client) -> HarnessFrame {
-    loop {
-        match client.next().await {
-            Some(Ok(tungstenite::Message::Text(text))) => {
-                return serde_json::from_str(text.as_str()).unwrap();
+    let next = async {
+        loop {
+            match client.next().await {
+                Some(Ok(tungstenite::Message::Text(text))) => {
+                    return serde_json::from_str(text.as_str()).unwrap();
+                }
+                Some(Ok(tungstenite::Message::Ping(_))) => {}
+                other => panic!("expected a frame, got {other:?}"),
             }
-            Some(Ok(tungstenite::Message::Ping(_))) => {}
-            other => panic!("expected a frame, got {other:?}"),
         }
-    }
+    };
+    tokio::time::timeout(Duration::from_secs(30), next)
+        .await
+        .expect("the harness sent no frame within 30 s")
 }
 
 fn guest_frame(frame: &GuestFrame) -> tungstenite::Message {
