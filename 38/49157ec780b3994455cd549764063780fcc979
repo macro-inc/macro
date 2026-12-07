@@ -1,0 +1,35 @@
+apps/web/src/features/channel/Call/join-channel-call.ts
+  s_c545989ffd6d67::t_4089c89d10e945 13-14
+  s_c545989ffd6d67::t_9d54f17c9ee6b4 3
+apps/web/src/features/meetings/components/incoming-call-notification.tsx
+  s_c545989ffd6d67::t_4089c89d10e945 38,40-41,44-45,50-51,54,149
+apps/web/src/features/meetings/components/incoming-call-stack.test.tsx
+  s_c545989ffd6d67::t_12cd94a80303c9 83
+apps/web/src/features/channel/Call/focus-channel-split.ts
+  s_c545989ffd6d67::t_4089c89d10e945 2
+  s_c545989ffd6d67::t_6cadef8b930da1 1,3-25
+apps/web/src/features/meetings/views/incoming-channel-call-notification.test.tsx
+  s_c545989ffd6d67::t_9d54f17c9ee6b4 35
+apps/web/src/features/channel/Call/open-channel-call-tab.ts
+  s_c545989ffd6d67::t_4089c89d10e945 2,16-17
+apps/web/src/features/meetings/incoming-channel-calls.ts
+  s_c545989ffd6d67::t_4089c89d10e945 10,22,70-73,96-97,100-104,113-118
+apps/web/src/features/meetings/context/incoming-channel-calls.ts
+  s_c545989ffd6d67::t_4089c89d10e945 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3849157ec780b3994455cd549764063780fcc979",
+  "prompts": {},
+  "sessions": {
+    "s_c545989ffd6d67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b899e8a7-95c5-46d6-aed2-b0e8875e04e7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
