@@ -2,11 +2,11 @@
 pr: 14110
 title: "fix(email): pre-bundle the compose browser fixture dependencies"
 date: 2026-12-05
-area: email
+area: "email"
 crates:
-  - web
+  - "web"
 paths:
-  - apps/web/src/features/email-compose/browser-test/vite.config.ts
+  - "apps/web/src/features/email-compose/browser-test/vite.config.ts"
 severity: ci
 source: written
 ---

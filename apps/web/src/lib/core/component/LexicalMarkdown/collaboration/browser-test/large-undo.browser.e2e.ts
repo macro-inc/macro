@@ -63,3 +63,29 @@ test('undoing the deletion of a thousand paragraphs stays within the budget', as
   );
   expect(ms).toBeLessThan(UNDO_DELETION_BUDGET_MS);
 });
+
+test('focusing the editor with undo state listeners commits it once', async ({
+  page,
+}) => {
+  const overflows: string[] = [];
+  page.on('console', (message) => {
+    if (message.text().includes('Maximum call stack')) {
+      overflows.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => overflows.push(error.message));
+  await page.goto(`${fixture}?paragraphs=3`);
+  await page.waitForFunction(() => window.largeUndo?.ready());
+  await page.evaluate(() => window.largeUndo!.placeAtEnd(1));
+
+  // The history listener dispatches CAN_UNDO and CAN_REDO while the focus
+  // update's callback is still deferred. A listener for them used to make the
+  // collaboration cursor sync commit that update again from inside its own
+  // listeners, about 700 times, until the stack overflowed.
+  const result = await page.evaluate(() =>
+    window.largeUndo!.focusWithUndoStateListeners()
+  );
+  expect(result.callbacks).toBe(1);
+  expect(result.awarenessPushes).toBeLessThanOrEqual(2);
+  expect(overflows).toEqual([]);
+});

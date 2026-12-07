@@ -3,15 +3,15 @@ use std::time::Duration;
 
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthorizationServiceImpl, MacroAuthorizationState, NoBotAuthorizer,
-    NoUserApiKeyAuthorizer,
-};
+use macro_authorization_core::models::InternalAuthConfig;
+use macro_authorization_core::ports::{NoBotAuthorizer, NoUserApiKeyAuthorizer};
+use macro_authorization_core::service::MacroAuthorizationServiceImpl;
+use macro_authorization_inbound::MacroAuthorizationState;
 use macro_user_id::user_id::MacroUserIdStr;
-use teammate_events::domain::error::TeammateEventError;
-use teammate_events::domain::event::{MessagePosted, TeammateEvent};
-use teammate_events::domain::models::LoggedEvent;
-use teammate_events::domain::service::TeammateEventReads;
+use teammate_events_core::error::TeammateEventError;
+use teammate_events_core::event::{MessagePosted, TeammateEvent};
+use teammate_events_core::models::LoggedEvent;
+use teammate_events_core::service::TeammateEventReads;
 use tower::ServiceExt as _;
 use uuid::Uuid;
 
@@ -21,22 +21,22 @@ use super::router;
 #[derive(Clone)]
 struct TestIdentity;
 
-impl macro_authorization::JwtValidator for TestIdentity {
+impl macro_authorization_core::ports::JwtValidator for TestIdentity {
     fn validate_credential(
         &self,
         jwt: &str,
     ) -> Result<
-        macro_authorization::ValidatedCredential,
-        rootcause::Report<macro_authorization::MacroAuthorizationError>,
+        macro_authorization_core::models::ValidatedCredential,
+        rootcause::Report<macro_authorization_core::models::MacroAuthorizationError>,
     > {
         if jwt != "agent" {
             return Err(rootcause::Report::new(
-                macro_authorization::MacroAuthorizationError::InvalidCredentials,
+                macro_authorization_core::models::MacroAuthorizationError::InvalidCredentials,
             ));
         }
-        Ok(macro_authorization::ValidatedCredential {
-            origin: macro_authorization::CredentialOrigin::Session,
-            identity: macro_authorization::ValidatedIdentity {
+        Ok(macro_authorization_core::models::ValidatedCredential {
+            origin: macro_authorization_core::models::CredentialOrigin::Session,
+            identity: macro_authorization_core::models::ValidatedIdentity {
                 agent_id: None,
                 agent_via: None,
                 routine_id: None,

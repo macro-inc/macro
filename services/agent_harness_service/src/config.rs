@@ -6,8 +6,8 @@
 //! environments, surfacing any missing or mistyped values at CI time.
 
 use anyhow::Context;
-use database_env_vars::{DatabaseUrl, RedisUri};
-use entity_registry::NonUserOwners;
+use datastore_env_vars::{DatabaseUrl, RedisUri};
+use entity_registry_core::NonUserOwners;
 pub use macro_env::Environment;
 use macro_uuid::Uuid;
 
@@ -54,11 +54,11 @@ macro_env_var::env_vars!(
     /// and non-blank: the CAPTCHA run's model.
     pub struct FireworkApiKey;
     /// Macro's OpenAI key, which `/brain/openai` forwards agent teammates'
-    /// Responses calls with (the same key `crates/agent` runs OpenAI
+    /// Responses calls with (the same key `crates/ai/primitives/agent_loop` runs OpenAI
     /// models on); never leaves the gateway.
     pub struct OpenaiApiKey;
     /// Macro's shared Gemini key, which `/brain/google` forwards agent
-    /// teammates' Gemini 4 Hydrogen calls with (the same key `crates/agent`
+    /// teammates' Gemini 4 Hydrogen calls with (the same key `crates/ai/primitives/agent_loop`
     /// runs Gemini on); never leaves the gateway.
     pub struct GoogleGenerativeAiApiKey;
     /// KMS key (alias or ARN) that encrypts the sign-ins of the residential
@@ -103,11 +103,11 @@ pub struct Config {
     pub macrod_telemetry_signing_key_id: Option<String>,
     /// Optional TypeSafe key for Command K classification and for routing
     /// unmentioned thread replies to agents.
-    pub typesafe_api_key: jev::outbound::TypesafeApiKey,
+    pub typesafe_api_key: jev_classifier_outbound::TypesafeApiKey,
     /// Optional Workers AI account for Clairic extraction and Auto mode's Clef Flash.
-    pub cloudflare_account_id: universal_input::outbound::clairic::CloudflareAccountId,
+    pub cloudflare_account_id: universal_input_outbound::clairic::CloudflareAccountId,
     /// Workers AI token paired with the account ID.
-    pub cloudflare_api_token: universal_input::outbound::clairic::CloudflareApiToken,
+    pub cloudflare_api_token: universal_input_outbound::clairic::CloudflareApiToken,
     /// Shared pool for sessions, chat, integrations, and routine workers.
     #[macro_config_default(30)]
     pub database_max_connections: u32,
@@ -147,30 +147,30 @@ pub struct Config {
     /// Pinned Deno executable. Unset hosts do not advertise code execution.
     pub deno_binary: Option<String>,
     /// Default-off quota admission and prospective usage counting.
-    #[macro_config_default(ai_usage::AiUsageEnforcement::Disabled)]
-    pub enable_ai_usage_enforcement: ai_usage::AiUsageEnforcement,
+    #[macro_config_default(ai_usage_core::AiUsageEnforcement::Disabled)]
+    pub enable_ai_usage_enforcement: ai_usage_core::AiUsageEnforcement,
     /// Default-off settlement of usage past allowances. When enabled, counted
     /// usage recorded here asks the authentication service to settle; that
     /// service's own policy decides whether it does.
-    #[macro_config_default(ai_billing::AiUsageBilling::Disabled)]
-    pub enable_ai_usage_billing: ai_billing::AiUsageBilling,
+    #[macro_config_default(ai_billing_core::AiUsageBilling::Disabled)]
+    pub enable_ai_usage_billing: ai_billing_core::AiUsageBilling,
     /// Required authentication service key or deployed Secrets Manager name.
     pub authentication_service_secret_key: LocalOrRemoteSecret<AuthenticationServiceSecretKey>,
     /// The free plan's hard monthly AI cap, in cents at provider cost.
     /// Mandatory; set in Doppler.
-    pub ai_usage_free_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_free_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// In-plan AI allowance per Premium seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
-    pub ai_usage_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// In-plan AI allowance per Business seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
-    pub ai_usage_business_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_business_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// In-plan AI allowance per Max seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
-    pub ai_usage_max_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_max_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// Markup on paid AI usage past the allowance, as a whole percent of
     /// provider cost. Mandatory; set in Doppler.
-    pub ai_usage_overage_markup_percent: ai_billing::OverageMarkupPercent,
+    pub ai_usage_overage_markup_percent: ai_billing_core::OverageMarkupPercent,
     /// The environment we are in.
     #[macro_config_default(Environment::new_or_prod())]
     pub environment: Environment,
@@ -348,9 +348,9 @@ impl Config {
 
     /// The AI pricing every billing component is composed with. Every value
     /// is validated when the configuration loads.
-    pub fn ai_pricing(&self) -> ai_billing::AiPricing {
-        ai_billing::AiPricing::new(
-            ai_billing::PlanAllowances {
+    pub fn ai_pricing(&self) -> ai_billing_core::AiPricing {
+        ai_billing_core::AiPricing::new(
+            ai_billing_core::PlanAllowances {
                 free: self.ai_usage_free_included_allowance_cents,
                 premium: self.ai_usage_included_allowance_cents,
                 business: self.ai_usage_business_included_allowance_cents,
@@ -397,11 +397,15 @@ impl Config {
 
     /// Where this host's settlement requests go: the authentication service
     /// while `ENABLE_AI_USAGE_BILLING` is true; nowhere otherwise.
-    pub fn settlement_route(&self) -> anyhow::Result<ai_billing::composition::SettlementRoute> {
-        Ok(ai_billing::composition::SettlementRoute::from_policy(
-            self.enable_ai_usage_billing,
-            Some(std::sync::Arc::new(self.auth_service_client()?)),
-        )?)
+    pub fn settlement_route(
+        &self,
+    ) -> anyhow::Result<ai_billing_outbound::composition::SettlementRoute> {
+        Ok(
+            ai_billing_outbound::composition::SettlementRoute::from_policy(
+                self.enable_ai_usage_billing,
+                Some(std::sync::Arc::new(self.auth_service_client()?)),
+            )?,
+        )
     }
 
     /// The authentication service client, using the required resolved key.
@@ -410,15 +414,15 @@ impl Config {
     ) -> anyhow::Result<authentication_service_client::AuthServiceClient> {
         Ok(authentication_service_client::AuthServiceClient::new(
             self.authentication_service_secret_key.as_ref().to_owned(),
-            macro_service_urls::AuthServiceUrl::new()?.to_string(),
+            service_urls::AuthServiceUrl::new()?.to_string(),
         ))
     }
 
     /// Load the configuration from the environment.
     pub fn from_env() -> anyhow::Result<Self> {
-        let enforcement = ai_usage::config::load_ai_usage_enforcement()
+        let enforcement = ai_usage_outbound::config::load_ai_usage_enforcement()
             .map_err(|error| anyhow::anyhow!("{error}"))?;
-        let billing = ai_billing::config::load_ai_usage_billing()
+        let billing = ai_billing_outbound::config::load_ai_usage_billing()
             .map_err(|error| anyhow::anyhow!("{error}"))?;
         let mut config = macro_config::ConfigLoader::load::<Config>()
             .context("failed to load agent harness service config")?;
@@ -541,8 +545,8 @@ impl Config {
     /// The computers rollout allowlist; refused in production.
     pub fn computer_rollout_allowlist(
         &self,
-    ) -> macro_config::MacroConfigResult<hosted_runtimes::domain::rollout::RolloutAllowlist> {
-        hosted_runtimes::outbound::rollout_allowlist::configured(
+    ) -> macro_config::MacroConfigResult<hosted_runtimes_core::rollout::RolloutAllowlist> {
+        hosted_runtimes_outbound::rollout_allowlist::configured(
             self.computers_rollout_allowlist.as_deref(),
             self.environment,
         )

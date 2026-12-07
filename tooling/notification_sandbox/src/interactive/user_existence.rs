@@ -1,5 +1,5 @@
 use macro_user_id::user_id::MacroUserIdStr;
-use notification::domain::models::email_notification_digest::ports::UserExistenceChecker;
+use notification_core::models::email_notification_digest::ports::UserExistenceChecker;
 use rootcause::Report;
 
 /// Prompts the user to decide whether a given user exists.

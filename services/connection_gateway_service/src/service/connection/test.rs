@@ -1,7 +1,11 @@
 use super::*;
 use crate::model::tracking::EntityConnectionExt;
 
-struct UnusedRepo;
+/// Records the connections whose entries were removed.
+#[derive(Default)]
+struct UnusedRepo {
+    removed: Arc<std::sync::Mutex<Vec<String>>>,
+}
 
 #[async_trait]
 impl ConnectionRepo for UnusedRepo {
@@ -39,8 +43,9 @@ impl ConnectionRepo for UnusedRepo {
 
     async fn remove_all_entries_for_by_connection_id(
         &self,
-        _connection_id: &str,
+        connection_id: &str,
     ) -> anyhow::Result<()> {
+        self.removed.lock().unwrap().push(connection_id.to_owned());
         Ok(())
     }
 
@@ -64,11 +69,15 @@ impl ConnectionRepo for UnusedRepo {
     ) -> anyhow::Result<()> {
         unimplemented!()
     }
+
+    async fn refresh_connection_expiry(&self, _connection_id: &str) -> anyhow::Result<()> {
+        unimplemented!()
+    }
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_connection_with_capacity_takes_the_message() {
-    let manager = ConnectionManager::new(UnusedRepo);
+    let manager = ConnectionManager::new(UnusedRepo::default());
     let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
     let forwarder = tokio::spawn(std::future::pending::<()>());
     manager.connections.insert(
@@ -97,7 +106,7 @@ async fn a_connection_with_capacity_takes_the_message() {
 
 #[tokio::test(start_paused = true)]
 async fn a_saturated_connection_is_dropped_rather_than_waited_on() {
-    let manager = ConnectionManager::new(UnusedRepo);
+    let manager = ConnectionManager::new(UnusedRepo::default());
     // Held for the whole test: dropping it would close the channel, which is
     // the already-handled case. This one stays open, full, and never read.
     let (sender, _receiver) = tokio::sync::mpsc::channel(1);
@@ -149,7 +158,7 @@ async fn a_saturated_connection_is_dropped_rather_than_waited_on() {
 
 #[tokio::test(start_paused = true)]
 async fn removing_a_connection_twice_does_not_wrap_the_count() {
-    let manager = ConnectionManager::new(UnusedRepo);
+    let manager = ConnectionManager::new(UnusedRepo::default());
     let (sender, _receiver) = tokio::sync::mpsc::channel(1);
     let forwarder = tokio::spawn(std::future::pending::<()>());
     manager.connections.insert(
@@ -179,7 +188,7 @@ async fn removing_a_connection_twice_does_not_wrap_the_count() {
 
 #[tokio::test(start_paused = true)]
 async fn binary_delivery_drops_a_full_connection_without_blocking_the_relay() {
-    let manager = ConnectionManager::new(UnusedRepo);
+    let manager = ConnectionManager::new(UnusedRepo::default());
     let (sender, _receiver) = tokio::sync::mpsc::channel(1);
     sender.try_send(OutgoingMessage::Binary(vec![1])).unwrap();
     let forwarder = tokio::spawn(std::future::pending::<()>());
@@ -277,6 +286,10 @@ impl ConnectionRepo for EmptyEntityRepo {
             .push((connection_id.to_owned(), user.to_owned()));
         Ok(())
     }
+
+    async fn refresh_connection_expiry(&self, _connection_id: &str) -> anyhow::Result<()> {
+        unimplemented!()
+    }
 }
 
 #[tokio::test]
@@ -286,11 +299,13 @@ async fn a_ping_for_an_entity_with_no_entry_recreates_it() {
         connections: Arc::new(DashMap::new()),
         connection_count: Arc::new(AtomicUsize::new(0)),
         persistence: repo.clone(),
+        draining: CancellationToken::new(),
+        sockets: TaskTracker::new(),
     };
 
     manager
         .refresh_connection_entity(
-            model_entity::EntityType::Document
+            entity_kind::EntityType::Document
                 .with_entity_str("document-id")
                 .with_connection_str("connection-id")
                 .with_user_str("macro|viewer@example.com"),
@@ -310,4 +325,73 @@ async fn a_ping_for_an_entity_with_no_entry_recreates_it() {
             "macro|viewer@example.com".to_owned()
         )]
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn expiry_refreshes_at_most_once_an_interval() {
+    let mut expiry = ExpiryRefresh::new();
+    assert!(!expiry.due(), "entries are stamped when written");
+
+    tokio::time::advance(EXPIRY_REFRESH_INTERVAL - Duration::from_secs(1)).await;
+    assert!(!expiry.due());
+
+    tokio::time::advance(Duration::from_secs(1)).await;
+    assert!(expiry.due(), "the first frame after the interval refreshes");
+    assert!(
+        !expiry.due(),
+        "and the next one waits a whole interval again"
+    );
+}
+
+/// Stands in for the socket handler: holds a connection until the instance
+/// drains, then removes it as the handler does.
+fn open_socket(manager: &ConnectionManager, id: &'static str) -> tokio::task::JoinHandle<()> {
+    let (sender, _receiver) = tokio::sync::mpsc::channel(1);
+    let forwarder = tokio::spawn(std::future::pending::<()>());
+    manager.connections.insert(
+        id.to_owned(),
+        Connection {
+            sender,
+            abort_handle: forwarder.abort_handle(),
+        },
+    );
+    let handler = manager.clone();
+    let guard = manager.socket_guard();
+    tokio::spawn(async move {
+        handler.draining().await;
+        handler.remove_connection(id).await.unwrap();
+        drop(guard);
+    })
+}
+
+#[tokio::test(start_paused = true)]
+async fn draining_closes_every_socket_and_deletes_its_entries() {
+    let repo = UnusedRepo::default();
+    let removed = Arc::clone(&repo.removed);
+    let manager = ConnectionManager::new(repo);
+    open_socket(&manager, "first");
+    open_socket(&manager, "second");
+
+    let started = tokio::time::Instant::now();
+    manager.drain(Duration::from_secs(5)).await;
+
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "no socket was stuck"
+    );
+    assert!(manager.connections.is_empty());
+    let mut removed = removed.lock().unwrap().clone();
+    removed.sort();
+    assert_eq!(removed, vec!["first", "second"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn draining_gives_up_on_a_stuck_socket_after_the_timeout() {
+    let manager = ConnectionManager::new(UnusedRepo::default());
+    let _upgrading = manager.socket_guard();
+
+    let started = tokio::time::Instant::now();
+    manager.drain(Duration::from_secs(5)).await;
+
+    assert_eq!(started.elapsed(), Duration::from_secs(5));
 }

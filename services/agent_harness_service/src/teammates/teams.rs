@@ -1,16 +1,17 @@
 //! Teammates' teams and people's roles on them, as their owners answer:
-//! `crates/team_agents` for which team a teammate is on, entity access for
+//! `crates/ai/teammates/team_agents` for which team a teammate is on, entity access for
 //! a person's team and role.
 
 use std::sync::Arc;
 
-use entity_access::domain::{models::TeamRole, ports::EntityAccessService};
 use macro_user_id::user_id::MacroUserIdStr;
-use team_agents::{
-    domain::ports::TeamAgentRepository, outbound::pg_team_agents_repo::PgTeamAgentsRepo,
-};
-use teammate_work_log::domain::ports::TeamMembership;
+use teammate_work_log_core::ports::TeamMembership;
 use uuid::Uuid;
+use {entity_access_core::models::TeamRole, entity_access_core::ports::EntityAccessService};
+use {
+    team_agents_core::ports::TeamAgentRepository,
+    team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+};
 
 use super::Access;
 

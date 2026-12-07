@@ -1,5 +1,5 @@
 use clap::Parser;
-use hosted_runtimes::domain::enrollment::EnrollmentGeneration;
+use hosted_runtimes_core::enrollment::EnrollmentGeneration;
 
 use super::*;
 
@@ -127,8 +127,8 @@ fn list_narrows_by_each_filter_and_asks_for_at_most_the_most_by_default() {
 #[test]
 fn show_prints_the_first_setups_milestones() {
     use chrono::TimeZone;
-    use hosted_runtimes::domain::models::ComputerStatusKind;
-    use hosted_runtimes::domain::setup::SetupTimeline;
+    use hosted_runtimes_core::models::ComputerStatusKind;
+    use hosted_runtimes_core::setup::SetupTimeline;
 
     let at = |second: i64| {
         chrono::Utc

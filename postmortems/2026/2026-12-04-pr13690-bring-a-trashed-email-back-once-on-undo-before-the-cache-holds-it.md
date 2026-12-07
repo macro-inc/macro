@@ -21,7 +21,7 @@ source: written
 
 # fix(email): bring a trashed email back once on Undo before the cache holds it
 
-[#13690](https://github.com/macro-inc/macro/pull/13690), merged YYYY-MM-DD.
+[#13690](https://github.com/macro-inc/macro/pull/13690), merged 2026-12-04.
 
 ## Symptom
 

@@ -1,0 +1,22 @@
+[package]
+edition = "2024"
+name = "document_sync_router_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true }
+document_sync_router_core = { workspace = true, default-features = false }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+document_sync_router_outbound = { workspace = true, default-features = false }
+url = { workspace = true }
+tokio = { workspace = true, features = ["net", "io-util"] }
+bebop = { workspace = true }
+futures = { workspace = true }
+sync_service_bebop_schema = { workspace = true, features = ["bebop-owned-all"] }
+tokio-tungstenite = { workspace = true }
