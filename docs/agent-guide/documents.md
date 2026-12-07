@@ -428,7 +428,7 @@ holding the caret shows "Press / for commands, @ to mention", or "Heading N" on
 an empty heading; only the local user sees it, and a blank document keeps its
 own placeholder. Code: `LexicalMarkdown/plugins/actions`
 (`slash-menu-list.ts`), `component/menu/ActionsMenu.tsx`,
-`plugins/empty-line-hint`; browser test `slash-menu.browser.e2e.ts`.
+`plugins/empty-line-hint`.
 
 ## Databases in documents
 
