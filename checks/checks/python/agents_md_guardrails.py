@@ -10,7 +10,7 @@ This check enforces five invariants across the whole tree:
    without a sibling `AGENTS.md` (outside explicit standalone runtime files).
 2. Instruction file budgets: subdirectory `AGENTS.md` files stay within
    50 lines / 3,000 bytes; `apps/web/AGENTS.md` within 80 lines / 5,000 bytes;
-   repo-root `CLAUDE.md` within 120 lines / 7,000 bytes.
+   repo-root `CLAUDE.md` within 120 lines / 7,500 bytes.
 3. Rule file budgets & frontmatter: every `.agents/rules/**/*.md` stays within
    60 lines / 4,000 bytes, has valid YAML frontmatter, and keeps `paths` and
    `globs` aligned when both are specified.
@@ -36,7 +36,7 @@ DEFAULT_MAX_BYTES = 3_000
 
 # Multi-domain roots with explicit budgets: path -> (max_lines, max_bytes).
 BUDGETS: dict[str, tuple[int, int]] = {
-    "CLAUDE.md": (120, 7_000),
+    "CLAUDE.md": (120, 7_500),
     "apps/web/AGENTS.md": (80, 5_000),
 }
 

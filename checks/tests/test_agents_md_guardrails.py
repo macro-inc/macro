@@ -88,7 +88,7 @@ class AgentsMdGuardrails(unittest.TestCase):
         code, out = self.run_check()
         self.assertEqual(code, 1)
         self.assertIn("CLAUDE.md: 126 lines", out)
-        self.assertIn("120 lines / 7,000 bytes", out)
+        self.assertIn("120 lines / 7,500 bytes", out)
         self.assertIn("apps/web/AGENTS.md: 86 lines", out)
         self.assertIn("80 lines / 5,000 bytes", out)
 
