@@ -148,6 +148,7 @@ export function EmailList(props: EmailListProps) {
     registerListActivationHandler,
     registerListFocus,
     openThread,
+    closeThread,
     recordListOpen,
     requestThreadFocus,
     selectedThread,
@@ -357,6 +358,10 @@ export function EmailList(props: EmailListProps) {
     rowIdOf: (threadId) => swipeRowsByEntityId().get(threadId)?.rowId,
     list,
     focusList: () => grid()?.focus({ preventScroll: true }),
+    closePane: () => {
+      closeThread();
+      grid()?.focus({ preventScroll: true });
+    },
     openInPane: (entity) => {
       if (!props.pane || entity.type !== 'email') return;
       requestThreadFocus(undefined);
@@ -412,6 +417,8 @@ export function EmailList(props: EmailListProps) {
 
       grid()?.focus();
     },
+    onEmailTrash: paneThread.trashed,
+    restoreRowFocus: paneThread.restoreRowFocus,
     openEntity: paneThread.openEntity,
     restoreFocus: restoreListFocus,
     focusScope: () => {
