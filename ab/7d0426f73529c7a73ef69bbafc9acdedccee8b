@@ -1,0 +1,19 @@
+crates/importers/import/outbound/src/slack_api_source/test.rs
+  s_b6d124331890a4::t_e54acc21490ba8 167-169,176
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ab7d0426f73529c7a73ef69bbafc9acdedccee8b",
+  "prompts": {},
+  "sessions": {
+    "s_b6d124331890a4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3f0b6eac-b74e-4db7-abdf-c54206ca2a5f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
