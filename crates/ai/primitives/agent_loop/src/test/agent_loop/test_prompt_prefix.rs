@@ -883,7 +883,7 @@ async fn gemini_tools_loaded_mid_turn() {
 }
 
 #[tokio::test]
-#[ignore = "no fix yet: a string tool result replays JSON-encoded again (convert.rs), so Gemini reads the result quoted where the live turn sent it bare"]
+#[ignore = "fixed by wolf/cache-reasoning-replay: a string tool result replays JSON-encoded again (convert.rs), so Gemini reads it quoted where the live turn sent it bare"]
 async fn gemini_second_turn() {
     second_turn(Provider::Gemini).await;
 }
