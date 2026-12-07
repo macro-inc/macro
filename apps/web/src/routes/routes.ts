@@ -55,6 +55,7 @@ import {
   ROUTINE_CREATE_ROUTE_ID,
   ROUTINE_DETAIL_ROUTE_ID,
   ROUTINES_ROUTE_ID,
+  routineListSearch,
 } from '@app/features/routines/routine-navigation';
 import { bookingLinksSearch } from '@app/features/scheduling/booking-links-search';
 import { forYouSearch } from '@app/features/suggestions/for-you-search';
@@ -662,6 +663,7 @@ export const routinesRoute = defineRoute({
   id: ROUTINES_ROUTE_ID,
   path: 'routines',
   mountKey: AGENTS_WORKSPACE_MOUNT,
+  search: [routineListSearch.namespace],
   claim: () => ({ namespace: 'component', id: 'routines' }),
 });
 

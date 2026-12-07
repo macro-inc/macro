@@ -1472,18 +1472,22 @@ is refused with a note to start follow-up routines with
 `macro.routines.create` instead. A routine that already defines sub-routines
 saves its edits either way.
 
-The list's top bar has **Routines** with **All** / **On** tabs (each with a
-count) on the left and **Create routine** and search on the right;
+On desktop, the list's top bar has **Routines** on the left, with **All** and **Discover**
+when suggestions are enabled. **Create routine** and search are on the right.
 **Cmd/Ctrl+F** focuses search, which matches name, Trigger and Steps.
 
-With a pointer (not touch), routines are cards under **When something
-happens** and **On a schedule**, each heading with its count. The page body
-has Discover's padding, so switching tabs moves nothing. Cards have the
-surface and the width of Discover's cards (25rem, as many to a row as fit,
-narrower only in a pane too small for one) and are compact: every card is
-64px tall in every state. A card shows a tile with the routine's icon tinted
-by its colour (or its trigger's area; grey while off), its name with one line
-under it, its **…** menu and an on/off switch. The line says:
+With a pointer, **All** and **Discover** center their content in a
+width-constrained column. Use the **On only** switch at the right of **Your routines**
+to show enabled routines. The section groups cards under
+**When something happens** and **On a schedule**, each heading with its count.
+Above suggestions on **All**, the **Draft a routine** prompt rotates examples of
+what to draft while it is empty and unfocused. Enter a routine description
+and press Enter or choose **Draft it**, the arrow button. Background drafts
+show progress in **New routine**, then open for review before saving.
+The grid fits up to three cards per row and drops columns in narrower panes.
+A card shows a tile with the routine's icon tinted by its colour (or its
+trigger's area, grey while off), its name with room for two lines, its
+**…** menu and an on/off switch. The line below the name says:
 
 - what starts it and its last run, such as **Weekdays at 9:00 AM · Ran 9:00
   AM** after a green dot (grey for a skipped or stopped run), or **Not run
@@ -1507,39 +1511,34 @@ decides in deployed environments), **Templates** above the routines shows the
 catalog's first four available template cards (icon, name, one line and its
 trigger → first step, such as **New email → Label with AI**) with **All
 templates** at the right, which opens New routine's start screen. A card opens
-New routine already filled in from that template. The strip hides while
-searching and on **On**; on phones the cards scroll sideways. With
-`enable-routine-suggestions` on (not on touch devices), suggestions take the
-strip's place: **Suggested for you** (**Start with one of these** for someone
-with no routines) above the routines on **All** shows one row of Discover's
-cards, as many as fit, and after them a narrow **N more · In Discover**
-column, which opens a third tab, **Discover**. Discover
-replaces the list with every suggestion (AI's first, then Macro's) followed by
-the templates no suggestion already offers, as many cards to a row as fit, with
-**All** and one tab per area that has any (`Suggestion area`) and the hint
-**picked for you, then Macro's templates**. Discover's and the sidebar
-dialog's cards are 25rem wide (narrower only in a pane too small for one) and
-as tall as the tallest card in their row. The list's search narrows Discover
-too. Discover's tab carries a violet dot while it has AI picks this browser
-hasn't shown there; opening or leaving it marks them seen. The cards behave as
-in [setup cards](setup-cards.md#suggested-routines).
+New routine already filled in from that template. The desktop strip hides
+while searching. With `enable-routine-suggestions` on, suggestions take the
+desktop strip's place: **Suggested for you** (**Start with one of these** for someone
+with no routines) above the routines on **All** previews up to three
+suggestions. Each card has a short description and a labeled action.
+**Turn on** saves a ready-to-run suggestion and **Edit** opens its settings.
+**Use template** and **Review draft** open the editor before saving.
+**Browse Discover** opens **Discover**. Discover uses the same
+centered column and compact cards as **All**, with up to three cards per row.
+It shows every suggestion (AI's first, then Macro's), then the templates no
+suggestion already offers. **All** and the area tabs (`Suggestion area`) filter
+the library alongside the list's search. On desktop, Discover's tab carries a
+violet dot while it has AI picks this browser hasn't shown there. Opening or leaving it
+marks them seen. The [sidebar dialog cards](setup-cards.md#suggested-routines)
+show more details and support edits inside the cards.
 
-Touch devices keep the table. Its columns are **Name**, **Trigger**,
-**Steps** and **Last run**. Rows are grouped under **When something happens**
-and **On a schedule**, each a band like the tasks list's group headers, with a
-count. Each row has an icon for its trigger's kind, the name with its
-description below it when it has one, **Trigger** (its triggers in a line,
-such as **New email received** or **Weekdays at 9:00 AM**, with an AI check
-after " · "), **Steps** (an **AI picks** chip and the options for a choice, an
-**Ask AI** chip and the gist of the instructions for an agent, otherwise the
-actions, such as **Create task · Set priority**), **Last run**, and at the end
-an on/off switch (pause or resume without opening it; turned-off rows are
-dimmed). Last run is a dot (green for a run that acted, red for a failure,
-grey for a skipped run or one that changed nothing), the time (today) or day,
-and what it did or why it failed or was skipped (**Skipped: condition not
-met**), or **Not run yet**. Last run comes with the list. Tap a row to open it.
-Below 760px wide (a phone, or the Settings sheet) rows drop Trigger and Steps,
-and Last run shows only the dot and time.
+On touch devices, **All** and **Discover** use the same pill row as Inbox.
+**All** shows the saved cards in one column, grouped under **When something
+happens** and **On a schedule**. Tap a card to open it or use its switch to
+turn it on or off. **Discover** holds the template library and suggestions.
+It is available when starter templates or routine suggestions are enabled.
+
+Tap **Search routines** to replace the pills with a focused search field.
+It filters the current tab as you type. **Cancel** clears the query.
+Android Back or Escape returns to the pills and keeps the query for the next
+search. Opening a routine and going back restores the search results.
+In a draft, the floating **New** button hides so **Create routine** is
+available at the bottom.
 
 Right-clicking a row (a long press on a tablet) opens its menu, and the row
 stays highlighted while it is open: **Open in new split** (disabled without
@@ -1570,8 +1569,8 @@ The prompt's `@` menu also lists agents. Mentioning one only names it for the
 routine: it doesn't start the agent or notify anyone.
 
 **Create → Routine** (U), **New** in the list and **Create routine** open **New
-routine** in the same popover host as task and project creation. It never edits
-a routine itself: a **Describe your routine** box with **Draft it** (AI fills in
+routine** in the same popover host as task and project creation. The desktop
+popover offers a **Describe your routine** box with **Draft it** (AI fills in
 the name, triggers and steps from a sentence such as "When an invoice arrives,
 label it Finance and make a task to pay it", finding the labels, tags,
 channels, folders, people and agents it names with the user's access; one it
@@ -1580,18 +1579,18 @@ anything it had to create for the routine, such as a new database, is listed
 on the review; an **Ask AI** step it writes requires the connected apps it
 uses, and an app it needs that the user hasn't connected is listed under
 **Connections** as not connected, with **Connect**), **Templates** (with
-`enable-routine-starter-templates` on; the scheduler's routine catalog,
-`GET /scheduled-actions/catalog`, in its order: **Sort my inbox**, **Triage new
-tasks**, **Morning brief**, **Share updates** only where AI decisions are
-enabled, for its trigger condition, then **Chase stuck tasks**, **Tag new
-email**, **Tag new documents**, **Tasks from my calls**, **Weekly pipeline
-review**, **Catch up on mentions**, **Sum up new pull requests** and **Weekly
-agent digest**; each shows its icon, what it does and its trigger → first
-step. Routines with code start with it when the scheduler can save code, otherwise with an Ask AI step; schedules are
-in the browser's zone), and
-**Start fresh** beside the
-close button. Each choice closes it and opens the new routine's page at
-`/app/routines/new`, as do the list's template cards directly. That page is
+`enable-routine-starter-templates` on) shows the first four available
+templates as compact cards. **Browse Discover** opens the full library where
+Discover is available. Elsewhere, **Show all templates** expands the preview.
+**Use template** opens the editor with the template's
+steps and schedule. **Start fresh** opens a blank editor.
+
+On touch devices, the floating **Routine** button and the header's **Create
+routine** button open the same AI creation sheet. Describe what should happen
+and when, then choose **Draft it**. Templates are in **Discover**.
+
+Drafting, choosing a template, or setting it up manually opens the new
+routine's page at `/app/routines/new`, as do the list's template cards directly. That page is
 laid out like a saved routine's (**Routines → New routine**, no tabs): an
 editable name and description (a drafted routine starts with the
 sentence it came from, a template with its description), **Enabled**, then

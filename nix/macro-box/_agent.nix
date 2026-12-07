@@ -787,9 +787,8 @@ in
       # agent's view in `systemd-run` units.
       path = [ config.systemd.package ];
       serviceConfig = {
-        # Only on an agent's computer, even when started by hand: the host's
-        # enrollment restart names macrod's units, and a person's computer
-        # has these units too.
+        # Only on an agent's computer, even when started by hand: a person's
+        # computer has these units too.
         ExecCondition = config.macro.box.roleIs.agent;
         # At boot, before the agent's first start, the selection a changed
         # image retired is reset and an interrupted runtime transaction's is
