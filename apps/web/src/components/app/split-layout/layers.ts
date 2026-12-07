@@ -10,7 +10,8 @@ export const INITIAL_LAYER_ID = 'initial';
 /**
  * Groups of panes rendered side by side in the split layout, one per desktop
  * tab. Only the live layer shows the router's open panes; the others hold
- * parked panes, kept mounted but hidden and inert.
+ * parked panes, kept mounted but hidden and inert, with their render work
+ * held (`pane-activity.ts`).
  */
 export type SplitLayers = {
   layerIds(): readonly string[];

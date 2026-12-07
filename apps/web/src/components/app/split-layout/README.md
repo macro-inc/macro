@@ -17,6 +17,20 @@ live layer tiles as `router.layout()`, and a parked one keeps the tiles its
 panes were parked in (`router.layoutOf`), so a background tab comes back
 stacked as it was. Only the live layer reports its area or resizes.
 
+A parked layer is CSS-hidden in the same document, so the browser's
+background-tab throttling never reaches it: its views' effects, timers, rAF
+and layout reads run at full rate. Each layer provides `PaneActivity`
+(`pane-activity.ts`): `usePaneLive()` is false while parked (and the
+`desktop-tabs-suspend` flag is on), and render leaves hold on it with
+`holdWhileParked` (a held accessor stops tracking its source and catches up in
+one batch on show), `createLiveInterval` and `whileLive`. Hold at render
+leaves only, never stores, queries or session state, so data keeps syncing.
+Correctness checks (mark-read, channel view records, document presence) read
+`usePaneShown()`, which ignores the flag. A view with running work (an agent
+turn, a call) calls `keepPaneMounted(busy)` so its tab is exempt from the tab
+manager's idle discard (`PARKED_IDLE_MS`); an evicted tab's capture carries
+its views' entry state (`withEntryStates`).
+
 Open beside a split with `beside: { split, side }` on `openWithSplit` or
 `createNewSplit`; without it a new split is a full-height column at the end.
 The new-split keys (`\`, `|`) and title-bar buttons open beside the active split.

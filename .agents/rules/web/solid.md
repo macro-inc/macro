@@ -26,6 +26,10 @@ Contracts and incidents:
   scope starts its work and its cleanup cancels it or marks late results stale. Every
   transition restarts the scope, even to the same tag: keep typed text in its own
   signal, and return `undefined` from `on` to leave a running scope alone.
+- **FE-81** A parked desktop tab's panes stay mounted and run at full rate: hold
+  render work at render leaves (`holdWhileParked`, `createLiveInterval`,
+  `usePaneLive` in `split-layout/pane-activity.ts`), never stores, queries, or
+  session state; read marks, view records, and presence read `usePaneShown`.
 - **FE-12** `async`/`await`, not `.then()` chains; fallible calls return `Result`
   (FE-36), not `try`/`catch` (oxlint `promise/prefer-await-to-then`).
 - **FE-13** Name multi-step async helpers; never float a promise: `await` or return it,
