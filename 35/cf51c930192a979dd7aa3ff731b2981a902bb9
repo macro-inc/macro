@@ -1,0 +1,66 @@
+infra/stacks/connector-service/resources.test.ts
+  s_b999350f790cc4::t_fbe6b4c228c927 488,540-541,553-555
+  s_b999350f790cc4::t_7a0f1fbcccca89 12-13,133-134,470-474,478,486-487,489-503,506,525,534-539,542-551,556-557
+  s_d093d33010d561::t_cfb4d3df689dfa 552
+  s_1ee856eee4f0e6::t_7aa8bdc7694941 558
+docs/runbooks/connector-vendor-down.md
+  s_b999350f790cc4::t_22f675b8fdeed9 114-117
+infra/stacks/connector-service/index.ts
+  s_1ee856eee4f0e6::t_5ba688766d5cc5 121
+infra/stacks/connector-service/README.md
+  s_b999350f790cc4::t_ecf6b7e0fb94fd 25,29-37,66-77,97-117,153-158,173-174,184-186
+  s_b999350f790cc4::t_6853cc32d16064 183
+infra/stacks/connector-service/doppler.ts
+  s_1ee856eee4f0e6::t_5ba688766d5cc5 4-7,10,54,66-90,97,103-116,118,120-122,124-127,134-135
+  s_b999350f790cc4::t_fbe6b4c228c927 117,128-133
+infra/stacks/connector-service/edge.test.ts
+  s_b999350f790cc4::t_f0f9ab237b6187 10,263-274
+infra/stacks/connector-service/secrets.ts
+  s_b999350f790cc4::t_22f675b8fdeed9 3,124
+infra/stacks/connector-service/Pulumi.prod.yaml
+  s_b999350f790cc4::t_236db6866be600 9-12,14
+infra/stacks/connector-service/public-edge.ts
+  s_b999350f790cc4::t_2a231f8f762992 4,123,127-129,137,146-152,157-168
+infra/stacks/connector-service/settings.test.ts
+  s_b999350f790cc4::t_92af4afc4586cb 54-106
+infra/stacks/connector-service/Pulumi.dev.yaml
+  s_b999350f790cc4::t_236db6866be600 9-12,14-15
+infra/stacks/connector-service/AGENTS.md
+  s_b999350f790cc4::t_6853cc32d16064 20-25
+docs/runbooks/connector-token-key-cut.md
+  s_b999350f790cc4::t_22f675b8fdeed9 62-67
+infra/stacks/connector-service/constants.ts
+  s_b999350f790cc4::t_a38ee8cabd599d 23-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "35cf51c930192a979dd7aa3ff731b2981a902bb9",
+  "prompts": {},
+  "sessions": {
+    "s_1ee856eee4f0e6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c9724e87-12fa-4531-abc1-7e7a9d89e218",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_b999350f790cc4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9f55c51e-cfc2-4661-8ff2-8beed1555436",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d093d33010d561": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22b2a436-48e1-431e-9754-baadddc3c8e9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
