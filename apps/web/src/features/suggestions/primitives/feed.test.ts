@@ -9,6 +9,7 @@ import type {
   FeedCounts,
   Suggestion,
   SuggestionFeed,
+  SuggestionTarget,
   Topic,
 } from '../core/suggestion';
 import {
@@ -85,7 +86,11 @@ function host(suggestions: Suggestion[]) {
     viewed: vi.fn(),
   } satisfies SuggestionsSource;
   const actions = {
-    openComposer: vi.fn(async () => {}),
+    // Stands in for the items' chips: their ids before the prompt.
+    composerDraft: vi.fn(async (prompt: string, about: SuggestionTarget[]) =>
+      [...about.map((item) => `@${item.entityId}`), prompt].join(' ')
+    ),
+    openComposer: vi.fn(async (_draft: string) => {}),
     openItem: vi.fn(),
     openDraft: vi.fn(),
     reviewRoutine: vi.fn(),
@@ -269,14 +274,20 @@ describe('suggestions feed', () => {
     });
   });
 
-  it('opens the composer with a composer suggestion’s prompt and accepts it', async () => {
-    await withFeed([composerSuggestion], async (feed, { source, actions }) => {
-      await feed.accept(composerSuggestion);
+  it('opens the composer with a composer suggestion’s prompt and items, and accepts it', async () => {
+    const withItems: Suggestion = {
+      ...composerSuggestion,
+      about: [
+        { entityType: 'channel', entityId: 'channel-1', partId: 'message-1' },
+      ],
+    };
+    await withFeed([withItems], async (feed, { source, actions }) => {
+      await feed.accept(withItems);
 
       expect(actions.openComposer).toHaveBeenCalledWith(
-        'Draft a one-page brief for the budget review.'
+        '@channel-1 Draft a one-page brief for the budget review.'
       );
-      expect(source.accept).toHaveBeenCalledWith(composerSuggestion);
+      expect(source.accept).toHaveBeenCalledWith(withItems);
     });
   });
 
@@ -422,6 +433,44 @@ describe('suggestions feed', () => {
     expect(deps.actions.openComposer).not.toHaveBeenCalled();
   });
 
+  it('opens nothing when the account changed while the items were read', async () => {
+    // The first `stable` reads of the account give one account, later ones another.
+    const switchesAfter = (stable: number) => {
+      let reads = 0;
+      return () => (reads++ < stable ? 'user-1' : 'user-2');
+    };
+    const presses = [
+      // Accept reads it before and after the server answers, then once the
+      // items are read.
+      {
+        stable: 2,
+        press: (feed: SuggestionsFeed) => feed.accept(composerSuggestion),
+      },
+      {
+        stable: 1,
+        press: (feed: SuggestionsFeed) => feed.look(backgroundSuggestion),
+      },
+      {
+        stable: 1,
+        press: (feed: SuggestionsFeed) => feed.open(composerSuggestion),
+      },
+    ];
+
+    for (const { stable, press } of presses) {
+      const deps = host([composerSuggestion, backgroundSuggestion]);
+      await createRoot(async (dispose) => {
+        const viewer = switchesAfter(stable);
+        await press(
+          createSuggestionsFeed(deps.source, deps.actions, { viewer })
+        );
+        dispose();
+      });
+
+      expect(deps.actions.composerDraft).toHaveBeenCalledOnce();
+      expect(deps.actions.openComposer).not.toHaveBeenCalled();
+    }
+  });
+
   it('marks the card failed when its routine can’t be opened for review', async () => {
     const deps = host([routineSuggestion]);
     deps.actions.reviewRoutine.mockImplementationOnce(() => {
@@ -460,6 +509,10 @@ describe('suggestions feed', () => {
         });
 
         await feed.look(backgroundSuggestion);
+        expect(actions.composerDraft).toHaveBeenCalledWith(
+          'Summarize this week and post it.',
+          backgroundSuggestion.about
+        );
         expect(actions.openComposer).toHaveBeenCalledWith(
           'Summarize this week and post it.'
         );

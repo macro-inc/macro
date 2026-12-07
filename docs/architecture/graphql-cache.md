@@ -896,6 +896,12 @@ Datadog spans for `service:web-app resource_name:graphql_cache.slow_request`:
 - `cache.outcome`, `cache.error_code`: `success`/`none`, or the error class.
 - `cache.proof_ms`: on a write, how long proving its unchanged live views took.
 - `cache.proof_failed`: set when that proof failed, so every live view read again.
+- `cache.write.prepare_ms`, `cache.write.slices`, `cache.write.longest_slice_ms`,
+  `cache.write.commit_ms`, `cache.write.reads_between_ms`: on a hydrate or network
+  write run in slices, its prepare, the slices before its commit (projection
+  passes and the stage) and the longest of them, its commit, and the time spent
+  answering reads between them (part of `duration_ms`). A read between slices
+  waits for at most the longest slice.
 
 A stall shows as one request with a long `duration_ms` and the requests behind
 it with long `queue_wait_ms`.

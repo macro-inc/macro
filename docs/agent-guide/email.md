@@ -878,11 +878,16 @@ continuation pages. Once replay commits (even after a reload), only those querie
 refresh from the server; they should not refetch over the optimistic state merely
 because a write was queued. Trash
 and its Undo refresh mounted GraphQL lists after the server operation finishes.
-On touch devices a thread open as its own item (`/app/email/<id>`) leaves
-every pane's history when it is trashed from a list, and on the web the
-browser's Back and Forward pass over it too; once Undo restores it, the
+A trashed thread, from a list or from the thread itself (Delete in its title
+menu, or #), leaves every pane's history, whether it was open as its own item
+(`/app/email/<id>`, touch) or beside Mail's list (`/app/mail/<id>`, desktop),
+and on the web the browser's Back and Forward pass over it too; once Undo restores it, the
 browser's Back and Forward reach it again, while the app's own Back still
-doesn't.
+doesn't. Cleanup waits for navigation and Mail's delayed cursor-follow before
+pruning the thread's older entries. The follow wait ends after one second if
+the list cannot move (for example, after trashing its last row), or on Undo or
+a session change. A thread still shown then is excluded from that cleanup so
+the pane stays in Mail; closing the pane or navigating away ends the wait too.
 Press # right after opening a thread, while its mark read is still on its way:
 the row must leave the list and stay out once the mark read lands.
 Archive-based
@@ -921,11 +926,10 @@ read/unread, an entity notification update or a draft save: the optimistic write
 and the returned records update it, and it re-evaluates from the cache (FE-58).
 Every Mail tab is maintained once its local evaluation succeeds; grouped lists and
 filters the cache cannot evaluate are still read again. A reminder reads its
-thread again plus Home's unread presence, whose `unreadReminders` edge no cached
-write fills. Home's work-feed Done and Undo return no notification rows, so they
+thread again. Home's work-feed Done and Undo return no notification rows, so they
 still read every notification reader again. In the
-network panel one `e` in the Email view sends its two mutations and no `Soup`,
-`SoupNotifications` or `ChannelUnreadPresence` query. Verify the open-thread header too:
+network panel one `e` in the Email view sends its two mutations and no `Soup` or
+`SoupNotifications` query. Verify the open-thread header too:
 Mark Not Done remains available for an archived received thread whose inbox timestamp is
 missing; the server decides whether its received-message history allows restoration.
 For optimistic mutation interface changes, delay the network response and verify
