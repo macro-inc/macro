@@ -17,7 +17,7 @@ use crate::{ConnectorHook, fire};
 use axum::{
     Router,
     body::Bytes,
-    extract::State,
+    extract::{DefaultBodyLimit, State},
     http::{HeaderMap, StatusCode},
     routing::post,
 };
@@ -35,6 +35,12 @@ mod test;
 
 /// The route's path. The connector service's `ConnectorEventsUrl` names it.
 pub const EVENTS_PATH: &str = "/connectors/events";
+
+/// The largest delivery the route reads. An event is a few hundred bytes;
+/// the route is unauthenticated until its signature is checked, so a
+/// larger body is refused (413) before anything is buffered past this,
+/// whatever limit the host sets for its other routes.
+pub const MAX_EVENT_BYTES: usize = 64 * 1024;
 
 /// What the events route runs on.
 #[derive(Clone)]
@@ -75,7 +81,10 @@ where
     Global: Send + Sync,
 {
     Router::new()
-        .route(EVENTS_PATH, post(receive))
+        .route(
+            EVENTS_PATH,
+            post(receive).layer(DefaultBodyLimit::max(MAX_EVENT_BYTES)),
+        )
         .with_state(state)
 }
 

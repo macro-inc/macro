@@ -190,6 +190,39 @@ async fn unsigned_or_stale_deliveries_are_refused() {
     assert!(log.lock().unwrap().is_empty());
 }
 
+/// A body over the limit is refused before its signature is read, signed
+/// or not, even where the host lifts the default body limit (cognition
+/// does, for uploads).
+#[tokio::test]
+async fn an_oversized_body_is_refused_before_verification() {
+    let log = Log::default();
+    let router = Router::new()
+        .merge(router(FakeEvents::default(), &log))
+        .layer(DefaultBodyLimit::disable());
+    let oversized = vec![b' '; 65 * 1024];
+
+    let signed_oversized = signed("e", 1, oversized.clone(), SECRET, 0);
+    assert_eq!(
+        send(&router, signed_oversized).await,
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+    let unsigned = Request::post(EVENTS_PATH)
+        .header(EVENT_ID_HEADER, "e")
+        .body(Body::from(oversized))
+        .unwrap();
+    assert_eq!(
+        send(&router, unsigned).await,
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+    // Just under the limit is read, and refused only as unsigned.
+    let under = Request::post(EVENTS_PATH)
+        .header(EVENT_ID_HEADER, "e")
+        .body(Body::from(vec![b' '; MAX_EVENT_BYTES]))
+        .unwrap();
+    assert_eq!(send(&router, under).await, StatusCode::UNAUTHORIZED);
+    assert!(log.lock().unwrap().is_empty());
+}
+
 /// A signed body that isn't an event is a bad request.
 #[tokio::test]
 async fn signed_garbage_is_a_bad_request() {
