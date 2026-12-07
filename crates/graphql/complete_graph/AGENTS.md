@@ -43,9 +43,8 @@ the conventions below are what schema review must check. Walkthrough:
   access before emitting, using the request's `ActivityPropertyVisibility` port.
 - `GraphqlContact.id` is the viewer/person pair; an empty contacts page with a
   continuation is not exhausted (only null is).
-- `directMessageChannelId` never creates a DM.
+- `directMessageChannelId` never creates a DM. Channel messages, `channelTimelineUpdates`: `ChannelGraphqlContext` ([doc](../../../docs/architecture/channel-timeline-updates.md)).
 - Password vault fields are metadata only: `src/sdl_test/passwords.rs` pins
   allowlists and rejects secret-like names on `Password*` types.
-- Channel messages flatten `graphql_channel` onto `GraphqlUser` via `ChannelGraphqlContext`; `channelTimelineUpdates` streams DSS fan-out ([docs](../../../docs/architecture/channel-timeline-updates.md)). `schema/test/channel_messages*` covers reads, replay, the four mutations, the session gate.
 
 `apps/web/docs/graphql-normalized-cache-plan.md`, `crates/client/cache-core/AGENTS.md`
