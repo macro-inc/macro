@@ -272,14 +272,13 @@ pub async fn run(endpoint: PathBuf, command: ClientCommand) -> Result<i32, Repor
 fn connect(endpoint: &std::path::Path) -> Result<HostRpcClient, CommandError> {
     let text = std::fs::read_to_string(endpoint)?;
     let file: EndpointFile = toml::from_str(&text)?;
-    let client_certificate_pem = std::fs::read_to_string(&file.client_certificate)?;
-    let client_key_pem = std::fs::read_to_string(&file.client_key)?.into();
-    let server_certificate_pem = std::fs::read_to_string(&file.server_certificate)?;
     let endpoint = macro_rpc::client::Endpoint {
         url: file.url,
-        client_certificate_pem,
-        client_key_pem,
-        server_certificate_pem,
+        credentials: macro_rpc::client::Credentials::Pinned {
+            certificate_pem: std::fs::read_to_string(&file.client_certificate)?,
+            key_pem: std::fs::read_to_string(&file.client_key)?.into(),
+            server_certificate_pem: std::fs::read_to_string(&file.server_certificate)?,
+        },
         connect_timeout: CONNECT_TIMEOUT,
     };
     Ok(HostRpcClient::new(&endpoint, REQUEST_TIMEOUT)

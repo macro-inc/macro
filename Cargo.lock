@@ -18272,6 +18272,7 @@ dependencies = [
  "hyper-util",
  "macro_tower_layers",
  "nom 8.0.0",
+ "opentelemetry",
  "pinned_tls",
  "pretty_assertions",
  "prost-types 0.14.3",
@@ -18291,6 +18292,7 @@ dependencies = [
  "tower-http",
  "tracing",
  "workspace-hack",
+ "x509-parser",
  "zeroize",
 ]
 
@@ -22895,9 +22897,9 @@ dependencies = [
 
 [[package]]
 name = "rcgen"
-version = "0.14.11"
+version = "0.14.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "83cc7c8e8367375810f3aaec74e67c1eeecbd2a32efabeaaa7fd210dc61f0ceb"
+checksum = "583c44c2a24fa99b42f798a62fb22a13ec819d1d381d58a424453ebfda8e724e"
 dependencies = [
  "aws-lc-rs",
  "pem 4.0.0",
@@ -31727,6 +31729,7 @@ dependencies = [
  "miniz_oxide",
  "mio 1.2.0",
  "nix 0.31.3",
+ "nom 7.1.3",
  "num",
  "num-bigint 0.4.8",
  "num-complex",

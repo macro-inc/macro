@@ -1,6 +1,7 @@
 //! One span per call on each side, named and attributed as the
 //! OpenTelemetry RPC conventions ask (`rpc.system`, `rpc.service`,
-//! `rpc.method`, `rpc.grpc.status_code`), and W3C trace context carried in
+//! `rpc.method`, `rpc.grpc.status_code`; the server's also `rpc.caller`, the
+//! caller's [`PeerIdentity`](crate::server::PeerIdentity)), and W3C trace context carried in
 //! the call's metadata: the client injects `traceparent`, the server adopts
 //! it before its span starts.
 
@@ -38,7 +39,11 @@ impl<Body> MakeSpan<Body> for ServerSpan {
             rpc.service = service,
             rpc.method = method,
             rpc.grpc.status_code = Empty,
+            rpc.caller = Empty,
         );
+        if let Some(peer) = request.extensions().get::<crate::server::PeerIdentity>() {
+            span.record("rpc.caller", peer.as_str());
+        }
         macro_tower_layers::adopt_remote_parent(&span, request.headers());
         span
     }

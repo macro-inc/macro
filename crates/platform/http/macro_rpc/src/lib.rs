@@ -20,9 +20,10 @@
 //! - [`server`]: mTLS, health, reflection, compression, limits, keepalive,
 //!   and tracing, on an accept loop a `TaskTracker` tracks, ending
 //!   caller-long streams when it drains.
-//! - [`client`]: the pinned-certificate mTLS channel, deadlines, trace
+//! - [`client`]: the mTLS channel (pinned, or CA-signed), deadlines, trace
 //!   context, and retries of idempotent calls.
 //! - [`telemetry`]: one `rpc.server` / `rpc.client` span per call.
+//! - [`tls`]: mTLS under a private CA, for services inside Macro's network.
 
 pub mod client;
 pub mod convert;
@@ -30,6 +31,7 @@ pub mod deadline;
 pub mod error;
 pub mod server;
 pub mod telemetry;
+pub mod tls;
 
 /// Encodings every server accepts and answers with, and every client
 /// accepts. zstd first: it is what clients send; gzip is there for tools

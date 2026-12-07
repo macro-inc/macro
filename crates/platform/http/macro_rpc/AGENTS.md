@@ -4,8 +4,9 @@ Role model for `rpc-pattern`; keep it exemplary, change the skill when you chang
 
 What every typed RPC service shares: one error model (`ErrorCodes` → gRPC
 code + `ErrorInfo`, `RpcError` on the client), deadlines, conversion helpers,
-and a gRPC server (`ServerBuilder` → `RpcServer`) and client with pinned mTLS,
-health, reflection, limits and tracing. How a service is built on it, and the
+and a gRPC server (`ServerBuilder` → `RpcServer`) and client with mTLS (pinned
+self-signed certificates for Firecracker hosts, or leaves of a private CA,
+`tls`), health, reflection, limits and tracing. How a service is built on it, and the
 steps to add one: [Typed RPC services](../../../../docs/development/rpc.md).
 
 ## Gotchas
@@ -24,3 +25,9 @@ steps to add one: [Typed RPC services](../../../../docs/development/rpc.md).
 - `RpcServer::set_serving` reports a service's readiness on `grpc.health.v1`.
 - A bidirectional call's outgoing stream is wrapped `Sync`; tonic's call
   future is not provably `Send` otherwise.
+- A CA-signed client checks the server's URI SAN (`server_identity`), never
+  the URL's host; leaves need server and client use. A handler reads its
+  caller with `PeerIdentity::of`: a leaf with no URI SAN, or several, names
+  nobody.
+- Keep `report_certificate_expiry`'s value for the service's life: dropping
+  it stops the expiry gauge.

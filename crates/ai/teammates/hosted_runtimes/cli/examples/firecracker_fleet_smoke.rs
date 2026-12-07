@@ -69,9 +69,11 @@ async fn main() -> Result<(), rootcause::Report> {
     let fleet = FirecrackerFleet::new(
         &macro_rpc::client::Endpoint {
             url: args.url.clone(),
-            client_certificate_pem: std::fs::read_to_string(&args.client_cert)?,
-            client_key_pem: zeroize::Zeroizing::new(std::fs::read_to_string(&args.client_key)?),
-            server_certificate_pem: std::fs::read_to_string(&args.server_cert)?,
+            credentials: macro_rpc::client::Credentials::Pinned {
+                certificate_pem: std::fs::read_to_string(&args.client_cert)?,
+                key_pem: zeroize::Zeroizing::new(std::fs::read_to_string(&args.client_key)?),
+                server_certificate_pem: std::fs::read_to_string(&args.server_cert)?,
+            },
             connect_timeout: Duration::from_secs(args.connect_timeout_secs),
         },
         Duration::from_secs(args.request_timeout_secs),

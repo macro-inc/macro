@@ -27,9 +27,19 @@ reference service.
    Tests that watch spans across the wire need a binary of their own (`tests/`):
    tracing caches callsite interest process-wide.
 
-## Add an RPC to the host API
+## Transport security
 
-`host.proto` → `convert.rs` (+ round trip and refusal in `convert/test.rs`) →
-the trait in `service.rs` → server adapter → client → the agent's
-`inbound/grpc.rs` → `src/test.rs` and the agent's contract test
-(`services/firecracker_host_service/src/inbound/grpc/test.rs`).
+Every connection is mTLS (`client::Credentials`). Firecracker hosts pin
+self-signed certificates (`Pinned`). Services inside Macro's network hold
+leaves of their environment's private CA (`CaSigned`, `macro_rpc::tls`): the
+leaf's URI SAN is the service's identity (`spiffe://macro.com/<env>/<service>`),
+the client checks the server's, and the server hands each request the
+caller's as a `PeerIdentity` for the service's own per-method policy. Report
+the leaf's expiry at startup (`report_certificate_expiry`); behind a layer-4
+load balancer, set `max_connection_age` so connections re-spread.
+
+## Add an RPC
+
+The proto → `convert.rs` (+ a round trip and a refusal in its tests) → the
+service trait → the server adapter → the client → the service's
+implementation → an over-the-wire test through the client.

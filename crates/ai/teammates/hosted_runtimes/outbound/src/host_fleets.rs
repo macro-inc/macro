@@ -149,9 +149,11 @@ impl HostFleets {
                     .as_str()
                     .trim_end_matches('/')
                     .to_owned(),
-                client_certificate_pem: settings.client_cert_pem.clone(),
-                client_key_pem: settings.client_key_pem.clone(),
-                server_certificate_pem: connection.server_certificate_pem.clone(),
+                credentials: macro_rpc::client::Credentials::Pinned {
+                    certificate_pem: settings.client_cert_pem.clone(),
+                    key_pem: settings.client_key_pem.clone(),
+                    server_certificate_pem: connection.server_certificate_pem.clone(),
+                },
                 connect_timeout: settings.connect_timeout,
             },
             settings.request_timeout,

@@ -77,6 +77,51 @@ async fn a_connection_ends_once_shutdown_is_asked_and_nothing_is_in_flight() {
     assert!(tasks.is_empty());
 }
 
+/// Whether a connection to a server with `settings` has ended once a
+/// minute has passed with nothing in flight.
+async fn ended_within_a_minute(settings: ServerSettings) -> bool {
+    let server = ServerBuilder::new(settings).build().await.unwrap();
+    let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+    let served = tokio::spawn(async move {
+        server
+            .serve_connection(server_io, TaskTracker::new(), CancellationToken::new())
+            .await;
+    });
+    let mut client_io = Some(client_io);
+    let channel = tonic::transport::Endpoint::from_static("http://in-process")
+        .connect_with_connector(tower::service_fn(move |_| {
+            let io = client_io.take();
+            async move {
+                io.map(TokioIo::new)
+                    .ok_or(std::io::Error::other("one connection"))
+            }
+        }))
+        .await
+        .unwrap();
+    HealthClient::new(channel.clone())
+        .check(HealthCheckRequest {
+            service: String::new(),
+        })
+        .await
+        .unwrap();
+
+    tokio::time::timeout(Duration::from_secs(60), served)
+        .await
+        .is_ok()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_connection_past_its_maximum_age_is_closed_and_none_is_by_default() {
+    let aging = ServerSettings {
+        max_connection_age: Some(Duration::from_secs(30)),
+        max_connection_age_grace: Duration::from_secs(5),
+        ..ServerSettings::default()
+    };
+
+    assert!(ended_within_a_minute(aging).await);
+    assert!(!ended_within_a_minute(ServerSettings::default()).await);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_call_past_the_server_cap_is_answered_deadline_exceeded() {
     let never = tower::service_fn(|_request: http::Request<()>| async {
@@ -164,9 +209,11 @@ fn endpoint(
 ) -> crate::client::Endpoint {
     crate::client::Endpoint {
         url: format!("https://{address}"),
-        client_certificate_pem: client.certificate.clone(),
-        client_key_pem: client.key.clone().into(),
-        server_certificate_pem: server.certificate.clone(),
+        credentials: crate::client::Credentials::Pinned {
+            certificate_pem: client.certificate.clone(),
+            key_pem: client.key.clone().into(),
+            server_certificate_pem: server.certificate.clone(),
+        },
         connect_timeout: Duration::from_secs(5),
     }
 }

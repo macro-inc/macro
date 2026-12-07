@@ -13,6 +13,7 @@ hyper = { workspace = true, features = ["http2", "server"] }
 hyper-util = { workspace = true, features = ["service", "tokio"] }
 macro_tower_layers = { workspace = true }
 nom = { workspace = true }
+opentelemetry = { workspace = true, features = ["metrics"] }
 pinned_tls = { workspace = true }
 prost-types = { workspace = true }
 rustls = { workspace = true, features = ["std"] }
@@ -28,6 +29,7 @@ tonic-types = { workspace = true }
 tower = { workspace = true, features = ["util"] }
 tower-http = { workspace = true, features = ["trace"] }
 tracing = { workspace = true }
+x509-parser = { workspace = true }
 zeroize = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 
