@@ -1,0 +1,20 @@
+infra/stacks/connector-service/Pulumi.dev.yaml
+  s_c4536d3c23d54d::t_cae1383da5159e 48
+  s_c4536d3c23d54d::t_42857128b46732 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3953352aeb3e7dec23f5a32e12d2c50126bd2ed2",
+  "prompts": {},
+  "sessions": {
+    "s_c4536d3c23d54d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "140df33c-fbd6-42c0-a169-7802a3a16096",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
