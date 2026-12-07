@@ -1,6 +1,7 @@
 # entity_access_outbound
 
-Shared infrastructure: the Postgres adapter behind `entity_access`'s `AccessRepository` port, plus the `explain_access` CLI. Split out of `entity_access` because most of that crate's commits touch these queries while ~120 crates depend on its domain. Family guide: [`entity_access`](../AGENTS.md).
+Postgres adapter for `AccessRepository`, plus the `explain_access` CLI.
+Family guide: [`entity_access`](../AGENTS.md).
 
 ## Start here
 
@@ -19,13 +20,10 @@ Shared infrastructure: the Postgres adapter behind `entity_access`'s `AccessRepo
   `agent_harness` (which query source ids directly), `properties_service`,
   and many crates' tests as a dev-dependency.
 
-## Recipes
-
-- Debug a specific grant: `cargo run -p entity_access_outbound --bin
-  explain_access --features explain_binary`.
-
 ## Gotchas
 
+- `queries/crm_history` reads flattened merge aliases by their current-record
+  indexes under a statement timeout; it grants no access by itself.
 - `get_documents_access` checks many documents in one statement
   (`queries/document_access/documents_access.sql`) and must answer each one as
   `get_document_access` does: change their sources together, and extend

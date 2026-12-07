@@ -32,7 +32,10 @@ pub mod record_merge;
 pub mod tag_promotion_queries;
 #[cfg(test)]
 mod tag_promotion_test;
+pub mod task_dependency_queries;
 pub mod task_property_queries;
+/// Personal and team task completion settings.
+pub mod task_settings;
 #[cfg(test)]
 pub mod test;
 pub mod whole_day_dates;
@@ -45,3 +48,6 @@ pub mod database_cell_writer;
 
 /// Transactional database option writer.
 pub mod database_option_writer;
+
+/// Indexed task dependency read model.
+pub mod task_dependency_state;

@@ -1,0 +1,103 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                m.id,\n                COALESCE(m.internal_date_ts, m.created_at) AS \"at!\",\n                m.is_sent,\n                m.has_attachments,\n                m.subject,\n                m.snippet,\n                LEFT(m.body_text, $2) AS body,\n                c.email_address AS \"from_email?\",\n                COALESCE(m.from_name, c.name) AS from_name,\n                COALESCE((\n                    SELECT array_agg(rc.email_address ORDER BY rc.email_address)\n                    FROM email_message_recipients r\n                    JOIN email_contacts rc ON rc.id = r.contact_id\n                    WHERE r.message_id = m.id AND r.recipient_type = 'TO'\n                ), '{}') AS \"to_emails!\",\n                COALESCE((\n                    SELECT array_agg(rc.email_address ORDER BY rc.email_address)\n                    FROM email_message_recipients r\n                    JOIN email_contacts rc ON rc.id = r.contact_id\n                    WHERE r.message_id = m.id AND r.recipient_type = 'CC'\n                ), '{}') AS \"cc_emails!\",\n                EXISTS (\n                    SELECT 1\n                    FROM jsonb_array_elements(\n                        CASE WHEN jsonb_typeof(m.headers_jsonb) = 'array'\n                             THEN m.headers_jsonb ELSE '[]'::jsonb END\n                    ) h\n                    WHERE LOWER(h->>'name') IN (\n                            'list-unsubscribe', 'list-id', 'feedback-id', 'x-sg-eid',\n                            'x-ses-outgoing', 'x-mailgun-tag', 'x-campaign'\n                        )\n                       OR (LOWER(h->>'name') = 'precedence'\n                           AND LOWER(h->>'value') IN ('bulk', 'list', 'junk'))\n                ) AS \"bulk!\",\n                EXISTS (\n                    SELECT 1 FROM email_message_calendar_invites i\n                    WHERE i.message_id = m.id\n                ) OR EXISTS (\n                    SELECT 1 FROM email_attachments a\n                    WHERE a.message_id = m.id\n                      AND (a.filename ILIKE '%.ics'\n                           OR a.mime_type IN ('text/calendar', 'application/ics'))\n                ) AS \"has_calendar!\",\n                (\n                    SELECT h->>'value'\n                    FROM jsonb_array_elements(\n                        CASE WHEN jsonb_typeof(m.headers_jsonb) = 'array'\n                             THEN m.headers_jsonb ELSE '[]'::jsonb END\n                    ) h\n                    WHERE LOWER(h->>'name') = 'date'\n                    LIMIT 1\n                ) AS date_header\n            FROM (\n                SELECT m.id, m.internal_date_ts, m.created_at, m.is_sent, m.is_draft,\n                       m.has_attachments, m.subject, m.snippet, m.body_text,\n                       m.from_contact_id, m.from_name, m.headers_jsonb\n                FROM email_messages m\n                WHERE m.thread_id = $1\n                -- The id breaks a tie across the cutoff as the outer order\n                -- does: a tie is read whole, and is at most the thread.\n                ORDER BY COALESCE(m.internal_date_ts, m.created_at) DESC, m.id DESC\n                LIMIT $4\n            ) m\n            LEFT JOIN email_contacts c ON c.id = m.from_contact_id\n            WHERE NOT m.is_draft\n              -- The inbox's trash labels are read once, and each message is\n              -- looked up by both columns of the label key, one message at a\n              -- time: a subquery here is never turned into a join, so no plan\n              -- reads every message with a trash label.\n              AND (\n                  SELECT true FROM email_message_labels ml\n                  WHERE ml.message_id = m.id\n                    AND ml.label_id = ANY(ARRAY(\n                        SELECT l.id FROM email_labels l\n                        WHERE l.link_id = (SELECT t.link_id FROM email_threads t WHERE t.id = $1)\n                          AND l.name = 'TRASH'\n                    ))\n                  LIMIT 1\n              ) IS NULL\n            ORDER BY COALESCE(m.internal_date_ts, m.created_at) DESC, m.id DESC\n            LIMIT $3\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 2,
+        "name": "is_sent",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "has_attachments",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 4,
+        "name": "subject",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "snippet",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "body",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "from_email?",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 8,
+        "name": "from_name",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 9,
+        "name": "to_emails!",
+        "type_info": "VarcharArray"
+      },
+      {
+        "ordinal": 10,
+        "name": "cc_emails!",
+        "type_info": "VarcharArray"
+      },
+      {
+        "ordinal": 11,
+        "name": "bulk!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 12,
+        "name": "has_calendar!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 13,
+        "name": "date_header",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      false,
+      true,
+      true,
+      null,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "4d22ec418c93ebcf6e9a01c7f4b40adcf4914e5d529d554c311e30a148badaed"
+}
