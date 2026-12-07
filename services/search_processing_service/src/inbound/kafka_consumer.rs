@@ -1366,7 +1366,15 @@ pub(crate) async fn run_event_consumer<L: Lane>(
     let PollEnd {
         result: poll_result,
         uncommitted,
-    } = poll_events(&consumer, pool, sampler, &mut ledger, &mut reports, shutdown).await;
+    } = poll_events(
+        &consumer,
+        pool,
+        sampler,
+        &mut ledger,
+        &mut reports,
+        shutdown,
+    )
+    .await;
     let stop_began = tokio::time::Instant::now();
     // A worker waiting to retry queues its event for a replay instead. After
     // a graceful stop it also starts no more records, which the rewind

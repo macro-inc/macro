@@ -239,7 +239,7 @@ impl BacklogSampler {
                         .map(|observed| now_ms.saturating_sub(observed.sample.sampled_at * 1_000)),
                     rebalance_count = self.rebalance_count,
                     age_ms = i64::try_from(age.ms).unwrap_or(i64::MAX),
-                    age_source = age.source.as_str(),
+                    age_source = age.source.as_ref(),
                 )
                 .entered();
             }
@@ -290,7 +290,8 @@ struct WatermarkHistory {
     prefetched_since_ms: Option<i64>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, strum::AsRefStr)]
+#[strum(serialize_all = "snake_case")]
 enum AgeSource {
     OpenRecord,
     Watermark,
@@ -298,19 +299,6 @@ enum AgeSource {
     Prefetched,
     CaughtUp,
     Unknown,
-}
-
-impl AgeSource {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::OpenRecord => "open_record",
-            Self::Watermark => "watermark",
-            Self::Inherited => "inherited",
-            Self::Prefetched => "prefetched",
-            Self::CaughtUp => "caught_up",
-            Self::Unknown => "unknown",
-        }
-    }
 }
 
 struct PendingAge {
