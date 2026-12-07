@@ -379,10 +379,50 @@ const cancelledLunch = () => {
   return item;
 };
 
+// Monday 13:00 to 14:00, New York time: a weekly event on a calendar the
+// viewer only reads.
+const readOnlyWeekly = () => {
+  const item = organizedEvent({
+    id: 'event-read-only-weekly',
+    title: 'Payroll check',
+    startsAt: '2029-12-31T18:00:00Z',
+    endsAt: '2029-12-31T19:00:00Z',
+    recurrenceLines: ['RRULE:FREQ=WEEKLY'],
+  });
+  item.event.isReadOnly = true;
+  return item;
+};
+
+// Tuesday 13:00 to 14:00, New York time: a weekly meeting that reached the
+// viewer through a group address, so it lists no row of theirs and they may
+// do nothing with it.
+const groupWeekly = () => {
+  const item = organizedEvent({
+    id: 'event-group-weekly',
+    title: 'All hands',
+    startsAt: '2030-01-01T18:00:00Z',
+    endsAt: '2030-01-01T19:00:00Z',
+    recurrenceLines: ['RRULE:FREQ=WEEKLY'],
+  });
+  item.event.organizerEmail = 'alex@example.com';
+  item.event.viewerCan = {
+    editDetails: false,
+    inviteGuests: false,
+    removeGuests: false,
+    setGuestPolicy: false,
+    rsvp: false,
+    organize: false,
+  };
+  return item;
+};
+
+// A missing permission is the reason even on a repeating event.
 const LOCKED = {
   'Team lunch': en.calendar.timeLockCancelled,
   'Vendor sync': en.calendar.timeLockReadOnly,
+  'Payroll check': en.calendar.timeLockReadOnly,
   'Board prep': en.calendar.timeLockOrganizerOnly,
+  'All hands': en.calendar.timeLockOrganizerOnly,
   'Weekly review': en.calendar.timeLockRepeating,
   Offsite: en.calendar.timeLockOpenEvent,
 };
@@ -392,7 +432,9 @@ async function openLockedGrid(page: Page) {
     drag: true,
     events: [
       readOnlySync(),
+      readOnlyWeekly(),
       guestMeeting(),
+      groupWeekly(),
       weeklyReview(),
       offsite(),
       cancelledLunch(),
