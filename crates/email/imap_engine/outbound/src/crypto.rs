@@ -159,9 +159,8 @@ enum DecryptFailure {
 }
 
 impl<K: Kms> KmsCipher<K> {
-    /// Opens one stored document with the configured key. KMS refusing it
-    /// (a wrong key or context, a damaged blob) is told apart from KMS being
-    /// unreachable; a refusal is only proven to be this row's by a canary.
+    /// Opens one stored document with the configured key. Only an explicit
+    /// ciphertext rejection qualifies for the canary check.
     async fn decrypt_document(
         &self,
         context: &EncryptionContext,
@@ -177,7 +176,7 @@ impl<K: Kms> KmsCipher<K> {
             .open(context, &sealed)
             .await
             .map_err(|error| match error {
-                CipherError::Kms(error) if !error.is_retryable() => {
+                CipherError::Kms(error) if error.is_invalid_ciphertext() => {
                     DecryptFailure::InvalidCiphertext
                 }
                 _ => DecryptFailure::Unavailable,

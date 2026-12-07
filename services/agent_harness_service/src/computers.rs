@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use anyhow::Context;
 use harness_id::HarnessId;
-use harnesses_core::models::CreateHostedPairing;
+use harnesses_core::models::CreateHostedHarness;
 use harnesses_core::ports::{HarnessError, HarnessService};
 use harnesses_core::service::HarnessServiceImpl;
 use hosted_runtimes_core::enrollment::{
@@ -812,7 +812,7 @@ fn storage_unavailable(error: &anyhow::Error) -> bool {
 pub trait HostedHarnessService: Send + Sync + 'static {
     fn create_hosted_pairing(
         &self,
-        request: CreateHostedPairing,
+        request: CreateHostedHarness,
     ) -> Pin<
         Box<
             dyn Future<Output = Result<harnesses_core::models::HostedPairing, HarnessError>>
@@ -820,6 +820,11 @@ pub trait HostedHarnessService: Send + Sync + 'static {
                 + '_,
         >,
     >;
+
+    fn create_hosted_harness(
+        &self,
+        request: CreateHostedHarness,
+    ) -> Pin<Box<dyn Future<Output = Result<HarnessId, HarnessError>> + Send + '_>>;
 
     fn hosted_pairing_claimed(
         &self,
@@ -845,7 +850,7 @@ pub trait HostedHarnessService: Send + Sync + 'static {
 impl<Service: HarnessService + Send + Sync + 'static> HostedHarnessService for Service {
     fn create_hosted_pairing(
         &self,
-        request: CreateHostedPairing,
+        request: CreateHostedHarness,
     ) -> Pin<
         Box<
             dyn Future<Output = Result<harnesses_core::models::HostedPairing, HarnessError>>
@@ -854,6 +859,13 @@ impl<Service: HarnessService + Send + Sync + 'static> HostedHarnessService for S
         >,
     > {
         Box::pin(HarnessService::create_hosted_pairing(self, request))
+    }
+
+    fn create_hosted_harness(
+        &self,
+        request: CreateHostedHarness,
+    ) -> Pin<Box<dyn Future<Output = Result<HarnessId, HarnessError>> + Send + '_>> {
+        Box::pin(HarnessService::create_hosted_harness(self, request))
     }
 
     fn hosted_pairing_claimed(
@@ -885,9 +897,20 @@ impl<Service: HarnessService + Send + Sync + 'static> HostedHarnessService for S
     }
 }
 
-/// [`Harnesses`] over the harnesses crate: the buyer owns an approved harness
-/// shared with the team, so macrod claims it without a pairing code. The
-/// team's default agent on it comes from the bots crate.
+/// The team harness a computer gets.
+fn hosted_harness_request(computer: &Computer) -> CreateHostedHarness {
+    CreateHostedHarness {
+        team_id: computer.team_id,
+        name: computer.name.as_str().to_owned(),
+        created_by: computer.created_by.clone(),
+        computer_id: computer.id,
+    }
+}
+
+/// [`Harnesses`] over the harnesses crate: the buyer owns a harness shared
+/// with the team. On a person's computer it is pre-approved, so macrod claims
+/// it without a pairing code; an agent's has no pairing at all. The team's
+/// default agent on it comes from the bots crate.
 pub struct HostedHarnesses {
     service: Arc<dyn HostedHarnessService>,
     default_agents: Arc<dyn DefaultAgents>,
@@ -925,12 +948,7 @@ impl Harnesses for HostedHarnesses {
     async fn create_hosted_pairing(&self, computer: &Computer) -> Result<HostedPairing, Self::Err> {
         let pairing = self
             .service
-            .create_hosted_pairing(CreateHostedPairing {
-                team_id: computer.team_id,
-                name: computer.name.as_str().to_owned(),
-                created_by: computer.created_by.clone(),
-                computer_id: computer.id,
-            })
+            .create_hosted_pairing(hosted_harness_request(computer))
             .await?;
         Ok(HostedPairing {
             pairing_id: pairing.pairing_id,
@@ -938,6 +956,13 @@ impl Harnesses for HostedHarnesses {
                 pairing.device_secret.expose().to_owned(),
             ),
         })
+    }
+
+    async fn create_hosted_harness(&self, computer: &Computer) -> Result<(), Self::Err> {
+        self.service
+            .create_hosted_harness(hosted_harness_request(computer))
+            .await?;
+        Ok(())
     }
 
     async fn pairing_claimed(&self, pairing_id: PairingId) -> Result<bool, Self::Err> {

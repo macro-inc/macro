@@ -18,8 +18,8 @@
 //! instantiating a `run` body) shows up in that deploy.
 
 use gh_workflow::expr::typed::{
-    Bool, Expr, Flag, JobHandle, JobOutput, StepHandle, StepOutput, Str, always, env, github,
-    steps as steps_context,
+    Bool, Expr, Flag, JobHandle, JobOutput, StepHandle, StepOutput, Str, always, cancelled, env,
+    github, steps as steps_context,
 };
 use gh_workflow::{Container, Env, Event, Job, Port, Run, Step, Workflow, WorkflowCall};
 use xtask_paths::RuntimePath;
@@ -39,6 +39,8 @@ pub(crate) struct PathCheckOutputs {
     should_run: JobOutput<Flag>,
     /// Whether a change could affect a service's Doppler config contract.
     doppler_candidates: JobOutput<Flag>,
+    /// Whether RPC TLS or KMS certificate issuance changed.
+    rpc_kms_interop: JobOutput<Flag>,
     /// Whether the GraphQL schema or its compat check changed.
     graphql_schema: JobOutput<Flag>,
     /// The nextest package set: `all`, `none`, or package names.
@@ -54,6 +56,7 @@ pub(crate) const PATH_CHECK: JobHandle<PathCheckOutputs> = JobHandle::new(
     PathCheckOutputs {
         should_run: JobOutput::new("path-check", "should_run"),
         doppler_candidates: JobOutput::new("path-check", "doppler_candidates"),
+        rpc_kms_interop: JobOutput::new("path-check", "rpc_kms_interop"),
         graphql_schema: JobOutput::new("path-check", "graphql_schema"),
         rust_packages: JobOutput::new("path-check", "rust_packages"),
         skip_tests: JobOutput::new("path-check", "skip_tests"),
@@ -71,6 +74,8 @@ struct FilterOutputs {
     should_run: StepOutput<Flag>,
     /// The `doppler_candidates` filter's match.
     doppler_candidates: StepOutput<Flag>,
+    /// The `rpc_kms_interop` filter's match.
+    rpc_kms_interop: StepOutput<Flag>,
     /// The `graphql_schema` filter's match.
     graphql_schema: StepOutput<Flag>,
     /// The `query_data` filter's match.
@@ -85,6 +90,7 @@ const FILTER: StepHandle<FilterOutputs> = StepHandle::new(
     FilterOutputs {
         should_run: StepOutput::new("filter", "should_run"),
         doppler_candidates: StepOutput::new("filter", "doppler_candidates"),
+        rpc_kms_interop: StepOutput::new("filter", "rpc_kms_interop"),
         graphql_schema: StepOutput::new("filter", "graphql_schema"),
         query_data: StepOutput::new("filter", "query_data"),
         suite_changed: StepOutput::new("filter", "suite_changed"),
@@ -211,6 +217,10 @@ pub(crate) fn path_check_against(base: Option<Expr<Str>>) -> Job {
             FILTER.outputs.doppler_candidates.read(),
         )
         .add_output(
+            PATH_CHECK.outputs.rpc_kms_interop.name(),
+            FILTER.outputs.rpc_kms_interop.read(),
+        )
+        .add_output(
             PATH_CHECK.outputs.query_data.name(),
             FILTER.outputs.query_data.read(),
         )
@@ -273,6 +283,11 @@ fn check() -> Job {
         .add_step(steps::code_mode_assets())
         .add_step(cargo_fmt())
         .add_step(cargo_shear())
+        .add_step(
+            Step::new("verify KMS certificates with Rust mTLS")
+                .run(include_str!("scripts/check_rpc_kms_interop.sh"))
+                .if_condition(PATH_CHECK.outputs.rpc_kms_interop.read().is_set()),
+        )
         .add_step(cargo_clippy())
         .add_step(steps::show_sccache_stats())
         .add_step(steps::teardown_nix())
@@ -398,12 +413,16 @@ pub(crate) fn test() -> Job {
         )
         .add_step(configure_postgres())
         .add_step(prepare_tests())
-        .add_step(run_tests().id("nextest"))
+        .add_step(run_tests().id(NEXTEST.id()))
         .add_step(keep_junit_report("nextest"))
-        .add_step(setup_execution_runtime())
+        .add_step(setup_execution_runtime().id(DENO_SETUP.id()))
         .add_step(test_execution_runtime().id("deno"))
         .add_step(keep_junit_report("deno"))
-        .add_step(steps::create_search_indices().if_condition(runs_opensearch_tests()))
+        .add_step(
+            steps::create_search_indices()
+                .id(OPENSEARCH_SETUP.id())
+                .if_condition(after_the_workspace_run(runs_opensearch_tests())),
+        )
         .add_step(test_content_search().id("opensearch"))
         .add_step(keep_junit_report("opensearch"))
         .add_step(
@@ -415,6 +434,30 @@ pub(crate) fn test() -> Job {
         .add_step(steps::show_sccache_stats())
         .add_step(steps::teardown_nix())
         .add_step(steps::seal_cargo_target())
+}
+
+/// The workspace nextest run.
+const NEXTEST: StepHandle<()> = StepHandle::new("nextest", ());
+
+/// The Deno runtime's install, before the Deno run.
+const DENO_SETUP: StepHandle<()> = StepHandle::new("deno_setup", ());
+
+/// The search indices' creation, before the content search run.
+const OPENSEARCH_SETUP: StepHandle<()> = StepHandle::new("opensearch_setup", ());
+
+/// The Deno and content search runs start with their own setup step, which
+/// goes on when the workspace run fails, so its failures don't hide theirs;
+/// not when it never started, since the setup they share failed.
+fn after_the_workspace_run(selected: Expr<Bool>) -> Expr<Bool> {
+    (!cancelled())
+        .and(NEXTEST.outcome().ne("skipped"))
+        .and(selected)
+}
+
+/// A run whose setup step (`setup`) succeeded; one that failed or was skipped
+/// leaves nothing to test.
+fn after_its_setup(setup: StepHandle<()>) -> Expr<Bool> {
+    (!cancelled()).and(setup.outcome().eq("success"))
 }
 
 /// Where nextest writes the `ci` profile's JUnit report, on the persistent
@@ -464,7 +507,7 @@ fn test_content_search() -> Step<Run> {
         .run(include_str!("scripts/run_tests.sh"))
         .add_env(("NEXTEST_RUN_OPENSEARCH_TESTS", "true"))
         .add_env(("SEARCH_TEST_OPENSEARCH_URL", steps::SEARCH_OPENSEARCH_URL))
-        .if_condition(runs_opensearch_tests())
+        .if_condition(after_its_setup(OPENSEARCH_SETUP))
 }
 
 /// The env the jobs that compile for `test` share, so their sccache keys stay
@@ -495,7 +538,7 @@ fn setup_execution_runtime() -> Step<gh_workflow::Use> {
     DenolandSetupDeno::new("Set up code execution runtime")
         .deno_version("2.9.6")
         .step()
-        .if_condition(tests_execution_runtime())
+        .if_condition(after_the_workspace_run(tests_execution_runtime()))
 }
 
 /// Exercise the real permission boundary, authenticated SDK execution, and
@@ -505,7 +548,7 @@ fn test_execution_runtime() -> Step<Run> {
     Step::new("Test Deno sandbox and authenticated SDK execution")
         .run(include_str!("scripts/run_tests.sh"))
         .add_env(("NEXTEST_RUN_DENO_TESTS", "true"))
-        .if_condition(tests_execution_runtime())
+        .if_condition(after_its_setup(DENO_SETUP))
 }
 
 // --- workflow-specific steps -------------------------------------------------
@@ -563,6 +606,10 @@ const FILTERS: &str = indoc::indoc! {r#"
                   - '**/Cargo.toml'
                   - 'tooling/xtask/crates/xtask_doppler_bins/**'
                   - .github/workflows/code_check_cloud_storage.yml
+                rpc_kms_interop:
+                  - 'crates/platform/http/macro_rpc/**'
+                  - 'infra/stacks/internal-pki/**'
+                  - 'tooling/xtask/crates/xtask_workflows/src/workflows/scripts/check_rpc_kms_interop.sh'
                 graphql_schema:
                   - 'static_assets/schema.graphql'
                   - 'tooling/xtask/crates/xtask_graphql_schema_compat/**'

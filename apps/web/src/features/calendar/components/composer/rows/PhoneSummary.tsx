@@ -1,3 +1,4 @@
+import { sheetRowButtonClasses } from '@components/app/mobile/SheetRow';
 import { Button } from '@ui';
 import { type JSX, Show } from 'solid-js';
 import { type ComposerSummaryName, opened } from './ComposerSummary';
@@ -20,9 +21,11 @@ export function PhoneSummary(props: {
     <Button
       ref={props.ref}
       variant="row"
-      size="sheet-row"
+      size="lg"
       fullWidth
-      class="grid h-auto grid-cols-[18px_minmax(0,1fr)] content-center items-start gap-x-3 whitespace-normal px-3 text-left"
+      class={sheetRowButtonClasses(
+        'grid h-auto grid-cols-[18px_minmax(0,1fr)] content-center items-start gap-x-3 whitespace-normal px-3 text-left'
+      )}
       disabled={props.disabled}
       onClick={() => opened(props.name, props.onOpen)}
     >
