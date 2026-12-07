@@ -1674,9 +1674,9 @@ at once to what was open before the project. When nothing was, the split
 closes if others are open beside it (a project opened beside the Projects list
 leaves that list alone, not twice), and otherwise shows the Projects list,
 which no longer lists it. Neither the app's Back and Forward
-nor, on the web, the browser's reach it again in any split, after a reload
-too, except a browser entry the pane's own Back had already left behind, which
-a reload lets through. In the desktop and mobile apps a webview's own Back
+nor, on the web, the browser's reach it again in any split. This also holds
+after reloads for the tab's newest 100 recorded browser entries.
+In the desktop and mobile apps a webview's own Back
 (such as a mouse back button it handles) can still reach it.
 Opening a project without access shows `You don't have access to this project`
 with the same Request access row and access level as documents. The owner
