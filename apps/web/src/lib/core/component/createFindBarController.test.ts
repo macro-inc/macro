@@ -77,16 +77,20 @@ describe('createFindBarController', () => {
     expect(controller.activeIndex()).toBe(1);
   });
 
-  it('moves to the first match again when the same words are searched after closing', () => {
+  it('moves to the first match again when the same words are searched after a search that found nothing, or after closing', () => {
     const { controller, navigated, search } = findBar();
     controller.open();
     search('fix');
     controller.next();
-    controller.close();
 
+    search('fixx');
+    search('fix');
+    expect(navigated).toEqual(['fix-1', 'fix-2', 'fix-1']);
+
+    controller.next();
+    controller.close();
     controller.open();
     search('fix');
-
-    expect(navigated).toEqual(['fix-1', 'fix-2', 'fix-1']);
+    expect(navigated).toEqual(['fix-1', 'fix-2', 'fix-1', 'fix-2', 'fix-1']);
   });
 });
