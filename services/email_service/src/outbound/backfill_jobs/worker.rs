@@ -150,4 +150,14 @@ impl BackfillQueue for BackfillSqs {
             .await
             .map_err(Into::into)
     }
+
+    async fn enqueue_crm_contacts(
+        &self,
+        link_id: Uuid,
+        contacts: Vec<PopulateCrmContactPayload>,
+    ) -> Result<(), Self::Err> {
+        email_core::crm_population::queue_contacts(&self.1.queue, link_id, contacts)
+            .await
+            .map_err(Into::into)
+    }
 }

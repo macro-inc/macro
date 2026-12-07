@@ -31,10 +31,15 @@ impl CrmPopulationMessage {
 ///
 /// Producers that find a queued message for the same correspondent merge
 /// their hints into the pending entry instead of sending another. `contact`
-/// holds this message's own hints, used when the pending entry is gone.
+/// holds this message's own hints; missing merged live hints are recovered
+/// from eligible stored mail unless this message was deliberately uncoalesced.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CrmPopulationContact {
     pub link_id: Uuid,
     pub claim: Uuid,
+    /// A best-effort direct send that never held a pending entry. Its own hints
+    /// are complete. Older messages default to conservative lost-hint recovery.
+    #[serde(default)]
+    pub uncoalesced: bool,
     pub contact: PopulateCrmContactPayload,
 }

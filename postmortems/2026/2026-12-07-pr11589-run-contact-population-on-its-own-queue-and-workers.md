@@ -12,8 +12,18 @@ crates:
   - "email_e2e"
   - "crm"
 paths:
+  - "crates/ai/sessions/agent_session/AGENTS.md"
   - "crates/aws/sqs_client/src/email.rs"
   - "crates/aws/sqs_client/src/lib.rs"
+  - "crates/databases/crm/core/AGENTS.md"
+  - "crates/databases/crm/core/src/companies_repo.rs"
+  - "crates/databases/crm/core/src/service.rs"
+  - "crates/databases/crm/core/src/service/test.rs"
+  - "crates/databases/crm/outbound/AGENTS.md"
+  - "crates/databases/crm/outbound/src/companies_repo.rs"
+  - "crates/databases/crm/outbound/src/companies_repo/email_policy/population.rs"
+  - "crates/databases/crm/outbound/src/companies_repo/test/email_privacy.rs"
+  - "crates/databases/crm/outbound/src/companies_repo/test/population_scans.rs"
   - "crates/email/email/core/AGENTS.md"
   - "crates/email/email/core/src/backfill_jobs/outbox.rs"
   - "crates/email/email/core/src/backfill_jobs/outbox/test.rs"
@@ -56,6 +66,9 @@ paths:
   - "crates/testing/email_e2e/coverage/functions.toml"
   - "crates/testing/email_e2e/coverage/proofs.tsv"
   - "crates/testing/email_e2e/coverage/sources.toml"
+  - "crates/testing/email_e2e/src/evidence.rs"
+  - "crates/testing/email_e2e/src/evidence/test.rs"
+  - "crates/testing/email_e2e/src/stack.rs"
   - "crates/testing/email_e2e/tests/crm.rs"
   - "crates/types/models/email_types/AGENTS.md"
   - "crates/types/models/email_types/src/email/service/backfill.rs"
@@ -119,6 +132,8 @@ Give population its own mailbox-grouped FIFO queue, workers and capped database
 pool. Take fleet admission before receiving, try team admission once, and defer
 refused work. Merge correspondent requests in Redis and preserve legacy-message
 forwarding during rollout.
+Postcommit sends bypass pending claims. Lost coalesced live hints are recovered
+from eligible stored mail; handoffs keep their predecessor until the next run starts.
 
 ## How it was found
 
@@ -128,8 +143,9 @@ comparison, showed unrelated imports competing with population work.
 ## Prevention
 
 Domain tests cover admission, bounded retries, coalescing and handoff failures.
-Redis tests exercise claim transitions; an email end-to-end scenario verifies
-that a legacy population on backfill reaches the dedicated queue. Trace tests
+Redis tests cover lost replies, failed restoration and postcommit send races.
+CRM tests preserve consent, exclusions and sent anchors after hint loss. Email
+end-to-end scenarios verify legacy forwarding with and without `live_mail`. Trace tests
 verify that the consumer adopts its producer's parent before entering its span.
 
 ## Prior art
@@ -137,5 +153,5 @@ verify that the consumer adopts its producer's parent before entering its span.
 - [#11748](https://github.com/macro-inc/macro/pull/11748): Try admission once so a busy team does not hold a shared worker; its old deferral is superseded by this consumer.
 - [#10214](https://github.com/macro-inc/macro/pull/10214): Bound contention and avoid holding domain locks across scans.
 - [#8912](https://github.com/macro-inc/macro/pull/8912): Per-mailbox limits need a fleet-wide bound on database work.
-- [#11577](https://github.com/macro-inc/macro/pull/11577): Check admission cheaply and scan history once; this change preserves that query behavior.
+- [#11577](https://github.com/macro-inc/macro/pull/11577): Check admission cheaply and scan history once; normal populations preserve this path, while lost live hints require recovery before write revalidation.
 - [#10972](https://github.com/macro-inc/macro/pull/10972): Prior queue-isolation proposal used a Postgres ledger; this implementation uses the FIFO queue from #11574 and Redis coalescing.

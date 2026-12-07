@@ -9,7 +9,8 @@ The domain: models, ports and services. No I/O. Family guide: [`email`](../AGENT
 - `crm_population`: coalesced requests, try-once team admission and bounded
   retries on a dedicated FIFO queue. Backfill forwards legacy contact and policy
   messages without reading a mailbox or taking a slot; inbox sync and provider
-  projections request populations through their queue ports.
+  projections request populations through their queue ports. Postcommit sends
+  bypass pending claims; lost coalesced live hints are recovered from stored mail.
 - `event_forward`: Forward one of the viewer's calendar events by email, as a guest whose organizer does not let them add guests…
 - `events`: Kafka event models for the `macro.email` topic.
 - `focus`: Focus: which inbox threads deserve the owner's attention.

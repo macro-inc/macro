@@ -811,6 +811,16 @@ async fn gmail_a_new_member_brings_their_correspondents_into_the_crm() -> Result
 #[tokio::test(flavor = "multi_thread")]
 async fn gmail_a_population_left_on_the_backfill_queue_still_reaches_the_crm() -> Result<(), Report>
 {
+    population_left_on_the_backfill_queue(true).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn gmail_a_population_without_live_mail_left_on_backfill_reaches_the_crm()
+-> Result<(), Report> {
+    population_left_on_the_backfill_queue(false).await
+}
+
+async fn population_left_on_the_backfill_queue(live_mail: bool) -> Result<(), Report> {
     let stack = Stack::start_with(StackOptions {
         document_storage: true,
         ..StackOptions::default()
@@ -823,6 +833,7 @@ async fn gmail_a_population_left_on_the_backfill_queue_still_reaches_the_crm() -
     // The mail is there before there is a team to learn from it, and the
     // population its sync asked for has found no team and ended: only the
     // forwarded request below can file Carol.
+    let handled_before = stack.handled_queue_messages("crm-population.fifo")?;
     ada_primary.deliver(&Mail::new(
         &format!("Carol <{carol}>"),
         "Renewal",
@@ -832,26 +843,33 @@ async fn gmail_a_population_left_on_the_backfill_queue_still_reaches_the_crm() -
     eventually(
         "the sync's own population to end",
         Duration::from_secs(120),
-        async || Ok((stack.queue_depth("crm-population.fifo").await? == 0).then_some(())),
+        async || {
+            Ok(
+                (stack.handled_queue_messages("crm-population.fifo")? > handled_before
+                    && stack.queue_depth("crm-population.fifo").await? == 0)
+                    .then_some(()),
+            )
+        },
     )
     .await?;
     seed_team(&stack, &[(&ada, &ada_primary)]).await?;
     assert_eq!(contact(&ada, &carol).await?, Value::Null);
 
+    let mut payload = json!({
+        "link_id": ada_primary.link_id(),
+        "contact_email": carol,
+        "contact_name": "Carol",
+        "first_at": "2026-01-01T00:00:00Z",
+        "last_at": "2026-01-01T00:00:00Z",
+        "is_sent": false,
+    });
+    if live_mail {
+        payload["live_mail"] = json!(true);
+    }
     stack
         .send_to_queue(
             "backfill",
-            &json!({ "backfillOperation": {
-                "populate_crm_contact": {
-                    "link_id": ada_primary.link_id(),
-                    "live_mail": true,
-                    "contact_email": carol,
-                    "contact_name": "Carol",
-                    "first_at": "2026-01-01T00:00:00Z",
-                    "last_at": "2026-01-01T00:00:00Z",
-                    "is_sent": false,
-                },
-            } }),
+            &json!({ "backfillOperation": { "populate_crm_contact": payload } }),
         )
         .await?;
     let added = wait_for_contact(&ada, &carol).await?;

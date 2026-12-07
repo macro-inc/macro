@@ -7,7 +7,8 @@
 //! `claimed_at` (when the claim was taken or its message last ran, in
 //! milliseconds), `first` and `last` (milliseconds since the epoch), `sent`
 //! (`1` or `0`), `name` (empty for none), `fresh` (`1` when a request merged
-//! since the run started) and `attempts` (failed runs of the current claim).
+//! since the run started), `attempts` (failed runs of the current claim), and
+//! `handed_from` (the predecessor allowed to recover an unstarted handoff).
 //! Every key of a mailbox shares its hash tag, so a request's keys sit in one
 //! cluster slot.
 //!
@@ -31,8 +32,8 @@ use uuid::Uuid;
 mod test;
 
 /// How long an entry outlives its last request or hand-off. A message that
-/// waits longer finds no entry and runs on its own hints, without the
-/// "changes nothing" shortcut for a known contact.
+/// waits longer finds no entry; live requests recover their hints from stored
+/// eligible mail, while legacy requests retain their original authority.
 const TTL: Duration = Duration::from_secs(24 * 60 * 60);
 /// How long a claim's message may go without starting a run before the claim
 /// is taken over.
@@ -68,6 +69,7 @@ static RECORD: LazyLock<redis::Script> = LazyLock::new(|| {
           if live then
             claimed[i] = 0
           else
+            redis.call('HDEL', key, 'handed_from')
             redis.call('HSET', key, 'claim', ARGV[at], 'claimed_at', now, 'attempts', '0')
             claimed[i] = 1
           end
@@ -84,7 +86,7 @@ static RELEASE: LazyLock<redis::Script> = LazyLock::new(|| {
         r#"
         for i, key in ipairs(KEYS) do
           if redis.call('HGET', key, 'claim') == ARGV[i] then
-            redis.call('HDEL', key, 'claim')
+            redis.call('HDEL', key, 'claim', 'handed_from')
             redis.call('HSET', key, 'fresh', '1')
           end
         end
@@ -94,20 +96,22 @@ static RELEASE: LazyLock<redis::Script> = LazyLock::new(|| {
 });
 
 /// Starts a run: 1 with the hints when the entry is this claim's (adopting an
-/// entry a failed send released, or one whose claim went stale), 2 when
+/// entry a failed send released, an unstarted handoff from this claim, or one
+/// whose claim went stale), 2 when
 /// another live claim holds it, 0 when there is no entry.
 static TAKE: LazyLock<redis::Script> = LazyLock::new(|| {
     redis::Script::new(
         r#"
         local clock = redis.call('TIME')
         local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
-        local held = redis.call('HMGET', KEYS[1], 'claim', 'first', 'last', 'sent', 'name', 'claimed_at')
+        local held = redis.call('HMGET', KEYS[1], 'claim', 'first', 'last', 'sent', 'name', 'claimed_at', 'handed_from')
         if not held[2] then return {0, '', '', '', ''} end
         local other = held[1] and held[1] ~= ARGV[1]
-        if other and held[6] and now - tonumber(held[6]) < tonumber(ARGV[2]) then
+        if other and held[7] ~= ARGV[1] and held[6] and now - tonumber(held[6]) < tonumber(ARGV[2]) then
           return {2, '', '', '', ''}
         end
         if other then redis.call('HSET', KEYS[1], 'attempts', '0') end
+        redis.call('HDEL', KEYS[1], 'handed_from')
         redis.call('HSET', KEYS[1], 'claim', ARGV[1], 'claimed_at', now, 'fresh', '0')
         return {1, held[2], held[3], held[4], held[5] or ''}
         "#,
@@ -136,7 +140,7 @@ static SETTLE: LazyLock<redis::Script> = LazyLock::new(|| {
         if held[2] == '1' then
           local clock = redis.call('TIME')
           local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
-          redis.call('HSET', KEYS[1], 'claim', ARGV[2], 'claimed_at', now, 'attempts', '0')
+          redis.call('HSET', KEYS[1], 'claim', ARGV[2], 'claimed_at', now, 'attempts', '0', 'handed_from', ARGV[1])
           redis.call('EXPIRE', KEYS[1], ARGV[3])
           return {1, held[3], held[4], held[5], held[6] or ''}
         end
@@ -146,14 +150,16 @@ static SETTLE: LazyLock<redis::Script> = LazyLock::new(|| {
     )
 });
 
-/// Gives a handed entry back to the previous claim, as still fresh.
+/// Gives an unstarted handoff back to its predecessor, as still fresh.
 static RESTORE: LazyLock<redis::Script> = LazyLock::new(|| {
     redis::Script::new(
         r#"
-        if redis.call('HGET', KEYS[1], 'claim') == ARGV[2] then
+        local held = redis.call('HMGET', KEYS[1], 'claim', 'handed_from')
+        if held[1] == ARGV[2] and held[2] == ARGV[1] then
           local clock = redis.call('TIME')
           local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
           redis.call('HSET', KEYS[1], 'claim', ARGV[1], 'claimed_at', now, 'fresh', '1')
+          redis.call('HDEL', KEYS[1], 'handed_from')
         end
         return 0
         "#,
@@ -165,7 +171,8 @@ static RESTORE: LazyLock<redis::Script> = LazyLock::new(|| {
 static DISCARD: LazyLock<redis::Script> = LazyLock::new(|| {
     redis::Script::new(
         r#"
-        if redis.call('HGET', KEYS[1], 'claim') == ARGV[1] then redis.call('DEL', KEYS[1]) end
+        local held = redis.call('HMGET', KEYS[1], 'claim', 'handed_from')
+        if held[1] == ARGV[1] or held[2] == ARGV[1] then redis.call('DEL', KEYS[1]) end
         return 0
         "#,
     )

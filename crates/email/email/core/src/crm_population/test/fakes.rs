@@ -280,6 +280,16 @@ impl PopulationMailboxes for Fake {
 }
 
 impl BackfillCrm for Fake {
+    async fn populate_contact_without_hints(
+        &self,
+        team: &Uuid,
+        link: &Link,
+        contact: &PopulateCrmContactPayload,
+    ) -> Result<(), CrmError> {
+        self.crm_call("recover_hints")?;
+        self.populate_contact(team, link, contact).await
+    }
+
     async fn policy_history_page(
         &self,
         _: &PopulateCrmPolicyPayload,

@@ -626,6 +626,15 @@ to it only when one of a contact's two witness messages changes between that
 contact's scan and its guards, so a page is not expected to repeat for the same
 contact.
 
+The six-attempt and 30-delivery limits count population failures, not failed
+mailbox/team lookups, pending-entry reads, or slot admission. Lookups and pending
+reads use the failure backoff; slot errors use the team-busy backoff. Failed
+pending-entry cleanup leaves the message for redelivery. Those paths can reach
+the queue's 100-receive redrive limit. If a live request loses its merged hints,
+the consumer first recovers dates and direction from eligible stored mail, then
+rechecks eligibility at the write. This never substitutes live consent for a
+historical job's original authority.
+
 Thread-exclusion controls and API writes are gated by the remote
 `enable-crm-thread-exclusions` flag, on for everyone in PostHog since
 2026-12-03 and off without a PostHog answer. The

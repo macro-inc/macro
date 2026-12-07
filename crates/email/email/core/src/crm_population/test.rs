@@ -8,6 +8,7 @@ use ::crm_core::{
     email_privacy::EmailContributionMailbox,
     model::CrmError,
 };
+use email_types::service::backfill::PopulateCrmContactPayload;
 use email_types::service::crm_population::{CrmPopulationContact, CrmPopulationMessage};
 use fakes::*;
 use std::time::Duration;
@@ -15,6 +16,7 @@ use uuid::Uuid;
 
 fn delivered(email: &str) -> CrmPopulationMessage {
     CrmPopulationMessage::Contact(CrmPopulationContact {
+        uncoalesced: false,
         link_id: LINK,
         claim: CLAIM,
         contact: contact(email),
@@ -143,6 +145,42 @@ async fn a_population_runs_on_its_merged_hints_inside_a_team_slot() {
 }
 
 #[tokio::test]
+async fn an_adopted_entry_does_not_erase_the_delivered_requests_hints() {
+    let fake = Fake::default();
+    fake.0.lock().unwrap().taken = PendingContact::Claimed(ContactHints {
+        first_at: at(100),
+        last_at: at(200),
+        is_sent: false,
+        name: None,
+    });
+    let message = CrmPopulationMessage::Contact(CrmPopulationContact {
+        uncoalesced: false,
+        link_id: LINK,
+        claim: CLAIM,
+        contact: PopulateCrmContactPayload {
+            first_at: at(50),
+            last_at: at(300),
+            is_sent: true,
+            contact_name: Some("Buyer".into()),
+            ..contact("buyer@example.com")
+        },
+    });
+    assert_eq!(
+        fake.service().process(&message, 1).await,
+        PopulationDisposition::Done
+    );
+    let state = fake.0.lock().unwrap();
+    let [populated] = state.populated.as_slice() else {
+        panic!("one population")
+    };
+    assert_eq!(
+        (populated.first_at, populated.last_at, populated.is_sent),
+        (at(50), at(300), true)
+    );
+    assert_eq!(populated.contact_name.as_deref(), Some("Buyer"));
+}
+
+#[tokio::test]
 async fn a_busy_team_hides_the_message_without_touching_the_database_any_further() {
     let fake = Fake::default();
     fake.0.lock().unwrap().slot = false;
@@ -240,9 +278,8 @@ async fn a_superseded_message_hands_its_hints_to_the_queued_one_without_populati
 }
 
 #[tokio::test]
-async fn a_message_whose_entry_is_gone_skips_the_changes_nothing_shortcut() {
+async fn a_live_message_whose_entry_is_gone_recovers_stored_hints() {
     let fake = Fake::default();
-    let before = chrono::Utc::now();
 
     fake.service()
         .process(&delivered("buyer@example.com"), 1)
@@ -252,9 +289,75 @@ async fn a_message_whose_entry_is_gone_skips_the_changes_nothing_shortcut() {
     let [populated] = state.populated.as_slice() else {
         panic!("one population")
     };
-    assert!(populated.last_at >= before);
+    assert!(state.calls.contains(&"recover_hints"));
+    assert_eq!(populated.last_at, at(100));
     assert!(!populated.is_sent);
     assert_eq!(populated.first_at, at(100));
+}
+
+#[tokio::test]
+async fn a_direct_postcommit_message_keeps_the_normal_hint_fast_path() {
+    let fake = Fake::default();
+    fake.0.lock().unwrap().taken = PendingContact::Claimed(hints(900, true));
+    super::requests::queue_contacts(&fake, LINK, vec![contact("buyer@example.com")])
+        .await
+        .unwrap();
+    let message = fake.0.lock().unwrap().sent[0].1.clone();
+    assert_eq!(
+        fake.service().process(&message, 1).await,
+        PopulationDisposition::Done
+    );
+    {
+        let mut state = fake.0.lock().unwrap();
+        assert_eq!(state.populated.len(), 1);
+        assert_eq!(state.populated[0].last_at, at(100));
+        state.populate = Some(|| CrmError::Contended);
+    }
+    retried_within(
+        fake.service().process(&message, 1).await,
+        Duration::from_secs(15),
+        Duration::from_secs(30),
+    );
+    assert_eq!(
+        fake.service().process(&message, MAX_DELIVERIES).await,
+        PopulationDisposition::Done
+    );
+    fake.0.lock().unwrap().team = None;
+    assert_eq!(
+        fake.service().process(&message, 1).await,
+        PopulationDisposition::Done
+    );
+    let state = fake.0.lock().unwrap();
+    assert!(!state.calls.contains(&"recover_hints"));
+    assert_eq!(state.attempts, 0);
+    assert!(
+        !state
+            .calls
+            .iter()
+            .any(|call| ["take", "settle", "count_failure", "discard"].contains(call))
+    );
+}
+
+#[tokio::test]
+async fn a_legacy_message_without_an_entry_keeps_its_historical_authority() {
+    let fake = Fake::default();
+    let mut payload = contact("buyer@example.com");
+    payload.live_mail = false;
+    let message = CrmPopulationMessage::Contact(CrmPopulationContact {
+        uncoalesced: false,
+        link_id: LINK,
+        claim: CLAIM,
+        contact: payload.clone(),
+    });
+    assert_eq!(
+        fake.service().process(&message, 1).await,
+        PopulationDisposition::Done
+    );
+    let state = fake.0.lock().unwrap();
+    assert!(!state.calls.contains(&"recover_hints"));
+    assert_eq!(state.populated.len(), 1);
+    assert!(!state.populated[0].live_mail);
+    assert_eq!(state.populated[0].last_at, payload.last_at);
 }
 
 #[tokio::test]
@@ -329,6 +432,32 @@ async fn a_gone_mailbox_or_teamless_owner_ends_the_population_with_its_entry() {
         .await;
     assert_eq!(disposition, PopulationDisposition::Done);
     assert_eq!(fake.calls(), ["link", "team", "discard"]);
+}
+
+#[tokio::test]
+async fn failed_cleanup_keeps_the_message_for_redelivery() {
+    for mailbox_gone in [false, true] {
+        let fake = Fake::default();
+        if mailbox_gone {
+            fake.0.lock().unwrap().link = None;
+        } else {
+            fake.0.lock().unwrap().team = None;
+        }
+        fake.fail("discard");
+        assert_eq!(
+            fake.service()
+                .process(&delivered("buyer@example.com"), 1)
+                .await,
+            PopulationDisposition::LeaveForRedelivery
+        );
+        fake.0.lock().unwrap().faults.remove("discard");
+        assert_eq!(
+            fake.service()
+                .process(&delivered("buyer@example.com"), 2)
+                .await,
+            PopulationDisposition::Done
+        );
+    }
 }
 
 #[tokio::test]

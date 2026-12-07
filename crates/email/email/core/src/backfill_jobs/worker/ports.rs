@@ -169,6 +169,13 @@ pub trait BackfillQueue: ThreadReindexQueue {
         link_id: Uuid,
         contacts: Vec<PopulateCrmContactPayload>,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+    /// Send best-effort postcommit contacts without a pending claim, so other
+    /// producers cannot be absorbed into a send this caller cannot retry.
+    fn enqueue_crm_contacts(
+        &self,
+        link_id: Uuid,
+        contacts: Vec<PopulateCrmContactPayload>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
     /// Queue one page of a mailbox's durable CRM email history.
     fn enqueue_crm_policy_page(
         &self,
@@ -225,6 +232,15 @@ pub trait BackfillEffects:
 
 /// CRM's existing domain operations, with their original errors.
 pub trait BackfillCrm: Send + Sync + 'static {
+    /// Rebuild lost live-mail hints from current eligible history before
+    /// population. Historical requests retain their own authority path.
+    fn populate_contact_without_hints(
+        &self,
+        team: &Uuid,
+        link: &Link,
+        contact: &PopulateCrmContactPayload,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
     /// Reauthorize and prepare one bounded policy-history page.
     fn policy_history_page(
         &self,

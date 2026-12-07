@@ -24,15 +24,16 @@ pub struct ContactHints {
 }
 
 impl ContactHints {
-    /// `contact` with these hints in place of its own.
+    /// Merge with the delivered hints, which may not have reached the store.
+    /// Prefer the pending entry's latest recorded name when it has one.
     pub fn apply(self, contact: &PopulateCrmContactPayload) -> PopulateCrmContactPayload {
         PopulateCrmContactPayload {
             live_mail: contact.live_mail,
             contact_email: contact.contact_email.clone(),
-            contact_name: self.name,
-            first_at: self.first_at,
-            last_at: self.last_at,
-            is_sent: self.is_sent,
+            contact_name: self.name.or_else(|| contact.contact_name.clone()),
+            first_at: self.first_at.min(contact.first_at),
+            last_at: self.last_at.max(contact.last_at),
+            is_sent: self.is_sent || contact.is_sent,
         }
     }
 }
@@ -78,7 +79,8 @@ pub trait PendingContacts: Send + Sync + 'static {
         link: Uuid,
         claimed: &[(Uuid, PopulateCrmContactPayload)],
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
-    /// Starts `claim`'s run: requests merged from now on count as new.
+    /// Starts `claim`'s run, recovering its unstarted handoff if necessary:
+    /// requests merged from now on count as new.
     fn take(
         &self,
         link: Uuid,
@@ -101,7 +103,8 @@ pub trait PendingContacts: Send + Sync + 'static {
         claim: Uuid,
         next: Uuid,
     ) -> impl Future<Output = anyhow::Result<SettledContact>> + Send;
-    /// Deletes the entry if `claim` holds it, for a mailbox that is gone or
+    /// Deletes the entry if `claim` holds it or owns its unstarted handoff,
+    /// for a mailbox that is gone or
     /// whose owner has no team: its requests mean nothing.
     fn discard(
         &self,

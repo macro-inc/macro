@@ -76,7 +76,14 @@ impl TestQueue {
             .lock()
             .unwrap()
             .iter()
-            .filter_map(|body| body["Entries"].as_array().cloned())
+            .filter_map(|body| {
+                let entries = body["Entries"].as_array()?;
+                assert!(
+                    body["QueueUrl"].as_str().unwrap().ends_with("/population"),
+                    "history pages must use the CRM population queue"
+                );
+                Some(entries.clone())
+            })
             .flatten()
             .map(|entry| {
                 let body = entry["MessageBody"].as_str().unwrap();
@@ -391,6 +398,9 @@ async fn consent_trace_survives_outbox_queue_and_deferral_without_payload_fields
         .expect("request context persisted");
         let trace_id = stored.split('-').nth(1).unwrap();
         let queue = TestQueue::start().await?;
+        // Other outbox tests publish without a subscriber and can cache
+        // "never" interest for the shared publication callsite.
+        tracing::callsite::rebuild_interest_cache();
         drain(&pool, &queue.sqs).await?;
         let carried = queue.state.requests.lock().unwrap()[0]["MessageAttributes"]
             [trace_context::ATTRIBUTE]["StringValue"]

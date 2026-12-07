@@ -499,6 +499,15 @@ impl BackfillQueue for Fake {
         self.0.lock().unwrap().policy_requests.push(page);
         Ok(())
     }
+    async fn enqueue_crm_contacts(
+        &self,
+        link: Uuid,
+        contacts: Vec<PopulateCrmContactPayload>,
+    ) -> Result<(), Error> {
+        self.call("queue_crm_after_commit")?;
+        self.0.lock().unwrap().crm_requests.push((link, contacts));
+        Ok(())
+    }
 }
 impl MacroEventBroker for Fake {
     fn send_event<E: MacroEvent + ?Sized>(
@@ -558,6 +567,15 @@ impl BackfillWritePermit for Fake {
     }
 }
 impl BackfillCrm for Fake {
+    async fn populate_contact_without_hints(
+        &self,
+        _: &Uuid,
+        _: &Link,
+        _: &PopulateCrmContactPayload,
+    ) -> Result<(), CrmError> {
+        unreachable!("backfill forwards populations without running them")
+    }
+
     async fn policy_history_page(
         &self,
         payload: &PopulateCrmPolicyPayload,

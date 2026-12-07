@@ -167,14 +167,173 @@ async fn a_request_during_a_run_hands_the_entry_to_a_new_claim() {
         PendingContact::Claimed(_)
     ));
 
-    // A hand-off whose message could not be sent goes back to the old claim.
+    // Once the next message starts, a late restore cannot steal its claim.
     redis
         .restore_crm_population(link, &contact, claim, next)
         .await
         .unwrap();
-    assert!(matches!(
+    assert_eq!(
         redis
             .take_crm_population(link, &contact, claim)
+            .await
+            .unwrap(),
+        PendingContact::Superseded
+    );
+}
+
+#[tokio::test]
+async fn restoring_an_unstarted_handoff_preserves_merged_hints() {
+    let redis = client();
+    let link = mailbox();
+    let contact = request("buyer@example.com", 200, false, None);
+    let claim = claimed(
+        &record(&redis, link, std::slice::from_ref(&contact))
+            .await
+            .unwrap(),
+    );
+    redis
+        .take_crm_population(link, &contact, claim)
+        .await
+        .unwrap();
+    record(
+        &redis,
+        link,
+        &[request("buyer@example.com", 500, true, None)],
+    )
+    .await
+    .unwrap();
+    let next = Uuid::now_v7();
+    redis
+        .settle_crm_population(link, &contact, claim, next)
+        .await
+        .unwrap();
+    redis
+        .restore_crm_population(link, &contact, claim, next)
+        .await
+        .unwrap();
+    assert_eq!(
+        redis
+            .take_crm_population(link, &contact, next)
+            .await
+            .unwrap(),
+        PendingContact::Superseded
+    );
+    let PendingContact::Claimed(hints) = redis
+        .take_crm_population(link, &contact, claim)
+        .await
+        .unwrap()
+    else {
+        panic!("the predecessor owns the restored handoff");
+    };
+    assert!(hints.is_sent);
+    assert_eq!(hints.last_at, Utc.timestamp_opt(500, 0).unwrap());
+}
+
+#[tokio::test]
+async fn an_unstarted_handoff_survives_a_lost_reply_and_failed_restore() {
+    for recover_with_discard in [false, true] {
+        let redis = client();
+        let link = mailbox();
+        let contact = request("buyer@example.com", 200, false, None);
+        let claim = claimed(
+            &record(&redis, link, std::slice::from_ref(&contact))
+                .await
+                .unwrap(),
+        );
+        redis
+            .take_crm_population(link, &contact, claim)
+            .await
+            .unwrap();
+        record(
+            &redis,
+            link,
+            &[request("buyer@example.com", 500, true, None)],
+        )
+        .await
+        .unwrap();
+        let next = Uuid::now_v7();
+        redis
+            .settle_crm_population(link, &contact, claim, next)
+            .await
+            .unwrap();
+
+        // SETTLE took effect, but neither its reply nor RESTORE reached the
+        // worker. The original SQS message is the only recovery owner.
+        if recover_with_discard {
+            redis
+                .discard_crm_population(link, &contact, claim)
+                .await
+                .unwrap();
+            assert_eq!(
+                redis
+                    .take_crm_population(link, &contact, next)
+                    .await
+                    .unwrap(),
+                PendingContact::Missing
+            );
+        } else {
+            let PendingContact::Claimed(hints) = redis
+                .take_crm_population(link, &contact, claim)
+                .await
+                .unwrap()
+            else {
+                panic!("the predecessor recovers the unstarted handoff")
+            };
+            assert!(hints.is_sent);
+            assert_eq!(hints.last_at, Utc.timestamp_opt(500, 0).unwrap());
+            assert_eq!(
+                redis
+                    .take_crm_population(link, &contact, next)
+                    .await
+                    .unwrap(),
+                PendingContact::Superseded
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_stale_handoff_replacement_fences_out_its_predecessor() {
+    let redis = client();
+    let link = mailbox();
+    let contact = request("buyer@example.com", 200, false, None);
+    let claim = claimed(
+        &record(&redis, link, std::slice::from_ref(&contact))
+            .await
+            .unwrap(),
+    );
+    redis
+        .take_crm_population(link, &contact, claim)
+        .await
+        .unwrap();
+    record(&redis, link, std::slice::from_ref(&contact))
+        .await
+        .unwrap();
+    redis
+        .settle_crm_population(link, &contact, claim, Uuid::now_v7())
+        .await
+        .unwrap();
+    age(&redis, link, &contact).await;
+    let replacement = claimed(
+        &record(&redis, link, std::slice::from_ref(&contact))
+            .await
+            .unwrap(),
+    );
+
+    redis
+        .discard_crm_population(link, &contact, claim)
+        .await
+        .unwrap();
+    assert_eq!(
+        redis
+            .take_crm_population(link, &contact, claim)
+            .await
+            .unwrap(),
+        PendingContact::Superseded
+    );
+    assert!(matches!(
+        redis
+            .take_crm_population(link, &contact, replacement)
             .await
             .unwrap(),
         PendingContact::Claimed(_)
@@ -325,4 +484,73 @@ async fn a_discarded_entry_lets_the_next_request_send_again() {
             .unwrap()[0]
             .is_some()
     );
+}
+
+#[tokio::test]
+async fn a_failed_postcommit_send_cannot_absorb_an_inbox_request() {
+    use crate::outbound::crm_population::RedisPendingContacts;
+    use email_core::crm_population::{CrmPopulationRequests, PopulationQueue, queue_contacts};
+    use email_types::service::crm_population::CrmPopulationMessage;
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    };
+    use tokio::sync::Notify;
+
+    #[derive(Default)]
+    struct QueueState {
+        first: AtomicBool,
+        started: Notify,
+        finish: Notify,
+        sent: Mutex<Vec<(Uuid, CrmPopulationMessage)>>,
+    }
+    #[derive(Clone)]
+    struct Queue(Arc<QueueState>);
+    impl PopulationQueue for Queue {
+        async fn send(&self, messages: Vec<(Uuid, CrmPopulationMessage)>) -> anyhow::Result<()> {
+            if !self.0.first.swap(true, Ordering::SeqCst) {
+                self.0.started.notify_one();
+                self.0.finish.notified().await;
+                anyhow::bail!("postcommit send refused");
+            }
+            self.0.sent.lock().unwrap().extend(messages);
+            Ok(())
+        }
+    }
+
+    let redis = client();
+    let link = mailbox();
+    let contact = request("buyer@example.com", 200, true, None);
+    let queue = Queue(Arc::default());
+    let postcommit_queue = queue.clone();
+    let postcommit_contact = contact.clone();
+    let postcommit = tokio::spawn(async move {
+        queue_contacts(&postcommit_queue, link, vec![postcommit_contact]).await
+    });
+    queue.0.started.notified().await;
+
+    CrmPopulationRequests {
+        pending: RedisPendingContacts(redis.clone()),
+        queue: queue.clone(),
+    }
+    .request(link, vec![contact.clone()])
+    .await
+    .unwrap();
+    queue.0.finish.notify_one();
+    assert!(postcommit.await.unwrap().is_err());
+
+    let claim = {
+        let sent = queue.0.sent.lock().unwrap();
+        let [(_, CrmPopulationMessage::Contact(message))] = sent.as_slice() else {
+            panic!("the inbox request owns a queued message")
+        };
+        message.claim
+    };
+    assert!(matches!(
+        redis
+            .take_crm_population(link, &contact, claim)
+            .await
+            .unwrap(),
+        PendingContact::Claimed(_)
+    ));
 }

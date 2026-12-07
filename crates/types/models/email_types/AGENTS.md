@@ -34,3 +34,5 @@ Gmail API responses. Provider calls and behavior live in `crates/email`,
 - `CrmPopulationMessage` carries a contact claim or a generation-bound policy
   history page on the mailbox-grouped population queue. Keep the old backfill
   variants decodable while older producers can still send them.
+- Contact `uncoalesced` defaults false; direct postcommit sends set it true
+  and never acquire pending-entry ownership.

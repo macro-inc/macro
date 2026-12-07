@@ -263,11 +263,11 @@ where
 {
     let thread_provider_id = &scope.payload.thread_provider_id;
     // Ask again now that the messages are committed: a population that ran
-    // before the commit found none of them. Usually the request made before
-    // the write is still queued and absorbs this one.
+    // before the commit found none of them. This best-effort send creates no
+    // pending claim: later inbox requests must keep their own retry owner.
     let requests = threads_crm_requests(link, messages);
     if !requests.is_empty()
-        && let Err(error) = ctx.queue.request_crm_population(link.id, requests).await
+        && let Err(error) = ctx.queue.enqueue_crm_contacts(link.id, requests).await
     {
         tracing::warn!(error = ?error.into_original(), %thread_provider_id, "Skipped re-requesting a backfilled thread's CRM populations");
     }

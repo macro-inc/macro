@@ -67,6 +67,7 @@ impl<P: PendingContacts, Q: PopulationQueue> CrmPopulationRequests<P, Q> {
             .iter()
             .map(|(claim, contact)| {
                 let message = CrmPopulationMessage::Contact(CrmPopulationContact {
+                    uncoalesced: false,
                     link_id,
                     claim: *claim,
                     contact: contact.clone(),
@@ -96,4 +97,34 @@ pub async fn queue_policy_page<Q: PopulationQueue>(
             CrmPopulationMessage::PolicyPage(page),
         )])
         .await
+}
+
+/// Sends best-effort postcommit work without claiming a pending entry. A
+/// producer that cannot retry must never absorb another producer's request
+/// into its own send: that would leave the accepted request without an owner.
+#[tracing::instrument(name = "crm.population.postcommit", skip_all, fields(%link_id, requested = contacts.len()), err)]
+pub async fn queue_contacts<Q: PopulationQueue>(
+    queue: &Q,
+    link_id: Uuid,
+    contacts: Vec<PopulateCrmContactPayload>,
+) -> anyhow::Result<()> {
+    if contacts.is_empty() {
+        return Ok(());
+    }
+    let messages = contacts
+        .into_iter()
+        .map(|contact| {
+            let claim = Uuid::now_v7();
+            (
+                claim,
+                CrmPopulationMessage::Contact(CrmPopulationContact {
+                    uncoalesced: true,
+                    link_id,
+                    claim,
+                    contact,
+                }),
+            )
+        })
+        .collect();
+    queue.send(messages).await
 }

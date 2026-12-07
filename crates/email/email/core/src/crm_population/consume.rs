@@ -209,6 +209,9 @@ where
     /// left behind, the entry would absorb every later request for the
     /// correspondent until it expired.
     async fn discard(&self, message: &CrmPopulationContact, outcome: &'static str) -> Handled {
+        if message.uncoalesced {
+            return Handled::done(outcome);
+        }
         if let Err(error) = self
             .requests
             .pending
@@ -216,6 +219,7 @@ where
             .await
         {
             tracing::warn!(error = ?error, "could not discard a pending CRM population");
+            return Handled::left("cleanup_failed");
         }
         Handled::done(outcome)
     }
@@ -242,15 +246,20 @@ where
         receive_count: u32,
     ) -> Handled {
         let contact = &message.contact;
-        let request = match self
-            .requests
-            .pending
-            .take(link.id, contact, message.claim)
-            .await
-        {
-            Ok(PendingContact::Claimed(hints)) => hints.apply(contact),
+        let pending = if message.uncoalesced {
+            Ok(PendingContact::Missing)
+        } else {
+            self.requests
+                .pending
+                .take(link.id, contact, message.claim)
+                .await
+        };
+        let (request, recover_hints) = match pending {
+            Ok(PendingContact::Claimed(hints)) => (hints.apply(contact), false),
             Ok(PendingContact::Superseded) => return self.superseded(link.id, contact).await,
-            Ok(PendingContact::Missing) => without_shortcut(contact),
+            Ok(PendingContact::Missing) => {
+                (contact.clone(), contact.live_mail && !message.uncoalesced)
+            }
             Err(error) => {
                 tracing::warn!(error = ?error, "could not read a pending CRM population");
                 return Handled::retry(
@@ -261,7 +270,14 @@ where
             }
         };
 
-        let error = match self.crm.populate_contact(&team, link, &request).await {
+        let result = if recover_hints {
+            self.crm
+                .populate_contact_without_hints(&team, link, &request)
+                .await
+        } else {
+            self.crm.populate_contact(&team, link, &request).await
+        };
+        let error = match result {
             Ok(()) => return self.settle(link.id, message, "populated").await,
             Err(error) => error,
         };
@@ -272,12 +288,15 @@ where
 
         // An entry counts failed attempts exactly. Without one, deliveries
         // stand in for them, which also count a busy team's refusals.
-        let (attempt, limit) = match self
-            .requests
-            .pending
-            .fail(link.id, contact, message.claim)
-            .await
-        {
+        let counted = if message.uncoalesced {
+            Ok(None)
+        } else {
+            self.requests
+                .pending
+                .fail(link.id, contact, message.claim)
+                .await
+        };
+        let (attempt, limit) = match counted {
             Ok(Some(attempt)) => (attempt, MAX_ATTEMPTS),
             Ok(None) => (receive_count, MAX_DELIVERIES),
             Err(count_error) => {
@@ -316,6 +335,9 @@ where
         message: &CrmPopulationContact,
         outcome: &'static str,
     ) -> Handled {
+        if message.uncoalesced {
+            return Handled::done(outcome);
+        }
         let next = Uuid::now_v7();
         let pending = &self.requests.pending;
         let hints = match pending
@@ -331,6 +353,7 @@ where
         };
 
         let handed = CrmPopulationMessage::Contact(CrmPopulationContact {
+            uncoalesced: false,
             link_id,
             claim: next,
             contact: hints.apply(&message.contact),
@@ -383,19 +406,6 @@ where
             backoff::wait(FAILED, receive_count),
             Some(receive_count),
         )
-    }
-}
-
-/// The request with a latest date that defeats the CRM's "changes nothing"
-/// shortcut for a known contact, for a message whose merged hints are gone.
-/// The write recomputes every date and direction from stored mail, so only
-/// the shortcut reads the hints. The direction stays the message's own: a
-/// sent hint would make the CRM look up an unknown domain's company, and a
-/// sent message lost with the merged hints comes back with the next one.
-fn without_shortcut(contact: &PopulateCrmContactPayload) -> PopulateCrmContactPayload {
-    PopulateCrmContactPayload {
-        last_at: chrono::Utc::now(),
-        ..contact.clone()
     }
 }
 

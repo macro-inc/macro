@@ -127,6 +127,23 @@ fn policy_request(payload: &PopulateCrmPolicyPayload) -> EmailPolicyWorkRequest 
 }
 
 impl BackfillCrm for BackfillWorkerCrm {
+    async fn populate_contact_without_hints(
+        &self,
+        team: &Uuid,
+        link: &Link,
+        contact: &PopulateCrmContactPayload,
+    ) -> Result<(), CrmError> {
+        self.0
+            .populate_contact_without_hints(
+                team,
+                &link.id,
+                link.email_address.0.as_ref(),
+                &contact.contact_email,
+                contact.contact_name.as_deref(),
+            )
+            .await
+    }
+
     async fn policy_history_page(
         &self,
         payload: &PopulateCrmPolicyPayload,
