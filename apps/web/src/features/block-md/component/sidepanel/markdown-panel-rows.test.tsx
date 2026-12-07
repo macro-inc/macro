@@ -156,9 +156,11 @@ vi.mock(
 vi.mock('@property', async () => {
   const { Root } = await import('@property/core/Root');
   const { useProperty } = await import('@property/core/context');
+  const identifiers = await import('@property/identifiers');
   const children = (props: { children?: JSX.Element }) => props.children;
   return {
     useProperty,
+    ...identifiers,
     Property: {
       Root,
       Tooltip: children,
@@ -390,12 +392,12 @@ it.each([
       ]),
       // Set once and emptied: the row is stored with no value.
       collection(SYSTEM_PROPERTY_IDS.CONTACTS, 'Contacts', null),
-      collection(SYSTEM_PROPERTY_IDS.DEPENDS_ON, 'Depends On'),
+      collection('00000000-0000-4000-8000-000000000099', 'Related items'),
     ];
     renderTaskPanel();
 
     expectNoCrmRows();
-    expect(screen.getByRole('group', { name: 'Depends On' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Related items' })).toBeTruthy();
     expect(screen.queryByText('Northwind')).toBeNull();
     expect(mocks.save).not.toHaveBeenCalled();
   }
@@ -424,7 +426,7 @@ it('returns a Companies or Contacts row whose last value was removed to its plai
   mocks.properties = () => [
     collection(SYSTEM_PROPERTY_IDS.COMPANIES, 'Companies', null),
     collection(SYSTEM_PROPERTY_IDS.CONTACTS, 'Contacts', []),
-    collection(SYSTEM_PROPERTY_IDS.DEPENDS_ON, 'Depends On'),
+    collection('00000000-0000-4000-8000-000000000099', 'Related items'),
   ];
   renderTaskPanel();
 
@@ -438,7 +440,7 @@ it('returns a Companies or Contacts row whose last value was removed to its plai
   }
   // A property added through Add property and left empty can still go.
   expect(
-    within(screen.getByRole('group', { name: 'Depends On' })).getByRole(
+    within(screen.getByRole('group', { name: 'Related items' })).getByRole(
       'button',
       removeAction
     )
@@ -459,7 +461,7 @@ it('offers no pin on a Companies row whose last value was removed, as on the emp
   mocks.properties = () => [
     collection(SYSTEM_PROPERTY_IDS.COMPANIES, 'Companies', null),
     collection(SYSTEM_PROPERTY_IDS.CONTACTS, 'Contacts', null),
-    collection(SYSTEM_PROPERTY_IDS.DEPENDS_ON, 'Depends On'),
+    collection('00000000-0000-4000-8000-000000000099', 'Related items'),
   ];
   // Pinned while it held a value: it can still be unpinned.
   mocks.pins = ['instance-Contacts'];
@@ -470,7 +472,7 @@ it('offers no pin on a Companies row whose last value was removed, as on the emp
   const companies = screen.getByRole('group', { name: 'Companies' });
   expect(within(companies).queryByRole('button', pin)).toBeNull();
   expect(
-    within(screen.getByRole('group', { name: 'Depends On' })).getByRole(
+    within(screen.getByRole('group', { name: 'Related items' })).getByRole(
       'button',
       pin
     )
@@ -533,7 +535,7 @@ it('writes the Companies property when a company is picked from its empty row', 
 
 it('keeps Companies and Contacts above the other list rows, and swaps a placeholder for the saved row in place', () => {
   const [properties, setProperties] = createSignal<Property[]>([
-    collection(SYSTEM_PROPERTY_IDS.DEPENDS_ON, 'Depends On'),
+    collection('00000000-0000-4000-8000-000000000099', 'Related items'),
     collection(SYSTEM_PROPERTY_IDS.SUBTASKS, 'Subtasks'),
   ]);
   mocks.properties = properties;
@@ -542,7 +544,7 @@ it('keeps Companies and Contacts above the other list rows, and swaps a placehol
   expect(rowNames()).toEqual([
     'Companies',
     'Contacts',
-    'Depends On',
+    'Related items',
     'Subtasks',
   ]);
   const companies = screen.getByRole('group', { name: 'Companies' });
@@ -557,7 +559,7 @@ it('keeps Companies and Contacts above the other list rows, and swaps a placehol
   expect(rowNames()).toEqual([
     'Companies',
     'Contacts',
-    'Depends On',
+    'Related items',
     'Subtasks',
   ]);
   expect(screen.getByRole('group', { name: 'Companies' })).toBe(companies);
@@ -584,14 +586,14 @@ it.each([
         { entity_id: 'company-1', entity_type: 'COMPANY' },
       ]),
       collection(SYSTEM_PROPERTY_IDS.CONTACTS, 'Contacts', null),
-      collection(SYSTEM_PROPERTY_IDS.DEPENDS_ON, 'Depends On'),
+      collection('00000000-0000-4000-8000-000000000099', 'Related items'),
     ];
     renderDocumentPanel();
 
     expect(screen.queryByRole('group', { name: 'Companies' })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Contacts' })).toBeNull();
     expect(screen.queryByText('Northwind')).toBeNull();
-    expect(screen.getByRole('group', { name: 'Depends On' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Related items' })).toBeTruthy();
     expect(mocks.save).not.toHaveBeenCalled();
   }
 );

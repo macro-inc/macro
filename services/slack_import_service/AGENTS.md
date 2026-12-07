@@ -3,7 +3,7 @@
 Imports Slack archive exports into Macro channels as a durable, resumable
 process, and reconciles cross-message references afterwards. It sends no
 emails or notifications. Export parsing and the job ledger live in
-`crates/import`; Slack types in `crates/slack_integration`.
+`crates/importers/import`; Slack types in `crates/comms/slack_integration`.
 
 ## Gotchas
 

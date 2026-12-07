@@ -19,6 +19,7 @@ const TEAM: TeamWithMembers = {
     allow_non_admin_invites: true,
     crm_enabled: true,
     enterprise: false,
+    prevent_completing_blocked_tasks: false,
   },
   members: [
     { user_id: VIEWER_ID, team_id: TEAM_ID, role: 'owner', plan: 'premium' },

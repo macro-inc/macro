@@ -1,0 +1,23 @@
+[package]
+edition = "2024"
+name = "comms_db_client"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+anyhow = { workspace = true }
+cached = { workspace = true }
+channel_types = { workspace = true, features = ["sqlx"] }
+chrono = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+serde = { workspace = true }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, features = ["axum_extras", "chrono", "uuid"] }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+channels_core = {workspace = true, features = ["list", "schema"], default-features = false}
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }

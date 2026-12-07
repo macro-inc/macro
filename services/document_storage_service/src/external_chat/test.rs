@@ -6,7 +6,7 @@ fn person(name: &str) -> MacroUserIdStr<'static> {
         .try_into()
         .expect("test user ids are valid")
 }
-use rate_limit::outbound::redis::RedisRateLimitOps;
+use rate_limit_outbound::redis::RedisRateLimitOps;
 use std::{
     collections::HashMap,
     sync::{
@@ -44,8 +44,8 @@ impl RedisRateLimitOps for Counter {
 }
 
 fn limiter(counter: Counter) -> impl SendRateLimiter {
-    SendRequestLimiter(rate_limit::RateLimitServiceImpl {
-        repo: rate_limit::RedisRateLimitAdapter { redis: counter },
+    SendRequestLimiter(rate_limit_core::RateLimitServiceImpl {
+        repo: rate_limit_outbound::redis::RedisRateLimitAdapter { redis: counter },
     })
 }
 
@@ -84,8 +84,8 @@ impl RedisRateLimitOps for Unavailable {
 
 #[tokio::test]
 async fn unavailable_shared_counter_fails_closed() {
-    let limiter = SendRequestLimiter(rate_limit::RateLimitServiceImpl {
-        repo: rate_limit::RedisRateLimitAdapter { redis: Unavailable },
+    let limiter = SendRequestLimiter(rate_limit_core::RateLimitServiceImpl {
+        repo: rate_limit_outbound::redis::RedisRateLimitAdapter { redis: Unavailable },
     });
     assert_eq!(
         limiter
@@ -111,13 +111,13 @@ async fn redis_enforces_the_shared_budget_without_affecting_another_user() {
         .and_then(RedisUrl::value)
         .unwrap_or("redis://127.0.0.1:6379");
     let redis = redis::Client::open(url).unwrap();
-    let first = SendRequestLimiter(rate_limit::RateLimitServiceImpl {
-        repo: rate_limit::RedisRateLimitAdapter {
+    let first = SendRequestLimiter(rate_limit_core::RateLimitServiceImpl {
+        repo: rate_limit_outbound::redis::RedisRateLimitAdapter {
             redis: redis.clone(),
         },
     });
-    let second = SendRequestLimiter(rate_limit::RateLimitServiceImpl {
-        repo: rate_limit::RedisRateLimitAdapter { redis },
+    let second = SendRequestLimiter(rate_limit_core::RateLimitServiceImpl {
+        repo: rate_limit_outbound::redis::RedisRateLimitAdapter { redis },
     });
     let alice = format!("whatsapp-rate-test-{}", uuid::Uuid::now_v7());
     let bob = format!("whatsapp-rate-test-{}", uuid::Uuid::now_v7());
