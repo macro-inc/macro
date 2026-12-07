@@ -50,7 +50,11 @@ doesn't push older entries out. When a removal registers its rule, it decodes
 those locations and forgets the ids, held by no pane, of the ones that show
 what it removed, in the same persisted set and released with the removal.
 Those entries stay passed over after any later reload. Hash mode keeps no
-record, so it stays as before.
+record, so it stays as before. Records use both the browser history index and
+pane entry ids, preserving other browser entries that show the same pane
+entry and entries from before a fresh document resets the index. Each
+removal holds forgotten ids independently: releasing one cannot release
+another removal's hold or an id persisted before the current document.
 
 ## How it was found
 
@@ -66,7 +70,9 @@ browser and Solid Router adapters, also after 101 in-place steps, with the
 removal released, and with another pane holding a matching entry. Each fails
 without its change. Unit tests cover the record across a reload, a replace,
 its cap, unreadable storage, and where Back and Forward land. The hash-mode
-test asserts that the adapter exposes no record.
+test asserts that the adapter exposes no record. Regression tests also cover
+duplicate pane entries in browser history, restarted history indexes,
+overlapping removal releases, and ids forgotten before a reload.
 
 ## Prior art
 

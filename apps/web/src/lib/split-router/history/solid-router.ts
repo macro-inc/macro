@@ -131,7 +131,7 @@ export function createSolidRouterHistory(
     });
 
   let last: Position = { index: ownSlice()?.index ?? 0, location: read() };
-  shown?.add(last.location);
+  shown?.add(last.location, last.index);
   /** The highest index known to hold an entry; a push drops those after it. */
   let furthest = last.index;
 
@@ -146,7 +146,7 @@ export function createSolidRouterHistory(
       replace,
       current: hostState(),
     });
-    shown?.add(next, replace ? last.location : undefined);
+    shown?.add(next, index, replace ? last.location : undefined);
     // Before navigating: the write may land synchronously and must be recognized.
     last = { index, location: next };
     furthest = replace ? Math.max(furthest, index) : index;
@@ -227,7 +227,7 @@ export function createSolidRouterHistory(
     }
 
     last = { index: landed?.index ?? previous.index + 1, location: next };
-    shown?.add(next);
+    shown?.add(next, last.index);
 
     const change: ExternalChange = {
       location: next,

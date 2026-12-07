@@ -58,7 +58,7 @@ export function createBrowserHistory(
   });
 
   let last = position(readSlice(win.history.state)?.index ?? 0);
-  shown.add(last.location);
+  shown.add(last.location, last.index);
   /** The highest index known to hold an entry; a push drops those after it. */
   let furthest = last.index;
 
@@ -107,7 +107,7 @@ export function createBrowserHistory(
     }
 
     last = position(landed?.index ?? previous.index + 1);
-    shown.add(last.location);
+    shown.add(last.location, last.index);
 
     const change: ExternalChange = {
       location: last.location,
@@ -138,7 +138,7 @@ export function createBrowserHistory(
       if (replace) win.history.replaceState(state, '', url);
       else win.history.pushState(state, '', url);
 
-      shown.add(location, replace ? last.location : undefined);
+      shown.add(location, index, replace ? last.location : undefined);
       last = position(index);
       furthest = replace ? Math.max(furthest, index) : index;
     },

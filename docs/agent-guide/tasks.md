@@ -1673,8 +1673,8 @@ title menu, the page keeps showing the project, with the dialog's Delete
 pending, until the server answers; then, with no toast, its pane goes back
 at once to what was open before the project (the Projects list when
 nothing was, which no longer lists it), and neither the app's Back and Forward
-nor, on the web, the browser's reach it again in any split, after reloads
-too. In the desktop and mobile apps a webview's own Back
+nor, on the web, the browser's reach it again in any split. This also holds
+after reloads for the tab's newest 100 recorded browser entries. In the desktop and mobile apps a webview's own Back
 (such as a mouse back button it handles) can still reach it.
 Opening a project without access shows `You don't have access to this project`
 with the same Request access row and access level as documents. The owner

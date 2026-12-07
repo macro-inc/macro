@@ -65,7 +65,7 @@ adapter a rule for the rest of the session (`skip`): pass over entries that
 show what it matched under an id no pane holds, such as ones the router's own
 Back rewrote away from, ones from before a reload, or ones of a closed pane.
 The adapters also record the browser locations the tab has shown (`shown`, the
-newest 100), and a removal forgets the ids among them that no pane holds and
+newest 100 browser entries), and a removal forgets the ids among them that no pane holds and
 that show what it matched, so those stay passed over after later reloads too.
 Back always takes another step, so it can leave the app; when the browser
 doesn't move (nothing comes before a tab's first entry), that entry shows where

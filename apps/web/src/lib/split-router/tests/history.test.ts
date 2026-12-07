@@ -79,6 +79,32 @@ describe('forgotten entries', () => {
     expect(forgotten.shows(at('/a', 'e2'))).toBe(false);
   });
 
+  it('keeps an entry forgotten until every removal releases it', () => {
+    const forgotten = createForgottenEntries(window.sessionStorage);
+    const releaseFirst = forgotten.add(['e1']);
+    const releaseSecond = forgotten.add(['e1', 'e2']);
+
+    releaseSecond();
+    expect(forgotten.shows(at('/a', 'e1'))).toBe(true);
+    expect(forgotten.shows(at('/b', 'e2'))).toBe(false);
+    releaseSecond();
+    expect(forgotten.shows(at('/a', 'e1'))).toBe(true);
+
+    releaseFirst();
+    expect(forgotten.shows(at('/a', 'e1'))).toBe(false);
+  });
+
+  it('does not release an entry forgotten before a reload', () => {
+    createForgottenEntries(window.sessionStorage).add(['e1']);
+    const reloaded = createForgottenEntries(window.sessionStorage);
+    reloaded.add(['e1'])();
+
+    expect(reloaded.shows(at('/a', 'e1'))).toBe(true);
+    expect(
+      createForgottenEntries(window.sessionStorage).shows(at('/a', 'e1'))
+    ).toBe(true);
+  });
+
   it('stops forgetting what it was told to, after a reload too', () => {
     const forgotten = createForgottenEntries(window.sessionStorage);
     const remember = forgotten.add(['e1', 'e2']);
@@ -94,17 +120,20 @@ describe('forgotten entries', () => {
 });
 
 describe('shown locations', () => {
-  it('keeps what each pane entry last showed through a reload, without pane state', () => {
+  it('keeps what each browser entry last showed through a reload, without pane state', () => {
     const before = createShownLocations(window.sessionStorage);
-    before.add({
-      ...parseLocation('/mail'),
-      state: {
-        panes: [{ pane: 'p1' as PaneId, entry: 'e1', state: { scroll: 40 } }],
+    before.add(
+      {
+        ...parseLocation('/mail'),
+        state: {
+          panes: [{ pane: 'p1' as PaneId, entry: 'e1', state: { scroll: 40 } }],
+        },
       },
-    });
-    before.add(at('/drive', 'e2'));
-    before.add(at('/mail/t1', 'e1'));
-    before.add(parseLocation('/outside'));
+      0
+    );
+    before.add(at('/drive', 'e2'), 1);
+    before.add(at('/mail/t1', 'e1'), 0);
+    before.add(parseLocation('/outside'), 2);
 
     const reloaded = createShownLocations(window.sessionStorage);
     expect(reloaded.list()).toEqual([at('/drive', 'e2'), at('/mail/t1', 'e1')]);
@@ -112,9 +141,9 @@ describe('shown locations', () => {
 
   it('drops what a host entry showed once a replace overwrites it', () => {
     const shown = createShownLocations(window.sessionStorage);
-    shown.add(at('/drive', 'e1'));
-    shown.add(at('/mail', 'e2'));
-    shown.add(at('/mail/t1', 'e3'), at('/mail', 'e2'));
+    shown.add(at('/drive', 'e1'), 0);
+    shown.add(at('/mail', 'e2'), 1);
+    shown.add(at('/mail/t1', 'e3'), 1, at('/mail', 'e2'));
 
     expect(createShownLocations(window.sessionStorage).list()).toEqual([
       at('/drive', 'e1'),
@@ -122,10 +151,34 @@ describe('shown locations', () => {
     ]);
   });
 
+  it('keeps another browser entry showing the same pane entry after a replace', () => {
+    const shown = createShownLocations(window.sessionStorage);
+    shown.add(at('/mail', 'e1'), 0);
+    shown.add(at('/mail/t1', 'e2'), 1);
+    shown.add(at('/mail', 'e1'), 1, at('/mail/t1', 'e2'));
+    shown.add(at('/drive', 'e3'), 1, at('/mail', 'e1'));
+
+    expect(createShownLocations(window.sessionStorage).list()).toEqual([
+      at('/mail', 'e1'),
+      at('/drive', 'e3'),
+    ]);
+  });
+
+  it('keeps entries from an earlier document when its history index restarts', () => {
+    createShownLocations(window.sessionStorage).add(at('/mail', 'e1'), 0);
+    const reloaded = createShownLocations(window.sessionStorage);
+    reloaded.add(at('/drive', 'e2'), 0);
+
+    expect(createShownLocations(window.sessionStorage).list()).toEqual([
+      at('/mail', 'e1'),
+      at('/drive', 'e2'),
+    ]);
+  });
+
   it('keeps only the newest locations', () => {
     const shown = createShownLocations(window.sessionStorage);
     for (let entry = 0; entry <= 100; entry += 1) {
-      shown.add(at(`/md/${entry}`, `e${entry}`));
+      shown.add(at(`/md/${entry}`, `e${entry}`), entry);
     }
 
     const kept = createShownLocations(window.sessionStorage).list();
@@ -140,7 +193,11 @@ describe('shown locations', () => {
 
     window.sessionStorage.setItem(
       `${STATE_KEY}:shown`,
-      JSON.stringify([{ path: '/mail' }, at('/drive', 'e2'), null])
+      JSON.stringify([
+        { index: 0, location: { path: '/mail' } },
+        { index: 1, location: at('/drive', 'e2') },
+        null,
+      ])
     );
     expect(createShownLocations(window.sessionStorage).list()).toEqual([
       at('/drive', 'e2'),
