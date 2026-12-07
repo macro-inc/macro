@@ -274,7 +274,10 @@ fn a_callback_forward_loads_locally_only_and_a_bad_one_is_refused_naming_it() {
     env.set("ENVIRONMENT", "local");
     env.set("CONNECTOR_DATABASE_URL", "postgres://fake/connector");
     env.set("CONNECTOR_KMS_KEY_ID", "alias/fake-connector");
-    env.set("CONNECTOR_EVENTS_SIGNING_SECRET", "fake-events-signing-secret");
+    env.set(
+        "CONNECTOR_EVENTS_SIGNING_SECRET",
+        "fake-events-signing-secret",
+    );
     env.set("CONNECTOR_LOCAL_SECRETS_FILE", "secrets.example.json");
     env.set("CONNECTOR_TOKEN_ISSUER", "local");
     env.set("CONNECTOR_TOKEN_AUDIENCE", "connector-service-local");
