@@ -12,14 +12,14 @@ Submodules are listed in each module's `//!` docs.
 - `ports::outbound`: What the core needs: transport, storage, keys, secrets, tokens, events, audit, clock, ids.
 - `provider`: The parts a provider is built from, and the catalog trait.
 - `provider_def`: A provider as data: the definition file format.
-- `conventions`: The OAuth `state` shape and the issuing-client config key.
+- `conventions`: The OAuth `state` shape, the issuing-client config key, the `confirm` landing parameter and `session_tag`.
 - `catalog`: `DefinitionCatalog`: checks definitions and builds specs from them.
 - `mcp`: MCP authorization: specs for servers named by URL and `mcp_oauth` definitions.
 - `service`: `ConnectorService`, the pipelines behind every inbound port.
 
 ## Gotchas
 
-- A session's `FlowState` is the core's envelope (`service::connect::Kept`) around the method's state: the `state` a callback must echo (consumed before the method runs) and the last form.
+- A session's `FlowState` is the core's envelope (`service::connect::Kept`) around the method's state: the `state` a callback must echo (consumed before the method runs), the last form, and, once the method is done, the parked grant (`connect::parked`) waiting for `Connect::confirm`, which spends it. Nothing is stored before `confirm`; spans and logs name a session only by `conventions::session_tag`.
 - Refresh only through `ConnectorService::refresh` (lock, re-read, reuse a moved row, else refresh and compare-and-swap); never call a `Refresher` elsewhere.
 - Status and session writes have no compare-and-swap: `needs_reauth` re-reads the version first, and `complete`/`fail` treat a lost `finish` as done. Small races remain; see `service::refresh` and `service::connect`.
 

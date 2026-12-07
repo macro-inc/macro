@@ -3,11 +3,13 @@ use std::sync::atomic::Ordering;
 
 use url::Url;
 
+use crate::conventions::CONFIRM_PARAM;
 use crate::model::{
     ConnectOptions, ConnectSession, ConnectTarget, Error, Event, Input, MacroUserId, ProviderId,
     Scope, Screen, Secret, SessionOutcome, Status, Step,
 };
 use crate::ports::inbound::{Connect, Connections, HostedFlow, Proxy};
+use crate::service::SESSION_PARAM;
 use crate::service::testing::{
     ALIAS, Harness, Method, ORIGIN, PROVIDER, Setup, T0, WEB_CALLBACK, get, provider, user,
 };
@@ -43,26 +45,62 @@ fn back(at: &BTreeMap<String, String>, code: &str) -> BTreeMap<String, String> {
     ])
 }
 
-fn assert_back_to_macro(screen: &Screen, session: &ConnectSession) {
+/// The query of Macro's callback the flow ended on.
+fn landing(screen: &Screen) -> Vec<(String, String)> {
     match screen {
         Screen::Done { redirect } => {
-            let pairs: Vec<(String, String)> = redirect.query_pairs().into_owned().collect();
-            assert_eq!(pairs, vec![("session".to_owned(), session.id.0.clone())]);
             let mut bare = redirect.clone();
             bare.set_query(None);
             assert_eq!(bare.as_str(), WEB_CALLBACK);
+            redirect.query_pairs().into_owned().collect()
         }
         other => panic!("expected the flow to end, got {other:?}"),
     }
 }
 
-async fn connect(h: &Harness, who: &MacroUserId, code: &str) -> crate::model::Connection {
+/// A failed flow: back to Macro with only the session ID.
+fn assert_back_to_macro(screen: &Screen, session: &ConnectSession) {
+    assert_eq!(
+        landing(screen),
+        vec![(SESSION_PARAM.to_owned(), session.id.0.clone())]
+    );
+}
+
+/// A finished flow: back to Macro with the session ID and a confirm code,
+/// nothing else. Returns the code.
+fn landed(screen: &Screen, session: &ConnectSession) -> String {
+    match landing(screen).as_slice() {
+        [(s, id), (c, code)] if s == SESSION_PARAM && c == CONFIRM_PARAM => {
+            assert_eq!(id, &session.id.0);
+            assert!(code.len() >= 32, "{code}");
+            code.clone()
+        }
+        other => panic!("expected session and confirm, got {other:?}"),
+    }
+}
+
+/// A whole flow through the vendor; returns the session and confirm code,
+/// with nothing stored yet.
+async fn park(h: &Harness, who: &MacroUserId, code: &str) -> (ConnectSession, String) {
     let session = begin(h, who).await;
     let at = to_vendor(h, &session).await;
     let screen = h.service.callback(back(&at, code)).await.unwrap();
-    assert_back_to_macro(&screen, &session);
+    let confirm = landed(&screen, &session);
+    (session, confirm)
+}
+
+async fn connect(h: &Harness, who: &MacroUserId, code: &str) -> crate::model::Connection {
+    let (session, confirm) = park(h, who, code).await;
+    assert!(matches!(
+        h.service.session(who, &session.id).await,
+        Ok(SessionOutcome::Pending)
+    ));
+    let conn = h.service.confirm(who, &session.id, &confirm).await.unwrap();
     match h.service.session(who, &session.id).await {
-        Ok(SessionOutcome::Connected(c)) => c,
+        Ok(SessionOutcome::Connected(c)) => {
+            assert_eq!(c, conn);
+            c
+        }
         other => panic!("expected Connected, got {other:?}"),
     }
 }
@@ -102,7 +140,7 @@ async fn a_hosted_origin_moves_only_the_page() {
     let at = to_vendor(&h, &session).await;
     assert_eq!(at["redirect_uri"], format!("{ORIGIN}/v1/oauth/callback"));
     let screen = h.service.callback(back(&at, "alice-1")).await.unwrap();
-    assert_back_to_macro(&screen, &session);
+    landed(&screen, &session);
     let installed = BTreeMap::from([("code".to_owned(), "alice-1".to_owned())]);
     match h.service.callback(installed).await {
         Ok(Screen::Done { redirect }) => {
@@ -264,9 +302,17 @@ async fn a_forged_state_is_refused_and_spends_nothing() {
         h.service.session(&ada, &session.id).await,
         Ok(SessionOutcome::Pending)
     ));
-    // The real callback still connects, once.
+    // The real callback still parks the grant, once.
     let screen = h.service.callback(back(&at, "alice-1")).await.unwrap();
-    assert_back_to_macro(&screen, &session);
+    let confirm = landed(&screen, &session);
+    let replay = h.service.callback(back(&at, "alice-1")).await;
+    assert!(matches!(replay, Err(Error::Invalid(_))), "{replay:?}");
+    let reopened = h.service.page(&session.id, Input::Start).await;
+    assert!(matches!(reopened, Err(Error::Invalid(_))), "{reopened:?}");
+    h.service
+        .confirm(&ada, &session.id, &confirm)
+        .await
+        .unwrap();
     let replay = h.service.callback(back(&at, "alice-1")).await;
     assert!(matches!(replay, Err(Error::NotFound)), "{replay:?}");
     let reopened = h.service.page(&session.id, Input::Start).await;
@@ -420,7 +466,14 @@ async fn a_typed_key_identify_refuses_is_asked_for_again_with_a_reason() {
 
     h.http.make_live("alice-1");
     let screen = h.service.page(&session.id, form("alice-1")).await.unwrap();
-    assert_back_to_macro(&screen, &session);
+    let confirm = landed(&screen, &session);
+    assert!(h.repo.rows.lock().unwrap().is_empty(), "parked, not stored");
+    let again = h.service.page(&session.id, form("alice-1")).await;
+    assert!(matches!(again, Err(Error::Invalid(_))), "{again:?}");
+    h.service
+        .confirm(&ada, &session.id, &confirm)
+        .await
+        .unwrap();
     assert!(matches!(
         h.service.session(&ada, &session.id).await,
         Ok(SessionOutcome::Connected(_))
@@ -496,16 +549,19 @@ fn state_comparison_is_exact() {
 }
 
 #[tokio::test]
-async fn a_connect_that_loses_the_finish_still_reports_its_connection_and_goes_back() {
+async fn a_confirm_that_loses_the_finish_still_reports_its_connection() {
     let h = Harness::new();
     let ada = user("ada");
-    let session = begin(&h, &ada).await;
-    let at = to_vendor(&h, &session).await;
+    let (session, confirm) = park(&h, &ada, "alice-1").await;
     // Another request finishes the session between this one's checks and
     // its finish.
     h.sessions.refuse_finish.store(true, Ordering::SeqCst);
-    let screen = h.service.callback(back(&at, "alice-1")).await.unwrap();
-    assert_back_to_macro(&screen, &session);
+    let conn = h
+        .service
+        .confirm(&ada, &session.id, &confirm)
+        .await
+        .unwrap();
+    assert_eq!(h.repo.row(&conn.id).connection, conn);
     let connected: Vec<_> = h
         .events()
         .into_iter()
@@ -552,4 +608,323 @@ async fn a_callback_consumes_its_state_so_a_second_one_is_refused_before_any_exc
         1,
         "no second token request"
     );
+}
+
+// ---------- Confirm: a flow is bound to the user who started it ----------
+
+#[tokio::test]
+async fn a_finished_flow_parks_its_grant_until_the_user_who_began_it_confirms() {
+    let h = Harness::new();
+    let ada = user("ada");
+    let (session, confirm) = park(&h, &ada, "alice-1").await;
+    assert!(h.repo.rows.lock().unwrap().is_empty(), "nothing stored");
+    assert!(h.events().is_empty(), "nothing published");
+    assert!(matches!(
+        h.service.session(&ada, &session.id).await,
+        Ok(SessionOutcome::Pending)
+    ));
+    let state = h.sessions.get(&session.id).state.0;
+    assert!(
+        !String::from_utf8_lossy(&state).contains(&confirm),
+        "the session keeps only the code's digest"
+    );
+
+    let conn = h
+        .service
+        .confirm(&ada, &session.id, &confirm)
+        .await
+        .unwrap();
+    assert_eq!(conn.user, ada);
+    assert_eq!(conn.account.id.0, "alice");
+    assert_eq!(conn.scopes, vec![Scope("read".into())]);
+    assert_eq!(h.token_of(&conn.id).await, "alice-1");
+    let row = h.repo.row(&conn.id);
+    assert_eq!(
+        row.client.as_ref().map(|c| c.0.as_str()),
+        Some("acme-client")
+    );
+    assert_eq!(
+        row.config.0.get("seen_by_identify").map(String::as_str),
+        Some("yes")
+    );
+    assert_eq!(h.events(), vec![Event::Connected(conn.clone())]);
+    assert!(matches!(
+        h.service.session(&ada, &session.id).await,
+        Ok(SessionOutcome::Connected(c)) if c == conn
+    ));
+    assert!(
+        h.sessions.get(&session.id).state.0.is_empty()
+            || !String::from_utf8_lossy(&h.sessions.get(&session.id).state.0).contains("alice-1"),
+        "the parked credential is gone from the session"
+    );
+}
+
+#[tokio::test]
+async fn a_forwarded_link_finished_in_another_browser_stores_nothing_for_its_sender() {
+    let h = Harness::new();
+    let (mallory, ada) = (user("mallory"), user("ada"));
+    // Mallory begins and forwards the link; Ada finishes it with her account.
+    let (session, confirm) = park(&h, &mallory, "alice-1").await;
+    // Ada's browser lands on Macro signed in as Ada, which confirms as Ada.
+    let res = h.service.confirm(&ada, &session.id, &confirm).await;
+    assert!(matches!(res, Err(Error::NotFound)), "{res:?}");
+    assert!(h.repo.rows.lock().unwrap().is_empty());
+    assert!(h.events().is_empty());
+    assert!(matches!(
+        h.service.session(&mallory, &session.id).await,
+        Ok(SessionOutcome::Pending)
+    ));
+    // Without the code, Mallory gets nothing either.
+    let res = h.service.confirm(&mallory, &session.id, "guess").await;
+    assert!(matches!(res, Err(Error::Invalid(_))), "{res:?}");
+    assert!(h.repo.rows.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_wrong_code_is_invalid_and_the_right_one_still_works_once() {
+    let h = Harness::new();
+    let ada = user("ada");
+    let (session, confirm) = park(&h, &ada, "alice-1").await;
+    let mut wrong = confirm.clone();
+    wrong.pop();
+    wrong.push('X');
+    for bad in [wrong.as_str(), "", &confirm[..confirm.len() - 1]] {
+        let res = h.service.confirm(&ada, &session.id, bad).await;
+        assert!(matches!(res, Err(Error::Invalid(_))), "{bad:?}: {res:?}");
+    }
+    assert!(h.repo.rows.lock().unwrap().is_empty());
+    let conn = h
+        .service
+        .confirm(&ada, &session.id, &confirm)
+        .await
+        .unwrap();
+    let reused = h.service.confirm(&ada, &session.id, &confirm).await;
+    assert!(matches!(reused, Err(Error::Invalid(_))), "{reused:?}");
+    let other = h.service.confirm(&user("ben"), &session.id, &confirm).await;
+    assert!(matches!(other, Err(Error::NotFound)), "{other:?}");
+    assert_eq!(h.events(), vec![Event::Connected(conn)], "published once");
+    assert_eq!(h.repo.rows.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_spent_grant_is_refused_even_before_the_session_finishes() {
+    let h = Harness::new();
+    let ada = user("ada");
+    let (session, confirm) = park(&h, &ada, "alice-1").await;
+    // The first confirm can't finish the session, so it stays pending.
+    h.sessions.refuse_finish.store(true, Ordering::SeqCst);
+    h.service
+        .confirm(&ada, &session.id, &confirm)
+        .await
+        .unwrap();
+    let again = h.service.confirm(&ada, &session.id, &confirm).await;
+    assert!(matches!(again, Err(Error::Invalid(_))), "{again:?}");
+    let page = h.service.page(&session.id, Input::Start).await;
+    assert!(matches!(page, Err(Error::Invalid(_))), "{page:?}");
+    assert_eq!(h.events().len(), 1);
+}
+
+#[tokio::test]
+async fn confirm_needs_a_parked_live_session() {
+    let h = Harness::new();
+    let ada = user("ada");
+    // Before the vendor answered: nothing is parked.
+    let session = begin(&h, &ada).await;
+    let at = to_vendor(&h, &session).await;
+    let early = h.service.confirm(&ada, &session.id, "anything").await;
+    assert!(matches!(early, Err(Error::NotFound)), "{early:?}");
+    let unknown = h
+        .service
+        .confirm(&ada, &crate::model::SessionId("sess_404".into()), "x")
+        .await;
+    assert!(matches!(unknown, Err(Error::NotFound)), "{unknown:?}");
+
+    // Parked, then overdue: expired, and nothing stored.
+    let screen = h.service.callback(back(&at, "alice-1")).await.unwrap();
+    let confirm = landed(&screen, &session);
+    h.set_now(session.expires_at + 1);
+    let late = h.service.confirm(&ada, &session.id, &confirm).await;
+    assert!(matches!(late, Err(Error::NotFound)), "{late:?}");
+    assert!(matches!(
+        h.service.session(&ada, &session.id).await,
+        Ok(SessionOutcome::Expired)
+    ));
+    let late = h.service.confirm(&ada, &session.id, &confirm).await;
+    assert!(matches!(late, Err(Error::NotFound)), "{late:?}");
+    assert!(h.repo.rows.lock().unwrap().is_empty());
+    assert!(h.events().is_empty());
+}
+
+#[tokio::test]
+async fn reconnecting_through_confirm_keeps_the_connection_id() {
+    let h = Harness::new();
+    let ada = user("ada");
+    let first = connect(&h, &ada, "alice-1").await;
+    let (session, confirm) = park(&h, &ada, "alice-7").await;
+    assert_eq!(
+        h.token_of(&first.id).await,
+        "alice-1",
+        "untouched until confirmed"
+    );
+    let again = h
+        .service
+        .confirm(&ada, &session.id, &confirm)
+        .await
+        .unwrap();
+    assert_eq!(again.id, first.id);
+    assert_eq!(h.token_of(&first.id).await, "alice-7");
+}
+
+#[test]
+fn a_parked_credential_keeps_every_shape() {
+    use super::parked::KeptCredential;
+    use crate::model::Credential;
+    let all = [
+        Credential::Token {
+            access: Secret("a".into()),
+            refresh: Some(Secret("r".into())),
+            expires_at: Some(9),
+        },
+        Credential::Key(Secret("k".into())),
+        Credential::Basic {
+            username: "u".into(),
+            password: Secret("p".into()),
+        },
+        Credential::SigningSecret {
+            key_id: "kid".into(),
+            secret: Secret("s".into()),
+        },
+        Credential::ClientCredentials {
+            client_id: "c".into(),
+            client_secret: Secret("cs".into()),
+            token: Some((Secret("t".into()), 7)),
+        },
+    ];
+    for c in all {
+        let json = serde_json::to_vec(&KeptCredential::from(&c)).unwrap();
+        let back: Credential = serde_json::from_slice::<KeptCredential>(&json)
+            .unwrap()
+            .into();
+        let shape = |c: &Credential| match c {
+            Credential::Token {
+                access,
+                refresh,
+                expires_at,
+            } => format!(
+                "token {} {:?} {expires_at:?}",
+                access.0,
+                refresh.as_ref().map(|r| &r.0)
+            ),
+            Credential::Key(k) => format!("key {}", k.0),
+            Credential::Basic { username, password } => format!("basic {username} {}", password.0),
+            Credential::SigningSecret { key_id, secret } => format!("sig {key_id} {}", secret.0),
+            Credential::ClientCredentials {
+                client_id,
+                client_secret,
+                token,
+            } => format!(
+                "cc {client_id} {} {:?}",
+                client_secret.0,
+                token.as_ref().map(|(t, at)| (&t.0, at))
+            ),
+        };
+        assert_eq!(shape(&back), shape(&c));
+    }
+}
+
+/// Every span name and field value, and every event field, as text, for
+/// the thread that turned capturing on. Installed as the global default:
+/// a scoped default races other tests' threads for callsite interest.
+struct Capture;
+
+thread_local! {
+    static CAPTURED: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+static SPAN_IDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// Captures this thread's spans and logs until the returned text is read.
+fn capture() {
+    static INSTALL: std::sync::Once = std::sync::Once::new();
+    INSTALL.call_once(|| {
+        tracing::subscriber::set_global_default(Capture).unwrap();
+    });
+    CAPTURED.with(|c| *c.borrow_mut() = Some(String::new()));
+}
+
+fn captured() -> String {
+    CAPTURED.with(|c| c.borrow_mut().take()).unwrap_or_default()
+}
+
+fn append(f: impl FnOnce(&mut String)) {
+    CAPTURED.with(|c| {
+        if let Some(text) = c.borrow_mut().as_mut() {
+            f(text)
+        }
+    });
+}
+
+struct Fields<'a>(&'a mut String);
+
+impl tracing::field::Visit for Fields<'_> {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        self.0.push_str(&format!(" {}={value:?}", field.name()));
+    }
+}
+
+impl tracing::Subscriber for Capture {
+    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+    fn new_span(&self, span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        append(|text| {
+            text.push_str(&format!("\nspan {}", span.metadata().name()));
+            span.record(&mut Fields(text));
+        });
+        tracing::span::Id::from_u64(SPAN_IDS.fetch_add(1, Ordering::SeqCst))
+    }
+    fn record(&self, _: &tracing::span::Id, values: &tracing::span::Record<'_>) {
+        append(|text| values.record(&mut Fields(text)));
+    }
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn event(&self, event: &tracing::Event<'_>) {
+        append(|text| {
+            text.push_str(&format!("\nevent {}", event.metadata().name()));
+            event.record(&mut Fields(text));
+        });
+    }
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
+#[tokio::test]
+async fn neither_the_code_nor_the_session_id_reaches_a_span_or_log() {
+    capture();
+    let h = Harness::new();
+    let ada = user("ada");
+    let (session, confirm) = park(&h, &ada, "alice-1").await;
+    let _ = h.service.page(&session.id, Input::Start).await;
+    let _ = h.service.confirm(&user("ben"), &session.id, &confirm).await;
+    let _ = h.service.confirm(&ada, &session.id, "wrong").await;
+    h.service
+        .confirm(&ada, &session.id, &confirm)
+        .await
+        .unwrap();
+    let _ = h.service.confirm(&ada, &session.id, &confirm).await;
+    let text = captured();
+    for seen in [
+        "connector.begin",
+        "connector.page",
+        "connector.callback",
+        "connector.confirm",
+        "connector.confirm_refused",
+    ] {
+        assert!(text.contains(seen), "{seen} missing from: {text}");
+    }
+    assert!(!text.contains(&confirm), "the code leaked: {text}");
+    assert!(
+        !text.contains(&session.id.0),
+        "the session ID leaked: {text}"
+    );
+    assert!(text.contains(&crate::conventions::session_tag(&session.id)));
 }

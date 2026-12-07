@@ -42,3 +42,13 @@ fn the_issuing_client_rides_in_the_config() {
     assert_eq!(with_issuing_client(&base, None), base);
     assert_eq!(issuing_client(&base), None);
 }
+
+#[test]
+fn a_session_tag_is_short_stable_and_not_the_id() {
+    let id = SessionId("sess_abc".to_owned());
+    let tag = session_tag(&id);
+    assert_eq!(tag.len(), 8);
+    assert_eq!(tag, session_tag(&id));
+    assert!(!tag.contains("sess_abc"));
+    assert_ne!(tag, session_tag(&SessionId("sess_abd".to_owned())));
+}

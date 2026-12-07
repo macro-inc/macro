@@ -4,10 +4,24 @@
 //! `begin` checks the caller's options and stores a session. Each screen of
 //! the hosted page is one `ConnectMethod::advance`; what it shows is kept in
 //! the session. When the method is done, the core always does the same
-//! things: identify the account with the new credential, seal and store it
-//! (a reconnect of the same account keeps its `ConnectionId`), finish the
-//! session once, tell Macro, and send the browser back to Macro's callback
-//! with only the session ID.
+//! things: identify the account with the new credential, park the grant in
+//! the session with the SHA-256 of a one-time confirm code, and send the
+//! browser back to Macro's callback with the session ID and that code. The
+//! session stays pending and nothing is stored: a flow is bound to the Macro
+//! user who started it (RFC 9700 §4.7), so only `confirm`, called by Macro's
+//! web app signed in as that user with the code, seals and stores the
+//! connection (a reconnect of the same account keeps its `ConnectionId`),
+//! finishes the session once and tells Macro. A forwarded connect link
+//! therefore can't put the victim's grant under the sender's account: the
+//! code lands in the victim's browser, where Macro is signed in as the
+//! victim, and `confirm` refuses any other user. A failed flow finishes
+//! `Failed` at once and goes back with only the session ID.
+//!
+//! The code goes only into that redirect: never a span, a log or the
+//! session (only its digest). A wrong code is `Invalid` and may be retried
+//! until the session expires; the right one spends the parked grant before
+//! storing it, so it works once. Spans and logs name sessions by
+//! `session_tag`, never by ID.
 //!
 //! The session's `FlowState` is the core's envelope ([`Kept`]) around the
 //! method's own state: it also keeps the OAuth `state` the last redirect
@@ -21,6 +35,8 @@
 //! exchange, and the vendor's one-time code refuses the second. `complete`
 //! and `fail` treat a `finish` another request won as done: a stored
 //! connection is still reported, and the browser still goes back to Macro.
+//! Two confirms with the right code at the same instant can likewise both
+//! store (the same account, so the same row) before either spends the grant.
 
 use std::collections::BTreeMap;
 
@@ -35,12 +51,15 @@ use url::Url;
 use super::{
     CALLBACK_PATH, ConnectorService, HOSTED_PAGE_PATH, INSTALLED_PATH, SESSION_PARAM, origin_text,
 };
-use crate::conventions::{session_of_state, with_issuing_client};
+use crate::conventions::{CONFIRM_PARAM, session_of_state, session_tag, with_issuing_client};
 use crate::model::{
     ConnectOptions, ConnectSession, ConnectTarget, Connection, ConnectionConfig, Credential, Error,
     Event, Field, FlowState, Grant, Input, MacroUserId, Provider, ProviderId, Result, Screen,
     SessionId, SessionOutcome, Status, Step, StoredConnection, StoredSession,
 };
+use parked::{CONFIRM_ENTROPY_BYTES, Parked};
+
+mod parked;
 use crate::ports::inbound::{Connect, HostedFlow};
 use crate::ports::outbound::Transport;
 use crate::provider::{Advance, ConnectContext, ProviderSpec, Upstream};
@@ -52,6 +71,8 @@ const CODE_PARAM: &str = "code";
 /// The note a typed credential gets when identify refuses it. Fixed text:
 /// a provider's or method's message could quote what was typed.
 const REFUSED_NOTE: &str = "That didn't work. Check what you typed and try again.";
+/// Why a session waiting for its confirm code takes no more screens.
+const PARKED_NOTE: &str = "this sign-in is finished; go back to Macro";
 
 /// What the core keeps in a session between screens.
 #[derive(Default, Serialize, Deserialize)]
@@ -65,6 +86,12 @@ struct Kept {
     /// The fields of the last form shown.
     #[serde(default)]
     form: Option<Vec<Field>>,
+    /// The finished flow's grant, waiting for `confirm`.
+    #[serde(default)]
+    parked: Option<Parked>,
+    /// `confirm` took the parked grant: the code was used.
+    #[serde(default)]
+    spent: bool,
 }
 
 impl Kept {
@@ -96,7 +123,13 @@ impl Kept {
             method: URL_SAFE_NO_PAD.encode(&method.0),
             expect_state,
             form,
+            ..Kept::default()
         }
+    }
+
+    /// The method is done: it takes no more screens.
+    fn finished(&self) -> bool {
+        self.parked.is_some() || self.spent
     }
 
     fn save(&self) -> Result<FlowState> {
@@ -154,7 +187,7 @@ impl Connect for ConnectorService {
             };
 
             let id = self.ports.ids.session_id();
-            span.record("session", id.0.as_str());
+            span.record("session", session_tag(&id).as_str());
             let expires_at = self
                 .ports
                 .clock
@@ -208,6 +241,25 @@ impl Connect for ConnectorService {
             Err(e) => Err(e),
         }
     }
+
+    async fn confirm(&self, user: &MacroUserId, id: &SessionId, code: &str) -> Result<Connection> {
+        let span = tracing::info_span!(
+            "connector.confirm",
+            session = %session_tag(id),
+            provider = tracing::field::Empty,
+            outcome = tracing::field::Empty,
+        );
+        let res = self
+            .confirm_parked(user, id, code)
+            .instrument(span.clone())
+            .await;
+        let outcome = match &res {
+            Ok(_) => "connected",
+            Err(e) => super::error_kind(e),
+        };
+        span.record("outcome", outcome);
+        res
+    }
 }
 
 #[async_trait]
@@ -215,7 +267,7 @@ impl HostedFlow for ConnectorService {
     async fn page(&self, session: &SessionId, input: Input) -> Result<Screen> {
         let span = tracing::info_span!(
             "connector.page",
-            session = %session.0,
+            session = %session_tag(session),
             provider = tracing::field::Empty,
             outcome = tracing::field::Empty,
         );
@@ -224,6 +276,10 @@ impl HostedFlow for ConnectorService {
             if matches!(input, Input::Callback(_)) {
                 // Callbacks come in through `callback`, which checks `state`.
                 return Err(Error::Invalid("unexpected step; start again".into()));
+            }
+            if Kept::load(&stored.state)?.finished() {
+                tracing::Span::current().record("outcome", "refused");
+                return Err(Error::Invalid(PARKED_NOTE.into()));
             }
             self.advance(stored, input).await
         }
@@ -249,7 +305,7 @@ impl HostedFlow for ConnectorService {
             };
             let id = session_of_state(state)
                 .ok_or_else(|| Error::Invalid("this sign-in did not start here".into()))?;
-            tracing::Span::current().record("session", id.0.as_str());
+            tracing::Span::current().record("session", session_tag(&id).as_str());
             let stored = self.live_session(&id).await?;
             let kept = Kept::load(&stored.state)?;
             match &kept.expect_state {
@@ -376,7 +432,8 @@ impl ConnectorService {
         }
     }
 
-    /// After the method is done: identify, store, finish, report, redirect.
+    /// After the method is done: identify, park the grant, redirect with a
+    /// confirm code.
     async fn complete(
         &self,
         session: &StoredSession,
@@ -386,7 +443,6 @@ impl ConnectorService {
         form: Option<Vec<Field>>,
     ) -> Result<Screen> {
         let span = tracing::Span::current();
-        let user = &session.user;
         let config = with_issuing_client(&grant.config, grant.client.as_ref());
         let upstream = SpecUpstream {
             spec,
@@ -410,17 +466,138 @@ impl ConnectorService {
 
         let mut stored_config = grant.config.clone();
         stored_config.0.extend(identity.config.0);
+        let code = self.ports.ids.token(CONFIRM_ENTROPY_BYTES);
+        let kept = Kept {
+            parked: Some(Parked {
+                confirm: parked::digest(&code),
+                provider: provider.clone(),
+                account: identity.account,
+                config: stored_config,
+                credential: (&grant.credential).into(),
+                scopes: grant.scopes,
+                client: grant.client,
+            }),
+            ..Kept::default()
+        };
+        // Fails if another request finished the session meanwhile: nothing
+        // is parked, and the browser sees the error.
+        self.ports
+            .sessions
+            .set_state(&session.id, kept.save()?)
+            .await?;
+        span.record("outcome", "parked");
+        Ok(Screen::Done {
+            redirect: back_to_macro(&session.callback_url, &session.id, Some(&code)),
+        })
+    }
+
+    /// `Connect::confirm`: check the session, the user and the code, then
+    /// spend the parked grant and store it.
+    async fn confirm_parked(
+        &self,
+        user: &MacroUserId,
+        id: &SessionId,
+        code: &str,
+    ) -> Result<Connection> {
+        let session = match self.ports.sessions.pending(id).await {
+            Ok(session) if &session.user == user => session,
+            Ok(_) => return Err(Error::NotFound),
+            Err(Error::NotFound) => {
+                // Finished. Its own user reusing the code is told so; anyone
+                // else learns nothing.
+                return match self.ports.sessions.outcome(user, id).await? {
+                    SessionOutcome::Connected(_) => Err(Error::Invalid(
+                        "this connection is already confirmed".into(),
+                    )),
+                    _ => Err(Error::NotFound),
+                };
+            }
+            Err(e) => return Err(e),
+        };
+        if self.is_overdue(&session) {
+            self.expire(id).await;
+            return Err(Error::NotFound);
+        }
+        let kept = Kept::load(&session.state)?;
+        if kept.spent {
+            return Err(Error::Invalid(
+                "this connection is already confirmed".into(),
+            ));
+        }
+        let Some(parked) = kept.parked else {
+            return Err(Error::NotFound);
+        };
+        tracing::Span::current().record("provider", parked.provider.0.as_str());
+        if !same(&parked.confirm, &parked::digest(code)) {
+            tracing::info!(kind = "wrong_code", "connector.confirm_refused");
+            return Err(Error::Invalid(
+                "the confirmation code does not match".into(),
+            ));
+        }
+        // Spend the grant before storing it, so the code works once.
+        let spent = Kept {
+            spent: true,
+            ..Kept::default()
+        };
+        self.ports.sessions.set_state(id, spent.save()?).await?;
+        let connection = match self.store(user, parked).await {
+            Ok(connection) => connection,
+            Err(e) => {
+                // The grant is spent: end the flow so Macro can start again.
+                let reason = "the connection could not be saved; try again".to_owned();
+                if let Err(lost) = self
+                    .ports
+                    .sessions
+                    .finish(id, SessionOutcome::Failed { reason })
+                    .await
+                {
+                    tracing::warn!(error = super::error_kind(&lost), "connector.finish_lost");
+                }
+                return Err(e);
+            }
+        };
+        if let Err(e) = self
+            .ports
+            .sessions
+            .finish(id, SessionOutcome::Connected(connection.clone()))
+            .await
+        {
+            // Another request finished it first (expiry, or a confirm at the
+            // same instant). The connection is stored all the same, so Macro
+            // is told about it.
+            tracing::warn!(error = super::error_kind(&e), "connector.finish_lost");
+        }
+        self.ports
+            .events
+            .publish(Event::Connected(connection.clone()))
+            .await;
+        Ok(connection)
+    }
+
+    /// Seal and store a confirmed grant: a reconnect of the same account
+    /// keeps its `ConnectionId`.
+    async fn store(&self, user: &MacroUserId, parked: Parked) -> Result<Connection> {
+        let Parked {
+            provider,
+            account,
+            config,
+            credential,
+            scopes,
+            client,
+            ..
+        } = parked;
+        let credential = Credential::from(credential);
         let existing = self
             .ports
             .connections
             .list(user)
             .await?
             .into_iter()
-            .find(|c| &c.provider == provider && c.account.id == identity.account.id)
+            .find(|c| c.provider == provider && c.account.id == account.id)
             .map(|c| c.id);
         let id = existing.unwrap_or_else(|| self.ports.ids.connection_id());
-        let expires_at = grant.credential.expires_at();
-        let sealed = self.ports.vault.seal(user, &id, &grant.credential).await?;
+        let expires_at = credential.expires_at();
+        let sealed = self.ports.vault.seal(user, &id, &credential).await?;
         let row = self
             .ports
             .connections
@@ -428,14 +605,14 @@ impl ConnectorService {
                 connection: Connection {
                     id: id.clone(),
                     user: user.clone(),
-                    provider: provider.clone(),
-                    account: identity.account,
-                    scopes: grant.scopes.clone(),
+                    provider,
+                    account,
+                    scopes,
                     status: Status::Active,
                 },
-                config: stored_config,
+                config,
                 sealed,
-                client: grant.client.clone(),
+                client,
                 expires_at,
                 version: 1,
             })
@@ -443,32 +620,9 @@ impl ConnectorService {
         if row.connection.id != id {
             // Someone stored the same account under another ID meanwhile:
             // the seal is bound to the ID, so seal again for the kept one.
-            self.reseal(&row, &grant.credential, expires_at).await?;
+            self.reseal(&row, &credential, expires_at).await?;
         }
-        let connection = row.connection;
-        if let Err(e) = self
-            .ports
-            .sessions
-            .finish(&session.id, SessionOutcome::Connected(connection.clone()))
-            .await
-        {
-            // Another request for this session finished it first. The
-            // connection is stored all the same, so Macro is told about it
-            // and the browser goes back; Macro reads the session's outcome.
-            tracing::warn!(
-                session = %session.id.0,
-                error = super::error_kind(&e),
-                "connector.finish_lost"
-            );
-        }
-        self.ports
-            .events
-            .publish(Event::Connected(connection.clone()))
-            .await;
-        span.record("outcome", "connected");
-        Ok(Screen::Done {
-            redirect: back_to_macro(&session.callback_url, &session.id),
-        })
+        Ok(row.connection)
     }
 
     async fn reseal(
@@ -506,18 +660,24 @@ impl ConnectorService {
         }
         tracing::Span::current().record("outcome", "failed");
         Ok(Screen::Done {
-            redirect: back_to_macro(&session.callback_url, &session.id),
+            redirect: back_to_macro(&session.callback_url, &session.id, None),
         })
     }
 }
 
-/// Macro's callback with only the session ID: its own query is replaced, so
-/// nothing else rides along.
-fn back_to_macro(callback: &Url, session: &SessionId) -> Url {
+/// Macro's callback with the session ID, and the confirm code when the flow
+/// parked a grant: its own query is replaced, so nothing else rides along.
+fn back_to_macro(callback: &Url, session: &SessionId, confirm: Option<&str>) -> Url {
     let mut url = callback.clone();
     url.set_fragment(None);
     url.set_query(None);
-    url.query_pairs_mut().append_pair(SESSION_PARAM, &session.0);
+    {
+        let mut query = url.query_pairs_mut();
+        query.append_pair(SESSION_PARAM, &session.0);
+        if let Some(code) = confirm {
+            query.append_pair(CONFIRM_PARAM, code);
+        }
+    }
     url
 }
 
