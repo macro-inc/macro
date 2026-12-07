@@ -228,7 +228,7 @@ list APIs.
 ```sh
 cargo x kafka-topics --check
 cargo test -p macro_event_topics -p <producer> -p <each consumer you touched>   # SQLX_OFFLINE unset
-just rust-check && just clippy
+just rust workspace-check && just rust clippy
 just run_local
 ```
 

@@ -93,7 +93,7 @@ for (const mobile of [false, true]) {
       const local = localStackAddresses();
       test.skip(
         !mailpit || !local || !process.env.IMAP_LAB_IMAPS_PORT,
-        'Requires just imap-e2e-browser'
+        'Requires just e2e imap-browser'
       );
       if (!local || !mailpit) return;
       const stack = new LocalStack(local, { seedGoogleGrant: false });

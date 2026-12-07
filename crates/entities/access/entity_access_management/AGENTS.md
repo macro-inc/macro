@@ -8,7 +8,7 @@ an entity from a project, and moving a project. Access checks live in
 ## Checks
 
 - `cargo test -p entity_access_management_core -p entity_access_management_outbound` (local MacroDB from
-  `just setup_macrodb`).
+  `just db setup-macrodb`).
 
 ## Gotchas
 

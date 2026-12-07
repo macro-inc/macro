@@ -12,7 +12,7 @@ entity gets → `crates/entities/access/entity_access_management`.
 
 ## Checks
 
-- `cargo test -p entity_access_db_utils` (`SQLX_OFFLINE` unset; `just setup_macrodb`).
+- `cargo test -p entity_access_db_utils` (`SQLX_OFFLINE` unset; `just db setup-macrodb`).
 
 ## Gotchas
 

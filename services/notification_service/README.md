@@ -7,7 +7,7 @@ This service is responsible for processing and storing notifications.
 From the repository root:
 
 ```bash
-just run_dbs -d
+just db up -d
 ```
 
 Now go to `services/notification_service`:

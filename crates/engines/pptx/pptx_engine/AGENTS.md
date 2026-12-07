@@ -8,7 +8,7 @@ gaps) before `src/lib.rs`.
 
 - `cargo test -p pptx_native_engine` runs the corpus regression against
   `tests/corpus/baseline.json`; see `tests/corpus/README.md` to update it.
-- `just pptx-loop` (repo root): LibreOffice-referenced fidelity score,
+- `just pptx loop` (repo root): LibreOffice-referenced fidelity score,
   round-trip, and a scoreboard row (`tests/corpus/README.md`).
 - In `apps/web`: `just build-pptx-engine-wasm`.
 

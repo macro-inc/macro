@@ -63,13 +63,13 @@ run_local_setup() {
   fi
   printf "\n"
 
-  stage_run "Preparing Docker networks" just create_networks
-  stage_run "Starting LocalStack" "${local_aws_env[@]}" just start_localstack
-  stage_run "Ensuring SQS queues" "${local_aws_env[@]}" just create_local_queues
-  stage_run "Ensuring DynamoDB tables" "${local_aws_env[@]}" just create_local_tables
-  stage_run "Ensuring S3 buckets" "${local_aws_env[@]}" just create_local_buckets
-  stage_run "Configuring S3 notifications" "${local_aws_env[@]}" just configure_document_upload_finalizer_notifications
-  stage_run "Patching FusionAuth env" just patch_local_fusionauth_env
+  stage_run "Preparing Docker networks" just stack networks
+  stage_run "Starting LocalStack" "${local_aws_env[@]}" just stack localstack-start
+  stage_run "Ensuring SQS queues" "${local_aws_env[@]}" just stack localstack-queues
+  stage_run "Ensuring DynamoDB tables" "${local_aws_env[@]}" just stack localstack-tables
+  stage_run "Ensuring S3 buckets" "${local_aws_env[@]}" just stack localstack-buckets
+  stage_run "Configuring S3 notifications" "${local_aws_env[@]}" just stack localstack-notifications
+  stage_run "Patching FusionAuth env" just stack fusionauth-env
 }
 
 run_builds() {

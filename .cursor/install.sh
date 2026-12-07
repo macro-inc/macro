@@ -47,12 +47,12 @@ ensure_dockerd
 ensure_persistent_caches
 
 \cd "${WORKSPACE_ROOT}"
-just run_dbs -d
+just db up -d
 trap cleanup_stack_best_effort EXIT
 
 ensure_test_envs
 
-just initialize_dbs
+just db init
 cargo fetch --locked
 unset SQLX_OFFLINE
 cargo test --no-run -p macro_db_client

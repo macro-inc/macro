@@ -141,7 +141,7 @@ pub fn allocate(
 
     let mut locked = Registry::machine()?.lock()?;
     let machine = read_machine().context(
-        "reading Docker's containers and networks; is the daemon running? `just doctor-local` checks",
+        "reading Docker's containers and networks; is the daemon running? `just stack doctor` checks",
     )?;
     let window = if instance.is_default() {
         // Dev publishes only a few of the fixed ports, so it's left to Compose.

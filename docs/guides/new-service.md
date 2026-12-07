@@ -30,13 +30,13 @@ cautionary example.
   `Cargo.toml`. Workspace crates and third-party dependencies both use
   `{ workspace = true }`; add
   `workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }`.
-- Run `just hakari` (`cargo x deps`) and commit what it regenerates: manifests,
+- Run `just rust hakari` (`cargo x deps`) and commit what it regenerates: manifests,
   `crates/workspace_hack` and
   `.github/workspace-dep-closures.json`. CI and nix both fail without it.
 - The binary is a composition root. Domain logic goes in `crates/<domain>` with
   `inbound/`, `domain/`, and `outbound/` (see the
   [hexagonal architecture skill](../../.agents/skills/cloud-storage-hexagonal-architecture/SKILL.md)).
-- If it uses `sqlx::query!`, run `nix develop --command just prepare_db` and commit
+- If it uses `sqlx::query!`, run `nix develop --command just rust prepare-db` and commit
   the root `.sqlx/` ([database guide](../development/database.md)).
 
 ### `main.rs`, in order
@@ -151,7 +151,7 @@ Add it to the `topics!` list in `crates/platform/events/macro_event_topics/src/l
 
 ```sh
 cargo build -p <package>
-just rust-check && just clippy
+just rust workspace-check && just rust clippy
 cargo test -p <package>                 # with SQLX_OFFLINE unset
 cargo x deps --check && cargo x workflows --check
 just run_local                          # no terminal needed

@@ -7,8 +7,8 @@ and deleted documents are skipped, not retried.
 
 ## Checks
 
-- `cargo test -p document_text_extractor` (needs a local MacroDB: `just run_dbs`,
-  `just initialize_dbs`).
+- `cargo test -p document_text_extractor` (needs a local MacroDB: `just db up`,
+  `just db init`).
 
 ## Gotchas
 

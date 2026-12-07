@@ -1,6 +1,6 @@
 ---
 name: rust-validation
-description: Validate Rust work after substantial Rust code changes by running `just check`, `just clippy`, then `just format`. Use before the final response after a significant Rust implementation or cleanup task; batch edits first instead of running after every small change.
+description: Validate Rust work after substantial Rust code changes by running `just check`, `just rust clippy`, then `just rust fmt`. Use before the final response after a significant Rust implementation or cleanup task; batch edits first instead of running after every small change.
 allowed-tools: Bash Read Edit Glob Grep
 disable-model-invocation: true
 ---
@@ -20,15 +20,15 @@ Run validation from the repository root. If the root `justfile` or one of the re
 Run these commands one at a time, in this exact order:
 
 ```bash
-just rust-check
-just clippy
-just format
-just hakari
+just rust workspace-check
+just rust clippy
+just rust fmt
+just rust hakari
 ```
 
-If `just rust-check` or `just clippy` fails, do not continue to later commands. Inspect the failure, fix it if it is in scope, then rerun the full sequence starting at `just rust-check`.
+If `just rust workspace-check` or `just rust clippy` fails, do not continue to later commands. Inspect the failure, fix it if it is in scope, then rerun the full sequence starting at `just rust workspace-check`.
 
-If `just format` changes files, review the resulting changes before the final response.
+If `just rust fmt` changes files, review the resulting changes before the final response.
 
 ## Final Response
 

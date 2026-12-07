@@ -84,7 +84,7 @@ insert_local_fusionauth_variables:
 
   ENV_FILE="{{justfile_directory()}}/../../../.env"
   if [ ! -f "$ENV_FILE" ]; then
-    echo "Error: $ENV_FILE does not exist. Run 'just get_environment' first."
+    echo "Error: $ENV_FILE does not exist. Run 'just stack env' first."
     exit 1
   fi
 

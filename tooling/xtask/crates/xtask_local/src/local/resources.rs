@@ -296,8 +296,8 @@ pub const QUEUES: &[Queue] = &[
         // tight-loops on receive errors if the queue is not there.
         //
         // No EventBridge locally — LocalStack has `events` disabled — so nothing
-        // puts the minutely tick on this queue. `just poke_reminder_sweep` (or
-        // `just tick_reminder_sweeps`) stands in for the schedule.
+        // puts the minutely tick on this queue. `just stack poke-reminders` (or
+        // `just stack tick-reminders`) stands in for the schedule.
         name: macro_queues::ReminderDispatchQueue::LOCAL,
         bindings: &[(
             macro_queues::ReminderDispatchQueue::OVERRIDE_ENV_VAR_NAME,
@@ -306,8 +306,8 @@ pub const QUEUES: &[Queue] = &[
     },
     Queue {
         // Same EventBridge stand-in as the reminders queue above:
-        // `just poke_calendar_reminder_sweep` (or
-        // `just tick_calendar_reminder_sweeps`) supplies the minutely tick.
+        // `just stack poke-calendar-reminders` (or
+        // `just stack tick-calendar-reminders`) supplies the minutely tick.
         name: macro_queues::CalendarReminderDispatchQueue::LOCAL,
         bindings: &[(
             macro_queues::CalendarReminderDispatchQueue::OVERRIDE_ENV_VAR_NAME,

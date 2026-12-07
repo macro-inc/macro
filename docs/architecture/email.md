@@ -532,7 +532,7 @@ Run from the repository root:
 
 ```sh
 bunx --yes @ast-grep/cli@0.44.1 scan apps/web/src/features/email-message apps/web/src/features/email-thread apps/web/src/features/email-compose
-just test-email-rendering
+just e2e email-rendering
 ```
 
 Regression coverage includes message parsing/containment and cleanup, chronological

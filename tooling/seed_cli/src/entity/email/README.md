@@ -4,7 +4,7 @@ Two-step workflow for populating your local Macro environment with email data.
 
 ## Prerequisites
 
-1. Local database running (`just run_dbs -d` from the repository root)
+1. Local database running (`just db up -d` from the repository root)
 2. Environment set up (`just get_environment` from the `seed_cli` directory)
 3. A FusionAuth user ID (create one with `cargo run -- user create --email you@example.com`)
 

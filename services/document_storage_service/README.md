@@ -63,7 +63,7 @@ Install and setup **Rust** ecosystem on your machine.
 
 You will also need **sqlx-cli** installed with `cargo install sqlx-cli`.
 
-The repository-root `just run_dbs` recipe starts the required PostgreSQL and Redis services.
+The repository-root `just db up` recipe starts the required PostgreSQL and Redis services.
 
 ## Commands
 
@@ -80,9 +80,9 @@ help ease the transition from using other cli tooling.
 
 ## Local Development
 
-From the repository root, start the database and Redis with `just run_dbs`.
+From the repository root, start the database and Redis with `just db up`.
 
-One-time setup: run `just initialize_dbs` from the repository root to apply the
+One-time setup: run `just db init` from the repository root to apply the
 latest database migrations.
 
 You'll want to populate the DB with a basic user for testing. At this time no

@@ -15,7 +15,7 @@ const DEFAULT_LOCAL_DATABASE_URL: &str = "postgres://user:password@localhost:543
 const REDIRECT_URI: &str = "https://localhost/app";
 
 #[tokio::test]
-#[ignore = "requires `just local-e2e-rust`"]
+#[ignore = "requires `just e2e local-rust`"]
 async fn domain_team_and_referral_wait_for_the_email_code() -> anyhow::Result<()> {
     let config = LocalE2eConfig::load()?;
     let services = LocalE2eServices::from_config(&config)?;

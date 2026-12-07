@@ -46,4 +46,4 @@ DSS composes document/item CRUD and cross-entity APIs. Soup GraphQL lives in
 
 ## Checks
 - `cargo test -p document_storage_service` (`SQLX_OFFLINE` unset; MacroDB and
-  Redis via `just run_dbs`, DynamoDB via `just ensure::ensure_dynamodb` here).
+  Redis via `just db up`, DynamoDB via `just ensure::ensure_dynamodb` here).

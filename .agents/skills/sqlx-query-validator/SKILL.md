@@ -1,6 +1,6 @@
 ---
 name: sqlx-query-validator
-description: Inspect Rust changes for SQLx queries. Use after modifying Rust code that adds or changes SQLx queries to ensure compile-time SQLx macros are used, run `just prepare_db` for offline query cache, and review queries for security issues. Writing a query and measuring its plan is the query-writing skill; reviewing a diff's query cost is query-review.
+description: Inspect Rust changes for SQLx queries. Use after modifying Rust code that adds or changes SQLx queries to ensure compile-time SQLx macros are used, run `just rust prepare-db` for offline query cache, and review queries for security issues. Writing a query and measuring its plan is the query-writing skill; reviewing a diff's query cost is query-review.
 allowed-tools: Bash Read Edit Glob Grep
 ---
 
@@ -34,7 +34,7 @@ This is a focused review pass, not something to run after every edit. Batch rela
    - imported variants such as `query(...)`, `query_as(...)`, `query_scalar(...)`, or `query_file(...)`
    - macro variants such as `sqlx::query!`, `sqlx::query_as!`, `sqlx::query_scalar!`, and `sqlx::query_file!`
 
-3. If no SQLx queries were changed, say so in the final response and do not run `just prepare_db` unless the user explicitly asked for it.
+3. If no SQLx queries were changed, say so in the final response and do not run `just rust prepare-db` unless the user explicitly asked for it.
 
 ## Require SQLx Macros
 
@@ -66,10 +66,10 @@ Only allow direct SQLx query functions when the SQL must be dynamically assemble
 When SQLx queries were changed, run this from the repository root:
 
 ```bash
-just prepare_db
+just rust prepare-db
 ```
 
-If it fails, inspect the error. Fix in-scope query/cache issues and rerun `just prepare_db`. If it still fails for environmental reasons, stop and report the failure clearly.
+If it fails, inspect the error. Fix in-scope query/cache issues and rerun `just rust prepare-db`. If it still fails for environmental reasons, stop and report the failure clearly.
 
 ## Performance
 
@@ -96,6 +96,6 @@ Briefly summarize:
 
 - Which changed SQLx queries were reviewed.
 - Whether all changed queries use SQLx macros, or why any direct function call remains justified.
-- Whether `just prepare_db` passed, failed, or was skipped because no SQLx queries changed.
+- Whether `just rust prepare-db` passed, failed, or was skipped because no SQLx queries changed.
 - Any security concerns found and fixed, or that none were found.
 - Whether each changed query has a measured plan from `query-writing`.

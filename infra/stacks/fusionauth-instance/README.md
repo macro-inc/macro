@@ -22,7 +22,7 @@ The following are required tools you need to have setup ahead of time:
 
 ## Deploy Local Fusionauth Instance
 
-Make sure you've already created your main **.env** file in the root of the repo via `just get_environment`.
+Make sure you've already created your main **.env** file in the root of the repo via `just stack env`.
 
 Run `just setup` to setup the local fusionauth instance and get everything ready to be run.
 

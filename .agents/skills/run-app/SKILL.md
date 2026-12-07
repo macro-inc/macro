@@ -40,7 +40,7 @@ Volumes stay. If the log says binaries are unchanged, the mounts were left alone
 
 Do not run `just stack up` or `stack.sh --fresh` to pick up an edit. `up` deletes the stack and recreates it. Use `--fresh` only when you mean to wipe.
 
-`cargo build` and `just build` do not remount containers. `rebuild.sh` is the remount path.
+`cargo build` and `just rust build` do not remount containers. `rebuild.sh` is the remount path.
 
 ## After an `apps/web` edit
 

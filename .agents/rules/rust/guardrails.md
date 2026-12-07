@@ -15,7 +15,7 @@ alwaysApply: false
   not tests.
 - Generate migrations with `sqlx migrate add`; never invent timestamped
   filenames. Never hand-edit `.sqlx/query-*.json`. Prepare the workspace cache
-  from the root inside Nix with `just prepare_db` ([database
+  from the root inside Nix with `just rust prepare-db` ([database
   guide](../../../docs/development/database.md)).
 - Never generate `.sqlx` metadata for test queries: no `--tests` on prepare.
   Tests compile against the live database, so they don't need the cache.

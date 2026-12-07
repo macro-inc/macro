@@ -88,9 +88,9 @@ pub(super) fn instance_flags(instance: &Instance) -> String {
     flags
 }
 
-/// The `just stop_local` invocation for the instance.
+/// The `just stack stop` invocation for the instance.
 pub fn stop_command(instance: &Instance) -> String {
-    format!("just stop_local{}", instance_flags(instance))
+    format!("just stack stop{}", instance_flags(instance))
 }
 
 /// The `just run_local rebuild` invocation for the instance.

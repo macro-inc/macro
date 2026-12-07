@@ -21,8 +21,8 @@ just services/document_text_extractor_service/build
 1. Start local macrodb postgres instance
 ```bash
 # from the root of the project
-just run_dbs -d
-just initialize_dbs # initializes the database if needed
+just db up -d
+just db init # initializes the database if needed
 ```
 
 2. Create and fill in your `.env` file based on the `.env.sample`  

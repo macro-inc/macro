@@ -116,4 +116,4 @@ just seed-scenario --instance 2508 apply --file seed/scenarios/team-perms.json
   (the local backend returns the one-time code and dev builds auto-submit
   it) — so each link logs its persona straight in, one live session per tab
   against the same stack. For manual logins outside a dev build, the one-time
-  codes land in mailpit (`just status_local` prints its UI address).
+  codes land in mailpit (`just stack status-local` prints its UI address).

@@ -29,7 +29,7 @@ pub fn build_graph_at(workspace_dir: &Path, locked: bool) -> Result<PackageGraph
     }
     cmd.build_graph().with_context(|| {
         if locked {
-            "running cargo metadata --locked (a stale Cargo.lock is drift: run `just hakari` and commit)"
+            "running cargo metadata --locked (a stale Cargo.lock is drift: run `just rust hakari` and commit)"
         } else {
             "running cargo metadata"
         }

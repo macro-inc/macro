@@ -110,7 +110,7 @@ migrations, the SQLx cache, and tests.
   (`axum_router`, `toolset`), and `outbound/` (`pg_<kind>_repo`), each behind
   features. Follow the
   [hexagonal architecture skill](../../.agents/skills/cloud-storage-hexagonal-architecture/SKILL.md).
-  Add it to `members` in the root `Cargo.toml` and run `just hakari`.
+  Add it to `members` in the root `Cargo.toml` and run `just rust hakari`.
 - **Host it in `services/document_storage_service`:** nest the router in
   `src/api.rs`, add state types to `src/api/context.rs`, construct the service in
   `src/server.rs` (not `main.rs`, which is now a stub), and register the OpenAPI
@@ -120,7 +120,7 @@ migrations, the SQLx cache, and tests.
   every host calls, as `crates/databases/forms/outbound/src/wiring.rs` does. Hosts built separately
   drift: tools in one host have pointed at the wrong service, and writes from a
   host with a no-op event broker never reached the activity feed.
-- If it calls `sqlx::query!`, run `nix develop --command just prepare_db` and
+- If it calls `sqlx::query!`, run `nix develop --command just rust prepare-db` and
   commit `.sqlx/`.
 
 ## 4. Access and sharing
@@ -501,7 +501,7 @@ covering routes, creation, and editing, and update `ai-chat.md` for new tools.
 
 ```sh
 cargo test -p <kind> -p entity_access_core -p entity_access_inbound -p entity_access_outbound -p soup_core -p soup_inbound -p soup_outbound -p complete_graph # SQLX_OFFLINE unset
-just rust-check && just clippy
+just rust workspace-check && just rust clippy
 cargo x deps --check && cargo x kafka-topics --check
 cd apps/web && bun run gen-api -- --check && bun run check
 cd packages/sdk && just check && just coverage

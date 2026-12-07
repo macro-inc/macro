@@ -2,10 +2,10 @@ import { defineConfig } from '@playwright/test';
 import { currentRun, runPaths } from './ledger/paths';
 
 // The real web app (a built bundle) against the real email services and the
-// provider emulators. `just email-e2e-browser` builds what this needs.
+// provider emulators. `just e2e email-browser` builds what this needs.
 
 // Tests run on a stack of their own unless a tag says otherwise.
-// `@any-stack`: also on the local stack (`just email-e2e-full-stack`), with
+// `@any-stack`: also on the local stack (`just e2e email-full-stack`), with
 // its real gateway, sign-in and proxy. `@full-stack`: only there, for the
 // services no stack of a test's own runs.
 const ON_LOCAL_STACK = !!process.env.EMAIL_E2E_STACK_PROXY_URL;

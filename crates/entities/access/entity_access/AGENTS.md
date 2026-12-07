@@ -11,7 +11,7 @@ Grant writes: `entity_access_management`; raw queries: `entity_access_db_utils`.
 
 ## Checks
 
-- `cargo test -p 'entity_access_[cio]*'` (`SQLX_OFFLINE` unset, `just setup_macrodb`)
+- `cargo test -p 'entity_access_[cio]*'` (no `SQLX_OFFLINE`; `just db setup-macrodb`)
 
 ## Gotchas
 - Downstream code takes an `EntityAccessReceipt<R>`, never a raw boolean or level.

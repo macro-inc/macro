@@ -20,5 +20,5 @@ fn printed_commands_carry_an_explicit_port_base_only_when_it_differs() {
     );
 
     let default = Instance::derive(None, None).unwrap();
-    assert_eq!(stop_command(&default), "just stop_local");
+    assert_eq!(stop_command(&default), "just stack stop");
 }

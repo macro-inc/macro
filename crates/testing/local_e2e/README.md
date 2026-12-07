@@ -3,7 +3,7 @@
 These tests run against the deterministic local E2E stack and seed data.
 
 ```bash
-just local-e2e-rust
+just e2e local-rust
 ```
 
 The tests are `#[ignore]` so normal workspace test runs do not require Docker

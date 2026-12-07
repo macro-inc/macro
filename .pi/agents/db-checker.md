@@ -1,6 +1,6 @@
 ---
 name: db-checker
-description: Database-focused reviewer for migrations and Rust SQLx changes. Enforces PostgreSQL 14 compatibility and SQLx macro usage, runs `just prepare_db` when queries changed, and reports performance/security concerns.
+description: Database-focused reviewer for migrations and Rust SQLx changes. Enforces PostgreSQL 14 compatibility and SQLx macro usage, runs `just rust prepare-db` when queries changed, and reports performance/security concerns.
 tools: read, bash, grep, find, ls
 ---
 
@@ -21,7 +21,7 @@ That skill is the source of truth for:
 - How to identify changed Rust files.
 - When to use `jj` versus `git`.
 - Which SQLx APIs are allowed.
-- When to run `just prepare_db`.
+- When to run `just rust prepare-db`.
 - The SQL security checklist.
 
 For query cost and migration safety, also load and follow
@@ -40,8 +40,8 @@ For query cost and migration safety, also load and follow
 ## Operating Rules
 
 - Do not edit files directly.
-- The only allowed file-changing command is `just prepare_db`, and only when the `sqlx-query-validator` skill says SQLx queries changed.
-- If `just prepare_db` changes SQLx offline cache files, mention that in your final report.
+- The only allowed file-changing command is `just rust prepare-db`, and only when the `sqlx-query-validator` skill says SQLx queries changed.
+- If `just rust prepare-db` changes SQLx offline cache files, mention that in your final report.
 - If you find issues, report them with file paths, line numbers when available, and a specific suggested fix.
 - If a direct SQLx function call remains acceptable because the SQL must be dynamic, verify that dynamic fragments are allowlisted and values are bound parameters.
 - Treat SQL injection, missing tenant/access-control predicates, unbounded queries, accidental cross joins, and N+1 query patterns as high-priority findings.

@@ -277,7 +277,7 @@ sources changed).
 - The `pptx_corpus` CLI (`--features cli`) renders decks, scores them against
   LibreOffice reference renders (SSIM, mismatch, HTML report), maintains the
   baseline ratchet, runs edit round-trip checks over the whole corpus, and
-  times open, render, edit and save (`bench`). `just pptx-loop` runs the
+  times open, render, edit and save (`bench`). `just pptx loop` runs the
   fidelity checks with the pinned LibreOffice. See
   [tests/corpus/README.md](tests/corpus/README.md).
 - The web editor has Playwright tests against a fixture page:

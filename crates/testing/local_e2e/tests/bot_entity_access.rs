@@ -15,7 +15,7 @@ const BOT_FOR_MACRO_USER_ID_HEADER: &str = "x-macro-bot-for-macro-user-id";
 const BOT_FOR_FUSIONAUTH_USER_ID_HEADER: &str = "x-macro-bot-for-fusionauth-user-id";
 
 #[tokio::test]
-#[ignore = "requires `just local-e2e-rust` plus document_storage_service"]
+#[ignore = "requires `just e2e local-rust` plus document_storage_service"]
 async fn scoped_bot_resolves_document_access_through_dss() -> anyhow::Result<()> {
     let config = LocalE2eConfig::load()?;
     let services = LocalE2eServices::from_config(&config)?;

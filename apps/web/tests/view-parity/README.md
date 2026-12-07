@@ -22,7 +22,7 @@ local stack (`just run_local --instance <name>`, then
 `just seed-scenario --instance <name> apply --file seed/scenarios/team-perms.json`):
 
 1. The branch build is the stack's own frontend, at the proxy origin
-   `just status_local --instance <name>` prints.
+   `just stack status-local --instance <name>` prints.
 2. For the baseline, check out the merge-base in another worktree and start its
    dev server with the environment of the stack's own Vite process, on another
    port. It then proxies API requests to the same stack:

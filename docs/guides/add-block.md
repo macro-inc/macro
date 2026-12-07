@@ -253,7 +253,7 @@ was moved onto `crates/engines/docx/docx_engine` the next day; start with a crat
 - **Crate.** `crates/<x>_engine`, a workspace member in the root `Cargo.toml`,
   and a `[profile.<x>-engine-wasm]` (`inherits = "release"`, `lto = "fat"`,
   `codegen-units = 1`). Add it to the wasm-safe exclusion list in
-  `.config/hakari.toml`, then run `just hakari` and commit
+  `.config/hakari.toml`, then run `just rust hakari` and commit
   `crates/workspace_hack` and `.github/workspace-dep-closures.json`.
 - **Build recipes** in `apps/web/justfile`: `build-<x>-engine-wasm` (wasm-pack
   into `src/lib/core/<x>-engine/wasm`) and `ensure-<x>-engine-wasm` (rebuild only

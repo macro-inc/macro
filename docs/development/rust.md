@@ -22,7 +22,7 @@ Return to the [repository guide](../../AGENTS.md) for other task guides.
   crates that stay at the top level. Put a new crate in its feature's group,
   with directory, package and lib name all the same snake_case name.
 - Add a new crate to the root `Cargo.toml` `members` list (one per line, sorted),
-  then run `just hakari` (`cargo x deps`). It gives every crate another member
+  then run `just rust hakari` (`cargo x deps`). It gives every crate another member
   depends on a root `[workspace.dependencies]` entry at its current path, drops
   entries nothing uses, and rewrites relative `path = "../x"` dependencies
   between members to `x = { workspace = true }`. A crate's first dependent can
@@ -58,12 +58,13 @@ On hosts with RAM-backed `/tmp`, keep large temporary files on disk without over
 | Command | Purpose |
 | --- | --- |
 | `cargo build -p <package>` | Build the affected Cargo package. |
-| `just build` | Build with the workspace's default Cargo selection, using the SQLx cache. |
-| `just rust-check` | Type-check the Rust workspace using the SQLx cache. |
+| `just rust build` | Build with the workspace's default Cargo selection, using the SQLx cache. |
+| `just rust workspace-check` | Type-check the Rust workspace using the SQLx cache. |
 | `cargo fmt` | Format Rust code. |
 | `just check` | Fast, change-scoped format/lint/code-rule/PII gate; not a type check or test runner. |
 | `just check full` | Add TypeScript checking and Rust clippy to the gate. |
-| `just clippy` | Run workspace Rust lints using the SQLx cache. |
+| `just rust clippy` | Run workspace Rust lints using the SQLx cache. |
+| `just test <package-or-dir>` | Test one Cargo package (`cargo test -p`, `SQLX_OFFLINE` unset); there is no whole-workspace test. |
 | `cargo shear` | Find unused dependencies from source, without compiling (CI and `just check` run it). `cargo shear --fix` removes them; list a dependency needed only for a side effect (feature activation, linking) in its manifest's `[package.metadata.cargo-shear] ignored` with a comment. `cargo udeps` is the slower, compile-based cross-check. |
 
 `SQLX_OFFLINE=true` is allowed for `cargo check`, `cargo build`, and `cargo clippy`
@@ -99,13 +100,14 @@ Gate wasm-only features such as `uuid/js` on
 change the feature set of a shared dependency and rebuild everything above it
 whenever you switch between services.
 
-For deployable Lambda artifacts, use `just build_lambdas` or the relevant
+For deployable Lambda artifacts, use `just lambda build-all` or the relevant
 service's build recipe, e.g. `just services/document_text_extractor_service/build`.
 Use `just --show <recipe>` to check prerequisites; do not assume all Lambdas
 have the same build requirements.
 
-Command definitions live in [rust.just](../../tooling/just/rust.just) and
-[check.just](../../tooling/just/check.just).
+Command definitions live in [rust.just](../../tooling/just/rust.just) (the
+`rust` module: `just rust <recipe>`) and [check.just](../../tooling/just/check.just).
+`just --list --list-submodules` lists every module and recipe.
 
 Each heavy recipe runs its build, check or test command through
 [`mj`](../../tooling/mj/AGENTS.md) (`mj --name <key> -- <command>`), which runs

@@ -56,5 +56,5 @@ house crates (`macro_auth`, `macro_cors`, `sqs_worker`, ...) over generic ones.
   channel, `Notify`, `watch`, or `Barrier`; tests use `start_paused = true`.
 - **CS-67** Dependencies come from root `[workspace.dependencies]` as
   `x = { workspace = true }`; never add one that duplicates an existing choice.
-  After a `Cargo.toml` change, run `just hakari` and commit
+  After a `Cargo.toml` change, run `just rust hakari` and commit
   `crates/workspace-hack`.

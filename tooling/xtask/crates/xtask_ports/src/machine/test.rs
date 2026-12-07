@@ -58,7 +58,7 @@ fn leftovers_are_named_and_a_clean_machine_has_none() {
 
     assert_eq!(
         census.leftovers_message().unwrap(),
-        "stopped: none; networks only: old. Check one is unused, then `just destroy_local \
+        "stopped: none; networks only: old. Check one is unused, then `just stack destroy \
          --instance <name>` frees it"
     );
     assert_eq!(Census::default().leftovers_message(), None);

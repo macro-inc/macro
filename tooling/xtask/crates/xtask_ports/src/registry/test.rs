@@ -617,7 +617,7 @@ fn a_full_machine_names_whats_left_over() {
     assert_eq!(
         error.to_string(),
         "no free port windows on this machine: 0 instances running; stopped: old; networks \
-         only: none. Check one is unused, then `just destroy_local --instance <name>` frees it"
+         only: none. Check one is unused, then `just stack destroy --instance <name>` frees it"
     );
 }
 

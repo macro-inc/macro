@@ -14,8 +14,8 @@ reaches the provider. Logic of one component belongs in that feature's
 ## Running
 
 ```sh
-just email-e2e-browser                 # builds the services, the stack server and the bundle, then runs
-just email-e2e-browser reply           # arguments go to Playwright
+just e2e email-browser                 # builds the services, the stack server and the bundle, then runs
+just e2e email-browser reply           # arguments go to Playwright
 just apps/web/test-email-e2e-browser   # only the run, when everything is built
 ```
 
@@ -23,7 +23,7 @@ Before Chromium starts, the harness checks the bundle's same-origin gateway
 marker. Rebuild with `just build-email-e2e` from `apps/web`, or rebuild the local
 stack's bundle for the full-stack tier, if it rejects the bundle.
 
-It needs what `just email-e2e` needs (`crates/testing/email_e2e/AGENTS.md`: Postgres,
+It needs what `just e2e email` needs (`crates/testing/email_e2e/AGENTS.md`: Postgres,
 Redis, an ElasticMQ and a Kafka broker in `EMAIL_E2E_*`), the repository's
 `bun install`, and Chromium (`bunx playwright install chromium`, or
 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`). `EMAIL_E2E_BROWSER_WORKERS` sets how
@@ -158,7 +158,7 @@ through the real gateway, sign-in and proxy, and can reach the services only
 that stack runs (search, notifications, channels, the image proxy).
 
 ```sh
-nix develop -c just email-e2e-full-stack            # starts the instance `email-e2e`, builds the bundle, runs
+nix develop -c just e2e email-full-stack            # starts the instance `email-e2e`, builds the bundle, runs
 nix develop -c just apps/web/test-email-e2e-full-stack email-e2e reply   # only the run, on a running instance
 ```
 
@@ -334,7 +334,7 @@ the stack.
 
 ### IMAP and SMTP
 
-Run `just imap-e2e-browser` for the desktop and phone IMAP enrollment and reply
+Run `just e2e imap-browser` for the desktop and phone IMAP enrollment and reply
 cases. This tier uses the authenticated local stack, a Dovecot IMAP and
 submission server, and Mailpit. The independent test client appends the inbound
 message over IMAP and reads the resulting SMTP reply through Mailpit. The

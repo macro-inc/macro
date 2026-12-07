@@ -16,7 +16,7 @@ Worker to run periodically and clean up and sha's from S3 that are part of the b
 `make run` - Runs the service normally with AWS access required
 
 ## Local Development
-From the repository root, start the local databases and cache with `just run_dbs`.
+From the repository root, start the local databases and cache with `just db up`.
 
 Create and fill in your `.env` file based on the `.env.sample`
 

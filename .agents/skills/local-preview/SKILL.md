@@ -54,7 +54,7 @@ Pick one, start it, and hand the user an HTTPS hostname link.
 4. Offer seed data: `just seed-scenario --instance <name> apply --file
    seed/scenarios/team-perms.json` prints persona login links.
 
-If startup fails, run `just doctor-local --instance <name>`; for running-stack
+If startup fails, run `just stack doctor --instance <name>`; for running-stack
 problems use the `live-debug` skill. Don't wipe volumes to recover.
 
 ## 3. Share the link

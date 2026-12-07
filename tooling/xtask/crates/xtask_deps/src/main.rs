@@ -15,7 +15,7 @@
 //! run on a new violation, a stale allow or an unassigned crate.
 //!
 //! They run from the hakari/guppy/toml_edit versions pinned in Cargo.lock, so
-//! local runs and CI cannot disagree about generator versions. `just hakari`
+//! local runs and CI cannot disagree about generator versions. `just rust hakari`
 //! wraps the regenerate mode; CI runs `--check` and fails on drift.
 
 mod closures;
@@ -62,7 +62,7 @@ fn run_deps(check: bool) -> Result<()> {
 
     if !drift.is_empty() {
         bail!(
-            "generated dependency artifacts are stale:\n  - {}\nrun `just hakari` (or `cargo x deps`) from the repository root and commit the result",
+            "generated dependency artifacts are stale:\n  - {}\nrun `just rust hakari` (or `cargo x deps`) from the repository root and commit the result",
             drift.join("\n  - ")
         );
     }

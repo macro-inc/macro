@@ -298,7 +298,7 @@ coverage below; browser passes must never be presented as native passes.
   and index refresh; reindex after reconciled body changes.
 - [ ] Package tests: `slack_integration --all-features`, `slack_import_worker`,
   `messages`, `channels`, `import`, `document_storage_service` (each via cargo test).
-- [ ] `just check full`, `just rust-check`, `cargo run -p xtask -- deps --check`,
+- [ ] `just check full`, `just rust workspace-check`, `cargo run -p xtask -- deps --check`,
   web `bun run gen-api cloud-storage --check`, SDK `just coverage && just check`.
 - [ ] Confirm deployed IAM/CORS/lifecycle, Doppler values, alarms and additive
   mapping. Obtain explicit approval before any production or customer-data run.

@@ -24,14 +24,14 @@ fixture is unset skips the same way. CI reads secrets and repository variables
 
 - `cargo nextest run -p connectors_e2e` (unit tests; the default profile leaves
   the scenarios out).
-- `just connectors-e2e` with the settings exported, against dev.
+- `just e2e connectors` with the settings exported, against dev.
 - CI: `gh workflow run connectors_e2e.yml --ref <branch>`; nightly 05:00 UTC.
 
 ## Gotchas
 
 - Removing a hosted connection revokes it at the vendor, so
   `removing_a_hosted_connection_disconnects_it` is `#[ignore]`d: run it by hand
-  (`just connectors-e2e --run-ignored only`), then reconnect in Settings.
+  (`just e2e connectors --run-ignored only`), then reconnect in Settings.
 - The scenarios share two real accounts, so the `connectors-e2e` nextest
   profile runs one at a time; never run them in the default profile.
 - Never put keys, emails or user ids in code or commits.

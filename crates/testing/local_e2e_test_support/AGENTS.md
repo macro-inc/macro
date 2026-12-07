@@ -7,7 +7,7 @@ fixtures from `tooling/seed_cli/seed`. Never used by production services.
 
 ## Checks
 
-- `just local-e2e-rust` starts and seeds an isolated named stack first; don't
+- `just e2e local-rust` starts and seeds an isolated named stack first; don't
   run these tests without it.
 
 ## Gotchas

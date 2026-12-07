@@ -172,7 +172,7 @@ impl Census {
             return None;
         }
         Some(format!(
-            "stopped: {}; networks only: {}. Check one is unused, then `just destroy_local \
+            "stopped: {}; networks only: {}. Check one is unused, then `just stack destroy \
              --instance <name>` frees it",
             list_or_none(&self.stopped),
             list_or_none(&self.networks_only),

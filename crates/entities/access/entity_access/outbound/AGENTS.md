@@ -43,5 +43,5 @@ Family guide: [`entity_access`](../AGENTS.md).
 ## Checks
 
 - `cargo test -p entity_access_outbound --all-features` (`SQLX_OFFLINE`
-  unset; requires local MacroDB — `just setup_macrodb`). The fixtures live in
+  unset; requires local MacroDB — `just db setup-macrodb`). The fixtures live in
   `crates/entities/access/entity_access/fixtures`, which other crates' tests share.

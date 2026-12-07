@@ -7,7 +7,7 @@ before treating a helper as a statement-only port.
 
 ## Checks
 
-- `cargo test -p email_db_client` (local MacroDB: `just setup_macrodb`;
+- `cargo test -p email_db_client` (local MacroDB: `just db setup-macrodb`;
   [README](README.md)).
 
 ## Gotchas

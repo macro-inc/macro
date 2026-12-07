@@ -8,7 +8,7 @@ consumer owns its versioned JSON configuration and query execution. Layers: [`co
 ## Checks
 
 - `cargo test -p saved_views_core -p saved_views_outbound` with a local migrated MacroDB; after SQL or
-  migration changes, `nix develop --command just prepare_db`.
+  migration changes, `nix develop --command just rust prepare-db`.
 - Migration checks use a fresh disposable database; run each concurrent-index
   migration separately with `PGOPTIONS="-c lock_timeout=2s"`.
 

@@ -24,4 +24,4 @@ limit) come from `crates/projects/templates/entity_templates`. Layers: [`core`](
 
 - No retained tests: `cargo check -p task_templates_core -p task_templates_outbound` (migrated local MacroDB
   or current SQLx metadata); after query changes,
-  `nix develop --command just prepare_db`.
+  `nix develop --command just rust prepare-db`.

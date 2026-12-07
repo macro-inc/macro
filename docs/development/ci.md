@@ -231,8 +231,8 @@ last pass.
    The channels suite has one job and no coverage job: its summary has the
    ledger check, its report is `channels-e2e-report`, and a failed run keeps
    `channels-e2e-stack-logs` and `channels-e2e-results` (the traces).
-2. Run the test locally: `just email-e2e <scenario>` for a Rust scenario,
-   `just email-e2e-browser <test>` for a browser test, and the
+2. Run the test locally: `just e2e email <scenario>` for a Rust scenario,
+   `just e2e email-browser <test>` for a browser test, and the
    [full-stack tier's commands](../../apps/web/tests/email-e2e/README.md#the-full-stack-tier)
    for a `full-stack-*` test.
    For a channels test, start and seed a stack and run

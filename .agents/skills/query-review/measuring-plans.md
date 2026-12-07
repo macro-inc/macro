@@ -25,7 +25,7 @@ relies on a newer planner feature has to be checked on the older version.
 
 ## 2. Get the exact SQL
 
-- A `query!`: the SQL text is in its `.sqlx` entry after `just prepare_db`, or
+- A `query!`: the SQL text is in its `.sqlx` entry after `just rust prepare-db`, or
   copy it from the source. Keep the `$1` placeholders.
 - Assembled SQL: run the test that executes the shape against a server started
   with `log_statement = all` and copy the statement and its parameters from the

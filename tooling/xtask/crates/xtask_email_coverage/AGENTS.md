@@ -11,7 +11,7 @@ looked for: `coverage/sources.toml`); `report` joins the scenarios'
 - `cargo x email-coverage list --check` passes when the checked-in list is
   current. After changing an email route, resolver, message type or tool: run
   `list`, commit the file, and map the entry point in `coverage/functions.toml`.
-- `just email-e2e-coverage` after a local `just email-e2e`; `--enforce` shows
+- `just e2e email-coverage` after a local `just e2e email`; `--enforce` shows
   what CI fails on.
 
 ## Gotchas

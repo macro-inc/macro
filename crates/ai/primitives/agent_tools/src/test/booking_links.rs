@@ -28,7 +28,7 @@ use {
 };
 
 /// CI clones every test database from a `template1` that already holds the macrodb
-/// schema (`just setup_test_template`). This test builds its own schema, so it
+/// schema (`just db test-template`). This test builds its own schema, so it
 /// starts from an empty `public` schema.
 const EMPTY_PUBLIC_SCHEMA: &str = "DROP SCHEMA public CASCADE; CREATE SCHEMA public;";
 

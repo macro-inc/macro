@@ -688,7 +688,7 @@ reported as bugs:
 1. **`cursor_acp` adapter refactor** — the four changes above. Self-contained,
    fully unit-testable, no harness or DB involvement. Fixtures keep passing.
 2. **Migrations + repos** — `external_agent_session`, `cursor_api_keys`, the
-   cipher, the key-resolver port. `just prepare_db`, tests against live Postgres.
+   cipher, the key-resolver port. `just rust prepare-db`, tests against live Postgres.
 3. **`CursorContainerManager` + routing** — the manager, `RoutedTransport`,
    `bot_id` on `SpawnContainer`, `is_managed_bot` as a set, composition root.
 4. **Settings + `@cursor` gating** — the connections UI, key validation via

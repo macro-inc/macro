@@ -29,7 +29,7 @@ If you have the [nix](https://nixos.org/learn/) package manager installed on you
 For the local smoke suite, prefer the repo-level harness:
 
 ```bash
-just local-e2e
+just e2e local
 ```
 
 This starts a named headless stack through the same xtask orchestration as
@@ -46,7 +46,7 @@ The local smoke suite can import `localE2ESeed` from `tests/e2e/fixtures/local-e
 For Playwright UI mode, run:
 
 ```bash
-just local-e2e-ui
+just e2e local-ui
 ```
 
 ## Tauri 🤝 Macro

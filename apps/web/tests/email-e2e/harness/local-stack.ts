@@ -25,7 +25,7 @@ import type {
 
 const run = promisify(execFile);
 
-/** Where the running stack is: `just email-e2e-full-stack` sets these. */
+/** Where the running stack is: `just e2e email-full-stack` sets these. */
 export type LocalStackAddresses = {
   /** The stack's HTTPS proxy, which every service is behind. */
   proxyUrl: string;
@@ -70,7 +70,7 @@ export async function checkStandIns(
 ): Promise<void> {
   if (process.env.EMAIL_E2E_STACK_NO_DOPPLER !== 'true') {
     throw new Error(
-      'The full-stack tier runs only on a stack started with --no-doppler, and EMAIL_E2E_STACK_NO_DOPPLER=true says it was: run it with `just email-e2e-full-stack`, which checks.'
+      'The full-stack tier runs only on a stack started with --no-doppler, and EMAIL_E2E_STACK_NO_DOPPLER=true says it was: run it with `just e2e email-full-stack`, which checks.'
     );
   }
   const model = process.env.EMAIL_E2E_STACK_MODEL_URL?.replace(/\/$/, '');

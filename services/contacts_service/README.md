@@ -69,7 +69,7 @@ it can be started with `just start-localstack`.
 Create a new SQS queue with `just create-queue`.
 
 ### Setting up a local postgres instance
-From the repository root, start the local databases with `just run_dbs`. See the
+From the repository root, start the local databases with `just db up`. See the
 top-level README for more information on how to spin this up.
 
 In the contacts-db-client folder, run `just init` to

@@ -136,7 +136,7 @@ pub(crate) fn ensure_built(names: &[&str]) -> Result<(), Report> {
         let binary = dir.join(name);
         if !binary.is_file() {
             bail!(
-                "{} is missing: run the suite with `just email-e2e`, which builds the \
+                "{} is missing: run the suite with `just e2e email`, which builds the \
                  services it starts",
                 binary.display()
             );

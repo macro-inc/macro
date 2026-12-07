@@ -187,8 +187,8 @@ It also constructs detached hosts, inserts them after the initial frames have
 elapsed, and verifies that theme colors are applied once after attachment. A
 separate test pauses animation frames to ensure color preparation still runs.
 
-From the repository root, `just test-email-rendering` runs both the Node and
-Chromium suites. `just test-email-rendering-update` regenerates visual baselines;
+From the repository root, `just e2e email-rendering` runs both the Node and
+Chromium suites. `just e2e email-rendering-update` regenerates visual baselines;
 inspect changed images before committing them. Screenshots use a zero differing
 pixel budget, so update and compare with the same Chromium, Linux environment,
 and fonts. Other OS/font/browser builds need their own comparison environment.

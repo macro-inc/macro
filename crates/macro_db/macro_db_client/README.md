@@ -10,7 +10,7 @@ Also, ensure you have populated your local macrodb with all necessary tables via
 To ensure your local macrodb is up to date you can run the following:
 
 ```bash
-just setup_macrodb
+just db setup-macrodb
 ```
 
 To test, you must first run `just prepare_db` in the `macro_db_client` directory.

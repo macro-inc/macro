@@ -7,7 +7,7 @@ rebuild repositories per call. Layers: core, inbound, outbound.
 ## Checks
 
 - `cargo test -p email_core -p email_inbound -p email_outbound --all-features` (`SQLX_OFFLINE` unset; `outbound` tests need
-  `just setup_macrodb`). Boundary rules: the
+  `just db setup-macrodb`). Boundary rules: the
   [ast-grep tests](../../../docs/development/style-guide.md#email-backend-boundary-checks).
 
 ## Gotchas

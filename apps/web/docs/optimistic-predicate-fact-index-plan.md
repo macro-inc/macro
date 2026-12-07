@@ -585,7 +585,7 @@ cargo test -p cache-wasm
 just build-cache-wasm
 ```
 
-Run focused worker/host tests and the real WASM/Turso browser test covering optimistic local filtering. This is a browser cache schema change, not an application SQL query change: do not run database migrations or `just prepare_db` unless unrelated Rust SQLx queries also change.
+Run focused worker/host tests and the real WASM/Turso browser test covering optimistic local filtering. This is a browser cache schema change, not an application SQL query change: do not run database migrations or `just rust prepare-db` unless unrelated Rust SQLx queries also change.
 
 Use `EXPLAIN QUERY PLAN` assertions for representative exact, integer-range, boolean-combination, ordering, tombstone, and uncertainty queries before enabling the shadow path by default.
 

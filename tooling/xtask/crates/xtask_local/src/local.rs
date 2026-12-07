@@ -1,6 +1,6 @@
 //! xtask-owned local & dev orchestration.
 //!
-//! `just run_local`, `just run_dev`, and the supporting
+//! `just run_local`, `just stack dev`, and the supporting
 //! `doctor`/`validate`/`status`/`stop`/`reset`/`destroy` recipes all delegate here.
 //! This module owns: building service binaries natively on the host,
 //! the minimal runtime image, the typed service inventory, per-instance
@@ -628,7 +628,7 @@ pub(crate) fn print_stack_summary(
     Ok(())
 }
 
-/// `just run_local` / `just run_dev`: attached to a terminal with the hotkey loop
+/// `just run_local` / `just stack dev`: attached to a terminal with the hotkey loop
 /// when there is one, otherwise in the background. Run from the attached flow only
 /// if both stdin and stdout are terminals, so an agent's Bash tool, a pipe, or CI
 /// never blocks on a dev server it can't talk to.
@@ -1340,7 +1340,7 @@ fn bring_up_app(
 /// Start the requested trace collector (`--traces`) under its own compose
 /// project, the same one a developer would use manually — see
 /// `docker/docker-compose.yml`'s `jaeger`/`datadog-agent` services. Global and
-/// idempotent (like `start_localstack`): one collector per machine, shared
+/// idempotent (like `just stack localstack-start`): one collector per machine, shared
 /// across instances, left running across `run_local` invocations.
 fn ensure_tracing_backend(stage: &Stage, backend: cli::TracesBackend) -> Result<()> {
     let (Some(profile), Some(service)) = (backend.compose_profile(), backend.compose_service())
@@ -1857,7 +1857,7 @@ impl Drop for BackgroundTeardown {
 }
 
 /// Create the per-instance external networks and volumes the compose files
-/// reference (idempotent — replaces the old `just create_networks`).
+/// reference (idempotent; the same networks `just stack networks` creates).
 fn ensure_external_resources(stage: &Stage, instance: &Instance) -> Result<()> {
     let networks = instance.networks();
     let volumes = external_volumes(instance);

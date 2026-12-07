@@ -56,7 +56,7 @@ reviews:
     - path: "crates/**/*_db_client/**"
       instructions: |
         Database client review guidelines:
-        - Verify that any new/changed SQL queries have corresponding `.sqlx` cache updates (`just prepare_db`).
+        - Verify that any new/changed SQL queries have corresponding `.sqlx` cache updates (`just rust prepare-db`).
         - Some table/column names are camelCased — ensure `SELECT "camelCase" as "snake_case"` aliasing is correct.
         - Confirm migrations are reversible or have a clear rollback strategy.
         - Check that tests are updated when table structures change.

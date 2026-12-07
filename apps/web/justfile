@@ -304,13 +304,13 @@ build-email-e2e: build-wasm
     MODE=development NODE_ENV=production VITE_LOCAL_SERVERS=ALL VITE_LOCAL_BACKEND_ORIGIN=same-origin VITE_LOCAL_ONLY=true VITE_ENABLE_GRAPHQL_SOUP=true VITE_ENABLE_INBOX_RESYNC=true VITE_ENABLE_SUGGESTIONS=false VITE_ENABLE_BROWSER_OTEL=false NODE_OPTIONS="{{node_heap}}" mj --name web-build-email-e2e -- bun run --bun build
 
 # The built app in Chromium against the email stack; the root
-# `just email-e2e-browser` builds what this needs. Same LD_LIBRARY_PATH caveat
+# `just e2e email-browser` builds what this needs. Same LD_LIBRARY_PATH caveat
 # as the sign-up browser tests above.
 test-email-e2e-browser *ARGS:
     env -u LD_LIBRARY_PATH mj --name web-test-email-e2e-browser -- bunx playwright test --config tests/email-e2e/playwright.config.ts {{ARGS}}
 
 # The same suite on a running local stack instance (tests/email-e2e/README.md,
-# "The full-stack tier"); the root `just email-e2e-full-stack` starts the
+# "The full-stack tier"); the root `just e2e email-full-stack` starts the
 # instance and builds the bundle. The addresses are read from the instance.
 test-email-e2e-full-stack instance *ARGS:
     #!/usr/bin/env bash
@@ -321,7 +321,7 @@ test-email-e2e-full-stack instance *ARGS:
     # services. The tier runs only on a stack that was started without.
     state="../../infra/local/generated/{{instance}}/stack.json"
     if [ "$(jq -r '.no_doppler' "$state" 2>/dev/null)" != "true" ]; then
-        echo "The instance {{instance}} was not started with --no-doppler ($state): the full-stack tier does not run on it. Stop it and start it with: just email-e2e-full-stack" >&2
+        echo "The instance {{instance}} was not started with --no-doppler ($state): the full-stack tier does not run on it. Stop it and start it with: just e2e email-full-stack" >&2
         exit 1
     fi
     # Assigned before they are exported: `export X=$(...)` hides a failure.
@@ -338,7 +338,7 @@ test-email-e2e-full-stack instance *ARGS:
     # real service.
     model=$(port model_emulator 8080 2>/dev/null || true)
     if [ -z "$model" ]; then
-        echo "The instance {{instance}} has no model stand-in running, so the assistant would reach a real model. Stop it and start it with: just email-e2e-full-stack" >&2
+        echo "The instance {{instance}} has no model stand-in running, so the assistant would reach a real model. Stop it and start it with: just e2e email-full-stack" >&2
         exit 1
     fi
     export EMAIL_E2E_STACK_PROXY_URL="$proxy"

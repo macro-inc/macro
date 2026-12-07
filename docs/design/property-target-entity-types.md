@@ -318,7 +318,7 @@ Add query tests for batch subtype resolution:
 - missing id
 - mixed batch
 
-Any SQLx query changes require `just prepare_db` from the repository root. Never edit `.sqlx` files manually.
+Any SQLx query changes require `just rust prepare-db` from the repository root. Never edit `.sqlx` files manually.
 
 ### GraphQL tests
 
@@ -369,7 +369,7 @@ cargo test -p properties_core -p properties_inbound -p properties_outbound
 cargo test -p graphql_properties
 cargo test -p complete_graph
 cargo test -p document_storage_service
-just prepare_db                         # required if SQLx queries changed
+just rust prepare-db                         # required if SQLx queries changed
 (\cd apps/web && bunx vitest run <focused-test-files>)
 (\cd apps/web && bun type-check)
 ```
@@ -378,8 +378,8 @@ Then run the repository Rust validation sequence from the root:
 
 ```bash
 just check
-just clippy
-just format
+just rust clippy
+just rust fmt
 ```
 
 Also verify generated contracts are clean/up to date and run `git diff --check` (or the repository equivalent). Follow the repository rule to create a `jj` revision after each successful verification checkpoint.

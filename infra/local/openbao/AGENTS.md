@@ -3,7 +3,7 @@
 Local-only OpenBao configuration and team provisioning for Passwords; the local
 stack generator owns the container, volumes and generated credentials
 (`xtask_local`'s `gen_compose.rs`, `local_env.rs`, `passwords_vault.rs`, which
-backs `just passwords_provision`). Namespace, mount, policy and JWT role setup
+backs `just stack passwords`). Namespace, mount, policy and JWT role setup
 lives in `../../openbao/openbao_provisioning.py`, shared with hosted dev.
 Startup and provider checks: [README.md](README.md).
 

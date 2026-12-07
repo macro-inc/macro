@@ -1,7 +1,7 @@
 ## Running tests
 
 ```bash
-just run_dbs
+just db up
 
 cd crates/notifications/notification_db_client
 

@@ -60,7 +60,7 @@ Apply any new migrations before testing.
 
 ### Pre-migrated test template
 
-CI runs `just setup_test_template` after `initialize_dbs`. It migrates `template1`,
+CI runs `just db test-template` after `just db init`. It migrates `template1`,
 which Postgres clones for every new database, so each `#[sqlx::test]` database
 starts with the MacroDB schema instead of replaying every migration. That
 replay used to be nearly all of the Rust test suite's runtime. Run the recipe
@@ -217,7 +217,7 @@ compatible with the service code currently deployed, not just the code in its PR
 ### Test queries are not cached
 
 Tests compile against a live database with `SQLX_OFFLINE` unset, and the offline
-checks (`just rust-check`, `just clippy`) don't compile tests, so test-only queries
+checks (`just rust workspace-check`, `just rust clippy`) don't compile tests, so test-only queries
 never need `.sqlx` metadata. Prepare with the root `prepare_db` wrapper only. Never
 pass `--tests` to `sqlx::prepare_db` or `cargo sqlx prepare`, and don't commit
 cache entries for test queries.
@@ -239,7 +239,7 @@ has the steps: the seed, the runs, and what to look for in the plan.
 
 - **Connection or schema errors:** confirm local Postgres is running, test envs
   point to the intended local database, and migrations have been applied.
-- **Missing cached query data:** run `just prepare_db` as above. If the missing
+- **Missing cached query data:** run `just rust prepare-db` as above. If the missing
   query is test-only, the test is running offline: leave `SQLX_OFFLINE` unset
   for `cargo test`; enabling it can hide schema drift and produce misleading
   type-inference errors. Offline mode is only for builds/checks/lints.

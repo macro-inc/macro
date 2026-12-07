@@ -123,7 +123,7 @@ a Rust build script bundles the SDK from them.
 Run the preflight check before the first start:
 
 ```bash
-just doctor-local
+just stack doctor
 ```
 
 The check tests the Docker daemon, the toolchain, and the required ports, and names instances left holding ports or subnets. It reports any problem and suggests a fix. If a start fails, run the check again.
@@ -341,7 +341,7 @@ its volumes. It starts stopped containers, applies new migrations, restores
 LocalStack, reloads rebuilt services, and restarts Vite. An attached `run_local`
 and `stack up` start from clean state instead, so don't use those to recover an
 instance whose application or auth data must survive. Never use `down -v`,
-`reset_local`, or `destroy_local` for this recovery.
+`just stack reset`, or `just stack destroy` for this recovery.
 
 To touch only the affected services, keep the instance's generated env/Compose files
 and recreate them with the same Compose project/files and
@@ -399,7 +399,7 @@ persona accounts it created. It is safe to run against a stack that you tested i
 Passwords uses a local OpenBao server with team-scoped namespaces and single-node
 integrated Raft on a named Compose volume per instance. Startup initializes it once
 and unseals it automatically with a generated local seal key. Stack startup provisions
-every existing team; for a team created later run `just passwords_provision`
+every existing team; for a team created later run `just stack passwords`
 (see the [local vault bootstrap](../../infra/local/openbao/README.md)). Container
 and stack restarts preserve credentials, TOTP seeds, and provisioning without a
 reseed. Keep the volume and seal key together, and use synthetic credentials only.
@@ -587,7 +587,7 @@ networks, under a machine-wide lock, so parallel starts can't collide. A name
 gets the same window every run unless something else is on it. An instance with
 containers keeps its window and networks, including ones created before this
 allocator or with `--port-base`. Other commands find the window themselves, so
-repeat only `--instance`. Startup prints the window; `just status_local` and
+repeat only `--instance`. Startup prints the window; `just stack status-local` and
 `just stack status --json` print the endpoints.
 
 Local signup and onboarding screens provide **Bypass** for any account. Before
@@ -605,9 +605,9 @@ fails straight away:
 just run_local --instance agent-a --port-base 23000
 ```
 
-Quitting with `q`, `just stack down`, and `just destroy_local` free the instance's
-networks and allocation. `just stop_local` keeps them, so a stopped instance
-still holds its window and subnet. `just doctor-local` names instances holding
+Quitting with `q`, `just stack down`, and `just stack destroy` free the instance's
+networks and allocation. `just stack stop` keeps them, so a stopped instance
+still holds its window and subnet. `just stack doctor` names instances holding
 them with nothing running. It removes nothing, because they may be someone's data.
 
 Allocations in progress are recorded in `~/.local/state/macro-local/`. The file
@@ -850,7 +850,7 @@ on a fresh Mac:
 - **Port 8090** — another project's dev server, for example an Expo server with `--port 8090`. The proxy cannot bind it.
 
 The frontend loads, but login and API calls hit the other process. You see HTML
-or console errors instead of JSON. `just doctor-local` reports the busy ports
+or console errors instead of JSON. `just stack doctor` reports the busy ports
 before you start.
 
 A named instance doesn't have this problem: it gets a window with every port free.
@@ -859,7 +859,7 @@ You do not need to kill the other process:
 ```bash
 just run_local --no-doppler --instance test
 just seed-scenario --instance test apply --file seed/scenarios/team-perms.json
-just status_local --instance test
+just stack status-local --instance test
 ```
 
 The default instance (no `--instance`) always uses the fixed ports. If one is
@@ -970,7 +970,7 @@ Cursor Cloud bakes the snapshot during environment install. Later `stack up` res
 Run local binaries against shared dev resources instead of a full local stack:
 
 ```bash
-just run_dev
+just stack dev
 ```
 
 `run_dev` uses shared dev resources. It needs Doppler and real cloud access. It is for contributors with team access.
@@ -978,25 +978,25 @@ just run_dev
 See what a running or stopped instance looks like. The output shows endpoints with live reachability probes, plus the state and host ports of every container. It does not start or rebuild anything:
 
 ```bash
-just status_local
+just stack status-local
 ```
 
 Stop an instance, including its background process, but keep its volumes:
 
 ```bash
-just stop_local --instance agent-a    # same as just run_local stop
+just stack stop --instance agent-a    # same as just run_local stop
 ```
 
 Remove the containers, volumes, and named-instance networks of an instance:
 
 ```bash
-just destroy_local --instance agent-a
+just stack destroy --instance agent-a
 ```
 
 Drop, recreate, and migrate an instance database:
 
 ```bash
-just reset_local --instance agent-a
+just stack reset --instance agent-a
 ```
 
 ### Finding out where a bring-up spent its time

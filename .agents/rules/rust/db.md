@@ -38,7 +38,7 @@ skill measures it instead.
   known. Enforced by clippy `disallowed-methods`; see the [database
   guide](../../../docs/development/database.md).
 - **CS-09** The `.sqlx` cache lives at the workspace root — run `nix develop
-  --command just prepare_db` from the repository root; never commit a `.sqlx`
+  --command just rust prepare-db` from the repository root; never commit a `.sqlx`
   directory inside an individual crate. See the [database
   guide](../../../docs/development/database.md).
 - **CS-50** Update affected tests for db-crate changes. Refresh SQLx metadata

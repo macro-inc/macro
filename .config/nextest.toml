@@ -1,8 +1,8 @@
 # The end-to-end email suite starts real service processes and needs an SQS
-# server besides Postgres and Redis, so it runs by itself: `just email-e2e`
+# server besides Postgres and Redis, so it runs by itself: `just e2e email`
 # (profile `email-e2e`), not with the workspace's tests. The connectors suite
 # drives dev as real test accounts, so its scenarios run only in their own
-# profile (`just connectors-e2e`); its unit tests stay in the default run.
+# profile (`just e2e connectors`); its unit tests stay in the default run.
 [profile.default]
 default-filter = "not package(email_e2e) & not (package(connectors_e2e) & kind(test))"
 

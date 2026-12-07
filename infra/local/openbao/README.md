@@ -41,8 +41,8 @@ during stack startup through `bring_up` (only when the stack has a team).
 one and run this once (it also sets up that team directly):
 
 ```sh
-just passwords_provision                   # default instance
-just passwords_provision --instance <name>
+just stack passwords                   # default instance
+just stack passwords --instance <name>
 ```
 
 It copies the bootstrap credentials into the ignored instance directory

@@ -1,7 +1,7 @@
 ## Running tests
 
 ```bash
-just run_dbs
+just db up
 
 cd crates/email/email_db_client
 

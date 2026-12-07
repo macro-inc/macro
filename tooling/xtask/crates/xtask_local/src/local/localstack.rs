@@ -1,5 +1,5 @@
 //! Idempotent LocalStack provisioning (S3 / SQS / DynamoDB / KMS), replacing the
-//! `tooling/just/local_stack.just` recipes. Uses the AWS SDK (the dev shell ships no `aws`
+//! `tooling/just/stack.just` recipes. Uses the AWS SDK (the dev shell ships no `aws`
 //! CLI) and runs the three independent resource groups concurrently.
 
 use anyhow::{Context, Result};
@@ -282,7 +282,7 @@ async fn create_tables(ddb: &aws_sdk_dynamodb::Client) -> Result<()> {
 }
 
 /// Configure doc-storage S3 ObjectCreated events to publish to the upload
-/// finalizer SQS queue (mirrors `tooling/just/local_stack.just`).
+/// finalizer SQS queue (mirrors `tooling/just/stack.just`).
 async fn wire_upload_finalizer(sqs: &aws_sdk_sqs::Client, s3: &aws_sdk_s3::Client) -> Result<()> {
     let queue_url = resources::queue_url(resources::UPLOAD_FINALIZER_QUEUE);
     let queue_arn = resources::queue_arn(resources::UPLOAD_FINALIZER_QUEUE);

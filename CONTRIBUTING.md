@@ -59,9 +59,9 @@ If you change a backend service, the database, or behavior that must stay on you
 ## Before you push
 
 - Follow the [style guide](docs/development/style-guide.md).
-- Format and lint: `cargo fmt` and `just clippy` for Rust changes.
+- Format and lint: `cargo fmt` and `just rust clippy` for Rust changes.
 - Run the tests for the crates you touched: `cargo test -p <crate>`.
-- If you changed SQL queries or migrations, run `just prepare_db` from the
+- If you changed SQL queries or migrations, run `just rust prepare-db` from the
   repository root to refresh the sqlx cache.
 
 ## Contributor License Agreement

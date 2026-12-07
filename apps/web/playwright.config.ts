@@ -38,7 +38,7 @@ function localE2EToken(): string {
     const details = commandOutput(error);
     const message = [
       'Failed to generate LOCAL_JWT for LOCAL_E2E Playwright.',
-      'Run Playwright through the repo-level harness: `just local-e2e`.',
+      'Run Playwright through the repo-level harness: `just e2e local`.',
       'You can also bypass token generation by exporting LOCAL_JWT.',
       details ? `Generator output:\n${details}` : undefined,
     ]
@@ -53,7 +53,7 @@ function localE2EToken(): string {
 function localE2EWebServerCommand(): string {
   if (!localE2EBackendOrigin) {
     throw new Error(
-      'LOCAL_E2E_BACKEND_ORIGIN is required. Run Playwright through `just local-e2e`.'
+      'LOCAL_E2E_BACKEND_ORIGIN is required. Run Playwright through `just e2e local`.'
     );
   }
 

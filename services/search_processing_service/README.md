@@ -189,12 +189,12 @@ Two encrypted env bundles live at the repo root:
 - `.env-local.enc` — local backing services via docker-compose.
 - `.env-localdev.enc` — dev backing services (dev RDS, dev OpenSearch). Usually what you want for ad-hoc sps work.
 
-`just get_environment <arg>` decrypts `.env-local<arg>.enc` into `.env`. Pass `dev` for the dev-targeting bundle, or no arg for the fully-local one.
+`just stack env <arg>` decrypts `.env-local<arg>.enc` into `.env`. Pass `dev` for the dev-targeting bundle, or no arg for the fully-local one.
 
 ```bash
 # from repo root — pick one:
-just get_environment                 # .env-local.enc       (local services)
-just get_environment dev             # .env-localdev.enc    (dev services)
+just stack env                 # .env-local.enc       (local services)
+just stack env dev             # .env-localdev.enc    (dev services)
 ```
 
 The repository already provides a Kafka broker in `docker/docker-compose-databases.yml`. Start it for fully local processing:
@@ -417,7 +417,7 @@ Monitor: `aws sqs get-queue-attributes` on the dev queue, `GET <dev-opensearch>/
 aws sqs create-queue --queue-name search-event-queue-<scope>-<you> --region us-east-1
 
 # shell 1
-just get_environment dev
+just stack env dev
 cd services/search_processing_service
 SEARCH_EVENT_QUEUE=search-event-queue-<scope>-<you> cargo run
 

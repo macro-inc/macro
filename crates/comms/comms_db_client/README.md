@@ -10,7 +10,7 @@ This crate is an external wrapper for the database client itself.
 From the repository root:
 
 ```bash
-just run_dbs -d
+just db up -d
 ```
 
 Now go to `crates/comms/comms_db_client`:

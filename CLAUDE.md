@@ -72,10 +72,10 @@ root. `python3 checks/run.py` verifies placement and boundaries.
   test plan). Open PRs ready for review (not draft).
 - Run `review` before every push (DB/cache reviews when touching SQL, migrations,
   or cache queries) and `audit` (via `auditor`) before saying work is done.
-- Test affected packages/services locally (no root `just test`; PR CI skips web,
-  workspace Rust, functional, and browser suites — those run on `main`, see
-  [Main tests](docs/development/ci.md#main-tests)). Run `just check` (`just
-  check full` adds tsc/clippy; `just rust-check` checks workspace Rust).
+- Test affected packages locally (`just test <pkg|dir>`; no whole-repo
+  test). PR CI skips web, workspace Rust, functional, and browser suites (run
+  on `main`: [Main tests](docs/development/ci.md#main-tests)). Run `just check`
+  (`just check full` adds tsc/clippy; `just rust workspace-check` type-checks).
 - Add the `run-ci` label deliberately (`run-ci` skill) at checkpoints or when
   done — never after every push. A PR is done only when `CI gate` passes on its
   latest commit.

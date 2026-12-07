@@ -35,7 +35,7 @@ client plumbing. For an AI or MCP tool, use the
   The GitHub link status endpoint answered "not linked" through the error path and
   logged three ERROR lines per call across every `#[instrument(err)]` layer.
 - New queries: follow the [database guide](../development/database.md) and run
-  `nix develop --command just prepare_db` before step 6, which builds offline.
+  `nix develop --command just rust prepare-db` before step 6, which builds offline.
 
 ## 2. Route and handler (required)
 
@@ -88,7 +88,7 @@ copy `channel_labels`:
 - `services/document_storage_service/src/api.rs`: `.nest("/<prefix>", ...)` inside
   `dss_router`.
 - If the service now depends on a crate it didn't before, add it to the service's
-  `Cargo.toml` and run `cargo x deps` (`just hakari`); commit
+  `Cargo.toml` and run `cargo x deps` (`just rust hakari`); commit
   `crates/workspace_hack` and `.github/workspace-dep-closures.json`.
 
 ## 4. OpenAPI registration (required)
@@ -200,7 +200,7 @@ uncovered endpoint.
 
 ```sh
 cargo test -p <domain crate>                     # SQLX_OFFLINE unset
-just rust-check && just clippy
+just rust workspace-check && just rust clippy
 (cd apps/web && bun run gen-api <service> --check)
 (cd packages/sdk && just coverage)
 just check

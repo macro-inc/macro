@@ -41,9 +41,9 @@ database and SQS queues. `src/stack_server.rs` serves stacks to the
 
 ## Checks
 
-- `just email-e2e [filter]` in `nix develop` with `EMAIL_E2E_SQS_URL`
+- `just e2e email [filter]` in `nix develop` with `EMAIL_E2E_SQS_URL`
   (ElasticMQ), `EMAIL_E2E_KAFKA_BROKERS`, `DATABASE_URL` and `REDIS_URI`;
   search adds `EMAIL_E2E_OPENSEARCH_URL`. New scenarios: `--stress-count 20`,
-  then `just email-e2e-coverage --enforce`; `just email-e2e-browser` after
+  then `just e2e email-coverage --enforce`; `just e2e email-browser` after
   `src/stack_server.rs` changes. Alerts:
   [CI guide](../../../docs/development/ci.md#email-end-to-end-suites).

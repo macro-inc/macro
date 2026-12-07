@@ -1,6 +1,6 @@
 //! Round-trip tests for the Redis adapter against a live local Redis.
 //!
-//! Start it with `bash .cursor/infra.sh` (or `just run_dbs -d`), then run
+//! Start it with `bash .cursor/infra.sh` (or `just db up -d`), then run
 //! `cargo test -p mcp_auth_proxy --all-features -- --ignored`.
 
 use redis::AsyncCommands;

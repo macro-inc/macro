@@ -462,7 +462,7 @@ checks, not a claim that a particular deployment has passed them.
 - Generate only from local Rust binaries:
   `bun run --cwd apps/web gen-api document-cognition agent-harness scheduled-action cloud-storage`.
   Repeat with `gen-api --check`. Run `bun run --cwd apps/web check`, `just check`,
-  `just check full`, and `just rust-check`. In a jj-only checkout the current
+  `just check full`, and `just rust workspace-check`. In a jj-only checkout the current
   generator freshness/check scripts use Git discovery; a discovery failure is
   not a passing check. Compare two generated trees for determinism and run direct
   scoped checks when blocked; record the limitation.

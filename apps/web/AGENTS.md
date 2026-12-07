@@ -27,7 +27,7 @@ Run from `apps/web` unless noted (`bun` is the package manager and runner):
   stale `Cannot find module` after renames; `await import(...)` heavy lazy
   modules at file top so collection pays cold-cache load.
 - **Browser suites (repo root):** `just test-functional` (built bundle),
-  `just test-email-rendering`, `just email-e2e-browser`,
+  `just e2e email-rendering`, `just e2e email-browser`,
   `just test-channels-e2e <instance>`, `just test-database-browser`.
   Add browser specs to CI-wired suites under `tests/` (FE-81). Keep harnesses
   out of `src/`. Use `just run_local` or `local-preview` to verify the app.
