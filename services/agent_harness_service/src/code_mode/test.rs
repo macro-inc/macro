@@ -740,13 +740,12 @@ fn an_artifact_page_deletes_nothing_for_good() {
         "cognition.declineImportEntity",
         "scheduled-action.discardRoutineDraftJob",
         "email.cancelAgentMailboxQueuedSend",
-        // Links and settings the person can set again: a session's links, a
-        // connector, inbox sync and calendar,
-        // notification subscriptions, a blocked domain, a template's sharing,
-        // a contact's LinkedIn profile, the hosts an agent pinned for a
-        // password, and webhooks, whose removal stops data going out.
+        // Links and settings the person can set again: a session's links,
+        // inbox sync and calendar, notification subscriptions, a blocked
+        // domain, a template's sharing, a contact's LinkedIn profile, the
+        // hosts an agent pinned for a password, and webhooks, whose removal
+        // stops data going out.
         "agent-harness.unlinkAgentSessionPullRequest",
-        "cognition.removeConnector",
         "storage.removeCrmContactLinkedin",
         "storage.passwordsClearCredentialUse",
         "email.cancelBackfillGmail",

@@ -508,7 +508,9 @@ page ──postMessage──▶ Macro frame ──▶ any Macro service
   `artifact_view` allows what `dry_run` allows. `artifact_use` allows what
   `no_send` allows, less permanent deletes (`PERMANENT_DELETES`: purging
   from the trash, and deleting what has no trash, such as files,
-  initiatives, call records, routines and passwords; the harness test
+  initiatives, call records, routines and passwords, plus removing a
+  mailbox's CRM records and disconnecting a connector, which revokes the
+  provider's grant; the harness test
   `an_artifact_page_deletes_nothing_for_good` holds it to the SDK's
   catalog) and less changes to who is in the team
   (`TEAM_MEMBERSHIP_CHANGES`). They are separate names so that

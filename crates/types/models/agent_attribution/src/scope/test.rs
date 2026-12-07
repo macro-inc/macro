@@ -466,6 +466,8 @@ fn a_page_that_can_use_deletes_nothing_for_good() {
     // Background runs keep the deletes and team changes a page is refused.
     assert!(SessionScope::NoSend.allows("DELETE", "/dss/documents/01a1/permanent"));
     assert!(SessionScope::NoSend.allows("DELETE", "/auth/team/remove/01a1"));
+    assert!(SessionScope::NoSend.allows("DELETE", "/connectors/github/01a1"));
+    assert!(SessionScope::NoSend.allows("POST", "/crm/mailbox-removals"));
     assert!(!scope.allows_sharing());
 }
 
