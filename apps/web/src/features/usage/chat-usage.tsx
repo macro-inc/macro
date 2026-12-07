@@ -9,7 +9,8 @@ import { mobileChatUsage } from './views/mobile/chat-usage';
 
 /**
  * AI usage for an AI composer: a meter for its controls and a notice for
- * above it, as the desktop or touch view composes them. Each renders nothing
+ * above it, as the desktop or touch view composes them; `open` says whether
+ * the touch usage dialog is up, for a composer's `controlsOpen`. Each renders nothing
  * until the usage summary has loaded, and nothing on unmetered plans. The
  * summary stays current without reading it again: the server pushes each
  * change (`aiUsageUpdates`, a reply's usage included) into it.
@@ -30,5 +31,6 @@ export function createChatUsage() {
   return {
     meter: () => (isTouchDevice() ? mobile.meter() : desktop.meter()),
     notice: () => (isTouchDevice() ? mobile.notice() : desktop.notice()),
+    open: () => (isTouchDevice() ? mobile.open() : desktop.open()),
   };
 }

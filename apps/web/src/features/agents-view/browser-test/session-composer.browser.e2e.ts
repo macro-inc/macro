@@ -93,11 +93,17 @@ for (const composer of COMPOSERS) {
 // composer once it runs low or out (the fixtures' `?usage`; `&light` for the
 // light theme). Touch shows only the ring, which opens a dialog.
 const USAGE_LEVELS = [
-  { level: 'ok', query: '', meter: /^AI usage: 40% of this month used/ },
+  {
+    level: 'ok',
+    query: '',
+    meter: /^AI usage: 40% of this month used/,
+    used: '40% of this month used',
+  },
   {
     level: 'low',
     query: 'usage=low',
     meter: /^AI usage: 85% of this month used/,
+    used: '85% of this month used',
     full: "You've used 85% of your monthly limit",
     short: 'Low usage',
   },
@@ -105,6 +111,7 @@ const USAGE_LEVELS = [
     level: 'out',
     query: 'usage=out',
     meter: /^Out of AI credits/,
+    used: 'Out of AI credits',
     full: 'Out of AI credits',
     short: 'Out of usage',
   },
@@ -150,21 +157,25 @@ async function expectOneLineNotice(
 }
 
 /**
- * Touch: no notice line; pressing the ring opens a dialog that says the same
- * as its label, and a tap outside it dismisses it.
+ * Touch: no notice line; pressing the ring opens a dialog that says how much
+ * is used, and closing it leaves the composer open with the ring focused.
  */
-async function expectUsageDialog(page: Page, meter: RegExp, shot?: string) {
+async function expectUsageDialog(
+  page: Page,
+  usage: { meter: RegExp; used: string },
+  shot?: string
+) {
   await expect(page.getByTestId('chat-usage-notice')).toHaveCount(0);
-  await page.getByRole('button', { name: meter }).click();
+  const ring = page.getByRole('button', { name: usage.meter });
+  await ring.click();
   const dialog = page.getByRole('dialog', { name: 'AI usage' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText(meter)).toBeVisible();
+  await expect(dialog.getByText(usage.used, { exact: true })).toBeVisible();
   await expect(
     dialog.getByRole('button', { name: 'View usage' })
   ).toBeVisible();
-  if (shot) await page.screenshot({ path: shot });
-  // A backdrop tap before the phone's drawer has slid all the way up wedges
-  // the drawer library in its closing state; a person can't tap that fast.
+  // Closing before the phone's drawer has slid all the way up wedges the
+  // drawer library in its closing state; a person can't be that fast.
   await expect
     .poll(() =>
       dialog.evaluate(
@@ -174,8 +185,14 @@ async function expectUsageDialog(page: Page, meter: RegExp, shot?: string) {
       )
     )
     .toBe(true);
-  await page.mouse.click(8, 8);
+  if (shot) await page.screenshot({ path: shot });
+  // The dialog keeps a composer that collapses on blur open.
+  const collapsed = page.locator('[data-composer-collapsed]');
+  await expect(collapsed).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
+  await expect(collapsed).toHaveCount(0);
+  await expect(ring).toBeFocused();
 }
 
 for (const composer of COMPOSERS.slice(0, 2)) {
@@ -196,7 +213,7 @@ for (const composer of COMPOSERS.slice(0, 2)) {
           await expect(meter).toHaveAttribute('data-usage-level', usage.level);
           const notice = page.getByTestId('chat-usage-notice');
           if (info.project.name !== 'desktop')
-            await expectUsageDialog(page, usage.meter);
+            await expectUsageDialog(page, usage);
           else if (usage.level === 'ok') await expect(notice).toHaveCount(0);
           else {
             await expectOneLineNotice(page, usage);
@@ -237,14 +254,21 @@ test('the new-conversation composer shows AI usage running low or out', async ({
       await expect(
         page.getByRole('button', { name: usage.meter })
       ).toBeVisible();
-      if (touch)
+      if (touch) {
+        // The ring alone, with no line above the composer.
+        await page.screenshot({
+          path: info.outputPath(
+            `usage-ring-${usage.level}-${theme}-new-chat-${info.project.name}.png`
+          ),
+        });
         await expectUsageDialog(
           page,
-          usage.meter,
+          usage,
           info.outputPath(
             `usage-dialog-${usage.level}-${theme}-new-chat-${info.project.name}.png`
           )
         );
+      }
       await page.screenshot({
         path: info.outputPath(
           `usage-${usage.level}-${theme}-new-chat-${info.project.name}.png`

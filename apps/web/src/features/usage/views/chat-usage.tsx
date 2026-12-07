@@ -22,5 +22,6 @@ export function desktopChatUsage(
         {(value) => <ChatUsageNotice usage={value()} onOpen={openSettings} />}
       </Show>
     ),
+    open: () => false,
   };
 }

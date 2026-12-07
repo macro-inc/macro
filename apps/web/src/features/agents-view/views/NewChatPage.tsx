@@ -787,7 +787,9 @@ export function NewChatPage(props: {
       collapseOnBlur={props.compact}
       phoneLayout={phoneComposer()}
       settingsPlacement={homeLayout() ? 'below' : 'inside'}
-      controlsOpen={repositoryPickerActive() || modelSelectorActive()}
+      controlsOpen={
+        repositoryPickerActive() || modelSelectorActive() || usage.open()
+      }
       registerFocus={(focus) => {
         focusInput = focus;
         props.registerFocus?.(focus);

@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { isMobile } from '@core/mobile/isMobile';
 import X from '@icon/system/regular/x.svg';
 import { Button, Dialog } from '@ui';
 import { Show } from 'solid-js';
@@ -20,12 +21,19 @@ export function ChatUsageDialog(props: {
   usage: ChatUsage;
   onClose: () => void;
   onViewUsage: () => void;
+  /** Where focus goes once the dialog has closed. */
+  onRestoreFocus: () => void;
 }) {
   return (
     <Dialog
       open={props.open}
       onOpenChange={(open) => !open && props.onClose()}
-      class="w-[min(360px,94vw)]"
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        props.onRestoreFocus();
+      }}
+      // A phone's drawer spans the screen like every other drawer.
+      class={isMobile() ? undefined : 'w-[min(360px,94vw)]'}
     >
       <div
         class="relative flex flex-col gap-4 p-4"
@@ -40,7 +48,11 @@ export function ChatUsageDialog(props: {
           </span>
           <div class="flex min-w-0 flex-col">
             <Dialog.Description class="text-ink text-sm">
-              {usageLabel(props.usage)}
+              {props.usage.level === 'out'
+                ? usageLabel(props.usage)
+                : t('aiUsage.dialogUsed', {
+                    percent: Math.round(props.usage.percent),
+                  })}
             </Dialog.Description>
             <Show when={usageResetText(props.usage)}>
               {(reset) => <span class="text-ink-muted text-xs">{reset()}</span>}
@@ -55,8 +67,8 @@ export function ChatUsageDialog(props: {
         {/* A phone's drawer leaves this out: it closes by its handle. */}
         <Dialog.CloseButton
           as={Button}
-          aria-label={t('aiUsage.close')}
-          tooltip={t('aiUsage.close')}
+          aria-label={t('common.close')}
+          tooltip={t('common.close')}
           size="icon-sm"
           variant="ghost"
           class="absolute top-3 right-3"

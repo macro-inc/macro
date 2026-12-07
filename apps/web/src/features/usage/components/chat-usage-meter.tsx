@@ -11,6 +11,7 @@ import { type ChatUsage, formatUsageReset } from '../core/chat-usage';
 export function ChatUsageMeter(props: {
   usage: ChatUsage;
   onOpen: () => void;
+  ref?: (element: HTMLButtonElement) => void;
 }) {
   const tooltip = () => {
     const reset = usageResetText(props.usage);
@@ -19,6 +20,7 @@ export function ChatUsageMeter(props: {
   };
   return (
     <Button
+      ref={props.ref}
       aria-label={tooltip()}
       tooltip={tooltip()}
       variant="ghost"

@@ -9,5 +9,5 @@ export default {
   outShort: 'Out of usage',
   viewUsage: 'View usage',
   dialogTitle: 'AI usage',
-  close: 'Close',
+  dialogUsed: '{{percent}}% of this month used',
 };
