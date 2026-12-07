@@ -1,0 +1,22 @@
+apps/web/src/features/agents-view/views/shared/model-selection-list.tsx
+  s_eb216fa9926120::t_31f72492adedcc 252
+  s_eb216fa9926120::t_acc8757aaf5c31 238
+apps/web/src/features/agents-view/browser-test/model-selector-search.browser.e2e.ts
+  s_eb216fa9926120::t_333f07b9b38e7b 1-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e41b17a9ec3c2e93e583bc6ddab8e610f7596ef7",
+  "prompts": {},
+  "sessions": {
+    "s_eb216fa9926120": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a47c7860-19ca-4226-967b-1c854fd1b2a8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
