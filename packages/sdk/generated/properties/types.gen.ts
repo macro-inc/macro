@@ -658,7 +658,7 @@ export type SetPropertyValue = {
 /**
  * The stable semantic group of a status, independent of its label or option ID.
  */
-export type StatusCategory = 'backlog' | 'unstarted' | 'started' | 'in_review' | 'completed' | 'canceled';
+export type StatusCategory = 'backlog' | 'unstarted' | 'started' | 'completed' | 'canceled';
 
 /**
  * Client-facing metadata for a status option, independent of its option identity.

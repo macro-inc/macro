@@ -99,7 +99,8 @@ const FORGOTTEN_KEY = `${STATE_KEY}:forgotten`;
 const FORGOTTEN_LIMIT = 500;
 
 export type ForgottenEntries = {
-  add(entryIds: readonly string[]): void;
+  /** Forgets `entryIds` until the returned function stops it. */
+  add(entryIds: readonly string[]): () => void;
   /** Also forget host entries `test` matches, until the returned function stops it. */
   skip(test: (location: ExternalLocation) => boolean): () => void;
   /** Whether a host entry shows a forgotten entry in any of its panes. */
@@ -144,6 +145,12 @@ export function createForgottenEntries(storage?: Storage): ForgottenEntries {
       }
 
       save();
+
+      return () => {
+        for (const id of entryIds) ids.delete(id);
+
+        save();
+      };
     },
 
     skip: tests.add,

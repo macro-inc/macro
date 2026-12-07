@@ -65,7 +65,7 @@ impl BuiltinTaskStatus {
             Self::Backlog => StatusCategory::Backlog,
             Self::NotStarted => StatusCategory::Unstarted,
             Self::InProgress => StatusCategory::Started,
-            Self::InReview => StatusCategory::InReview,
+            Self::InReview => StatusCategory::Started,
             Self::Completed => StatusCategory::Completed,
             Self::Canceled | Self::Duplicate => StatusCategory::Canceled,
         }

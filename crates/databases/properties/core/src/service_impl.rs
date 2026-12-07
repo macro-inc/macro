@@ -864,9 +864,10 @@ where
         &self,
         access: &EditReceipt,
         category: properties_types::shared::status::StatusCategory,
+        preferred_status_id: Option<Uuid>,
         source: Option<PropertyChangeSource>,
     ) -> Result<bool, PropertiesErr> {
-        self.perform_task_status_transition(access, category, source)
+        self.perform_task_status_transition(access, category, preferred_status_id, source)
             .await
     }
 

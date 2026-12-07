@@ -14,7 +14,6 @@ pub enum StatusCategory {
     Backlog,
     Unstarted,
     Started,
-    InReview,
     Completed,
     Canceled,
 }
@@ -32,7 +31,7 @@ impl StatusCategory {
 
     /// Whether the category represents work in progress.
     pub const fn is_active_work(self) -> bool {
-        matches!(self, Self::Started | Self::InReview)
+        matches!(self, Self::Started)
     }
 
     /// Whether the status is neither completed nor canceled.

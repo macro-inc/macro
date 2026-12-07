@@ -49,7 +49,6 @@ const STATUS_CATEGORIES = {
   backlog: 'BACKLOG',
   unstarted: 'UNSTARTED',
   started: 'STARTED',
-  in_review: 'IN_REVIEW',
   completed: 'COMPLETED',
   canceled: 'CANCELED',
 } as const;

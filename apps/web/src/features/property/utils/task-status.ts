@@ -56,7 +56,7 @@ export function taskStatusIdsForCategory(
 export function isActiveWorkCategory(
   category: StatusCategory | undefined
 ): boolean {
-  return category === 'started' || category === 'in_review';
+  return category === 'started';
 }
 
 export function isUnresolvedCategory(

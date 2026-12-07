@@ -239,7 +239,6 @@ export const listPropertiesResponseItem = zod
                           'backlog',
                           'unstarted',
                           'started',
-                          'in_review',
                           'completed',
                           'canceled',
                         ])
@@ -526,7 +525,6 @@ export const getPropertyOptionsResponseItem = zod
                 'backlog',
                 'unstarted',
                 'started',
-                'in_review',
                 'completed',
                 'canceled',
               ])
@@ -661,7 +659,6 @@ export const updatePropertyOptionResponse = zod
                 'backlog',
                 'unstarted',
                 'started',
-                'in_review',
                 'completed',
                 'canceled',
               ])
@@ -861,7 +858,6 @@ export const getBulkEntityPropertiesResponse = zod.record(
                                 'backlog',
                                 'unstarted',
                                 'started',
-                                'in_review',
                                 'completed',
                                 'canceled',
                               ])
@@ -1239,7 +1235,6 @@ export const getEntityPropertiesResponse = zod
                               'backlog',
                               'unstarted',
                               'started',
-                              'in_review',
                               'completed',
                               'canceled',
                             ])
@@ -2046,7 +2041,6 @@ export const listTagsResponseItem = zod
                       'backlog',
                       'unstarted',
                       'started',
-                      'in_review',
                       'completed',
                       'canceled',
                     ])
@@ -2224,7 +2218,6 @@ export const ensureTagSetResponse = zod
                       'backlog',
                       'unstarted',
                       'started',
-                      'in_review',
                       'completed',
                       'canceled',
                     ])
@@ -2304,7 +2297,6 @@ export const mergeTagResponse = zod
                 'backlog',
                 'unstarted',
                 'started',
-                'in_review',
                 'completed',
                 'canceled',
               ])
@@ -2376,7 +2368,6 @@ export const promoteTagResponse = zod
                 'backlog',
                 'unstarted',
                 'started',
-                'in_review',
                 'completed',
                 'canceled',
               ])

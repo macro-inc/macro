@@ -16,7 +16,6 @@ export const StatusCategory = {
   backlog: 'backlog',
   unstarted: 'unstarted',
   started: 'started',
-  in_review: 'in_review',
   completed: 'completed',
   canceled: 'canceled',
 } as const;

@@ -114,5 +114,5 @@ docker.
 
 ## Task-status delegation
 
-- `src/api/context.rs` delegates automated task-status intents to `PropertiesService::transition_task_status`, sharing category defaults and hidden-category rules with agent tools.
+- `src/api/context.rs` delegates automated task-status intents to `PropertiesService::transition_task_status`; In Review requests prefer their stable builtin ID within Started, while unavailable preferences use the domain category resolution.
 - Creation reports invalid Status as a bad request so the creator can clean up rather than acknowledge a task without its required Status. Backlog and Duplicate are available without a feature gate.

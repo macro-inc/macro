@@ -13,7 +13,7 @@ ALTER TABLE property_options
     ADD COLUMN status_category TEXT,
     ADD CONSTRAINT property_options_status_category_check CHECK (
         status_category IS NULL OR status_category IN (
-            'backlog', 'unstarted', 'started', 'in_review', 'completed', 'canceled'
+            'backlog', 'unstarted', 'started', 'completed', 'canceled'
         )
     ) NOT VALID;
 

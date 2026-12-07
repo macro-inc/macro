@@ -13,7 +13,7 @@ live in `crates/importers/import`.
 
 ## Gotchas
 
-- `TaskPropertiesAdapter` routes automated status intents through `PropertiesService::transition_task_status`; category defaults, hidden-review fallback, and unavailable actions stay in the properties domain.
+- `TaskPropertiesAdapter` passes In Review's exact preference to `PropertiesService::transition_task_status`; category defaults and unavailable actions stay in the properties domain.
 - Set an imported task's Status during creation so rejection triggers cleanup; on replay, apply Status strictly before best-effort optional properties.
 - Removed tools keep only their schema (`schemas::subagent`,
   `schemas::read_activity`) so saved chats still render. Legacy-chat parsing

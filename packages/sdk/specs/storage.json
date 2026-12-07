@@ -67228,7 +67228,7 @@
       },
       "PasswordPermission": {
         "type": "string",
-        "description": "Grant capability.",
+        "description": "Grant capability; stored and sent as its snake_case name.",
         "enum": ["view", "edit"]
       },
       "PasswordRevealBody": {
@@ -78559,14 +78559,7 @@
       "StatusCategory": {
         "type": "string",
         "description": "The stable semantic group of a status, independent of its label or option ID.",
-        "enum": [
-          "backlog",
-          "unstarted",
-          "started",
-          "in_review",
-          "completed",
-          "canceled"
-        ]
+        "enum": ["backlog", "unstarted", "started", "completed", "canceled"]
       },
       "StatusOptionMetadata": {
         "type": "object",

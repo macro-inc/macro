@@ -261,10 +261,10 @@ still succeed but events may be lost under the at-most-once contract.
 
 ## Task Status catalog and selections
 
-- Share the fixed category vocabulary through `models_properties::shared::status`; option `status` contains only `category`, while task builtin identities remain in `shared::task_status`.
+- Share five categories through `properties_types::shared::status`: backlog, unstarted, started, completed, canceled. In Review retains its builtin UUID inside Started, after In Progress; option `status` contains only `category`.
 - Select generic option `status_category` in the existing option read and convert it through the database model; never add per-option or enrichment round trips.
 - Preserve raw selections for every `is_status` definition in single/bulk reads; never remove unknown IDs or duplicates before category validation.
 - Reject new task Status assignments outside this build's supported builtin IDs before option validation or persistence; keep unknown stored selections readable.
-- `transition_task_status` preserves same-category selections and selects a supported default for the requested category; catalog visibility and retirement policy belong to custom-status support.
+- `transition_task_status` prefers a requested available builtin (In Review for PR synchronization), otherwise preserves a same-category selection or uses the category default. Catalog visibility and retirement policy belong to custom-status support.
 - Index categories for valid single selected status options on any entity type and definition; malformed selections and foreign-definition IDs stay unresolved.
 - Keep generic option and definition reads limited to null/system `task_status_scope`; later team/personal catalogs must remain private even when services roll back to this foundation.

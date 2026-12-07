@@ -55,7 +55,7 @@ describe('task category predicates', () => {
     expect(isCompletedCategory('canceled')).toBe(false);
     expect(isActiveWorkCategory('canceled')).toBe(false);
     expect(isUnresolvedCategory('canceled')).toBe(false);
-    expect(isActiveWorkCategory('in_review')).toBe(true);
+    expect(isActiveWorkCategory('started')).toBe(true);
     expect(isUnresolvedCategory('backlog')).toBe(true);
     expect(isActiveWorkCategory('backlog')).toBe(false);
     expect(isCompletedCategory(undefined)).toBe(false);
@@ -159,6 +159,45 @@ describe('semantic status query parity', () => {
       ],
     });
     expect(completed.predicate(builtin, context)).toBe(true);
+  });
+  it('includes In Review in Started while its named filter remains exact', () => {
+    const review = TASK_STATUS_FILTERS.find(
+      (filter) => filter.id === 'task-in-review'
+    );
+    const started = TASK_STATUS_FILTERS.find(
+      (filter) => filter.id === 'task-in-progress'
+    );
+    if (!review || !started) throw new Error('Missing status filters');
+    const task = createTask({
+      properties: [
+        createSoupProperty(SYSTEM_PROPERTY_IDS.STATUS, {
+          type: 'SelectOption',
+          value: [PROPERTY_OPTION_IDS.STATUS.IN_REVIEW],
+        }),
+      ],
+    });
+    expect(getStatusCategory(task)).toBe('started');
+    expect(started.predicate(task, {})).toBe(true);
+    expect(review.predicate(task, {})).toBe(true);
+    const inProgress = createTask({
+      properties: [
+        createSoupProperty(SYSTEM_PROPERTY_IDS.STATUS, {
+          type: 'SelectOption',
+          value: [PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS],
+        }),
+      ],
+    });
+    expect(review.predicate(inProgress, {})).toBe(false);
+    const query =
+      typeof review.query === 'function' ? review.query({}) : review.query;
+    expect(query.taskStatusCategories).toBeUndefined();
+    expect(query.include?.properties).toEqual([
+      {
+        propertyId: SYSTEM_PROPERTY_IDS.STATUS,
+        type: 'select',
+        value: PROPERTY_OPTION_IDS.STATUS.IN_REVIEW,
+      },
+    ]);
   });
 });
 

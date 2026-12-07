@@ -43,11 +43,6 @@ const STATUS_ICONS: Record<
     label: () => t('entityActions.taskStatusInProgress'),
     color: 'text-task-status-in-progress',
   },
-  in_review: {
-    icon: StatusInReview,
-    label: () => t('entityActions.taskStatusInReview'),
-    color: 'text-task-status-in-review',
-  },
   completed: {
     icon: StatusDone,
     label: () => t('entityActions.taskStatusCompleted'),
@@ -60,11 +55,19 @@ const STATUS_ICONS: Record<
   },
 };
 
-// Identity changes presentation only; Duplicate retains its canceled semantics.
+// Identity changes presentation only; category metadata keeps workflow semantics.
 const STATUS_PRESENTATION_OVERRIDES = new Map<
   string,
   (typeof STATUS_ICONS)[StatusCategory]
 >([
+  [
+    BUILTIN_TASK_STATUS_IDS.IN_REVIEW,
+    {
+      icon: StatusInReview,
+      label: () => t('entityActions.taskStatusInReview'),
+      color: 'text-task-status-in-review',
+    },
+  ],
   [
     BUILTIN_TASK_STATUS_IDS.DUPLICATE,
     {
@@ -74,6 +77,11 @@ const STATUS_PRESENTATION_OVERRIDES = new Map<
     },
   ],
 ]);
+
+function statusPresentation(statusId?: string, category?: StatusCategory) {
+  const override = statusId && STATUS_PRESENTATION_OVERRIDES.get(statusId);
+  return override || (category ? STATUS_ICONS[category] : undefined);
+}
 
 const UNAVAILABLE_STATUS = {
   icon: StatusUnknown,
@@ -93,11 +101,9 @@ export function resolveTaskStatusId(statusId?: string, completed?: boolean) {
 
 /** The resolved color also belongs on a caller-owned icon footprint. */
 export function resolveTaskStatusColor(statusId?: string, completed?: boolean) {
-  const override = statusId && STATUS_PRESENTATION_OVERRIDES.get(statusId);
-  if (override) return override.color;
-  const category = builtinStatusCategory(statusId);
-  return category
-    ? STATUS_ICONS[category].color
+  const status = statusPresentation(statusId, builtinStatusCategory(statusId));
+  return status
+    ? status.color
     : statusId
       ? UNAVAILABLE_STATUS.color
       : STATUS_ICONS[completed ? 'completed' : 'unstarted'].color;
@@ -120,11 +126,11 @@ export function TaskStatusIcon(
   }
 ) {
   const status = () => {
-    const override =
-      props.statusId && STATUS_PRESENTATION_OVERRIDES.get(props.statusId);
-    if (override) return override;
-    const category = props.category ?? builtinStatusCategory(props.statusId);
-    if (category) return STATUS_ICONS[category];
+    const presentation = statusPresentation(
+      props.statusId,
+      props.category ?? builtinStatusCategory(props.statusId)
+    );
+    if (presentation) return presentation;
     if (props.statusId) return UNAVAILABLE_STATUS;
     return STATUS_ICONS[props.completed ? 'completed' : 'unstarted'];
   };

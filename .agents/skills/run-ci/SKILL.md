@@ -44,6 +44,7 @@ releases fail on a Projects (classic) error before adding the label.
   (`Passed on <sha>; add run-ci again to rerun`); add the label again to force
   a run. Merge train (`train/`) branches and re-runs of a run always run.
 - Draft PRs run too.
+- Verify native stack membership with `gh stack view` before diagnosing a stacked base as a CI blocker.
 - Native GitHub stacks whose root targets `main` run with `run-ci` on each
   member's existing parent base. Keep the stack intact: do not retarget, create
   a temporary validation PR, or change workflows merely to request CI.

@@ -24,11 +24,12 @@ fn categories_keep_completion_distinct_from_closed_and_active_work() {
     assert!(!StatusCategory::Canceled.is_completed());
     assert!(StatusCategory::Canceled.is_closed());
     assert!(StatusCategory::Started.is_active_work());
-    assert!(StatusCategory::InReview.is_active_work());
+    assert!(BuiltinTaskStatus::InReview.category().is_active_work());
     assert!(!StatusCategory::Backlog.is_active_work());
     assert!(StatusCategory::Backlog.is_unresolved());
     assert!(StatusCategory::Unstarted.is_unresolved());
     assert!(!StatusCategory::Canceled.is_unresolved());
+    assert!(serde_json::from_str::<StatusCategory>("\"in_review\"").is_err());
 }
 
 #[test]
@@ -87,7 +88,7 @@ fn builtin_ids_and_categories_remain_stable_with_backlog() {
         (BuiltinTaskStatus::Backlog, 6, StatusCategory::Backlog),
         (BuiltinTaskStatus::NotStarted, 1, StatusCategory::Unstarted),
         (BuiltinTaskStatus::InProgress, 2, StatusCategory::Started),
-        (BuiltinTaskStatus::InReview, 3, StatusCategory::InReview),
+        (BuiltinTaskStatus::InReview, 3, StatusCategory::Started),
         (BuiltinTaskStatus::Completed, 4, StatusCategory::Completed),
         (BuiltinTaskStatus::Canceled, 5, StatusCategory::Canceled),
         (BuiltinTaskStatus::Duplicate, 7, StatusCategory::Canceled),

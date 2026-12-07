@@ -89,11 +89,26 @@ const taskInProgressFilter = statusFilter(
   isInProgress
 );
 
-const taskInReviewFilter = statusFilter(
-  'task-in-review',
-  'in_review',
-  isInReview
-);
+const taskInReviewFilter = config({
+  id: 'task-in-review',
+  predicate: (entity, ctx) =>
+    taskStatusMatchesQuery(
+      entity,
+      ctx.taskStatusQuery,
+      ctx.taskStatusCategories
+    ) ?? isInReview(entity),
+  query: {
+    include: {
+      properties: [
+        propFilter(
+          SYSTEM_PROPERTY_IDS.STATUS,
+          'select',
+          PROPERTY_OPTION_IDS.STATUS.IN_REVIEW
+        ),
+      ],
+    },
+  },
+});
 
 const taskCompletedFilter = statusFilter(
   'task-completed',

@@ -99,6 +99,11 @@ type EntityInputProps = {
   autoFocus?: boolean;
   /** Override empty-result content; null hides the default message. */
   emptyState?: JSX.Element;
+  /** A status mark after a row's name, such as a calendar guest's busy mark. */
+  rowAccessory?: (entity: CombinedEntity) => JSX.Element;
+  /** Takes pasted text before the search does, such as a list of addresses;
+   * true when it used the text. */
+  onPasteText?: (text: string) => boolean;
   /** Reports a row explicitly highlighted by pointer or keyboard, not the default row. */
   onHighlightedEntity?: (entity: CombinedEntity | undefined) => void;
 };
@@ -813,7 +818,13 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       );
       highlight.hold();
       highlightIntent.keyboard(sortedEntities()[selectedIndex()]?.id);
-    } else if (e.key === 'Enter') {
+    } else if (
+      e.key === 'Enter' ||
+      // A comma after a typed address adds it, as in an address field.
+      (e.key === ',' &&
+        props.config.allowCustomEmail &&
+        completeAddress(inputValue()))
+    ) {
       e.preventDefault();
       chooseRow(Math.min(selectedIndex(), total - 1));
     }
@@ -860,7 +871,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
         <div
           class={cn(
             'flex w-full items-center gap-2',
-            inSheet() ? 'px-4 pb-4' : 'py-2 px-2 border-b border-edge-muted'
+            inSheet() ? 'px-4 pb-4' : 'py-2 px-2 border-b border-edge-divider'
           )}
         >
           <Show when={!inSheet()}>
@@ -877,6 +888,12 @@ export function PropertyEntitySelector(props: EntityInputProps) {
             type="text"
             value={inputValue()}
             onInput={(e) => setInputValue(e.currentTarget.value)}
+            onPaste={(e) => {
+              const text = e.clipboardData?.getData('text') ?? '';
+              if (!props.onPasteText?.(text)) return;
+              e.preventDefault();
+              setInputValue('');
+            }}
             // Handle picker navigation before the enclosing dropdown consumes it.
             onKeyDown={handleKeyDown}
             placeholder={props.config.placeholder}
@@ -948,6 +965,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
                     multiselect={props.config.isMultiSelect}
                     visibleCheckboxes={props.config.visibleCheckboxes}
                     inSheet={inSheet()}
+                    accessory={props.rowAccessory?.(entity)}
                     dependencyTask={
                       (props.config.filterClosedTasks ||
                         props.config.requireTaskEdit) &&
@@ -977,6 +995,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
               <PropertyAddressRow
                 row={row()}
                 multiselect={props.config.isMultiSelect}
+                visibleCheckboxes={props.config.visibleCheckboxes}
                 highlighted={sortedEntities().length === selectedIndex()}
                 onMouseEnter={() => {
                   highlightIntent.clear();

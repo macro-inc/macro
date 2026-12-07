@@ -30,13 +30,21 @@ use crate::ports::{
 use crate::service::PropertiesService;
 use crate::service_impl::PropertiesServiceImpl;
 
-/// Preserve an exact selection when it already has the requested category.
+/// Prefer an available exact target before preserving a same-category selection.
 fn resolve_status_transition(
     current: Option<Uuid>,
     requested: StatusCategory,
+    preferred_status_id: Option<Uuid>,
     statuses: &[(Uuid, StatusCategory)],
     defaults: &[(StatusCategory, Uuid)],
 ) -> Result<Option<Uuid>, PropertiesErr> {
+    if let Some(preferred) = preferred_status_id
+        && statuses
+            .iter()
+            .any(|(id, category)| *id == preferred && *category == requested)
+    {
+        return Ok((current != Some(preferred)).then_some(preferred));
+    }
     if current
         .and_then(|id| statuses.iter().find(|(status_id, _)| *status_id == id))
         .is_some_and(|(_, category)| *category == requested)
@@ -82,12 +90,13 @@ where
     B: MacroEventBroker,
     anyhow::Error: From<R::Err> + From<P::Err> + From<N::Err>,
 {
-    /// Use one task catalog for semantic transitions; exact-ID writes stay separate.
+    /// Resolve a preferred builtin or semantic category through the task catalog.
     #[tracing::instrument(name = "task_status.transition", skip_all, fields(task_id = %access.entity_id(), category = category.as_ref()), err)]
     pub(super) async fn perform_task_status_transition(
         &self,
         access: &EditReceipt,
         category: StatusCategory,
+        preferred_status_id: Option<Uuid>,
         source: Option<PropertyChangeSource>,
     ) -> Result<bool, PropertiesErr> {
         let subject = self.resolve_subject(access).await?;
@@ -126,7 +135,13 @@ where
             .iter()
             .map(|status| (status.category(), status.uuid()))
             .collect();
-        let Some(target) = resolve_status_transition(current, category, &statuses, &defaults)?
+        let Some(target) = resolve_status_transition(
+            current,
+            category,
+            preferred_status_id,
+            &statuses,
+            &defaults,
+        )?
         else {
             return Ok(false);
         };

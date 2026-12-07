@@ -25,7 +25,8 @@ export function PhoneMenuTrigger(props: PhoneMenuTriggerProps) {
       fullWidth
       class="grid grid-cols-[18px_minmax(0,1fr)_16px] gap-x-3 px-3 text-left font-normal"
       classList={{
-        'text-ink-subtle': props.placeholder,
+        // A placeholder is tertiary text, as on the composer's other rows.
+        'text-ink-extra-muted': props.placeholder,
       }}
       aria-label={props.title}
       aria-describedby={valueId}
