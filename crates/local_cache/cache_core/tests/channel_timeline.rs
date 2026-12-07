@@ -346,6 +346,7 @@ async fn enqueue(
             None,
             BeginOptimisticWrite {
                 client_metadata: None,
+                task_dependency_recipe: None,
                 uuid,
                 query: MUTATION,
                 operation_name: None,

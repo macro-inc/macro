@@ -301,6 +301,7 @@ impl<S: ChannelTimelineStorage> Device<S> {
                 None,
                 BeginOptimisticWrite {
                     client_metadata: None,
+                    task_dependency_recipe: None,
                     uuid: "22222222-2222-4222-8222-222222222222",
                     query: SEND,
                     operation_name: None,

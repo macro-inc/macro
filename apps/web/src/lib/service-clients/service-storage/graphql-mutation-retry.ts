@@ -33,16 +33,15 @@ const RETRIED_DRAFT_CODES = ['INTERNAL', 'INBOX_BUSY'];
 // many server failures it retries.
 const CHANNEL_WRITES = ['SendChannelMessage', 'DeleteChannelMessage'];
 const RETRIED_CHANNEL_CODES = ['SERVICE_UNAVAILABLE'];
-/** Server faults in a row for each queued draft or calendar write. */
+/** Server faults in a row for each queued idempotent write. */
 const serverFaults = new Map<string, number>();
 // Transaction ids restart when the cache is rebuilt; the draft's key does not.
 const writeKey = (mutation: QueuedMutation) =>
   `${mutation.uuid}:${mutation.transactionId}`;
 
 /**
- * A draft write is a full-state upsert (or an idempotent delete) under its own
- * handle, so sending it again after the server faulted is safe. The calendar
- * says which of its failures passed without changing anything.
+ * Draft replacements and task-property deltas are idempotent. Calendar writes
+ * identify failures that passed without changing anything.
  */
 function isRetriedServerFault(error: CombinedError, operationName: string) {
   if (DRAFT_WRITES.includes(operationName))
@@ -52,6 +51,13 @@ function isRetriedServerFault(error: CombinedError, operationName: string) {
   if (CALENDAR_WRITES.includes(operationName))
     return error.graphQLErrors.every(
       (entry) => entry.extensions.retryable === true
+    );
+  // Contention rolls back the whole dependency write.
+  if (operationName === 'SetTaskProperty')
+    return error.graphQLErrors.every(
+      (entry) =>
+        entry.extensions.code === 'DEPENDENCY_BUSY' &&
+        entry.extensions.retryable === true
     );
   return false;
 }
@@ -85,9 +91,8 @@ function retriesChannelWrite(
 
 /**
  * Retry transport failures. Application errors release the queue head, except
- * a server fault on an email draft write, a failure the calendar marks
- * retryable, an appearance mutation reaching a server replica that has yet
- * to receive its schema, and an unavailable server on a channel write.
+ * draft server faults, retryable calendar failures, task dependency contention,
+ * appearance schema rollout, and an unavailable server on a channel write.
  */
 export function shouldRetryGraphqlMutation(
   error: CombinedError,

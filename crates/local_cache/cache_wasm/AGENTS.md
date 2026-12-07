@@ -7,6 +7,8 @@ The browser-only wasm-bindgen shell that exposes `cache-core`, `cache-turso` and
 
 ## Gotchas
 
+- Register `soup_filter_cache_adapter::task_dependency::replay` on every adopted engine; task-specific semantics stay outside cache-core.
+
 - The engine is serialized by one async mutex (`src/shell.rs`); never add an
   entry point that bypasses it.
 - Off wasm it compiles to an empty shell so workspace `cargo test` stays

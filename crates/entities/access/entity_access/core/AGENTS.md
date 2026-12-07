@@ -20,3 +20,5 @@ The domain: models, ports and services. No I/O. Family guide: [`entity_access`](
   bypass only for these paths; ordinary resolved permissions use `try_new`.
 - Use checked construction as the sole requirement evaluation for each resolved
   grant; keep the public-form View precheck before its lookup.
+- Keep feed history resolution and panel history expansion distinct: panels
+  authorize the requested current id before expanding `MergedCrmIds` sources.
