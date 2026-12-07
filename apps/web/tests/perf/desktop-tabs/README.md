@@ -48,13 +48,13 @@ replies (`"stream"` pacing).
    replaces the stack's staged frontend.
 2. **Seed** (`scenario.ts`), with fresh users per run so nothing from an
    earlier run shows up: two private channels with 600 history messages each,
-   two agent sessions (the app's AI conversations) opened with one long reply each, a 2,500-paragraph doc shared with
-   the second user, a short quiet doc, and two extra docs for the memory
-   growth step.
+   two agent sessions (the app's AI conversations) that open on one long
+   reply, a 2,500-paragraph doc shared with the second user, a short quiet
+   doc, and two extra docs for the memory growth step.
 3. **Background load**, running through every phase: the second user posts
-   2 messages/s into each channel; each agent session gets a new prompt every 30 s
-   whose ~6,000-character reply streams for ~12 s (offset, so one session is
-   usually streaming); the second user rewrites a paragraph of the large doc
+   2 messages/s into each channel; each agent session gets a new prompt every
+   30 s whose ~6,000-character reply streams for ~12 s (offset, so one
+   session is usually streaming); the second user rewrites a paragraph of the large doc
    every 3 s (whole-document markdown write, applied through the sync
    service, so the open doc receives it live).
 4. **Chromium** (Nix, headless) runs inside a `systemd-run --user --scope -p
