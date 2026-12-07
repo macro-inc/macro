@@ -78,8 +78,9 @@
 //!
 //! The private router uses `macro_tower_layers`' request span and adopts the
 //! caller's `traceparent`; the public one uses the same span but adopts no
-//! remote parent, since anyone on the internet can send one. Each port call
-//! gets a `connector.*` child span with its outcome.
+//! remote parent, since anyone on the internet can send one. The request span
+//! carries `connector.surface` (`private` or `public`), so APM splits the two.
+//! Each port call gets a `connector.*` child span with its outcome.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -98,6 +99,7 @@ mod error;
 mod hosted;
 mod private;
 mod proxy;
+mod surface;
 
 #[cfg(test)]
 mod test;
@@ -190,6 +192,7 @@ pub fn private_router(state: EdgeState) -> Router {
                 .route("/{*path}", any(proxy::call)),
         )
         .with_state(state)
+        .layer(axum::middleware::map_request(surface::private))
         .layer(macro_tower_layers::MacroRequestIdAndTracingLayer::new(SLOW_REQUEST).into_inner())
 }
 
@@ -219,6 +222,7 @@ pub fn public_router(state: EdgeState) -> Router {
             get(hosted::partition_client_metadata),
         )
         .with_state(state)
+        .layer(axum::middleware::map_request(surface::public))
         .layer(
             tower_http::trace::TraceLayer::new_for_http()
                 .make_span_with(macro_tower_layers::MakeHttpRequestSpan)

@@ -20,6 +20,7 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 tower-http = { workspace = true, features = ["trace"] }
 tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
 url = { workspace = true }
 
 [dev-dependencies]
@@ -28,5 +29,8 @@ async-trait = { workspace = true }
 futures = { workspace = true }
 http-body = { workspace = true }
 macro_user_id = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry_sdk = { workspace = true, features = ["testing"] }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util", "time"] }
 tower = { workspace = true, features = ["util"] }
+tracing-subscriber = { workspace = true }
