@@ -11,7 +11,7 @@ let
   datadog = import ./datadog { inherit lib; };
   # Service level objectives' burn-rate rules (slo/default.nix).
   slo = import ./slo { inherit lib; };
-  # Error tracking's new-issue and spike rules, in shadow (error-tracking.nix).
+  # Error tracking's dashboard and its series-bounds rule (error-tracking.nix).
   errorTracking = import ./error-tracking.nix { inherit lib; };
   # A mute timing that covers all time: a route with it sends nothing.
   muteAlways = "always";

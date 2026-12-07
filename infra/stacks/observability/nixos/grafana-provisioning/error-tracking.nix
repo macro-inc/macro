@@ -465,7 +465,6 @@ let
   # pages (alerting.nix routes `shadow`).
   rule =
     {
-      env,
       kind,
       title,
       summary,
@@ -473,8 +472,8 @@ let
       expr,
     }:
     {
-      uid = "errors-${kind}-${env}";
-      title = "[SHADOW] ${title} (${env})";
+      uid = "errors-${kind}-prod";
+      title = "[SHADOW] ${title} (prod)";
       condition = "C";
       for = "0s";
       noDataState = "OK";
@@ -483,9 +482,9 @@ let
       labels = {
         shadow = "datadog";
         datadog_monitor = "error-tracking-${kind}";
-        datadog_route = if env == "prod" then "notify" else "silent";
+        datadog_route = "notify";
         severity = "warning";
-        environment = env;
+        environment = "prod";
       };
       annotations = {
         inherit summary;
@@ -528,7 +527,6 @@ let
   # (derived-metrics/errors.nix); this says so at a fifth of the one and 90%
   # of the others, counting series written in the last hour, not only now.
   series = rule {
-    env = "prod";
     kind = "series";
     title = "Error tracking near its series bounds";
     summary = "Error tracking near its series bounds: messages may carry an id the normalisation misses";
