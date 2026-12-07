@@ -4,9 +4,27 @@ title: "fix(infra): inject Datadog credentials through ECS secrets"
 date: 2026-12-04
 area: "infra"
 crates:
+  - "agent_session"
   - "resources"
   - "shared"
+  - "agent-harness-service"
+  - "authentication-service"
+  - "calendar-service"
+  - "cloud-storage-service"
+  - "connection-gateway"
+  - "contacts-service"
+  - "convert-service"
+  - "email-service"
+  - "image-proxy-service"
+  - "lexical-service"
+  - "notification-service"
+  - "search-freshness-probe"
+  - "search-processing-service"
+  - "static-file-service"
+  - "unfurl-service"
+  - "whatsapp-session-service"
 paths:
+  - "crates/ai/sessions/agent_session/AGENTS.md"
   - "docs/development/infrastructure.md"
   - "infra/package.json"
   - "infra/packages/resources/AGENTS.md"
@@ -34,6 +52,7 @@ paths:
   - "infra/stacks/static-file-service/static-file-service.ts"
   - "infra/stacks/unfurl-service/unfurl-service.ts"
   - "infra/stacks/whatsapp-session-service/service.ts"
+  - "postmortems/2026/2026-12-04-pr13938-inject-datadog-ecs-secrets.md"
 severity: internal
 source: written
 ---
