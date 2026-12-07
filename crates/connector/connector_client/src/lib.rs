@@ -212,6 +212,14 @@ impl ConnectorClient {
         &self.base
     }
 
+    /// The MCP endpoint of connection `id`, an MCP provider: the proxy's
+    /// root (`/connections/{id}/proxy/`). Point an MCP client's streamable
+    /// HTTP transport here with the bearer token from [`BearerTokens`]; the
+    /// service replaces it with the connection's credential.
+    pub fn mcp_url(&self, id: &ConnectionId) -> Url {
+        self.url(&["connections", &id.0, "proxy", ""])
+    }
+
     /// `GET /providers` as `user`.
     pub async fn providers_as(&self, user: &MacroUserId) -> Result<Vec<Provider>> {
         let span = tracing::info_span!("connector_client.providers", connector.outcome = Empty);

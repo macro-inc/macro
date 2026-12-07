@@ -5,7 +5,8 @@ Two binaries. Family guide: [`connector`](../AGENTS.md).
 - `connector` (`src/bin/connector/`): the operator's CLI. `main.rs` only
   registers subcommand groups; each group is its own module file
   (`token.rs`: `keygen`, and `mint-token`, which refuses unless
-  `ENVIRONMENT=local`).
+  `ENVIRONMENT=local`; `client.rs` + `client/`: a mock Macro on the private
+  API and the live check, [CLIENT.md](CLIENT.md)).
 - `connector-migrate` (`src/main.rs`): re-seals Macro Connect's grants into
   the connector service's store. Run book, refusals and mapping:
   [README](README.md).

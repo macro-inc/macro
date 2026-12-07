@@ -204,3 +204,12 @@ fn hop_by_hop_headers_and_those_connection_names_are_dropped() {
     let left: Vec<_> = headers.keys().map(|k| k.as_str()).collect();
     assert_eq!(left, ["content-type"]);
 }
+
+#[test]
+fn the_mcp_url_is_the_proxys_root() {
+    let url = client("http://svc:8080/prefix").mcp_url(&ConnectionId("c 1".into()));
+    assert_eq!(
+        url.as_str(),
+        "http://svc:8080/prefix/connections/c%201/proxy/"
+    );
+}
