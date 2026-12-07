@@ -19,7 +19,9 @@ use sqlx::PgPool;
 use sqlx::types::Json;
 use url::Url;
 
-use super::{bound_secs, corrupt, db_error, db_limit, from_db_secs, to_db_secs, user_from_db};
+use super::{
+    bound_secs, corrupt, db_error, db_limit, from_db_secs, session_tag, to_db_secs, user_from_db,
+};
 use crate::seal::Sealer;
 
 /// Associated data for a session's sealed flow state.
@@ -58,7 +60,7 @@ struct PendingRow {
 
 #[async_trait]
 impl SessionRepo for PgSessionRepo {
-    #[tracing::instrument(name = "connector.sessions.create", skip_all, fields(session_id = %session.id.0), err)]
+    #[tracing::instrument(name = "connector.sessions.create", skip_all, fields(session = %session_tag(&session.id)), err)]
     async fn create(&self, session: StoredSession) -> Result<()> {
         const OP: &str = "sessions.create";
         let outcome = match &session.outcome {
@@ -92,7 +94,7 @@ impl SessionRepo for PgSessionRepo {
         Ok(())
     }
 
-    #[tracing::instrument(name = "connector.sessions.pending", skip_all, fields(session_id = %id.0), err)]
+    #[tracing::instrument(name = "connector.sessions.pending", skip_all, fields(session = %session_tag(id)))]
     async fn pending(&self, id: &SessionId) -> Result<StoredSession> {
         const OP: &str = "sessions.pending";
         let row: Option<PendingRow> = sqlx::query_as(
@@ -121,7 +123,7 @@ impl SessionRepo for PgSessionRepo {
         })
     }
 
-    #[tracing::instrument(name = "connector.sessions.set_state", skip_all, fields(session_id = %id.0), err)]
+    #[tracing::instrument(name = "connector.sessions.set_state", skip_all, fields(session = %session_tag(id)), err)]
     async fn set_state(&self, id: &SessionId, state: FlowState) -> Result<()> {
         const OP: &str = "sessions.set_state";
         let sealed = self.seal(id, &state).await?;
@@ -137,7 +139,7 @@ impl SessionRepo for PgSessionRepo {
         Ok(())
     }
 
-    #[tracing::instrument(name = "connector.sessions.finish", skip_all, fields(session_id = %id.0), err)]
+    #[tracing::instrument(name = "connector.sessions.finish", skip_all, fields(session = %session_tag(id)))]
     async fn finish(&self, id: &SessionId, outcome: SessionOutcome) -> Result<()> {
         const OP: &str = "sessions.finish";
         if matches!(outcome, SessionOutcome::Pending) {
@@ -163,15 +165,12 @@ impl SessionRepo for PgSessionRepo {
             .await
             .map_err(|e| db_error(OP, e))?;
         match exists {
-            Some(_) => Err(Error::Invalid(format!(
-                "session {} has already finished",
-                id.0
-            ))),
+            Some(_) => Err(Error::Invalid("the session has already finished".into())),
             None => Err(Error::NotFound),
         }
     }
 
-    #[tracing::instrument(name = "connector.sessions.outcome", skip_all, fields(session_id = %id.0), err)]
+    #[tracing::instrument(name = "connector.sessions.outcome", skip_all, fields(session = %session_tag(id)), err)]
     async fn outcome(&self, user: &MacroUserId, id: &SessionId) -> Result<SessionOutcome> {
         const OP: &str = "sessions.outcome";
         let row: Option<(Option<Json<SessionOutcome>>,)> =

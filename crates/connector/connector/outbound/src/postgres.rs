@@ -21,12 +21,21 @@ pub use connections::PgConnectionRepo;
 pub use lock::PgRefreshLock;
 pub use sessions::PgSessionRepo;
 
-use connector_core::model::{Error, Result};
+use connector_core::model::{Error, Result, SessionId};
 use sqlx::migrate::Migrator;
 
 /// The connector database's migrations (`migrations/` in this crate). The
 /// binary runs `MIGRATOR.run(&pool)` before serving.
 pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
+
+/// What spans record for a session: the first 8 hex digits of its ID's
+/// SHA-256. A pending session's ID is a bearer capability (it finishes the
+/// hosted flow), so the ID itself never goes in a span.
+pub(crate) fn session_tag(id: &SessionId) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(id.0.as_bytes());
+    hex::encode(&digest[..4])
+}
 
 /// A database failure as the ports report it: a unique violation is
 /// `Invalid` (a refused duplicate), anything else `Unavailable`. Logged by
