@@ -199,7 +199,7 @@ const showsMail = (entry: Entry) => routeIds(entry)?.[0] === 'mail';
  */
 async function removeMailAcrossReloads(
   history: () => HistoryAdapter,
-  options: { settle?: () => void; replaces?: number } = {}
+  options: { settle?: () => void; replaces?: number; release?: boolean } = {}
 ) {
   const settle = options.settle ?? (() => {});
   window.sessionStorage.clear();
@@ -229,6 +229,7 @@ async function removeMailAcrossReloads(
   expect(await second.router.removeEntries(second.pane(0), showsMail)).toBe(
     true
   );
+  if (options.release) second.router.releaseRemoval(showsMail);
   settle();
   second.dispose();
 
@@ -1267,6 +1268,20 @@ describe('split router', () => {
 
       await back(solid, 2);
       expect(solid.location.pathname).toBe('/app/home');
+    });
+
+    it('reaches an entry from before a reload again once the removal is released', async () => {
+      vi.useFakeTimers();
+      const solid = createFakeSolidRouter('/app/home');
+      await removeMailAcrossReloads(() => solidHistoryOver(solid), {
+        settle: () => vi.runAllTimers(),
+        release: true,
+      });
+
+      await back(solid, 0);
+      expect(solid.location.pathname).toBe('/app/mail/t1');
+      await back(solid, 0);
+      expect(solid.location.pathname).toBe('/app/mail');
     });
 
     it('lands on an entry another pane still holds when a removal matches it', async () => {
