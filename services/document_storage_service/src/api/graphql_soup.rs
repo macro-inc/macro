@@ -259,6 +259,14 @@ fn insert_graphql_context_data(
         state.properties_service.clone(),
         read_access.clone(),
     );
+    data.insert(complete_graph::task_dependency_loader(
+        macro_user_id.clone(),
+        complete_graph::PropertiesTaskDependencyReader::new(
+            state.task_dependency_repository.clone(),
+            state.properties_service.clone(),
+            state.entity_access_service.clone(),
+        ),
+    ));
     let property_writer = complete_graph::PropertiesEntityPropertyWriter::new(
         state.properties_service.clone(),
         state.entity_access_service.clone(),

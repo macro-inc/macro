@@ -15,6 +15,27 @@ use properties_types::service::property_value::PropertyValue;
 use properties_types::{DataType, EntityReference, EntityType, PropertyOwner};
 use uuid::Uuid;
 
+/// Maximum authored dependency references and incoming references per assignment.
+/// Historical relationships remain readable and removable without truncation.
+pub const TASK_DEPENDENCY_REFERENCE_LIMIT: usize = 1000;
+
+/// Add/remove operations against the current task edges, without replacing other edges.
+#[derive(Debug, Clone, Default)]
+pub struct TaskDependencyDelta {
+    pub add_ids: Vec<Uuid>,
+    pub remove_ids: Vec<Uuid>,
+}
+
+/// A committed property assignment and its exact reciprocal task endpoints.
+#[derive(Debug)]
+pub struct EntityPropertyMutation {
+    /// Canonical primary assignment returned by the write.
+    pub property:
+        properties_types::service::entity_property_with_definition::EntityPropertyWithDefinition,
+    /// Task IDs changed by the relationship transaction, including removed neighbors.
+    pub affected_task_ids: Vec<Uuid>,
+}
+
 /// Map an internal properties storage type to its canonical entity type.
 pub fn canonical_entity_type(entity_type: EntityType) -> AccessEntityType {
     match entity_type {

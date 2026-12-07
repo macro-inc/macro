@@ -23,6 +23,7 @@ refuse requests outside it (403) in code, not in the prompt. Layers: [`core`](co
   An unknown scope name allows only reads, and no scope may share.
 - A new POST read or session tool route updates the lists in `src/scope.rs`;
   the harness's SDK catalog tests fail until it does.
+- Mail snapshots share content and recording resume captures others; neither fits NoSend. Expectations are local writes, not POST reads.
 - A new sharing field or edit route that isn't an access grant calls
   `refuse_sharing`; grants are checked by
   `entity_access_db_utils::scoped_grants`.
