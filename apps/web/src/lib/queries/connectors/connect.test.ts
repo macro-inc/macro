@@ -50,7 +50,7 @@ function browser(overrides: Partial<ConnectDeps> = {}) {
   const hub = fakeConnectChannelHub();
   const tab = fakeTab();
   const deps: ConnectDeps = {
-    reserveTab: () => tab as unknown as Window,
+    reserveTab: () => tab,
     native: () => false,
     openExternal: vi.fn(),
     navigate: vi.fn(),

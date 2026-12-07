@@ -39,10 +39,15 @@ type ConnectArgs = {
   account?: string;
 };
 
+/** What the connect does with the tab it reserved. */
+type ConsentTab = Pick<Window, 'closed' | 'close'> & {
+  location: { href: string };
+};
+
 /** The browser and platform pieces a connect uses; tests pass their own. */
 export type ConnectDeps = {
   /** Open a tab inside the click; null in the native apps or when blocked. */
-  reserveTab: () => Window | null;
+  reserveTab: () => ConsentTab | null;
   /** Whether this is a native app, whose pages open in the system browser. */
   native: () => boolean;
   openExternal: (url: string) => void;
@@ -157,7 +162,7 @@ type WaitContext = {
 async function openAndWait(
   args: ConnectArgs,
   url: string,
-  popup: Window | null,
+  popup: ConsentTab | null,
   context: WaitContext
 ): Promise<ConnectOutcome> {
   const { span, deps } = context;
@@ -195,11 +200,15 @@ type Settled =
  */
 async function waitForResult(
   args: ConnectArgs,
-  tab: Window | null,
+  tab: ConsentTab | null,
   context: WaitContext
 ): Promise<ConnectOutcome> {
   const { span, userId } = context;
-  const { promise, resolve } = Promise.withResolvers<Settled>();
+  // Not Promise.withResolvers: newer than the browser floor.
+  let resolve: (settled: Settled) => void = () => {};
+  const promise = new Promise<Settled>((settle) => {
+    resolve = settle;
+  });
   const stopListening = listenForConnectResult(
     { key: args.key, account: args.account, traceparent: span.traceparent() },
     (result) => resolve({ kind: 'result', result }),

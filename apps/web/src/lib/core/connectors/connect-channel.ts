@@ -68,7 +68,11 @@ export async function announceConnectResult(
   const channel = options.channel ?? openConnectChannel();
   if (!channel) return undefined;
   const id = crypto.randomUUID();
-  const { promise, resolve } = Promise.withResolvers<Ack | undefined>();
+  // Not Promise.withResolvers: newer than the browser floor.
+  let resolve: (ack: Ack | undefined) => void = () => {};
+  const promise = new Promise<Ack | undefined>((settle) => {
+    resolve = settle;
+  });
   const onMessage = (event: MessageEvent) => {
     const ack = ACK.safeParse(event.data);
     if (ack.success && ack.data.id === id) resolve(ack.data);
