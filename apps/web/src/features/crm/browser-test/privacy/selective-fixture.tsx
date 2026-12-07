@@ -9,6 +9,7 @@ import {
 import { MobileSettingsSheet } from '@app/features/settings/MobileSettingsSheet';
 import { SettingsPage } from '@app/features/settings/primitives';
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
+import type { SettingsTab } from '@core/constant/SettingsState';
 import { SETTINGS_TAB_GROUPS } from '@core/constant/settingsTabsConfig';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
@@ -51,6 +52,7 @@ const groups = SETTINGS_TAB_GROUPS.filter(
 );
 export function SelectiveSettingsFixture() {
   const [open, setOpen] = createSignal(true);
+  const [page, setPage] = createSignal<SettingsTab | undefined>('CRM');
   const [search, setSearch] = createSignal('');
   const [selection, setSelection] = createSignal<SettingsSearchResult>();
   const [retired, setRetired] = createSignal(false);
@@ -140,13 +142,13 @@ export function SelectiveSettingsFixture() {
         fallback={
           <MobileSettingsSheet
             open={open()}
-            page="CRM"
+            page={page()}
             groups={groups}
             name="Example member"
             email="member@example.com"
             avatar="M"
             onClose={() => setOpen(false)}
-            onNavigate={() => {}}
+            onNavigate={setPage}
             onLogout={() => {}}
             renderPage={content}
           />

@@ -782,7 +782,7 @@ Anyone who can edit a pipeline can share it from the standard **Share** dialog.
 Pick people or channels and an access level, and the message carries the pipeline.
 The **People** list changes or removes their access. A teammate who receives a private
 pipeline sees it in their Customers sidebar. Only the owner sees **Team access**:
-choose **Edit** to share with the team or **None** to make the pipeline private.
+choose **Can edit** to share with the team or **No team access** to make the pipeline private.
 Viewers see only **Copy Link**. **Copy Link** copies the pipeline's
 `/app/companies/pipeline/<uuid>` URL, which opens it for anyone who has access;
 pasted into an editor it becomes a pipeline mention (see
@@ -994,7 +994,8 @@ contributing to CRM** opens **Review and opt in**. The dialog's **Your email
 contribution** row shows the exact connected primary mailbox and its status,
 with **Share my emails with CRM** (or **Stop sharing my emails**) beside it; on
 phones the button wraps under the status. The line above the row says what
-opting in shares and asks the member to review **Blocked domains** and **My blocked domains**, below it, first. Opt-in shares full content from all available
+opting in shares and asks the member to review **Blocked domains** and
+**My blocked domains**, below it, first. Opt-in shares full content from all available
 historical and future messages, excluding blocked threads. The same controls
 are in CRM settings and **Email contribution settings** on a company. A
 changed or reconnecting mailbox requires a fresh review; a disconnected mailbox
@@ -1060,7 +1061,8 @@ search pages append to the visible companies as the end scrolls into view (or
 with PageDown on desktop). A failed page shows Retry options and waits for it. Selecting a company keeps singleton
 replacement and the separate Go to action unchanged. Vendor, brand and bulk-sender filters still
 apply. Turning the filter back on stops future
-capture without deleting contacts. **Blocked domains** is the single team list in CRM settings and the privacy
+capture without deleting contacts. **Blocked domains** is the single team list
+in CRM settings and the privacy
 dialog. Any member adds a domain; only admins and owners remove one. Blocking
 or unblocking never archives or restores records.
 

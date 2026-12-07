@@ -466,7 +466,9 @@ test('settings search opens the current blocked domains control', async ({
 }) => {
   await openSettings(page, '/?selective-settings&admin');
   if (isMobile)
-    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Back to settings', exact: true })
+      .click();
   const search = page.getByRole('textbox', {
     name: 'Search settings',
     exact: true,
