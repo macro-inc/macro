@@ -34,6 +34,8 @@ mod testing;
 pub const CALLBACK_PATH: &str = "/v1/oauth/callback";
 /// The Client ID Metadata Document's path, under a public origin.
 pub const CLIENT_METADATA_PATH: &str = "/v1/oauth/client-metadata.json";
+/// Where partitioned CIMD documents live: `{this}/{partition}/client-metadata.json`.
+pub const CLIENT_PARTITIONS_PATH: &str = "/v1/oauth/clients";
 /// The hosted connect page's path prefix: `/connect/{session}`.
 pub const HOSTED_PAGE_PATH: &str = "/connect";
 /// The service's own page for an install started from a vendor's
@@ -76,6 +78,11 @@ pub struct ServiceConfig {
     pub session_ttl_secs: u64,
     /// A token expiring within this is refreshed before the call.
     pub refresh_early_secs: u64,
+    /// Partitioned CIMD clients this deployment serves documents for, at
+    /// `/v1/oauth/clients/{partition}/client-metadata.json`: Macro Connect's
+    /// client per customer at apps where a new consent ends the vendor
+    /// user's older grants to the same client. 32 lowercase hex digits each.
+    pub cimd_partitions: Vec<String>,
 }
 
 /// Another public host of the same deployment.
@@ -98,6 +105,7 @@ impl ServiceConfig {
             callback_origins,
             session_ttl_secs: 600,
             refresh_early_secs: 120,
+            cimd_partitions: Vec::new(),
         }
     }
 }

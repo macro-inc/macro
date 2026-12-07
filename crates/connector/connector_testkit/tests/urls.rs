@@ -170,7 +170,7 @@ async fn the_client_metadata_document_is_byte_identical_on_every_host() {
     for origin in ORIGINS {
         let world = World::new(SEED, origin, vec![modes::mcp_cimd()]);
         let host = Url::parse(origin).unwrap().host_str().unwrap().to_owned();
-        let served = world.service.client_metadata_document(&host).unwrap();
+        let served = world.service.client_metadata_document(&host, None).unwrap();
         assert_eq!(
             String::from_utf8_lossy(&served),
             fixture(origin, "client-metadata.json"),
@@ -319,7 +319,7 @@ async fn dev_serves_each_host_its_own_client_metadata_document() {
     for origin in [DEV_ORIGIN, LEGACY_DEV_ORIGIN] {
         let served = world
             .service
-            .client_metadata_document(host(origin))
+            .client_metadata_document(host(origin), None)
             .unwrap_or_else(|e| panic!("{origin}: {e:?}"));
         assert_eq!(
             String::from_utf8_lossy(&served),
@@ -333,7 +333,7 @@ async fn dev_serves_each_host_its_own_client_metadata_document() {
         "connect.dev.macro.com.evil.example",
     ] {
         assert_eq!(
-            world.service.client_metadata_document(other),
+            world.service.client_metadata_document(other, None),
             Err(Error::NotFound),
             "{other} isn't a host of this deployment"
         );
