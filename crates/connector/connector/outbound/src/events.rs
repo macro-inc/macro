@@ -49,7 +49,7 @@ use sqlx::PgPool;
 
 use crate::postgres::log_db_error;
 
-/// Header with the signature: `v1=` and the lowercase hex HMAC-SHA256.
+/// Header with the signature: `v2=` and the lowercase hex HMAC-SHA256.
 pub const SIGNATURE_HEADER: &str = "connector-signature";
 /// Header with the Unix time (seconds) the delivery was signed at.
 pub const TIMESTAMP_HEADER: &str = "connector-timestamp";

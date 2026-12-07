@@ -19,7 +19,7 @@ use subtle::ConstantTimeEq;
 #[cfg(test)]
 mod test;
 
-/// Header with the signature: `v1=` and the lowercase hex HMAC-SHA256.
+/// Header with the signature: `v2=` and the lowercase hex HMAC-SHA256.
 pub const SIGNATURE_HEADER: &str = "connector-signature";
 /// Header with the Unix time (seconds) the delivery was signed at.
 pub const TIMESTAMP_HEADER: &str = "connector-timestamp";
