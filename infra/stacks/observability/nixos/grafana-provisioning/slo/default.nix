@@ -13,8 +13,10 @@
 #   1 d and 2 h above 3      (10 % in a day)                   slow, warning
 #   3 d and 6 h above 1      (10 % in three days)              slow, warning
 #
-# The rules are in shadow: `shadow = "slo"`, `pages = "false"`, so they post
-# to GoAlert's Notify service and never page, whatever their severity.
+# The rules are in shadow: `shadow = "slo"`, `pages = "false"`, so they never
+# page, whatever their severity. The fast tier posts to GoAlert's Notify
+# service; alerting.nix mutes the slow tier (`burn = "slow"`), which only the
+# dashboard's alert list shows.
 { lib }:
 let
   objectives = import ./objectives.nix;

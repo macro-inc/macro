@@ -379,18 +379,17 @@ in
   # channel and re-posts until acknowledged. Paging criticals go to the
   # paging service, everything else to `Notify`. GoAlert dedups by alert
   # fingerprint, so repeats only refresh the open alert.
+  #
+  # One alert per notification (`...`): GoAlert's Grafana handler keeps only
+  # the first 10 alerts of a notification, so a group's resolves past the
+  # tenth were dropped and their GoAlert alerts stayed open for good.
   policies = {
     apiVersion = 1;
     policies = [
       {
         orgId = 1;
         receiver = "GoAlert notify";
-        group_by = [
-          "grafana_folder"
-          "alertname"
-          "severity"
-          "pages"
-        ];
+        group_by = [ "..." ];
         group_wait = "30s";
         group_interval = "5m";
         repeat_interval = "4h";
@@ -437,8 +436,10 @@ in
               }
             ];
           }
-          # SLO burn-rate rules (slo/) are in shadow too: one notification per
+          # SLO burn-rate rules (slo/) are in shadow too: one alert per
           # service, objective and tier, however many of its windows burn.
+          # Only the fast tier notifies; the slow tier (the budget gone in
+          # 10 to 28 days) shows on the SLO dashboard.
           {
             receiver = "GoAlert notify";
             object_matchers = [
@@ -448,13 +449,20 @@ in
                 "slo"
               ]
             ];
-            group_by = [
-              "grafana_folder"
-              "service"
-              "slo"
-              "severity"
-            ];
             repeat_interval = "4h";
+            routes = [
+              {
+                receiver = "GoAlert notify";
+                object_matchers = [
+                  [
+                    "burn"
+                    "="
+                    "slow"
+                  ]
+                ];
+                mute_time_intervals = [ muteAlways ];
+              }
+            ];
           }
           # Dev rules labelled `goalert=notify` (prod-alerts.nix) notify
           # GoAlert like prod ones; other dev rules email the team.
@@ -481,6 +489,13 @@ in
                 "="
                 "dev"
               ]
+            ];
+            # One email per rule, not per alert.
+            group_by = [
+              "grafana_folder"
+              "alertname"
+              "severity"
+              "pages"
             ];
           }
           {
@@ -544,7 +559,9 @@ in
     # depth anomaly), dropped warning bands (link maintenance age, DSS 5xx and
     # SES sends), and
     # `rds-storage-utilization` for the four MacroDB instances, whose storage
-    # autoscales past the size the rule divided by (datadog/rds.nix).
+    # autoscales past the size the rule divided by (datadog/rds.nix). The
+    # error tracking new and spiking issue rules are the dashboard's now
+    # (error-tracking.nix).
     deleteRules =
       map
         (uid: {
@@ -584,6 +601,10 @@ in
             # macrodb-free-storage-forecast, a free-bytes forecast that
             # autoscaling reset (datadog/macrodb.nix)
             "dd-b9093b523f81-crit"
+            "errors-new-prod"
+            "errors-new-dev"
+            "errors-spike-prod"
+            "errors-spike-dev"
           ]
           ++ lib.concatMap
             (
