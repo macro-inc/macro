@@ -559,16 +559,19 @@ test.describe('an event whose time can’t change on a phone', () => {
     expect(pulled.y - start.y).toBeGreaterThan(3);
     expect(pulled.y - start.y).toBeLessThanOrEqual(8.5);
     await touch(cdp, 'touchEnd');
+    // A long press makes no click to swallow: a tap right after still opens
+    // the event, once, and the release itself opened nothing.
+    await page.touchscreen.tap(point.x, point.y);
+    await expect(
+      page.getByRole('list', { name: 'Opened events' }).getByRole('listitem')
+    ).toHaveText(['Vendor sync']);
 
     await expect.poll(() => box(event)).toEqual(start);
     await expect(event).toHaveCSS('opacity', '1');
-    // One toast for the attempt, and the release doesn't open the event.
+    // One toast for the attempt.
     await expect(
       page.getByText(en.calendar.timeLockReadOnly, { exact: true })
     ).toHaveCount(1);
-    await expect(
-      page.getByRole('list', { name: 'Opened events' }).getByRole('listitem')
-    ).toHaveCount(0);
     await expectNothingSaved(page, server);
   });
 
@@ -585,11 +588,17 @@ test.describe('an event whose time can’t change on a phone', () => {
     };
     const cdp = await page.context().newCDPSession(page);
 
+    const scrollTop = () =>
+      event.evaluate((chip) => chip.closest('.fc-scroller')?.scrollTop ?? 0);
+    const before = await scrollTop();
+
     await touch(cdp, 'touchStart', point);
-    await touch(cdp, 'touchMove', { x: point.x, y: point.y - 30 });
+    for (const step of [12, 30, 60, 90])
+      await touch(cdp, 'touchMove', { x: point.x, y: point.y - step });
     await page.waitForTimeout(1_300);
     await expect(event).toHaveCSS('opacity', '1');
     await touch(cdp, 'touchEnd');
+    expect(await scrollTop()).toBeGreaterThan(before);
     await expect(
       page.getByText(en.calendar.timeLockReadOnly, { exact: true })
     ).toHaveCount(0);
