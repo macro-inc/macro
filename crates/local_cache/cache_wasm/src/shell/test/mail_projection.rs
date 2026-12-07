@@ -69,6 +69,35 @@ async fn trash_snapshot_is_generation_bound_and_not_replaced_on_uuid_retry() {
         .await,
     );
     assert!(stale.get("emailTrashRestore").is_none());
+    // Unlike the no-op collision probes above, this installs the real Trash
+    // membership. Capturing after enqueue would return no usable snapshot.
+    let trashed: serde_json::Value = from_js(resolved(engine.enqueue_optimistic_mutation(
+        None, "00000000-0000-7000-8000-000000009004".into(),
+        "mutation SetEmailThreadFolderStates($input: SetEmailThreadFolderStatesInput!) { setEmailThreadFolderStates(input: $input) { threadId error effect { __typename id inboxVisible mailAllPreview { id } mailDraftPreview { id } mailSentPreview { id } } } }".into(),
+        Some("SetEmailThreadFolderStates".into()),
+        js(serde_json::json!({"input":{"field":"TRASHED","value":true,"threadIds":[THREAD_ID]}})),
+        js(serde_json::json!({"setEmailThreadFolderStates":[{"threadId":THREAD_ID,"error":null,"effect":{"__typename":"GraphqlSoupEmailThread","id":THREAD_ID,"inboxVisible":false,"mailAllPreview":null,"mailDraftPreview":null,"mailSentPreview":null}}]})),
+        JsValue::UNDEFINED, JsValue::UNDEFINED, JsValue::UNDEFINED,
+        1.0, "mail-owner".into(), 1.0, 100.0, JsValue::UNDEFINED, JsValue::UNDEFINED,
+        test_generation(&engine).await, JsValue::UNDEFINED,
+    )).await);
+    assert_eq!(
+        trashed["emailTrashRestore"]["records"][0]["record"]["inboxVisible"],
+        true
+    );
+    assert_eq!(
+        trashed["emailTrashRestore"]["records"][0]["record"]["mailAllPreview"]["id"],
+        "00000000-0000-0000-0000-000000001001"
+    );
+    let after: serde_json::Value = from_js(resolved(engine.read_records_by_keys(
+        "fragment AfterTrash on GraphqlSoupEmailThread { id inboxVisible mailAllPreview { id } mailDraftPreview { id } mailSentPreview { id } }".into(),
+        "AfterTrash".into(), js(serde_json::json!([format!("GraphqlSoupEmailThread:{THREAD_ID}")])),
+    )).await);
+    assert_eq!(after["records"].as_array().unwrap().len(), 1);
+    assert_eq!(after["records"][0]["record"]["inboxVisible"], false);
+    for field in ["mailAllPreview", "mailDraftPreview", "mailSentPreview"] {
+        assert!(after["records"][0]["record"][field].is_null());
+    }
     close_and_destroy(&engine, SCOPE).await;
 }
 

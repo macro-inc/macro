@@ -511,6 +511,34 @@ fn native_trash_snapshot_requires_current_generation_and_a_new_queue_uuid() {
 }
 
 #[test]
+fn native_trash_snapshot_precedes_the_membership_overlay() {
+    let handle = spawn_handle();
+    hydrate(&handle);
+    let generation = block_on(handle.current_authority("profile"))
+        .unwrap()
+        .generation;
+    let query = "mutation SetEmailThreadFolderStates($input: SetEmailThreadFolderStatesInput!) { setEmailThreadFolderStates(input: $input) { threadId error effect { __typename id inboxVisible mailAllPreview { id } mailDraftPreview { id } mailSentPreview { id } } } }";
+    let result = block_on(handle.clone().with_generation(Some(generation)).enqueue_optimistic_mutation(
+        None, id(904), query.into(), Some("SetEmailThreadFolderStates".into()),
+        json!({"input":{"field":"TRASHED","value":true,"threadIds":[id(4)]}}).as_object().unwrap().clone(),
+        json!({"setEmailThreadFolderStates":[{"threadId":id(4),"error":null,"effect":{"__typename":"GraphqlSoupEmailThread","id":id(4),"inboxVisible":false,"mailAllPreview":null,"mailDraftPreview":null,"mailSentPreview":null}}]}),
+        vec![], vec![], vec![], 0, "native-runner".into(), 10, 1000, None, vec![], None,
+    )).unwrap();
+    let snapshot = result.email_trash_restore.unwrap();
+    assert_eq!(snapshot.records[0].record["inboxVisible"], true);
+    assert_eq!(snapshot.records[0].record["mailAllPreview"]["id"], id(1004));
+    let selection = "fragment AfterTrash on GraphqlSoupEmailThread { id inboxVisible mailAllPreview { id } mailDraftPreview { id } mailSentPreview { id } }";
+    let after =
+        block_on(handle.read_records_by_keys(selection.into(), "AfterTrash".into(), vec![key(4)]))
+            .unwrap();
+    assert_eq!(after.records.len(), 1);
+    assert_eq!(after.records[0].record["inboxVisible"], false);
+    for field in ["mailAllPreview", "mailDraftPreview", "mailSentPreview"] {
+        assert!(after.records[0].record[field].is_null());
+    }
+}
+
+#[test]
 fn native_optimistic_archive_rollback_and_commit_update_filter_membership() {
     let handle = spawn_handle();
     hydrate(&handle);
