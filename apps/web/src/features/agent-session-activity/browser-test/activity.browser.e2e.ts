@@ -32,3 +32,31 @@ test('holds rows and section geometry until catch-up', async ({ page }) => {
   ).toContainText('Document 3');
   expect(await gap()).toBe(initial);
 });
+
+test('fits a short list and grows with it up to its cap', async ({ page }) => {
+  await page.goto('/?rows=2');
+  const show = page.getByRole('button', { name: 'Show details' });
+  if (await show.isVisible()) await show.click();
+  const list = page.locator('[data-agent-activity-list]');
+  const items = list.locator('[data-agent-activity-item]');
+  await expect(items).toHaveCount(2);
+  const height = async () =>
+    Math.round((await list.boundingBox())?.height ?? 0);
+  const short = await height();
+  expect(short).toBeGreaterThan(0);
+  expect(short).toBeLessThan(300);
+
+  await page
+    .getByRole('button', { name: 'Add document' })
+    .evaluate((element) => (element as HTMLButtonElement).click());
+  await expect(items).toHaveCount(3);
+  await expect.poll(height).toBeGreaterThan(short);
+
+  for (let index = 0; index < 12; index++) {
+    await page
+      .getByRole('button', { name: 'Add document' })
+      .evaluate((element) => (element as HTMLButtonElement).click());
+  }
+  await expect(items).toHaveCount(15);
+  await expect.poll(height).toBe(300);
+});

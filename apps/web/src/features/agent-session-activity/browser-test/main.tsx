@@ -12,12 +12,16 @@ import {
 } from '../context/agent-activity-source';
 import { AgentActivitySection } from '../views/agent-activity-section';
 
+// `?rows=N` starts with a shorter list.
+const INITIAL_COUNT =
+  Number(new URLSearchParams(location.search).get('rows')) || 12;
+
 const INITIAL_ROWS: AgentActivityRow[] = Array.from(
-  { length: 12 },
+  { length: INITIAL_COUNT },
   (_, index) => ({
-    id: String(12 - index),
+    id: String(INITIAL_COUNT - index),
     entityType: 'document',
-    entityId: String(12 - index),
+    entityId: String(INITIAL_COUNT - index),
     action: 'created',
     verb: 'created',
     occurredAt: new Date(Date.now() - index * 60_000).toISOString(),
@@ -26,7 +30,7 @@ const INITIAL_ROWS: AgentActivityRow[] = Array.from(
 
 function Fixture() {
   const [rows, setRows] = createSignal(INITIAL_ROWS);
-  let nextId = 13;
+  let nextId = INITIAL_COUNT + 1;
   const addUpdate = () => {
     const id = String(nextId++);
     setRows((current) => [
