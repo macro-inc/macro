@@ -1885,9 +1885,7 @@ async fn cleanup_keeps_late_writes_renamed_stages_and_lock_skipped_copies(pool: 
         .fetch_one(&pool)
         .await
         .unwrap(),
-        Some(
-            json!({"type":"EntityReference","value":[{"entity_type":"USER","entity_id":MEMBER,"specific_message_id":null}]})
-        )
+        Some(serde_json::to_value(user(MEMBER)).unwrap())
     );
     assert_eq!(
         cells(&pool, copy(&pool, changed).await.unwrap().row).await["Owner"],
