@@ -907,14 +907,18 @@ sign-ins and restarting the daemon.
 - **The hello** reads the Home Manager status through `agent_home`'s safe
   open (one `openat` per component, `O_NOFOLLOW`, `O_NONBLOCK`, regular files
   only, 64 bytes), so a FIFO or symlink the agent plants reads as no
-  generation, and reports `build.commit`: `.#macro-box-teammate-guest`
-  passes the flake's rev as `MACRO_SOURCE_COMMIT`, or its `-dirty` rev from a
-  dirty tree (a plain `cargo build` still says `unknown`).
+  generation. Its `build.commit` is the image's source revision, not the
+  package's: the image's system configuration writes the flake's rev (or
+  `<rev>-dirty` from a dirty tree) to `/etc/macro/revision`
+  (`macro.box.revision`), and the daemon reads it at each hello (`unknown`
+  when absent or not a rev). Stamping the package instead would rebuild it,
+  and every image, on every commit; `.#macro-box-teammate-guest` stays the
+  same across commits that don't touch its sources.
 - **Rollout.** No protocol bump and no change to the daemon's stored state:
   no recreate. Host agents first (an older one refuses a create without
   `pairingId`), then the harness, then an image upgrade for the hello and
   macrod. Verified by unit tests, `macro-box-guest` (a FIFO and a symlinked
-  status, the stamped commit) and `macro-box` (a person's computer has no
+  status, the image's revision) and `macro-box` (a person's computer has no
   inbox, agent environment or runtime bucket record).
 - **Kept.** `/var/lib/macrod` keeps its name on an agent's computer
   (`agent.env`, the runtime bucket origin): it is on the data disk, so a

@@ -11,7 +11,7 @@ use computer_id::ComputerId;
 use computer_types::{DeploymentEnvironment, EnrollmentGeneration};
 use teammate_guest_protocol::command::{Capability, GuestOutcome, RuntimeOutcome};
 use teammate_guest_protocol::frame::{
-    GuestFrame, HarnessFrame, Hello, HomeStatus, PROTOCOL_VERSION,
+    Build, GuestFrame, HarnessFrame, Hello, HomeStatus, PROTOCOL_VERSION,
 };
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -26,7 +26,7 @@ use super::agent_home::test::{
 use super::commands::test::{FIRST_ID, SECOND_ID, Scripted, VERSION, status};
 use super::commands::{CAPABILITIES, Commands};
 use super::enrollment::{EnrollmentSource, GuestEnrollment};
-use super::hello::{Machine, build};
+use super::hello::Machine;
 
 use super::socket::socket_url;
 use super::state::{Credential, StateDirectory, Stored, StoredDeployment};
@@ -329,6 +329,7 @@ fn backoff_doubles_to_its_cap_with_jitter_in_the_upper_half() {
 fn machine(directory: &std::path::Path) -> Machine {
     Machine {
         image: directory.join("image"),
+        revision: directory.join("revision"),
         home: agent_home_config(directory),
     }
 }
@@ -343,7 +344,11 @@ fn the_hello_reports_the_machine() {
         hello,
         Hello {
             protocol: PROTOCOL_VERSION,
-            build: build(),
+            // No revision file: an image built outside the flake.
+            build: Build {
+                version: env!("CARGO_PKG_VERSION").to_owned(),
+                commit: "unknown".to_owned(),
+            },
             capabilities: vec![
                 Capability::AgentDeliver,
                 Capability::AgentRemove,
@@ -366,6 +371,24 @@ fn the_hello_reports_the_machine() {
         }
     );
     assert_eq!(hello.build.version, env!("CARGO_PKG_VERSION"));
+
+    // The image's revision, clean or dirty; anything else is unknown.
+    for (written, commit) in [
+        (
+            "0123456789abcdef0123456789abcdef01234567\n",
+            "0123456789abcdef0123456789abcdef01234567",
+        ),
+        (
+            "0123456789abcdef0123456789abcdef01234567-dirty\n",
+            "0123456789abcdef0123456789abcdef01234567-dirty",
+        ),
+        ("not a revision\n", "unknown"),
+        ("-dirty\n", "unknown"),
+    ] {
+        std::fs::write(&machine.revision, written).unwrap();
+        let hello = machine.hello(EnrollmentGeneration::new(9), None);
+        assert_eq!(hello.build.commit, commit, "{written:?}");
+    }
 
     std::fs::write(&machine.image, "macro-box-firecracker:2026.12.05\n").unwrap();
     for (word, status) in [
@@ -751,7 +774,13 @@ async fn claims_connects_says_hello_serves_commands_and_reconnects() {
     };
     assert_eq!(hello.generation, 7);
     assert_eq!(hello.protocol, PROTOCOL_VERSION);
-    assert_eq!(hello.build, build());
+    assert_eq!(
+        hello.build,
+        Build {
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+            commit: "unknown".to_owned(),
+        }
+    );
     assert_eq!(hello.image.as_deref(), Some("macro-box:test"));
     assert_eq!(hello.home, HomeStatus::Active);
     assert_eq!(hello.capabilities, CAPABILITIES.to_vec().into());

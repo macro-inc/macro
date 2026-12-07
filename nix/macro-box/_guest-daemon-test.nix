@@ -29,7 +29,8 @@
 # the agent's secret marks, and a home rebuild with nothing to switch to
 # says so. Last, a Home Manager status the agent plants as a FIFO or a
 # symlink: the daemon still says hello at once, and never follows the
-# symlink. Every hello reports the commit the package was built from.
+# symlink. Every hello reports the image's revision (`/etc/macro/revision`),
+# which the image, not the daemon's package, carries.
 {
   pkgs,
   guest,
@@ -437,7 +438,14 @@ pkgs.testers.runNixOSTest {
       };
     };
 
-  testScript = ''
+  testScript =
+    { nodes, ... }:
+    let
+      # The flake's rev, or its `-dirty` rev, as the image's /etc names it.
+      revision = nodes.agent.macro.box.revision;
+    in
+    assert revision != null;
+    ''
     import json
 
     state = "/home/.system/teammate-guest"
@@ -532,9 +540,9 @@ pkgs.testers.runNixOSTest {
         assert hello["generation"] == 7, hello
         assert hello["protocol"] == 4, hello
         assert hello["build"]["version"] == "${version}", hello
-        # The nix build stamps the flake's commit (or its `-dirty` rev).
-        assert hello["build"]["commit"] == "${teammateGuest.sourceCommit}", hello
-        assert hello["build"]["commit"] != "unknown", hello
+        # The image's revision (the flake's rev, or its `-dirty` rev).
+        assert hello["build"]["commit"] == "${revision}", hello
+        assert agent.succeed("cat /etc/macro/revision") == "${revision}\n"
         assert hello["capabilities"] == [
             "agentDeliver", "agentRemove", "runtimeInstall", "runtimeUpdate", "runtimeStatus",
             "homeRebuild", "screenTake", "screenRelease", "screenIdentify", "clipboardCheck",
@@ -815,7 +823,7 @@ pkgs.testers.runNixOSTest {
         agent.succeed(f"{as_agent} sh -c 'rm -f {home_status} && mkfifo {home_status}'")
         hello = hello_after_restart(5)
         assert hello["home"] == "noGeneration", hello
-        assert hello["build"]["commit"] == "${teammateGuest.sourceCommit}", hello
+        assert hello["build"]["commit"] == "${revision}", hello
 
     with subtest("a Home Manager status planted as a symlink is not followed"):
         # A file only root can read, which says `active`.
