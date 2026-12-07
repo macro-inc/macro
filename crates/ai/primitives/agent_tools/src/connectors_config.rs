@@ -11,10 +11,6 @@ use {
     connectors_outbound::composition::ConnectorsConfig,
     connectors_outbound::composition::FeatureFlagsConfig,
     connectors_outbound::composition::OAuthClientMetadata,
-    connectors_outbound::composition::PIPEDREAM_DEFAULT_API_URL,
-    connectors_outbound::composition::PIPEDREAM_DEFAULT_MCP_URL,
-    connectors_outbound::composition::PipedreamConfig,
-    connectors_outbound::composition::PipedreamSettings,
     connectors_outbound::composition::PreRegisteredProviders,
 };
 
@@ -23,18 +19,6 @@ maybe_env_var! {
         /// Secrets Manager name (or local value) of the key native MCP
         /// servers' credentials are encrypted with.
         McpCredentialsKeySecretName,
-        /// OAuth client ID for the Pipedream API.
-        PipedreamClientId,
-        /// OAuth client secret for the Pipedream API.
-        PipedreamClientSecret,
-        /// The Pipedream Connect project ID (`proj_...`).
-        PipedreamProjectId,
-        /// The Pipedream project environment (`development` or `production`).
-        PipedreamEnvironment,
-        /// Base URL of the Pipedream API.
-        PipedreamApiUrl,
-        /// Base URL of the Pipedream MCP server.
-        PipedreamMcpUrl,
         /// Macro's customer key for the Macro Connect API.
         ConnectCustomerKey,
         /// PostHog project token.
@@ -50,9 +34,6 @@ const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
 /// The connectors configuration of a host that reads the shared AI-tools
 /// environment, or `None` without the MCP credentials key (no connectors on
 /// that host).
-///
-/// Such a host serves no connect flow, so Pipedream gets no allowed origins
-/// and no webhook.
 pub async fn connectors_config_from_env(
     environment: Environment,
 ) -> anyhow::Result<Option<ConnectorsConfig>> {
@@ -81,86 +62,18 @@ pub async fn connectors_config_from_env(
     let mcp_credentials_key =
         AesKey::try_from(key.as_ref()).context("invalid MCP credentials encryption key")?;
 
-    let pipedream = pipedream_settings(
-        environment,
-        PipedreamEnvValues {
-            client_id: value!(pipedream_client_id),
-            client_secret: value!(pipedream_client_secret),
-            project_id: value!(pipedream_project_id),
-            environment: value!(pipedream_environment),
-            api_url: value!(pipedream_api_url),
-            mcp_url: value!(pipedream_mcp_url),
-        },
-        Vec::new(),
-        None,
-    );
-
     Ok(Some(ConnectorsConfig {
         environment,
         app_origin: app_origin()?,
         mcp_credentials_key,
         mcp_oauth_client: mcp_oauth_client()?,
         mcp_pre_registered: pre_registered_providers(),
-        pipedream,
         connect: connect_config(value!(connect_customer_key).as_deref())?,
         feature_flags: feature_flags_config(
             value!(posthog_api_key).as_deref(),
             value!(posthog_host).as_deref(),
         ),
     }))
-}
-
-/// A host's Pipedream values, as read from its configuration.
-#[derive(Default)]
-pub struct PipedreamEnvValues {
-    /// `PIPEDREAM_CLIENT_ID`.
-    pub client_id: Option<String>,
-    /// `PIPEDREAM_CLIENT_SECRET`.
-    pub client_secret: Option<String>,
-    /// `PIPEDREAM_PROJECT_ID`.
-    pub project_id: Option<String>,
-    /// `PIPEDREAM_ENVIRONMENT`; by default `production` in production and
-    /// `development` elsewhere.
-    pub environment: Option<String>,
-    /// `PIPEDREAM_API_URL`.
-    pub api_url: Option<String>,
-    /// `PIPEDREAM_MCP_URL`.
-    pub mcp_url: Option<String>,
-}
-
-/// Pipedream's settings, or `None` without a complete set of credentials:
-/// an app cannot be half-connected.
-pub fn pipedream_settings(
-    environment: Environment,
-    values: PipedreamEnvValues,
-    allowed_origins: Vec<String>,
-    webhook_uri: Option<String>,
-) -> Option<PipedreamSettings> {
-    let (Some(client_id), Some(client_secret), Some(project_id)) =
-        (values.client_id, values.client_secret, values.project_id)
-    else {
-        tracing::info!("Pipedream credentials not set; Pipedream connectors disabled");
-        return None;
-    };
-    Some(PipedreamSettings {
-        client: PipedreamConfig {
-            client_id,
-            client_secret,
-            project_id,
-            environment: values.environment.unwrap_or_else(|| match environment {
-                Environment::Production => "production".to_owned(),
-                Environment::Develop | Environment::Local => "development".to_owned(),
-            }),
-            allowed_origins,
-            api_url: values
-                .api_url
-                .unwrap_or_else(|| PIPEDREAM_DEFAULT_API_URL.to_owned()),
-            mcp_url: values
-                .mcp_url
-                .unwrap_or_else(|| PIPEDREAM_DEFAULT_MCP_URL.to_owned()),
-        },
-        webhook_uri,
-    })
 }
 
 /// Macro Connect for `customer_key`, or `None` without a key (Connect off).

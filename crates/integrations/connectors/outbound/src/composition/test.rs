@@ -1,5 +1,5 @@
 //! The composed services over the real native store and overlay table, with
-//! Pipedream and Connect unconfigured and the account link unreachable.
+//! Connect unconfigured and the account link unreachable.
 
 use super::*;
 use connectors_core::models::{AddedBy, ConnectorKey, ServerUrl, Status};
@@ -28,7 +28,6 @@ fn setup() -> (ConnectorsConfig, Arc<redis::Client>, AuthServiceClient) {
         ),
         #[cfg(feature = "providers")]
         mcp_pre_registered: PreRegisteredProviders::empty(),
-        pipedream: None,
         connect: None,
         feature_flags: None,
     };

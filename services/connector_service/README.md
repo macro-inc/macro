@@ -26,16 +26,8 @@ in the process environment.
 | `CONNECTOR_CIMD_PARTITIONS` | no | JSON array of 32-hex per-customer CIMD partitions |
 | `CONNECTOR_SESSION_PREFIX` | no | what every session ID and OAuth `state` starts with (1–32 of `A-Z a-z 0-9 _ -`) |
 | `CONNECTOR_CALLBACK_FORWARD` | local only | `<key>:<port>` of dev's callback forward (below): every OAuth `state` starts `fwd.<key>.<port>.`; refused unless `ENVIRONMENT=local` |
-| `CONNECTOR_TOKEN_ISSUER`, `CONNECTOR_TOKEN_AUDIENCE` | yes | the connector token's `iss` and `aud` (`connector_token`), as Macro mints it: locally `local` and `connector-service-local`; dev and prod the authentication service's issuer and `connector-service-dev` / `-prod` |
-| `CONNECTOR_TOKEN_PUBLIC_KEYS` | yes | JSON array of `{kid, pem}` P-256 public keys the token is verified with |
+| `AUDIENCE`, `ISSUER`, `MACRO_API_TOKEN_ISSUER`, `JWT_SECRET_KEY`, `MACRO_API_TOKEN_PUBLIC_KEY` | yes | Macro token verification (`macro_auth`); locally the values, hosted the secret names |
 | `LOCAL_AWS_URL` | local only | LocalStack (`macro_aws_config`); refused unless local |
-
-Callers send a connector token (`crates/connector/connector_token`): ES256,
-`aud` = this deployment, at most 300 s, optionally `agent_id`,
-`agent_session_id` and `routine_id` (the audit records agent, routine and
-`jti`); Macro session and API tokens are refused. To rotate: add the new
-`{kid, pem}` to `CONNECTOR_TOKEN_PUBLIC_KEYS`, switch the signer, then drop
-the old key.
 
 Tuning, with defaults: `DATABASE_MAX_CONNECTIONS` 10,
 `REFRESH_LOCK_MAX_CONNECTIONS` 20 (the lock's own pool: one per connection
@@ -76,10 +68,8 @@ The public origin is `http://localhost:<public port>` (overriding
 the port in use. The private API wants a connector token on every route but
 `/health`; the script makes a local key pair once
 (`~/.local/state/connector-local/token/`, `connector keygen`), sets
-`CONNECTOR_TOKEN_PUBLIC_KEYS` to its public half and the issuer and audience
-to Macro's local ones (`local`, `connector-service-local`), and prints a
-`connector mint-token` command (a token lives at most 300 s; mint one per
-use).
+`CONNECTOR_TOKEN_*` to it and prints a `connector mint-token` command (a
+token lives at most 300 s; mint one per use).
 
 Secrets: `--secrets <file>` (default `secrets.example.json`). A plain JSON
 file must be outside the repository. A SOPS-encrypted one (any file with a

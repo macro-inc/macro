@@ -45,10 +45,7 @@ fn router(connected: &Arc<Mutex<Vec<ConnectorChange>>>) -> Router {
     });
 
     callbacks_router(CallbacksState::new(sign_ins).with_connected_hook(hook))
-        .merge(pipedream_webhook_router(SECRET.to_owned()))
 }
-
-const SECRET: &str = "s3cret";
 
 async fn get(router: Router, uri: &str) -> (StatusCode, String) {
     let response = router
@@ -169,33 +166,4 @@ async fn the_consent_page_says_whether_it_connected() {
     assert!(page.contains("Connected."));
     assert_eq!(failed, StatusCode::OK);
     assert!(failure.contains("did not finish"));
-}
-
-async fn post_webhook(uri: &str) -> StatusCode {
-    router(&Arc::default())
-        .oneshot(
-            Request::post(uri)
-                .header("content-type", "application/json")
-                .body(Body::from(r#"{"event":"CONNECTION_SUCCESS"}"#))
-                .unwrap(),
-        )
-        .await
-        .unwrap()
-        .status()
-}
-
-#[tokio::test]
-async fn the_webhook_checks_its_secret() {
-    assert_eq!(
-        post_webhook("/pipedream/mcp/webhook").await,
-        StatusCode::UNAUTHORIZED
-    );
-    assert_eq!(
-        post_webhook("/pipedream/mcp/webhook?secret=wrong").await,
-        StatusCode::UNAUTHORIZED
-    );
-    assert_eq!(
-        post_webhook("/pipedream/mcp/webhook?secret=s3cret").await,
-        StatusCode::NO_CONTENT
-    );
 }

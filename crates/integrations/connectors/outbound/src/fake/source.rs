@@ -55,6 +55,10 @@ pub(crate) struct FakeRow {
     /// The vendor account its credential is for, as `credential_identity`
     /// reports it.
     pub(crate) account: String,
+    /// Whether its API names its vendor account and carries raw bodies, as
+    /// the connector service's does; a test turns it off to see a caller
+    /// refuse an API that does neither.
+    pub(crate) names_account: bool,
 }
 
 /// Answers an API call from what it asks for, as a model of a vendor API.
@@ -89,6 +93,7 @@ impl FakeRow {
             in_turn: Arc::default(),
             responder: None,
             account: DEFAULT_ACCOUNT.to_owned(),
+            names_account: true,
         }
     }
 }
@@ -144,10 +149,8 @@ impl FakeSource {
                 response: row.response.clone(),
                 in_turn: row.in_turn.clone(),
                 responder: row.responder.clone(),
-                // Macro Connect names no credential, as `ConnectApp` does not.
-                account: (row.source != SourceKind::ConnectorService).then(|| row.account.clone()),
-                // Nor does it carry raw bodies.
-                downloads: row.source != SourceKind::ConnectorService,
+                account: row.names_account.then(|| row.account.clone()),
+                downloads: row.names_account,
                 store: self.store.clone(),
             }) as Arc<dyn ApiConnection>
         });
@@ -162,12 +165,6 @@ impl FakeSource {
             mcp: Some(Arc::new(FakeMcp {
                 name: row.name.clone(),
                 tools: row.tools.clone(),
-                scope: match (&row.source, &row.key) {
-                    (SourceKind::Pipedream, ConnectorKey::App(app)) => {
-                        Some((row.user.clone(), app.clone()))
-                    }
-                    _ => None,
-                },
             })),
             api,
         }
@@ -197,10 +194,6 @@ impl FakeSource {
         change(row);
 
         Ok(())
-    }
-
-    fn is_hosted(kind: SourceKind) -> bool {
-        matches!(kind, SourceKind::Pipedream | SourceKind::ConnectorService)
     }
 }
 
@@ -247,26 +240,6 @@ impl Source<McpServer> for FakeSource {
             .collect())
     }
 
-    /// Pipedream addresses a user by id and app alone, as the real one
-    /// does; no other source can reach an app without the user's
-    /// connection.
-    async fn address_unconnected(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        app: &ConnectorId,
-    ) -> Result<Option<Upstream>, rootcause::Report> {
-        if self.kind != SourceKind::Pipedream {
-            return Ok(None);
-        }
-        let mcp = FakeMcp {
-            name: app.to_string(),
-            tools: Vec::new(),
-            scope: Some((user.clone(), app.clone())),
-        };
-
-        mcp.upstream().await.map(Some)
-    }
-
     async fn start_connect(
         &self,
         _user: &MacroUserIdStr<'static>,
@@ -298,18 +271,11 @@ impl Source<McpServer> for FakeSource {
             return Err(rootcause::Report::new(SourceRefusal::Unsupported(key)).into_dynamic());
         };
 
-        // Pipedream and Connect share one table keyed by user and app, so
-        // connecting through one replaces the other's row.
+        // Connecting again replaces the user's row for the app here.
         let mut store = lock(&self.store);
-        store.rows.retain(|row| {
-            let same_slot = row.user == *user && row.key == key;
-            let replaced = if Self::is_hosted(self.kind) {
-                Self::is_hosted(row.source)
-            } else {
-                row.source == self.kind
-            };
-            !(same_slot && replaced)
-        });
+        store
+            .rows
+            .retain(|row| !(self.is_mine(row, user) && row.key == key));
         let row = FakeRow::new(user.clone(), self.kind, key, surfaces.api());
         store.rows.push(row.clone());
 
@@ -399,15 +365,7 @@ impl ServerDirectory<McpServer> for FakeSource {
 struct FakeMcp {
     name: String,
     tools: Vec<String>,
-    /// For a Pipedream row, the user and app its upstream is scoped to,
-    /// stamped as Pipedream's own scoping headers.
-    scope: Option<(MacroUserIdStr<'static>, ConnectorId)>,
 }
-
-/// Pipedream's header naming whose account a call spends.
-const PIPEDREAM_USER_HEADER: &str = "x-pd-external-user-id";
-/// Pipedream's header naming the app a call is to.
-const PIPEDREAM_APP_HEADER: &str = "x-pd-app-slug";
 
 #[async_trait::async_trait]
 impl McpConnection<McpServer> for FakeMcp {
@@ -434,16 +392,11 @@ impl McpConnection<McpServer> for FakeMcp {
             .map_err(|error| rootcause::report!("{error}"))?;
         url.query_pairs_mut().append_pair("server", &self.name);
 
-        let mut headers = http::HeaderMap::new();
-        if let Some((user, app)) = &self.scope {
-            let value = |text: &str| {
-                http::HeaderValue::from_str(text).map_err(|error| rootcause::report!("{error}"))
-            };
-            headers.insert(PIPEDREAM_USER_HEADER, value(user.as_ref())?);
-            headers.insert(PIPEDREAM_APP_HEADER, value(app.as_str())?);
-        }
-
-        Ok(Upstream::new(url, Some("fake-token".to_owned()), headers))
+        Ok(Upstream::new(
+            url,
+            Some("fake-token".to_owned()),
+            http::HeaderMap::new(),
+        ))
     }
 }
 

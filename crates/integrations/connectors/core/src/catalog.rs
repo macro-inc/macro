@@ -1,5 +1,5 @@
 //! App identity: the slug aliases (rule 4), the overlay lookup that decides
-//! when a native server is an app (rule 5), and which apps Macro Connect
+//! when a native server is an app (rule 5), and which apps the connector service
 //! serves.
 
 use crate::models::{ConnectorId, ServerUrl, Surfaces};
@@ -11,7 +11,7 @@ mod test;
 /// GitHub's slug, the app the Macro account link connects.
 pub(crate) const GITHUB_SLUG: &str = "github";
 
-/// Pipedream slugs that name the same app as another slug, with the slug
+/// App slugs that name the same app as another slug, with the slug
 /// they fold to.
 const ALIASES: &[(&str, &str)] = &[("slack_v2", "slack")];
 
@@ -73,22 +73,22 @@ impl Overlays {
     }
 }
 
-/// The apps Macro Connect serves, with the surfaces its catalog lists for
-/// each. An app missing here is one Connect does not support.
+/// The apps the connector service lists, with the surfaces its catalog
+/// gives each. An app missing here is one the service does not list.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ServiceSupport {
     apps: HashMap<ConnectorId, Surfaces>,
 }
 
 impl ServiceSupport {
-    /// Connect's catalog, as far as it is known.
+    /// The service's catalog, as far as it is known.
     pub(crate) fn new(entries: impl IntoIterator<Item = (ConnectorId, Surfaces)>) -> Self {
         Self {
             apps: entries.into_iter().collect(),
         }
     }
 
-    /// What Connect provides for `app`, or `None` when it does not serve it.
+    /// What the service provides for `app`, or `None` when it does not list it.
     pub(crate) fn surfaces(&self, app: &ConnectorId) -> Option<Surfaces> {
         self.apps.get(app).copied()
     }

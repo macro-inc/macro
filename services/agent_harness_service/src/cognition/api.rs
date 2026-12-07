@@ -186,11 +186,10 @@ fn api_router(api_context: ApiContext) -> Router {
         ))
         .with_state(api_context.clone());
 
-    // Authorization servers, Macro Connect and Pipedream call these
-    // themselves, at paths registered with them, so they sit outside the
-    // authenticated router. Pipedream's webhook is guarded by the secret
-    // baked into the configured `webhook_uri`; unset, it is not mounted.
-    let app = Router::new()
+    // Authorization servers and Macro Connect call these themselves, at
+    // paths registered with them, so they sit outside the authenticated
+    // router.
+    Router::new()
         .nest("/{version}", internal_router.clone())
         .merge(internal_router)
         .merge(connectors_inbound::callbacks::callbacks_router(
@@ -198,12 +197,5 @@ fn api_router(api_context: ApiContext) -> Router {
         ))
         .merge(granola_sync_inbound::webhook_router(
             api_context.granola_sync.clone(),
-        ));
-
-    match api_context.config.pipedream_webhook_secret.value() {
-        Some(secret) => app.merge(connectors_inbound::callbacks::pipedream_webhook_router(
-            secret.to_owned(),
-        )),
-        None => app,
-    }
+        ))
 }

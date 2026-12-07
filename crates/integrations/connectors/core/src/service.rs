@@ -53,11 +53,7 @@ pub trait McpConnectionsService: Send + Sync + 'static {
     ) -> impl Future<Output = Self::Tools> + Send;
 
     /// The upstream call for the sandbox proxy. Takes proof the session may
-    /// reach it. For an app the user cannot use yet
-    /// ([`McpConnections::permit_unconnected`]), the upstream its counted
-    /// source addresses them at without a connection, which lists tools but
-    /// must not be sent a call; [`ConnectorsError::NotFound`] when that
-    /// source cannot address them.
+    /// reach a connection the user can use.
     fn upstream(
         &self,
         permitted: Permitted<'_, Self::Server>,
@@ -77,7 +73,7 @@ pub trait ApiConnectionsService: Send + Sync + 'static {
     /// this, and stops the sync of anyone left out, so the answer never
     /// leaves out a user it could not resolve: the call fails instead, and
     /// the caller retries. Only a source that lists the user as holding the
-    /// app (or the flag, or Connect's catalog) can fail it; any other source
+    /// app (or the flag, or the connector service's catalog) can fail it; any other source
     /// being down does not.
     fn holders(&self, app: &ConnectorId) -> impl Future<Output = Result<Vec<ApiHandle>>> + Send;
 
@@ -230,14 +226,14 @@ impl<O: OverlayCatalog> ReadOverlays for O {
 }
 
 /// What to do when part of a user's answer cannot be read: one source's
-/// listing, or Connect's catalog.
+/// listing, or the connector service's catalog.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SourceOutage<'a> {
     /// Answer without what is down. Safe for tool loading: leaving a source
     /// out only removes connections, and the rules never count a connection
-    /// from a source other than the one they name. Connect's catalog being
-    /// unreachable answers as if the Connect rollout were off, as a failed
-    /// flag read does (rule 9): Connect's connections are left out and the
+    /// from a source other than the one they name. The connector service's
+    /// catalog being unreachable answers as if its rollout were off, as a
+    /// failed flag read does (rule 9): its connections are left out and the
     /// rest count as they would without it.
     Skip,
     /// Fail the call: a listing or API lookup must not report "not
@@ -245,7 +241,7 @@ enum SourceOutage<'a> {
     Fail,
     /// Resolving a candidate from [`ApiConnectionsService::holders`], which
     /// the named sources listed as holding the app: fail when one of them
-    /// cannot list, or when the flag or Connect's catalog cannot be read,
+    /// cannot list, or when the flag or the service's catalog cannot be read,
     /// since any of those can change which connection counts. Answer
     /// without any other source: by its own holder listing it holds no
     /// enabled connection to the app, so leaving it out changes nothing.
@@ -267,7 +263,7 @@ impl SourceOutage<'_> {
 struct Snapshot<Server> {
     service_flag: ConnectorServiceFlag,
     overlays: Overlays,
-    connect: ServiceSupport,
+    service: ServiceSupport,
     connections: Vec<SourceConnection<Server>>,
 }
 
@@ -277,7 +273,7 @@ impl<Server> Snapshot<Server> {
             user,
             self.service_flag,
             &self.overlays,
-            &self.connect,
+            &self.service,
             self.connections.clone(),
         )
     }
@@ -316,7 +312,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
     }
 
     /// The flag, the overlay table, every source's connections, and what
-    /// Connect serves among the apps they are to.
+    /// the connector service lists among the apps they are to.
     async fn snapshot(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -344,14 +340,14 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         };
         let overlays = overlays?;
         let mut connections = connections?;
-        let connect = match self
-            .connect_support(service_flag, &overlays, &connections)
+        let service = match self
+            .service_support(service_flag, &overlays, &connections)
             .await
         {
-            Ok(connect) => connect,
+            Ok(service) => service,
             Err(error) if outage == SourceOutage::Skip => {
-                tracing::warn!(error = ?error, "could not read Connect's catalog; answering as if the Connect rollout were off");
-                tracing::Span::current().record("connect_catalog_down", true);
+                tracing::warn!(error = ?error, "could not read the connector service's catalog; answering as if its rollout were off");
+                tracing::Span::current().record("service_catalog_down", true);
                 connections.retain(|connection| connection.source != SourceKind::ConnectorService);
                 ServiceSupport::default()
             }
@@ -361,7 +357,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         Ok(Snapshot {
             service_flag,
             overlays,
-            connect,
+            service,
             connections,
         })
     }
@@ -399,15 +395,15 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         Ok(connections)
     }
 
-    /// What Connect serves among the apps `connections` are to. Only asked
-    /// with the flag on: off, no Connect connection counts.
-    async fn connect_support(
+    /// What the connector service lists among the apps `connections` are
+    /// to. Only asked with the flag on: off, none of its connections counts.
+    async fn service_support(
         &self,
         service_flag: ConnectorServiceFlag,
         overlays: &Overlays,
         connections: &[SourceConnection<Runtime::Server>],
     ) -> Result<ServiceSupport> {
-        let (ConnectorServiceFlag::On, Some(connect)) =
+        let (ConnectorServiceFlag::On, Some(service)) =
             (service_flag, self.source(SourceKind::ConnectorService))
         else {
             return Ok(ServiceSupport::default());
@@ -422,7 +418,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
             })
             .collect();
         let answers = futures::future::join_all(apps.into_iter().map(|app| async move {
-            let surfaces = connect.supports(&app).await?;
+            let surfaces = service.supports(&app).await?;
             Ok::<_, rootcause::Report>(surfaces.map(|surfaces| (app, surfaces)))
         }))
         .await;
@@ -450,17 +446,18 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         let service_flag = ConnectorServiceFlag::from_read(service_flag);
         let overlays = overlays?;
 
-        let mut connect = ServiceSupport::default();
+        let mut service = ServiceSupport::default();
         if let (ConnectorServiceFlag::On, Some(source)) =
             (service_flag, self.source(SourceKind::ConnectorService))
             && let Some(surfaces) = source.supports(app).await?
         {
-            connect = ServiceSupport::new([(app.clone(), surfaces)]);
+            service = ServiceSupport::new([(app.clone(), surfaces)]);
         }
 
-        let kind = resolve::counted_source(app, service_flag, &overlays, &connect);
-        let source = self
-            .source(kind)
+        // No source counts for the app, or the one that does is not
+        // configured in this process: the app is not available.
+        let (kind, source) = resolve::counted_source(app, service_flag, &overlays, &service)
+            .and_then(|kind| Some((kind, self.source(kind)?)))
             .ok_or_else(|| ConnectorsError::UnknownApp(app.clone()))?;
         let key = match (kind, overlays.server_of(app)) {
             (SourceKind::Native, Some(server)) => ConnectorKey::Server(server.clone()),
@@ -468,26 +465,6 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         };
 
         Ok((source, key))
-    }
-
-    /// The upstream an app's counted source addresses a user at who holds
-    /// no usable connection to it, or [`ConnectorsError::NotFound`] when that
-    /// source cannot.
-    async fn address_unconnected(
-        &self,
-        permitted: &Permitted<'_, Runtime::Server>,
-    ) -> Result<Upstream> {
-        let key = permitted.key();
-        let ConnectorKey::App(app) = key else {
-            return Err(ConnectorsError::NotFound(key.clone()));
-        };
-        let user = permitted.user();
-        let (source, _) = self.designated(user, app).await?;
-        source
-            .address_unconnected(user, app)
-            .await
-            .map_err(refusal_error)?
-            .ok_or_else(|| ConnectorsError::NotFound(key.clone()))
     }
 
     /// Every connection the user holds that is to `key`, each with the
@@ -585,16 +562,15 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
                     app,
                     snapshot.service_flag,
                     &snapshot.overlays,
-                    &snapshot.connect,
+                    &snapshot.service,
                 );
                 let surfaces = match counted {
-                    SourceKind::ConnectorService => {
-                        snapshot.connect.surfaces(app).unwrap_or_default()
+                    Some(SourceKind::ConnectorService) => {
+                        snapshot.service.surfaces(app).unwrap_or_default()
                     }
-                    SourceKind::Pipedream => Surfaces::new(true, true)
-                        .naming_account(true)
-                        .downloading(true),
-                    SourceKind::Native | SourceKind::GithubLink => Surfaces::new(true, false),
+                    Some(SourceKind::Native | SourceKind::GithubLink) => Surfaces::new(true, false),
+                    // No source serves the app: nothing to connect it with.
+                    None => Surfaces::default(),
                 };
                 listed.insert(
                     key.clone(),
@@ -636,7 +612,7 @@ impl<Runtime: McpRuntime> McpConnectionsService for Connectors<Runtime> {
     type Server = Runtime::Server;
     type Tools = Runtime::Tools;
 
-    #[tracing::instrument(name = "connectors.mcp_connections", skip_all, err, fields(connections = tracing::field::Empty, connect_catalog_down = tracing::field::Empty))]
+    #[tracing::instrument(name = "connectors.mcp_connections", skip_all, err, fields(connections = tracing::field::Empty, service_catalog_down = tracing::field::Empty))]
     async fn connections(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -648,7 +624,7 @@ impl<Runtime: McpRuntime> McpConnectionsService for Connectors<Runtime> {
         Ok(connections)
     }
 
-    #[tracing::instrument(name = "connectors.mcp_connections_to", skip_all, err, fields(?sought, connections = tracing::field::Empty, connect_catalog_down = tracing::field::Empty))]
+    #[tracing::instrument(name = "connectors.mcp_connections_to", skip_all, err, fields(?sought, connections = tracing::field::Empty, service_catalog_down = tracing::field::Empty))]
     async fn connections_to(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -691,10 +667,12 @@ impl<Runtime: McpRuntime> McpConnectionsService for Connectors<Runtime> {
 
     #[tracing::instrument(name = "connectors.upstream", skip_all, err, fields(connector = %permitted.key()))]
     async fn upstream(&self, permitted: Permitted<'_, Runtime::Server>) -> Result<Upstream> {
-        match permitted.handle() {
-            Some(handle) => handle.connection().upstream().await.map_err(refusal_error),
-            None => self.address_unconnected(&permitted).await,
-        }
+        permitted
+            .handle()
+            .connection()
+            .upstream()
+            .await
+            .map_err(refusal_error)
     }
 }
 
@@ -830,15 +808,7 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
                     .ok_or_else(|| ConnectorsError::NotFound(key.clone()))?;
                 (native, key.clone())
             }
-            ConnectorKey::App(app) => {
-                let (source, source_key) = self.designated(user, app).await?;
-                // Pipedream's directory is its own: an app it does not list
-                // cannot be connected through it.
-                if source.kind() == SourceKind::Pipedream && source.supports(app).await?.is_none() {
-                    return Err(ConnectorsError::UnknownApp(app.clone()));
-                }
-                (source, source_key)
-            }
+            ConnectorKey::App(app) => self.designated(user, app).await?,
         };
         if connecting == ConnectingFor::ManagedAccount && source.kind().signed_in_account_only() {
             return Err(ConnectorsError::SignedInAccountOnly(key));

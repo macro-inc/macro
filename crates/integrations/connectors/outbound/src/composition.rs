@@ -6,11 +6,11 @@
 //! Call one of them once per process, at startup: the flag's cache, the
 //! overlay table's cache and Connect's catalog cache live in what it builds.
 
-use crate::app_directory::{HostedAppDirectory, NoAppDirectory};
+use crate::app_directory::NoAppDirectory;
 use crate::github_link::GithubLinkSource;
 use crate::github_link::auth_service::AuthServiceGithubLink;
 use crate::guarded_http::{AddressPolicy, McpHttp};
-use crate::hosted_connections::{HostedRepo, Provider, RevokeGrant};
+use crate::hosted_connections::{HostedRepo, Provider};
 use crate::macro_connect::{ConnectSource, ConnectVendorClient};
 use crate::mcp_runtime::RmcpRuntime;
 use crate::native::oauth::OAuthService;
@@ -19,8 +19,6 @@ use crate::native::redis_state_store::RedisOAuthStateStore;
 use crate::native::sign_in::OAuthSignIn;
 use crate::native::source::NativeSource;
 use crate::overlays::PgOverlayCatalog;
-use crate::pipedream::api::PipedreamClient;
-use crate::pipedream::source::PipedreamSource;
 use crate::rollout_flag::CachedConnectorServiceFlag;
 use authentication_service_client::AuthServiceClient;
 use connectors_core::catalog::Overlays;
@@ -30,7 +28,6 @@ use feature_flags_outbound::posthog::PostHogFeatureFlags;
 use macro_env::Environment;
 use mcp_toolset::McpServer;
 use rootcause::Report;
-use rootcause::compat::IntoRootcause as _;
 use sqlx::PgPool;
 use std::sync::Arc;
 use std::time::Duration;
@@ -54,10 +51,6 @@ pub use crate::macro_connect::ConnectConfig;
 pub use crate::native::models::{AesKey, OAuthClientMetadata};
 #[cfg(feature = "providers")]
 pub use crate::native::provider_registry::PreRegisteredProviders;
-pub use crate::pipedream::api::{
-    DEFAULT_API_URL as PIPEDREAM_DEFAULT_API_URL, DEFAULT_MCP_URL as PIPEDREAM_DEFAULT_MCP_URL,
-    PipedreamConfig,
-};
 
 /// How long one read of the rollout flag may take before it counts as off.
 const FLAG_READ_TIMEOUT: Duration = Duration::from_secs(3);
@@ -77,22 +70,11 @@ pub struct ConnectorsConfig {
     /// registering one on the fly.
     #[cfg(feature = "providers")]
     pub mcp_pre_registered: PreRegisteredProviders,
-    /// Pipedream, when this process has its credentials.
-    pub pipedream: Option<PipedreamSettings>,
     /// Macro Connect, when this process has its key.
     pub connect: Option<ConnectConfig>,
     /// The flag provider, when this process has its key. Without one,
     /// nobody is on Macro Connect.
     pub feature_flags: Option<FeatureFlagsConfig>,
-}
-
-/// Pipedream's client settings, and where it reports connect-flow outcomes.
-pub struct PipedreamSettings {
-    /// The client.
-    pub client: PipedreamConfig,
-    /// The webhook Pipedream posts connect-flow outcomes to, when this
-    /// process serves one.
-    pub webhook_uri: Option<String>,
 }
 
 /// The PostHog project the rollout flag is read from.
@@ -125,8 +107,8 @@ pub struct Composed {
 /// The connection services over every source this process is configured
 /// for.
 ///
-/// Native servers and the GitHub link are always on; Pipedream and Macro
-/// Connect only with their credentials.
+/// Native servers and the GitHub link are always on; Macro Connect only with
+/// its key.
 pub fn build(
     config: ConnectorsConfig,
     pool: PgPool,
@@ -138,8 +120,8 @@ pub fn build(
 
 /// [`build`], with the catalog and the server sign-ins the routes need.
 ///
-/// The catalog is Pipedream's directory, whatever source a user connects an
-/// app through; without Pipedream it is empty.
+/// The catalog's directory is empty until the connector service's catalog
+/// takes its place; overlaid apps and GitHub are connectable all the same.
 pub fn compose(
     config: ConnectorsConfig,
     pool: PgPool,
@@ -170,19 +152,6 @@ pub fn compose(
         &config.app_origin,
     )?;
 
-    // Pipedream and Connect share one table keyed by user and app, so each
-    // revokes the other's grant when a connection through it replaces one.
-    let pipedream = match config.pipedream {
-        Some(settings) => {
-            let client = PipedreamClient::new(settings.client).into_rootcause()?;
-            let client = match settings.webhook_uri {
-                Some(uri) => client.with_webhook_uri(uri),
-                None => client,
-            };
-            Some(Arc::new(client))
-        }
-        None => None,
-    };
     let connect = config
         .connect
         .map(ConnectVendorClient::new)
@@ -190,24 +159,11 @@ pub fn compose(
         .map(Arc::new);
 
     let mut sources: Vec<Arc<dyn Source<McpServer>>> = vec![native.clone(), Arc::new(github)];
-    if let Some(client) = &pipedream {
-        let connect_grants = connect
-            .clone()
-            .map(|connect| connect as Arc<dyn RevokeGrant>);
-        sources.push(Arc::new(PipedreamSource::new(
-            client.clone(),
-            HostedRepo::new(pool.clone(), Provider::Pipedream),
-            connect_grants,
-        )));
-    }
     if let Some(vendor) = connect {
-        let pipedream_grants = pipedream
-            .clone()
-            .map(|client| client as Arc<dyn RevokeGrant>);
         sources.push(Arc::new(ConnectSource::new(
             vendor,
             HostedRepo::new(pool.clone(), Provider::Connect),
-            pipedream_grants,
+            None,
         )));
     }
 
@@ -223,10 +179,7 @@ pub fn compose(
         })
         .transpose()?;
 
-    let directory: Arc<dyn AppDirectory> = match &pipedream {
-        Some(client) => Arc::new(HostedAppDirectory::new(client.clone())),
-        None => Arc::new(NoAppDirectory),
-    };
+    let directory: Arc<dyn AppDirectory> = Arc::new(NoAppDirectory);
 
     let overlays = SharedOverlays(Arc::new(PgOverlayCatalog::new(pool)));
     let connectors = Connectors::new(

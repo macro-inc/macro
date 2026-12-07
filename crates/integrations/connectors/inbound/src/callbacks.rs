@@ -1,11 +1,10 @@
 //! The public routes vendors and authorization servers call: the OAuth
 //! callback and client metadata document for servers signed in to by URL,
-//! Macro Connect's consent page, and Pipedream's webhook.
+//! and Macro Connect's consent page.
 //!
 //! Their paths are registered with third parties, so they never change.
 //! None is authenticated as a user: the OAuth callback trusts only its
-//! one-time state, the consent page records nothing, and the webhook checks
-//! a shared secret.
+//! one-time state, and the consent page records nothing.
 
 use crate::{ConnectorHook, fire};
 use axum::{
@@ -13,7 +12,7 @@ use axum::{
     extract::{Query, State},
     http::StatusCode,
     response::{Html, IntoResponse},
-    routing::{get, post},
+    routing::get,
 };
 use connectors_core::sign_in::ServerSignInService;
 use model_error_response::ErrorResponse;
@@ -30,8 +29,6 @@ pub const OAUTH_CALLBACK_PATH: &str = "/mcp/servers/auth/callback";
 pub const CLIENT_METADATA_PATH: &str = "/mcp/servers/auth/client-metadata";
 /// The page Macro Connect sends the browser to after consent.
 pub const CONSENT_CALLBACK_PATH: &str = "/pipedream/mcp/connect/callback";
-/// Where Pipedream posts connect-flow outcomes.
-pub const WEBHOOK_PATH: &str = "/pipedream/mcp/webhook";
 
 /// What the callback routes run on.
 pub struct CallbacksState<G> {
@@ -76,22 +73,6 @@ where
         .route(CLIENT_METADATA_PATH, get(client_metadata::<G>))
         .route(CONSENT_CALLBACK_PATH, get(consent_callback))
         .with_state(state)
-}
-
-/// Pipedream's webhook. Mount outside authentication, and only when the
-/// shared secret in the configured webhook URI is set.
-///
-/// Pipedream posts connect-flow outcomes here, including the failures inside
-/// its hosted dialog that never reach an authenticated route of ours.
-pub fn pipedream_webhook_router<Global>(secret: String) -> Router<Global>
-where
-    Global: Send + Sync,
-{
-    Router::new()
-        .route(WEBHOOK_PATH, post(pipedream_webhook))
-        .with_state(WebhookState {
-            secret: Arc::from(secret),
-        })
 }
 
 /// Query parameters on the OAuth callback redirect.
@@ -237,66 +218,4 @@ async fn consent_callback(Query(query): Query<ConsentCallbackQuery>) -> Html<&'s
         Some("connected") => CONSENT_CONNECTED,
         _ => CONSENT_FAILED,
     })
-}
-
-/// The webhook's shared secret.
-#[derive(Clone)]
-struct WebhookState {
-    secret: Arc<str>,
-}
-
-/// The secret the configured webhook URI carries.
-#[derive(Debug, Deserialize)]
-struct WebhookQuery {
-    secret: Option<String>,
-}
-
-/// Log a connect-flow outcome Pipedream reports.
-///
-/// The body is raw JSON on purpose: its shape is Pipedream's to change, and
-/// an endpoint whose job is telling us why connections fail must not start
-/// refusing events the day they add a field. Only opaque ids, the app and
-/// Pipedream's error text are logged: the payload also carries the connect
-/// token and the account's name, which are personal data.
-#[tracing::instrument(skip_all)]
-async fn pipedream_webhook(
-    State(state): State<WebhookState>,
-    Query(query): Query<WebhookQuery>,
-    Json(payload): Json<serde_json::Value>,
-) -> StatusCode {
-    if query.secret.as_deref() != Some(state.secret.as_ref()) {
-        // Anyone can reach this route, so the payload stays out of the log.
-        tracing::warn!("rejected Pipedream webhook with a bad or missing secret");
-        return StatusCode::UNAUTHORIZED;
-    }
-
-    let str_at = |pointer: &str| payload.pointer(pointer).and_then(serde_json::Value::as_str);
-    let event = str_at("/event");
-    let error = str_at("/error");
-    let account_id = str_at("/account/id");
-    let app_slug = str_at("/account/app/name_slug");
-    let connect_session_id = payload.get("connect_session_id").map(ToString::to_string);
-    let failed =
-        error.is_some() || event.is_some_and(|event| event.to_ascii_uppercase().contains("ERROR"));
-
-    if failed {
-        tracing::warn!(
-            event,
-            error,
-            account_id,
-            connector.app_slug = app_slug,
-            connect_session_id,
-            "Pipedream connect flow failed"
-        );
-    } else {
-        tracing::info!(
-            event,
-            account_id,
-            connector.app_slug = app_slug,
-            connect_session_id,
-            "Pipedream connect flow event"
-        );
-    }
-
-    StatusCode::NO_CONTENT
 }

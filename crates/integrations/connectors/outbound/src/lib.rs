@@ -42,7 +42,5 @@ pub mod mcp_runtime;
 pub(crate) mod native;
 /// The overlay table, for the domain's catalog.
 pub(crate) mod overlays;
-/// Pipedream as a source of connections.
-pub(crate) mod pipedream;
 /// The Macro Connect rollout flag, read through a per-user cache.
 pub mod rollout_flag;

@@ -22,7 +22,7 @@ use connectors_core::ports::{
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
 use source::{FakeRow, FakeSource, FakeStore, SharedStore, lock};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 pub use source::{ApiCall, Responder};
@@ -54,6 +54,7 @@ pub struct FakeConnection {
     in_turn: Vec<ApiBytesResponse>,
     responder: Option<Responder>,
     account: String,
+    names_account: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -64,9 +65,10 @@ enum FakeKey {
 
 impl FakeConnection {
     /// A connection to the catalog app `slug`, held in whichever source the
-    /// rules count for its user: Connect for a flagged user when Connect
-    /// serves it, the account link for GitHub, the native server for an
-    /// overlaid app, and Pipedream (with API access) for any other.
+    /// rules count for its user: the connector service where it lists the
+    /// app, the account link for GitHub, the native server for an overlaid
+    /// app. Any other app is added to the service's catalog with API access
+    /// and held there, so it counts while the user's rollout is on.
     pub fn app(slug: &str) -> Self {
         Self::new(FakeKey::App(slug.to_owned()))
     }
@@ -87,6 +89,7 @@ impl FakeConnection {
             in_turn: Vec::new(),
             responder: None,
             account: source::DEFAULT_ACCOUNT.to_owned(),
+            names_account: true,
         }
     }
 
@@ -139,6 +142,13 @@ impl FakeConnection {
         self
     }
 
+    /// Its API names no vendor account and cannot download file contents:
+    /// for a test of a caller that must refuse such a connection.
+    pub fn naming_no_account(mut self) -> Self {
+        self.names_account = false;
+        self
+    }
+
     /// Answer each API call from the call itself, after any
     /// [`answering_in_turn`](Self::answering_in_turn) responses: for a
     /// stateful model of a vendor API that reads the request's paging,
@@ -184,8 +194,7 @@ impl FakeAccounts {
 #[derive(Default)]
 pub struct FakeConnectors {
     store: SharedStore,
-    pipedream_apps: HashSet<ConnectorId>,
-    connect_apps: HashMap<ConnectorId, Surfaces>,
+    service_apps: HashMap<ConnectorId, Surfaces>,
     overlays: Vec<(ConnectorId, ServerUrl)>,
     flags: HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
     held: Vec<(MacroUserIdStr<'static>, FakeConnection)>,
@@ -193,20 +202,20 @@ pub struct FakeConnectors {
 }
 
 impl FakeConnectors {
-    /// No apps, no connections, nobody flagged.
+    /// No apps, no connections, the connector service's rollout on for
+    /// everyone.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// `slug` is in Pipedream's directory.
-    pub fn with_catalog_app(mut self, slug: &str) -> Self {
-        self.pipedream_apps.insert(app(slug));
-        self
+    /// The connector service lists `slug`, with MCP and API access.
+    pub fn with_catalog_app(self, slug: &str) -> Self {
+        self.with_service_app(slug, true)
     }
 
-    /// Macro Connect serves `slug`, with API access when `api`.
+    /// The connector service lists `slug`, with API access when `api`.
     pub fn with_service_app(mut self, slug: &str, api: bool) -> Self {
-        self.connect_apps
+        self.service_apps
             .insert(app(slug), Surfaces::new(true, api));
         self
     }
@@ -217,9 +226,17 @@ impl FakeConnectors {
         self
     }
 
-    /// The Macro Connect rollout is on for `user`.
+    /// The connector service's rollout is on for `user`, as it is for
+    /// everyone unless set otherwise.
     pub fn with_connector_service_on(mut self, user: &MacroUserIdStr<'static>) -> Self {
         self.flags.insert(user.clone(), Ok(true));
+        self
+    }
+
+    /// The connector service's rollout is off for `user`: only native
+    /// servers and the GitHub link count for them.
+    pub fn with_connector_service_off(mut self, user: &MacroUserIdStr<'static>) -> Self {
+        self.flags.insert(user.clone(), Ok(false));
         self
     }
 
@@ -255,11 +272,11 @@ impl FakeConnectors {
     /// On a slug or URL that does not parse: a test set-up mistake.
     pub fn build(&self) -> Connectors {
         let overlays = Overlays::new(self.overlays.clone());
-        let mut pipedream_apps = self.pipedream_apps.clone();
+        let mut service_apps = self.service_apps.clone();
         let rows = self
             .held
             .iter()
-            .map(|(user, connection)| self.row(user, connection, &mut pipedream_apps))
+            .map(|(user, connection)| self.row(user, connection, &mut service_apps))
             .collect();
         *lock(&self.store) = FakeStore {
             rows,
@@ -273,26 +290,11 @@ impl FakeConnectors {
             supported,
             overlays: overlays.clone(),
         };
-        let pipedream_supported = pipedream_apps
-            .into_iter()
-            .map(|app| {
-                (
-                    app,
-                    Surfaces::new(true, true)
-                        .naming_account(true)
-                        .downloading(true),
-                )
-            })
-            .collect();
         let github_supported = HashMap::from([(ConnectorId::github(), Surfaces::new(true, false))]);
         let sources: Vec<Arc<dyn Source<McpServer>>> = vec![
             Arc::new(source(SourceKind::Native, HashMap::new())),
             Arc::new(source(SourceKind::GithubLink, github_supported)),
-            Arc::new(source(SourceKind::Pipedream, pipedream_supported)),
-            Arc::new(source(
-                SourceKind::ConnectorService,
-                self.connect_apps.clone(),
-            )),
+            Arc::new(source(SourceKind::ConnectorService, service_apps)),
         ];
         let servers = Arc::new(source(SourceKind::Native, HashMap::new()));
 
@@ -330,9 +332,9 @@ impl FakeConnectors {
         &self,
         user: &MacroUserIdStr<'static>,
         connection: &FakeConnection,
-        pipedream_apps: &mut HashSet<ConnectorId>,
+        service_apps: &mut HashMap<ConnectorId, Surfaces>,
     ) -> FakeRow {
-        let flagged = matches!(self.flags.get(user), Some(Ok(true)));
+        let flagged = matches!(self.flags.get(user), None | Some(Ok(true)));
         let (source, key, api) = match &connection.key {
             FakeKey::Server(url) => (
                 SourceKind::Native,
@@ -343,7 +345,7 @@ impl FakeConnectors {
                 let app = app(slug);
                 let overlay = self.overlays.iter().find(|(overlaid, _)| *overlaid == app);
                 match (
-                    flagged.then(|| self.connect_apps.get(&app)).flatten(),
+                    flagged.then(|| self.service_apps.get(&app)).flatten(),
                     overlay,
                 ) {
                     (Some(surfaces), _) => (
@@ -358,8 +360,11 @@ impl FakeConnectors {
                         (SourceKind::Native, ConnectorKey::Server(url.clone()), false)
                     }
                     (None, None) => {
-                        pipedream_apps.insert(app.clone());
-                        (SourceKind::Pipedream, ConnectorKey::App(app), true)
+                        let api = service_apps
+                            .entry(app.clone())
+                            .or_insert(Surfaces::new(true, true))
+                            .api();
+                        (SourceKind::ConnectorService, ConnectorKey::App(app), api)
                     }
                 }
             }
@@ -378,6 +383,7 @@ impl FakeConnectors {
         ));
         row.responder = connection.responder.clone();
         row.account = connection.account.clone();
+        row.names_account = connection.names_account;
 
         row
     }
@@ -391,7 +397,7 @@ fn server_url(url: &str) -> ServerUrl {
     ServerUrl::parse(url).unwrap_or_else(|error| panic!("fake set-up: {error}"))
 }
 
-/// The flag as set up; unset users are off.
+/// The flag as set up; unset users are on.
 pub(crate) struct FakeConnectorServiceFlag(
     pub(crate) HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
 );
@@ -401,7 +407,7 @@ impl ConnectorServiceFlagReader for FakeConnectorServiceFlag {
         match self.0.get(user) {
             Some(Ok(on)) => Ok(*on),
             Some(Err(message)) => Err(rootcause::report!("{message}")),
-            None => Ok(false),
+            None => Ok(true),
         }
     }
 }

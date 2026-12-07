@@ -114,16 +114,8 @@ stop_service() {
   local pid
   pid=$(cat "$state/service.pid")
   # Only the process this script started, still running the same binary.
-  # (A rebuilt binary reads as `<path> (deleted)`.)
-  local exe
-  exe=$(readlink "/proc/$pid/exe" 2>/dev/null || true)
-  if kill -0 "$pid" 2>/dev/null && [ "$(cat "$state/service.bin" 2>/dev/null)" = "${exe% (deleted)}" ]; then
+  if kill -0 "$pid" 2>/dev/null && [ "$(cat "$state/service.bin" 2>/dev/null)" = "$(readlink "/proc/$pid/exe" 2>/dev/null)" ]; then
     kill "$pid"
-    # Shutdown waits up to 20 s for scheduled rounds.
-    for _ in $(seq 1 250); do
-      kill -0 "$pid" 2>/dev/null || break
-      sleep 0.1
-    done
     echo "stopped connector_service (pid $pid)"
   fi
   rm -f "$state/service.pid" "$state/service.bin"
@@ -216,8 +208,6 @@ case "$forward" in
     hosted_url="https://$tailnet_host:$forward_port"
     ;;
 esac
-# A tailnet mapping from an earlier --forward bigpickle run isn't wanted now.
-[ "$forward" = bigpickle ] || remove_tailscale_mapping
 if [ -n "$forward" ]; then
   public_url=https://connect.dev.macro.com
   legacy_url=https://connect-dev.macro.com
@@ -245,20 +235,18 @@ cli=$(sed -n 2p "$state/last-build")
 
 # Outside the repository, shared by every instance; made once.
 token_dir="$state_root/token"
-token_issuer=local
+token_issuer=connector-local-issuer
 token_audience=connector-service-local
-[ -x "$cli" ] || die "the build produced no connector CLI"
-if [ ! -f "$token_dir/connector-token.key.pem" ]; then
-  mkdir -p "$(dirname "$token_dir")"
-  "$cli" keygen --out "$token_dir" >/dev/null
-  echo "made the local connector token key pair in $token_dir"
+if [ -x "$cli" ] && "$cli" keygen --help >/dev/null 2>&1; then
+  if [ ! -f "$token_dir/connector-token.key.pem" ]; then
+    mkdir -p "$(dirname "$token_dir")"
+    "$cli" keygen --out "$token_dir" >/dev/null
+    echo "made the local connector token key pair in $token_dir"
+  fi
 fi
 
 # --- environment -------------------------------------------------------------
 
-# Only what this script sets: nothing from the caller's shell or a hosted config.
-unset CONNECTOR_SECRET_IDS CONNECTOR_SESSION_PREFIX CONNECTOR_CALLBACK_FORWARD APP_SECRETS_JSON \
-  OVERRIDE_APP_SERVICE_URL
 export ENVIRONMENT=local RUST_LOG="${RUST_LOG:-info}"
 export PORT=$private_port PUBLIC_PORT=$public_port
 export CONNECTOR_DATABASE_URL="postgres://postgres:password@127.0.0.1:$pg_port/postgres"
@@ -268,11 +256,18 @@ export OVERRIDE_CONNECTOR_LEGACY_PUBLIC_URL=$legacy_url
 export OVERRIDE_CONNECTOR_HOSTED_URL=$hosted_url
 [ -n "$app_origin" ] && export OVERRIDE_APP_SERVICE_URL=$app_origin
 [ -n "$forward" ] && export CONNECTOR_CALLBACK_FORWARD="$forward:$forward_port"
-# The connector token: verified with the local key pair's public half. The
-# issuer and audience are what Macro's local minter uses.
+# The connector token: verified with the local key pair's public half.
 export CONNECTOR_TOKEN_ISSUER=$token_issuer CONNECTOR_TOKEN_AUDIENCE=$token_audience
-CONNECTOR_TOKEN_PUBLIC_KEYS=$(cat "$token_dir/public-keys.json")
-export CONNECTOR_TOKEN_PUBLIC_KEYS
+if [ -f "$token_dir/public-keys.json" ]; then
+  CONNECTOR_TOKEN_PUBLIC_KEYS=$(cat "$token_dir/public-keys.json")
+  export CONNECTOR_TOKEN_PUBLIC_KEYS
+fi
+# Macro token verification (macro_auth), fake local values: read only by a
+# build from before the connector token.
+export AUDIENCE=fake-local-audience ISSUER=fake-local-issuer \
+  MACRO_API_TOKEN_ISSUER=fake-local-api-token-issuer \
+  JWT_SECRET_KEY=fake-local-jwt-secret MACRO_API_TOKEN_PUBLIC_KEY=fake-local-public-key
+unset CONNECTOR_SECRET_IDS CONNECTOR_SESSION_PREFIX APP_SECRETS_JSON
 
 otlp=""
 if [ "$traces" = on ] || { [ "$traces" = auto ] && (exec 3<>/dev/tcp/127.0.0.1/4317) 2>/dev/null; }; then
@@ -305,15 +300,6 @@ fi
 echo "  stop          $0 --instance $instance --down"
 echo
 
-# Our own earlier run, if still up, gives its ports back; anything else on
-# them is refused rather than answering in our place.
-stop_service
-for port in "$private_port" "$public_port"; do
-  if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
-    die "127.0.0.1:$port is taken by another process; --down this instance and run again for new ports"
-  fi
-done
-
 # The service, with the secrets file (or, SOPS-encrypted, the decrypted copy
 # sops exec-file hands it and removes when it exits).
 run_service() {
@@ -327,6 +313,7 @@ run_service() {
 }
 
 if $detach; then
+  stop_service
   (run_service) >"$state/service.log" 2>&1 &
   pid=$!
   echo "$pid" >"$state/service.pid"

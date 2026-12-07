@@ -1,11 +1,14 @@
 //! The rules: which connection counts for each app, and what it may be used
 //! for. This is the only code that applies them; everything else asks it.
 //!
-//! | App | Flag off | Flag on, Connect serves it | Flag on, Connect does not |
+//! "The service" is Macro's connector service; "the flag" is its
+//! `connector-service` rollout for the user.
+//!
+//! | App | Flag off | Flag on, the service lists it | Flag on, the service does not |
 //! |---|---|---|---|
-//! | GitHub | the account link | Connect | the account link |
-//! | An overlaid app | native | Connect | native |
-//! | Any other catalog app | Pipedream | Connect | Pipedream |
+//! | GitHub | the account link | the service | the account link |
+//! | An overlaid app | native | the service | native |
+//! | Any other catalog app | none: not available | the service | none: not available |
 //! | A server added by URL | its own row | its own row | its own row |
 //!
 //! A connection through any other source is ignored (rule 1), a disabled one
@@ -26,7 +29,7 @@ use std::collections::BTreeMap;
 #[cfg(test)]
 mod test;
 
-/// The Macro Connect rollout flag, as the rules see it.
+/// The connector service's rollout flag, as the rules see it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ConnectorServiceFlag {
     On,
@@ -35,13 +38,13 @@ pub(crate) enum ConnectorServiceFlag {
 
 impl ConnectorServiceFlag {
     /// The flag from a read of it. A failed read is off (rule 9): nobody is
-    /// moved onto Connect by an outage.
+    /// moved onto the connector service by an outage.
     pub(crate) fn from_read(read: Result<bool, rootcause::Report>) -> Self {
         match read {
             Ok(true) => Self::On,
             Ok(false) => Self::Off,
             Err(error) => {
-                tracing::warn!(error = ?error, "could not read the Connect rollout flag; counting it as off");
+                tracing::warn!(error = ?error, "could not read the connector service rollout flag; counting it as off");
                 Self::Off
             }
         }
@@ -57,13 +60,13 @@ pub(crate) struct Resolution<Server> {
 
 /// Apply the rules to every connection `user` holds in every source.
 ///
-/// `connect` must cover every app among `connections`: an app missing from
-/// it is one Connect does not serve.
+/// `service` must cover every app among `connections`: an app missing from
+/// it is one the connector service does not list.
 pub(crate) fn resolve<Server>(
     user: &MacroUserIdStr<'static>,
     service_flag: ConnectorServiceFlag,
     overlays: &Overlays,
-    connect: &ServiceSupport,
+    service: &ServiceSupport,
     connections: Vec<SourceConnection<Server>>,
 ) -> Resolution<Server> {
     // Keep each key's best connection from the source that counts for it.
@@ -73,7 +76,7 @@ pub(crate) fn resolve<Server>(
         for key in identify(&connection, overlays) {
             let counts = match &key {
                 ConnectorKey::App(app) => {
-                    connection.source == counted_source(app, service_flag, overlays, connect)
+                    counted_source(app, service_flag, overlays, service) == Some(connection.source)
                 }
                 ConnectorKey::Server(_) => connection.source == SourceKind::Native,
             };
@@ -96,7 +99,7 @@ pub(crate) fn resolve<Server>(
     for (key, (status, connection)) in counted {
         let provides_api = match &key {
             ConnectorKey::App(app) => {
-                connection.api.is_some() && source_provides_api(connection.source, app, connect)
+                connection.api.is_some() && source_provides_api(connection.source, app, service)
             }
             ConnectorKey::Server(_) => false,
         };
@@ -171,23 +174,24 @@ pub fn identify<Server>(
     }
 }
 
-/// The one source whose connection counts for `app` (the table above).
+/// The one source whose connection counts for `app` (the table above), or
+/// `None` when no source does: the app is not available to this user.
 pub(crate) fn counted_source(
     app: &ConnectorId,
     service_flag: ConnectorServiceFlag,
     overlays: &Overlays,
-    connect: &ServiceSupport,
-) -> SourceKind {
-    if service_flag == ConnectorServiceFlag::On && connect.surfaces(app).is_some() {
-        return SourceKind::ConnectorService;
+    service: &ServiceSupport,
+) -> Option<SourceKind> {
+    if service_flag == ConnectorServiceFlag::On && service.surfaces(app).is_some() {
+        return Some(SourceKind::ConnectorService);
     }
 
     if *app == ConnectorId::github() {
-        SourceKind::GithubLink
+        Some(SourceKind::GithubLink)
     } else if overlays.is_overlaid(app) {
-        SourceKind::Native
+        Some(SourceKind::Native)
     } else {
-        SourceKind::Pipedream
+        None
     }
 }
 
@@ -197,11 +201,8 @@ pub(crate) fn can_count(source: SourceKind, sought: Sought<'_>) -> bool {
     match (source, sought) {
         (SourceKind::Native, _) => true,
         (SourceKind::GithubLink, Sought::App(app)) => *app == ConnectorId::github(),
-        (SourceKind::Pipedream | SourceKind::ConnectorService, Sought::App(_)) => true,
-        (
-            SourceKind::GithubLink | SourceKind::Pipedream | SourceKind::ConnectorService,
-            Sought::Servers,
-        ) => false,
+        (SourceKind::ConnectorService, Sought::App(_)) => true,
+        (SourceKind::GithubLink | SourceKind::ConnectorService, Sought::Servers) => false,
     }
 }
 
@@ -231,14 +232,12 @@ fn rank(status: Status) -> u8 {
     }
 }
 
-/// Whether `source` provides an API for `app` (rule 6): Pipedream for every
-/// app, Connect where its catalog lists API access, native servers and the
-/// GitHub link never.
-fn source_provides_api(source: SourceKind, app: &ConnectorId, connect: &ServiceSupport) -> bool {
+/// Whether `source` provides an API for `app` (rule 6): the connector service
+/// where its catalog lists API access, native servers and the GitHub link never.
+fn source_provides_api(source: SourceKind, app: &ConnectorId, service: &ServiceSupport) -> bool {
     match source {
-        SourceKind::Pipedream => true,
         SourceKind::ConnectorService => {
-            connect.surfaces(app).is_some_and(|surfaces| surfaces.api())
+            service.surfaces(app).is_some_and(|surfaces| surfaces.api())
         }
         SourceKind::Native | SourceKind::GithubLink => false,
     }

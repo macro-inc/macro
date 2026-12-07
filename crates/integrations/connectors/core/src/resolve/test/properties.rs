@@ -29,14 +29,13 @@ const GRANTS: &[GrantState] = &[GrantState::Working, GrantState::Missing, GrantS
 const SOURCES: &[SourceKind] = &[
     SourceKind::Native,
     SourceKind::GithubLink,
-    SourceKind::Pipedream,
     SourceKind::ConnectorService,
 ];
 
 /// Any connection a source could report. Native rows are servers and every
 /// other source names an app. As in the model, every connection provides
-/// MCP and Pipedream always an API; Connect, native and link rows sometimes
-/// offer one, to check the resolver decides. `index` keeps ids distinct.
+/// MCP; service, native and link rows sometimes offer an API, to check the
+/// resolver decides. `index` keeps ids distinct.
 fn any_connection(index: usize) -> impl Strategy<Value = SourceConnection<NoSession>> {
     (
         0..SOURCES.len(),
@@ -51,7 +50,6 @@ fn any_connection(index: usize) -> impl Strategy<Value = SourceConnection<NoSess
                 SourceKind::Native => server_key(SERVERS[target % SERVERS.len()]),
                 _ => app_key(APPS[target % APPS.len()]),
             };
-            let api = api || source == SourceKind::Pipedream;
             let api: Option<Arc<dyn ApiConnection>> = api.then(|| Arc::new(Undialed) as _);
             SourceConnection {
                 source,
@@ -70,8 +68,8 @@ fn any_connections() -> impl Strategy<Value = Vec<SourceConnection<NoSession>>> 
     (0..12usize).prop_flat_map(|count| (0..count).map(any_connection).collect::<Vec<_>>())
 }
 
-/// Which apps Connect serves, and of those which with an API.
-fn any_connect_support() -> impl Strategy<Value = Vec<(ConnectorId, Surfaces)>> {
+/// Which apps the connector service lists, and of those which with an API.
+fn any_service_support() -> impl Strategy<Value = Vec<(ConnectorId, Surfaces)>> {
     proptest::collection::vec((any::<bool>(), any::<bool>()), APPS.len()).prop_map(|served| {
         APPS.iter()
             .zip(served)
@@ -97,20 +95,20 @@ fn any_selection() -> impl Strategy<Value = Selection> {
 }
 
 /// The source the model designates for `app`, written out independently of
-/// the resolver.
+/// the resolver; `None` when no source serves it.
 fn designated(
     service_flag: ConnectorServiceFlag,
-    connect: &ServiceSupport,
+    service: &ServiceSupport,
     app: &ConnectorId,
-) -> SourceKind {
-    if service_flag == ConnectorServiceFlag::On && connect.surfaces(app).is_some() {
-        SourceKind::ConnectorService
+) -> Option<SourceKind> {
+    if service_flag == ConnectorServiceFlag::On && service.surfaces(app).is_some() {
+        Some(SourceKind::ConnectorService)
     } else if app.as_str() == "github" {
-        SourceKind::GithubLink
+        Some(SourceKind::GithubLink)
     } else if overlays().is_overlaid(app) {
-        SourceKind::Native
+        Some(SourceKind::Native)
     } else {
-        SourceKind::Pipedream
+        None
     }
 }
 
@@ -176,13 +174,13 @@ proptest! {
     #[test]
     fn one_answer_per_app(
         service_flag in any_service_flag(),
-        connect in any_connect_support(),
+        service in any_service_support(),
         (connections, shuffled) in any_connections()
             .prop_flat_map(|connections| (Just(connections.clone()), Just(connections).prop_shuffle())),
     ) {
-        let connect = ServiceSupport::new(connect);
-        let resolution = resolve(&user(), service_flag, &overlays(), &connect, connections);
-        let reordered = resolve(&user(), service_flag, &overlays(), &connect, shuffled);
+        let service = ServiceSupport::new(service);
+        let resolution = resolve(&user(), service_flag, &overlays(), &service, connections);
+        let reordered = resolve(&user(), service_flag, &overlays(), &service, shuffled);
 
         let mut keys: Vec<_> = resolution.mcp.resolved().iter().map(|r| r.key.clone()).collect();
         let count = keys.len();
@@ -202,11 +200,11 @@ proptest! {
     #[test]
     fn status_matches_use(
         service_flag in any_service_flag(),
-        connect in any_connect_support(),
+        service in any_service_support(),
         connections in any_connections(),
     ) {
-        let connect = ServiceSupport::new(connect);
-        let resolution = resolve(&user(), service_flag, &overlays(), &connect, connections);
+        let service = ServiceSupport::new(service);
+        let resolution = resolve(&user(), service_flag, &overlays(), &service, connections);
 
         for resolved in resolution.mcp.resolved() {
             prop_assert_eq!(resolved.status == Status::Connected, resolved.mcp.is_some());
@@ -220,22 +218,22 @@ proptest! {
         }
     }
 
-    /// FlaggedUsersUseOnlyConnect, UnflaggedUsersNeverUseConnect and
-    /// OverlaidAppsNeverUsePipedream: every app handle comes from the source
-    /// the table designates, and every URL server from a native row.
+    /// FlaggedUsersUseOnlyTheService and UnflaggedUsersNeverUseTheService:
+    /// every app handle comes from the source the table designates, and
+    /// every URL server from a native row.
     #[test]
     fn handles_come_only_from_the_designated_source(
         service_flag in any_service_flag(),
-        connect in any_connect_support(),
+        service in any_service_support(),
         connections in any_connections(),
     ) {
-        let connect = ServiceSupport::new(connect);
-        let resolution = resolve(&user(), service_flag, &overlays(), &connect, connections.clone());
+        let service = ServiceSupport::new(service);
+        let resolution = resolve(&user(), service_flag, &overlays(), &service, connections.clone());
 
         for handle in resolution.mcp.handles() {
             let source = mcp_input(&connections, handle).source;
             match app_of(handle.key()) {
-                Some(app) => prop_assert_eq!(source, designated(service_flag, &connect, app)),
+                Some(app) => prop_assert_eq!(Some(source), designated(service_flag, &service, app)),
                 None => prop_assert_eq!(source, SourceKind::Native),
             }
             if service_flag == ConnectorServiceFlag::Off {
@@ -244,22 +242,23 @@ proptest! {
         }
     }
 
-    /// OldConnectionsDoNotCount: a flagged user holding no Connect connection
-    /// to an app Connect serves is not connected to it, whatever else they hold.
+    /// OldConnectionsDoNotCount: a flagged user holding no service connection
+    /// to an app the service lists is not connected to it, whatever else they
+    /// hold.
     #[test]
     fn old_connections_do_not_count(
-        connect in any_connect_support(),
+        service in any_service_support(),
         connections in any_connections(),
     ) {
-        let connect = ServiceSupport::new(connect);
-        let resolution = resolve(&user(), ConnectorServiceFlag::On, &overlays(), &connect, connections.clone());
+        let service = ServiceSupport::new(service);
+        let resolution = resolve(&user(), ConnectorServiceFlag::On, &overlays(), &service, connections.clone());
 
         for slug in APPS {
             let app = app(slug);
-            let held_through_connect = connections.iter().any(|input| {
+            let held_through_service = connections.iter().any(|input| {
                 input.source == SourceKind::ConnectorService && input.key == ConnectorKey::App(app.clone())
             });
-            if connect.surfaces(&app).is_some() && !held_through_connect {
+            if service.surfaces(&app).is_some() && !held_through_service {
                 prop_assert_eq!(resolution.mcp.status(&ConnectorKey::App(app)), Status::NotConnected);
             }
         }
@@ -269,11 +268,11 @@ proptest! {
     #[test]
     fn disabled_is_never_used(
         service_flag in any_service_flag(),
-        connect in any_connect_support(),
+        service in any_service_support(),
         connections in any_connections(),
     ) {
-        let connect = ServiceSupport::new(connect);
-        let resolution = resolve(&user(), service_flag, &overlays(), &connect, connections.clone());
+        let service = ServiceSupport::new(service);
+        let resolution = resolve(&user(), service_flag, &overlays(), &service, connections.clone());
 
         for handle in resolution.mcp.handles() {
             prop_assert!(mcp_input(&connections, handle).enabled);
@@ -289,19 +288,18 @@ proptest! {
     #[test]
     fn api_comes_from_the_counted_connection(
         service_flag in any_service_flag(),
-        connect in any_connect_support(),
+        service in any_service_support(),
         connections in any_connections(),
     ) {
-        let connect = ServiceSupport::new(connect);
-        let resolution = resolve(&user(), service_flag, &overlays(), &connect, connections.clone());
+        let service = ServiceSupport::new(service);
+        let resolution = resolve(&user(), service_flag, &overlays(), &service, connections.clone());
 
         for handle in resolution.mcp.handles() {
             let Some(app) = app_of(handle.key()) else { continue };
             let input = mcp_input(&connections, handle);
-            let source_has_api = match designated(service_flag, &connect, app) {
-                SourceKind::Pipedream => true,
-                SourceKind::ConnectorService => connect.surfaces(app).is_some_and(|surfaces| surfaces.api()),
-                SourceKind::Native | SourceKind::GithubLink => false,
+            let source_has_api = match designated(service_flag, &service, app) {
+                Some(SourceKind::ConnectorService) => service.surfaces(app).is_some_and(|surfaces| surfaces.api()),
+                Some(SourceKind::Native | SourceKind::GithubLink) | None => false,
             };
             let api = resolution.api.iter().find(|api| api.app() == app);
 
@@ -312,7 +310,7 @@ proptest! {
         }
         for handle in &resolution.api {
             let source = api_input(&connections, handle).source;
-            prop_assert!(matches!(source, SourceKind::Pipedream | SourceKind::ConnectorService));
+            prop_assert_eq!(source, SourceKind::ConnectorService);
         }
     }
 
@@ -322,12 +320,12 @@ proptest! {
     #[test]
     fn url_servers_are_never_an_app(
         service_flag in any_service_flag(),
-        connect in any_connect_support(),
+        service in any_service_support(),
         connections in any_connections(),
     ) {
-        let connect = ServiceSupport::new(connect);
+        let service = ServiceSupport::new(service);
         let overlays = overlays();
-        let resolution = resolve(&user(), service_flag, &overlays, &connect, connections.clone());
+        let resolution = resolve(&user(), service_flag, &overlays, &service, connections.clone());
 
         for handle in resolution.mcp.handles() {
             let input = mcp_input(&connections, handle);
@@ -346,12 +344,12 @@ proptest! {
     #[test]
     fn selection_is_a_permission(
         service_flag in any_service_flag(),
-        connect in any_connect_support(),
+        service in any_service_support(),
         connections in any_connections(),
         selection in any_selection(),
     ) {
-        let connect = ServiceSupport::new(connect);
-        let resolution = resolve(&user(), service_flag, &overlays(), &connect, connections);
+        let service = ServiceSupport::new(service);
+        let resolution = resolve(&user(), service_flag, &overlays(), &service, connections);
         let scoped = resolution.mcp.scoped(&selection);
 
         let owners: Vec<_> = resolution.mcp.handles().map(|handle| handle.key().clone()).collect();
@@ -374,14 +372,68 @@ proptest! {
     #[test]
     fn only_the_owners_connections(
         service_flag in any_service_flag(),
-        connect in any_connect_support(),
+        service in any_service_support(),
         connections in any_connections(),
     ) {
-        let connect = ServiceSupport::new(connect);
-        let resolution = resolve(&user(), service_flag, &overlays(), &connect, connections);
+        let service = ServiceSupport::new(service);
+        let resolution = resolve(&user(), service_flag, &overlays(), &service, connections);
 
         for handle in &resolution.api {
             prop_assert_eq!(handle.user(), &user());
+        }
+    }
+
+    /// NoHostedSourceWithoutTheFlag: with the flag off, an app that is
+    /// neither overlaid nor GitHub has no counted connection, whatever the
+    /// user holds: it is not available.
+    #[test]
+    fn flag_off_leaves_other_catalog_apps_unconnected(
+        service in any_service_support(),
+        connections in any_connections(),
+    ) {
+        let service = ServiceSupport::new(service);
+        let overlays = overlays();
+        let resolution = resolve(&user(), ConnectorServiceFlag::Off, &overlays, &service, connections);
+
+        for slug in APPS {
+            let app = app(slug);
+            if app == ConnectorId::github() || overlays.is_overlaid(&app) {
+                continue;
+            }
+            let key = ConnectorKey::App(app.clone());
+            prop_assert_eq!(resolution.mcp.status(&key), Status::NotConnected);
+            prop_assert!(resolution.api.iter().all(|api| api.app() != &app));
+        }
+    }
+
+    /// TheServiceWinsWhereListed: with the flag on, the handle for an app the
+    /// service lists is the user's service connection, whatever else they
+    /// hold for it (the GitHub link, an overlay's native row).
+    #[test]
+    fn flag_on_the_service_wins_where_listed(
+        service in any_service_support(),
+        connections in any_connections(),
+    ) {
+        let service = ServiceSupport::new(service);
+        let resolution = resolve(&user(), ConnectorServiceFlag::On, &overlays(), &service, connections.clone());
+
+        for handle in resolution.mcp.handles() {
+            let Some(app) = app_of(handle.key()) else { continue };
+            if service.surfaces(app).is_some() {
+                prop_assert_eq!(mcp_input(&connections, handle).source, SourceKind::ConnectorService);
+            }
+        }
+        for slug in APPS {
+            let app = app(slug);
+            let usable_through_service = connections.iter().any(|input| {
+                input.source == SourceKind::ConnectorService
+                    && input.key == ConnectorKey::App(app.clone())
+                    && input.enabled
+                    && input.grant == GrantState::Working
+            });
+            if service.surfaces(&app).is_some() && usable_through_service {
+                prop_assert_eq!(resolution.mcp.status(&ConnectorKey::App(app)), Status::Connected);
+            }
         }
     }
 }

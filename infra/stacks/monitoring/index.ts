@@ -25,7 +25,6 @@ import './monitors/ai-providers';
 import './monitors/calls';
 import './monitors/computer-capacity';
 import './monitors/computers';
-import './monitors/connector-service';
 import './monitors/event-streams';
 import './monitors/firecracker';
 import './monitors/graphql-soup';
@@ -51,7 +50,6 @@ import './monitors/whatsapp-session';
 import { notificationRetentionDashboard } from './monitors/notification-retention';
 import { searchFreshnessDashboard } from './monitors/search-freshness';
 import { webPerformanceDashboard } from './dashboards/web-performance';
-import { connectorServiceDashboard } from './dashboards/connector-service';
 
 export const notificationRetentionDashboardUrl =
   notificationRetentionDashboard.url;
@@ -59,4 +57,3 @@ export const webPerformanceDashboardUrl = webPerformanceDashboard.url;
 export const searchFreshnessDashboardUrl = searchFreshnessDashboard.url;
 export const agentSessionsDashboardUrl = agentSessionsDashboard.url;
 export const teammateSkillsDashboardUrl = teammateSkillsDashboard.url;
-export const connectorServiceDashboardUrl = connectorServiceDashboard.url;
