@@ -23,6 +23,7 @@ import {
   highlightFirstMenuItemOnOpen,
 } from '../utils/menuKeyboardNavigation';
 import { createMultiSelectIntent } from '../utils/multiSelectSelection';
+import { usePortalMount } from '../utils/portal-mount';
 import {
   createSelectionDismissal,
   type SelectionDismissal,
@@ -277,6 +278,7 @@ function DropdownContent(props: DropdownContentProps) {
       highlightFirstMenuItemOnOpen(contentRef);
     }
   };
+  const hostMount = usePortalMount();
   const setContentRef = (el: HTMLElement) => {
     installKeyboardNavigation(el);
     installSwipeToDismiss(el);
@@ -288,7 +290,10 @@ function DropdownContent(props: DropdownContentProps) {
     <>
       <div class="hidden" ref={searchRef} />
       <KobalteDropdownMenu.Portal
-        mount={resolvePortalMount(searchRef, local.mount, local.portalScope)}
+        mount={
+          resolvePortalMount(searchRef, local.mount, local.portalScope) ??
+          hostMount
+        }
       >
         <Show when={local.blockingBackdrop}>
           <div
@@ -324,6 +329,7 @@ function DropdownSubContent(props: DropdownSubContentProps) {
     'children',
     'ref',
   ]);
+  const hostMount = usePortalMount();
   const setContentRef = (el: HTMLElement) => {
     installKeyboardNavigation(el);
     installSwipeToDismiss(el);
@@ -334,7 +340,10 @@ function DropdownSubContent(props: DropdownSubContentProps) {
     <>
       <div class="hidden" ref={searchRef} />
       <KobalteDropdownMenu.Portal
-        mount={resolvePortalMount(searchRef, local.mount, local.portalScope)}
+        mount={
+          resolvePortalMount(searchRef, local.mount, local.portalScope) ??
+          hostMount
+        }
       >
         <KobalteDropdownMenu.SubContent
           class={local.class}

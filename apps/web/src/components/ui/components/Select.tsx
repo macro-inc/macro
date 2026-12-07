@@ -16,6 +16,7 @@ import type {
 import { Select as KobalteSelect } from '@kobalte/core/select';
 import { type Component, createSignal, type JSX, splitProps } from 'solid-js';
 import { cn } from '../utils/classname';
+import { usePortalMount } from '../utils/portal-mount';
 import { Layer } from './Layer';
 import type { SurfaceProps } from './Surface';
 
@@ -94,6 +95,7 @@ function resolvePortalMount(
 
 function SelectContent(props: SelectContentProps) {
   const [searchRef, setSearchRef] = createSignal<HTMLDivElement>();
+  const hostMount = usePortalMount();
   const [local, rest] = splitProps(props, [
     'class',
     'children',
@@ -105,7 +107,10 @@ function SelectContent(props: SelectContentProps) {
     <>
       <div class="hidden" ref={setSearchRef} />
       <KobalteSelect.Portal
-        mount={resolvePortalMount(searchRef(), local.mount, local.portalScope)}
+        mount={
+          resolvePortalMount(searchRef(), local.mount, local.portalScope) ??
+          hostMount
+        }
       >
         <Layer depth={local.depth ?? 3}>
           <KobalteSelect.Content

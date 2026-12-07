@@ -11,6 +11,7 @@ import {
 } from 'solid-js';
 import { cn } from '../utils/classname';
 import { formatDateValue, parseDateValue } from '../utils/date';
+import { usePortalMount } from '../utils/portal-mount';
 import { Button } from './Button';
 import { Calendar } from './Calendar';
 import { type InputSize, inputClasses } from './Input';
@@ -56,6 +57,7 @@ export function DatePicker(props: DatePickerProps) {
   ]);
   const [open, setOpen] = createSignal(false);
   const [trigger, setTrigger] = createSignal<HTMLButtonElement>();
+  const hostMount = usePortalMount();
   let content: HTMLDivElement | undefined;
   const valueId = createUniqueId();
   const selected = createMemo(() => parseDateValue(local.value));
@@ -151,7 +153,7 @@ export function DatePicker(props: DatePickerProps) {
         }}
       />
       <Popover.Portal
-        mount={trigger()?.closest<HTMLElement>('.portal-scope') ?? undefined}
+        mount={trigger()?.closest<HTMLElement>('.portal-scope') ?? hostMount}
       >
         <Popover.Content
           ref={content}

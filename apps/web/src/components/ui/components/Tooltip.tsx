@@ -21,6 +21,7 @@ import {
 } from 'solid-js';
 import { tooltipsEnabled } from '../signals/signals';
 import { cn } from '../utils/classname';
+import { usePortalMount } from '../utils/portal-mount';
 import { Hotkey } from './Hotkey';
 import { Surface } from './Surface';
 
@@ -141,6 +142,7 @@ function TooltipContent(props: ComponentProps<typeof KobalteTooltip.Content>) {
 /** Keep tooltips above a fullscreen surface instead of behind the browser's top layer. */
 function TooltipPortal(props: ComponentProps<typeof KobalteTooltip.Portal>) {
   let marker!: HTMLSpanElement;
+  const hostMount = usePortalMount();
   const [mount, setMount] = createSignal<HTMLElement>();
   onMount(() => {
     const sync = () => {
@@ -158,7 +160,10 @@ function TooltipPortal(props: ComponentProps<typeof KobalteTooltip.Portal>) {
   return (
     <>
       <span hidden ref={marker} />
-      <KobalteTooltip.Portal {...props} mount={props.mount ?? mount()} />
+      <KobalteTooltip.Portal
+        {...props}
+        mount={props.mount ?? mount() ?? hostMount}
+      />
     </>
   );
 }

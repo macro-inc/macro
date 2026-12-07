@@ -3,6 +3,7 @@ import XIcon from '@icon/system/regular/x.svg';
 import { Combobox, useComboboxContext } from '@kobalte/core/combobox';
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { cn } from '../utils/classname';
+import { usePortalMount } from '../utils/portal-mount';
 import { Layer } from './Layer';
 
 /** How a value reads on its suggestion row and chip. */
@@ -193,10 +194,11 @@ export function ChipCombobox(props: ChipComboboxProps): JSX.Element {
     setInputText('');
   };
 
+  const hostMount = usePortalMount();
   const portalMount = () =>
     props.portalScope === 'local'
-      ? (mountProbe?.closest<HTMLElement>('.portal-scope') ?? undefined)
-      : undefined;
+      ? (mountProbe?.closest<HTMLElement>('.portal-scope') ?? hostMount)
+      : hostMount;
 
   return (
     <Layer depth={2}>

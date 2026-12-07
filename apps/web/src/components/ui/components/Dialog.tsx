@@ -14,6 +14,7 @@ import {
   useContext,
 } from 'solid-js';
 import { cn } from '../utils/classname';
+import { usePortalMount } from '../utils/portal-mount';
 
 const DIALOG_HANDOFF_WINDOW_MS = 180;
 
@@ -83,7 +84,7 @@ function DialogDrawer(props: DialogProps) {
         noOutsidePointerEvents
         keepOpenOnNavigation={props.keepOpenOnNavigation}
       >
-        <MobileDrawer.Portal>
+        <MobileDrawer.Portal mount={usePortalMount()}>
           <MobileDrawer.Overlay
             class={cn(props.visibleScrim && 'bg-modal-overlay')}
           />
@@ -156,7 +157,7 @@ function DesktopDialog(props: DialogProps) {
 
   return (
     <KobalteDialog onOpenChange={props.onOpenChange} open={props.open} modal>
-      <KobalteDialog.Portal>
+      <KobalteDialog.Portal mount={usePortalMount()}>
         <KobalteDialog.Overlay
           class={cn(
             // Every floating dialog dims the page behind it with the shared
