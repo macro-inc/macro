@@ -1,7 +1,13 @@
 import { render } from '@solidjs/testing-library';
 import { createSignal, Show } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { beginInteraction, TraceFlow, useFlow, usePending } from './flow';
+import {
+  beginInteraction,
+  OutsideFlow,
+  TraceFlow,
+  useFlow,
+  usePending,
+} from './flow';
 
 type Recorded = {
   name: string;
@@ -142,6 +148,23 @@ describe('TraceFlow', () => {
       'flow.ready_phase_count': 1,
       'flow.phase_count': 0,
     });
+    expect(operations[0].outcome).toBe('painted');
+  });
+
+  it('leaves loads rendered outside the flow out of it', async () => {
+    function Ahead() {
+      usePending('home.ahead', () => true);
+      return null;
+    }
+    render(() => (
+      <TraceFlow name="home.load">
+        <OutsideFlow>
+          <Ahead />
+        </OutsideFlow>
+      </TraceFlow>
+    ));
+    await flush();
+    expect(spans.map((span) => span.name)).toEqual(['home.load']);
     expect(operations[0].outcome).toBe('painted');
   });
 

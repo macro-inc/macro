@@ -1,15 +1,15 @@
-use contacts::domain::ports::{ContactListIngress, ContactsIngress};
-use email::domain::mailbox::{MailboxError, health::*};
-use email_api_client::domain::{
+use contacts_core::ports::{ContactListIngress, ContactsIngress};
+use email_api_client_core::{
     models::{EmailApiError, MailboxAccess, TokenError, TokenFreshness},
     ports::MailboxTokenSource,
 };
-use macro_event_broker::MacroEventBroker;
-use macro_user_id::user_id::MacroUserIdStr;
-use models_email::service::{
+use email_core::mailbox::{MailboxError, health::*};
+use email_types::service::{
     link::{Link, UserProvider},
     pubsub::{LinkManagerMessage, LinkManagerSender},
 };
+use macro_event_broker_core::MacroEventBroker;
+use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 pub struct PgInboxHealth {
@@ -106,7 +106,7 @@ impl<T: MailboxTokenSource, B: MacroEventBroker, C: ContactsIngress + ContactLis
                 .await
                 .map(|_| ()),
             UserProvider::Imap => {
-                use email::domain::mailbox::{MailboxGateway, MailboxKey};
+                use email_core::mailbox::{MailboxGateway, MailboxKey};
                 self.imap
                     .folders(MailboxKey {
                         link_id: binding.link.id,

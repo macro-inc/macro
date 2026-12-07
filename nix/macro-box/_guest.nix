@@ -206,6 +206,17 @@ in
       type = lib.types.path;
       description = "herdr's source at a release tag: its package and official agent skill.";
     };
+    revision = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = ''
+        The source revision the image is built from: the flake's rev, or
+        `<rev>-dirty` from a dirty tree. Written to `/etc/macro/revision`,
+        which the teammate guest daemon's hello reports as `build.commit`.
+        Set at image build time, so the daemon's own package never depends
+        on the commit.
+      '';
+    };
     enrollFrom = lib.mkOption {
       type = lib.types.str;
       description = "Where the enrollment is, `mmds` or `file:<path>`: `macrod enroll --from` and the teammate guest daemon's `--from`.";
@@ -276,6 +287,7 @@ in
     ];
 
     environment.etc = skel // {
+      "macro/revision" = lib.mkIf (cfg.revision != null) { text = "${cfg.revision}\n"; };
       "claude-code/CLAUDE.md".source = ./files/etc/claude-code/CLAUDE.md;
       "claude-code/managed-settings.json".source = json.generate "managed-settings.json" {
         "$schema" = "https://json.schemastore.org/claude-code-settings.json";
@@ -497,7 +509,7 @@ in
     };
 
     # Owns each agent's sign-in; the control plane runs `harnessd` (the
-    # client) through the fleet's exec. See crates/harnessd/AGENTS.md.
+    # client) through the fleet's exec. See crates/ai/teammates/harnessd/AGENTS.md.
     systemd.services.harnessd = {
       description = "Agent sign-ins on this computer";
       wantedBy = lib.optionals (cfg.role == "person") [ "multi-user.target" ];

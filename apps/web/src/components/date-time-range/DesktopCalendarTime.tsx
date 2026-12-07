@@ -1,10 +1,12 @@
 import { formatLocale } from '@app/lib/i18n';
 import { ScopedPortal } from '@core/component/ScopedPortal';
+import CheckIcon from '@icon/system/regular/check.svg';
 import { Popover, type PopoverContentOptions } from '@kobalte/core/popover';
 import { cn, Dropdown, Input, MenuLayer } from '@ui';
-import type { JSX } from 'solid-js';
+import type { JSX, ParentProps } from 'solid-js';
 import {
   createEffect,
+  createSignal,
   createUniqueId,
   For,
   on,
@@ -26,6 +28,10 @@ export function DesktopCalendarTime(props: {
   disabled?: boolean;
   open: boolean;
   compact?: boolean;
+  /** Marks the field invalid, as on the end of a range that ends too early. */
+  invalid?: boolean;
+  /** Sizes and places the field's frame. */
+  class?: string;
   onPointerDownOutside?: PopoverContentOptions['onPointerDownOutside'];
   onOpen: (reset: () => void) => void;
   onClose: () => void;
@@ -55,6 +61,9 @@ export function DesktopCalendarTime(props: {
     onChange: (option) => props.onChange(option),
   });
   const open = () => props.open && model.isOpen();
+  // The pointer highlights the row under it only while it is what's in use:
+  // the keyboard takes the highlight back, so Enter commits the row shown.
+  const [pointing, setPointing] = createSignal(false);
   const optionDomId = (option: TimeOption) =>
     `${id}-${option.id.replace('|', '-')}`;
   const activeDescendant = () => {
@@ -87,6 +96,7 @@ export function DesktopCalendarTime(props: {
     reveal();
   };
   const closeTime = () => {
+    setPointing(false);
     if (!props.open) return;
     model.reset();
     props.onClose();
@@ -101,6 +111,7 @@ export function DesktopCalendarTime(props: {
     input?.focus({ preventScroll: true });
   };
   const keyDown = (event: KeyboardEvent) => {
+    setPointing(false);
     if (event.key === 'Escape' && open()) {
       event.preventDefault();
       event.stopPropagation();
@@ -144,34 +155,27 @@ export function DesktopCalendarTime(props: {
         reveal();
       },
     }) ?? (
-      <div
+      <TimeOptionList
         ref={(element) => {
           list = element;
           reveal();
         }}
         id={id}
-        role="listbox"
-        aria-label={props.label}
-        class="max-h-56 overflow-y-auto py-1"
+        label={props.label}
       >
         <For each={options()}>
           {(option) => (
-            <Dropdown.ItemFrame
+            <TimeOptionItem
               id={optionDomId(option)}
-              role="option"
-              aria-selected={option.id === selectedId()}
-              data-highlighted={
-                option.id === model.state.highlightedId ? '' : undefined
-              }
-              onPointerDown={(event) => event.preventDefault()}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => choose(option)}
+              selected={option.id === selectedId()}
+              highlighted={option.id === model.state.highlightedId}
+              onChoose={() => choose(option)}
             >
               {option.label}
-            </Dropdown.ItemFrame>
+            </TimeOptionItem>
           )}
         </For>
-      </div>
+      </TimeOptionList>
     );
   return (
     <Popover
@@ -190,10 +194,12 @@ export function DesktopCalendarTime(props: {
         class={cn(
           'relative shrink-0 bg-control keyboard:has-focus-visible:inset-ring-2 keyboard:has-focus-visible:inset-ring-edge-muted',
           'h-8 min-w-0 flex-1 rounded-lg text-sm',
-          props.compact && 'w-24.5 flex-none'
+          props.compact && 'w-24.5 flex-none',
+          props.class
         )}
       >
-        <span class="relative block size-full">
+        {/* Passes the frame's radius on, so a focus or failure edge follows it. */}
+        <span class="relative block size-full rounded-[inherit]">
           <Input
             ref={input}
             variant="bare"
@@ -205,6 +211,7 @@ export function DesktopCalendarTime(props: {
             aria-controls={id}
             aria-activedescendant={activeDescendant()}
             aria-autocomplete="both"
+            aria-invalid={props.invalid || undefined}
             disabled={props.disabled}
             value={display().time}
             onFocus={() => {
@@ -234,7 +241,14 @@ export function DesktopCalendarTime(props: {
         <ScopedPortal scope="local">
           <MenuLayer>
             <Popover.Content
-              class="menu-surface z-action-menu min-w-48 p-1 outline-none"
+              as={Dropdown.ContentFrame}
+              class="group/time-menu min-w-[max(12rem,var(--kb-popper-anchor-width))] w-max max-w-[calc(100vw-2rem)] outline-none"
+              data-pointing={pointing() ? '' : undefined}
+              // A scroll under a resting pointer moves nothing: only a real
+              // move hands the highlight back to the pointer.
+              onPointerMove={(event) => {
+                if (event.movementX || event.movementY) setPointing(true);
+              }}
               onOpenAutoFocus={(event) => event.preventDefault()}
               onCloseAutoFocus={(event) => event.preventDefault()}
               onPointerDownOutside={props.onPointerDownOutside}
@@ -257,5 +271,61 @@ export function DesktopCalendarTime(props: {
         </ScopedPortal>
       </Show>
     </Popover>
+  );
+}
+
+/** A time list in the app's menu frame; it scrolls inside the menu's padding. */
+export function TimeOptionList(
+  props: ParentProps<{
+    id: string;
+    label: string;
+    ref: (element: HTMLDivElement) => void;
+  }>
+) {
+  return (
+    <Dropdown.GroupFrame
+      ref={props.ref}
+      id={props.id}
+      role="listbox"
+      aria-label={props.label}
+      class="max-h-56 overflow-y-auto"
+    >
+      {props.children}
+    </Dropdown.GroupFrame>
+  );
+}
+
+/**
+ * A menu row for one time, the chosen one checked. While the pointer is in
+ * use it highlights the row under it and the keyboard's highlight steps
+ * aside, so one row reads as highlighted, as in the app's menus; hovering
+ * never changes what the field commits.
+ */
+export function TimeOptionItem(
+  props: ParentProps<{
+    id: string;
+    selected: boolean;
+    highlighted: boolean;
+    onChoose: () => void;
+  }>
+) {
+  return (
+    <Dropdown.ItemFrame
+      id={props.id}
+      role="option"
+      aria-selected={props.selected}
+      data-highlighted={props.highlighted ? '' : undefined}
+      class="not-touch:group-data-pointing/time-menu:hover:bg-ink/5 not-touch:group-data-pointing/time-menu:group-hover/time-menu:not-hover:data-highlighted:bg-transparent"
+      onPointerDown={(event) => event.preventDefault()}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => props.onChoose()}
+    >
+      {props.children}
+      <span class="ml-auto flex w-3.5 shrink-0">
+        <Show when={props.selected}>
+          <CheckIcon class="size-3.5 text-accent" />
+        </Show>
+      </span>
+    </Dropdown.ItemFrame>
   );
 }

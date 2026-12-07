@@ -13,9 +13,7 @@ export function ComposerTitle(
 ) {
   const model = useCalendarComposer();
   const submitOnEnter = () => props.submitOnEnter ?? true;
-  // A title is one line: on a phone, whose next controls are buttons,
-  // Return puts the keyboard away instead of adding a line; where Enter
-  // submits, it already has.
+  // Return submits instead of inserting a title line break.
   const onBeforeInput = (
     event: InputEvent & { currentTarget: HTMLTextAreaElement }
   ) => {
@@ -32,7 +30,7 @@ export function ComposerTitle(
       <TextField.TextArea
         ref={props.inputRef}
         variant="title"
-        class="rounded-md"
+        class="rounded-none placeholder:text-ink-extra-muted"
         rows={1}
         autoResize
         submitOnEnter={submitOnEnter()}
@@ -41,7 +39,7 @@ export function ComposerTitle(
         aria-multiline="false"
         autofocus={props.autofocus ?? !model.isEdit()}
         aria-label={t('calendar.composerTitle')}
-        placeholder={t('calendar.newEvent')}
+        placeholder={t('calendar.addTitle')}
       />
     </TextField>
   );

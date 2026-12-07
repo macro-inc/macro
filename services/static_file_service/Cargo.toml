@@ -18,12 +18,11 @@ path = "src/doppler_config.rs"
 
 [features]
 dynamodb_client_test = []
-local_auth = ["macro_authorization/local_auth"]
+local_auth = ["macro_authorization_inbound/local_auth"]
 tree_trace = []
 
 [dependencies]
 # The session scope a code-mode credential signs, checked before handlers.
-agent_correlation = { path = "../../crates/agent_correlation", features = ["http"] }
 anyhow = { workspace = true }
 aws-sdk-dynamodb = { workspace = true }
 aws-sdk-s3 = { workspace = true }
@@ -31,25 +30,22 @@ aws-sdk-secretsmanager = { workspace = true }
 aws-sdk-sqs.workspace = true
 axum = { workspace = true, features = ["tower-log", "ws"] }
 chrono = { workspace = true }
-database_env_vars = { path = "../../crates/database_env_vars" }
+datastore_env_vars = { workspace = true }
 doppler-config = { workspace = true }
-macro_auth = { path = "../../crates/macro_auth" }
-macro_authorization = { path = "../../crates/macro_authorization", features = [
-  "postgres",
-] }
-macro_aws_config = { path = "../../crates/macro_aws_config", features = ["s3"] }
-macro_config = { path = "../../crates/macro_config" }
-macro_cors = { path = "../../crates/macro_cors" }
-macro_entrypoint = { path = "../../crates/macro_entrypoint" }
-macro_env = { path = "../../crates/macro_env" }
-macro_env_var = { path = "../../crates/macro_env_var" }
-macro_queues = { path = "../../crates/macro_queues" }
+macro_auth = { workspace = true }
+macro_aws_config = { workspace = true, features = ["s3"] }
+macro_config = { workspace = true }
+macro_cors = { workspace = true }
+macro_entrypoint = { workspace = true }
+macro_env = { workspace = true }
+macro_env_var = { workspace = true }
+macro_queues = { workspace = true }
 # Adopts a caller's traceparent, so an upload joins the caller's trace.
-macro_tower_layers = { path = "../../crates/macro_tower_layers" }
-model = { path = "../../crates/model" }
-models_sfs = { path = "../../crates/models_sfs" }
-s3_key = { path = "../../crates/s3_key" }
-secretsmanager_client = { path = "../../crates/secretsmanager_client" }
+macro_tower_layers = { workspace = true }
+shared_types = { workspace = true, default-features = true }
+sfs_types = { workspace = true }
+s3_key = { workspace = true }
+secretsmanager_client = { workspace = true }
 serde = { workspace = true }
 serde_dynamo = { workspace = true }
 serde_json = { workspace = true }
@@ -63,13 +59,17 @@ utoipa = { workspace = true }
 utoipa-swagger-ui = { workspace = true, features = ["axum"] }
 uuid.workspace = true
 
-macro_service_urls = { path = "../../crates/macro_service_urls" }
-workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
+agent_correlation_inbound = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+macro_authorization_outbound = {workspace = true, features = ["postgres"], default-features = true}
+service_urls = {workspace = true}
 
 [dev-dependencies]
-macro_db_migrator = { path = "../../crates/macro_db_migrator" }
+macro_auth = { workspace = true, features = ["testing"] }
+macro_db_migrator = { workspace = true }
 sha2 = { workspace = true }
-macro_auth = { path = "../../crates/macro_auth", features = ["testing"] }
 tower = { workspace = true, features = ["util"] }
 
 [package.metadata.cargo-shear]

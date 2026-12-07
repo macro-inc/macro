@@ -19,9 +19,10 @@ import {
 
 type FillChoice = 'none' | 'solid' | 'gradient';
 
+const FILL_CHOICES: readonly FillChoice[] = ['none', 'solid', 'gradient'];
+
 function fillChoice(kind: FillKind | undefined): FillChoice | undefined {
-  if (kind === 'none' || kind === 'solid' || kind === 'gradient') return kind;
-  return undefined;
+  return FILL_CHOICES.find((choice) => choice === kind);
 }
 
 /**

@@ -1,6 +1,6 @@
 use super::*;
-use connectors::{ConnectorId, ServerUrl};
 use serde_json::json;
+use {connectors_core::models::ConnectorId, connectors_core::models::ServerUrl};
 
 #[test]
 fn apps_are_identified_by_their_slug() {

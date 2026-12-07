@@ -74,7 +74,7 @@ dev and production have dropped that value and their `COMPUTERS_INCUS_*` keys
    - Stop/start, hibernate/wake, delete; data on `/home`, nix profile and
      docker images survive stop/start and hibernate/wake.
    - Two purchases get distinct identities and each claims only its own
-     pairing.
+     credential (a person's pairing, an agent's guest claim).
    - The host's spans and metrics reach Datadog under the host's name (see
      **Monitoring**).
 5. **Turn on the agents worker**: set `COMPUTERS_AGENT_EFFECTS=true` in
@@ -141,6 +141,12 @@ not shared across `zfs send`.
   image upgrade retries it), and it cannot stage files, so a host lacking
   the image is logged (`image_missing`) until an image upgrade stages it
   there. Placement does not look at goldens.
+- **Old goldens go**: the goldens prune (every 10 minutes, span
+  `computer.goldens.prune`) deletes, on every Firecracker host, the goldens
+  of images no family needs (not desired, not the release before or any
+  after the desired one, not the open upgrade's) that nothing on the host
+  uses; the host refuses one still cloned or in use. See [Pool full of old
+  goldens](firecracker-computers.md#pool-full-of-old-goldens).
 - **Who moves**: new purchases always restore the newest golden.
   An existing computer keeps its image until an operator's rolling upgrade
   moves it: the image convergence pass, once the image is its family's
@@ -216,7 +222,7 @@ Runtime releases publish themselves. Every push to `main` that touches
 the runtime's inputs runs **Teammate runtime release**, which releases a
 commit on `main` that is the newest release's commit or a descendant of it,
 through `teammates_admin runtime publish` straight to the bucket with the
-workflow's key (`hosted_runtimes::domain::runtime_publish`; no control plane
+workflow's key (`hosted_runtimes_core::runtime_publish`; no control plane
 writes releases). It evaluates `.#macro-agent-runtime`'s derivation and stops
 without building when the newest release of `packages/teammate`'s
 major.minor has it. Otherwise it builds the runtime and stops when that
@@ -244,7 +250,7 @@ rollout below and the release publish the same `<sha>/` bundle key: when a
 build is not byte-for-byte reproducible, the second publish for that commit
 fails, which is expected. The harness's release rollout pass reads the
 catalog from `TEAMMATE_RUNTIME_BUCKET`
-(`hosted_runtimes::domain::runtime_release`).
+(`hosted_runtimes_core::runtime_release`).
 
 #### Release channels
 

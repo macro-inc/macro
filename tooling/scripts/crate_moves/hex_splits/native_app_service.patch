@@ -1,0 +1,263 @@
+diff --git a/crates/accounts/native_app_service/AGENTS.md b/crates/accounts/native_app_service/AGENTS.md
+index 457a23232f2..d4339036fe6 100644
+--- a/crates/accounts/native_app_service/AGENTS.md
++++ b/crates/accounts/native_app_service/AGENTS.md
+@@ -11,7 +11,7 @@ updating them: update checks and version negotiation.
+   handlers), `outbound` (port implementations).
+ - `core/src/service.rs` + `core/src/ports.rs`: update-check policy and
+   the ports it depends on.
+-- `src/tests.rs`: service-level tests.
++- `tests/native_app.rs`: service-level tests across the three layers.
+ 
+ ## Scope
+ 
+diff --git a/crates/accounts/native_app_service/Cargo.toml b/crates/accounts/native_app_service/Cargo.toml
+index 97d1e59cee8..ca195c51d68 100644
+--- a/crates/accounts/native_app_service/Cargo.toml
++++ b/crates/accounts/native_app_service/Cargo.toml
+@@ -11,6 +11,7 @@ native_app_service_inbound = { workspace = true, default-features = false }
+ native_app_service_outbound = { workspace = true, default-features = false }
+ 
+ [dev-dependencies]
++native_app_service_core = { workspace = true, features = ["test-utils"] }
+ axum = { workspace = true, features = ["macros"] }
+ cool_asserts = "2"
+ reqwest = { workspace = true, features = ["stream"] }
+diff --git a/crates/accounts/native_app_service/core/Cargo.toml b/crates/accounts/native_app_service/core/Cargo.toml
+index b98f11d3f7e..873c53623d8 100644
+--- a/crates/accounts/native_app_service/core/Cargo.toml
++++ b/crates/accounts/native_app_service/core/Cargo.toml
+@@ -4,12 +4,16 @@ name = "native_app_service_core"
+ publish = false
+ version = "0.1.0"
+ 
++[features]
++# Derives `EnumIter` on the target enums for the family's tests.
++test-utils = ["dep:strum"]
++
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-axum = { workspace = true, features = ["macros"] }
+ rootcause = { workspace = true }
+ serde = { workspace = true, features = ["derive"] }
+ serde_json = { workspace = true }
++strum = { workspace = true, features = ["derive"], optional = true }
+ thiserror = { workspace = true }
+ tracing = { workspace = true }
+ url = { workspace = true, features = ["serde"] }
+diff --git a/crates/accounts/native_app_service/core/src/lib.rs b/crates/accounts/native_app_service/core/src/lib.rs
+index 9efebfa0783..563754a171c 100644
+--- a/crates/accounts/native_app_service/core/src/lib.rs
++++ b/crates/accounts/native_app_service/core/src/lib.rs
+@@ -1,7 +1,6 @@
+ #![deny(missing_docs)]
+-//! This crate provides the serverside handlers required to dynamically update the tauri application
+-//! Consumers of this crate should integrate the router
+-//! by calling [axum::Router::with_state]
++//! The domain behind dynamically updating the Tauri application: bundle
++//! models, the ports it reads bundles through, and the update service.
+ 
+ /// the model structs and fn impls
+ pub mod models;
+diff --git a/crates/accounts/native_app_service/core/src/models.rs b/crates/accounts/native_app_service/core/src/models.rs
+index d9e615c3ee4..781db8baf18 100644
+--- a/crates/accounts/native_app_service/core/src/models.rs
++++ b/crates/accounts/native_app_service/core/src/models.rs
+@@ -7,7 +7,7 @@ use url::Url;
+ /// See https://v2.tauri.app/plugin/updater/#dynamic-update-server
+ #[derive(Debug, Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
+ #[serde(rename_all = "lowercase")]
+-#[cfg_attr(test, derive(strum::EnumIter))]
++#[cfg_attr(any(test, feature = "test-utils"), derive(strum::EnumIter))]
+ pub enum DesktopTarget {
+     /// the requesting client is on linux
+     Linux,
+@@ -20,7 +20,7 @@ pub enum DesktopTarget {
+ /// The possible input mobile operating systems
+ #[derive(Debug, Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
+ #[serde(rename_all = "lowercase")]
+-#[cfg_attr(test, derive(strum::EnumIter))]
++#[cfg_attr(any(test, feature = "test-utils"), derive(strum::EnumIter))]
+ pub enum MobileTarget {
+     /// the requesting client is on android
+     Android,
+@@ -41,7 +41,7 @@ pub enum AllTargets {
+ /// The possible input architechtures
+ /// See https://v2.tauri.app/plugin/updater/#dynamic-update-server
+ #[derive(Debug, Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
+-#[cfg_attr(test, derive(strum::EnumIter))]
++#[cfg_attr(any(test, feature = "test-utils"), derive(strum::EnumIter))]
+ #[serde(rename_all = "lowercase")]
+ pub enum Arch {
+     /// the x86 architecture
+@@ -151,22 +151,22 @@ pub enum BundleAction {
+ #[serde(rename_all = "camelCase")]
+ pub struct BundleUpdate {
+     /// the bundle build that we are going to update to
+-    pub(crate) bundle_build: u64,
++    pub bundle_build: u64,
+     /// the minimum native build that can run this bundle
+-    pub(crate) min_native_build: u64,
++    pub min_native_build: u64,
+     /// some optional notes about the update
+-    pub(crate) notes: Option<String>,
++    pub notes: Option<String>,
+     /// the fully qualified Url where the update bundle exists
+-    pub(crate) url: Url,
++    pub url: Url,
+     /// the expected SHA-256 hex digest of the bundle archive
+-    pub(crate) checksum: String,
++    pub checksum: String,
+ }
+ 
+ /// A response instructing the client to clear the active OTA bundle.
+ #[derive(Debug, Serialize)]
+ pub struct BundleClear {
+     /// Machine-readable clear reason.
+-    pub(crate) reason: String,
++    pub reason: String,
+ }
+ 
+ /// A response telling the client a native app update is required before this bundle can run.
+@@ -174,9 +174,9 @@ pub struct BundleClear {
+ #[serde(rename_all = "camelCase")]
+ pub struct BundleNativeUpdateRequired {
+     /// The newer bundle build that could not be offered.
+-    pub(crate) bundle_build: u64,
++    pub bundle_build: u64,
+     /// The minimum native build required by that bundle.
+-    pub(crate) min_native_build: u64,
++    pub min_native_build: u64,
+ }
+ 
+ /// The payload to check if there is a native app js bundle update available
+diff --git a/crates/accounts/native_app_service/outbound/src/lib.rs b/crates/accounts/native_app_service/outbound/src/lib.rs
+index 63b80096a68..5d5fb286001 100644
+--- a/crates/accounts/native_app_service/outbound/src/lib.rs
++++ b/crates/accounts/native_app_service/outbound/src/lib.rs
+@@ -119,18 +119,16 @@ impl GetJsBundleManifest for DefaultBundleFetcher {
+     }
+ }
+ 
+-impl BundleUpdatePolicy {
+-    /// Load bundle update policy from `BUNDLE_UPDATE_POLICY_JSON` or `BUNDLE_UPDATE_POLICY_FILE`.
+-    pub fn from_env() -> Result<Self, Report<UpdateErr>> {
+-        if let Ok(json) = BundleUpdatePolicyJson::new() {
+-            return serde_json::from_str(&json).context(UpdateErr::Policy);
+-        }
+-        if let Ok(path) = BundleUpdatePolicyFile::new() {
+-            let json = std::fs::read_to_string(path.as_ref()).context(UpdateErr::Policy)?;
+-            return serde_json::from_str(&json).context(UpdateErr::Policy);
+-        }
+-        Ok(Self::default())
++/// Load bundle update policy from `BUNDLE_UPDATE_POLICY_JSON` or `BUNDLE_UPDATE_POLICY_FILE`.
++pub fn bundle_update_policy_from_env() -> Result<BundleUpdatePolicy, Report<UpdateErr>> {
++    if let Ok(json) = BundleUpdatePolicyJson::new() {
++        return serde_json::from_str(&json).context(UpdateErr::Policy);
++    }
++    if let Ok(path) = BundleUpdatePolicyFile::new() {
++        let json = std::fs::read_to_string(path.as_ref()).context(UpdateErr::Policy)?;
++        return serde_json::from_str(&json).context(UpdateErr::Policy);
+     }
++    Ok(BundleUpdatePolicy::default())
+ }
+ 
+ #[cfg(test)]
+diff --git a/crates/accounts/native_app_service/src/lib.rs b/crates/accounts/native_app_service/src/lib.rs
+index cdae55ef0a4..9fb7d9ec9c5 100644
+--- a/crates/accounts/native_app_service/src/lib.rs
++++ b/crates/accounts/native_app_service/src/lib.rs
+@@ -14,6 +14,3 @@ pub use native_app_service_inbound as inbound;
+ 
+ /// adapter for incoming data into the service
+ pub use native_app_service_outbound as outbound;
+-
+-#[cfg(test)]
+-mod tests;
+diff --git a/crates/accounts/native_app_service/src/tests.rs b/crates/accounts/native_app_service/tests/native_app.rs
+similarity index 98%
+rename from crates/accounts/native_app_service/src/tests.rs
+rename to crates/accounts/native_app_service/tests/native_app.rs
+index a4b897db5cb..3f98cc58fa9 100644
+--- a/crates/accounts/native_app_service/src/tests.rs
++++ b/crates/accounts/native_app_service/tests/native_app.rs
+@@ -1,4 +1,9 @@
+-use crate::{
++use axum::{
++    body::Body,
++    http::{Request, StatusCode},
++};
++use cool_asserts::assert_matches;
++use native_app_service::{
+     domain::{
+         self,
+         models::{
+@@ -11,11 +16,6 @@ use crate::{
+     inbound::{RouterState, native_app_router},
+     outbound::DefaultBundleFetcher,
+ };
+-use axum::{
+-    body::Body,
+-    http::{Request, StatusCode},
+-};
+-use cool_asserts::assert_matches;
+ use reqwest::Url;
+ use rootcause::Report;
+ use std::{
+@@ -372,7 +372,7 @@ async fn route_returns_native_update_required_for_incompatible_newer_bundle() {
+ #[test]
+ fn missing_policy_env_falls_back_to_default_policy() {
+     with_policy_env(None, None, || {
+-        let policy = BundleUpdatePolicy::from_env().unwrap();
++        let policy = native_app_service::outbound::bundle_update_policy_from_env().unwrap();
+         assert!(policy.rules.is_empty());
+     });
+ }
+@@ -380,7 +380,7 @@ fn missing_policy_env_falls_back_to_default_policy() {
+ #[test]
+ fn malformed_policy_json_fails_to_load() {
+     with_policy_env(Some("{not json"), None, || {
+-        assert!(BundleUpdatePolicy::from_env().is_err());
++        assert!(native_app_service::outbound::bundle_update_policy_from_env().is_err());
+     });
+ }
+ 
+@@ -394,7 +394,7 @@ fn missing_policy_file_fails_to_load() {
+             .as_nanos()
+     );
+     with_policy_env(None, Some(&missing_path), || {
+-        assert!(BundleUpdatePolicy::from_env().is_err());
++        assert!(native_app_service::outbound::bundle_update_policy_from_env().is_err());
+     });
+ }
+ 
+diff --git a/docs/runbooks/android-release-tasks.md b/docs/runbooks/android-release-tasks.md
+index df67c35f01e..c182183b75c 100644
+--- a/docs/runbooks/android-release-tasks.md
++++ b/docs/runbooks/android-release-tasks.md
+@@ -87,7 +87,7 @@ Scope:
+ 
+ Acceptance: acknowledged work survives lifecycle/network changes without duplication or cross-account leakage; an older installed Android release remains functional when a newer iOS/shared-JS release ships; failed or rejected updates recover cleanly.
+ 
+-Starting points: `apps/web/src/lib/core/mobile/native-network-status.ts`, `apps/web/src/lib/queries/client.ts`, `apps/web/tauri/{graphql_cache_plugin,macro_bundle_updater_plugin}`, `crates/accounts/native_app_service/src/domain/service.rs`, and audit items 11–12. Depends on task 1 and coordinates with tasks 2–4 for lifecycle testing.
++Starting points: `apps/web/src/lib/core/mobile/native-network-status.ts`, `apps/web/src/lib/queries/client.ts`, `apps/web/tauri/{graphql_cache_plugin,macro_bundle_updater_plugin}`, `crates/accounts/native_app_service/core/src/service.rs`, and audit items 11–12. Depends on task 1 and coordinates with tasks 2–4 for lifecycle testing.
+ 
+ ## 6. Qualify and release the Android app on Google Play
+ 
+diff --git a/services/authentication_service/src/server.rs b/services/authentication_service/src/server.rs
+index ba031462cdb..b997f9f7bac 100644
+--- a/services/authentication_service/src/server.rs
++++ b/services/authentication_service/src/server.rs
+@@ -1082,10 +1082,8 @@ async fn run_server() -> anyhow::Result<()> {
+                         .parse_url()
+                         .context("failed to parse app service URL")?,
+                 ),
+-                bundle_policy: native_app_service::domain::models::BundleUpdatePolicy::from_env()
+-                    .map_err(|err| {
+-                    anyhow!("failed to load bundle update policy: {err}")
+-                })?,
++                bundle_policy: native_app_service::outbound::bundle_update_policy_from_env()
++                    .map_err(|err| anyhow!("failed to load bundle update policy: {err}"))?,
+                 platform_data: PlatformData {
+                     ios_development_team_id: IOS_DEVELOPMENT_TEAM_ID.to_string(),
+                     ios_app_bundle_id: IOS_APP_BUNDLE_ID.to_string(),

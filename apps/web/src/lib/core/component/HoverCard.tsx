@@ -337,6 +337,11 @@ export function HoverCard(props: HoverCardComponentProps) {
       return;
     }
 
+    // A controlled caller can defer opening until its content is available.
+    if (props.open !== undefined) {
+      props.onOpenChange?.(open);
+      return;
+    }
     if (open && !register()) {
       setIsHoverCardOpen(false);
       props.onOpenChange?.(false);

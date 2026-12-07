@@ -22,13 +22,13 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use computer_screen::domain::models::{AgentNotPaused, Lease};
-use computer_screen::domain::ports::DriverSignal;
+use computer_screen_core::models::{AgentNotPaused, Lease};
+use computer_screen_core::ports::DriverSignal;
 use futures::StreamExt as _;
-use hosted_runtimes::domain::guest::command::{
+use hosted_runtimes_core::guest::command::{
     GuestCommandError, GuestCommands as _, SharedGuestCommands, outcome_kind,
 };
-use hosted_runtimes::domain::ids::ComputerId;
+use hosted_runtimes_core::ids::ComputerId;
 use teammate_guest_protocol::command::{
     GuestCommand, GuestOutcome, HandBack, ScreenCommand, ScreenDrive, ScreenOutcome,
 };
