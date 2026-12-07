@@ -4,6 +4,7 @@ import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { handleDemoBooked } from '../../../app/utils/utilCta';
 import { DEMO_BOOKING_URL } from '../core/navigation';
 import { createFrameEscape } from '../primitives/createFrameEscape';
+import { RequestDemoPreview } from './RequestDemoPreview';
 import './demo-booking-dialog.css';
 
 // The booking page allows framing from its own origin only.
@@ -42,7 +43,7 @@ export const wasRefused = (frame: HTMLIFrameElement) => {
  * dialog still opens on the way back up, so a click handler can cancel the
  * click first (the tour page scrolls to its inline booker).
  */
-export function DemoBookingDialog() {
+export function DemoBookingDialog(props: { requestDemo?: boolean } = {}) {
   const [open, setOpen] = createSignal(false);
   const [loaded, setLoaded] = createSignal(false);
   let opener: HTMLAnchorElement | undefined;
@@ -113,7 +114,7 @@ export function DemoBookingDialog() {
           }}
         >
           <header class="demo-booking-titlebar">
-            <Dialog.Title>Talk to us</Dialog.Title>
+            <Dialog.Title>{props.requestDemo ? 'Request demo' : 'Talk to us'}</Dialog.Title>
             <Dialog.CloseButton
               ref={closeButton}
               class="demo-booking-close"
@@ -122,6 +123,7 @@ export function DemoBookingDialog() {
               <X />
             </Dialog.CloseButton>
           </header>
+          <Show when={props.requestDemo} fallback={
           <div class="demo-booking-frame-wrap">
             <Show when={!loaded()}>
               <div class="demo-booking-loading" role="status">
@@ -142,6 +144,7 @@ export function DemoBookingDialog() {
               />
             </Show>
           </div>
+          }><Show when={open()}><RequestDemoPreview /></Show></Show>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog>
