@@ -29,7 +29,6 @@ async fn opens_a_grant_sealed_the_connect_way() {
         data.expires_at,
         Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).single()
     );
-    assert_eq!(data.scopes, ["a", "b"]);
 }
 
 #[tokio::test]

@@ -1,15 +1,27 @@
 //! `connector-migrate`: re-seals Macro Connect's grants into the connector
 //! service's store. Dry run by default (reads and decrypts, writes nothing,
-//! prints counts per app and outcome); `--apply` writes. See `AGENTS.md`.
+//! prints counts per app and outcome); `--apply` writes. See `README.md`.
+//!
+//! The job is `migrate::migrate` over the store's ports and a reader of
+//! Connect's rows (`old::OldStore`); `main` only wires production adapters.
+
+mod clients;
+mod migrate;
+mod old;
+mod old_seal;
+mod pg_source;
+
+#[cfg(test)]
+mod fixtures;
 
 use std::collections::BTreeMap;
 use std::str::FromStr;
 use std::sync::Arc;
 
+use crate::migrate::{Options, Ports, Report, migrate};
+use crate::old_seal::OldSeal;
+use crate::pg_source::PgOldStore;
 use clap::Parser;
-use connector_cli::migrate::{Options, Ports, Report, migrate};
-use connector_cli::old_seal::OldSeal;
-use connector_cli::pg_source::PgOldStore;
 use connector_outbound::postgres::{MIGRATOR, PgClientRegistry, PgConnectionRepo};
 use connector_outbound::seal::AesSealer;
 use connector_outbound::secrets::{AwsSecrets, DEFAULT_TTL};
@@ -17,8 +29,8 @@ use connector_outbound::vault::KmsVault;
 use macro_entrypoint::MacroEntrypoint;
 use macro_env_var::env_vars;
 use macro_kms::{AwsKms, KmsKeyId};
+use service_urls::{ConnectorLegacyPublicUrl, ConnectorPublicUrl};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
-use url::Url;
 use uuid::Uuid;
 
 env_vars! {
@@ -28,7 +40,8 @@ env_vars! {
     struct ConnectorDatabaseUrl;
     /// The KMS key the connector service's vault seals under.
     struct ConnectorKmsKeyId;
-    /// The connector service's Secrets Manager secrets, comma-separated.
+    /// The connector service's Secrets Manager secret IDs, a JSON array (as
+    /// the service reads them).
     struct ConnectorSecretIds;
 }
 
@@ -41,10 +54,6 @@ struct Args {
     /// The Connect customer whose grants move (Macro's customer ID).
     #[arg(long)]
     customer: Uuid,
-    /// An origin the connector service serves Connect's Client ID Metadata
-    /// Documents on (repeat for aliases), e.g. https://connect.macro.com.
-    #[arg(long = "cimd-origin", required = true)]
-    cimd_origins: Vec<Url>,
     /// An issuer whose DCR clients authenticate with client_secret_post
     /// (repeat); every other confidential DCR client uses Basic.
     #[arg(long = "client-secret-post-issuer")]
@@ -80,12 +89,7 @@ async fn run(args: Args) -> Result<(), rootcause::Report> {
         MIGRATOR.run(&new).await?;
     }
 
-    let secret_ids = ConnectorSecretIds::new()?
-        .as_ref()
-        .split(',')
-        .map(|s| s.trim().to_owned())
-        .filter(|s| !s.is_empty())
-        .collect();
+    let secret_ids: Vec<String> = serde_json::from_str(ConnectorSecretIds::new()?.as_ref())?;
     let secrets = Arc::new(AwsSecrets::new(&aws, secret_ids, DEFAULT_TTL));
     secrets.load().await?;
     let sealer = Arc::new(AesSealer::new(&secrets.service().await?.sealer)?);
@@ -107,7 +111,11 @@ async fn run(args: Args) -> Result<(), rootcause::Report> {
         customer: args.customer,
         apps: connector_defs::connect_apps()?,
         labels,
-        cimd_origins: args.cimd_origins,
+        // The origins the service serves Connect's metadata documents on.
+        cimd_origins: vec![
+            ConnectorPublicUrl::new()?.parse_url()?,
+            ConnectorLegacyPublicUrl::new()?.parse_url()?,
+        ],
         client_secret_post_issuers: args.client_secret_post_issuers.into_iter().collect(),
         apply: args.apply,
     };
@@ -141,6 +149,11 @@ fn print_report(report: &Report, apply: bool) {
         if apply { "carried" } else { "to carry" },
         report.clients_present
     );
+    if let Some(partition) = &report.cimd_partition {
+        println!(
+            "\nCIMD partition the service must serve (CONNECTOR_CIMD_PARTITIONS): {partition}"
+        );
+    }
     let refused: BTreeMap<_, _> = report
         .rows
         .iter()
