@@ -1,0 +1,27 @@
+apps/web/src/lib/i18n/locales/en/team-agents.ts
+  s_8a8b73a8233ad7::t_8b752cd217107b 120-123
+  s_8a8b73a8233ad7::t_00a7bf36da4bd8 117
+apps/web/src/lib/core/connectors/removal.ts
+  s_8a8b73a8233ad7::t_8b752cd217107b 4-14,17-19,22-23,25-30,33-39
+  s_8a8b73a8233ad7::t_88e6f9a3db0ab5 3
+apps/web/src/lib/core/connectors/removal.test.ts
+  s_8a8b73a8233ad7::t_8b752cd217107b 2,6-7,11,15
+apps/web/src/features/settings/components/agent-connections-dialog.tsx
+  s_8a8b73a8233ad7::t_8b752cd217107b 3,292-303
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "36e38e8c98c432056804eb79b750bf90cfc5b7ee",
+  "prompts": {},
+  "sessions": {
+    "s_8a8b73a8233ad7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8fdd3a31-31ce-4d8c-8c1f-b98f4f977c75",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
