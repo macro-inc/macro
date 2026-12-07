@@ -1,12 +1,15 @@
 //! `POST /connectors/events`: the connector service's signed events.
 //!
 //! The service posts each connection event here, signed with a shared
-//! secret (HMAC-SHA256 over `"{timestamp}.{body}"`,
-//! `connector_client::events`). The signature, checked in constant time
-//! within five minutes of the signing time, is the route's only gate: it is
-//! mounted outside user authentication, on cognition's public origin.
-//! Each event applies once by its `connector-event-id`; the service retries
-//! anything but a 2xx, and a repeat answers 2xx without changing anything.
+//! secret (HMAC-SHA256 over `"{event_id}.{sequence}.{timestamp}.{body}"`,
+//! `connector_client::events::verify_delivery`). The signature, checked in
+//! constant time within five minutes of the signing time, is the route's
+//! only gate: it is mounted outside user authentication, on cognition's
+//! public origin. Each event applies once by its signed
+//! `connector-event-id`, and only if its signed `connector-event-sequence`
+//! is above that of every event of its connection applied before; the
+//! service retries anything but a 2xx, and a repeat or an older event
+//! answers 2xx without changing anything.
 //! A change that connects or removes an app runs the host's hooks, as the
 //! `/connectors` routes do.
 
@@ -19,7 +22,8 @@ use axum::{
     routing::post,
 };
 use connector_client::events::{
-    EVENT_ID_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER, VerifyError, verify_event,
+    Delivery, EVENT_ID_HEADER, SEQUENCE_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER, VerifyError,
+    verify_delivery,
 };
 use connector_core::model::{Event, Secret, Status};
 use connectors_core::service_events::{EventEffect, ServiceEvent, ServiceEvents};
@@ -121,7 +125,11 @@ fn now() -> u64 {
 #[tracing::instrument(
     name = "connectors.service_event",
     skip_all,
-    fields(event_id = tracing::field::Empty, outcome = tracing::field::Empty)
+    fields(
+        event_id = tracing::field::Empty,
+        sequence = tracing::field::Empty,
+        outcome = tracing::field::Empty
+    )
 )]
 async fn receive(
     State(state): State<ConnectorEventsState>,
@@ -129,8 +137,9 @@ async fn receive(
     body: Bytes,
 ) -> StatusCode {
     let span = tracing::Span::current();
-    let (Some(event_id), Some(timestamp), Some(signature)) = (
+    let (Some(event_id), Some(sequence), Some(timestamp), Some(signature)) = (
         header(&headers, EVENT_ID_HEADER),
+        header(&headers, SEQUENCE_HEADER),
         header(&headers, TIMESTAMP_HEADER),
         header(&headers, SIGNATURE_HEADER),
     ) else {
@@ -139,8 +148,15 @@ async fn receive(
     };
     span.record("event_id", event_id);
 
-    let event = match verify_event(&state.secret, timestamp, &body, signature, now()) {
-        Ok(event) => event,
+    let delivery = Delivery {
+        event_id,
+        sequence,
+        timestamp,
+        signature,
+        body: &body,
+    };
+    let verified = match verify_delivery(&state.secret, &delivery, now()) {
+        Ok(verified) => verified,
         Err(error) => {
             let (outcome, status) = match error {
                 VerifyError::Body => ("not_an_event", StatusCode::BAD_REQUEST),
@@ -154,7 +170,17 @@ async fn receive(
         }
     };
 
-    let effect = match state.events.apply(event_id, service_event(event)).await {
+    span.record("sequence", verified.sequence);
+
+    let effect = match state
+        .events
+        .apply(
+            &verified.event_id,
+            verified.sequence,
+            service_event(verified.event),
+        )
+        .await
+    {
         Ok(effect) => effect,
         Err(error) => {
             span.record("outcome", "failed");
@@ -181,6 +207,9 @@ async fn receive(
         }
         EventEffect::Repeated => {
             span.record("outcome", "repeated");
+        }
+        EventEffect::Superseded => {
+            span.record("outcome", "superseded");
         }
     }
     StatusCode::NO_CONTENT

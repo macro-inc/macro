@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM connector_event_sequences\n            WHERE connection_id IN (\n                SELECT sequences.connection_id\n                FROM connector_event_sequences sequences\n                WHERE sequences.applied_at < NOW() - make_interval(days => $1)\n                  AND NOT EXISTS (\n                      SELECT 1 FROM connector_connections connections\n                      WHERE connections.connection_id = sequences.connection_id\n                  )\n                ORDER BY sequences.applied_at\n                LIMIT $2\n                FOR UPDATE SKIP LOCKED\n            )\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8d6675d47fa242283de6f78bb65c1cd1ae83746d940b1939f643e7af94056aeb"
+}

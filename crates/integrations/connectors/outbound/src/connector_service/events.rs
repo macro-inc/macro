@@ -58,10 +58,15 @@ impl ServiceEvents for RepoServiceEvents {
     #[tracing::instrument(
         name = "connector_service.event",
         skip_all,
-        fields(event_id = %event_id, kind = tracing::field::Empty, effect = tracing::field::Empty),
+        fields(event_id = %event_id, sequence = sequence, kind = tracing::field::Empty, effect = tracing::field::Empty),
         err
     )]
-    async fn apply(&self, event_id: &str, event: ServiceEvent) -> Result<EventEffect, Report> {
+    async fn apply(
+        &self,
+        event_id: &str,
+        sequence: u64,
+        event: ServiceEvent,
+    ) -> Result<EventEffect, Report> {
         let span = tracing::Span::current();
         let effect = match event {
             ServiceEvent::Connected {
@@ -92,10 +97,11 @@ impl ServiceEvents for RepoServiceEvents {
                 };
                 match self
                     .repo
-                    .apply_event(event_id, &EventChange::Connected(row))
+                    .apply_event(event_id, sequence, &EventChange::Connected(row))
                     .await?
                 {
                     Applied::Repeated => EventEffect::Repeated,
+                    Applied::Superseded => EventEffect::Superseded,
                     // A connection the confirmed flow already stored was
                     // announced when it was stored: only one first heard of
                     // here is announced now.
@@ -119,8 +125,9 @@ impl ServiceEvents for RepoServiceEvents {
                     connection_id,
                     status: status(working),
                 };
-                match self.repo.apply_event(event_id, &change).await? {
+                match self.repo.apply_event(event_id, sequence, &change).await? {
                     Applied::Repeated => EventEffect::Repeated,
+                    Applied::Superseded => EventEffect::Superseded,
                     Applied::Inserted(_)
                     | Applied::Updated(_)
                     | Applied::Removed { .. }
@@ -136,8 +143,9 @@ impl ServiceEvents for RepoServiceEvents {
                     user: user.clone(),
                     connection_id,
                 };
-                match self.repo.apply_event(event_id, &change).await? {
+                match self.repo.apply_event(event_id, sequence, &change).await? {
                     Applied::Repeated => EventEffect::Repeated,
+                    Applied::Superseded => EventEffect::Superseded,
                     Applied::Removed {
                         row: gone,
                         app_remains: false,
@@ -162,6 +170,7 @@ impl ServiceEvents for RepoServiceEvents {
                 EventEffect::Removed { .. } => "removed",
                 EventEffect::Quiet => "quiet",
                 EventEffect::Repeated => "repeated",
+                EventEffect::Superseded => "superseded",
             },
         );
         Ok(effect)

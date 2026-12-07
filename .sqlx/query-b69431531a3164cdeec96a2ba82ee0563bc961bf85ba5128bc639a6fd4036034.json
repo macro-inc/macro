@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO connector_event_sequences (connection_id, last_sequence)\n            VALUES ($1, $2)\n            ON CONFLICT (connection_id) DO UPDATE\n            SET last_sequence = EXCLUDED.last_sequence,\n                applied_at = NOW()\n            WHERE connector_event_sequences.last_sequence < EXCLUDED.last_sequence\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b69431531a3164cdeec96a2ba82ee0563bc961bf85ba5128bc639a6fd4036034"
+}

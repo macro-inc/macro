@@ -3,7 +3,8 @@
 //!
 //! The service posts an event when a connection is made, changes status or
 //! goes; the events route checks its signature and hands it here. Each
-//! event applies once, whatever the number of deliveries.
+//! event applies once, whatever the number of deliveries, and never after
+//! a later event of the same connection.
 
 use crate::models::ConnectorKey;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -65,6 +66,9 @@ pub enum EventEffect {
     Quiet,
     /// This event was applied before; nothing changed.
     Repeated,
+    /// A later event of the same connection was applied before this one
+    /// arrived; nothing changed.
+    Superseded,
 }
 
 /// Applying the connector service's events.
@@ -73,10 +77,14 @@ pub enum EventEffect {
 /// `Arc<dyn ServiceEvents>`, whatever stores the index.
 #[async_trait::async_trait]
 pub trait ServiceEvents: Send + Sync {
-    /// Apply `event`, delivered as `event_id`, once.
+    /// Apply `event`, delivered as `event_id`, once, and only if
+    /// `sequence` is above that of every event of its connection applied
+    /// before (the service's sequence grows with each later event of a
+    /// connection, but is not dense).
     async fn apply(
         &self,
         event_id: &str,
+        sequence: u64,
         event: ServiceEvent,
     ) -> Result<EventEffect, rootcause::Report>;
 }

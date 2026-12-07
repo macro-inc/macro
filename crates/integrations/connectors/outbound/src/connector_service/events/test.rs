@@ -89,14 +89,14 @@ async fn stored(pool: &PgPool) -> Vec<ConnectorConnectionRow> {
 async fn connected_twice_applies_once(pool: PgPool) {
     let events = events(&pool);
     assert_eq!(
-        events.apply("event_1", connected("conn")).await.unwrap(),
+        events.apply("event_1", 1, connected("conn")).await.unwrap(),
         EventEffect::Connected {
             user: owner(),
             key: notion()
         }
     );
     assert_eq!(
-        events.apply("event_1", connected("conn")).await.unwrap(),
+        events.apply("event_1", 1, connected("conn")).await.unwrap(),
         EventEffect::Repeated
     );
     let rows = stored(&pool).await;
@@ -114,8 +114,14 @@ async fn connected_twice_applies_once(pool: PgPool) {
 )]
 async fn status_and_disconnects(pool: PgPool) {
     let events = events(&pool);
-    events.apply("event_a", connected("conn_a")).await.unwrap();
-    events.apply("event_b", connected("conn_b")).await.unwrap();
+    events
+        .apply("event_a", 3, connected("conn_a"))
+        .await
+        .unwrap();
+    events
+        .apply("event_b", 4, connected("conn_b"))
+        .await
+        .unwrap();
 
     let status = ServiceEvent::StatusChanged {
         user: owner(),
@@ -123,21 +129,21 @@ async fn status_and_disconnects(pool: PgPool) {
         working: false,
     };
     assert_eq!(
-        events.apply("event_status", status).await.unwrap(),
+        events.apply("event_status", 5, status).await.unwrap(),
         EventEffect::Quiet
     );
     assert_eq!(stored(&pool).await[0].status, ConnectionStatus::NeedsReauth);
 
     assert_eq!(
         events
-            .apply("event_gone_a", disconnected("conn_a"))
+            .apply("event_gone_a", 6, disconnected("conn_a"))
             .await
             .unwrap(),
         EventEffect::Quiet
     );
     assert_eq!(
         events
-            .apply("event_gone_b", disconnected("conn_b"))
+            .apply("event_gone_b", 7, disconnected("conn_b"))
             .await
             .unwrap(),
         EventEffect::Removed {
@@ -147,14 +153,17 @@ async fn status_and_disconnects(pool: PgPool) {
     );
     assert_eq!(
         events
-            .apply("event_gone_b", disconnected("conn_b"))
+            .apply("event_gone_b", 7, disconnected("conn_b"))
             .await
             .unwrap(),
         EventEffect::Repeated
     );
     // A late copy of the first `Connected` doesn't bring it back.
     assert_eq!(
-        events.apply("event_a", connected("conn_a")).await.unwrap(),
+        events
+            .apply("event_a", 3, connected("conn_a"))
+            .await
+            .unwrap(),
         EventEffect::Repeated
     );
     assert!(stored(&pool).await.is_empty());
@@ -174,7 +183,7 @@ async fn unknown_provider_is_quiet(pool: PgPool) {
         working: true,
     };
     assert_eq!(
-        events(&pool).apply("event", event).await.unwrap(),
+        events(&pool).apply("event", 10, event).await.unwrap(),
         EventEffect::Quiet
     );
     assert!(stored(&pool).await.is_empty());
@@ -211,14 +220,14 @@ async fn connected_announces_only_a_connection_the_flow_did_not_store(pool: PgPo
 
     assert_eq!(
         events
-            .apply("event_confirmed", connected("conn_confirmed"))
+            .apply("event_confirmed", 11, connected("conn_confirmed"))
             .await
             .unwrap(),
         EventEffect::Quiet
     );
     assert_eq!(
         events
-            .apply("event_fresh", connected("conn_fresh"))
+            .apply("event_fresh", 12, connected("conn_fresh"))
             .await
             .unwrap(),
         EventEffect::Connected {
@@ -226,4 +235,31 @@ async fn connected_announces_only_a_connection_the_flow_did_not_store(pool: PgPo
             key: notion()
         }
     );
+}
+
+/// A `Connected` delivered after its connection's `Disconnected`, though
+/// the service sent it first, is superseded: the connection stays gone.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn a_connected_older_than_the_disconnect_is_superseded(pool: PgPool) {
+    let events = events(&pool);
+    events
+        .apply("event_connected", 1, connected("conn"))
+        .await
+        .unwrap();
+    events
+        .apply("event_gone", 2, disconnected("conn"))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        events
+            .apply("event_connected_late", 1, connected("conn"))
+            .await
+            .unwrap(),
+        EventEffect::Superseded
+    );
+    assert!(stored(&pool).await.is_empty());
 }

@@ -115,6 +115,17 @@ pub(crate) enum EventChange {
     },
 }
 
+impl EventChange {
+    /// The service's id for the connection the event is about.
+    fn connection_id(&self) -> &str {
+        match self {
+            Self::Connected(row) => &row.connection_id,
+            Self::StatusChanged { connection_id, .. }
+            | Self::Disconnected { connection_id, .. } => connection_id,
+        }
+    }
+}
+
 /// What applying one event did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Applied {
@@ -136,6 +147,9 @@ pub(crate) enum Applied {
     Untouched,
     /// The event's id was applied before: nothing changed.
     Repeated,
+    /// A later event of the same connection was applied first: this one
+    /// changed nothing.
+    Superseded,
 }
 
 /// `connector_connections` and the applied events beside it.
@@ -315,15 +329,19 @@ impl ConnectorConnectionsRepo {
     }
 
     /// Apply one of the service's events, once: a repeat of an event id
-    /// already applied changes nothing. The change and the record of the
-    /// id commit together, so a failure leaves the event to be retried.
-    /// Each call also prunes a few event ids older than a week.
-    #[tracing::instrument(skip_all, fields(event_id = %event_id), err)]
+    /// already applied changes nothing, and nor does an event whose
+    /// `sequence` is not above the last one applied to its connection. The
+    /// change, the id and the sequence commit together, so a failure leaves
+    /// the event to be retried. Each call also prunes a few event ids, and
+    /// sequences of connections that are gone, older than a week.
+    #[tracing::instrument(skip_all, fields(event_id = %event_id, sequence = sequence), err)]
     pub(crate) async fn apply_event(
         &self,
         event_id: &str,
+        sequence: u64,
         change: &EventChange,
     ) -> Result<Applied, Report> {
+        let sequence = i64::try_from(sequence).map_err(Report::new)?;
         let mut transaction = self.pool.begin().await.map_err(Report::new)?;
 
         let first = sqlx::query!(
@@ -341,6 +359,31 @@ impl ConnectorConnectionsRepo {
             > 0;
         if !first {
             return Ok(Applied::Repeated);
+        }
+
+        // Takes the connection's sequence row lock, so concurrent events of
+        // one connection apply in turn, each against the last one's
+        // sequence.
+        let newest = sqlx::query!(
+            r#"
+            INSERT INTO connector_event_sequences (connection_id, last_sequence)
+            VALUES ($1, $2)
+            ON CONFLICT (connection_id) DO UPDATE
+            SET last_sequence = EXCLUDED.last_sequence,
+                applied_at = NOW()
+            WHERE connector_event_sequences.last_sequence < EXCLUDED.last_sequence
+            "#,
+            change.connection_id(),
+            sequence,
+        )
+        .execute(&mut *transaction)
+        .await
+        .map_err(Report::new)?
+        .rows_affected()
+            > 0;
+        if !newest {
+            transaction.commit().await.map_err(Report::new)?;
+            return Ok(Applied::Superseded);
         }
 
         let applied = match change {
@@ -456,6 +499,31 @@ impl ConnectorConnectionsRepo {
                 FROM connector_events_applied
                 WHERE applied_at < NOW() - make_interval(days => $1)
                 ORDER BY applied_at
+                LIMIT $2
+                FOR UPDATE SKIP LOCKED
+            )
+            "#,
+            APPLIED_EVENTS_KEPT_DAYS,
+            APPLIED_EVENTS_PRUNED_PER_EVENT,
+        )
+        .execute(&mut *transaction)
+        .await
+        .map_err(Report::new)?;
+
+        // A live connection keeps its sequence: an event of it is refused
+        // however late it comes.
+        sqlx::query!(
+            r#"
+            DELETE FROM connector_event_sequences
+            WHERE connection_id IN (
+                SELECT sequences.connection_id
+                FROM connector_event_sequences sequences
+                WHERE sequences.applied_at < NOW() - make_interval(days => $1)
+                  AND NOT EXISTS (
+                      SELECT 1 FROM connector_connections connections
+                      WHERE connections.connection_id = sequences.connection_id
+                  )
+                ORDER BY sequences.applied_at
                 LIMIT $2
                 FOR UPDATE SKIP LOCKED
             )

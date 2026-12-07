@@ -146,6 +146,7 @@ async fn another_users_connection_is_untouched(pool: PgPool) {
     assert_eq!(
         repo.apply_event(
             "event_status",
+            1,
             &EventChange::StatusChanged {
                 user: user(OWNER),
                 connection_id: "conn".to_owned(),
@@ -222,11 +223,11 @@ async fn events_apply_once_per_id(pool: PgPool) {
     let connected = EventChange::Connected(row(OWNER, "conn", "linear"));
 
     assert_eq!(
-        repo.apply_event("event_1", &connected).await.unwrap(),
+        repo.apply_event("event_1", 2, &connected).await.unwrap(),
         Applied::Inserted(row(OWNER, "conn", "linear"))
     );
     assert_eq!(
-        repo.apply_event("event_1", &connected).await.unwrap(),
+        repo.apply_event("event_1", 2, &connected).await.unwrap(),
         Applied::Repeated
     );
 
@@ -235,7 +236,7 @@ async fn events_apply_once_per_id(pool: PgPool) {
         connection_id: "conn".to_owned(),
     };
     assert_eq!(
-        repo.apply_event("event_2", &disconnected).await.unwrap(),
+        repo.apply_event("event_2", 4, &disconnected).await.unwrap(),
         Applied::Removed {
             row: row(OWNER, "conn", "linear"),
             app_remains: false,
@@ -243,7 +244,7 @@ async fn events_apply_once_per_id(pool: PgPool) {
     );
     // The first event delivered again must not bring the connection back.
     assert_eq!(
-        repo.apply_event("event_1", &connected).await.unwrap(),
+        repo.apply_event("event_1", 2, &connected).await.unwrap(),
         Applied::Repeated
     );
     assert!(repo.list(&user(OWNER)).await.unwrap().is_empty());
@@ -267,6 +268,7 @@ async fn status_events_and_reconnect_events_keep_the_toggle(pool: PgPool) {
     let Applied::Updated(changed) = repo
         .apply_event(
             "event_status",
+            6,
             &EventChange::StatusChanged {
                 user: user(OWNER),
                 connection_id: "conn".to_owned(),
@@ -284,6 +286,7 @@ async fn status_events_and_reconnect_events_keep_the_toggle(pool: PgPool) {
     let Applied::Updated(reconnected) = repo
         .apply_event(
             "event_connected",
+            7,
             &EventChange::Connected(row(OWNER, "conn", "linear")),
         )
         .await
@@ -310,6 +313,7 @@ async fn old_event_ids_are_pruned(pool: PgPool) {
     let repo = ConnectorConnectionsRepo::new(pool.clone());
     repo.apply_event(
         "new",
+        8,
         &EventChange::Disconnected {
             user: user(OWNER),
             connection_id: "missing".to_owned(),
@@ -342,6 +346,7 @@ async fn events_say_whether_they_inserted_and_what_remains(pool: PgPool) {
     assert!(matches!(
         repo.apply_event(
             "event_1",
+            9,
             &EventChange::Connected(row(OWNER, "conn_a", "slack"))
         )
         .await
@@ -351,6 +356,7 @@ async fn events_say_whether_they_inserted_and_what_remains(pool: PgPool) {
     assert!(matches!(
         repo.apply_event(
             "event_2",
+            10,
             &EventChange::Connected(row(OWNER, "conn_b", "slack_v2"))
         )
         .await
@@ -363,7 +369,7 @@ async fn events_say_whether_they_inserted_and_what_remains(pool: PgPool) {
         connection_id: id.to_owned(),
     };
     assert!(matches!(
-        repo.apply_event("event_3", &disconnect("conn_a"))
+        repo.apply_event("event_3", 11, &disconnect("conn_a"))
             .await
             .unwrap(),
         Applied::Removed {
@@ -372,7 +378,7 @@ async fn events_say_whether_they_inserted_and_what_remains(pool: PgPool) {
         }
     ));
     assert!(matches!(
-        repo.apply_event("event_4", &disconnect("conn_b"))
+        repo.apply_event("event_4", 12, &disconnect("conn_b"))
             .await
             .unwrap(),
         Applied::Removed {
@@ -380,4 +386,103 @@ async fn events_say_whether_they_inserted_and_what_remains(pool: PgPool) {
             ..
         }
     ));
+}
+
+/// An event older than one already applied to its connection changes
+/// nothing, whatever its id: a status change delivered after a later one,
+/// and a `Connected` delivered after the connection's `Disconnected`.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn an_event_older_than_its_connections_last_changes_nothing(pool: PgPool) {
+    let repo = ConnectorConnectionsRepo::new(pool);
+    let connected = EventChange::Connected(row(OWNER, "conn", "linear"));
+    let status = |status| EventChange::StatusChanged {
+        user: user(OWNER),
+        connection_id: "conn".to_owned(),
+        status,
+    };
+
+    assert!(matches!(
+        repo.apply_event("event_connected", 10, &connected)
+            .await
+            .unwrap(),
+        Applied::Inserted(_)
+    ));
+    assert!(matches!(
+        repo.apply_event("event_newer", 30, &status(ConnectionStatus::NeedsReauth))
+            .await
+            .unwrap(),
+        Applied::Updated(_)
+    ));
+    assert_eq!(
+        repo.apply_event("event_older", 20, &status(ConnectionStatus::Active))
+            .await
+            .unwrap(),
+        Applied::Superseded
+    );
+    assert_eq!(
+        repo.list(&user(OWNER)).await.unwrap()[0].status,
+        ConnectionStatus::NeedsReauth
+    );
+
+    assert!(matches!(
+        repo.apply_event(
+            "event_disconnected",
+            40,
+            &EventChange::Disconnected {
+                user: user(OWNER),
+                connection_id: "conn".to_owned(),
+            },
+        )
+        .await
+        .unwrap(),
+        Applied::Removed { .. }
+    ));
+    // The service's Connected (sequence 10) again, under a new id.
+    assert_eq!(
+        repo.apply_event("event_connected_again", 10, &connected)
+            .await
+            .unwrap(),
+        Applied::Superseded
+    );
+    assert!(repo.list(&user(OWNER)).await.unwrap().is_empty());
+}
+
+/// The sequences of connections that are gone are pruned after a week;
+/// a live connection's is kept however old.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn old_sequences_of_gone_connections_are_pruned(pool: PgPool) {
+    let repo = ConnectorConnectionsRepo::new(pool.clone());
+    repo.upsert(&row(OWNER, "live", "linear"), OnExisting::TurnOn)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "INSERT INTO connector_event_sequences (connection_id, last_sequence, applied_at) VALUES ('live', 1, NOW() - INTERVAL '30 days'), ('gone', 2, NOW() - INTERVAL '8 days'), ('recent', 3, NOW() - INTERVAL '6 days')"
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    repo.apply_event(
+        "new",
+        4,
+        &EventChange::Disconnected {
+            user: user(OWNER),
+            connection_id: "missing".to_owned(),
+        },
+    )
+    .await
+    .unwrap();
+
+    let kept = sqlx::query_scalar!(
+        "SELECT connection_id FROM connector_event_sequences ORDER BY connection_id"
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(kept, ["live", "missing", "recent"]);
 }
