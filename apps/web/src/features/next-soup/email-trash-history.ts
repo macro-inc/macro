@@ -3,6 +3,10 @@ import { globalSplitManager } from '@app/signal/splitLayout';
 import type { SplitContent } from '@components/app/split-layout/layoutManager';
 import { globalRemoveFromSplitHistory } from '@components/app/split-layout/layoutUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { raceTimeout, until } from '@solid-primitives/promise';
+import { createSignal } from 'solid-js';
+
+const MAIL_FOLLOW_WAIT_MS = 1_000;
 
 /** The thread an entry shows beside Mail's list, where its content is Mail's view. */
 function mailThreadId(content: SplitContent): string | undefined {
@@ -30,7 +34,7 @@ export function removeTrashedEmailsFromHistory(
   if (!splitManager) return () => {};
 
   const ids = new Set(threadIds);
-  let released = false;
+  const [released, setReleased] = createSignal(false);
   const shownThreads = new Set<string>();
   const predicate = (content: SplitContent) => {
     if (ids.has(content.id)) return true;
@@ -45,10 +49,31 @@ export function removeTrashedEmailsFromHistory(
     // cancels navigation in flight, so wait for it to commit before pruning.
     await Promise.resolve();
     await splitManager.settled();
-    if (released) return;
+    if (released() || globalSplitManager() !== splitManager) return;
 
-    // Mail follows its list cursor after a debounce. Preserve the shown thread
-    // until that follow replaces it, rather than pulling the pane out of Mail.
+    const showsTrashedThread = () =>
+      splitManager.splits().some((split) => {
+        const threadId = mailThreadId(split.content);
+        return threadId !== undefined && ids.has(threadId);
+      });
+    if (showsTrashedThread()) {
+      // The list follows after a debounce. Stop waiting if it cannot follow
+      // (for example, its last row was trashed), or Undo/session change wins.
+      await raceTimeout(
+        until(
+          () =>
+            released() ||
+            globalSplitManager() !== splitManager ||
+            !showsTrashedThread()
+        ),
+        MAIL_FOLLOW_WAIT_MS
+      );
+      await splitManager.settled();
+      if (released() || globalSplitManager() !== splitManager) return;
+    }
+
+    // Preserve a thread the list could not leave, rather than pulling its
+    // pane out of Mail. Threads left by cursor-follow now match normally.
     for (const split of splitManager.splits()) {
       const threadId = mailThreadId(split.content);
       if (threadId !== undefined) shownThreads.add(threadId);
@@ -58,7 +83,7 @@ export function removeTrashedEmailsFromHistory(
   fireAndForget(removeAfterNavigation(), 'email.trash.history');
 
   return () => {
-    released = true;
+    setReleased(true);
     splitManager.releaseHistoryRemoval(predicate);
   };
 }

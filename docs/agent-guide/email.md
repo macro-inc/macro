@@ -883,10 +883,11 @@ menu, or #), leaves every pane's history, whether it was open as its own item
 (`/app/email/<id>`, touch) or beside Mail's list (`/app/mail/<id>`, desktop),
 and on the web the browser's Back and Forward pass over it too; once Undo restores it, the
 browser's Back and Forward reach it again, while the app's own Back still
-doesn't. Cleanup waits for navigation to finish. Threads still shown beside
-Mail's list are excluded from that cleanup, including their older entries, so
-the delayed cursor-follow can replace the current entry without leaving Mail.
-If the list cannot follow, the current entry also remains.
+doesn't. Cleanup waits for navigation and Mail's delayed cursor-follow before
+pruning the thread's older entries. The follow wait ends after one second if
+the list cannot move (for example, after trashing its last row), or on Undo or
+a session change. A thread still shown then is excluded from that cleanup so
+the pane stays in Mail; closing the pane or navigating away ends the wait too.
 Press # right after opening a thread, while its mark read is still on its way:
 the row must leave the list and stay out once the mark read lands.
 Archive-based

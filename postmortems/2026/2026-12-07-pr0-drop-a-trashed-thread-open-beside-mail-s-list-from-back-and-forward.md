@@ -44,8 +44,9 @@ One helper, `removeTrashedEmailsFromHistory`, drops entries that show a
 trashed thread either way: content whose id is the thread, or whose route
 leaf is `mail-thread` with that `threadId`. List Trash and the thread
 header's Trash both use it. Removal waits for navigation to settle and
-preserves threads still shown beside the list until its delayed cursor-follow
-replaces them. Both paths release it on Undo or a failed Trash, as #13824 does for lists.
+waits for the delayed list cursor-follow before pruning older thread entries.
+The follow wait is cancelled by Undo/session changes and bounded when the list
+cannot move, so its reactive subscription cannot linger. Both paths release it on Undo or a failed Trash, as #13824 does for lists.
 
 ## How it was found
 
