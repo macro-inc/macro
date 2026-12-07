@@ -34,6 +34,15 @@ carries its views' entry state (`withEntryStates`). View polls use
 `usePanePoll` (`lib/queries/pane-poll.ts`): no interval while parked, one
 refetch on show.
 
+Data that only a parked view reads waits too, and evaluates once on show:
+Soup lists and predicate queries defer through `createHiddenDeferral`'s
+`live` option; a GraphQL query whose every `createBaseQuery` reader is parked
+defers its cache rereads (`graphql-cache/exchange/parked-readers.ts`); a
+parked markdown document holds its Loro mirror's remote reads
+(`LoroManager.holdRemoteReads`; the doc keeps importing every update). A
+query any live view (or the sidebar) also reads keeps evaluating, so global
+state never waits.
+
 Open beside a split with `beside: { split, side }` on `openWithSplit` or
 `createNewSplit`; without it a new split is a full-height column at the end.
 The new-split keys (`\`, `|`) and title-bar buttons open beside the active split.

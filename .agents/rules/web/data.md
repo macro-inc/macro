@@ -56,5 +56,5 @@ are in [`ui.md`](ui.md#query-call-sites); callback lifetimes in detail are in th
 - **FE-51** URL state round-trips every field; removed or renamed routes and route ids
   get redirects, and saved split layouts keep working.
 - **FE-81** Hold a parked desktop tab's work at render leaves (`pane-activity.ts`), never
-  in stores, query data, or session state (a view's query may pause fetching); read
-  marks, view records, and presence read `usePaneShown`.
+  in stores or session state; a view's own query may pause fetching or defer evaluating
+  (`usePaneLive`); marks, view records, presence read `usePaneShown`.
