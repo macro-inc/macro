@@ -17,9 +17,11 @@ are documented in `src/lib.rs`'s crate docs; keep them current.
 
 ## Gotchas
 
-- The user comes only from `Authorization: Bearer <Macro token>`. A missing or
-  refused token is 401 (`Invalid` body); only `Unavailable` from
-  `MacroTokens::verify` is answered as itself.
+- The user comes only from `Authorization: Bearer <Macro token>`
+  (`MacroTokens::verify_caller`). A missing or refused token is 401
+  (`Invalid` body); only `Unavailable` is answered as itself. The proxy
+  route calls `Proxy::call_as` with the whole `Caller`, so the audit names
+  the token's agent, routine and ID.
 - The proxy route is a nest so the provider path keeps the caller's encoding;
   `/proxy/` needs its own route (`call_root`).
 - A redirect answering a form post is a meta-refresh page, not a 303:

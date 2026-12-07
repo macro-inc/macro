@@ -170,7 +170,10 @@ async fn refuses_macro_session_and_api_tokens() {
         agent_scope: None,
     })
     .unwrap();
-    for (what, token) in [("a Macro session token", session), ("a Macro API token", api)] {
+    for (what, token) in [
+        ("a Macro session token", session),
+        ("a Macro API token", api),
+    ] {
         assert!(
             matches!(keys.tokens.verify(&token), Err(Error::Invalid(_))),
             "{what} must be Invalid"

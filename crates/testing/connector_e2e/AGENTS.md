@@ -14,7 +14,8 @@ Family guide: [`connector`](../../connector/AGENTS.md).
   `service_suites!` over it.
 - `src/stack.rs`: `Stack`, wired as `services/connector_service` wires the
   service, on Postgres (fake KMS, `MemSecrets`, `ManualClock`, `SeededIds`,
-  `FakeVendor`; real `JwtMacroTokens`). `src/api.rs`, `src/browser.rs`:
+  `FakeVendor`; real `ConnectorTokens` over a key pair made per stack, on
+  the stack's clock: `Stack::token` mints one per call). `src/api.rs`, `src/browser.rs`:
   the private API and a browser on the public router (forms, 303s, meta
   refresh, the vendor's page, the callback, Macro's confirm); `src/rows.rs`:
   tables read raw; `src/leaks.rs`: canary scans.

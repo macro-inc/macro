@@ -73,7 +73,10 @@ impl Env {
         self.set("CONNECTOR_DATABASE_URL", "postgres://fake/connector");
         self.set("CONNECTOR_KMS_KEY_ID", "alias/fake-connector");
         self.set("CONNECTOR_SECRET_IDS", r#"["connector/dev/service"]"#);
-        self.set("CONNECTOR_TOKEN_ISSUER", "authentication-service-dev.example.com");
+        self.set(
+            "CONNECTOR_TOKEN_ISSUER",
+            "authentication-service-dev.example.com",
+        );
         self.set("CONNECTOR_TOKEN_AUDIENCE", "connector-service-dev");
         self.set("CONNECTOR_TOKEN_PUBLIC_KEYS", &public_keys(&["k1"]));
     }
@@ -315,8 +318,7 @@ fn local_config() -> Config {
         connector_callback_forward: None,
         connector_token_issuer: "connector-local-issuer".into(),
         connector_token_audience: "connector-service-local".into(),
-        connector_token_public_keys: serde_json::from_str(&public_keys(&["local"]))
-            .expect("keys"),
+        connector_token_public_keys: serde_json::from_str(&public_keys(&["local"])).expect("keys"),
         local_aws_url: None,
         session_ttl_secs: 600,
         refresh_early_secs: 120,

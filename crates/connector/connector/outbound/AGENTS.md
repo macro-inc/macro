@@ -8,7 +8,9 @@ verifies is in `src/events.rs`, the secret's JSON shape in `src/secrets.rs`.
 
 - `AesSealer`, `KmsVault` (`macro_kms` envelope bound to the user's SHA-256
   and the connection), `AwsSecrets`/`LocalSecrets` (local-only),
-  `JwtMacroTokens`, `SystemClock`, `OsIds`.
+  `ConnectorTokens` (the connector token, `connector_token`; times on the
+  given `Clock`; Macro's own session and API tokens are refused),
+  `SystemClock`, `OsIds`.
 - Session IDs (so OAuth `state`s) can start with a `SessionPrefix`
   (`OsIds::with_session_prefix`) or, wrapping any `Ids` in `ForwardedIds`,
   dev's callback forward's `fwd.<key>.<port>.`; local runs only.

@@ -31,9 +31,9 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use connector_core::catalog::DefinitionCatalog;
 use connector_core::model::{
-    Body, BoxError, Caller, ConnectOptions, ConnectSession, ConnectTarget, Connection, ConnectionId,
-    ERROR_HEADER, Error, Field, Input, MacroUserId, Provider, Result, Screen, SessionId,
-    SessionOutcome, Step,
+    Body, BoxError, Caller, ConnectOptions, ConnectSession, ConnectTarget, Connection,
+    ConnectionId, ERROR_HEADER, Error, Field, Input, MacroUserId, Provider, Result, Screen,
+    SessionId, SessionOutcome, Step,
 };
 use connector_core::ports::inbound::{Connect, Connections, HostedFlow, Housekeeping, Proxy};
 use connector_core::ports::outbound::MacroTokens;

@@ -7,7 +7,8 @@ The connector service, as a hexagonal family. Layers: [`core`](core/AGENTS.md), 
 - No credential for a user's app ever leaves the service: no inbound port
   returns a token, key or password. Callers ask the service to make the call.
 - Every inbound call acts for a `MacroUserId`. Over HTTP it comes only from a
-  verified Macro user token, never from a path or body.
+  verified connector token (`connector_token`, via `MacroTokens`), never
+  from a path or body.
 - The core never branches on provider or auth mode; every provider difference
   is one of the parts in `core/src/provider.rs`.
 - The interfaces in `core/src` (`ports`, `provider`, `model`, `provider_def`) change only through the family's
@@ -39,3 +40,10 @@ with why. Only the project manager makes them.
   account. Per RFC 6749 §10.12 and RFC 9700 §4.7 the callback now parks the
   grant and Macro's signed-in web app confirms it with a one-time code.
   Eric approved this change.
+- 2026-12-06: `Caller` (user, and the token's `agent_id`, `routine_id`,
+  `token_id`), `MacroTokens::verify_caller` and `Proxy::call_as` (both
+  defaulting to the user alone), and optional `agent_id`, `routine_id`,
+  `token_id` on `AuditEntry`. Additive. Why: D4, the connector token
+  replaces Macro's JWTs at the edge, and the audit must say which agent or
+  routine made a call and with which token. Approved by the launch manager
+  per D4.

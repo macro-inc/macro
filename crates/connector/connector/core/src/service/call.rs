@@ -18,7 +18,8 @@ use super::ConnectorService;
 use super::refresh::{Why, still_valid};
 use crate::conventions::with_issuing_client;
 use crate::model::{
-    AuditEntry, Body, BoxError, Caller, ConnectionId, ERROR_HEADER, Error, MacroUserId, Result, Status,
+    AuditEntry, Body, BoxError, Caller, ConnectionId, ERROR_HEADER, Error, MacroUserId, Result,
+    Status,
 };
 use crate::ports::inbound::Proxy;
 use crate::provider::Verdict;

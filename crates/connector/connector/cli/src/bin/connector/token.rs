@@ -31,6 +31,12 @@ pub(crate) const PRIVATE_KEY_FILE: &str = "connector-token.key.pem";
 pub(crate) const PUBLIC_KEY_FILE: &str = "connector-token.pub.pem";
 /// The `CONNECTOR_TOKEN_PUBLIC_KEYS` value's file name.
 pub(crate) const PUBLIC_KEYS_JSON_FILE: &str = "public-keys.json";
+/// The issuer Macro's local stack mints connector tokens as (its
+/// `MACRO_API_TOKEN_ISSUER`), and so the local service's
+/// `CONNECTOR_TOKEN_ISSUER`.
+pub(crate) const LOCAL_ISSUER: &str = "local";
+/// The local service's `CONNECTOR_TOKEN_AUDIENCE`.
+pub(crate) const LOCAL_AUDIENCE: &str = "connector-service-local";
 /// The `kid` a local key gets unless told otherwise.
 pub(crate) const DEFAULT_KID: &str = "local";
 
@@ -77,10 +83,11 @@ pub(crate) struct MintTokenArgs {
     /// Lifetime in seconds (at most 300).
     #[arg(long, default_value_t = MAX_LIFETIME_SECS)]
     ttl: u64,
-    /// `iss`; defaults to `CONNECTOR_TOKEN_ISSUER`.
+    /// `iss`; defaults to `CONNECTOR_TOKEN_ISSUER`, else `local`.
     #[arg(long)]
     issuer: Option<String>,
-    /// `aud`; defaults to `CONNECTOR_TOKEN_AUDIENCE`.
+    /// `aud`; defaults to `CONNECTOR_TOKEN_AUDIENCE`, else
+    /// `connector-service-local`.
     #[arg(long)]
     audience: Option<String>,
 }
@@ -169,7 +176,8 @@ pub(crate) struct LocalMinter {
 
 impl LocalMinter {
     /// The key at `key` (`keygen`'s PKCS#8 PEM) under `kid`; `issuer` and
-    /// `audience` default to `CONNECTOR_TOKEN_ISSUER` / `_AUDIENCE`.
+    /// `audience` default to `CONNECTOR_TOKEN_ISSUER` / `_AUDIENCE`, then to
+    /// the local stack's values ([`LOCAL_ISSUER`], [`LOCAL_AUDIENCE`]).
     pub(crate) fn load(
         key: &Path,
         kid: String,
@@ -187,10 +195,10 @@ impl LocalMinter {
         }
         let issuer = issuer
             .or_else(|| ConnectorTokenIssuer::new().map(|v| v.as_ref().to_owned()))
-            .ok_or_else(|| report!("pass --issuer or set CONNECTOR_TOKEN_ISSUER"))?;
+            .unwrap_or_else(|| LOCAL_ISSUER.to_owned());
         let audience = audience
             .or_else(|| ConnectorTokenAudience::new().map(|v| v.as_ref().to_owned()))
-            .ok_or_else(|| report!("pass --audience or set CONNECTOR_TOKEN_AUDIENCE"))?;
+            .unwrap_or_else(|| LOCAL_AUDIENCE.to_owned());
         let pem = std::fs::read_to_string(key)?;
         let signer = PemSigner::from_pkcs8_pem(kid, &pem)?;
         Ok(LocalMinter {

@@ -64,7 +64,11 @@ pub async fn the_audit_names_the_callers_agent_routine_and_token(imp: &dyn Imple
     let entries = audited_since(&world, before);
     assert_eq!(entries.len(), 1, "one entry per call sent: {entries:?}");
     assert_eq!(
-        (entries[0].agent_id, entries[0].routine_id, entries[0].token_id),
+        (
+            entries[0].agent_id,
+            entries[0].routine_id,
+            entries[0].token_id
+        ),
         (None, None, None),
         "a call as the user alone names no agent, routine or token"
     );

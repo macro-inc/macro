@@ -17,9 +17,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use connector_outbound::system::{CallbackForward, SessionPrefix};
+use connector_token::{KeyError, PublicKey, Verifier};
 pub use macro_env::Environment;
 use macro_env_var::env_vars;
-use connector_token::{KeyError, PublicKey, Verifier};
 use serde::Deserialize;
 
 env_vars! {
@@ -245,9 +245,7 @@ pub enum ConfigError {
     CallbackForward(#[from] connector_outbound::system::CallbackForwardError),
     #[error("{0} must be greater than zero")]
     Zero(&'static str),
-    #[error(
-        "CONNECTOR_TOKEN_ISSUER, CONNECTOR_TOKEN_AUDIENCE or CONNECTOR_TOKEN_PUBLIC_KEYS: {0}"
-    )]
+    #[error("CONNECTOR_TOKEN_ISSUER, CONNECTOR_TOKEN_AUDIENCE or CONNECTOR_TOKEN_PUBLIC_KEYS: {0}")]
     Tokens(#[from] KeyError),
     #[error("PORT and PUBLIC_PORT must differ: the private API never shares the public listener")]
     SamePort,

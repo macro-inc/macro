@@ -11,7 +11,9 @@
 //! # Private routes
 //!
 //! Every route takes the user only from `Authorization: Bearer <Macro token>`
-//! (`MacroTokens::verify`), never from a path, query or body.
+//! (`MacroTokens::verify_caller`; in production the connector token), never
+//! from a path, query or body. The proxy route passes the whole `Caller`
+//! (agent, routine, token ID) to `Proxy::call_as` for the audit.
 //!
 //! | Route | Port | Body → response |
 //! | --- | --- | --- |
@@ -69,7 +71,7 @@
 //! can quote the body). The hosted pages answer the same status and headers
 //! with a small HTML page whose text is fixed per kind. A missing, malformed
 //! or refused Macro token is 401 with `WWW-Authenticate: Bearer` and `Invalid`
-//! as the body; only `Unavailable` from `MacroTokens::verify` is answered as
+//! as the body; only `Unavailable` from `MacroTokens::verify_caller` is answered as
 //! itself (503).
 //!
 //! # Tracing

@@ -25,6 +25,9 @@ dependency of a shipped crate). Family guide: [`connector`](../connector/AGENTS.
   under `src/suites/` (catalog checks: `connector_defs/tests/catalog.rs`).
 - A new case is a `pub fn` in its suite module plus a line in its macro in
   `src/suites.rs`; a lib test fails if they differ.
+- `caller_suite!` (audit fields through `Proxy::call_as`) is not in
+  `service_suites!`: an implementation still on the port's default
+  `call_as` fails it. Expand it yourself where `call_as` carries the caller.
 - Flows store nothing until `Connect::confirm`; the world's helpers confirm
   as the user who began the flow (`*_unconfirmed` don't). Confirm codes
   become canaries when read.
