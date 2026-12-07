@@ -37,9 +37,9 @@ export function Layer(props: LayerProps) {
 /**
  * Starts a portaled root, such as a dialog, at `depth`. Without it the
  * opener's Solid context survives the portal, so menus inside would stack on
- * whatever opened the root. The root's own chrome, a depthless Surface or
- * Panel directly inside it, takes the root's depth; Surfaces nested deeper
- * keep their usual default.
+ * whatever opened the root. A depthless Surface or Panel takes the root's
+ * depth until the first Layer inside it; below that Layer, Surfaces keep
+ * their usual default of 0.
  */
 export function LayerRoot(
   props: Pick<LayerProps, 'children'> & { depth: LayerDepth }

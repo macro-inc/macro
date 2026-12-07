@@ -40,7 +40,7 @@ exceptions: [design system reference](../../../apps/web/docs/design-system-refer
 - **FE-67** Overlays use `menu-surface` or `Dialog` (`elevated-surface`), not custom
   fills, borders, shadows, or edge-reaching child fills (`tsx-overlay-canonical-surface`).
   Menus use `MenuLayer` (parent + 1, max 4; `depth` overrides; no Layer: 2);
-  `Dialog` starts a depth-1 `LayerRoot` that its own depthless `Panel` takes.
+  desktop `Dialog` starts a depth-1 `LayerRoot` that its depthless `Panel` takes.
 - **FE-68** Content loading is `Skeleton` (`@ui`) at the loaded height, never text,
   spinners, or custom fills; every `<Suspense>` has a `fallback`; only `Spinner` spins
   (ast-grep `tsx-skeleton-shimmer`, `tsx-suspense-*`, `tsx-no-*`, `tsx-animate-spin-*`).
