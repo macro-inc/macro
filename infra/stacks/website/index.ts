@@ -509,6 +509,8 @@ if (stack === 'prod') {
         'MS=ms97745247',
         // Macro Connect's Google OAuth app.
         'google-site-verification=v0VjgBSJnZ-Xl6zjn4QFZibcfAsjWJejEOrmuM93a1Y',
+        // Domain verification for the connector OAuth app's publisher tenant.
+        'MS=ms80342574',
       ],
     },
     { retainOnDelete: true }
