@@ -14,6 +14,7 @@ const PROD_GRAFANA_PROJECTS: Record<string, boolean> = {
   'calendar-service': true,
   'cloud-storage-service': true,
   'connection-gateway': true,
+  'connector-service': true,
   'contacts-service': true,
   'convert-service': true,
   'image-proxy-service': true,
