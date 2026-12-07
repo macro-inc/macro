@@ -30,7 +30,7 @@ pub(crate) async fn serve(
     stop: CancellationToken,
 ) -> anyhow::Result<impl Future<Output = ()>> {
     let config = &state.config;
-    let endpoint = if config.environment == macro_env::Environment::Local {
+    let endpoint = if matches!(config.environment, macro_env::Environment::Local) {
         DocumentStorageServiceRpcUrl::new_for_environment(config.environment)?
     } else {
         DocumentStorageServiceRpcUrl::default_for_environment(config.environment)
@@ -68,10 +68,8 @@ pub(crate) async fn serve(
     let listener = TcpListener::bind(([0, 0, 0, 0], port))
         .await
         .context("failed to bind DSS RPC listener")?;
-    tracing::info!(
-        port = listener.local_addr()?.port(),
-        "DSS RPC API listening"
-    );
+    let bound_port = listener.local_addr()?.port();
+    tracing::info!(port = bound_port, "DSS RPC API listening");
 
     tasks.spawn(server.serve_tls(listener, Arc::new(tls), tasks.clone(), stop.clone()));
     tasks.close();
