@@ -1,0 +1,89 @@
+tooling/xtask/crates/xtask_local/src/local/local_env.rs
+  s_85650436f7b340::t_1fff803e42e733 233-234
+crates/integrations/connectors/outbound/src/connector/access.rs
+  s_85650436f7b340::t_9fd6c35e148c58 207
+crates/macro_db/macro_db_client/migrations/20261207213639_create_connector_grants.sql
+  s_85650436f7b340::t_16aa281c7b48f8 1-23
+crates/integrations/connectors/outbound/src/composition.rs
+  s_85650436f7b340::t_7dfc147e2eddf0 173
+  s_85650436f7b340::t_7f9d62e4cf649f 210-211
+tooling/xtask/crates/xtask_local/src/local/localstack.rs
+  s_85650436f7b340::t_3267c191afc302 103-107,110
+  s_85650436f7b340::t_ede37cb7145b01 108-109
+tooling/xtask/crates/xtask_local/src/local/resources.rs
+  s_85650436f7b340::t_3267c191afc302 67-70
+  s_85650436f7b340::t_409e65bd4cae2e 71-73
+crates/ai/primitives/agent_tools/src/connectors_config.rs
+  s_85650436f7b340::t_2aa87cb5be9aa5 183-185,237-245,259
+  s_85650436f7b340::t_7dfc147e2eddf0 178-179,228-232,258
+crates/integrations/connectors/outbound/Cargo.toml
+  s_85650436f7b340::t_7f9d62e4cf649f 30,55
+crates/integrations/connectors/outbound/src/connector/grants/test.rs
+  s_85650436f7b340::t_7dfc147e2eddf0 16,31-35,105-111
+  s_85650436f7b340::t_61adc610d10ef6 112
+crates/integrations/connectors/outbound/src/connector/grants.rs
+  s_85650436f7b340::t_9fd6c35e148c58 2-3,6-10,14,19-25,63,67-78,82-84,87-97,100-114,126,129-131,134-136,144-146,190,192-195,204-212,217-223,227-231,234-237
+tooling/xtask/crates/xtask_local/src/local/gen_compose.rs
+  s_85650436f7b340::t_1fff803e42e733 100-102,118
+  s_85650436f7b340::t_d600d734613652 268-274
+crates/integrations/connectors/outbound/src/connector.rs
+  s_85650436f7b340::t_7f9d62e4cf649f 36,62-63,79-83
+  s_85650436f7b340::t_2aa87cb5be9aa5 55-58
+  s_85650436f7b340::t_2af35e6df63d34 84-85
+tooling/xtask/crates/xtask_local/src/local/connector/test.rs
+  s_85650436f7b340::t_829701fc0daaba 1-70
+tooling/xtask/crates/xtask_local/src/local/connector.rs
+  s_85650436f7b340::t_32974e6224322f 1-222,227,233-244,249-279,282-324,327-330,337-366,368-425,427-428,430-432
+  s_85650436f7b340::t_e1a0b88487d5d1 429
+  s_85650436f7b340::t_3267c191afc302 245-248
+  s_85650436f7b340::t_a0515b4e0dbea1 280-281
+  s_85650436f7b340::t_00432a7f1f2885 223-226,228-232,325-326,331-336,367,426
+tooling/xtask/crates/xtask_local/src/local/summary.rs
+  s_85650436f7b340::t_e1a0b88487d5d1 192-196
+crates/integrations/connectors/outbound/src/connector/events/test.rs
+  s_85650436f7b340::t_7dfc147e2eddf0 47,59,92-98
+  s_85650436f7b340::t_2aa87cb5be9aa5 60
+  s_85650436f7b340::t_1968f569d35701 99
+tooling/xtask/crates/xtask_ports/src/layout.rs
+  s_85650436f7b340::t_28303ab401bbd2 135-137
+crates/integrations/connectors/outbound/src/connector/source/test.rs
+  s_85650436f7b340::t_7dfc147e2eddf0 114,117,274-280
+  s_85650436f7b340::t_2aa87cb5be9aa5 115
+  s_85650436f7b340::t_02bd786e1d565b 281
+tooling/xtask/crates/xtask_local/src/local/env_layer.rs
+  s_85650436f7b340::t_1fff803e42e733 246-252
+crates/integrations/connectors/outbound/src/connector/source.rs
+  s_85650436f7b340::t_2aa87cb5be9aa5 226-232
+.sqlx/query-0e9cf0711ae9ce6d3505662c9e17bb84165a17d0b77013f69057b42fcb2a8de0.json
+  s_85650436f7b340::t_56dd9ba170f66e 3,9-12,17
+.sqlx/query-45bfa882e9b8ca94c1c8a8dc848277dbbee57ae8dca3305017ffe8930c3995a8.json
+  s_85650436f7b340::t_6125854666b48f 3,8,10-19,29-30,34
+.sqlx/query-4840af80106a46d73480ef03ae63e1c372b41965cdcb88868d713b05011f098e.json
+  s_85650436f7b340::t_8c08ee8e5d8938 3,11-13,18
+Cargo.lock
+  s_85650436f7b340::t_1b1155ecb0ea3b 7787,31849,31866-31867,31877
+docs/development/running-locally.md
+  s_85650436f7b340::t_07e0d8702dab2b 289-318
+tooling/xtask/crates/xtask_local/Cargo.toml
+  s_85650436f7b340::t_1a02e823555256 14-17
+tooling/xtask/crates/xtask_local/src/local.rs
+  s_85650436f7b340::t_6311123ed2ef73 45
+tooling/xtask/crates/xtask_local/src/local/stack.rs
+  s_85650436f7b340::t_4019ff14bfd8eb 542-544
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b51f728006a2bcc26bc3ab499655bd8a9e784d8c",
+  "prompts": {},
+  "sessions": {
+    "s_85650436f7b340": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "921c0435-1cb8-45b1-bec5-0691908a42db",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
