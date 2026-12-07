@@ -653,13 +653,6 @@ export const enableSearchOperators = defineFlag({
   default: onInDev,
 });
 
-// Persist soup filters, predicates and tabs across reloads. PostHog controls
-// production rollout; VITE_ENABLE_SOUP_FILTER_PERSISTENCE overrides locally.
-export const enableSoupFilterPersistence = defineFlag({
-  key: 'enable-soup-filter-persistence',
-  env: 'ENABLE_SOUP_FILTER_PERSISTENCE',
-});
-
 export const enableSupportedSoupForeignEntities = defineFlag({
   key: 'enable-supported-soup-foreign-entities',
   default: onInDev,
