@@ -30,6 +30,9 @@ then bind it to a route here. Persistence and CRDT sync belong to
   and autolink nodes and can prepare an href-only Loro update for
   destinations the importer verified. Keep code, unmapped block anchors and
   unresolved references out of the update.
+- `POST /email/translation-regions` (message translation, cache misses only)
+  swaps signatures, quoted history and hidden content for `<x p="N"></x>`
+  placeholders so they are never translated; keep the explicit close tag.
 
 ## Checks
 
