@@ -2,7 +2,7 @@
 
 The apps and MCP servers a user connects, which connection counts for each app,
 and how chat, agents, the sandbox proxy, imports and the web reach them. No
-other crate may name a source (native, GitHub link, Pipedream, Macro Connect)
+other crate may name a source (native, GitHub link, the connector service)
 or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Checks
@@ -16,9 +16,14 @@ or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inboun
   public path to a source. Which source counts per app and flag is the pure
   table in `core/src/resolve.rs`; a new source gets its column there, rule
   tests first.
-- `core/src/policy.rs` alone reads the `macro-connect` flag; the string is
-  in no other Rust file (CI checks). `crates/clients/services/connect_client` is a pinned copy,
-  never edited, used only from `outbound/src/macro_connect/`.
+- The connector service holds hosted grants; `connector_connections` is only
+  Macro's index (by connection id), kept current by its signed events
+  (`POST /connectors/events`, applied once per event id). A hosted flow is
+  stored only after `complete` with the browser's `{session, confirm}`.
+- Every request to the service carries a fresh connector token
+  (`ConnectorTokens`); never log one. Provider ids map to app slugs in
+  `outbound/src/connector_service/apps.rs`; an app's MCP and REST providers
+  answer as one connection.
 - Every call to a user's server goes through `McpHttp`
   (`outbound/guarded_http.rs`), which refuses non-public addresses on the
   address actually connected to; the egress proxy shares it.
@@ -28,10 +33,7 @@ or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inboun
   managers, scoped runs and programs never do, and anyone else's account is
   404. `remove_all` serves internal callers only.
 - Revalidate a REST credential after an async fetch with
-  `ApiHandle::uses_same_credential`; Macro Connect names no account, so callers
-  that must revalidate refuse that route up front.
-- `pipedream_mcp_connections` is keyed `(user_id, app_slug)` for both hosted
-  providers: completing through one replaces and revokes the other's row.
+  `ApiHandle::uses_same_credential`.
 - GitHub's `mcp_servers` row stores only the link's toggle and name; the link
   source owns GitHub.
 - Deleting an app's `mcp_overlays` row changes which source counts for it as
