@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14497
 title: "fix(channels): keep sidebar row sizes in step with rows resized during a transition"
 date: 2026-12-07
 area: "channels"
@@ -14,13 +14,14 @@ paths:
   - "apps/web/src/features/channels-view/browser-test/vite.config.ts"
   - "apps/web/src/features/channels-view/components/rail/next/ChannelRailVirtualizer.test.ts"
   - "apps/web/src/features/channels-view/components/rail/next/ChannelRailVirtualizer.tsx"
+  - "postmortems/2026/2026-12-07-pr14497-keep-sidebar-row-sizes-measured-during-transitions.md"
 severity: user-facing
 source: written
 ---
 
 # fix(channels): keep sidebar row sizes in step with rows resized during a transition
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14497](https://github.com/macro-inc/macro/pull/14497).
 
 ## Symptom
 
@@ -49,9 +50,9 @@ on screen. Two measurements went wrong in that window and were never redone:
 
 ## Fix
 
-Rows are measured only while attached, and once a key change commits, every
-attached row that shows its own key is observed again and re-read from the
-DOM when its cached size differs.
+A row is measured once it is attached rather than when its index is set, and
+once a key change commits, every attached row that shows its own key is
+observed again and re-read from the DOM when its cached size differs.
 
 ## How it was found
 
