@@ -94,8 +94,6 @@ pub enum Forward {
     /// ([`tailnet_host`]), a `tailscale serve` mapping of the stack's proxy.
     /// Dev forwards to the host it knows by the forward key
     /// [`forward_key`] makes of it.
-    // The option's earlier name, still in stacks recorded before it changed.
-    #[serde(alias = "bigpickle")]
     Tailnet,
 }
 

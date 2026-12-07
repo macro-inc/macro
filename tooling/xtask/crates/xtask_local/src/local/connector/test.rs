@@ -100,16 +100,6 @@ fn the_forward_key_is_the_machine_name_without_dashes() {
 }
 
 #[test]
-fn a_stack_recorded_under_the_options_earlier_name_still_reads() {
-    let earlier: Forward = serde_json::from_str("\"bigpickle\"").unwrap();
-    assert_eq!(earlier, Forward::Tailnet);
-    assert_eq!(
-        serde_json::to_string(&Forward::Tailnet).unwrap(),
-        "\"tailnet\""
-    );
-}
-
-#[test]
 fn the_tailnet_port_stays_inside_the_instance_window() {
     let instance = instance();
     let port = tailnet_port(&instance);
