@@ -2191,6 +2191,22 @@ export type RejectToolCallRequest = {
 };
 
 /**
+ * A removed connection, and what became of its grant at the app.
+ */
+export type RemovedConnector = {
+    /**
+     * What became of its grant at the app.
+     */
+    revocation: RevocationResponse;
+};
+
+/**
+ * What removing a connection did to its grant at the app: deleting Macro's
+ * copy never revokes it on its own, so the user is told which.
+ */
+export type RevocationResponse = 'revoked' | 'notRevocable' | 'failed';
+
+/**
  * The role of a message participant.
  */
 export type Role = 'user' | 'assistant' | 'system';
@@ -3771,7 +3787,10 @@ export type RemoveConnectorErrors = {
 export type RemoveConnectorError = RemoveConnectorErrors[keyof RemoveConnectorErrors];
 
 export type RemoveConnectorResponses = {
-    204: void;
+    /**
+     * Removed; says whether its grant was revoked at the app
+     */
+    200: RemovedConnector;
 };
 
 export type RemoveConnectorResponse = RemoveConnectorResponses[keyof RemoveConnectorResponses];
@@ -5017,7 +5036,10 @@ export type RemoveManagedConnectorErrors = {
 export type RemoveManagedConnectorError = RemoveManagedConnectorErrors[keyof RemoveManagedConnectorErrors];
 
 export type RemoveManagedConnectorResponses = {
-    204: void;
+    /**
+     * Removed; says whether its grant was revoked at the app
+     */
+    200: RemovedConnector;
 };
 
 export type RemoveManagedConnectorResponse = RemoveManagedConnectorResponses[keyof RemoveManagedConnectorResponses];

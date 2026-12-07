@@ -1284,7 +1284,7 @@
     "/connectors/{kind}/{id}": {
       "delete": {
         "tags": ["connectors"],
-        "summary": "Remove a connection, revoking it where its provider can. Removing GitHub\nunlinks the account.",
+        "summary": "Remove a connection, revoking it where its provider can, and say whether\nit did. Removing GitHub unlinks the account.",
         "operationId": "remove_connector",
         "parameters": [
           {
@@ -1307,8 +1307,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": ""
+          "200": {
+            "description": "Removed; says whether its grant was revoked at the app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedConnector"
+                }
+              }
+            }
           },
           "400": {
             "description": "",
@@ -3419,8 +3426,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": ""
+          "200": {
+            "description": "Removed; says whether its grant was revoked at the app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedConnector"
+                }
+              }
+            }
           },
           "400": {
             "description": "",
@@ -7783,6 +7797,22 @@
             "description": "The tool call ID to reject."
           }
         }
+      },
+      "RemovedConnector": {
+        "type": "object",
+        "description": "A removed connection, and what became of its grant at the app.",
+        "required": ["revocation"],
+        "properties": {
+          "revocation": {
+            "$ref": "#/components/schemas/RevocationResponse",
+            "description": "What became of its grant at the app."
+          }
+        }
+      },
+      "RevocationResponse": {
+        "type": "string",
+        "description": "What removing a connection did to its grant at the app: deleting Macro's\ncopy never revokes it on its own, so the user is told which.",
+        "enum": ["revoked", "notRevocable", "failed"]
       },
       "Role": {
         "type": "string",

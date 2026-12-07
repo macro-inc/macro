@@ -296,8 +296,8 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * Remove a connection, revoking it where its provider can. Removing GitHub
-     * unlinks the account.
+     * Remove a connection, revoking it where its provider can, and say whether
+     * it did. Removing GitHub unlinks the account.
      */
     public removeConnector<ThrowOnError extends boolean = false>(options: Options<RemoveConnectorData, ThrowOnError>): RequestResult<RemoveConnectorResponses, RemoveConnectorErrors, ThrowOnError> {
         return (options.client ?? this.client).delete<RemoveConnectorResponses, RemoveConnectorErrors, ThrowOnError>({ url: '/connectors/{kind}/{id}', ...options });

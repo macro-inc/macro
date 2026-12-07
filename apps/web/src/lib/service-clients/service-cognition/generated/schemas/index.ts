@@ -308,6 +308,8 @@ export * from './pricePricePerProviderCredit';
 export * from './readActivityResponse';
 export * from './readMyActivityParams';
 export * from './rejectToolCallRequest';
+export * from './removedConnector';
+export * from './revocationResponse';
 export * from './role';
 export * from './runErrorKind';
 export * from './runImportOutcome';
