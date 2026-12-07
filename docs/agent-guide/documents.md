@@ -302,6 +302,38 @@ while creating the document. The list reads again after the tag save commits
 and shows the document. If connectivity drops after creation, the tag save can
 queue and finish when connectivity returns.
 
+## Format a Markdown selection
+
+On desktop, the selection toolbar appears above a text selection once it
+settles (not while the mouse is still dragging), and below it when too little
+of the document is visible above. It hides while its selection is scrolled out
+of view. Esc in the editor puts it away until the selection changes, and focus
+and the selection stay; Esc on a toolbar button does the same and returns focus
+to the editor. Esc in one of its menus closes only that menu. With table cells
+selected, Esc keeps its usual meaning and collapses the selection to the focus
+cell. A press outside the editor and toolbar, or Tab past its last control,
+hides it too; the press reaches what it lands on, even with a toolbar menu
+open, and focus stays out of the editor.
+
+From left to right: **AI edit** and **Task**, the block style menu (**Body**,
+headings, lists, code, quote), **Bold**, **Italic**, **Underline**,
+**Strikethrough** and **Code**, the **Color** menu, the **Align** menu, the
+link and comment buttons, and **More**. **More** holds superscript, subscript, **Copy link to snippet**
+and **Clear formatting**. When the document column is narrower than 560px,
+Underline, Strikethrough and Code move into **More** and **Task** shows only its
+icon.
+
+**Color** sets a text color and a highlight color in one menu that stays open
+between picks. Shift+Cmd/Ctrl+H applies the account's last highlight color, or
+removes it when the selection already has it. **Align** sets left, center or
+right on every paragraph and heading the selection touches (Shift+Cmd/Ctrl+L,
+E, R) and is disabled when it touches neither. Each pick is its own undo step.
+Colors, highlights and alignment are saved with the document and survive reload
+and other collaborators' views. During a call, Shift+Cmd/Ctrl+E toggles the
+camera instead of centering; use the menu. Markdown downloads and copies keep
+highlights without their color, and drop text color and alignment. Inline code
+keeps bold, italic and strikethrough there, never color or highlight color.
+
 ## Create a task from a Markdown selection
 
 Select text in a Markdown document and choose **Task** in the selection toolbar

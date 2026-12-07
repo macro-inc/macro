@@ -40,6 +40,7 @@ import {
   popupPlugin,
   RECOMPUTE_SELECTION_RECT,
 } from '@core/component/LexicalMarkdown/plugins/popup/popupPlugin';
+import { textStylePlugin } from '@core/component/LexicalMarkdown/plugins/text-style/textStylePlugin';
 import { ScopedPortal } from '@core/component/ScopedPortal';
 import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_MARKDOWN_COMMENTS } from '@core/constant/featureFlags';
@@ -72,12 +73,15 @@ import {
   $getSelection,
   $isRangeSelection,
   $setSelection,
+  COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_HIGH,
+  KEY_ESCAPE_COMMAND,
   type RangeSelection,
 } from 'lexical';
 import {
   createEffect,
   createMemo,
+  createRoot,
   createSignal,
   on,
   onCleanup,
@@ -90,6 +94,7 @@ import { Dynamic } from 'solid-js/web';
 import type { ComposeTaskSuccess } from '../../task-composer/core/types';
 import { URL_PARAMS } from '../constants';
 import { useMarkdownDocument } from '../context/markdown-document-context';
+import { createLastHighlight } from '../primitives/create-last-highlight';
 import {
   cancelAiEdit,
   hasActiveAiEdit,
@@ -102,10 +107,20 @@ import {
 } from '../util/insertAtSavedPoint';
 import { CommentButton } from './CommentButton';
 import { FloatingToolbar, FloatingToolbarSurface } from './FloatingToolbar';
-import { FormatTools } from './FormatTools';
+import { createCompactToolbar, FormatTools } from './FormatTools';
 import { TouchSelectionToolbar } from './TouchSelectionToolbar';
 
 const MENU_ID = 'markdown-popup';
+
+/** Identifies a range selection by its endpoints, or null without one. */
+function $selectionSignature(): string | null {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection)) return null;
+  const { anchor, focus } = selection;
+  return `${anchor.key}:${anchor.offset}:${focus.key}:${focus.offset}`;
+}
+/** How long the toolbar waits after a selection settles before it shows. */
+const SHOW_DELAY_MS = 150;
 export function MarkdownPopup(props: {
   highlightLayerRef: HTMLDivElement;
   lexicalMapping: NodeIdMappings;
@@ -156,9 +171,27 @@ export function MarkdownPopup(props: {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') cancelAiEdit(blockId);
     };
+    const onPointerUp = () => setMouseSelecting(false);
+    // A press outside the editor, the toolbar and its menus closes the
+    // toolbar even when focus sat on a toolbar button.
+    const onPointerDown = ({ target }: PointerEvent) => {
+      if (!popupVisible() || !(target instanceof Element)) return;
+      if (inToolbar(target)) return;
+      if (editor.getRootElement()?.contains(target)) return;
+      // After the press's own listeners: an open toolbar menu first records
+      // that it closed to an outside press, so it leaves focus where the
+      // press puts it instead of returning it to the editor.
+      setTimeout(() => setPopupVisible(false));
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
     onCleanup(() => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
     });
   });
 
@@ -166,6 +199,10 @@ export function MarkdownPopup(props: {
   // than mirroring it reactively; an in-flight edit keeps it alive past the
   // popup (see the onCleanup below).
   const setSelectionAndHighlight = (value: EnhancedSelection | null) => {
+    // Geometry updates republish the same selection; only a new one undoes Esc.
+    if (dismissedFor() !== editor.read($selectionSignature)) {
+      setDismissedFor(null);
+    }
     setSelection(value);
     setAiEditLocation(editor.read(() => $getSelectionLocation()));
   };
@@ -189,19 +226,48 @@ export function MarkdownPopup(props: {
     })
   );
 
-  // The actual control value for showPopup lags.
-  const showPopup = debouncedDependent(popupVisible, 100);
+  const currentUserId = useUserId();
+
+  plugins.use(textStylePlugin(createLastHighlight(currentUserId)));
+
+  // The toolbar stays out of the way while the mouse is still selecting, and
+  // Esc puts it away until the selection changes.
+  const [mouseSelecting, setMouseSelecting] = createSignal(false);
+  // The toolbar, or a menu opened from it (directly or through a submenu).
+  const inToolbar = (element: Element) => {
+    let current: Element | null = element;
+    for (let depth = 0; current && depth < 5; depth++) {
+      if (menuRef()?.contains(current)) return true;
+      const labelledBy: string | null | undefined = current
+        .closest('[role="menu"]')
+        ?.getAttribute('aria-labelledby');
+      current = labelledBy ? document.getElementById(labelledBy) : null;
+    }
+    return false;
+  };
+  // The selection Esc dismissed the toolbar for, if any.
+  const [dismissedFor, setDismissedFor] = createSignal<string | null>(null);
+  const dismissed = () => dismissedFor() !== null;
+  // Without a range selection (a table cell selection) there is nothing to
+  // remember, so the toolbar just closes.
+  const dismissToolbar = () => {
+    const signature = editor.read($selectionSignature);
+    if (signature === null) setPopupVisible(false);
+    else setDismissedFor(signature);
+  };
+  const wantsPopup = () => popupVisible() && !mouseSelecting() && !dismissed();
+  // Shows once the selection has settled; hides at once.
+  const settled = debouncedDependent(wantsPopup, SHOW_DELAY_MS);
+  const showPopup = () => wantsPopup() && settled();
 
   // Keep the native iOS selection menu from stacking on top of the popup;
   // the popup carries copy/cut/paste itself while suppression is active.
   createEffect(() => {
-    setNativeEditMenuSuppressed(popupVisible());
+    setNativeEditMenuSuppressed(popupVisible() && !dismissed());
   });
   onCleanup(() => {
     setNativeEditMenuSuppressed(false);
   });
-
-  const currentUserId = useUserId();
 
   const [locationCopied, setLocationCopied] = createSignal(false);
   const [convertibleListKey, setConvertibleListKey] = createSignal<
@@ -246,9 +312,18 @@ export function MarkdownPopup(props: {
   const [contentTopOffset, setContentTopOffset] = createSignal(0);
   const [portalScopeRect, setPortalScopeRect] = createSignal<DOMRect>();
 
+  // Root listeners also run outside this component's owner (when Lexical
+  // attaches a new root), so each root's observers and listeners get their
+  // own owner, disposed when the root changes or the toolbar unmounts.
+  let disposeRootWatchers: (() => void) | undefined;
+  onCleanup(() => disposeRootWatchers?.());
   autoRegister(
     editor.registerRootListener((root) => {
-      if (root) {
+      disposeRootWatchers?.();
+      disposeRootWatchers = undefined;
+      if (!root) return;
+      createRoot((dispose) => {
+        disposeRootWatchers = dispose;
         const blockContent = root.closest('[data-block-content]');
         const portalScope = root.closest<HTMLElement>('.portal-scope');
 
@@ -281,12 +356,28 @@ export function MarkdownPopup(props: {
             scrollParent.removeEventListener('scroll', updateScrollY);
           });
         }
-      }
+      });
     }),
+    registerRootEventListener(editor, 'pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button === 0) setMouseSelecting(true);
+    }),
+    // Esc in the editor only puts the toolbar away; focus and the selection
+    // stay. Without the toolbar or a range selection (Esc collapses a table
+    // cell selection), Esc keeps its usual meaning.
+    editor.registerCommand(
+      KEY_ESCAPE_COMMAND,
+      (e) => {
+        if (!showPopup()) return false;
+        const signature = $selectionSignature();
+        if (signature === null) return false;
+        e.preventDefault();
+        setDismissedFor(signature);
+        return true;
+      },
+      COMMAND_PRIORITY_CRITICAL
+    ),
     registerRootEventListener(editor, 'focusout', ({ relatedTarget }) => {
-      if (relatedTarget && relatedTarget instanceof Node) {
-        if (menuRef()?.contains(relatedTarget)) return;
-      }
+      if (relatedTarget instanceof Element && inToolbar(relatedTarget)) return;
       setPopupVisible(false);
     }),
     editor.registerCommand(
@@ -388,6 +479,8 @@ export function MarkdownPopup(props: {
     setAiEditDrawerOpen(false);
     setPopupVisible(false);
   };
+
+  const compactToolbar = createCompactToolbar(() => editor);
 
   // Selection actions shared by the desktop and touch toolbars.
   const shouldShowCreateTaskButton = () =>
@@ -549,10 +642,18 @@ export function MarkdownPopup(props: {
   const handleShare = async () => {
     const location = editor.read(() => $getLocationUrl('md', blockId));
     if (!location) return;
-    if (!(await copyLink(location))) return;
+    const copied = await copyLink(location);
+    if (copied.isErr()) return;
     // Desktop gets the inline check-icon flip.
     setLocationCopied(true);
     setTimeout(() => setLocationCopied(false), 2000);
+  };
+
+  // The overflow menu closes on a pick, so a toast confirms the copy.
+  const handleCopyLinkFromMenu = async () => {
+    const location = editor.read(() => $getLocationUrl('md', blockId));
+    if (!location) return;
+    await copyLink(location, { confirm: true });
   };
 
   const handleInsertComment = () => {
@@ -619,6 +720,28 @@ export function MarkdownPopup(props: {
     // Track the toolbar's rendered width so a prompt that replaces it keeps the
     // same footprint instead of snapping to its own content width.
     const [toolbarWidth, setToolbarWidth] = createSignal<number>();
+    // Esc from a toolbar button puts the toolbar away and hands focus back to
+    // the editor; an open menu handles its own Esc first.
+    let tabbing = false;
+    const handleToolbarKeyDown = (e: KeyboardEvent) => {
+      tabbing = e.key === 'Tab';
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      dismissToolbar();
+      editor.focus();
+    };
+    // Tabbing out of the toolbar to anything but the editor or one of its
+    // menus closes it, including past the end of the page.
+    const handleToolbarFocusOut = (e: FocusEvent) => {
+      const next = e.relatedTarget;
+      if (!(next instanceof Element)) {
+        if (tabbing) setPopupVisible(false);
+        return;
+      }
+      if (inToolbar(next)) return;
+      if (editor.getRootElement()?.contains(next)) return;
+      setPopupVisible(false);
+    };
     const measureToolbar = (el: HTMLDivElement) => {
       const update = () => setToolbarWidth(el.getBoundingClientRect().width);
       update();
@@ -668,7 +791,11 @@ export function MarkdownPopup(props: {
       <Show
         when={activePrompt() !== 'none'}
         fallback={
-          <FloatingToolbarSurface ref={measureToolbar}>
+          <FloatingToolbarSurface
+            ref={measureToolbar}
+            onKeyDown={handleToolbarKeyDown}
+            onFocusOut={handleToolbarFocusOut}
+          >
             {/* Selection actions: AI edit + create task. */}
             <Show when={shouldShowEditWithAiButton()}>
               <Toolbar.Button size="sm" onClick={() => setActivePrompt('ai')}>
@@ -683,6 +810,7 @@ export function MarkdownPopup(props: {
                     ? 'Create a task for each checklist item'
                     : 'Create task from snippet'
                 }
+                aria-label={createTaskLabel()}
                 onClick={handleCreateTask}
                 disabled={isConverting()}
               >
@@ -692,7 +820,8 @@ export function MarkdownPopup(props: {
                 >
                   <Spinner size="sm" decorative />
                 </Show>
-                {createTaskLabel()}
+                {/* A narrow column keeps the toolbar on one row. */}
+                <Show when={!compactToolbar()}>{createTaskLabel()}</Show>
               </Toolbar.Button>
             </Show>
             <Show
@@ -703,36 +832,56 @@ export function MarkdownPopup(props: {
               <Toolbar.Divider />
             </Show>
 
-            <Show when={canEdit()}>
-              <FormatTools withinPopup onRequestLink={handleRequestLink} />
-              <Toolbar.Divider />
-            </Show>
-
-            <Show when={shouldShowTableButton()}>
-              <Toolbar.Button
-                size="sm"
-                tooltip="Convert list to table"
-                onClick={handleConvertListToTable}
-              >
-                <GridIcon class="size-4" />
-                Table
-              </Toolbar.Button>
-              <Toolbar.Divider />
-            </Show>
-            <Show when={ENABLE_MARKDOWN_COMMENTS && canComment()}>
-              <CommentButton onClick={handleInsertComment} />
-            </Show>
-            <Toolbar.Button
-              aria-label="Copy link to snippet"
-              size="icon-sm"
-              onClick={() => fireAndForget(handleShare(), 'markdown-editor')}
-              tooltip="Copy link to snippet"
+            <Show
+              when={canEdit()}
+              fallback={
+                <>
+                  <Show when={ENABLE_MARKDOWN_COMMENTS && canComment()}>
+                    <CommentButton onClick={handleInsertComment} />
+                  </Show>
+                  <Toolbar.Button
+                    aria-label="Copy link to snippet"
+                    size="icon-sm"
+                    onClick={() =>
+                      fireAndForget(handleShare(), 'markdown-editor')
+                    }
+                    tooltip="Copy link to snippet"
+                  >
+                    <Dynamic
+                      component={locationCopied() ? CheckIcon : LinkIcon}
+                      class={
+                        locationCopied() ? 'text-success-ink size-4' : 'size-4'
+                      }
+                    />
+                  </Toolbar.Button>
+                </>
+              }
             >
-              <Dynamic
-                component={locationCopied() ? CheckIcon : LinkIcon}
-                class={locationCopied() ? 'text-success-ink size-4' : 'size-4'}
+              <FormatTools
+                withinPopup
+                onRequestLink={handleRequestLink}
+                onCopyLink={() =>
+                  fireAndForget(handleCopyLinkFromMenu(), 'markdown-editor')
+                }
+                blockActions={
+                  <Show when={shouldShowTableButton()}>
+                    <Toolbar.Button
+                      size="sm"
+                      tooltip="Convert list to table"
+                      onClick={handleConvertListToTable}
+                    >
+                      <GridIcon class="size-4" />
+                      Table
+                    </Toolbar.Button>
+                  </Show>
+                }
+                commentButton={
+                  <Show when={ENABLE_MARKDOWN_COMMENTS && canComment()}>
+                    <CommentButton onClick={handleInsertComment} />
+                  </Show>
+                }
               />
-            </Toolbar.Button>
+            </Show>
           </FloatingToolbarSurface>
         }
       >
