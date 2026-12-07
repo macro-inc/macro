@@ -26,7 +26,6 @@ macro_aws_config = { workspace = true, features = ["s3"] }
 macro_config = { workspace = true }
 macro_entrypoint = { workspace = true }
 macro_env = { workspace = true }
-macro_env_var = { workspace = true }
 macro_rpc = { workspace = true }
 search_processing_rpc = { workspace = true }
 macro_queues = { workspace = true }
@@ -51,6 +50,6 @@ service_urls = {workspace = true}
 
 [dev-dependencies]
 aws-sdk-s3 = { workspace = true }
-rcgen = { workspace = true, features = ["aws_lc_rs", "pem"] }
+macro_rpc = { workspace = true, features = ["test-support"] }
 reqwest = { workspace = true }
 sha2 = { workspace = true }

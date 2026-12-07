@@ -10,7 +10,9 @@ use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use import_outbound::pg_import_repo::PgImportRepo;
 use macro_entrypoint::{MacroEntrypoint, shutdown_signal};
+use macro_env::Environment;
 use macro_queues::{SlackImportDlq, SlackImportQueue};
+use macro_rpc::tls::InternalRpcCredentials;
 use search_processing_rpc::client::SearchProcessingRpcClient;
 use service_urls::{SearchProcessingRpcIdentity, SearchProcessingRpcUrl};
 use slack_import_worker::composition::{
@@ -52,14 +54,14 @@ async fn main() -> Result<(), rootcause::Report> {
 async fn run() -> Result<(), rootcause::Report> {
     let config = macro_config::ConfigLoader::load::<config::Config>()?;
     let worker_config = config.worker()?;
-    let leaf = config.internal_rpc_certificate.as_ref();
-    let _certificate_expiry = macro_rpc::tls::report_certificate_expiry(leaf)?;
+    let environment = Environment::new_or_prod();
+    let credentials = InternalRpcCredentials::load()?;
+    let _certificate_expiry =
+        macro_rpc::tls::report_certificate_expiry(&credentials.certificate_pem)?;
     let search = RpcSearchBackfill::new(SearchProcessingRpcClient::connect(
-        &SearchProcessingRpcUrl::new_for_environment(config.environment)?,
-        &SearchProcessingRpcIdentity::default_for_environment(config.environment),
-        leaf.to_owned(),
-        config.internal_rpc_private_key.as_ref().to_owned().into(),
-        config.internal_rpc_ca_bundle.as_ref().to_owned(),
+        &SearchProcessingRpcUrl::new_for_environment(environment)?,
+        &SearchProcessingRpcIdentity::default_for_environment(environment),
+        &credentials,
     )?);
     let limits = ImportLimits::default();
     let pool = PgPoolOptions::new()

@@ -3,6 +3,7 @@
 
 use std::process::{Child, Stdio};
 
+use macro_rpc::test_support::InternalRpcAuthority;
 use sqlx::ConnectOptions;
 
 use super::*;
@@ -20,9 +21,10 @@ impl WorkerProcess {
     fn start(config: &ProcessConfig, pool: &PgPool, boundary: &str, search_url: &str) -> Self {
         // Startup validates PEM. The reserved search port has no peer
         // because the test completes via the controlled receipt gate below.
-        let rcgen::CertifiedKey { cert, signing_key } =
-            rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).unwrap();
-        let pem = cert.pem();
+        let credentials = InternalRpcAuthority::generate()
+            .unwrap()
+            .issue("spiffe://macro.com/local/slack-import-worker")
+            .unwrap();
         let mut database = pool.connect_options().to_url_lossy();
         database
             .query_pairs_mut()
@@ -37,9 +39,12 @@ impl WorkerProcess {
                 .env("OVERRIDE_SLACK_IMPORT_DLQ", &config.dlq)
                 .env("ENVIRONMENT", "local")
                 .env("OVERRIDE_SEARCH_PROCESSING_RPC_URL", search_url)
-                .env("INTERNAL_RPC_CERTIFICATE", &pem)
-                .env("INTERNAL_RPC_PRIVATE_KEY", signing_key.serialize_pem())
-                .env("INTERNAL_RPC_CA_BUNDLE", &pem)
+                .env("INTERNAL_RPC_CERTIFICATE", &credentials.certificate_pem)
+                .env(
+                    "INTERNAL_RPC_PRIVATE_KEY",
+                    credentials.private_key_pem.as_str(),
+                )
+                .env("INTERNAL_RPC_CA_BUNDLE", &credentials.ca_bundle_pem)
                 .env("SLACK_IMPORT_ENABLED", "true")
                 .env("SLACK_IMPORT_CONCURRENCY", "1")
                 .env("RUST_LOG", "off")
