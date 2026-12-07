@@ -19,6 +19,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { type BenchConfig, runBench } from './bench';
@@ -74,10 +75,39 @@ function gitInfo(dir: string) {
 }
 
 /**
+ * Generates the app's wasm packages (agent-fold, cache_wasm and the other
+ * `just ensure-*-wasm` outputs) as the stack does before its own build.
+ * They are gitignored, so a fresh worktree has none, and `vite build`
+ * succeeds without them while the bundle then fails at runtime (agent
+ * sessions don't load). The step is a no-op when they are current.
+ */
+function prepareApp(appDir: string) {
+  const workspace = resolve(appDir, '../..');
+  if (!existsSync(join(workspace, 'node_modules'))) {
+    throw new Error(
+      `${workspace} has no node_modules: run \`bun install --frozen-lockfile\` there first`
+    );
+  }
+  try {
+    run('bun', ['run', 'dev:prepare'], appDir, {
+      WASM_PKG_CACHE_DIR:
+        process.env.WASM_PKG_CACHE_DIR ??
+        join(homedir(), '.cache/macro-local/wasm-pkgs'),
+    });
+  } catch (error) {
+    throw new Error(
+      `generating ${appDir}'s wasm packages (\`bun run dev:prepare\`) failed; the bundle would not work without them`,
+      { cause: error }
+    );
+  }
+}
+
+/**
  * Builds the app in `appDir` as the stack builds its static frontend, plus
  * the rewrite that turns desktop tabs on, into `outDir`.
  */
 function buildBundle(appDir: string, outDir: string) {
+  prepareApp(appDir);
   const config = join(appDir, '.desktop-tabs-bench.vite.config.ts');
   copyFileSync(join(HERE, 'vite.bench.config.ts'), config);
   try {

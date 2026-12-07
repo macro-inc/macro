@@ -19,7 +19,11 @@ nix develop --command bun tests/perf/desktop-tabs/run.ts --instance tabs-bench \
 
 - `--app-dir` is the app under test (default: this checkout's `apps/web`). It
   may be any worktree with `node_modules` installed (`bun install
-  --frozen-lockfile` at its root). Only its frontend is built and measured;
+  --frozen-lockfile` at its root). Before building, the run generates that
+  app's wasm packages with `bun run dev:prepare` (as the stack does; a
+  no-op when they're current): they are gitignored, and a bundle built
+  without them loads but its agent sessions fail. If that step fails, the run
+  stops. Only its frontend is built and measured;
   the backend, data and load come from the stack, so two branches compare
   on the identical scenario.
 - `--out` defaults to `tests/perf/desktop-tabs/results/<time>-<label>/`
@@ -38,8 +42,8 @@ replies (`"stream"` pacing).
 
 ## What it does
 
-1. **Build.** Builds `--app-dir` the way the stack builds its static
-   frontend, with `vite.bench.config.ts`: the app's own config plus one
+1. **Build.** Runs `bun run dev:prepare` in `--app-dir`, then builds it the
+   way the stack builds its static frontend, with `vite.bench.config.ts`: the app's own config plus one
    transform that makes `desktopTabsSupported()` and `hasOverlayTitleBar()`
    return `true`, so tabs and the title-bar tab strip run in a plain browser
    without faking Tauri (which would reroute every request through the
