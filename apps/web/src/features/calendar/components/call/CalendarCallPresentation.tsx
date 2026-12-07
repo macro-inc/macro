@@ -28,6 +28,7 @@ import {
   calendarCallNextCheck,
 } from '../../core/calendar-call';
 import { conferenceJoinUrl } from '../../utils/conference-link';
+import { composerSelectTriggerClasses } from '../composer/parts/ComposerFieldRow';
 import { ComposerRowIconSlot } from '../composer/rows/ComposerRow';
 
 /**
@@ -277,11 +278,14 @@ export function CalendarCallSummary(props: {
             <Button
               ref={props.triggerRef}
               variant="row"
-              size="select"
-              class={cn(
-                'h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none',
-                props.showMark !== false && '-ml-3 w-[calc(100%+--spacing(3))]',
-                props.flush && '-ml-2.25 w-[calc(100%+--spacing(2.25))] pl-2'
+              size="md"
+              class={composerSelectTriggerClasses(
+                cn(
+                  'h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none',
+                  props.showMark !== false &&
+                    '-ml-3 w-[calc(100%+--spacing(3))]',
+                  props.flush && '-ml-2.25 w-[calc(100%+--spacing(2.25))] pl-2'
+                )
               )}
               fullWidth
               disabled={props.disabled}

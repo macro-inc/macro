@@ -59,3 +59,54 @@ export function gridNextIndex(
     })
     .exhaustive();
 }
+
+/** One grid of cards as laid out: how many cards and how many columns. */
+export type GridBand = { count: number; columns: number };
+
+/**
+ * The next focused index over cards in grids stacked top to bottom (Folders
+ * above Files), each with its own column count. Up and Down keep the column
+ * and cross into the grid above or below; the other moves step the flat order.
+ */
+export function gridBandsNextIndex(
+  currentIndex: number,
+  bands: readonly GridBand[],
+  direction: GridMoveDirection
+): number {
+  const filled = bands.filter((band) => band.count > 0);
+  const total = filled.reduce((sum, band) => sum + band.count, 0);
+  if (total === 0) return -1;
+  if (currentIndex < 0 || (direction !== 'up' && direction !== 'down')) {
+    return gridNextIndex(currentIndex, total, 1, direction);
+  }
+
+  const clamped = Math.min(currentIndex, total - 1);
+  let bandIndex = 0;
+  let start = 0;
+  while (clamped >= start + filled[bandIndex].count) {
+    start += filled[bandIndex].count;
+    bandIndex += 1;
+  }
+  const band = filled[bandIndex];
+  const local = clamped - start;
+  const moved = gridNextIndex(local, band.count, band.columns, direction);
+  if (moved !== local) return start + moved;
+
+  const column = local % Math.max(1, Math.floor(band.columns));
+  if (direction === 'down') {
+    const next = filled[bandIndex + 1];
+    if (!next) return clamped;
+    const nextColumns = Math.max(1, Math.floor(next.columns));
+    return (
+      start + band.count + Math.min(column, nextColumns - 1, next.count - 1)
+    );
+  }
+  const previous = filled[bandIndex - 1];
+  if (!previous) return clamped;
+  const previousColumns = Math.max(1, Math.floor(previous.columns));
+  const lastRowStart =
+    Math.floor((previous.count - 1) / previousColumns) * previousColumns;
+  return (
+    start - previous.count + Math.min(lastRowStart + column, previous.count - 1)
+  );
+}

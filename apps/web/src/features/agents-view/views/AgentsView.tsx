@@ -99,6 +99,7 @@ import { createPersistedComposerDraft } from '../primitives/composer-draft';
 import { createConversationListView } from '../primitives/conversation-list-view';
 import { useWorkspaceDrawerEntry } from '../primitives/drawer-navigation';
 import { mobileAgentRequest } from '../primitives/mobile-agent-request';
+import { leaveAgentsPage } from '../primitives/open-page';
 import { createOpenTeammateDm } from '../primitives/open-teammate-dm';
 import { followRoutedConversation } from '../primitives/routed-conversation';
 import { createWorkspaceMode } from '../primitives/workspace-mode';
@@ -497,14 +498,7 @@ function AgentsWorkspace(props: AgentsViewProps) {
       return { ...current, activeConversationId: sessionId };
     });
   };
-  const backToPreviousPage = () => {
-    if (panel.handle.canGoBack()) panel.handle.goBack();
-    else
-      panel.handle.replace({
-        next: { type: 'component', id: 'agents' },
-        mergeHistory: true,
-      });
-  };
+  const backToPreviousPage = () => leaveAgentsPage(panel.handle);
   const pageTitle = () => {
     if (page() === 'routines') return 'Routines';
     if (page() === 'agents') return 'Agents';
@@ -789,8 +783,14 @@ function AgentsWorkspace(props: AgentsViewProps) {
                                 />
                               </Show>
                               <div class="body">
-                                {/* Integrations shows its own copy. */}
-                                <Show when={page() !== 'connections'}>
+                                {/* Integrations shows its own copy; the new
+                                    conversation page puts it above the
+                                    greeting, so it never moves the composer. */}
+                                <Show
+                                  when={
+                                    page() !== 'connections' && page() !== 'new'
+                                  }
+                                >
                                   <ConnectorsOutageBanner
                                     dismissible
                                     class="mx-4 mt-3 shrink-0"
@@ -854,6 +854,9 @@ function AgentsWorkspace(props: AgentsViewProps) {
                                       availabilityLoading={rosterSource.availabilityLoading()}
                                       onStart={startConversation}
                                       onOpenRoster={openRoster}
+                                      notice={
+                                        <ConnectorsOutageBanner dismissible />
+                                      }
                                       belowComposer={
                                         <TutorialPill
                                           tutorial="agents"

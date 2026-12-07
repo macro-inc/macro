@@ -19,6 +19,11 @@ structure must survive (JSON parsed again).
   idempotent. A pattern shape matches in a `longestMatch` window so a failing
   `holds` check stays linear; a secret that fills the window and holds is
   matched to its end.
+- The first pass masks what a second would find (`masking_twice_*` tests): a
+  masked shape's kept hint is scanned as the masked text is, and a path's
+  pieces before a masked one are judged as one run. Not yet: hex that a
+  shorter mask brings within a label's reach, and a token right after a
+  `data:` URL the two passes skip from different places.
 - Mask lengths count UTF-16 units, as the TypeScript copy does.
 - Fixture secrets are split into parts (`"text": ["xox", "b-…"]`) so no secret
   scanner sees a whole one in the repository.
