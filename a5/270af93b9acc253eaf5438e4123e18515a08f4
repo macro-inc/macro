@@ -1,0 +1,29 @@
+crates/connector/connector/core/MUTANTS.md
+  s_6b5a95a12a273f::t_31302794b55062 1-194
+crates/connector/connector/core/AGENTS.md
+  s_8dbcdf590cd233::t_683573adb71b47 32-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a5270af93b9acc253eaf5438e4123e18515a08f4",
+  "prompts": {},
+  "sessions": {
+    "s_6b5a95a12a273f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d4b8f81b-57bd-4bc0-b9ac-04c334e8a002",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_8dbcdf590cd233": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baf36743-cf1b-45b4-9f58-caa1e0760f3b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
