@@ -18245,6 +18245,7 @@ dependencies = [
  "macro_tower_layers",
  "nom 8.0.0",
  "opentelemetry",
+ "opentelemetry_sdk",
  "pinned_tls",
  "pretty_assertions",
  "prost-types 0.14.3",

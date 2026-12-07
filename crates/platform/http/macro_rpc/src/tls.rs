@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use opentelemetry::KeyValue;
-use opentelemetry::metrics::ObservableGauge;
+use opentelemetry::metrics::Meter;
 
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::client::verify_server_cert_signed_by_trust_anchor;
@@ -98,7 +98,9 @@ pub const CERTIFICATE_EXPIRY_METRIC: &str = "rpc.tls.certificate.expires_in";
 #[derive(Debug)]
 pub struct CertificateExpiry {
     not_after: DateTime<Utc>,
-    _gauge: ObservableGauge<f64>,
+    // The gauge's callback holds a `Weak` of it: dropping the value stops
+    // the reports (the SDK keeps a callback registered past its gauge).
+    _alive: Arc<()>,
 }
 
 impl CertificateExpiry {
@@ -140,6 +142,14 @@ pub fn not_after(certificate_pem: &str) -> Result<DateTime<Utc>, UnreadableCerti
 pub fn report_certificate_expiry(
     certificate_pem: &str,
 ) -> Result<CertificateExpiry, UnreadableCertificate> {
+    report_certificate_expiry_to(&opentelemetry::global::meter("macro_rpc"), certificate_pem)
+}
+
+/// [`report_certificate_expiry`] on `meter`.
+fn report_certificate_expiry_to(
+    meter: &Meter,
+    certificate_pem: &str,
+) -> Result<CertificateExpiry, UnreadableCertificate> {
     let not_after = not_after(certificate_pem)?;
     let identity = CertificateDer::from_pem_slice(certificate_pem.as_bytes())
         .ok()
@@ -147,18 +157,23 @@ pub fn report_certificate_expiry(
         .unwrap_or_default();
     tracing::info!(not_after = %not_after, identity = %identity, "rpc certificate expiry");
     let attributes = [KeyValue::new("rpc.identity", identity)];
-    let gauge = opentelemetry::global::meter("macro_rpc")
+    let alive = Arc::new(());
+    let reporting = Arc::downgrade(&alive);
+    meter
         .f64_observable_gauge(CERTIFICATE_EXPIRY_METRIC)
         .with_description("Seconds until this service's own RPC certificate expires")
         .with_unit("s")
         .with_callback(move |observer| {
+            if reporting.strong_count() == 0 {
+                return;
+            }
             let left = not_after.signed_duration_since(Utc::now());
             observer.observe(left.as_seconds_f64(), &attributes);
         })
         .build();
     Ok(CertificateExpiry {
         not_after,
-        _gauge: gauge,
+        _alive: alive,
     })
 }
 

@@ -286,6 +286,45 @@ fn a_certificates_expiry_is_read_and_reported() {
     assert!(super::report_certificate_expiry("not a certificate").is_err());
 }
 
+/// The expiry gauge's points at one collection of `provider`.
+fn expiry_points(
+    provider: &opentelemetry_sdk::metrics::SdkMeterProvider,
+    exporter: &opentelemetry_sdk::metrics::InMemoryMetricExporter,
+) -> usize {
+    use opentelemetry_sdk::metrics::data::{AggregatedMetrics, MetricData};
+    exporter.reset();
+    provider.force_flush().unwrap();
+    exporter
+        .get_finished_metrics()
+        .unwrap()
+        .iter()
+        .flat_map(|resource| resource.scope_metrics())
+        .flat_map(|scope| scope.metrics())
+        .filter(|metric| metric.name() == super::CERTIFICATE_EXPIRY_METRIC)
+        .map(|metric| match metric.data() {
+            AggregatedMetrics::F64(MetricData::Gauge(gauge)) => gauge.data_points().count(),
+            _ => 0,
+        })
+        .sum()
+}
+
+#[test]
+fn the_expiry_gauge_reports_while_its_value_lives_and_stops_once_dropped() {
+    let exporter = opentelemetry_sdk::metrics::InMemoryMetricExporter::default();
+    let provider = opentelemetry_sdk::metrics::SdkMeterProvider::builder()
+        .with_reader(opentelemetry_sdk::metrics::PeriodicReader::builder(exporter.clone()).build())
+        .build();
+    let meter = opentelemetry::metrics::MeterProvider::meter(&provider, "macro_rpc");
+    let leaf = client_leaf(&ca());
+
+    let expiry = super::report_certificate_expiry_to(&meter, &leaf.certificate).unwrap();
+    let while_kept = expiry_points(&provider, &exporter);
+    drop(expiry);
+    let once_dropped = expiry_points(&provider, &exporter);
+
+    assert_eq!((while_kept, once_dropped), (1, 0));
+}
+
 #[test]
 fn uri_names_are_read_from_a_leaf() {
     let ours = ca();
