@@ -218,9 +218,7 @@ function PopoverSplitModal(props: {
           contentRef={attachPanel}
           onOpenAutoFocus={(event) => focusPopoverInput(event, panelRef())}
         >
-          {/* At a desktop split's depth, so its menus match the split's. */}
           <Panel
-            depth={1}
             hideBorder
             class="bg-transparent rounded-[inherit] *:max-h-[75vh]"
           >

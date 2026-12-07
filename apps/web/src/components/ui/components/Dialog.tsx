@@ -248,7 +248,8 @@ function DesktopDialog(props: DialogProps) {
             onEscapeKeyDown={props.onEscapeKeyDown}
             onOpenAutoFocus={props.onOpenAutoFocus}
           >
-            <LayerRoot>{props.children}</LayerRoot>
+            {/* A split panel's depth, so the dialog's menus match the app's. */}
+            <LayerRoot depth={1}>{props.children}</LayerRoot>
           </KobalteDialog.Content>
         </div>
       </KobalteDialog.Portal>
