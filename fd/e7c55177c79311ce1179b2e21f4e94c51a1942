@@ -1,0 +1,41 @@
+services/connector_service/src/health.rs
+  s_83045ca254714c::t_b1a8d1c43c4633 1-4,16-17
+services/connector_service/AGENTS.md
+  s_83045ca254714c::t_e6a2fa019e6390 23-33,42-43
+services/connector_service/src/config/test.rs
+  s_83045ca254714c::t_b1a8d1c43c4633 277,297,302
+services/connector_service/src/health/test.rs
+  s_83045ca254714c::t_b1a8d1c43c4633 8-9,28-29,35
+services/connector_service/README.md
+  s_83045ca254714c::t_e6a2fa019e6390 12-14,60-82
+services/connector_service/src/app.rs
+  s_83045ca254714c::t_8997a52aecd467 224,226-233,235,238-239
+  s_37670ab3473bd2::t_510569426d3a7a 11,234,236-237
+  s_37670ab3473bd2::t_1811472a163b5d 40,111,119-120,213-217,222-223
+services/connector_service/secrets.example.json
+  s_83045ca254714c::t_f201c4600aed90 7-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fde7c55177c79311ce1179b2e21f4e94c51a1942",
+  "prompts": {},
+  "sessions": {
+    "s_37670ab3473bd2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2104727a-dba2-46ce-a301-a73488c4b565",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_83045ca254714c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d2924da8-505e-4dd3-9cab-59f2d9e8f4a6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
