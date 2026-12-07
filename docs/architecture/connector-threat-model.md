@@ -138,3 +138,28 @@ without changing a key policy, which leaves a CloudTrail event and an alert".
   to `/connector/<stack>/audit` (365 days, under `alias/connector-audit-<stack>`;
   `infra/stacks/connector-service/service.ts:96-120`); the service doesn't emit
   such lines yet.
+
+## Pen-test follow-ups
+
+The internal pen test of deployed dev (2026-12-07) found no High issue. Fixed:
+HSTS on every public response and the ALB listener (F2), cross-site form posts
+refused (F4, `inbound/src/hosted.rs` `cross_site`), the WAF rate rule matching the
+decoded, normalised path (F5) and the path redacted from WAF logs (F12). Open:
+
+- **F3 (Low):** catalog `oauth2_code` apps (Linear, Slack, Notion, Jira, Google
+  Drive/Forms/Meet/Tasks, YouTube) authorize without PKCE; MCP flows send S256.
+  Turning on `pkce: true` per vendor changes the authorize URLs the URL goldens
+  pin, so it goes in its own change, vendor by vendor.
+- **F6 (Low):** an MCP server URL may name any port on a public host, a slow
+  public port probe from the NAT IPs (`core/src/mcp/server_url.rs`
+  `canonical_server_url`: allow 443 only, or 443 and 8443).
+- **F8 (Info):** a proxy call refused for its `Base-Url-Override` (host not
+  allowed) leaves nothing in the audit log.
+- **F9 (Info, dev):** a marketplace install's stateless callback goes to the
+  public origin's `/installed`, not the served host
+  (`core/src/service/connect.rs` `installed_page`: use the hosted origin when set).
+- **F10 (Info):** ALB access and connection logs are off. If turned on they hold
+  session IDs in paths: keep them off or redact.
+- **F11 (Info):** `Server: awselb/2.0` on ALB responses, and TLS 1.2 still takes
+  two CBC-SHA2 suites under `ELBSecurityPolicy-TLS13-1-2-2021-06`
+  (`ELBSecurityPolicy-TLS13-1-2-Res-2021-06` drops them).
