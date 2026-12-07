@@ -14,6 +14,24 @@ function row(page: Page, threadId: string) {
   return page.locator(`[data-soup-entity] [data-entity-id="${threadId}"]`);
 }
 
+/** The command menu is open on the actions of threads. */
+async function threadActions(page: Page) {
+  const results = page.getByRole('listbox', { name: 'Search results' });
+  await expect(
+    page.getByRole('textbox', { name: 'Search actions...' })
+  ).toBeVisible();
+  await expect(
+    results.getByRole('option', { name: /^Mark done/ })
+  ).toBeVisible();
+  await expect(
+    results.getByRole('option', { name: /^Delete item/ })
+  ).toBeVisible();
+  // The commands of the app at large are not offered.
+  await expect(
+    results.getByRole('option', { name: 'Change theme' })
+  ).toHaveCount(0);
+}
+
 const PROVIDERS: Provider[] = ['GMAIL', 'OUTLOOK'];
 
 for (const provider of PROVIDERS) {
@@ -86,20 +104,6 @@ for (const provider of PROVIDERS) {
       const agenda = await mailbox.synced('Agenda');
       const minutes = await mailbox.synced('Minutes');
       const search = page.getByRole('textbox', { name: 'Search actions...' });
-      const results = page.getByRole('listbox', { name: 'Search results' });
-      const actions = async () => {
-        await expect(search).toBeVisible();
-        await expect(
-          results.getByRole('option', { name: /^Mark done/ })
-        ).toBeVisible();
-        await expect(
-          results.getByRole('option', { name: /^Delete item/ })
-        ).toBeVisible();
-        // The commands of the app at large are not offered.
-        await expect(
-          results.getByRole('option', { name: 'Change theme' })
-        ).toHaveCount(0);
-      };
 
       await mailbox.open();
       await expect
@@ -110,7 +114,7 @@ for (const provider of PROVIDERS) {
         .getByRole('button', { name: 'Open command menu' })
         .click();
       did('AL-600');
-      await actions();
+      await threadActions(page);
       await expect(page.getByRole('dialog').getByText('Agenda')).toBeVisible();
       saw('STL-606');
       await page.keyboard.press('Escape');
@@ -125,7 +129,43 @@ for (const provider of PROVIDERS) {
       await expect(page.getByText('2 selected')).toBeVisible();
       await page.keyboard.press('ControlOrMeta+k');
       did('AL-076');
-      await actions();
+      await threadActions(page);
+      saw('STL-606');
+    });
+
+    // When this fails, the lightning button of a row finds no results while
+    // another split has the keyboard, such as the one its thread opened in.
+    test('the command menu lists the actions of a row whose thread is open in another split', async ({
+      page,
+      mailbox,
+    }) => {
+      for (const subject of ['Agenda', 'Minutes']) {
+        await mailbox.deliver({
+          from: 'Grace <grace@example.com>',
+          subject,
+          text: `About ${subject}.`,
+        });
+      }
+      const agenda = await mailbox.synced('Agenda');
+      const minutes = await mailbox.synced('Minutes');
+
+      await mailbox.open();
+      await expect
+        .poll(async () => (await rowIds(page)).sort())
+        .toEqual([agenda.id, minutes.id].sort());
+      await row(page, agenda.id).click({ modifiers: ['Shift'] });
+      did('AL-051');
+      await expect(page.getByRole('main')).toHaveCount(2);
+      await expect(page.locator('[data-split-id]:focus-within')).toContainText(
+        'About Agenda.'
+      );
+      await row(page, agenda.id).hover();
+      await row(page, agenda.id)
+        .getByRole('button', { name: 'Open command menu' })
+        .click();
+      did('AL-600');
+      await threadActions(page);
+      await expect(page.getByRole('dialog').getByText('Agenda')).toBeVisible();
       saw('STL-606');
     });
 
