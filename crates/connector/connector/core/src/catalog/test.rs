@@ -2244,8 +2244,7 @@ fn every_common_field_is_checked() {
     }
     // Fine as they are.
     for edit in [
-        Box::new(|d: &mut ProviderDef| d.id = ProviderId("a-b_c9".into()))
-            as Edit,
+        Box::new(|d: &mut ProviderDef| d.id = ProviderId("a-b_c9".into())) as Edit,
         Box::new(|d| d.icon_url = Some("https://acme.com/i.svg".into())),
         Box::new(|d| api_mut(d).mcp_endpoint = Some("/".into())),
         Box::new(|d| api_mut(d).mcp_endpoint = Some("/v1/mcp".into())),
