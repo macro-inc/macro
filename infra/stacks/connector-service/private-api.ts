@@ -1,5 +1,5 @@
 import * as aws from '@pulumi/aws';
-import * as pulumi from '@pulumi/pulumi';
+import type * as pulumi from '@pulumi/pulumi';
 import { coparse_api_vpc_filtered_subnets } from '../../packages/vpc';
 import { PRIVATE_PORT, TLS_PORT } from './constants';
 import { type Network, ZONES } from './network';
@@ -28,7 +28,11 @@ export function createPrivateApi(args: {
   name: string;
   network: Network;
   hostname: string;
-  accountId: pulumi.Input<string>;
+  /**
+   * The one principal allowed to connect an endpoint to the service: the
+   * identity CI deploys as, which creates the consumer endpoint below.
+   */
+  connectionPrincipalArn: pulumi.Input<string>;
   /** The shared VPC, where the consumer endpoint lives. */
   sharedVpcId: pulumi.Input<string>;
   /** The callers' groups (agent_harness_service, document_storage_service). */
@@ -48,7 +52,7 @@ export function createPrivateApi(args: {
     name,
     network,
     hostname,
-    accountId,
+    connectionPrincipalArn,
     sharedVpcId,
     consumerSecurityGroupIds,
     zoneId,
@@ -140,14 +144,17 @@ export function createPrivateApi(args: {
     tags,
   });
 
-  // Only this account may connect, and its connections are accepted as they
-  // come: an accepter raced the endpoint's provisioning (AWS refused the
-  // accept as "still provisioning" and the provider never retried), so no
-  // acceptance step at all. The consumer group below is the access control.
+  // Only the deploy principal may connect an endpoint, and its connections
+  // are accepted as they come: an accepter raced the endpoint's provisioning
+  // (AWS refused the accept as "still provisioning" and the provider never
+  // retried). Not the account root: dev and prod share the account, and the
+  // NLB skips its inbound rules for PrivateLink traffic, so anyone able to
+  // create an endpoint could otherwise reach the private API. The consumer
+  // group below then gates the stack's own endpoint.
   const endpointService = new aws.ec2.VpcEndpointService(name, {
     acceptanceRequired: false,
     networkLoadBalancerArns: [loadBalancer.arn],
-    allowedPrincipals: [pulumi.interpolate`arn:aws:iam::${accountId}:root`],
+    allowedPrincipals: [connectionPrincipalArn],
     tags: { ...tags, Name: name },
   });
 

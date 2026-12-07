@@ -10,7 +10,7 @@ import { createBackups } from './backup';
 import { createDatabase } from './database';
 import { dopplerSync, writeDopplerConfig } from './doppler';
 import { createKeyAlerts } from './events';
-import { createRoles, grantTaskAccess } from './iam';
+import { createRoles, grantTaskAccess, keyAdministrators } from './iam';
 import { createKeys } from './keys';
 import { createNetwork } from './network';
 import { createPrivateApi } from './private-api';
@@ -130,7 +130,7 @@ const privateApi = createPrivateApi({
   name,
   network,
   hostname: settings.privateHostname,
-  accountId,
+  connectionPrincipalArn: keyAdministrators().deployPrincipalArn,
   sharedVpcId: sharedVpc.vpcId,
   consumerSecurityGroupIds,
   zoneId: internalZone.zoneId,

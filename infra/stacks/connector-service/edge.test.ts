@@ -12,6 +12,7 @@ const SERVED_HOST = 'connector.dev.macro.com';
 const TUNNEL_HOST = 'connector-tunnel.dev.macro-internal.com';
 /** A second private API and public edge without the dev-only options (prod's shape). */
 const BARE = 'connector-service-bare';
+const DEPLOY_PRINCIPAL = 'arn:aws:iam::569036502058:user/example-deploy';
 
 beforeAll(async () => {
   pulumi.runtime.setAllConfig({ 'aws:region': 'us-east-1' });
@@ -110,7 +111,7 @@ beforeAll(async () => {
     name,
     network,
     hostname: 'connector.dev.macro-internal.com',
-    accountId: '569036502058',
+    connectionPrincipalArn: DEPLOY_PRINCIPAL,
     sharedVpcId: 'vpc-shared',
     consumerSecurityGroupIds: [
       { name: 'agent-harness-service', id: 'sg-harness' },
@@ -131,7 +132,7 @@ beforeAll(async () => {
     name: BARE,
     network,
     hostname: 'connector.macro-internal.com',
-    accountId: '569036502058',
+    connectionPrincipalArn: DEPLOY_PRINCIPAL,
     sharedVpcId: 'vpc-shared',
     consumerSecurityGroupIds: [
       { name: 'agent-harness-service', id: 'sg-harness' },
@@ -259,9 +260,9 @@ describe('private API', () => {
       'aws:ec2/vpcEndpointService:VpcEndpointService'
     );
     expect(endpointService.acceptanceRequired).toBe(false);
-    expect(endpointService.allowedPrincipals).toEqual([
-      expect.stringMatching(/^arn:aws:iam::\d+:root$/),
-    ]);
+    // Only the deploy principal: never the account root (dev and prod share
+    // the account) and never a wildcard.
+    expect(endpointService.allowedPrincipals).toEqual([DEPLOY_PRINCIPAL]);
     expect(
       ofType(
         'aws:ec2/vpcEndpointConnectionAccepter:VpcEndpointConnectionAccepter'

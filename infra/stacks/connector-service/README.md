@@ -81,6 +81,14 @@ other stack owns: a `pulumi preview` of dev shows only creates.
 - **Caller config off.** `writeCallerConfig: false` writes nothing into the
   harness's or DSS's Doppler projects (Callers): they keep the values old dev
   Macro Connect gave them.
+- **Set by hand in Doppler `connector-service/dev`** (the stack doesn't write
+  them; a rebuilt dev needs them again, both refused by the binary in prod):
+  `CONNECTOR_CALLBACK_FORWARD=connectordev:443`, without which every consent
+  lands on old dev Macro Connect instead of this service (old dev Connect's
+  forward key `connectordev` points at `https://connector.dev.macro.com`), and
+  `CONNECTOR_EXTRA_CALLBACK_ORIGINS`, a JSON array of exact origins a local
+  stack's flows may return to (a local stack's https origin, or a loopback
+  recorder `http://localhost:<port>`), never a broad host.
 
 ## Network
 
@@ -98,10 +106,13 @@ Macro's services call `https://<privateHostname>` → interface endpoint in the 
 → PrivateLink → internal NLB (TLS, the stack's ACM certificate) → tasks on 8080.
 The endpoint's security group admits only agent_harness_service's and
 document_storage_service's groups (DSS's from its stack output, the harness's by its
-name, `agent-harness-service-sg-<stack>`). The endpoint service admits only this
-account and accepts connections without an acceptance step: a `VpcEndpointConnectionAccepter`
+name, `agent-harness-service-sg-<stack>`). The endpoint service admits only the deploy
+principal (`connector-service:deployPrincipalArn`, which creates the consumer endpoint) and
+accepts its connections without an acceptance step: a `VpcEndpointConnectionAccepter`
 raced the endpoint's provisioning on dev's first deploy (refused "still provisioning", never
-retried), so the consumer group is the access control.
+retried). Never the account root: dev and prod share the account and the NLB skips its
+inbound rules for PrivateLink traffic, so any endpoint creator could reach the API. The
+consumer group then gates the stack's own endpoint.
 
 ## Public edge
 
