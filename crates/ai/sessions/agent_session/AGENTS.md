@@ -6,24 +6,24 @@ sharing, the session log and queue, naming, archiving. Runtimes live in
 
 ## Gotchas
 
-- MCP credentials never enter the log: storage and readers go through
+- MCP credentials never enter the log: storage and readers use
   `agent_fold_core::log::redact_stored_frame`. A new server-to-runtime
   method is stored without params until it joins `STORED_WHOLE_METHODS`; add
-  only methods whose params hold no credential.
-- Only a directly authenticated person with edit access answers permissions
+  only methods with credential-free params.
+- Only a directly authenticated editor answers permissions
   and elicitations. A program's or routine's prompt records
   `PrompterKind::Program` (the user's access, never their decision); unknown
   kinds decode as `System`; an edit keeps the less trusted kind.
-- Never expose notification metadata through public controls; history reads
+- Never expose notification metadata via public controls; history reads
   test `has_trusted_notifications`, never the log's JSON.
 - A writer without a claim appends through `create_projected_if_current` and
   refolds on refusal. The fenced writer, Cursor projection and that append lock
-  the row `FOR UPDATE`; don't add a `NOWAIT` locker beside them.
-- Never touch `is_archived`, `list_hidden` or `work_registration`: triggers keep
-  them in step for older replicas; `agent_session_hidden_sync` must sort before
+  the row `FOR UPDATE`; add no `NOWAIT` locker beside them.
+- Never touch `is_archived`, `list_hidden` or `work_registration`: triggers sync
+  them for older replicas; `agent_session_hidden_sync` must sort before
   `agent_session_legacy_warm_write`.
-- `release_session` stops an idle actor silently to free memory; a stop anyone
-  should see goes through `close_session`.
+- `release_session` silently stops an idle actor to free memory; a visible stop
+  goes through `close_session`.
 - `modified_at` is list recency: bump it for user-visible work, requested
   metadata changes and warm claims, never runtime claims, recovery or system
   events. Wrap new list-field publishers in `SessionListRealtime`.
@@ -44,7 +44,7 @@ sharing, the session log and queue, naming, archiving. Runtimes live in
 - A merged CRM record's old-id rows check as its survivor (`visible_crm_history`).
 - Activity summaries read only reader-visible labels;
   `disable-agent-activity-summary` is the kill switch.
-- An agent without HTTP MCP that refuses its MCP servers is opened again without them.
+- An agent without HTTP MCP that refuses its MCP servers reopens without them.
 
 Docs: [notifications](../../../../docs/design/agent-session-notifications.md),
 [alerts runbook](../../../../docs/runbooks/agent-sessions.md).
