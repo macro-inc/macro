@@ -1,0 +1,33 @@
+[package]
+edition = "2024"
+name = "activity_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+json_schema = ["activity_core/reads", "activity_core/json_schema"]
+consumer = ["dep:tokio-util", "dep:rootcause", "activity_core/consumer"]
+default = ["consumer", "realtime", "activity_core/default"]
+realtime = ["dep:rootcause", "activity_core/realtime"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+activity_core = {workspace = true, default-features = false, features = ["reads", "schema"]}
+chrono = { workspace = true }
+entity_access_core = {workspace = true, default-features = false}
+entity_kind = { workspace = true }
+macro_user_id = { workspace = true }
+rootcause = { workspace = true, optional = true }
+serde_json = { workspace = true }
+sqlx = {workspace = true, features = ["json"]}
+tokio-util = { workspace = true, features = ["rt"], optional = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+macro_event_broker_core = {workspace = true, default-features = false}
+
+[dev-dependencies]
+bot_id = { workspace = true }
+chrono-tz = { workspace = true }
+macro_db_migrator = { workspace = true }
+agent_attribution = {workspace = true}
+tokio = { workspace = true, features = ["macros", "rt"] }

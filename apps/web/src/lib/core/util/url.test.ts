@@ -133,6 +133,20 @@ describe('openExternalUrl', () => {
     );
   });
 
+  it('opens explicit external actions without an in-app interceptor', () => {
+    register(() => true);
+    openExternalUrl('https://macro.com/meet/abcdefghijklmnop', {
+      skipInterceptors: true,
+    });
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://macro.com/meet/abcdefghijklmnop',
+      '_blank',
+      'noopener,noreferrer'
+    );
+    openSpy.mockClear();
+    openExternalUrl('javascript:alert(1)', { skipInterceptors: true });
+    expect(openSpy).not.toHaveBeenCalled();
+  });
   it('hands the URL to the native policy on desktop without touching the page', async () => {
     platform.tauri = true;
     invoke.mockResolvedValue(true);

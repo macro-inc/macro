@@ -136,6 +136,18 @@ fn browser_job(yaml: &str) -> &str {
     &yaml[start..end]
 }
 
+/// The browser job's step named `name`.
+fn browser_step(yaml: &str, name: &str) -> serde_yaml::Value {
+    let workflow: serde_yaml::Value = serde_yaml::from_str(yaml).expect("workflow parses");
+    workflow["jobs"]["browser"]["steps"]
+        .as_sequence()
+        .expect("browser steps")
+        .iter()
+        .find(|step| step["name"] == name)
+        .unwrap_or_else(|| panic!("no step {name}"))
+        .clone()
+}
+
 fn functional_job(yaml: &str) -> &str {
     let start = yaml
         .find("name: Functional Tests\n")
@@ -207,6 +219,31 @@ fn browser_suites_build_the_wasm_they_load_first() {
     );
 }
 
+/// Each browser suite after the first runs once the shared setup succeeded,
+/// even when an earlier suite failed, so one failure doesn't hide the others.
+#[test]
+fn a_failing_browser_suite_does_not_skip_the_rest() {
+    let yaml = web_app_tests().to_string().expect("workflow yaml");
+    assert_eq!(
+        browser_step(&yaml, "Build agent-fold WASM for tests")["id"],
+        "browser_setup"
+    );
+    assert!(browser_step(&yaml, "Sign-up Browser Tests")["if"].is_null());
+    for name in [
+        "Interface Language Browser Tests",
+        "Database Grid Browser Tests",
+        "Calendar Event Details Browser Tests",
+        "Agent Screen Browser Tests",
+    ] {
+        let step = browser_step(&yaml, name);
+        let condition = step["if"].as_str().expect("condition");
+        assert!(
+            condition.starts_with("!cancelled() && steps.browser_setup.outcome == 'success' && "),
+            "{name}: {condition}"
+        );
+    }
+}
+
 /// The event details fixture replaces the calendar query modules with preview
 /// adapters, so a change to those modules runs the suite that would show a
 /// blank page when an adapter export goes missing.
@@ -228,15 +265,14 @@ fn calendar_details_browser_tests_run_when_the_replaced_queries_change() {
     ] {
         assert!(calendar.contains(path), "{path} runs the suite: {calendar}");
     }
-    let step = browser_job(&yaml)
-        .split("- name: Calendar Event Details Browser Tests")
-        .nth(1)
-        .and_then(|rest| rest.split("- name:").next())
-        .expect("calendar details browser step");
+    let step = browser_step(&yaml, "Calendar Event Details Browser Tests");
     assert!(
-        step.contains("needs.path-check.outputs.calendar_details_changed == 'true'")
-            && step.contains("just test-calendar-details-browser"),
-        "the step runs the suite when calendar details change: {step}"
+        step["if"].as_str().is_some_and(|condition| condition
+            .ends_with("&& needs.path-check.outputs.calendar_details_changed == 'true'"))
+            && step["run"]
+                .as_str()
+                .is_some_and(|run| run.contains("just test-calendar-details-browser")),
+        "the step runs the suite when calendar details change: {step:?}"
     );
 }
 
@@ -269,15 +305,14 @@ fn agent_screen_browser_tests_run_when_the_viewer_or_dm_header_change() {
     ] {
         assert!(screen.contains(path), "{path} runs the suite: {screen}");
     }
-    let step = browser_job(&yaml)
-        .split("- name: Agent Screen Browser Tests")
-        .nth(1)
-        .and_then(|rest| rest.split("- name:").next())
-        .expect("agent screen browser step");
+    let step = browser_step(&yaml, "Agent Screen Browser Tests");
     assert!(
-        step.contains("needs.path-check.outputs.agent_screen_changed == 'true'")
-            && step.contains("just test-agent-screen-browser"),
-        "the step runs the suite when the agent screen changes: {step}"
+        step["if"].as_str().is_some_and(|condition| condition
+            .ends_with("&& needs.path-check.outputs.agent_screen_changed == 'true'"))
+            && step["run"]
+                .as_str()
+                .is_some_and(|run| run.contains("just test-agent-screen-browser")),
+        "the step runs the suite when the agent screen changes: {step:?}"
     );
 }
 
@@ -317,11 +352,31 @@ fn pptx_browser_tests_build_their_packages_and_run_when_their_inputs_change() {
     for path in [
         "apps/web/src/features/block-pptx/**",
         "apps/web/src/lib/core/pptx-engine/**",
-        "crates/pptx_engine/**",
+        "crates/engines/pptx/pptx_engine/**",
+        "crates/engines/pptx/pptx_engine_wasm/**",
+        "crates/engines/font_db/**",
         "services/sync_service/**",
         "packages/collaboration/**",
     ] {
         assert!(pptx.contains(path), "{path} runs the suite: {pptx}");
+    }
+    // A change to the wasm wrapper alone (the suite builds the engine through
+    // it) or to the shared font crate must select the suite.
+    for changed in [
+        "crates/engines/pptx/pptx_engine_wasm/src/lib.rs",
+        "crates/engines/font_db/src/woff.rs",
+    ] {
+        let selected = pptx.lines().any(|line| {
+            line.trim()
+                .trim_start_matches("- ")
+                .trim_matches('\'')
+                .strip_suffix("**")
+                .is_some_and(|prefix| changed.starts_with(prefix))
+        });
+        assert!(
+            selected,
+            "{changed} must run the presentation suite: {pptx}"
+        );
     }
     let job = &yaml[yaml.find("\n  pptx-browser:\n").expect("pptx-browser job")..];
     assert!(
@@ -346,7 +401,7 @@ fn pptx_browser_tests_build_their_packages_and_run_when_their_inputs_change() {
     let suite = job.find("just test-pptx-browser").expect("suite");
     assert!(build < suite, "{job}");
     let decks = job
-        .find("git lfs pull --include 'crates/pptx_engine/tests/corpus/wild/*'")
+        .find("git lfs pull --include 'crates/engines/pptx/pptx_engine/tests/corpus/wild/*'")
         .expect("the real-world decks are fetched from LFS");
     assert!(decks < suite, "{job}");
     let deps = job

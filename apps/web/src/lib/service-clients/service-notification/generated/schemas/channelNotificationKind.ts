@@ -11,7 +11,7 @@
 Each kind is one notification event type, which is also its wire form.
 A message that mentions a document follows the kind of its message: a
 top-level message outside a thread, a thread reply inside one (its
-producer says which, see [`crate::domain::models::request`]). Channel
+producer says which, see [`crate::models::request`]). Channel
 invites are not here: they reach people as they join, before they could
 have chosen anything.
  */

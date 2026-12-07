@@ -7,8 +7,8 @@
 //! runs only the Vitest files its change can break (`test_changed`).
 
 use gh_workflow::expr::typed::{
-    Expr, Flag, JobHandle, JobOutput, Num, StepHandle, StepOutput, Str, always, failure, github,
-    matrix,
+    Bool, Expr, Flag, JobHandle, JobOutput, Num, StepHandle, StepOutput, Str, always, cancelled,
+    failure, github, matrix,
 };
 use gh_workflow::{Event, Job, Run, Step, Strategy, Use, Workflow, WorkflowCall, ZizmorRule};
 
@@ -531,7 +531,7 @@ pub(crate) fn browser() -> Job {
         .add_step(steps::setup_nix())
         .add_step(steps::setup_reqs_web("Setup", true))
         .add_step(main_web_sccache())
-        .add_step(build_agent_fold_for_tests())
+        .add_step(build_agent_fold_for_tests().id(BROWSER_SETUP.id()))
         .add_step(run_signup_browser_tests())
         .add_step(run_i18n_browser_tests())
         .add_step(run_database_browser_tests())
@@ -662,7 +662,7 @@ fn paths_filter() -> Step<Use> {
 pub(crate) fn paths_filter_against(base: Option<Expr<Str>>) -> Step<Use> {
     let artifact_paths = crate::workflows::web_artifact_paths::yaml_list("  ");
     let static_paths = crate::workflows::web_artifact_paths::yaml_list_without_rust_build("  ");
-    let also_checked = "  - 'services/lexical_service/**'\n  - 'packages/sdk/**'\n  - 'packages/sdk-docs/**'\n  - 'services/ai_editing_service/**'\n  - 'services/mcp_chatgpt_service/**'\n  - 'packages/code-mode-sdk/**'\n  - 'packages/muppet/**'\n  - 'packages/teammate/**'\n  - 'packages/starter-agent/**'\n  - 'tooling/scripts/starter-agent-lock.sh'\n  - 'crates/agent_code_mode/SKILL.md'\n  - '.github/actions/setup-reqs-web/**'\n";
+    let also_checked = "  - 'services/lexical_service/**'\n  - 'packages/sdk/**'\n  - 'packages/sdk-docs/**'\n  - 'services/ai_editing_service/**'\n  - 'services/mcp_chatgpt_service/**'\n  - 'packages/code-mode-sdk/**'\n  - 'packages/muppet/**'\n  - 'packages/teammate/**'\n  - 'packages/starter-agent/**'\n  - 'tooling/scripts/starter-agent-lock.sh'\n  - 'crates/ai/code_mode/agent_code_mode/SKILL.md'\n  - '.github/actions/setup-reqs-web/**'\n";
 
     // `static_should_run` starts Typecheck and Biome, which build no wasm, so
     // the workspace manifests and toolchain are left out of it.
@@ -706,7 +706,7 @@ pub(crate) fn paths_filter_against(base: Option<Expr<Str>>) -> Step<Use> {
 
 /// The `pptx_changed` filter: what the presentation editor browser suite
 /// builds and loads.
-const PPTX_PATHS: &str = "pptx_changed:\n  - 'apps/web/src/features/block-pptx/**'\n  - 'apps/web/src/lib/core/pptx-engine/**'\n  - 'apps/web/src/lib/service-clients/service-sync/**'\n  - 'crates/pptx_engine/**'\n  - 'services/sync_service/**'\n  - 'crates/macro_sync_service_jwt/**'\n  - 'crates/worker-rs-otel/**'\n  - 'packages/collaboration/**'\n  - 'apps/web/justfile'\n  - 'apps/web/scripts/cached-wasm-build.sh'\n  - 'apps/web/scripts/wasm-cache-key.ts'\n  - 'package.json'\n  - 'bun.lock'\n  - 'Cargo.toml'\n  - 'Cargo.lock'\n  - 'rust-toolchain.toml'\n";
+const PPTX_PATHS: &str = "pptx_changed:\n  - 'apps/web/src/features/block-pptx/**'\n  - 'apps/web/src/lib/core/pptx-engine/**'\n  - 'apps/web/src/lib/service-clients/service-sync/**'\n  - 'crates/engines/pptx/pptx_engine/**'\n  - 'crates/engines/pptx/pptx_engine_wasm/**'\n  - 'crates/engines/font_db/**'\n  - 'services/sync_service/**'\n  - 'crates/types/models/macro_sync_service_jwt/**'\n  - 'crates/platform/telemetry/worker_rs_otel/**'\n  - 'packages/collaboration/**'\n  - 'apps/web/justfile'\n  - 'apps/web/scripts/cached-wasm-build.sh'\n  - 'apps/web/scripts/wasm-cache-key.ts'\n  - 'package.json'\n  - 'bun.lock'\n  - 'Cargo.toml'\n  - 'Cargo.lock'\n  - 'rust-toolchain.toml'\n";
 
 /// The `suite_changed` filter: the files that decide how `Main Tests` runs
 /// the web suites.
@@ -734,8 +734,9 @@ fn generate_api_types() -> Step<Run> {
 }
 
 /// `gen-api` covers the OpenAPI clients; the types specta writes from the
-/// wire types of the two browser wasm crates, the dynamic-UI view and the agent
-/// review types are regenerated here, so a Rust change cannot leave them behind.
+/// wire types of the three browser wasm crates, the dynamic-UI view and the
+/// agent review types are regenerated here, so a Rust change cannot leave them
+/// behind.
 fn check_specta_types() -> Step<Run> {
     Step::new("Check Specta Types")
         .run(indoc::indoc! {r#"
@@ -743,17 +744,18 @@ fn check_specta_types() -> Step<Run> {
             just gen-database-sql-types
             just gen-dynamic-ui-types
             just gen-agent-review-types
-            if ! git diff --exit-code -- src/lib/service-clients/service-agent-fold/generated src/lib/core/database-sql/generated src/features/dynamic-ui/generated ../../packages/lexical-core/generated src/lib/service-clients/service-agent-reviews/generated ../../packages/sdk/generated/agent-reviews; then
-              echo "Generated specta types are stale. Run 'just gen-agent-fold-types', 'just gen-database-sql-types', 'just gen-dynamic-ui-types' and 'just gen-agent-review-types' in apps/web and commit the result."
+            just gen-pptx-engine-types
+            changes=$(git status --porcelain -- src/lib/service-clients/service-agent-fold/generated src/lib/core/database-sql/generated src/features/dynamic-ui/generated ../../packages/lexical-core/generated src/lib/service-clients/service-agent-reviews/generated ../../packages/sdk/generated/agent-reviews src/lib/core/pptx-engine/generated)
+            if [ -n "$changes" ]; then
+              printf '%s\n' "$changes"
+              echo "Generated specta types are stale. Run 'just gen-agent-fold-types', 'just gen-database-sql-types', 'just gen-dynamic-ui-types', 'just gen-agent-review-types' and 'just gen-pptx-engine-types' in apps/web and commit the result."
               exit 1
             fi
         "#})
         .working_directory(xtask_paths::repo_dir!("apps/web"))
-        // Two of the four exporters come from the build step, built with the same
-        // feature resolution as the schema binaries. `cargo run -p` resolves the
-        // features of one package's dependencies, which recompiled 101 and 131
-        // crates for them. The other two need a `cli` feature that would change
-        // the libraries every schema binary links, so they keep `cargo run -p`.
+        // The agent fold and review exporters come from the schema build step
+        // and reuse its feature resolution. The other exporters build separately
+        // with their CLI or TypeScript features.
         .add_env((
             "SPECTA_BIN_DIR",
             format!("{}/target/debug", github().workspace()),
@@ -916,6 +918,17 @@ fn run_functional_tests() -> Step<Run> {
         .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
 
+/// The last step of the setup every browser suite needs.
+const BROWSER_SETUP: StepHandle<()> = StepHandle::new("browser_setup", ());
+
+/// A suite after the first runs whenever their shared setup succeeded, even
+/// when an earlier suite failed, so one failure doesn't hide the others.
+fn after_the_browser_setup(selected: Expr<Bool>) -> Expr<Bool> {
+    (!cancelled())
+        .and(BROWSER_SETUP.outcome().eq("success"))
+        .and(selected)
+}
+
 /// Sign-in, sign-up, and onboarding against their fake backends: real views in
 /// Chromium, no network, so they run on every web PR.
 fn run_signup_browser_tests() -> Step<Run> {
@@ -931,7 +944,9 @@ fn run_signup_browser_tests() -> Step<Run> {
 fn run_i18n_browser_tests() -> Step<Run> {
     Step::new("Interface Language Browser Tests")
         .run("bunx playwright install-deps chromium\njust test-i18n-browser")
-        .if_condition(PATH_CHECK.outputs.i18n_changed.read().is_set())
+        .if_condition(after_the_browser_setup(
+            PATH_CHECK.outputs.i18n_changed.read().is_set(),
+        ))
         .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
 
@@ -940,7 +955,9 @@ fn run_i18n_browser_tests() -> Step<Run> {
 fn run_database_browser_tests() -> Step<Run> {
     Step::new("Database Grid Browser Tests")
         .run("bunx playwright install-deps chromium\njust test-database-browser")
-        .if_condition(PATH_CHECK.outputs.database_grid_changed.read().is_set())
+        .if_condition(after_the_browser_setup(
+            PATH_CHECK.outputs.database_grid_changed.read().is_set(),
+        ))
         .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
 
@@ -950,7 +967,9 @@ fn run_database_browser_tests() -> Step<Run> {
 fn run_calendar_details_browser_tests() -> Step<Run> {
     Step::new("Calendar Event Details Browser Tests")
         .run("bunx playwright install-deps chromium\njust test-calendar-details-browser")
-        .if_condition(PATH_CHECK.outputs.calendar_details_changed.read().is_set())
+        .if_condition(after_the_browser_setup(
+            PATH_CHECK.outputs.calendar_details_changed.read().is_set(),
+        ))
         .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
 
@@ -960,7 +979,9 @@ fn run_calendar_details_browser_tests() -> Step<Run> {
 fn run_agent_screen_browser_tests() -> Step<Run> {
     Step::new("Agent Screen Browser Tests")
         .run("bunx playwright install-deps chromium\njust test-agent-screen-browser")
-        .if_condition(PATH_CHECK.outputs.agent_screen_changed.read().is_set())
+        .if_condition(after_the_browser_setup(
+            PATH_CHECK.outputs.agent_screen_changed.read().is_set(),
+        ))
         .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
 
@@ -978,7 +999,7 @@ fn build_pptx_browser_test_packages() -> Step<Run> {
 /// checkout leaves as pointer files.
 fn fetch_pptx_corpus_decks() -> Step<Run> {
     Step::new("Fetch real-world pptx decks")
-        .run("git lfs pull --include 'crates/pptx_engine/tests/corpus/wild/*'")
+        .run("git lfs pull --include 'crates/engines/pptx/pptx_engine/tests/corpus/wild/*'")
 }
 
 /// The presentation editor's rendering, editing and collaboration in Chromium.

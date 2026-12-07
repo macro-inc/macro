@@ -1,0 +1,34 @@
+[package]
+name = "suggestions_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+# Internals the facade's integration tests check against.
+test-utils = []
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+async-trait = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+entity_kind = { workspace = true }
+feature_flags_core = { workspace = true }
+futures = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+mention_utils = { workspace = true }
+model_owner = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+shown_text = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }

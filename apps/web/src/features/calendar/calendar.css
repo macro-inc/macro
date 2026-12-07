@@ -334,6 +334,11 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 	height: 2px;
 }
 
+/* The composer's preview of the event it is drafting. */
+.calendar-view .fc .calendar-composer-preview {
+	border-style: dashed;
+}
+
 /* The phone Day draft is a distinct, unsaved event with native resize ends. */
 .calendar-view .fc .calendar-day-draft {
 	--fc-event-border-color: var(--calendar-selection-color, var(--color-accent));

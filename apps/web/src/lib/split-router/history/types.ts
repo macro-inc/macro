@@ -33,13 +33,20 @@ export interface HistoryAdapter {
   intercept?(handler: InterceptHandler): () => void;
   /**
    * Entries the router dropped from its panes' histories. Back and Forward
-   * pass over host entries that show one, as the router's own Back does.
+   * pass over host entries that show one, as the router's own Back does,
+   * until the returned function stops it.
    */
-  forget?(entryIds: readonly string[]): void;
+  forget?(entryIds: readonly string[]): () => void;
   /**
    * Back and Forward also pass over host entries `test` matches, until the
    * returned function stops it: the router's check for entries it no longer
    * holds that show what it removed.
    */
   skip?(test: (location: ExternalLocation) => boolean): () => void;
+  /**
+   * Host locations this tab has shown, from before reloads too, oldest first:
+   * a removal forgets the entries among them that show what it removed, so
+   * Back and Forward keep passing over them after the next reload.
+   */
+  shown?(): readonly ExternalLocation[];
 }

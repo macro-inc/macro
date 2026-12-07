@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO entity_access (\n            entity_id,\n            entity_type,\n            source_id,\n            source_type,\n            access_level,\n            granted_from_project_id\n        )\n        SELECT\n            $1,\n            'project',\n            source_id,\n            source_type,\n            access_level,\n            NULL\n        FROM entity_access\n        WHERE entity_id = $2\n          AND entity_type = 'initiative'\n          AND granted_from_project_id IS NULL\n        ON CONFLICT DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "02d9c1680c71f8b2605029392051e13db07a381f60cc6ffba0204088d9c811f2"
+}

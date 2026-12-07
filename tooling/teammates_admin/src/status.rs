@@ -4,11 +4,11 @@
 
 use std::time::Duration;
 
-use hosted_runtimes::domain::host_admin::{HostCommand, HostOutcome};
-use hosted_runtimes::domain::runtime_admin::{RuntimeCommand, RuntimeOutcome};
+use hosted_runtimes_core::host_admin::{HostCommand, HostOutcome};
+use hosted_runtimes_core::runtime_admin::{RuntimeCommand, RuntimeOutcome};
 use serde::Serialize;
-use team_agents::domain::proxy_admin::{ProxyCommand, ProxyOutcome};
-use teammates_control::domain::{AdminCommand, AdminOutcome};
+use team_agents_core::proxy_admin::{ProxyCommand, ProxyOutcome};
+use teammates_control_core::{AdminCommand, AdminOutcome};
 
 use crate::cli::{Context, Exit, Failure, Outcome};
 use crate::control_plane::ControlPlane;

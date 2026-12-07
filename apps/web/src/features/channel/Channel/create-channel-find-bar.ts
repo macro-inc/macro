@@ -231,6 +231,7 @@ export function createChannelFindBar(
             options.goToMessage(result.messageId);
           }
         },
+        key: (result) => result.messageId,
       };
     },
     {

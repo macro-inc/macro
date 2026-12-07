@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
+import type { ContactContext, ContactPorts } from '../../approvals/contact.ts';
 import { jobStore } from '../../jobs/store.ts';
 import { answeringPost } from '../../later/context.ts';
 import { later } from '../../later/index.ts';
-import type { ContactContext, ContactPorts } from '../../approvals/contact.ts';
 import type { ChatContext } from '../context.ts';
 
 // Everyone written to here is on the team: contact_outsider never applies.
@@ -11,11 +11,13 @@ const contact: ContactPorts = {
   team: async () => ({
     ids: new Set(['macro|owner@example.com', 'macro|eric@example.com']),
   }),
+  mine: async () => new Set<string>(),
   mailedMe: async () => new Set(),
   others: async () => [],
   posted: async () => new Set(),
   useApproval: async () => false,
 };
+
 import { conversationChannel } from '../entry.ts';
 import { dmOwner, dmPerson, postMessage, replyInThread } from '../index.ts';
 import { type Body, textOf } from '../macro.ts';
