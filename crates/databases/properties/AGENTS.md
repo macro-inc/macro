@@ -25,7 +25,7 @@ Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](o
 
 - Assignees rules for agents: README "Agents in Assignees".
 - `get_property_values` reads explicit definition ids on one authorized
-  entity; empty ids return nothing, never the whole catalog.
+  entity; empty ids return nothing, not the catalog.
 - `outbound/src/record_merge.rs` moves a merged CRM record's values inside the
   merging domain's transaction, locking rows in key order.
 - CRM records use `entity_access` CRM rules. Legacy deal writes stay frozen
