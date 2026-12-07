@@ -1,0 +1,15 @@
+config:
+  aws:region: us-east-1
+  # The main account; the stack never deploys anywhere else.
+  aws:allowedAccountIds:
+    - "569036502058"
+  # Data only: everything else (sizes, counts, retention, protections) is code.
+  # Never dev's 10.42.0.0/16, 10.0.0.0/16 (the shared VPC) or another stack's VPC.
+  connector-service:vpcCidr: 10.43.0.0/16
+  # The primary public origin's host first, then legacy alias hosts. One ACM
+  # certificate covers all of them; the stack makes no record for these names.
+  connector-service:publicHostnames:
+    - connector.macro.com
+  connector-service:privateHostname: connector.macro-internal.com
+  # The `iss` of the Macro-minted tokens the service accepts.
+  connector-service:tokenIssuer: authentication-service.macro.com

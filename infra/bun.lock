@@ -12,6 +12,7 @@
         "@pulumi/docker-build": "^0.0.15",
         "@pulumi/gcp": "^9.0.0",
         "@pulumi/pulumi": "^3.209.0",
+        "@pulumi/random": "^4.18.0",
         "@pulumi/tls": "*",
         "@pulumiverse/doppler": "^0.9.0",
         "dotenv": "^17.2.3",
@@ -85,6 +86,13 @@
     "stacks/connection-gateway": {
       "name": "connection-gateway-stack",
       "version": "0.0.0",
+    },
+    "stacks/connector-service": {
+      "name": "connector-service-stack",
+      "version": "0.0.0",
+      "dependencies": {
+        "@pulumi/command": "^1.1.0",
+      },
     },
     "stacks/contacts-service": {
       "name": "contacts-service-stack",
@@ -468,6 +476,8 @@
 
     "@pulumi/pulumi": ["@pulumi/pulumi@3.250.0", "", { "dependencies": { "@grpc/grpc-js": "^1.10.1", "@logdna/tail-file": "^2.0.6", "@npmcli/arborist": "^9.0.0", "@opentelemetry/api": "^1.9", "@opentelemetry/exporter-trace-otlp-grpc": "^0.57", "@opentelemetry/exporter-zipkin": "^1.30", "@opentelemetry/instrumentation": "^0.57", "@opentelemetry/instrumentation-grpc": "^0.57", "@opentelemetry/resources": "^1.30", "@opentelemetry/sdk-trace-base": "^1.30", "@opentelemetry/sdk-trace-node": "^1.30", "@types/google-protobuf": "^3.15.5", "@types/semver": "^7.5.6", "execa": "^5.1.0", "google-protobuf": "^3.21.4", "ini": "^2.0.0", "js-yaml": "^4.0.0", "minimist": "^1.2.6", "normalize-package-data": "^6.0.0", "require-from-string": "^2.0.1", "semver": "^7.5.2", "source-map-support": "^0.5.6", "upath": "^1.1.0" }, "peerDependencies": { "ts-node": ">= 7.0.1 < 12", "typescript": ">= 3.8.3 < 7" }, "optionalPeers": ["ts-node", "typescript"] }, "sha512-/CaE4gWlOGNFt9eWxip2SscL1Nh1i9ZzzFSkjbrNQol5u9dOjGWNzWlOCerA6riH0603MkT9xNlRnJ4TGstXrw=="],
 
+    "@pulumi/random": ["@pulumi/random@4.21.6", "", { "dependencies": { "@pulumi/pulumi": "^3.142.0" } }, "sha512-HsWUATAcKxceBcvNzPIdkC7sXyWWiGZmd/y4eZKF5nSAwCgpOPReZ+LLFbkl2bvKGHc3nNX5vIM84YU2dpSD1Q=="],
+
     "@pulumi/synced-folder": ["@pulumi/synced-folder@0.11.1", "", { "dependencies": { "@pulumi/pulumi": "^3.0.0" } }, "sha512-PiqgIWZE8jpEKEf7CxU5Sjn1rVzjLBR70EjTD5DgJVmv0952pguERD6FWjg34aDmhgsOZHtImbNkXk/9fV3aug=="],
 
     "@pulumi/tls": ["@pulumi/tls@5.5.0", "", { "dependencies": { "@pulumi/pulumi": "^3.142.0" } }, "sha512-OTGxp4sgDEuXlXrd7NtxrhhciPgcn9rqDIZlGOTmTaeGo+tlVMwv73FFqiVrzAmBiILdU8tLXHfxhjc+bTLdrQ=="],
@@ -657,6 +667,8 @@
     "common-ancestor-path": ["common-ancestor-path@2.0.0", "", {}, "sha512-dnN3ibLeoRf2HNC+OlCiNc5d2zxbLJXOtiZUudNFSXZrNSydxcCsSpRzXwfu7BBWCIfHPw+xTayeBvJCP/D8Ng=="],
 
     "connection-gateway-stack": ["connection-gateway-stack@workspace:stacks/connection-gateway"],
+
+    "connector-service-stack": ["connector-service-stack@workspace:stacks/connector-service"],
 
     "contacts-service-stack": ["contacts-service-stack@workspace:stacks/contacts-service"],
 

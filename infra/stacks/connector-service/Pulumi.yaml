@@ -1,0 +1,3 @@
+name: connector-service
+runtime: nodejs
+description: Macro connector service (own VPC, PrivateLink private API, WAF-fronted public pages)
