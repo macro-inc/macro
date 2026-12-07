@@ -1,0 +1,18 @@
+# Notion's MCP server, https://mcp.notion.com/mcp (Connect app `notion`), signed in by MCP
+# authorization; Connect's client was the service's Client ID Metadata Document (CIMD).
+# Notion's MCP server; its REST API is the `notion` provider, on Macro's own
+# Notion integration (Connect's hidden `notion:api` row).
+id: notion-mcp
+name: Notion
+connect:
+  kind: mcp_oauth
+api:
+  base_url: https://mcp.notion.com
+  mcp_endpoint: /mcp
+  auth: { kind: bearer }
+# MCP has no "who am I": the account is the server itself, proven by one
+# server/discover call at the endpoint.
+identify:
+  request: POST /
+  account_id: /result/serverInfo/name
+  label: /result/serverInfo/name

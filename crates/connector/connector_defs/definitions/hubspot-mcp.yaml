@@ -1,0 +1,29 @@
+# HubSpot's MCP server, https://mcp.hubspot.com (Connect app `hubspot`), on
+# Macro's own HubSpot MCP auth app (developer account 248005984). Its tokens
+# come from the MCP server's own authorization server and are meant for the
+# MCP server; whether api.hubapi.com takes them is undocumented, so no REST
+# host is allowed.
+#
+# Authorize as Connect does (rmcp): PKCE, and `resource` = the server URL as
+# url::Url writes it; the endpoints are the ones its discovery returns
+# (Connect's recorded metadata, tests/vendor_observations/hubspot). No scopes:
+# Connect asked for none and the server lists none. No revocation endpoint.
+id: hubspot-mcp
+name: HubSpot
+connect:
+  kind: oauth2_code
+  authorize_url: https://mcp.hubspot.com/oauth/authorize/user
+  token_url: https://mcp.hubspot.com/oauth/v3/token
+  pkce: true
+  params:
+    resource: https://mcp.hubspot.com/
+api:
+  base_url: https://mcp.hubspot.com
+  mcp_endpoint: /
+  auth: { kind: bearer }
+# MCP has no "who am I": the account is the server itself, proven by one
+# server/discover call at the endpoint.
+identify:
+  request: POST /
+  account_id: /result/serverInfo/name
+  label: /result/serverInfo/name

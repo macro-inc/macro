@@ -1,0 +1,17 @@
+# Coda's MCP server, https://docs.superhuman.com/apis/mcp (Connect app `coda`), signed in by MCP
+# authorization; Connect's client was dynamic client registration (DCR).
+id: coda-mcp
+name: Coda
+connect:
+  kind: mcp_oauth
+  scopes: [mcp:all, offline_access]
+api:
+  base_url: https://docs.superhuman.com
+  mcp_endpoint: /apis/mcp
+  auth: { kind: bearer }
+# MCP has no "who am I": the account is the server itself, proven by one
+# server/discover call at the endpoint.
+identify:
+  request: POST /
+  account_id: /result/serverInfo/name
+  label: /result/serverInfo/name

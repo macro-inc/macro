@@ -1,0 +1,1 @@
+https://us5.datadoghq.com/oauth2/v1/authorize?response_type=code&client_id={client_id}&state={state}&code_challenge={code_challenge}&code_challenge_method=S256&redirect_uri=https%3A%2F%2Fconnect.dev.macro.com%2Fv1%2Foauth%2Fcallback&resource=https%3A%2F%2Fmcp.us5.datadoghq.com%2Fv1%2Fmcp

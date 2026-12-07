@@ -1,0 +1,22 @@
+# Granola's MCP server, https://mcp.granola.ai/mcp (Connect app `granola`), signed in by MCP
+# authorization; Connect's client was the service's Client ID Metadata Document (CIMD).
+# Granola skips its screens when the browser already has a Granola session,
+# so one person's connect can land on another's account: the authorize URL
+# carries prompt=login (it ignores prompt=consent). Granola's REST API takes
+# only user-made keys: that is the `granola` provider.
+id: granola-mcp
+name: Granola
+connect:
+  kind: mcp_oauth
+  params:
+    prompt: login
+api:
+  base_url: https://mcp.granola.ai
+  mcp_endpoint: /mcp
+  auth: { kind: bearer }
+# MCP has no "who am I": the account is the server itself, proven by one
+# server/discover call at the endpoint.
+identify:
+  request: POST /
+  account_id: /result/serverInfo/name
+  label: /result/serverInfo/name

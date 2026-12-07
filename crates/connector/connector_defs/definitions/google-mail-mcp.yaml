@@ -1,0 +1,38 @@
+# Gmail's MCP server, https://gmailmcp.googleapis.com/mcp/v1 (Connect app `gmail`), on Macro's own
+# OAuth client: Macro's own verified Google project (macro-435922), through Connect's
+# "Macro Connect agent" client; the old macro-connect client is retired
+# there (grants on it still refresh with it).
+#
+# Authorize as Connect does (rmcp): PKCE, and `resource` = the server URL;
+# the endpoints are the ones its discovery returns (Connect's recorded
+# metadata, tests/vendor_observations/gmail). The same Google token also
+# reaches the REST API, listed in allowed_hosts.
+# Disconnect never revokes: Macro's sign-in holds the same user's grant (`grant_shared_with = "macro"`).
+id: google-mail-mcp
+name: Gmail
+connect:
+  kind: oauth2_code
+  authorize_url: https://accounts.google.com/o/oauth2/v2/auth
+  token_url: https://oauth2.googleapis.com/token
+  scopes:
+    - openid
+    - https://www.googleapis.com/auth/gmail.modify
+  pkce: true
+  params:
+    access_type: offline
+    prompt: consent
+    resource: https://gmailmcp.googleapis.com/mcp/v1
+api:
+  base_url: https://gmailmcp.googleapis.com
+  allowed_hosts: [gmail.googleapis.com]
+  mcp_endpoint: /mcp/v1
+  auth: { kind: bearer }
+# MCP has no "who am I": the account is the server itself, proven by one
+# server/discover call at the endpoint.
+identify:
+  request: POST /
+  account_id: /result/serverInfo/name
+  label: /result/serverInfo/name
+hooks:
+  classify: google_rate_limit
+  revoker: revoke_never

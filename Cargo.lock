@@ -7672,6 +7672,13 @@ name = "connector_defs"
 version = "0.1.0"
 dependencies = [
  "connector_core",
+ "connector_testkit",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "thiserror 2.0.18",
+ "tokio",
+ "url",
  "workspace-hack",
 ]
 

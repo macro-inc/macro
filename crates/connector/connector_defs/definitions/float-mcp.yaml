@@ -1,0 +1,18 @@
+# Float's MCP server, https://mcp.float.com/mcp (Connect app `float`), signed in by MCP
+# authorization; Connect's client was the service's Client ID Metadata Document (CIMD).
+# Float allowlisted the dev and prod callbacks.
+id: float-mcp
+name: Float
+connect:
+  kind: mcp_oauth
+  scopes: [basic]
+api:
+  base_url: https://mcp.float.com
+  mcp_endpoint: /mcp
+  auth: { kind: bearer }
+# MCP has no "who am I": the account is the server itself, proven by one
+# server/discover call at the endpoint.
+identify:
+  request: POST /
+  account_id: /result/serverInfo/name
+  label: /result/serverInfo/name

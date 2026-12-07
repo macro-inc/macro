@@ -1,0 +1,17 @@
+# Datadog (UK1)'s MCP server, https://mcp.uk1.datadoghq.com/v1/mcp (Connect app `datadog`), signed in by MCP
+# authorization; Connect's client was dynamic client registration (DCR).
+# Datadog's UK1 site; see datadog-mcp.
+id: datadog-uk1-mcp
+name: Datadog (UK1)
+connect:
+  kind: mcp_oauth
+api:
+  base_url: https://mcp.uk1.datadoghq.com
+  mcp_endpoint: /v1/mcp
+  auth: { kind: bearer }
+# MCP has no "who am I": the account is the server itself, proven by one
+# server/discover call at the endpoint.
+identify:
+  request: POST /
+  account_id: /result/serverInfo/name
+  label: /result/serverInfo/name

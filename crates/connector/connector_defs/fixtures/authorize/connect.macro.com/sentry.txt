@@ -1,0 +1,1 @@
+https://mcp.sentry.dev/oauth/authorize?response_type=code&client_id=https%3A%2F%2Fconnect.macro.com%2Fv1%2Foauth%2Fclient-metadata.json&state={state}&code_challenge={code_challenge}&code_challenge_method=S256&redirect_uri=https%3A%2F%2Fconnect.macro.com%2Fv1%2Foauth%2Fcallback&resource=https%3A%2F%2Fmcp.sentry.dev%2Fmcp

@@ -1,0 +1,1 @@
+https://oauth.pipedrive.com/oauth/authorize?response_type=code&client_id={client_id}&state={state}&code_challenge={code_challenge}&code_challenge_method=S256&redirect_uri=https%3A%2F%2Fconnect.macro.com%2Fv1%2Foauth%2Fcallback&resource=https%3A%2F%2Fmcp.pipedrive.ai%2Fmcp
