@@ -25,11 +25,18 @@ before changing a stack.
   gateway: the `openbao` stack's account vault sits in the `macro-openbao`
   account behind an NLB and PrivateLink, and dev's legacy vault behind its own
   internal ALB.
+- `connector-service` is off the gateway too: its own VPC per stack, an NLB
+  and PrivateLink for the private API (agent harness and DSS only), and a
+  WAF-fronted ALB serving only `/connect/*`, `/v1/oauth/*` and `/health`.
 - `MacroConfig` sees only `APP_SECRETS_JSON` in ECS: values infra produces go
   into Doppler, not container `environment:`.
 - Secrets live in the service's Doppler project, nowhere else. Don't create
   Secrets Manager secrets by hand or reference them from Pulumi config; that is
   the old pattern. Never put a resolved `secretString` in an env var.
+- Exception: `connector-service` keeps vendor OAuth client secrets out of the
+  shared Doppler workspace in `connector/<stack>/provider/<id>` Secrets Manager
+  secrets its stack creates empty (task role and break-glass only), filled out
+  of band, never from Pulumi config.
 - Generated files (`.github/kafka-cluster-topics.json`, workspace closures) are
   regenerated with `cargo x`, never hand-edited.
 - New queues or buckets also go in `xtask_local`'s `resources.rs`.

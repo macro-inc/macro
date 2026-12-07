@@ -118,6 +118,16 @@ specifically:
   `aws.secretsmanager.getSecretVersionOutput(...)` is the old pattern; older stacks
   still do it, don't copy them. Use `secure:` config only for the few values that
   must live in Pulumi itself.
+- **Exception: the connector service's vendor OAuth client secrets.** They live in
+  Secrets Manager as `connector/<stack>/provider/<provider-id>`, one per provider
+  that needs its own OAuth client, so vendor client secrets stay out of the shared
+  Doppler workspace that every service's project and its admins can read. The
+  `connector-service` stack creates each secret without a value and gives it a
+  resource policy that allows only the task role
+  (`connector-service-task-<stack>`) and break-glass to read it. Values are filled
+  out of band with `PutSecretValue`, never from Pulumi config or a command line,
+  and the stack never reads them back. All other connector config goes through its
+  `connector-service` Doppler project as usual.
 - Never resolve `secretString` into a plaintext env var.
 
 ## Embedded build assets
@@ -201,6 +211,16 @@ older attempt; any other download error fails the job.
   separate `macro-openbao` account behind an NLB that DSS reaches through
   PrivateLink; dev's legacy vault still has its own internal ALB. Don't copy
   either for ordinary services.
+- `connector-service` (dev and prod) is the other exception: it holds users'
+  vendor credentials, so its public surface stays as small as possible. Each
+  stack has its own VPC (`connector-<stack>`, non-overlapping CIDR, its own NAT
+  gateways and fixed egress IPs). The private API sits behind an NLB exposed
+  through a PrivateLink endpoint service; its only consumer is an interface
+  endpoint in the shared VPC whose security group admits only
+  agent_harness_service and document_storage_service. An internet-facing ALB
+  behind WAF serves only `/connect/*`, `/v1/oauth/*` and `/health`; every other
+  path gets a 404 at the listener. Dev and prod differ only in data (hostnames,
+  CIDR, OAuth clients), never in sizes or protections. Don't copy this either.
 - Dev MacroDB's primary and replica are both configured as `db.t4g.large`
   (8 GiB). Replica resizing requires a separate `macrodb` deployment; dev's
   `applyImmediately` setting makes that resize interrupt replica connections.
