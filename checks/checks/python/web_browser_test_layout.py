@@ -50,7 +50,6 @@ LEGACY_FOLDERS = (
     "apps/web/src/features/block-video/browser-test",
     "apps/web/src/features/block-write/browser-test",
     "apps/web/src/features/calendar-view/browser-test",
-    "apps/web/src/features/calendar/browser-test",
     "apps/web/src/features/call-settings/browser-test",
     "apps/web/src/features/changes/browser-test",
     "apps/web/src/features/channel-notification-stacks/browser-test",
