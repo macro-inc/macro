@@ -20,7 +20,7 @@ source: written
 
 # fix(notifications): move on after an email preview is marked done
 
-[#14620](https://github.com/macro-inc/macro/pull/14620), merged YYYY-MM-DD.
+[#14620](https://github.com/macro-inc/macro/pull/14620), opened 2026-12-07.
 
 ## Symptom
 
