@@ -11751,6 +11751,7 @@ dependencies = [
  "serde",
  "sqlx",
  "utoipa",
+ "uuid",
 ]
 
 [[package]]
