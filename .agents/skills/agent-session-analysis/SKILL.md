@@ -23,6 +23,12 @@ Two sources, used together:
   `agent.acp.prompt` and `agent.turn`. The fields are listed in
   `crates/ai/sessions/agent_session/README.md`. Spans are sampled and kept 15 days; a
   missing span proves nothing. `--datadog` merges them into the viewer.
+- **Per-call cache misses** (`ai_usage_observation`, one row per provider
+  attempt, never sampled): `prompt_cache_outcome`, the provider's
+  `prompt_cache_provider_reason`, Macro's `prompt_cache_derived_reason` (what
+  changed since the session's previous call; `unexplained` is provider-side)
+  and `service_tier`. The same fields are `macro.genai.prompt_cache.*` on
+  `chat`/`chat_streaming`.
   An agent teammate's own wakes, scripts, browser steps and CAPTCHA solves
   are `service:macro-agent`, named by `resource_name`: start from
   `@agent.wake_id:<id>` or `@computer_id:<uuid>` (packages/teammate

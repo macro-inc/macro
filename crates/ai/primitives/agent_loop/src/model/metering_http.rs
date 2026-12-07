@@ -25,9 +25,14 @@ use {
 
 use super::gemini_replay::{Capture as GeminiReplayCapture, GeminiReplaySession};
 use super::metering::{Attempt, MeteringContext, MeteringError, WireProtocol};
+use ai_usage_core::CallDiagnostics;
+use prompt_cache::CacheProbe;
 
 mod interim_usage;
 pub mod passthrough;
+mod prompt_cache;
+
+pub(crate) use prompt_cache::with_prompt_sections;
 #[cfg(test)]
 mod test;
 
@@ -155,7 +160,7 @@ impl<H> MeteredHttpClient<H> {
     async fn prepare(
         &self,
         mut request: Request<Bytes>,
-    ) -> http_client::Result<(Request<Bytes>, Option<Attempt>)> {
+    ) -> http_client::Result<(Request<Bytes>, Option<(Attempt, CacheProbe)>)> {
         if let Some((key, models)) = &self.gemini_4 {
             super::gemini::authorize_gemini_4_request(&mut request, key, models)
                 .ok_or_else(|| http_error(MeteringError::Unsupported))?;
@@ -234,13 +239,21 @@ impl<H> MeteredHttpClient<H> {
             }
             Err(error) => return Err(http_error(error)),
         };
+        let model_name = model.model().to_owned();
         let attempt = context
             .begin(model, self.protocol, &mut body)
             .await
             .map_err(http_error)?;
-        if !context.activated() {
+        let cache = CacheProbe::start(self.protocol, &model_name, &context, &body);
+        let diagnosed = cache.request_diagnostics(
+            &self.provider,
+            self.protocol,
+            request.uri().host(),
+            &mut body,
+        );
+        if !context.activated() && !diagnosed {
             // Preserve the exact body and headers, including all request budgets.
-            return Ok((request, Some(attempt)));
+            return Ok((request, Some((attempt, cache))));
         }
         let (parts, _) = request.into_parts();
         let mut request = Request::from_parts(
@@ -249,9 +262,10 @@ impl<H> MeteredHttpClient<H> {
                 serde_json::to_vec(&body).map_err(|_| http_error(MeteringError::Unsupported))?,
             ),
         );
-        // The adapter changed max tokens; let the transport compute the length.
+        // The adapter changed max tokens or asked for cache diagnostics; let
+        // the transport compute the length.
         request.headers_mut().remove("content-length");
-        Ok((request, Some(attempt)))
+        Ok((request, Some((attempt, cache))))
     }
 }
 
@@ -302,11 +316,13 @@ impl<H: HttpClientExt + Clone + 'static> HttpClientExt for MeteredHttpClient<H> 
         let client = self.clone();
         let request = request.map(Into::into);
         let context = MeteringContext::current();
+        // Rig sends from inside its `chat` span: the model call this is.
+        let call_span = tracing::Span::current();
         async move {
             let reporter = client.clone();
             let result = MeteringContext::carry(context, async move {
                 let (request, attempt) = client.prepare(request).await?;
-                let Some(attempt) = attempt else {
+                let Some((attempt, cache)) = attempt else {
                     return client.inner.send(request).await;
                 };
                 // Complete the provider/evidence exchange independently of caller
@@ -332,8 +348,14 @@ impl<H: HttpClientExt + Clone + 'static> HttpClientExt for MeteredHttpClient<H> 
                             facts.response(&bytes);
                             let pricing =
                                 attempt.record_cost(facts.evidence(), facts.delivered_speed());
+                            let diagnostics = cache.finish(&facts, &call_span);
                             let finalized = attempt
-                                .finish(facts.outcome, facts.evidence(), facts.request_id)
+                                .finish(
+                                    facts.outcome,
+                                    facts.evidence(),
+                                    facts.request_id,
+                                    diagnostics,
+                                )
                                 .await;
                             pricing.and(finalized).map_err(http_error)?;
                             let body: LazyBody<U> = Box::pin(async move { Ok(U::from(bytes)) });
@@ -445,7 +467,7 @@ impl<H: HttpClientExt + Clone + 'static> MeteredHttpClient<H> {
         // model call the stop reason belongs to.
         let call_span = tracing::Span::current();
         let (request, attempt) = self.prepare(request.map(Into::into)).await?;
-        let Some(attempt) = attempt else {
+        let Some((attempt, cache)) = attempt else {
             return self.inner.send_streaming(request).await;
         };
         let private = self.private();
@@ -479,7 +501,7 @@ impl<H: HttpClientExt + Clone + 'static> MeteredHttpClient<H> {
             );
             let (tx, mut rx) = tokio::sync::mpsc::channel(8);
             tokio::spawn(async move {
-                let mut attempt = Some(attempt);
+                let mut attempt = Some((attempt, cache));
                 let mut decoder = SseDecoder::default();
                 let drain = async {
                     while let Some(chunk) = body.next().await {
@@ -487,7 +509,7 @@ impl<H: HttpClientExt + Clone + 'static> MeteredHttpClient<H> {
                             Ok(bytes) => {
                                 decoder.push(bytes, &mut facts);
                                 if facts.terminal
-                                    && let Some(attempt) = attempt.take()
+                                    && let Some((attempt, cache)) = attempt.take()
                                 {
                                     if let Some(reason) = facts.stop_reason.as_deref()
                                         && (!private || gemini_finish_reason_is_known(reason))
@@ -497,11 +519,13 @@ impl<H: HttpClientExt + Clone + 'static> MeteredHttpClient<H> {
                                     }
                                     let pricing = attempt
                                         .record_cost(facts.evidence(), facts.delivered_speed());
+                                    let diagnostics = cache.finish(&facts, &call_span);
                                     let finalized = attempt
                                         .finish(
                                             facts.outcome,
                                             facts.evidence(),
                                             facts.request_id.clone(),
+                                            diagnostics,
                                         )
                                         .await;
                                     if let Err(error) = pricing.and(finalized) {
@@ -526,13 +550,14 @@ impl<H: HttpClientExt + Clone + 'static> MeteredHttpClient<H> {
                     Some(deadline) => tokio::time::timeout_at(deadline, drain).await,
                     None => drain_after_cancellation(drain, tx.closed()).await,
                 };
-                if let Some(attempt) = attempt {
+                if let Some((attempt, _)) = attempt {
                     let activated = attempt.activated();
                     let result = attempt
                         .finish(
                             ProviderOutcome::Unknown,
                             UsageEvidence::Missing(UnresolvedReason::Interrupted),
                             facts.request_id,
+                            CallDiagnostics::default(),
                         )
                         .await;
                     if let Err(error) = result {
@@ -583,7 +608,14 @@ async fn finish_failure(attempt: Attempt, error: &http_client::Error) -> http_cl
         }
     }
     let pricing = attempt.record_cost(evidence, facts.delivered_speed());
-    let finalized = attempt.finish(outcome, evidence, facts.request_id).await;
+    let finalized = attempt
+        .finish(
+            outcome,
+            evidence,
+            facts.request_id,
+            CallDiagnostics::default(),
+        )
+        .await;
     pricing.and(finalized).map_err(http_error)
 }
 
@@ -595,6 +627,11 @@ struct Facts {
     request_id: Option<ProviderRequestId>,
     usage: Option<Value>,
     service_tier: Option<String>,
+    /// The provider's id for its response (`msg_...`, `resp_...`), which a
+    /// later call names to ask for a cache diagnosis.
+    response_id: Option<String>,
+    /// The provider's own diagnosis of a prompt cache miss.
+    provider_cache_miss: Option<ai_usage_core::ProviderCacheMiss>,
     /// Why the provider stopped generating, in its own words (`end_turn`,
     /// `refusal`, `max_output_tokens`, `STOP`, ...).
     stop_reason: Option<String>,
@@ -615,6 +652,8 @@ impl Facts {
             request_id,
             usage: None,
             service_tier: None,
+            response_id: None,
+            provider_cache_miss: None,
             stop_reason: None,
             terminal: false,
             invalid: false,
@@ -636,6 +675,7 @@ impl Facts {
         match serde_json::from_slice::<Value>(bytes) {
             Ok(value) => {
                 self.identify(&value);
+                self.note_response(&value);
                 self.service_tier = value
                     .get("service_tier")
                     .and_then(Value::as_str)
@@ -677,6 +717,7 @@ impl Facts {
             WireProtocol::Anthropic => match value.get("type").and_then(Value::as_str) {
                 Some("message_start") => {
                     self.identify(&value["message"]);
+                    self.note_response(&value["message"]);
                     self.usage = value.pointer("/message/usage").cloned();
                     if let Some(usage) = self.usage.as_mut().and_then(Value::as_object_mut) {
                         // message_start output is provisional, not final usage.
@@ -715,6 +756,7 @@ impl Facts {
                     value.get("type").and_then(Value::as_str),
                     Some("response.completed" | "response.incomplete" | "response.failed")
                 ) {
+                    self.note_response(&value["response"]);
                     self.service_tier = value
                         .pointer("/response/service_tier")
                         .and_then(Value::as_str)
@@ -761,6 +803,21 @@ impl Facts {
                 }
             }
         }
+    }
+
+    /// Keep the id and cache diagnosis of a response object (Anthropic's
+    /// message, OpenAI's response).
+    fn note_response(&mut self, response: &Value) {
+        if !matches!(
+            self.protocol,
+            WireProtocol::Anthropic | WireProtocol::Responses
+        ) {
+            return;
+        }
+        if let Some(id) = response.get("id").and_then(Value::as_str) {
+            self.response_id = Some(id.to_owned());
+        }
+        self.provider_cache_miss = prompt_cache::provider_cache_miss(self.protocol, response);
     }
 
     fn note_stop_reason(&mut self, reason: Option<&Value>) {

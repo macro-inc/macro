@@ -1,10 +1,14 @@
 use super::*;
 use {ai_usage_core::TrackedInvocation, ai_usage_core::UsageTracking};
+use ai_usage_core::{
+    DerivedCacheMiss, PromptCacheDiagnosis, PromptCacheOutcome, ProviderCacheMiss, ServiceTier,
+};
 
 #[derive(Default)]
 struct Observations {
     begins: Mutex<Vec<TrackedInvocation>>,
     finals: Mutex<Vec<FinalizeInvocation>>,
+    diagnostics: Mutex<Vec<CallDiagnostics>>,
     fail: bool,
     lose_ack: bool,
 }
@@ -26,8 +30,13 @@ impl UsageTracking for Observations {
         })
     }
 
-    fn finalize(&self, evidence: FinalizeInvocation) -> FinancialFuture<'_, WriteDisposition> {
+    fn finalize(
+        &self,
+        evidence: FinalizeInvocation,
+        diagnostics: CallDiagnostics,
+    ) -> FinancialFuture<'_, WriteDisposition> {
         Box::pin(async move {
+            self.diagnostics.lock().unwrap().push(diagnostics);
             let mut finals = self.finals.lock().unwrap();
             finals.push(evidence);
             if self.lose_ack && finals.len() == 1 {
@@ -343,4 +352,221 @@ async fn scope_bridge_preserves_financial_mode_and_rebinds_observational_childre
             assert!(MeteringContext::require_usage(&child_usage).is_err());
         })
         .await;
+}
+
+fn tracked_send(
+    journal: &Arc<Observations>,
+    client: &MeteredHttpClient<Transport>,
+    uri: &'static str,
+    bodies: Vec<Value>,
+) -> impl Future<Output = ()> {
+    let context =
+        MeteringContext::tracking_only(journal.clone(), UsageContext::system(AiFeature::Chat));
+    let client = client.clone();
+    async move {
+        context
+            .scope(async {
+                for body in bodies {
+                    let request = Request::builder()
+                        .uri(uri)
+                        .body(Bytes::from(serde_json::to_vec(&body).unwrap()))
+                        .unwrap();
+                    client
+                        .send::<_, Bytes>(request)
+                        .await
+                        .unwrap()
+                        .into_body()
+                        .await
+                        .unwrap();
+                }
+            })
+            .await;
+    }
+}
+
+#[tokio::test]
+async fn anthropic_calls_ask_for_a_diagnosis_against_the_previous_message_of_the_run() {
+    let journal = Arc::new(Observations::default());
+    let transport = Transport::new(Bytes::new());
+    transport.remaining.lock().unwrap().extend([
+        Bytes::from_static(
+            br#"{"id":"msg_1","usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":0,"cache_creation_input_tokens":3000,"service_tier":"standard","speed":"standard"},"diagnostics":null}"#,
+        ),
+        Bytes::from_static(
+            br#"{"id":"msg_2","usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":0,"cache_creation_input_tokens":3100,"speed":"standard"},"diagnostics":{"cache_miss_reason":{"type":"system_changed","cache_missed_input_tokens":3000}}}"#,
+        ),
+    ]);
+    let client = MeteredHttpClient::new(transport.clone(), "anthropic", WireProtocol::Anthropic);
+    let first = json!({"model":"claude-opus-4-8","max_tokens":50,"system":"v1",
+        "messages":[{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"ephemeral"}}]}]});
+    let second = json!({"model":"claude-opus-4-8","max_tokens":50,"system":"v2",
+        "messages":[{"role":"user","content":[{"type":"text","text":"hi"}]},
+            {"role":"assistant","content":"hello"},
+            {"role":"user","content":[{"type":"text","text":"more","cache_control":{"type":"ephemeral"}}]}]});
+    tracked_send(
+        &journal,
+        &client,
+        "https://api.anthropic.com/v1/messages",
+        vec![first, second],
+    )
+    .await;
+
+    let bodies = transport.bodies.lock().unwrap();
+    assert_eq!(bodies[0]["diagnostics"], json!({"previous_message_id": null}));
+    assert_eq!(bodies[1]["diagnostics"], json!({"previous_message_id": "msg_1"}));
+    assert_eq!(
+        *journal.diagnostics.lock().unwrap(),
+        vec![
+            CallDiagnostics {
+                service_tier: Some(ServiceTier::Standard),
+                prompt_cache: Some(PromptCacheDiagnosis {
+                    outcome: PromptCacheOutcome::Miss,
+                    provider_reason: None,
+                    derived_reason: Some(DerivedCacheMiss::FirstCall),
+                    changed_section: None,
+                }),
+            },
+            CallDiagnostics {
+                service_tier: Some(ServiceTier::Standard),
+                prompt_cache: Some(PromptCacheDiagnosis {
+                    outcome: PromptCacheOutcome::Miss,
+                    provider_reason: Some(ProviderCacheMiss::SystemChanged),
+                    derived_reason: Some(DerivedCacheMiss::SystemChanged),
+                    changed_section: None,
+                }),
+            },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn diagnosis_fields_go_only_to_the_providers_own_hosts() {
+    for (provider, protocol, uri) in [
+        // A proxy or emulator speaking the same wire protocol.
+        ("anthropic", WireProtocol::Anthropic, "https://proxy.example.test/v1/messages"),
+        ("openai", WireProtocol::Responses, "https://proxy.example.test/v1/responses"),
+        // Another provider behind the same protocol, on an official-looking host.
+        ("fireworks", WireProtocol::Anthropic, "https://api.anthropic.com/v1/messages"),
+        ("fireworks", WireProtocol::Responses, "https://api.openai.com/v1/responses"),
+    ] {
+        let journal = Arc::new(Observations::default());
+        let transport = Transport::new(Bytes::from_static(
+            br#"{"id":"resp_1","usage":{"input_tokens":10,"output_tokens":5}}"#,
+        ));
+        let client = MeteredHttpClient::new(transport.clone(), provider, protocol);
+        let body = json!({"model":"model","max_tokens":50,"input":[]});
+        tracked_send(&journal, &client, uri, vec![body.clone(), body.clone()]).await;
+        assert_eq!(
+            *transport.bodies.lock().unwrap(),
+            vec![body.clone(), body],
+            "{provider} at {uri}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn openai_compares_with_the_previous_response_of_the_same_model_only() {
+    let journal = Arc::new(Observations::default());
+    let transport = Transport::new(Bytes::new());
+    transport.remaining.lock().unwrap().extend([
+        Bytes::from_static(
+            br#"{"id":"resp_1","service_tier":"default","usage":{"input_tokens":2000,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+        ),
+        Bytes::from_static(
+            br#"{"id":"resp_2","service_tier":"priority","prompt_cache_diagnostics":{"type":"cache_miss","reason":"tools_changed","cache_missed_tokens":1900},"usage":{"input_tokens":2100,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+        ),
+        Bytes::from_static(
+            br#"{"id":"resp_3","usage":{"input_tokens":2200,"output_tokens":5,"input_tokens_details":{"cached_tokens":2048}}}"#,
+        ),
+    ]);
+    let client = MeteredHttpClient::new(transport.clone(), "openai", WireProtocol::Responses);
+    let input = json!([{"role":"system","content":"be brief"},{"role":"user","content":"hi"}]);
+    tracked_send(
+        &journal,
+        &client,
+        "https://api.openai.com/v1/responses",
+        vec![
+            json!({"model":"gpt-6-astra","max_output_tokens":50,"input":input,"tools":[]}),
+            json!({"model":"gpt-6-astra","max_output_tokens":50,"input":input,
+                "tools":[{"type":"function","name":"search"}]}),
+            json!({"model":"gpt-6-luna","max_output_tokens":50,"input":input,
+                "tools":[{"type":"function","name":"search"}]}),
+        ],
+    )
+    .await;
+
+    let bodies = transport.bodies.lock().unwrap();
+    assert_eq!(bodies[0].get("prompt_cache_options"), None);
+    assert_eq!(
+        bodies[1]["prompt_cache_options"],
+        json!({"comparison_response_id": "resp_1"})
+    );
+    // Another model: no comparison with the other model's response.
+    assert_eq!(bodies[2].get("prompt_cache_options"), None);
+    let diagnostics = journal.diagnostics.lock().unwrap();
+    assert_eq!(
+        diagnostics[1],
+        CallDiagnostics {
+            service_tier: Some(ServiceTier::Priority),
+            prompt_cache: Some(PromptCacheDiagnosis {
+                outcome: PromptCacheOutcome::Miss,
+                provider_reason: Some(ProviderCacheMiss::ToolsChanged),
+                derived_reason: Some(DerivedCacheMiss::ToolsChanged),
+                changed_section: None,
+            }),
+        }
+    );
+    assert_eq!(
+        diagnostics[2].prompt_cache,
+        Some(PromptCacheDiagnosis {
+            outcome: PromptCacheOutcome::Hit,
+            provider_reason: None,
+            derived_reason: None,
+            changed_section: None,
+        })
+    );
+}
+
+#[tokio::test]
+async fn providers_without_a_diagnosis_get_the_derived_reason_alone() {
+    for (protocol, uri, first, second, response) in [
+        (
+            WireProtocol::Gemini,
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-4:generateContent",
+            json!({"contents":[{"role":"user","parts":[{"text":"a"}]}]}),
+            // An edited earlier turn.
+            json!({"contents":[{"role":"user","parts":[{"text":"b"}]},
+                {"role":"model","parts":[{"text":"c"}]}]}),
+            Bytes::from_static(
+                br#"{"responseId":"r","candidates":[{"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":3000,"candidatesTokenCount":5,"totalTokenCount":3005}}"#,
+            ),
+        ),
+        (
+            WireProtocol::ChatCompletions,
+            "https://api.fireworks.ai/inference/v1/chat/completions",
+            json!({"model":"m","max_tokens":5,"messages":[{"role":"user","content":"a"}]}),
+            json!({"model":"m","max_tokens":5,"messages":[{"role":"user","content":"b"},
+                {"role":"assistant","content":"c"}]}),
+            Bytes::from_static(
+                br#"{"id":"c","choices":[{"finish_reason":"stop"}],"usage":{"prompt_tokens":3000,"completion_tokens":5,"total_tokens":3005}}"#,
+            ),
+        ),
+    ] {
+        let journal = Arc::new(Observations::default());
+        let transport = Transport::new(response);
+        let client = MeteredHttpClient::new(transport.clone(), "provider", protocol);
+        tracked_send(&journal, &client, uri, vec![first.clone(), second.clone()]).await;
+        assert_eq!(*transport.bodies.lock().unwrap(), vec![first, second]);
+        let diagnostics = journal.diagnostics.lock().unwrap();
+        assert_eq!(
+            diagnostics[1].prompt_cache,
+            Some(PromptCacheDiagnosis {
+                outcome: PromptCacheOutcome::Miss,
+                provider_reason: None,
+                derived_reason: Some(DerivedCacheMiss::HistoryChanged),
+                changed_section: None,
+            }),
+            "{protocol:?}"
+        );
+    }
 }
