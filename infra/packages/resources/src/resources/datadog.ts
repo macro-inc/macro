@@ -72,6 +72,19 @@ export class DatadogServiceEntity extends ComponentResource {
   }
 }
 
+/**
+ * The Fluent Bit output that copies every container's FireLens logs to the
+ * task's Alloy sidecar (`grafanaTelemetryContainers`). A stack that writes its
+ * own FireLens config file appends it when `grafanaTelemetryEnabled`.
+ */
+export const GRAFANA_LOG_FORWARD_CONFIG = `[OUTPUT]
+    Name forward
+    Match *-firelens-*
+    Host 127.0.0.1
+    Port 24225
+    Retry_Limit 1
+    net.connect_timeout 2`;
+
 export const fargateLogRouterSidecarContainer = {
   essential: true,
   image: 'amazon/aws-for-fluent-bit:latest',
@@ -107,13 +120,7 @@ export const fargateLogRouterSidecarContainer = {
         command: [
           `cat /fluent-bit/configs/parse-json.conf > /tmp/observability-extra.conf
 cat >> /tmp/observability-extra.conf <<'CONFIG'
-[OUTPUT]
-    Name forward
-    Match *-firelens-*
-    Host 127.0.0.1
-    Port 24225
-    Retry_Limit 1
-    net.connect_timeout 2
+${GRAFANA_LOG_FORWARD_CONFIG}
 CONFIG
 exec /entrypoint.sh`,
         ],

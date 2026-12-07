@@ -7,6 +7,7 @@ export {
   DatadogServiceEntity,
   datadogAgentContainer,
   fargateLogRouterSidecarContainer,
+  GRAFANA_LOG_FORWARD_CONFIG,
 } from './resources/datadog';
 export { DynamoDBTable } from './resources/dynamodb';
 export {
