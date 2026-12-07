@@ -111,3 +111,44 @@ async fn access_is_never_granted_through_an_old_id(pool: PgPool) -> anyhow::Resu
     );
     Ok(())
 }
+
+/// The `role` member of `team_id` in the fixture.
+async fn team_user(pool: &PgPool, team_id: Uuid, role: &str) -> anyhow::Result<String> {
+    Ok(sqlx::query_scalar!(
+        "SELECT user_id FROM team_user WHERE team_id = $1 AND team_role::text = $2",
+        team_id,
+        role,
+    )
+    .fetch_one(pool)
+    .await?)
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../../../fixtures", scripts("user_team"))
+)]
+async fn a_merged_companys_activity_shows_to_whoever_can_see_the_company_it_became(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (survivor, retired) = (Uuid::now_v7(), Uuid::now_v7());
+    let (archived, archived_retired) = (Uuid::now_v7(), Uuid::now_v7());
+    insert_company(&pool, survivor, TEAM_ALPHA, false).await?;
+    insert_alias(&pool, retired, survivor).await?;
+    insert_company(&pool, archived, TEAM_ALPHA, true).await?;
+    insert_alias(&pool, archived_retired, archived).await?;
+    let key = |id: Uuid| (EntityType::CrmCompany, id.to_string());
+    let keys = [key(retired), key(archived_retired)];
+    let member = team_user(&pool, TEAM_ALPHA, "member").await?;
+    let admin = team_user(&pool, TEAM_ALPHA, "admin").await?;
+    let outsider = team_user(&pool, TEAM_BETA, "owner").await?;
+    let service = EntityAccessServiceImpl::new(PgAccessRepository::new(pool.clone()));
+    let history = async |user: &str| {
+        let user = MacroUserId::parse_from_str(user)?.lowercase();
+        anyhow::Ok(service.visible_crm_history(&user, &keys).await?)
+    };
+
+    assert_eq!(history(&member).await?, [key(retired)].into());
+    assert_eq!(history(&admin).await?, keys.clone().into());
+    assert!(history(&outsider).await?.is_empty());
+    Ok(())
+}
