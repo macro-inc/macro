@@ -340,6 +340,10 @@ impl InfraEnv {
             "OVERRIDE_SEARCH_PROCESSING_SERVICE_URL".into(),
             "http://search-processing-service:8080".into(),
         );
+        env.insert(
+            "OVERRIDE_SEARCH_PROCESSING_RPC_URL".into(),
+            "https://search-processing-service:8446".into(),
+        );
         // The SDK also reaches these APIs from inside service containers.
         env.insert(
             "OVERRIDE_NOTIFICATION_SERVICE_URL".into(),

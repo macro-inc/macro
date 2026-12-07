@@ -208,8 +208,8 @@ Use `KAFKA_BROKERS=localhost:9092` when sps runs directly on the host. A service
 ```bash
 cd services/search_processing_service
 
-# Fully local host process:
-KAFKA_BROKERS=localhost:9092 cargo run
+# Fully local host process (HTTP and indexing):
+ENVIRONMENT=local KAFKA_BROKERS=localhost:9092 cargo run
 
 # Or, with the dev-targeting environment bundle:
 cargo run
@@ -260,6 +260,14 @@ and job status through `search_processing_rpc`. Both methods require the
 `slack-import-worker` mTLS identity. A submission must include one to 50 channel
 UUIDs and returns a receipt for polling. HTTP operators share the same job
 registry and can use the broader filters and progress fields below.
+
+The generated local stack enables the listener and supplies both local leaves.
+An isolated host process can start just the HTTP API and indexing with
+`ENVIRONMENT=local`. To serve gRPC from that process, issue the
+`search-processing-service` leaf with the
+[local certificate issuer](../../infra/local/certs/README.md), provide its PEM
+values through `INTERNAL_RPC_CERTIFICATE`, `INTERNAL_RPC_PRIVATE_KEY`, and
+`INTERNAL_RPC_CA_BUNDLE`, and set `LOCAL_INTERNAL_RPC_ENABLED=true`.
 
 For each deployed environment, issue and sync the search processing and import
 worker leaves before deploying the listener. Once the running search processing

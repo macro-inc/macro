@@ -1379,6 +1379,8 @@ macro_kms = { path = "crates/platform/auth/macro_kms" }
 macro_middleware = { path = "crates/platform/http/macro_middleware", default-features = false }
 macro_queues = { path = "crates/platform/events/macro_queues" }
 macro_redis = { path = "crates/clients/vendors/macro_redis" }
+macro_rpc = { path = "crates/platform/http/macro_rpc" }
+macro_rpc_build = { path = "crates/platform/http/macro_rpc_build" }
 macro_sha_count_client = { path = "crates/clients/services/macro_sha_count_client" }
 macro_sync_service_jwt = { path = "crates/types/models/macro_sync_service_jwt" }
 macro_tower_layers = { path = "crates/platform/http/macro_tower_layers" }
@@ -1434,9 +1436,6 @@ passwords_inbound = { path = "crates/passwords/passwords/inbound", default-featu
 passwords_outbound = { path = "crates/passwords/passwords/outbound", default-features = false }
 permissions_types = { path = "crates/types/models/permissions_types" }
 pg_conflict_retry = { path = "crates/platform/db/pg_conflict_retry" }
-macro_rpc = { path = "crates/platform/http/macro_rpc" }
-macro_rpc_build = { path = "crates/platform/http/macro_rpc_build" }
-search_processing_rpc = { path = "crates/clients/services/search_processing_rpc" }
 pinned_tls = { path = "crates/platform/http/pinned_tls" }
 pptx_engine = { package = "pptx_native_engine", path = "crates/engines/pptx/pptx_engine", default-features = false }
 predicate-index = { path = "crates/local_cache/predicate_index" }
@@ -1476,6 +1475,7 @@ scheduled_action_core = { path = "crates/ai/routines/scheduled_action/core", def
 scheduled_action_inbound = { path = "crates/ai/routines/scheduled_action/inbound", default-features = false }
 scheduled_action_outbound = { path = "crates/ai/routines/scheduled_action/outbound", default-features = false }
 search_cursor_types = { path = "crates/types/primitives/search_cursor_types" }
+search_processing_rpc = { path = "crates/clients/services/search_processing_rpc" }
 search_service_client = { path = "crates/clients/services/search_service_client" }
 search_service_core = { path = "crates/search/search_service/core", default-features = false }
 search_service_inbound = { path = "crates/search/search_service/inbound", default-features = false }

@@ -23718,6 +23718,17 @@
       "crates/workspace_hack",
       "services/search_freshness_probe_service"
     ],
+    "search_processing_rpc": [
+      "crates/clients/services/search_processing_rpc",
+      "crates/platform/config/macro_env",
+      "crates/platform/config/macro_env_var",
+      "crates/platform/config/service_urls",
+      "crates/platform/http/macro_rpc",
+      "crates/platform/http/macro_rpc_build",
+      "crates/platform/http/macro_tower_layers",
+      "crates/platform/http/pinned_tls",
+      "crates/workspace_hack"
+    ],
     "search_processing_service": [
       "crates/ai/cloud_agents/bots",
       "crates/ai/cloud_agents/bots/core",
@@ -23752,6 +23763,7 @@
       "crates/calendar/calendar_events/core",
       "crates/clients/services/connection_gateway_client",
       "crates/clients/services/lexical_client",
+      "crates/clients/services/search_processing_rpc",
       "crates/clients/services/static_file_service_client",
       "crates/clients/vendors/opensearch_client",
       "crates/clients/vendors/opensearch_query_builder",
@@ -23853,7 +23865,10 @@
       "crates/platform/http/ip_extractor",
       "crates/platform/http/macro_cors",
       "crates/platform/http/macro_middleware",
+      "crates/platform/http/macro_rpc",
+      "crates/platform/http/macro_rpc_build",
       "crates/platform/http/macro_tower_layers",
+      "crates/platform/http/pinned_tls",
       "crates/platform/http/rate_limit",
       "crates/platform/http/rate_limit/core",
       "crates/platform/http/upstream_error",

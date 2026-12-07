@@ -22,6 +22,9 @@ pub const CERTIFICATE_VAR: &str = "INTERNAL_RPC_CERTIFICATE";
 pub const PRIVATE_KEY_VAR: &str = "INTERNAL_RPC_PRIVATE_KEY";
 pub const CA_BUNDLE_VAR: &str = "INTERNAL_RPC_CA_BUNDLE";
 
+/// The opt-in worker uses the static Compose build rather than staged binaries.
+pub const SLACK_IMPORT_WORKER_CONTAINER: &str = "slack_import_worker";
+
 /// A service with an internal-RPC identity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RpcService {
@@ -30,15 +33,19 @@ pub enum RpcService {
     Calendar,
     DocumentStorage,
     AgentHarness,
+    SearchProcessing,
+    SlackImportWorker,
 }
 
 impl RpcService {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::Authentication,
         Self::Email,
         Self::Calendar,
         Self::DocumentStorage,
         Self::AgentHarness,
+        Self::SearchProcessing,
+        Self::SlackImportWorker,
     ];
 
     /// The service's name in its identity.
@@ -49,6 +56,8 @@ impl RpcService {
             Self::Calendar => "calendar-service",
             Self::DocumentStorage => "document-storage-service",
             Self::AgentHarness => "agent-harness-service",
+            Self::SearchProcessing => "search-processing-service",
+            Self::SlackImportWorker => "slack-import-worker",
         }
     }
 
@@ -61,6 +70,8 @@ impl RpcService {
             "calendar_service" => Some(Self::Calendar),
             "document_storage_service" => Some(Self::DocumentStorage),
             "agent_harness_service" => Some(Self::AgentHarness),
+            "search_processing_service" => Some(Self::SearchProcessing),
+            SLACK_IMPORT_WORKER_CONTAINER => Some(Self::SlackImportWorker),
             _ => None,
         }
     }

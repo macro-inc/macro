@@ -24,6 +24,7 @@ const PORT: u16 = 8446;
 struct BackfillRpc {
     service: Arc<BackfillServiceImpl>,
     jobs: BackfillJobs,
+    tasks: TaskTracker,
 }
 
 impl Backfills for BackfillRpc {
@@ -46,20 +47,22 @@ impl Backfills for BackfillRpc {
         let jobs = self.jobs.clone();
         // A deadline or disconnect may drop the handler after DynamoDB
         // accepted the receipt. Finish admitting that job independently.
-        let job = tokio::spawn(
-            async move {
-                jobs.spawn("channels", move |progress, cancel| async move {
-                    service.backfill_channels(req, progress, cancel).await
-                })
-                .await
-            }
-            .in_current_span(),
-        )
-        .await
-        .context("backfill admission task failed")
-        .and_then(|result| result)
-        .inspect_err(|error| tracing::error!(?error, "failed to start channel backfill"))
-        .map_err(|_| BackfillError::RegistryUnavailable)?;
+        let job = self
+            .tasks
+            .spawn(
+                async move {
+                    jobs.spawn("channels", move |progress, cancel| async move {
+                        service.backfill_channels(req, progress, cancel).await
+                    })
+                    .await
+                }
+                .in_current_span(),
+            )
+            .await
+            .context("backfill admission task failed")
+            .and_then(|result| result)
+            .inspect_err(|error| tracing::error!(?error, "failed to start channel backfill"))
+            .map_err(|_| BackfillError::RegistryUnavailable)?;
 
         let receipt: uuid::Uuid = job
             .as_str()
@@ -97,22 +100,34 @@ pub(super) struct Listener {
 impl Listener {
     pub(super) async fn start(state: &ApiContext, stop: CancellationToken) -> anyhow::Result<Self> {
         let config = &state.config;
-        let leaf = config.internal_rpc_certificate.as_ref();
+        let leaf = config
+            .internal_rpc_certificate
+            .as_ref()
+            .context("missing INTERNAL_RPC_CERTIFICATE")?
+            .as_ref();
+        let key = config
+            .internal_rpc_private_key
+            .as_ref()
+            .context("missing INTERNAL_RPC_PRIVATE_KEY")?
+            .as_ref();
+        let ca = config
+            .internal_rpc_ca_bundle
+            .as_ref()
+            .context("missing INTERNAL_RPC_CA_BUNDLE")?
+            .as_ref();
         let certificate_expiry = macro_rpc::tls::report_certificate_expiry(leaf)
             .context("invalid internal RPC certificate")?;
-        let tls = macro_rpc::tls::server_config(
-            config.internal_rpc_ca_bundle.as_ref(),
-            leaf,
-            config.internal_rpc_private_key.as_ref(),
-        )
-        .context("invalid internal RPC TLS configuration")?;
+        let tls = macro_rpc::tls::server_config(ca, leaf, key)
+            .context("invalid internal RPC TLS configuration")?;
         let builder = ServerBuilder::new(ServerSettings {
             max_connection_age: Some(Duration::from_secs(300)),
             ..Default::default()
         });
+        let tasks = TaskTracker::new();
         let adapter = Arc::new(BackfillRpc {
             service: state.backfill_service.clone(),
             jobs: state.backfill_jobs.clone(),
+            tasks: tasks.clone(),
         });
         let server = search_processing_rpc::server::add_service(builder, adapter)
             .build()
@@ -123,7 +138,6 @@ impl Listener {
             .context("failed to bind search processing RPC listener")?;
         tracing::info!(port = PORT, "search processing RPC listening");
 
-        let tasks = TaskTracker::new();
         tasks.spawn(server.serve_tls(listener, Arc::new(tls), tasks.clone(), stop));
         tasks.close();
         Ok(Self {

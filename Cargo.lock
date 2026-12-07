@@ -24424,6 +24424,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "search_processing_rpc"
+version = "0.1.0"
+dependencies = [
+ "hyper-util",
+ "macro_rpc",
+ "macro_rpc_build",
+ "proptest",
+ "prost 0.14.3",
+ "service_urls",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tonic",
+ "tonic-prost",
+ "tower 0.5.3",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+ "zeroize",
+]
+
+[[package]]
 name = "search_processing_service"
 version = "0.1.0"
 dependencies = [
@@ -24477,6 +24500,7 @@ dependencies = [
  "macro_event_topics",
  "macro_middleware",
  "macro_queues",
+ "macro_rpc",
  "macro_tower_layers",
  "macro_user_id",
  "mention_utils",
@@ -24499,6 +24523,7 @@ dependencies = [
  "rust-embed",
  "s3_client",
  "s3_key",
+ "search_processing_rpc",
  "search_types",
  "serde",
  "serde_json",

@@ -102,11 +102,16 @@ pub struct Config {
     pub port: usize,
 
     /// Certificate for the internal gRPC listener.
-    pub internal_rpc_certificate: InternalRpcCertificate,
+    pub internal_rpc_certificate: Option<InternalRpcCertificate>,
     /// Key for the internal gRPC listener.
-    pub internal_rpc_private_key: InternalRpcPrivateKey,
+    pub internal_rpc_private_key: Option<InternalRpcPrivateKey>,
     /// CA bundle used to authenticate gRPC peers.
-    pub internal_rpc_ca_bundle: InternalRpcCaBundle,
+    pub internal_rpc_ca_bundle: Option<InternalRpcCaBundle>,
+
+    /// Enable RPC when running a local process. The generated local stack
+    /// enables it, while isolated HTTP-only test processes keep their own port.
+    #[macro_config_default(false)]
+    pub local_internal_rpc_enabled: bool,
 
     /// Whether calendar events are written to the search index. Off by default
     /// so a deployed environment can carry the code before its calendar index

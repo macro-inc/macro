@@ -52,12 +52,16 @@ async fn connect(identity: Option<&str>) -> Channel {
     .unwrap();
     let (client_io, server_io) = tokio::io::duplex(64 * 1024);
     let peer = identity.map(|identity| PeerIdentity::new(identity.to_owned()));
-    tokio::spawn(server.serve_connection_from(
-        server_io,
-        peer,
-        TaskTracker::new(),
-        CancellationToken::new(),
-    ));
+    tokio::spawn(async move {
+        server
+            .serve_connection_from(
+                server_io,
+                peer,
+                TaskTracker::new(),
+                CancellationToken::new(),
+            )
+            .await;
+    });
 
     let mut client_io = Some(client_io);
     Endpoint::from_static("http://in-process")

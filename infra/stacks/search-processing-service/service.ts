@@ -327,7 +327,8 @@ export class SearchProcessingService extends pulumi.ComponentResource {
             service: {
               name: BASE_NAME,
               image: image.image.imageUri,
-              stopTimeout: 10, // 10 seconds to force kill the task
+              // Budget for the RPC admission drain and the event broker drain.
+              stopTimeout: 20,
               cpu: stack === 'prod' ? 2048 : 512,
               memory: stack === 'prod' ? 6000 : 1024,
               environment: [

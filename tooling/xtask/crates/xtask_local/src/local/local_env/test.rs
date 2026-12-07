@@ -61,6 +61,10 @@ fn slack_import_worker_uses_local_resources_and_starts_paused() {
         "http://search-processing-service:8080"
     );
     assert_eq!(
+        env["OVERRIDE_SEARCH_PROCESSING_RPC_URL"],
+        "https://search-processing-service:8446"
+    );
+    assert_eq!(
         env["OVERRIDE_CONNECTION_GATEWAY_URL"],
         "http://connection-gateway:8080"
     );

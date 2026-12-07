@@ -25,12 +25,20 @@ pub async fn setup_and_serve(
     state: ApiContext,
     shutdown_token: CancellationToken,
 ) -> anyhow::Result<()> {
-    let rpc = rpc::Listener::start(&state, shutdown_token.clone()).await?;
+    let rpc = if matches!(state.config.environment, crate::config::Environment::Local)
+        && !state.config.local_internal_rpc_enabled
+    {
+        None
+    } else {
+        Some(rpc::Listener::start(&state, shutdown_token.clone()).await?)
+    };
     let jobs = state.backfill_jobs.clone();
     let server_result = serve(state, shutdown_token.clone()).await;
     shutdown_token.cancel();
-    rpc.drain().await;
     jobs.cancel_all_local();
+    if let Some(rpc) = rpc {
+        rpc.drain().await;
+    }
     server_result
 }
 
