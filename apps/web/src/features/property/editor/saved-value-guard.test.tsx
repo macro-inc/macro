@@ -1,5 +1,11 @@
 import type { EntityData } from '@entity';
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SYSTEM_PROPERTY_IDS } from '../constants';
@@ -20,6 +26,11 @@ const mocks = vi.hoisted(() => ({
   savedProperties: (): { data?: unknown[]; error?: Error } => ({ data: [] }),
   updateOptions: vi.fn(),
   tagSets: [] as unknown[],
+  // People and agents the Assignees list offers past ada, bo and cy.
+  agentOptions: [] as string[],
+  // What a project's new-agent question answers, and the saves it was asked about.
+  projectAnswer: true,
+  projectQuestions: [] as { projectId: string; after: string[] }[],
 }));
 
 vi.mock('@queries/properties/entity', () => ({
@@ -64,7 +75,7 @@ vi.mock('@queries/contacts/use-directory', () => ({
   usePinnedContactUsers: () => () => [],
 }));
 vi.mock('../queries/agent-assignees', () => ({
-  useAgentAssignees: () => () => [],
+  useAssignableAgents: () => ({ agents: () => [], own: () => undefined }),
 }));
 vi.mock('./hooks/useEntitiesForProperty', () => ({
   useEntitiesForProperty: (
@@ -73,7 +84,12 @@ vi.mock('./hooks/useEntitiesForProperty', () => ({
   ) => ({
     entities: () =>
       (property()?.specificEntityType === 'USER'
-        ? [userOption('ada'), userOption('bo'), userOption('cy')]
+        ? [
+            userOption('ada'),
+            userOption('bo'),
+            userOption('cy'),
+            ...mocks.agentOptions.map(userOption),
+          ]
         : [
             companyOption('acme'),
             companyOption('birch'),
@@ -85,6 +101,19 @@ vi.mock('./hooks/useEntitiesForProperty', () => ({
 }));
 vi.mock('../hooks/usePropertyEntityDisplay', () => ({
   usePropertyEntityDisplay: () => ({ icon: () => null }),
+}));
+// The question reads the project's tasks and opens a dialog; this stands in
+// for a person answering it.
+vi.mock('../agent-assignee/project-agent-guard', () => ({
+  useProjectAgentGuard:
+    (options: { projectId: string }) =>
+    async (_before: unknown, after: { entity_id: string }[]) => {
+      mocks.projectQuestions.push({
+        projectId: options.projectId,
+        after: after.map((ref) => ref.entity_id),
+      });
+      return mocks.projectAnswer;
+    },
 }));
 vi.mock('@property/tags/TagEditorDialog', () => ({
   TagEditorDialog: () => null,
@@ -225,6 +254,69 @@ afterEach(() => {
   mocks.savedProperties = () => ({ data: [] });
   mocks.updateOptions.mockReset();
   mocks.tagSets = [];
+  mocks.agentOptions = [];
+  mocks.projectAnswer = true;
+  mocks.projectQuestions = [];
+});
+
+describe("a project's Assignees", () => {
+  const BID = 'bot|bid';
+  const RESEARCH = 'bot|research';
+  const PROJECT: PropertyEditorEntity = {
+    id: 'project',
+    name: 'Project',
+    entityType: 'INITIATIVE',
+  };
+  const withAgent: Property = {
+    ...SAVED_ASSIGNEES,
+    value: [
+      { entity_id: 'ada', entity_type: 'USER' },
+      { entity_id: BID, entity_type: 'USER' },
+    ],
+  };
+
+  const replaced = {
+    valueType: 'ENTITY',
+    refs: [
+      { entity_id: 'ada', entity_type: 'USER' },
+      { entity_id: RESEARCH, entity_type: 'USER' },
+    ],
+  };
+  it.each([
+    { answer: false, saved: [] },
+    { answer: true, saved: [replaced] },
+  ])(
+    'asks before a new agent replaces the one there (answered $answer)',
+    async ({ answer, saved }) => {
+      mocks.agentOptions = [BID, RESEARCH];
+      mocks.projectAnswer = answer;
+      const { onSave } = open(
+        { selectedEntities: [PROJECT], targetProperty: ASSIGNEES },
+        { data: [withAgent] }
+      );
+      fireEvent.click(screen.getByRole('option', { name: /research/ }));
+
+      await waitFor(() =>
+        expect(mocks.projectQuestions).toEqual([
+          { projectId: 'project', after: ['ada', RESEARCH] },
+        ])
+      );
+      await waitFor(() =>
+        expect(onSave.mock.calls.map((call) => call[1])).toEqual(saved)
+      );
+    }
+  );
+
+  it("never asks about a task's Assignees", () => {
+    mocks.agentOptions = [BID];
+    const { onSave } = open(
+      { targetProperty: ASSIGNEES },
+      { data: [SAVED_ASSIGNEES] }
+    );
+    fireEvent.click(screen.getByRole('option', { name: /bid/ }));
+    expect(onSave).toHaveBeenCalledOnce();
+    expect(mocks.projectQuestions).toEqual([]);
+  });
 });
 
 describe.each([

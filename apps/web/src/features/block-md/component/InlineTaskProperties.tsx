@@ -307,6 +307,7 @@ export function InlineTaskProperties() {
                     }
                     editor={editor}
                     prefix={datePrefix(property())}
+                    agentHost={documentKind === 'task' ? 'TASK' : undefined}
                   />
                   <Show
                     when={
