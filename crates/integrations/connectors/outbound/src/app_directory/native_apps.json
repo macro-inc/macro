@@ -1979,7 +1979,7 @@
   "nectar_crm": {
     "name": "Nectar CRM",
     "description": "CRM for organizing sales data and growing business.",
-    "icon_url": "https://nectarcrm.com.br/apple-touch-icon.png?v=2",
+    "icon_url": "https://nectarcrm.com.br/wp-content/uploads/2022/03/favicon_nectar.svg",
     "categories": [
       "Sales & CRM"
     ]
@@ -2054,7 +2054,7 @@
   "nvoip": {
     "name": "Nvoip",
     "description": "VoIP telephony service with call reports and analytics.",
-    "icon_url": "https://www.nvoip.com.br/wp-content/uploads/2024/02/ícone_nvoip_laranja.svg",
+    "icon_url": null,
     "categories": [
       "Communication"
     ]
@@ -2744,7 +2744,7 @@
   "sentry": {
     "name": "Sentry",
     "description": "Error tracking and application performance monitoring.",
-    "icon_url": "https://sentry.io/apple-touch-icon.png",
+    "icon_url": "https://sentry.io/favicon.ico",
     "categories": [
       "Developer Tools"
     ]
