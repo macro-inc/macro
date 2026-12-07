@@ -24,6 +24,7 @@ function x509(): typeof import('pkijs') {
 }
 
 const dayMillis = 24 * 60 * 60 * 1000;
+const CLOCK_SKEW_MS = 5 * 60 * 1000;
 const ROOT_DAYS = 5 * 365;
 const LEAF_DAYS = 365;
 const renewalDays = 60;
@@ -77,7 +78,7 @@ function keyIdentifier(publicKey: PublicKeyInfo): ArrayBuffer {
 async function signedCertificate(
   signer: CertificateSigner,
   fields: ConstructorParameters<typeof Certificate>[0],
-  issuedAt: number,
+  validFrom: number,
   validityDays: number
 ): Promise<X509Certificate> {
   const { BitString, Integer } = asn1();
@@ -92,9 +93,9 @@ async function signedCertificate(
     serialNumber: new Integer({ valueHex: serial.buffer }),
     signature: algorithm,
     signatureAlgorithm: algorithm,
-    notBefore: new Time({ value: new Date(issuedAt) }),
+    notBefore: new Time({ value: new Date(validFrom) }),
     notAfter: new Time({
-      value: new Date(issuedAt + validityDays * dayMillis),
+      value: new Date(validFrom + validityDays * dayMillis),
     }),
   });
 
@@ -144,7 +145,7 @@ export async function issueRoot(
         ),
       ],
     },
-    issuedAt,
+    issuedAt - CLOCK_SKEW_MS,
     ROOT_DAYS
   );
   if (!certificate.verify(certificate.publicKey)) {
@@ -171,9 +172,10 @@ export async function issueLeaf(
     PublicKeyInfo,
   } = x509();
   const ca = new X509Certificate(caCertPem);
+  const validFrom = issuedAt - CLOCK_SKEW_MS;
   if (
-    issuedAt < Date.parse(ca.validFrom) ||
-    issuedAt + LEAF_DAYS * dayMillis > Date.parse(ca.validTo)
+    validFrom < Date.parse(ca.validFrom) ||
+    validFrom + LEAF_DAYS * dayMillis > Date.parse(ca.validTo)
   ) {
     throw new Error('the internal RPC CA cannot cover a full leaf lifetime');
   }
@@ -223,7 +225,7 @@ export async function issueLeaf(
         ),
       ],
     },
-    issuedAt,
+    validFrom,
     LEAF_DAYS
   );
   if (!certificate.verify(ca.publicKey)) {

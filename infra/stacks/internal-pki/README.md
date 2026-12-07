@@ -9,18 +9,17 @@ key, and CA bundle via the existing Doppler sync.
 
 ## Rollout
 
-Use the repository’s Pulumi backend. Initialize the `dev` and `prod` stacks
-with `pulumi stack init <stack>` on their first rollout. Run the program with
-Node.js and install dependencies with Bun. Set the existing deployment IAM
-role or user for each environment with
-`pulumi config set signingPrincipalArn <iam-arn> --stack <stack>`. The key policy
-grants that principal `kms:GetPublicKey` and certificate signing with
-`ECDSA_SHA_256`. Use the same AWS credentials or profile for Pulumi's AWS
-provider and the Node SDK so the applies and signing calls use that principal.
-The deployment principal also needs permission to manage the key and its
-policy and update the Doppler configs.
-[Pulumi TypeScript runtime guide](https://www.pulumi.com/docs/iac/languages-sdks/javascript/).
-
+0. Use the repository’s Pulumi backend. Initialize each stack with
+   `pulumi stack init <stack>` on its first rollout. Install the dependencies
+   with Bun and use Node.js for Pulumi. Set `signingPrincipalArn` to the
+   authorized IAM role or user that will run this stack with
+   `pulumi config set signingPrincipalArn <iam-arn> --stack <stack>`. The
+   stack requires this value per environment. Use the same AWS credentials
+   for Pulumi and the Node SDK. The principal needs permission to manage
+   the key and its policy and write the Doppler values. The key policy grants
+   it `kms:GetPublicKey` and signing with `ECDSA_SHA_256`.
+   [OpenBao deployment principal](../openbao/account.ts).
+   [Pulumi TypeScript runtime guide](https://www.pulumi.com/docs/iac/languages-sdks/javascript/).
 1. Before deploying the gRPC-enabled authentication image in an environment,
    run `pulumi up --stack dev` or `pulumi up --stack prod` from this
    directory. The manual PKI apply writes the Doppler values. Wait for
@@ -52,20 +51,26 @@ increases and that newly started tasks can connect. Run this maintenance
 before the 30-day paging threshold. CI also checks credentials for callers
 that have yet to emit the expiry gauge.
 
-Start CA rotation while the root still has more than a year of validity. A leaf
-must have a full year of CA validity. Rotation needs staged stack changes
-to provision another protected key and root, and to publish both roots as
-the trust bundle. Roll the workloads before issuing leaves under the new
-KMS key. Remove the old root from the bundle only after the workloads use
-the new leaves. Both the root certificate and the signing key are protected.
-
 ## Certificate tests
 
 `bun run --cwd infra test:internal-pki` tests issuance and renewal with an
-in-memory signer. From the repository root, pipe fresh test credentials to
-the Rust mTLS test.
+in-memory signer. The Cloud Storage CI check runs a Rust handshake when
+the PKI or RPC implementation changes. From the repository root, run that
+test by piping in fresh test credentials.
 
 ```sh
 bun infra/stacks/internal-pki/interop-fixture.ts |
   cargo test -p macro_rpc --lib kms_provider_leaf_round_trip -- --ignored
 ```
+
+## Follow-ups
+
+- Use a dedicated PKI operator role as the signing principal to limit access
+  to certificate issuance.
+- Plan CA rotation before year four. A leaf needs a full year of CA
+  validity. Provision a second protected key and root, publish both roots,
+  and roll workloads before switching signers. Retire the old root after
+  workloads pick up their replacement leaves.
+- Normal renewal preserves a leaf's private key. For a deliberate key
+  rotation, apply `pulumi up --stack <stack> --replace '<leaf-URN>'`.
+  Wait for both Doppler values to sync before rolling the workloads.

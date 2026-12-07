@@ -28,6 +28,7 @@ if (stack !== 'dev' && stack !== 'prod') {
 }
 const environment = stack === 'prod' ? 'prd' : 'dev';
 const region = new pulumi.Config('aws').require('region');
+// Read the signing principal from stack config as in openbao/account.ts.
 const signingPrincipalArn = new pulumi.Config().require('signingPrincipalArn');
 if (
   !/^arn:aws:iam::\d{12}:(role|user)\/[\w+=,.@/-]+$/.test(signingPrincipalArn)

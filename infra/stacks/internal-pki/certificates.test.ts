@@ -21,8 +21,11 @@ test('the KMS root and leaf have the required signatures and extensions', async 
   expect(leafCert.checkPrivateKey(createPrivateKey(leaf.privateKeyPem))).toBe(
     true
   );
-  expect(Date.parse(root.validTo) - issuedAt).toBe(5 * 365 * DAY_MS);
-  expect(leaf.expiresAt - issuedAt).toBe(365 * DAY_MS);
+  const validFrom = issuedAt - 5 * 60 * 1000;
+  expect(Date.parse(root.validFrom)).toBe(validFrom);
+  expect(Date.parse(leafCert.validFrom)).toBe(validFrom);
+  expect(Date.parse(root.validTo) - validFrom).toBe(5 * 365 * DAY_MS);
+  expect(leaf.expiresAt - validFrom).toBe(365 * DAY_MS);
 
   const rootExtensions = Certificate.fromBER(root.raw).extensions;
   const constraints = rootExtensions?.find(
@@ -52,8 +55,9 @@ test('a leaf renews at 60 days with its existing key', async () => {
   const ca = await issueRoot(signer, 'Internal RPC CA (dev)', issuedAt);
   const leaf = await issueLeaf(signer, ca, identity, issuedAt);
   const renewAt = leaf.expiresAt - 60 * DAY_MS;
-  expect(leafNeedsRenewal(leaf.expiresAt, renewAt / DAY_MS - 1)).toBe(false);
-  expect(leafNeedsRenewal(leaf.expiresAt, renewAt / DAY_MS)).toBe(true);
+  const renewalDay = Math.ceil(renewAt / DAY_MS);
+  expect(leafNeedsRenewal(leaf.expiresAt, renewalDay - 1)).toBe(false);
+  expect(leafNeedsRenewal(leaf.expiresAt, renewalDay)).toBe(true);
 
   const renewed = await issueLeaf(
     signer,
@@ -62,7 +66,7 @@ test('a leaf renews at 60 days with its existing key', async () => {
     renewAt,
     leaf.privateKeyPem
   );
-  expect(renewed.expiresAt).toBe(renewAt + 365 * DAY_MS);
+  expect(renewed.expiresAt).toBe(renewAt - 5 * 60 * 1000 + 365 * DAY_MS);
   expect(renewed.certPem).not.toBe(leaf.certPem);
   expect(
     new X509Certificate(renewed.certPem).checkPrivateKey(
