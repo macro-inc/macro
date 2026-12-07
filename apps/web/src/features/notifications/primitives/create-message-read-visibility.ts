@@ -1,4 +1,5 @@
 import { useReadsHeldByAgentArrival } from '@app/features/agent-navigation/context/agent-arrivals';
+import { usePaneShown } from '@components/app/split-layout/pane-activity';
 import {
   type Accessor,
   createEffect,
@@ -29,7 +30,10 @@ export function createMessageReadVisibility(options: {
   const [foreground, setForeground] = createSignal(!document.hidden);
   // A pane an agent opened reads like a background tab until it is touched.
   const heldByAgent = useReadsHeldByAgentArrival();
-  const reading = () => foreground() && !heldByAgent();
+  // A background desktop tab is mounted but hidden: nothing in it is read.
+  // Don't rely on the hidden layer keeping its rows from intersecting.
+  const shown = usePaneShown();
+  const reading = () => foreground() && shown() && !heldByAgent();
   const onVisibilityChange = () => setForeground(!document.hidden);
   document.addEventListener('visibilitychange', onVisibilityChange);
   onCleanup(() =>

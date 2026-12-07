@@ -182,6 +182,16 @@ describe('rendered answer telemetry', () => {
     expect(callbacks.painted).not.toHaveBeenCalled();
   });
 
+  it('reports an answer in a parked desktop tab as hidden, not painted', () => {
+    const layer = document.createElement('div');
+    layer.setAttribute('data-pane-parked', '');
+    document.body.append(layer);
+    const { callbacks } = observe('Hello', layer);
+    vi.advanceTimersByTime(32);
+    expect(callbacks.hidden).toHaveBeenCalled();
+    expect(callbacks.painted).not.toHaveBeenCalled();
+  });
+
   it('cancels pending frames and DOM observation on cleanup', async () => {
     const removeListener = vi.spyOn(document, 'removeEventListener');
     const { element, callbacks, stop } = observe('Hello');

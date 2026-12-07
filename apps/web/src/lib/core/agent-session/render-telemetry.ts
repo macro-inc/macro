@@ -21,12 +21,24 @@ function readableText(element: HTMLElement): boolean {
   return /[\p{L}\p{N}]/u.test(text) && !/^\s*\d+[.)][\s*_`~]*$/u.test(text);
 }
 
+/**
+ * A background desktop tab's layer (`SplitLayout`) keeps its views mounted
+ * but hidden: it counts as a hidden document.
+ */
+const PARKED_PANE = '[data-pane-parked]';
+
+function hidden(element: HTMLElement): boolean {
+  return (
+    document.visibilityState === 'hidden' ||
+    element.closest(PARKED_PANE) !== null
+  );
+}
+
 function visible(
   element: HTMLElement,
   rect = element.getBoundingClientRect()
 ): boolean {
-  if (!element.isConnected || document.visibilityState === 'hidden')
-    return false;
+  if (!element.isConnected || hidden(element)) return false;
   let left = Math.max(0, rect.left);
   let top = Math.max(0, rect.top);
   let right = Math.min(window.innerWidth, rect.right);
@@ -82,7 +94,8 @@ export function observeRenderedAnswer(
   const ready = () => intersecting && visible(element) && readableText(element);
   const check = () => {
     if (stopped) return;
-    if (document.visibilityState === 'hidden') {
+    // Parking fires the intersection observer, which runs this check.
+    if (hidden(element)) {
       callbacks.hidden();
       return;
     }
@@ -97,7 +110,7 @@ export function observeRenderedAnswer(
       frame = requestAnimationFrame(() => {
         frame = undefined;
         if (stopped) return;
-        if (document.visibilityState === 'hidden') callbacks.hidden();
+        if (hidden(element)) callbacks.hidden();
         else if (ready()) callbacks.painted();
       });
     });
