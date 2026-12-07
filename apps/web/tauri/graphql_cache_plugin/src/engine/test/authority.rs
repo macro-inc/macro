@@ -309,7 +309,7 @@ fn native_generation_boundary_rejects_old_writes_but_settles_authored_commands()
 }
 
 #[test]
-fn native_authoritative_mutations_keep_unrelated_property_ownership_without_parent_reads() {
+fn native_denial_clears_all_mutation_only_properties_without_parent_reads() {
     block_on(async {
         let handle = spawn_handle();
         bind(&handle).await;
@@ -345,9 +345,7 @@ fn native_authoritative_mutations_keep_unrelated_property_ownership_without_pare
             ])
             .await
             .unwrap();
-        assert!(rows[0].is_some());
-        assert!(rows[1].is_some());
-        assert!(rows[2].is_none());
+        assert!(rows.iter().all(Option::is_none));
     });
 }
 

@@ -371,9 +371,11 @@ for (const scope of ['mine', 'team'] as const) {
     graphql.latest('MyActivity').resolve(feedPage([recordMergedEvent]));
     expect(feed.data?.map((event) => event.id)).toEqual(['evt-merge']);
     if (scope === 'mine') {
-      await revalidateActivityQueries(graphql.client, [], [
-        { ...recordMergedEvent, id: 'pushed-merge' },
-      ]);
+      await revalidateActivityQueries(
+        graphql.client,
+        new Set(),
+        [{ ...recordMergedEvent, id: 'pushed-merge' }]
+      );
       expect(feed.data?.map((event) => event.id)).toContain('pushed-merge');
     }
     await cacheSessionGeneration.transition(async () => {});

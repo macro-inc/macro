@@ -78,10 +78,10 @@ const TYPE_FACTS_DELETE: [&str; 3] = [
 /// The record whose loss starts the backfill over (`cache_core::engine`).
 const STORAGE_GENERATION_DELETE: &str =
     "DELETE FROM records WHERE __typename = '__meta' AND id = 'storage-generation'";
-const LAYER_UPDATE: &str = "UPDATE optimistic_layers SET optimistic_data_json = ?2, normalized_updates = ?3 WHERE mutation_id = ?1";
+pub(super) const LAYER_UPDATE: &str = "UPDATE optimistic_layers SET optimistic_data_json = ?2, normalized_updates = ?3 WHERE mutation_id = ?1";
 /// Each queued write's overlay source with its mutation's operation name, as
 /// stored: neither is decoded here.
-const LAYER_SOURCES: &str = "SELECT l.mutation_id, q.operation_name, l.optimistic_data_json FROM optimistic_layers l JOIN mutation_queue q ON q.id = l.mutation_id";
+pub(super) const LAYER_SOURCES: &str = "SELECT l.mutation_id, q.operation_name, l.optimistic_data_json FROM optimistic_layers l JOIN mutation_queue q ON q.id = l.mutation_id";
 
 // Making every document dirty drops their facts, then marks them with the one
 // incomplete state, in the same transaction. Contact documents are storage's
@@ -125,7 +125,7 @@ pub(super) const SHADOW_TABLES: [&str; 5] = [
 const KEPT_RECORDS: &str = "SELECT __typename, id, value FROM records WHERE __typename = '__meta' AND id IN ('identity', 'authority')";
 const RECORD_COUNT: &str = "SELECT COUNT(*) FROM records";
 /// Every record but the cache's own, with its value.
-const RECORD_VALUES: &str =
+pub(super) const RECORD_VALUES: &str =
     "SELECT __typename, id, value FROM records WHERE __typename <> '__meta'";
 /// One type's records, with their values.
 const TYPE_RECORD_VALUES: &str = "SELECT __typename, id, value FROM records WHERE __typename = ?1";

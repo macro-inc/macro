@@ -1,4 +1,5 @@
 use super::*;
+use crate::storage::schema_store::{LAYER_SOURCES, LAYER_UPDATE, RECORD_VALUES};
 use cache_core::store::SyncStorage;
 use cache_core::sync::SyncLaneRow;
 
@@ -183,7 +184,7 @@ fn a_failed_permission_clear_changes_nothing_and_the_next_proof_finishes_it() {
         assert!(
             engine
                 .storage()
-                .get_batch(&[document.clone()])
+                .get_batch(std::slice::from_ref(&document))
                 .await
                 .unwrap()[0]
                 .is_some()
@@ -209,5 +210,155 @@ fn a_failed_permission_clear_changes_nothing_and_the_next_proof_finishes_it() {
             engine.storage().load_mutation_queue().await.unwrap().len(),
             1
         );
+    });
+}
+
+#[test]
+fn permission_clear_sql_work_stays_linear_when_records_and_queue_double() {
+    block_on(async {
+        let mut previous = None;
+        for count in [1_000_u64, 2_000] {
+            let mut storage = TursoStorage::open_in_memory("permission-clear-cost").unwrap();
+            storage
+                .put_batch_with_projections(
+                    (0..count)
+                        .map(|index| {
+                            (
+                                key(&format!("GraphqlSoupDocument:{index}")),
+                                quick_access_document("cached document", index),
+                            )
+                        })
+                        .collect(),
+                    (0..count)
+                        .map(|index| {
+                            ProjectionMutation::Replace(authoritative_projection(
+                                &format!("GraphqlSoupDocument:{index}"),
+                                "viewer",
+                            ))
+                        })
+                        .collect(),
+                )
+                .await
+                .unwrap();
+            let queue_count = count / 10;
+            for index in 0..queue_count {
+                storage
+                    .enqueue_mutation_with_shadow(
+                        queued("Rename"),
+                        vec![pending_projection(
+                            &format!("GraphqlSoupDocument:{index}"),
+                            "viewer",
+                            2,
+                        )],
+                    )
+                    .await
+                    .unwrap();
+            }
+            let connection = storage.connection();
+            // Measure the production statements, including rows the identity
+            // scan discards. Both scans are intentional: every copy must go.
+            for (sql, expected, budget) in [
+                (RECORD_VALUES, count, count * 20),
+                (LAYER_SOURCES, queue_count, queue_count * 30),
+            ] {
+                let plan = driver::query(&connection, &format!("EXPLAIN QUERY PLAN {sql}"), vec![])
+                    .unwrap()
+                    .iter()
+                    .map(|row| required_text(row, 3).unwrap())
+                    .collect::<Vec<_>>();
+                let mut statement = driver::prepare(&connection, sql).unwrap();
+                let rows = driver::query_prepared(&mut statement, vec![]).unwrap();
+                assert_eq!(rows.len() as u64, expected);
+                let steps = statement.metrics().vm_steps;
+                assert!(steps < budget, "{count} records: {sql}: {steps} steps");
+                if sql == LAYER_SOURCES {
+                    assert!(plan.iter().any(|detail| detail.contains("SEARCH")));
+                    assert!(
+                        plan.iter()
+                            .any(|detail| detail.contains("INTEGER PRIMARY KEY"))
+                    );
+                }
+                eprintln!(
+                    "permission clear records={count} returned={expected} steps={steps} plan={plan:?}"
+                );
+            }
+
+            let plan = driver::query(
+                &connection,
+                &format!("EXPLAIN QUERY PLAN {LAYER_UPDATE}"),
+                vec![Value::Null; 3],
+            )
+            .unwrap()
+            .iter()
+            .map(|row| required_text(row, 3).unwrap())
+            .collect::<Vec<_>>();
+            assert!(plan.iter().any(|detail| {
+                detail.contains("SEARCH optimistic_layers")
+                    && detail.contains("INTEGER PRIMARY KEY")
+            }));
+            // Rewrite one row with its current source to measure the point
+            // update without changing the fixture before the complete clear.
+            let mut statement = driver::prepare(&connection, LAYER_UPDATE).unwrap();
+            let changed = driver::execute_prepared(
+                &mut statement,
+                vec![
+                    Value::from_i64(1),
+                    text("{}"),
+                    Value::from_blob(encode_record_updates(&RecordUpdates::new())),
+                ],
+            )
+            .unwrap();
+            assert_eq!(changed, 1);
+            let update_steps = statement.metrics().vm_steps;
+            assert!(update_steps < 200, "point update: {update_steps} steps");
+            drop(statement);
+            eprintln!(
+                "permission clear records={count} point_update_steps={update_steps} plan={plan:?}"
+            );
+
+            // The connection totals cover the actual implementation, including
+            // table recreation and one overlay update per retained command.
+            let before = connection.metrics.read().clone();
+            storage
+                .clear_keeping_queue(
+                    vec![(key("__meta:authority"), record("denied"))],
+                    keep_marker,
+                )
+                .await
+                .unwrap();
+            let after = connection.metrics.read().clone();
+            let steps = after.aggregate.vm_steps - before.aggregate.vm_steps;
+            let statements = after.total_statements - before.total_statements;
+            let budget = 15_000 + count * 10 + queue_count * 40;
+            assert!(steps < budget, "{count} records: clear used {steps} steps");
+            if let Some(smaller) = previous {
+                assert!(
+                    steps <= smaller * 2,
+                    "clear grew from {smaller} to {steps} steps"
+                );
+            }
+            previous = Some(steps);
+            assert_eq!(raw_scalar(&storage, "SELECT count(*) FROM records"), 1);
+            assert_eq!(
+                raw_scalar(&storage, "SELECT count(*) FROM index_documents"),
+                0
+            );
+            assert_eq!(
+                raw_scalar(&storage, "SELECT count(*) FROM optimistic_index_documents"),
+                0
+            );
+            let queue = storage.load_mutation_queue().await.unwrap();
+            assert_eq!(queue.len() as u64, queue_count);
+            assert!(queue.iter().all(|entry| {
+                entry.optimistic.normalized_updates.is_empty()
+                    && cache_core::queue::decode_optimistic_source(
+                        &entry.optimistic.optimistic_data_json,
+                    )
+                    .is_ok_and(|source| cache_core::schema_change::is_retired(&source))
+            }));
+            eprintln!(
+                "permission clear records={count} queue={queue_count} total_steps={steps} statements={statements}"
+            );
+        }
     });
 }
