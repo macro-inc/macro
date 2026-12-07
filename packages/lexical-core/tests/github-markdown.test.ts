@@ -18,6 +18,7 @@ import {
   $isDetailsSummaryNode,
   type DetailsNode,
 } from '../nodes/DetailsNode';
+import { $isImageNode } from '../nodes/ImageNode';
 import { ALL_TRANSFORMERS } from '../transformers';
 import { normalizeGithubMarkdown } from '../utils/github-markdown';
 
@@ -131,9 +132,14 @@ describe('normalizeGithubMarkdown', () => {
   it('keeps content images and links them when inline', () => {
     expect(
       normalizeGithubMarkdown(
-        '<p align="center"><img width="600" alt="Screenshot" src="https://example.com/a.png"></p>'
+        '<p align="center"><img alt="Screenshot" src="https://example.com/a.png"></p>'
       )
     ).toBe('![Screenshot](https://example.com/a.png)');
+    expect(
+      normalizeGithubMarkdown(
+        'See <img width="600" alt="chart" src="https://example.com/c.png"> here'
+      )
+    ).toBe('See [chart](https://example.com/c.png) here');
     expect(
       normalizeGithubMarkdown('See ![chart](https://example.com/c.png) here')
     ).toBe('See [chart](https://example.com/c.png) here');
@@ -150,6 +156,58 @@ describe('normalizeGithubMarkdown', () => {
     ).toBe(
       '### Title\n\n[site](https://example.com?a=1&b=2)\n\n---\n\n- one\n\n- two\n\n> **Warning**\n> Careful'
     );
+  });
+});
+
+describe('GitHub images', () => {
+  it('import sized at most the size the author gave, with their box', () => {
+    const { editor } = importMarkdown(
+      normalizeGithubMarkdown(
+        [
+          '<img width="1408" height="926" alt="Shot [1] &lt;/m-image&gt;" src="https://github.com/user-attachments/assets/e219d3e6-d2cd-4222-8f04-9838f84db1a3" />',
+          '',
+          '<p align="center"><img width="600px" src="https://example.com/a.png"></p>',
+          '',
+          '![Plain](https://example.com/b.png)',
+        ].join('\n')
+      )
+    );
+    editor.read(() => {
+      const images = collect($getRoot(), $isImageNode).map((image) => ({
+        url: image.getUrl(),
+        alt: image.getAlt(),
+        width: image.getWidth(),
+        height: image.getHeight(),
+        constrainedWidth: image.getConstrainedWidth(),
+        constrainedHeight: image.getConstrainedHeight(),
+      }));
+      expect(images).toEqual([
+        {
+          url: 'https://github.com/user-attachments/assets/e219d3e6-d2cd-4222-8f04-9838f84db1a3',
+          alt: 'Shot [1] </m-image>',
+          width: 1408,
+          height: 926,
+          constrainedWidth: 1408,
+          constrainedHeight: 926,
+        },
+        {
+          url: 'https://example.com/a.png',
+          alt: '',
+          width: 0,
+          height: 0,
+          constrainedWidth: 600,
+          constrainedHeight: undefined,
+        },
+        {
+          url: 'https://example.com/b.png',
+          alt: 'Plain',
+          width: 0,
+          height: 0,
+          constrainedWidth: undefined,
+          constrainedHeight: undefined,
+        },
+      ]);
+    });
   });
 });
 

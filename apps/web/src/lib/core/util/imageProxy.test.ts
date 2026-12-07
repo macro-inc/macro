@@ -3,8 +3,9 @@ import { SERVER_HOSTS } from '../constant/servers';
 import {
   displayImageUrl,
   githubRawImageUrl,
-  isImageProxyUrl,
+  isSessionImageUrl,
   proxyImageUrl,
+  pullRequestImageUrl,
 } from './imageProxy';
 
 describe('githubRawImageUrl', () => {
@@ -80,14 +81,55 @@ describe('displayImageUrl', () => {
   });
 });
 
-describe('isImageProxyUrl', () => {
-  it('recognizes a proxied URL and nothing else', () => {
+describe('pullRequestImageUrl', () => {
+  const pullRequestId = '0198c7a4-5f3e-7b21-9a0d-2c4e6f8a1b3c';
+  const route = (src: string) =>
+    `${SERVER_HOSTS['document-storage-service']}/github_pull_requests/${pullRequestId}/image?url=${encodeURIComponent(src)}`;
+
+  it('loads every GitHub attachment URL through the pull request', () => {
+    for (const src of [
+      'https://github.com/user-attachments/assets/e219d3e6-d2cd-4222-8f04-9838f84db1a3',
+      'https://github.com/macro-inc/macro/assets/50156/e219d3e6-d2cd-4222-8f04-9838f84db1a3',
+      'https://private-user-images.githubusercontent.com/50156/670603650-e219d3e6-d2cd-4222-8f04-9838f84db1a3.png?jwt=expired',
+    ]) {
+      expect(pullRequestImageUrl(pullRequestId, src)).toBe(route(src));
+    }
+  });
+
+  it('keeps other images on the image proxy', () => {
+    for (const src of [
+      'https://example.com/shot.png',
+      'https://github.com/user-attachments/assets/not-an-attachment-id',
+      'https://github.com.example.com/user-attachments/assets/e219d3e6-d2cd-4222-8f04-9838f84db1a3',
+      'http://github.com/user-attachments/assets/e219d3e6-d2cd-4222-8f04-9838f84db1a3',
+      'https://github.com/macro-inc/macro/blob/pr-assets/shot.png?raw=true',
+    ]) {
+      expect(pullRequestImageUrl(pullRequestId, src)).toBe(
+        displayImageUrl(src)
+      );
+    }
+  });
+});
+
+describe('isSessionImageUrl', () => {
+  it('recognizes proxied and pull request image URLs and nothing else', () => {
     const src = 'https://example.com/shot.png';
-    expect(isImageProxyUrl(proxyImageUrl(src))).toBe(true);
-    expect(isImageProxyUrl(src)).toBe(false);
+    const attachment =
+      'https://github.com/user-attachments/assets/e219d3e6-d2cd-4222-8f04-9838f84db1a3';
+    expect(isSessionImageUrl(proxyImageUrl(src))).toBe(true);
+    expect(isSessionImageUrl(pullRequestImageUrl('pr-1', attachment))).toBe(
+      true
+    );
+    expect(isSessionImageUrl(src)).toBe(false);
+    expect(isSessionImageUrl(attachment)).toBe(false);
     expect(
-      isImageProxyUrl(`${SERVER_HOSTS['static-file']}/file/299c189c`)
+      isSessionImageUrl(
+        `${SERVER_HOSTS['document-storage-service']}/github_pull_requests/pr-1/changes`
+      )
     ).toBe(false);
-    expect(isImageProxyUrl('data:image/png;base64,AAAA')).toBe(false);
+    expect(
+      isSessionImageUrl(`${SERVER_HOSTS['static-file']}/file/299c189c`)
+    ).toBe(false);
+    expect(isSessionImageUrl('data:image/png;base64,AAAA')).toBe(false);
   });
 });

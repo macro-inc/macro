@@ -7,7 +7,7 @@ false && internalDrag;
 import { Lightbox } from '@core/component/Lightbox';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { displayImageUrl, isImageProxyUrl } from '@core/util/imageProxy';
+import { displayImageUrl, isSessionImageUrl } from '@core/util/imageProxy';
 import { createNativeImageSrc } from '@core/util/nativeImageSrc';
 import ImageIcon from '@icon/system/regular/image-broken.svg';
 import { Dialog } from '@kobalte/core/dialog';
@@ -30,6 +30,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  type JSX,
   on,
   onCleanup,
   onMount,
@@ -62,7 +63,14 @@ const ImageErrors = {
 } as const;
 type ImageError = keyof typeof ImageErrors;
 
-export function MarkdownImage(props: ImageDecoratorProps) {
+export function MarkdownImage(
+  props: ImageDecoratorProps & {
+    /** The URL to load a `url` image from instead of {@link displayImageUrl}. */
+    displayUrl?: string;
+    /** Shown in place of the image when it fails to load. */
+    errorFallback?: JSX.Element;
+  }
+) {
   let imageRef!: HTMLImageElement;
   let containerRef!: HTMLDivElement;
 
@@ -108,7 +116,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
     if (props.srcType === 'url') {
       // Public CORS-enabled media loads directly; other external hosts use
       // the proxy after GitHub blob links are rewritten to the raw file host.
-      setImageUrl(displayImageUrl(props.url));
+      setImageUrl(props.displayUrl ?? displayImageUrl(props.url));
       return;
     }
     fireAndForget(
@@ -280,7 +288,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
     setImageHover(state);
   }, 300);
 
-  return (
+  const image = () => (
     <Dialog open={viewerOpen()} onOpenChange={setViewerOpen}>
       <DialogClosesOnNavigation />
       <div
@@ -341,7 +349,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
         </Show>
         <img
           crossorigin={
-            isImageProxyUrl(shownUrl()) ? 'use-credentials' : 'anonymous'
+            isSessionImageUrl(shownUrl()) ? 'use-credentials' : 'anonymous'
           }
           class={cn(
             'h-full object-contain',
@@ -366,6 +374,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
             }
           }}
           ref={imageRef}
+          alt={props.alt}
           src={shownUrl()}
           style={{
             width: effectiveDims()[0] ? '100%' : 'auto',
@@ -431,12 +440,21 @@ export function MarkdownImage(props: ImageDecoratorProps) {
         <Lightbox
           src={shownUrl}
           crossOrigin={
-            isImageProxyUrl(shownUrl()) ? 'use-credentials' : 'anonymous'
+            isSessionImageUrl(shownUrl()) ? 'use-credentials' : 'anonymous'
           }
           imageId={() => props.id}
           navigationHidden
         />
       </Dialog.Portal>
     </Dialog>
+  );
+
+  return (
+    <Show
+      when={!(props.errorFallback && state() === 'error')}
+      fallback={props.errorFallback}
+    >
+      {image()}
+    </Show>
   );
 }

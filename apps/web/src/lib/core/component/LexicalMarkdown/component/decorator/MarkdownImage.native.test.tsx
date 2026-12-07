@@ -30,7 +30,7 @@ vi.mock('@core/util/platform', async (importOriginal) => ({
 }));
 vi.mock('@core/util/platformFetch', () => ({ platformFetch: fetchImage }));
 
-import { displayImageUrl } from '@core/util/imageProxy';
+import { displayImageUrl, pullRequestImageUrl } from '@core/util/imageProxy';
 import { MarkdownImage } from './MarkdownImage';
 
 const SCREENSHOT =
@@ -112,6 +112,48 @@ describe('markdown images in the native apps', () => {
       expect(view.getByText('This image could not be found.')).toBeTruthy()
     );
     expect(created).toEqual([]);
+  });
+
+  it('fetches a pull request attachment through the pull request with the native session', async () => {
+    fetchImage.mockResolvedValue(imageResponse());
+    const attachment =
+      'https://github.com/user-attachments/assets/e219d3e6-d2cd-4222-8f04-9838f84db1a3';
+    const displayUrl = pullRequestImageUrl('pr-1', attachment);
+    const view = render(() => (
+      <MarkdownImage
+        {...unsetMedia}
+        key="shot"
+        url={attachment}
+        alt="Shot"
+        displayUrl={displayUrl}
+      />
+    ));
+    const image = view.container.querySelector('img')!;
+
+    await waitFor(() => expect(image.getAttribute('src')).toBe('blob:test/1'));
+    expect(fetchImage).toHaveBeenCalledWith(
+      displayUrl,
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+  });
+
+  it('shows its fallback instead of the broken-image state when it has one', async () => {
+    fetchImage.mockResolvedValue(imageResponse(404));
+    const view = render(() => (
+      <MarkdownImage
+        {...unsetMedia}
+        key="shot"
+        url={SCREENSHOT}
+        alt="Before"
+        errorFallback={<a href={SCREENSHOT}>Before</a>}
+      />
+    ));
+
+    await waitFor(() =>
+      expect(view.getByRole('link', { name: 'Before' })).toBeTruthy()
+    );
+    expect(view.queryByText('This image could not be found.')).toBeNull();
+    expect(view.container.querySelector('img')).toBeNull();
   });
 
   it('loads public CORS media directly, without a native fetch', () => {

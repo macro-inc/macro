@@ -83,6 +83,7 @@ import {
 import { Dynamic } from 'solid-js/web';
 import { replaceCitations } from '../../citationsUtils';
 import { MarkdownHostContext } from '../../context/MarkdownHostContext';
+import { MarkdownImageSourceContext } from '../../context/MarkdownImageSourceContext';
 import '../../styles.css';
 import type { BlockName } from '@core/block';
 import {
@@ -715,7 +716,28 @@ const UnknownMention: TypedRenderableEntity<UnknownMentionNode> = {
 
 const Image: TypedRenderableEntity<ImageNode> = {
   guard: (node: LexicalNode): node is ImageNode => node.__type === 'image',
-  render: (props) => ImageDecorator(props.node.exportComponentProps()),
+  render: (props) => {
+    const image = props.node.exportComponentProps();
+    const imageSource = useContext(MarkdownImageSourceContext);
+    if (!imageSource || image.srcType !== 'url') return ImageDecorator(image);
+    // The surface's own source loads it; if that fails, the image stays the
+    // link a reader can still follow.
+    return ImageDecorator({
+      ...image,
+      displayUrl: imageSource(image.url),
+      errorFallback: isAllowedLinkUrl(image.url) ? (
+        <p class={props.theme.paragraph}>
+          <LinkWithPreview
+            url={image.url}
+            class={props.theme.link}
+            title={image.url}
+          >
+            {image.alt || image.url}
+          </LinkWithPreview>
+        </p>
+      ) : undefined,
+    });
+  },
 };
 
 const Video: TypedRenderableEntity<VideoNode> = {

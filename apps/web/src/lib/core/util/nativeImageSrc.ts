@@ -1,5 +1,5 @@
 import { fireAndForget } from '@core/util/fireAndForget';
-import { isImageProxyUrl } from '@core/util/imageProxy';
+import { isSessionImageUrl } from '@core/util/imageProxy';
 import { isTauri } from '@core/util/platform';
 import { platformFetch } from '@core/util/platformFetch';
 import { Telemetry } from '@macro-inc/observability';
@@ -20,10 +20,11 @@ type NativeImageSrcOptions = {
 /**
  * The URL to put on an `<img>` for `src`.
  *
- * The image proxy authenticates by session cookie. In the native apps that
- * session lives in the native HTTP client's cookie jar, not the webview's, so
- * a plain `<img>` request to the proxy gets 401. There, a proxied image is
- * fetched through `platformFetch` and shown from a blob URL, revoked when
+ * The image proxy and pull request image route authenticate by session
+ * cookie. In the native apps that session lives in the native HTTP client's
+ * cookie jar, not the webview's, so a plain `<img>` request to them gets 401.
+ * There, such an image is fetched through `platformFetch` and shown from a
+ * blob URL, revoked when
  * `src` changes or the owner is disposed. Everything else is returned as is.
  * While a native fetch is in flight the result is `''`.
  */
@@ -31,7 +32,7 @@ export function createNativeImageSrc(
   src: Accessor<string>,
   options: NativeImageSrcOptions
 ): Accessor<string> {
-  const needsNativeFetch = (url: string) => isTauri() && isImageProxyUrl(url);
+  const needsNativeFetch = (url: string) => isTauri() && isSessionImageUrl(url);
   const [blobUrl, setBlobUrl] = createSignal('');
 
   createEffect(
@@ -70,7 +71,7 @@ type NativeImageError =
   | { kind: 'status'; status: number }
   | { kind: 'not-image' };
 
-/** Fetches a proxied image with the native session, recording the outcome. */
+/** Fetches a session-authenticated image with the native session, recording the outcome. */
 function fetchImageBlob(
   url: string,
   signal: AbortSignal

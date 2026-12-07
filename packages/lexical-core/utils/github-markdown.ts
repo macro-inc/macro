@@ -12,6 +12,8 @@ const PLACEHOLDER = (index: number) => `\uE000${index}\uE001`;
 const PLACEHOLDER_PATTERN = /\uE000(\d+)\uE001/g;
 /** Marks where a decorative image was dropped, so its spacing goes with it. */
 const DROPPED = '\uE002';
+/** Starts the title that carries an `<img>`'s width and height, `{w}x{h}`. */
+const SIZE = '\uE003';
 
 /** Images this small are icons: GitHub draws them inline beside text. */
 const ICON_MAX_PX = 32;
@@ -82,14 +84,53 @@ function escapeUrl(url: string): string {
   return url.replace(/[\s()]/g, encodeURIComponent);
 }
 
-/** An `<img>` as Markdown: its alt text when it is an icon, else an image. */
+/** A positive pixel size attribute, as GitHub reads `width="600"`. */
+function pixelSize(attributes: string, name: string): number | undefined {
+  const value = attribute(attributes, name)?.trim() ?? '';
+  if (!/^\d+(?:px)?$/i.test(value)) return undefined;
+  const size = Number.parseInt(value, 10);
+  return size > 0 ? size : undefined;
+}
+
+/**
+ * An `<img>` as Markdown: its alt text when it is an icon, else an image. A
+ * width or height rides in a marked title until {@link inlineImages} sees
+ * whether the image stands on its own line.
+ */
 function imageTag(attributes: string): string {
   const src = attribute(attributes, 'src');
   const alt = attribute(attributes, 'alt')?.trim() ?? '';
   if (!src || isDecorativeSource(src) || isIconSized(attributes)) {
     return alt || DROPPED;
   }
-  return `![${escapeLinkText(alt)}](${escapeUrl(src)})`;
+  const width = pixelSize(attributes, 'width');
+  const height = pixelSize(attributes, 'height');
+  const size =
+    width || height ? ` "${SIZE}${width ?? ''}x${height ?? ''}"` : '';
+  return `![${escapeLinkText(alt)}](${escapeUrl(src)}${size})`;
+}
+
+/**
+ * An image the author sized, in the `<m-image>` form the constrained image
+ * transformer reads: shown at most that size and never enlarged, with its box
+ * reserved while it loads when both sides are known.
+ */
+function sizedImage(alt: string, src: string, size: string): string {
+  const [width, height] = size
+    .slice(SIZE.length)
+    .split('x')
+    .map((side) => (side ? Number(side) : undefined));
+  const data = JSON.stringify({
+    url: src,
+    alt,
+    srcType: 'url',
+    width: width && height ? width : 0,
+    height: width && height ? height : 0,
+    constrainedWidth: width,
+    constrainedHeight: height,
+  });
+  // `<` can't close the element early from inside the alt text.
+  return `<m-image>${data.replace(/</g, '\\u003c')}</m-image>`;
 }
 
 /**
@@ -97,13 +138,17 @@ function imageTag(attributes: string): string {
  * among other text becomes its alt text (a badge) or a link to it.
  */
 function inlineImages(line: string): string {
-  const imageOnly = /^\s*!\[[^\]]*\]\([^)]*\)\s*$/.test(line);
+  // Alt text may hold escaped brackets, as `imageTag` writes them.
+  const imageOnly = /^\s*!\[(?:\\.|[^\]\\])*\]\([^)]*\)\s*$/.test(line);
   return line.replace(
-    /!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g,
-    (image, alt: string, src: string) => {
+    /!\[((?:\\.|[^\]\\])*)\]\(\s*<?([^)\s>]+)>?(?:\s+"([^"]*)")?\s*\)/g,
+    (image, alt: string, src: string, title: string | undefined) => {
       if (isDecorativeSource(src)) return alt;
-      if (imageOnly) return image;
-      return `[${alt || src}](${src})`;
+      if (!imageOnly) return `[${alt || src}](${src})`;
+      if (title?.startsWith(SIZE)) {
+        return sizedImage(alt.replace(/\\([[\]])/g, '$1'), src, title);
+      }
+      return image;
     }
   );
 }
