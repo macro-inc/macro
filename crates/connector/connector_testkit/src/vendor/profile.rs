@@ -114,6 +114,12 @@ pub(super) struct Mcp {
     pub(super) registration: McpRegistration,
     /// `scopes_supported`; the first is the one a 401 challenges for.
     pub(super) scopes: Vec<String>,
+    /// Scopes every authorize request must ask for (a catalog definition's
+    /// `scopes`); empty for a server named by URL.
+    pub(super) required_scopes: Vec<String>,
+    /// Parameters every authorize request must carry exactly (a catalog
+    /// definition's `params`).
+    pub(super) params: Vec<(String, String)>,
 }
 
 impl Mcp {
@@ -272,10 +278,19 @@ impl Profile {
             .identify
             .as_ref()
             .ok_or_else(|| unresolved("identify"))?;
-        if let ConnectDef::McpOauth { .. } = connect {
+        if let ConnectDef::McpOauth { scopes, params } = connect {
             let server = mcp_server(api_def).map_err(|e| at("api", e))?;
             let mut p = Profile::mcp(&server, McpRegistration::Cimd);
             p.name = def.id.0.clone();
+            if let Kind::Mcp(m) = &mut p.kind {
+                for scope in scopes {
+                    if !m.scopes.contains(&scope.0) {
+                        m.scopes.push(scope.0.clone());
+                    }
+                }
+                m.required_scopes = scopes.iter().map(|s| s.0.clone()).collect();
+                m.params = params.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+            }
             return Ok(p);
         }
         if api_def.mcp_endpoint.is_some() {
@@ -475,6 +490,8 @@ impl Profile {
             issuer: format!("https://auth.{host}"),
             registration,
             scopes: vec!["mcp:read".into(), "mcp:write".into()],
+            required_scopes: Vec::new(),
+            params: Vec::new(),
         };
         let mut p = Profile::base(host, Kind::Mcp(mcp), Vec::new());
         p.client_auth = ClientAuth::None;
