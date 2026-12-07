@@ -12,9 +12,43 @@ use sqlx::PgPool;
 
 use super::log_db_error;
 
+#[cfg(test)]
+mod test;
+
+/// The `tracing` target of the event each record emits: deployments route it
+/// to the audit log group of its own (FireLens matches `^connector\.audit$`).
+pub const AUDIT_TARGET: &str = "connector.audit";
+
+/// The audit event: IDs only, never the user (a Macro user ID is an email),
+/// the path, tokens or bodies.
+fn emit(entry: &AuditEntry) {
+    tracing::info!(
+        target: AUDIT_TARGET,
+        connection_id = %entry.connection.0,
+        provider = %entry.provider.0,
+        action = "call",
+        status = entry.status,
+        outcome = outcome(entry.status),
+        jti = entry.token_id.as_ref().map(display),
+        agent_id = entry.agent_id.as_ref().map(display),
+        routine_id = entry.routine_id.as_ref().map(display),
+        "connector audit"
+    );
+}
+
+/// The class of the vendor's answer.
+fn outcome(status: u16) -> &'static str {
+    match status {
+        100..=399 => "ok",
+        400..=499 => "client_error",
+        _ => "server_error",
+    }
+}
+
 /// One row per proxied call: who called what and the status, never bodies or
-/// tokens. `record` can't fail the call it describes (the port returns
-/// nothing), so a write that fails is logged by kind and dropped.
+/// tokens, plus an [`AUDIT_TARGET`] event naming it by IDs. `record` can't
+/// fail the call it describes (the port returns nothing), so a write that
+/// fails is logged by kind and dropped.
 #[derive(Clone)]
 pub struct PgAudit {
     pool: PgPool,
@@ -36,6 +70,8 @@ impl Audit for PgAudit {
     )]
     async fn record(&self, entry: AuditEntry) {
         const OP: &str = "audit.record";
+        // First, so the call is on record even when the row can't be written.
+        emit(&entry);
         let Ok(at) = i64::try_from(entry.at) else {
             tracing::error!(op = OP, kind = "time_out_of_range", "audit entry dropped");
             return;
