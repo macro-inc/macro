@@ -2302,7 +2302,7 @@ pub type ToolImportService = import_core::service::ImportServiceImpl<
     import_outbound::pg_import_repo::PgImportRepo,
     connectors_outbound::composition::Connectors,
     ToolEntityCreator,
-    import_outbound::mcp_slack_source::McpSlackSource<connectors_outbound::composition::Connectors>,
+    import_outbound::slack_api_source::SlackApiSource<connectors_outbound::composition::Connectors>,
     import_notion_outbound::connected::ConnectedNotion<
         connectors_outbound::composition::Connectors,
     >,

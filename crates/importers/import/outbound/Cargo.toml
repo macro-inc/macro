@@ -6,7 +6,6 @@ version = "0.1.0"
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
-ai_toolset = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 chrono = { workspace = true }
@@ -16,15 +15,16 @@ dateparser = { workspace = true }
 documents_core = { workspace = true, default-features = false }
 documents_outbound = { workspace = true, default-features = false }
 entity_kind = { workspace = true }
+http = { workspace = true }
 import_core = { workspace = true, default-features = false }
 macro_user_id = { workspace = true }
 model_file_type = { workspace = true }
 properties_types = { workspace = true }
-regex = { workspace = true }
 rootcause = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
 tracing = { workspace = true }
+url = { workspace = true }
 uuid = { workspace = true }
 connectors_core = {workspace = true, default-features = false}
 connectors_outbound = {workspace = true, features = ["macro_env_var", "providers"], default-features = true}

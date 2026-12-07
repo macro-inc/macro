@@ -16597,7 +16597,6 @@ version = "0.1.0"
 dependencies = [
  "agent_runtime_protocol_core",
  "agent_session_core",
- "ai_toolset",
  "ai_usage_core",
  "anyhow",
  "async-trait",
@@ -16612,6 +16611,7 @@ dependencies = [
  "entity_kind",
  "feature_flags_core",
  "futures",
+ "http 1.4.0",
  "import_attio_core",
  "import_attio_outbound",
  "import_core",
@@ -16624,7 +16624,6 @@ dependencies = [
  "model_file_type",
  "properties_core",
  "properties_types",
- "regex",
  "rootcause",
  "serde_json",
  "sqlx",
@@ -16633,6 +16632,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "tracing-subscriber",
+ "url",
  "uuid",
  "workspace-hack",
 ]

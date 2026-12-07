@@ -796,7 +796,7 @@ pub async fn build(
             recorder.clone(),
         )
         .with_slack_source(Arc::new(
-            import_outbound::mcp_slack_source::McpSlackSource::new(Arc::clone(&connections)),
+            import_outbound::slack_api_source::SlackApiSource::new(Arc::clone(&connections)),
         ))
         .with_tracker_connections(
             Arc::new(import_linear::client::LinearConnections::new(Arc::clone(

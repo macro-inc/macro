@@ -696,7 +696,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
                 recorder.clone(),
             )
             .with_slack_source(Arc::new(
-                import_outbound::mcp_slack_source::McpSlackSource::new(Arc::clone(&connections)),
+                import_outbound::slack_api_source::SlackApiSource::new(Arc::clone(&connections)),
             ))
             .with_notion_connections(Arc::new(
                 import_notion_outbound::connected::ConnectedNotion::new(Arc::clone(&connections)),

@@ -1,9 +1,11 @@
 # Live Slack channel import: MCP contract investigation
 
-> **Superseded.** Pipedream has been removed from Macro: Slack import moves to
-> Slack's REST API through the connector service. This page is the record of
-> the Pipedream-era investigation, kept for its findings about Slack's data;
-> its commands and code paths no longer exist.
+> **Superseded.** Pipedream has been removed from Macro: Slack import reads
+> Slack's Web API (`conversations.list`, `conversations.members`,
+> `users.list`) through the user's Slack connection on the connector service
+> (`crates/importers/import/outbound/src/slack_api_source.rs`). This page is
+> the record of the Pipedream-era investigation, kept for its findings about
+> Slack's data; its commands, MCP tool names and code paths no longer exist.
 
 ## Purpose and evidence status
 
@@ -259,10 +261,10 @@ gates, not successful observations:
 ## Fixture checks
 
 ```sh
-ls crates/importers/import/outbound/src/mcp_slack_source/fixtures/
-jq . crates/importers/import/outbound/src/mcp_slack_source/fixtures/*.json
+ls crates/importers/import/outbound/src/slack_api_source/fixtures/
+jq . crates/importers/import/outbound/src/slack_api_source/fixtures/*.json
 grep -n "Canonical slug" docs/runbooks/slack-live-channel-import.md
-grep -rn "@" crates/importers/import/outbound/src/mcp_slack_source/fixtures/ | grep -v example.com
+grep -rn "@" crates/importers/import/outbound/src/slack_api_source/fixtures/ | grep -v example.com
 ```
 
 The final pipeline should emit nothing (exit status 1 means no matching lines).
