@@ -1,7 +1,7 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { onElementConnect } from '@core/util/onElementConnect';
 import CaretUpIcon from '@icon/system/regular/caret-up.svg';
-import { Button, cn, Item, ToggleSwitch } from '@ui';
+import { Button, cn, Item, Layer, ToggleSwitch } from '@ui';
 import { CollapseTransition } from '@ui/components/CollapseTransition';
 import {
   createContext,
@@ -636,11 +636,11 @@ function StateEnd(props: SuggestionRowProps & { actions(): RowActions }) {
 }
 
 /**
- * One suggestion as a row: a circle that finishes it in one press, its title
- * over one light line, and its controls. Pressing a row that waits or runs
+ * One suggestion as a row: a card with a tile in its colour that finishes it
+ * in one press, its title over one light line, and its controls. Pressing a row that waits or runs
  * opens it in place, to its whole summary, the items it is about as pills,
  * and Open for the first of them. Work Macro would do for it stays in view
- * on a line under the row, with what a run sends first and its Run, which is
+ * on a strip tucked under the card, with what a run sends first and its Run, which is
  * the approval; pressing that line's text opens the row's dialog, with the
  * whole prompt or draft. Pressing a finished row opens its dialog, and any
  * other settled row what it left.
@@ -760,71 +760,83 @@ export function SuggestionRow(props: SuggestionRowProps) {
         data-suggestion-state={props.entry.state}
         data-suggestion-settled={settled() ? '' : undefined}
         data-suggestion-expanded={expanded() ? '' : undefined}
-        class="group/suggestion flex flex-col overflow-hidden rounded-2xl border border-edge text-sm text-ink has-focus-visible:bg-hover not-touch:hover:bg-hover"
+        class="group/suggestion flex flex-col text-sm text-ink"
         onClick={pressRow}
       >
-        <div
-          class="flex min-h-14 min-w-0 items-start gap-3 py-2 pr-2 pl-3"
-          data-suggestion-head
-        >
-          <span class="flex h-10 shrink-0 items-center">
-            <RowCheck
-              entry={props.entry}
-              onMarkDone={() => {
-                handoff.pressed();
-                props.onMarkDone(props.entry.suggestion);
-              }}
-              onDismiss={() => {
-                handoff.pressed();
-                props.onDismiss();
-              }}
-            />
-          </span>
-          <Item.Content class="gap-0.5">
-            <Show
-              when={press()}
-              fallback={
-                <div class="flex min-w-0 flex-col gap-0.5">{title()}</div>
-              }
+        {/* The card sits a surface above the panel and over the top of its agent line. */}
+        <Layer depth={2}>
+          <div
+            class={cn(
+              'relative z-1 overflow-hidden rounded-[20px] border',
+              // A row put behind the person steps back into the panel.
+              settled() ? 'border-edge-muted' : 'border-edge bg-surface'
+            )}
+            data-suggestion-card
+          >
+            <div
+              class="flex min-h-15 min-w-0 items-start gap-3 py-2.5 pr-2.5 pl-3.5 has-focus-visible:bg-hover not-touch:hover:bg-hover"
+              data-suggestion-head
             >
-              {(pressed) => (
-                <button
-                  type="button"
-                  class="flex min-w-0 flex-col gap-0.5 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-edge-focus"
-                  aria-haspopup={settledDialog() ? 'dialog' : undefined}
-                  aria-expanded={waiting() ? expanded() : undefined}
-                  onClick={() => pressed()()}
-                  data-suggestion-press
-                >
-                  {title()}
-                </button>
-              )}
-            </Show>
-            <Show when={!expanded() || noted()}>
-              <StateLine {...props} />
-            </Show>
-            <CollapseTransition open={expanded()}>
-              <div
-                class="flex min-w-0 flex-col gap-2.5 pb-1.5"
-                data-suggestion-body
-              >
-                <p
-                  class="text-[13px] leading-[18px] wrap-break-word text-ink-muted"
-                  data-suggestion-summary
-                >
-                  {routineSentence(props.entry.suggestion) ??
-                    props.entry.suggestion.summary}
-                </p>
-                <AboutPills
-                  about={props.entry.suggestion.about}
-                  parts={props.parts}
-                  onOpen={props.onOpenAbout}
+              <span class="flex h-10 shrink-0 items-center">
+                <RowCheck
+                  entry={props.entry}
+                  onMarkDone={() => {
+                    handoff.pressed();
+                    props.onMarkDone(props.entry.suggestion);
+                  }}
+                  onDismiss={() => {
+                    handoff.pressed();
+                    props.onDismiss();
+                  }}
                 />
-              </div>
-            </CollapseTransition>
-          </Item.Content>
-          <StateEnd {...props} actions={actions} />
-        </div>
+              </span>
+              <Item.Content class="gap-0.5">
+                <Show
+                  when={press()}
+                  fallback={
+                    <div class="flex min-w-0 flex-col gap-0.5">{title()}</div>
+                  }
+                >
+                  {(pressed) => (
+                    <button
+                      type="button"
+                      class="flex min-w-0 flex-col gap-0.5 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-edge-focus"
+                      aria-haspopup={settledDialog() ? 'dialog' : undefined}
+                      aria-expanded={waiting() ? expanded() : undefined}
+                      onClick={() => pressed()()}
+                      data-suggestion-press
+                    >
+                      {title()}
+                    </button>
+                  )}
+                </Show>
+                <Show when={!expanded() || noted()}>
+                  <StateLine {...props} />
+                </Show>
+                <CollapseTransition open={expanded()}>
+                  <div
+                    class="flex min-w-0 flex-col gap-2.5 pb-1.5"
+                    data-suggestion-body
+                  >
+                    <p
+                      class="text-[13px] leading-[18px] wrap-break-word text-ink-muted"
+                      data-suggestion-summary
+                    >
+                      {routineSentence(props.entry.suggestion) ??
+                        props.entry.suggestion.summary}
+                    </p>
+                    <AboutPills
+                      about={props.entry.suggestion.about}
+                      parts={props.parts}
+                      onOpen={props.onOpenAbout}
+                    />
+                  </div>
+                </CollapseTransition>
+              </Item.Content>
+              <StateEnd {...props} actions={actions} />
+            </div>
+          </div>
+        </Layer>
         <Show when={agent()}>
           <AgentLine
             entry={props.entry}

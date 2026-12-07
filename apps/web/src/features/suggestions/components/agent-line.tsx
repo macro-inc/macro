@@ -91,12 +91,12 @@ export function AgentLine(props: {
     <Show when={work()}>
       {(work) => (
         <div
-          class="flex min-h-10 items-center gap-3 border-t border-edge-muted py-1.5 pr-2 pl-3 text-[13px] leading-[18px]"
+          class="mx-4 -mt-3.5 flex items-center gap-2 rounded-b-[14px] border border-edge pt-5.5 pr-2 pb-2 pl-3.5 text-[13px] leading-[18px]"
           data-suggestion-agent
         >
           <span
             class={cn(
-              'flex w-7 shrink-0 items-center justify-center',
+              'flex size-4 shrink-0 items-center justify-center',
               props.entry.state === 'failed' ? 'text-failure' : 'text-ink-muted'
             )}
             aria-hidden="true"

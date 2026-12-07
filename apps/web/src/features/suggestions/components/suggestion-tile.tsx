@@ -1,12 +1,16 @@
 import ArrowBendUpLeftIcon from '@icon/system/regular/arrow-bend-up-left.svg';
-import CheckIcon from '@icon/system/regular/check.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import FileTextIcon from '@icon/system/regular/file-text.svg';
 import PaperPlaneIcon from '@icon/system/regular/paper-plane-tilt.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
-import { cn, Item } from '@ui';
-import { type Component, Show } from 'solid-js';
+import { cn } from '@ui';
+import {
+  type Component,
+  type ComponentProps,
+  type JSX,
+  splitProps,
+} from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
 import { AppearanceGlyph } from '../../entity-appearance/components/appearance-glyph';
@@ -17,8 +21,6 @@ type Look = {
   icon: Component<{ class?: string }>;
   /** The glyph's colour. */
   tint: string;
-  /** The same colour at 15%, for a tile behind the glyph. */
-  fill: string;
 };
 
 /**
@@ -31,32 +33,27 @@ function suggestionLook(suggestion: Suggestion): Look {
     .with({ kind: 'prompt', runMode: 'composer' }, () => ({
       icon: SparkleIcon,
       tint: 'text-purple',
-      fill: 'bg-purple/15',
     }))
     .with({ kind: 'prompt', runMode: 'background' }, (prompt) =>
       prompt.sends
-        ? { icon: PaperPlaneIcon, tint: 'text-yellow', fill: 'bg-yellow/15' }
-        : { icon: SparkleIcon, tint: 'text-accent', fill: 'bg-accent/15' }
+        ? { icon: PaperPlaneIcon, tint: 'text-yellow' }
+        : { icon: SparkleIcon, tint: 'text-accent' }
     )
     .with({ kind: 'entity', action: 'reply' }, () => ({
       icon: EnvelopeIcon,
       tint: 'text-blue',
-      fill: 'bg-blue/15',
     }))
     .with({ kind: 'entity', action: 'review' }, () => ({
       icon: FileTextIcon,
       tint: 'text-cyan',
-      fill: 'bg-cyan/15',
     }))
     .with({ kind: 'entity', action: 'follow_up' }, () => ({
       icon: ArrowBendUpLeftIcon,
       tint: 'text-green',
-      fill: 'bg-green/15',
     }))
     .with({ kind: 'routine' }, () => ({
       icon: ClockIcon,
       tint: 'text-orange',
-      fill: 'bg-orange/15',
     }))
     .exhaustive();
 }
@@ -95,25 +92,50 @@ function suggestionColor(suggestion: Suggestion): string | undefined {
 }
 
 /**
- * A suggestion's tile: its glyph in its colour on the app's item media
- * square, or a check once the suggestion is a finished row.
+ * A suggestion's own colour for what it wraps: the one its generation picked,
+ * else its kind's. Grey once the suggestion is put aside.
+ */
+export function SuggestionTint(
+  props: { suggestion: Suggestion; muted?: boolean } & ComponentProps<'span'>
+) {
+  const [local, rest] = splitProps(props, ['suggestion', 'muted', 'class']);
+  const color = () =>
+    local.muted ? undefined : suggestionColor(local.suggestion);
+
+  return (
+    <span
+      {...rest}
+      class={cn(
+        'flex shrink-0 items-center justify-center',
+        local.muted && 'text-ink-placeholder',
+        !local.muted && !color() && suggestionLook(local.suggestion).tint,
+        local.class
+      )}
+      style={color() ? { color: color() } : undefined}
+    />
+  );
+}
+
+/**
+ * A suggestion's tile: a square washed with its colour, which tells one row
+ * from the next at a glance. It holds the suggestion's glyph unless given
+ * something else to hold.
  */
 export function SuggestionTile(props: {
   suggestion: Suggestion;
-  finished?: boolean;
+  muted?: boolean;
+  children?: JSX.Element;
 }) {
-  const color = () => suggestionColor(props.suggestion);
-
   return (
-    <Item.Media class="size-7 self-start" aria-hidden="true">
-      <Show when={!props.finished} fallback={<CheckIcon class="size-4" />}>
-        <span
-          class={cn('flex', !color() && suggestionLook(props.suggestion).tint)}
-          style={color() ? { color: color() } : undefined}
-        >
-          <SuggestionGlyph suggestion={props.suggestion} class="size-4" />
-        </span>
-      </Show>
-    </Item.Media>
+    <SuggestionTint
+      suggestion={props.suggestion}
+      muted={props.muted}
+      class="size-8 rounded-lg bg-current/15"
+      data-suggestion-tile
+    >
+      {props.children ?? (
+        <SuggestionGlyph suggestion={props.suggestion} class="size-4" />
+      )}
+    </SuggestionTint>
   );
 }

@@ -358,9 +358,9 @@ each with its count: **Today** (everything that waits or runs), **To do** (the p
 (finished in the last day). Under them, **Routines** links **Ideas** (a dot
 when a routine was proposed since the last visit) and **Your routines**, both
 opening Agents → Routines. The page shows the chosen list under its name and
-the date as rows, each a bordered card that starts closed at 56px: a circle,
-a title that stands out, and one light line, cut where the row ends (hover
-shows the rest). Today sorts its rows into **High**, **Medium** and **Low**
+the date as rows, each a filled card that starts closed at 60px: a tile in
+the suggestion's own colour holding its glyph, a title that stands out, and
+one light line, cut where the row ends (hover shows the rest). Today sorts its rows into **High**, **Medium** and **Low**
 by how much each matters (the server's `importance`: 70 and up, 40 and up,
 the rest), each section under its name with how many of its rows wait, in
 the server's order; an empty section isn't shown. The sidebar's **Topics**
@@ -373,13 +373,16 @@ A row that waits or runs opens in place when pressed (its caret, **Show
 more** / **Show less**, does the same): its whole summary, the items it is
 about as pills in one line that scrolls sideways (each opens), and **Open**,
 which opens the first of them. **Expand all** in the page's top bar opens
-every waiting row shown, and reads **Collapse all** once they are. The circle
-finishes the row in one press: **Mark done** where taking it up finishes it,
-else **Dismiss** (a run not started, a reply); a run under way and a routine
-idea have none. A To do row's age sits on the right, and pointing at the row
+every waiting row shown, and reads **Collapse all** once they are. The tile
+is the row's checkbox: pointing at it or focusing it swaps its glyph for
+what a press does, which finishes the row: **Mark done** where taking it up
+finishes it, else **Dismiss** (a run not started, a reply). A run under way
+and a routine idea keep the tile with nothing to press; a finished row shows
+a check. A To do row's age sits on the right, and pointing at the row
 or focusing in it swaps the age for a **…** menu.
 
-Work Macro would do stays in view on a line under the row, open or closed:
+Work Macro would do stays in view on a strip tucked under the card and
+narrower than it, open or closed:
 what a run sends first, then its prompt cut to one line (or when a routine
 runs, or the start of a drafted reply), and its button: **Run**, **Open
 chat**, **Turn on**, **Retry** or **Open draft**, or **Stop** while a run is

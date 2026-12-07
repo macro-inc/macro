@@ -19,7 +19,7 @@ The desktop-only For you page (`/app/for-you`) over the suggestion feed
 
 - Running is the approval: Run sits on the row's agent line beside `sends`,
   which leads that line and the dialog card so truncation never hides it.
-- A waiting row opens in place; its circle dismisses what one press can't
+- A waiting row opens in place; its tile dismisses what one press can't
   finish (`checkAction`). Today's sections band `importance` (`priorityOf`).
 - Never derive `status`, order, `isNew`, `result`, `waitingSince`, or routine
   wording client-side. Leaving calls `POST /suggestions/viewed` (`keepalive`).

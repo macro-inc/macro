@@ -61,10 +61,10 @@ export function waits(entry: FeedEntry): boolean {
 
 /** How much a suggestion matters, as Today's sections name it. */
 /**
- * What one press of a row's circle does. The server marks done only what
+ * What one press of a row's tile does. The server marks done only what
  * taking up finishes, so a run that hasn't started and a reply still
  * unanswered are dismissed instead. A run under way, a settled row and a
- * routine idea, which can't come back, have no circle.
+ * routine idea, which can't come back, have nothing to press.
  */
 export function checkAction(entry: FeedEntry): 'done' | 'dismiss' | undefined {
   if (entry.state !== 'open' && entry.state !== 'failed') return undefined;

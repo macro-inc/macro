@@ -19,7 +19,7 @@ export function AboutPills(props: {
     >
       <For each={props.about}>
         {(target) => (
-          <li class="hidden h-6 max-w-72 shrink-0 items-center rounded-full border border-edge-muted px-2.5 text-xs text-ink-muted has-[button]:flex">
+          <li class="hidden h-6 max-w-72 shrink-0 items-center rounded-full border border-edge bg-hover pr-2.5 pl-2 text-xs text-ink-muted has-[button]:flex">
             <props.parts.Source
               target={target}
               onOpen={() => props.onOpen(target)}

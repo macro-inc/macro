@@ -65,7 +65,7 @@ async function expectEqualHeights(page: Page) {
       elements.map((element) => element.getBoundingClientRect().height)
     );
   expect(new Set(heights).size).toBe(1);
-  expect(heights[0]).toBe(56);
+  expect(heights[0]).toBe(60);
 }
 
 for (const theme of ['dark', 'light']) {
@@ -493,7 +493,7 @@ test('pressing a waiting row opens it in place, with its summary, what it is abo
   await review.locator('[data-suggestion-summary]').click();
   await expect(review).toHaveAttribute('data-suggestion-expanded', '');
 
-  // Open looks at its item; only the circle finishes it.
+  // Open looks at its item; only the tile finishes it.
   await button(review, 'Open').click();
   await expect(requests(page)).toContainText('open document document-2');
   await expect(review).toHaveAttribute('data-suggestion-state', 'open');
@@ -565,7 +565,7 @@ test('Expand all opens every waiting row, and Collapse all closes them', async (
   await expect(all).toHaveCount(0);
 });
 
-test('a row’s circle marks done what one press finishes, and dismisses what it can’t', async ({
+test('a row’s tile marks done what one press finishes, and dismisses what it can’t', async ({
   page,
 }) => {
   await page.goto('/');
@@ -575,7 +575,7 @@ test('a row’s circle marks done what one press finishes, and dismisses what it
   await expect(requests(page)).toContainText('accept suggestion-review');
   await expect(button(review, 'Undo')).toBeVisible();
 
-  // The server finishes a run only by running it: its circle dismisses it.
+  // The server finishes a run only by running it: its tile dismisses it.
   const run = row(page, 'suggestion-background');
   await button(run.locator('[data-suggestion-check]'), 'Dismiss').click();
   await expect(run).toHaveAttribute('data-suggestion-state', 'dismissed');
@@ -594,12 +594,56 @@ test('a row’s circle marks done what one press finishes, and dismisses what it
       'Dismiss'
     )
   ).toBeVisible();
-  // A run under way and a routine idea, which can't come back, have none.
+  // A run under way and a routine idea, which can't come back, keep the tile
+  // and have nothing to press on it.
   for (const id of ['suggestion-running', 'suggestion-routine']) {
-    await expect(
-      row(page, id).locator('[data-suggestion-check]').getByRole('button')
-    ).toHaveCount(0);
+    const check = row(page, id).locator('[data-suggestion-check]');
+    await expect(check.locator('[data-suggestion-tile]')).toBeVisible();
+    await expect(check.getByRole('button')).toHaveCount(0);
   }
+});
+
+test('a waiting row’s tile shows its glyph, and what a press does once it is pointed at or focused', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const review = row(page, 'suggestion-review');
+  const tile = review.locator('[data-suggestion-check-action]');
+  const glyph = tile.locator('[data-suggestion-tile-glyph]');
+  const does = tile.locator('[data-suggestion-tile-does]');
+  await expect(glyph).toBeVisible();
+  await expect(does).toBeHidden();
+
+  await tile.hover();
+  await expect(glyph).toBeHidden();
+  await expect(does).toBeVisible();
+
+  // The keyboard reaches it the same way.
+  await page.mouse.move(0, 0);
+  await expect(does).toBeHidden();
+  await review.locator('[data-suggestion-press]').focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(tile).toBeFocused();
+  await expect(does).toBeVisible();
+});
+
+test('a row’s agent line is a strip tucked under its card, narrower than it', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const run = row(page, 'suggestion-background');
+  const card = await run.locator('[data-suggestion-card]').boundingBox();
+  const line = await agentLine(run).boundingBox();
+  if (!card || !line) throw new Error('the row has no card or agent line');
+
+  expect(line.x).toBeGreaterThan(card.x);
+  expect(line.x + line.width).toBeLessThan(card.x + card.width);
+  // Its top edge is behind the card, so the two read as one piece.
+  expect(line.y).toBeLessThan(card.y + card.height);
+  expect(line.y + line.height).toBeGreaterThan(card.y + card.height);
+  // The card covers it: the line's text and button are below the card.
+  await onLine(run, 'Run');
+  await expect(requests(page)).toContainText('accept suggestion-background');
 });
 
 test('pressing a row’s agent line opens its dialog: what it does, what it sends, what it is about, and its actions', async ({
@@ -1326,7 +1370,7 @@ test('marking done or dismissing from the keyboard leaves focus on Undo', async 
   page,
 }) => {
   await page.goto('/');
-  // From the row's circle, which leaves the row with what it did.
+  // From the row's tile, which leaves the row with what it did.
   const review = row(page, 'suggestion-review');
   await button(review.locator('[data-suggestion-check]'), 'Mark done').press(
     'Enter'
