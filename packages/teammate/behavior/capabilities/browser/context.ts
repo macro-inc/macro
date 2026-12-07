@@ -26,7 +26,7 @@ import type {
 } from '../../contracts.ts';
 import { useApproval } from '../approvals/context.ts';
 import { screenPorts } from '../screen/context.ts';
-import { behaviorSettingsPorts } from '../settings/context.ts';
+import { checkoutBehaviorSettings } from '../settings/context.ts';
 import {
   bridgeClient,
   bridgeHandler,
@@ -266,11 +266,7 @@ const makePorts = (base: Base): BrowserPorts => {
     }
   };
   // Read at each typing, so a changed setting holds from the next field on.
-  const behaviorSettings = behaviorSettingsPorts({
-    disk: base.disk,
-    root: base.config.root,
-    join: base.join,
-  });
+  const behaviorSettings = checkoutBehaviorSettings(base);
   const session = browserSession({
     endpoint: config.endpoint,
     downloads: config.downloads,

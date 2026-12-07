@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { maskSecrets, maskSecretsIn, maskSecretsInJson } from '../index.ts';
 
-// The table and the corpus are `crates/secret_masking`'s: the crate runs the
+// The table and the corpus are `crates/platform/auth/secret_masking`'s: the crate runs the
 // same corpus, so the Rust and TypeScript maskers agree case by case.
 const crate = join(
   import.meta.dir,
@@ -13,6 +13,8 @@ const crate = join(
   '..',
   '..',
   'crates',
+  'platform',
+  'auth',
   'secret_masking'
 );
 
@@ -49,19 +51,25 @@ test("every case of the crate's corpus masks as written", async () => {
   );
   for (const fixture of corpus) {
     const text = fixture.text.join('');
-    const masked = maskSecrets(text, {
+    const options = {
       label: fixture.label,
       known: (fixture.known ?? []).map(({ name, value }) => ({
         name,
         value: value.join(''),
       })),
-    });
+    };
+    const masked = maskSecrets(text, options);
     expect([fixture.name, masked]).toEqual([
       fixture.name,
       {
         value: fixture.expected?.join('') ?? text,
         count: fixture.count ?? 0,
       },
+    ]);
+    // Masked again, nothing more is.
+    expect([fixture.name, maskSecrets(masked.value, options)]).toEqual([
+      fixture.name,
+      { value: masked.value, count: 0 },
     ]);
   }
 });

@@ -1,6 +1,8 @@
 import { useEntryState } from '@app/components/app/split-layout/entry-state';
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
 import { CalendarComposerHostContext } from '@app/features/calendar/context/calendar-composer-host-context';
+import type { CalendarComposerPreview } from '@app/features/calendar/core/composer-preview';
+import type { ComposerRecovery } from '@app/features/calendar/core/composer-session';
 import { createCalendarComposerPinning } from '@app/features/calendar/primitives/create-calendar-composer-pinning';
 import { createCalendarComposerSession } from '@app/features/calendar/primitives/create-calendar-composer-session';
 import {
@@ -9,24 +11,62 @@ import {
 } from '@app/features/calendar/primitives/create-calendar-panel-state';
 import type { ComposerHeaderDrag } from '@app/features/calendar/primitives/create-composer-header-drag';
 import { createPinnedComposerSelection } from '@app/features/calendar/primitives/create-pinned-composer-selection';
+import type { CalendarEvent } from '@app/features/calendar/types';
 import { t } from '@app/lib/i18n';
 import { useBeforeLeave } from '@app/lib/split-router';
-import { TraceFlow } from '@app/observability/flow';
+import { beginInteraction, TraceFlow } from '@app/observability/flow';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createAutomaticReloadHold } from '@core/util/reloadForNewerBuild';
 import { confirmDialog } from '@ui';
 import {
+  type Accessor,
+  createEffect,
   createSignal,
   getOwner,
+  on,
   onCleanup,
   onMount,
   type ParentProps,
   Show,
 } from 'solid-js';
+import { useOpenEventComposer } from '../../components/use-open-event-composer';
 import { CalendarComposerSurface } from './CalendarComposerSurface';
 
+function RecoverComposer(props: { recovery?: ComposerRecovery }) {
+  const open = useOpenEventComposer();
+  const [handled, setHandled] = useEntryState<string | undefined>(
+    'calendar.composerRecovery',
+    { default: undefined }
+  );
+  createEffect(
+    on(
+      () => props.recovery,
+      (recovery) => {
+        if (!recovery || recovery.id === handled()) return;
+        const interaction = beginInteraction('calendar.composer.recover');
+        try {
+          open(
+            {
+              initialValues: recovery.initialValues,
+              initialMetadata: recovery.initialMetadata,
+              initialError: recovery.error,
+            },
+            (opened) => {
+              if (opened) setHandled(recovery.id);
+            }
+          );
+        } finally {
+          interaction.end();
+        }
+      }
+    )
+  );
+  return null;
+}
 /** Calendar-owned placement and dismissal; the editor survives grid and pin changes. */
-export function CalendarComposerHost(props: ParentProps) {
+export function CalendarComposerHost(
+  props: ParentProps<{ recovery?: ComposerRecovery }>
+) {
   const owner = getOwner();
   const [boundary, setBoundary] = createSignal<HTMLElement>();
   const [dock, setDock] = createSignal<HTMLElement>();
@@ -36,7 +76,7 @@ export function CalendarComposerHost(props: ParentProps) {
       confirmDialog(
         {
           title: t('calendar.discardTitle'),
-          body: t('calendar.discardBody'),
+
           confirmLabel: t('calendar.discard'),
           cancelLabel: t('calendar.keepEditing'),
           tone: 'danger',
@@ -44,6 +84,11 @@ export function CalendarComposerHost(props: ParentProps) {
         { owner }
       ),
   });
+  const [preview, setPreview] = createSignal<{
+    owner: symbol;
+    read: Accessor<CalendarComposerPreview | undefined>;
+    event?: CalendarEvent;
+  }>();
   const pinning = createCalendarComposerPinning({
     boundary,
     requested: () => sessions.state.pinned,
@@ -93,6 +138,13 @@ export function CalendarComposerHost(props: ParentProps) {
     <CalendarComposerHostContext.Provider
       value={{
         sessions,
+        previewOwner: () => preview()?.owner,
+        preview: () => preview()?.read(),
+        previewEvent: () => preview()?.event,
+        bindPreview: (owner, read, event) => {
+          if (read) setPreview({ owner, read, event });
+          else if (preview()?.owner === owner) setPreview(undefined);
+        },
         canPinComposer: pinning.canPin,
         composerPinned: pinning.pinned,
         boundary,
@@ -115,6 +167,7 @@ export function CalendarComposerHost(props: ParentProps) {
           }),
       }}
     >
+      <RecoverComposer recovery={props.recovery} />
       <div
         ref={setBoundary}
         data-calendar-composer-host=""

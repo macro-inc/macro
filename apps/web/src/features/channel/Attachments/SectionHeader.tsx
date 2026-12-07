@@ -1,4 +1,3 @@
-import Spinner from '@icon/system/bold/spinner-gap-bold.svg?component-solid';
 import { Button, cn, Panel } from '@ui';
 import { type Accessor, type JSX, Show } from 'solid-js';
 
@@ -44,19 +43,9 @@ export function LoadMoreButton(props: {
       size="xs"
       class="justify-self-center mt-2 bg-surface"
       onClick={() => props.onLoadMore()}
-      disabled={props.isFetching()}
+      loading={props.isFetching()}
     >
-      <Show
-        when={!props.isFetching()}
-        fallback={
-          <>
-            <Spinner class="size-3.5 animate-spin" />
-            Loading...
-          </>
-        }
-      >
-        Load More
-      </Show>
+      Load More
     </Button>
   );
 }

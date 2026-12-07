@@ -229,11 +229,7 @@ off; its own choice is kept for when recording comes back on. A failed save
 puts the switch back and shows a toast. See
 [call recording settings](calls.md#call-recording-settings) and
 [recording consent](calls.md#recording-consent) for what each choice does to
-a call. The backend-free desktop/phone regression, light and dark, also covers
-a participant joining (the consent notice's Join and Disconnect, the Recording pill, and
-no notice or pill when the call doesn't ask or isn't recorded):
-`bunx playwright test --config src/features/call-settings/browser-test/playwright.config.ts`
-(`CALL_SETTINGS_SCREENSHOT_DIR` saves its screenshots).
+a call.
 
 ### Team membership
 
@@ -273,7 +269,7 @@ stops working and a new one is copied) and **Turn off**, each behind a
 confirmation. Anyone who may invite can copy the
 link or create the first one. Below it, **Invite by email** sends invitations
 as before. Existing agent accounts are still invited with
-`team.invite(email, { agent: true })` (see [agent accounts](login.md#agent-accounts)). Each email says what joining gives: **Pro is included** when joining
+`team.invite(email, { agent: true })` (see [agent accounts](login.md#agent-accounts)); an agent account joins on an included seat, never billed, and Billing's seat summary leaves it out. Each email says what joining gives: **Pro is included** when joining
 grants a Pro seat (an enterprise team, or one with a subscription), otherwise
 **Free to join**. Examples: [desktop](media/team-invite-email/desktop.png) and
 [mobile](media/team-invite-email/mobile.png).
@@ -476,11 +472,8 @@ Settings → Runtimes, or teammates' machines; its computer setup offers no
 **Chat with <agent>** or **Add another agent**; and the API refuses saving an agent or
 opening a session on it (409). The DM banner still reads it
 from the full `/harnesses` list. On phones the creator is a page under the
-header (the floating New button stands down while it shows), the confirmations are sheets and rows stay touch rows. Backend-free
-check (the creator, the new agent's DM setup panel, Members row,
-notifications, and the DM banner):
-`bunx playwright test --config src/features/settings/browser-test/team-agents/playwright.config.ts`
-from `apps/web` (desktop 1440 and phone 390).
+header (the floating New button stands down while it shows), the confirmations
+are sheets and rows stay touch rows.
 
 Under **Team → Members** (**Invite settings**), owners/admins can turn
 **Auto-join on domain** off and can restrict invitations to admins with
@@ -652,10 +645,7 @@ over-the-air bundle: **Check for updates**, **Retry**, **Download**,
 **Download anyway** (off Wi-Fi), **Update** or **Reload**. In the desktop app
 it is **Desktop app update** (above), shown only on release builds. The PostHog
 flag `disable-auto-update-ui` hides **Bundle date** and the mobile **Updates**
-section. Check the page over mocked native commands at desktop and phone
-widths with
-`bunx playwright test --config src/features/settings/browser-test/native-app/playwright.config.ts`
-from `apps/web`.
+section.
 
 The sidebar rail's **Downloads** button (a plain download glyph drawn like Help
 and Settings, unlike the update button's accent badge) opens this page; Shift-click
@@ -665,8 +655,12 @@ desktop app, which is already installed and keeps the page in Settings only.
 Search checks individual setting titles and keywords, tolerates common typos,
 and shows the parent page below each control result. Selecting a result opens
 that page, scrolls to its section or row, and briefly highlights it. Each
-built-in integration is a result that highlights its Integrations row. Try
-`singature`, `email digest`, `calendar color`, `granola`, or `cursor`. Arrow Down from search
+built-in integration is a result that highlights its Integrations row. Every
+row of Settings → Calendar is a result, found by its English words in any
+interface language, its row carrying an English `target` because its label is
+translated; its time zone rows and Team sharing are listed only while their flags
+are on. Try `singature`, `email digest`, `calendar color`, `time zone`, `busy`,
+`granola`, or `cursor`. Arrow Down from search
 focuses the first result; Tab moves through controls normally. Escape in the
 search field clears the query. Clearing search restores the grouped navigation. Keyboard shortcuts are listed
 by category with the action on the left and keys on the right; expand **Keyboard

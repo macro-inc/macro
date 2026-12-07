@@ -1,13 +1,13 @@
 # Calendar
 
-Grids/composer. Route: `../calendar-view/`; legacy: `../block-calendar/`.
+Route: `../calendar-view/`; legacy: `../block-calendar/`.
 
 ## Start here
 
 - `context/calendar-navigation-context.tsx` + `core/page-range.ts`: ranges and
   navigation; `hooks/use-calendar-occurrence-data.ts`: occurrence reads.
-- `primitives/create-calendar-composer.ts` + `components/composer/parts/`: one
-  composer model for desktop, agent and phone.
+- `primitives/create-calendar-composer.ts` + `components/composer/rows/`: composer.
+- `components/call/` + `core/calendar-call.ts`: call rows.
 
 ## Gotchas
 
@@ -41,7 +41,7 @@ Grids/composer. Route: `../calendar-view/`; legacy: `../block-calendar/`.
   bottom bar floats over the column's end.
 - Seed async defaults only into untouched drafts. Calendar/Settings use interface
   language (`utils/time-format.ts`); `inEnglishWhen`/`InEnglish`, `formatDuration`
-  without labels, and `formatClockTime` without locale (incl. `time-options.ts`) stay English.
+  with `english`, and `formatClockTime` without locale (incl. `time-options.ts`) stay English.
 
 ## Checks (from `apps/web`)
 

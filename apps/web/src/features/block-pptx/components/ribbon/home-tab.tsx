@@ -16,6 +16,7 @@ import ArrowLineDown from '@icon/system/regular/arrow-line-down.svg';
 import ArrowLineUp from '@icon/system/regular/arrow-line-up.svg';
 import ArrowUp from '@icon/system/regular/arrow-up.svg';
 import ArrowsHorizontal from '@icon/system/regular/arrows-horizontal.svg';
+import ArrowsLeftRight from '@icon/system/regular/arrows-left-right.svg';
 import ArrowsVertical from '@icon/system/regular/arrows-vertical.svg';
 import ClipboardIcon from '@icon/system/regular/clipboard.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
@@ -24,6 +25,7 @@ import Eraser from '@icon/system/regular/eraser.svg';
 import FlipHorizontal from '@icon/system/regular/flip-horizontal.svg';
 import FlipVertical from '@icon/system/regular/flip-vertical.svg';
 import Highlighter from '@icon/system/regular/highlighter.svg';
+import LayoutIcon from '@icon/system/regular/layout.svg';
 import ListBullets from '@icon/system/regular/list-bullets.svg';
 import ListNumbers from '@icon/system/regular/list-numbers.svg';
 import MagnifyingGlass from '@icon/system/regular/magnifying-glass.svg';
@@ -49,7 +51,7 @@ import TextSubscript from '@icon/system/regular/text-subscript.svg';
 import TextSuperscript from '@icon/system/regular/text-superscript.svg';
 import TextUnderline from '@icon/system/regular/text-underline.svg';
 import Trash from '@icon/system/regular/trash.svg';
-import { For, type JSX, Show } from 'solid-js';
+import { createSignal, For, type JSX, Show } from 'solid-js';
 import { CHARACTER_SPACINGS } from '../../core/formatting';
 import { swatchCss } from '../../core/palette';
 import type { AlignMode } from '../../core/selection';
@@ -59,13 +61,20 @@ import {
   NumberField,
   PopoverItem,
   PopoverLabel,
+  PopoverSeparator,
   RibbonButton,
   RibbonGroup,
+  RibbonLargeButton,
   RibbonPopover,
+  RibbonRow,
+  RibbonSplitButton,
+  RibbonStack,
   RibbonTextButton,
 } from './controls';
 import { SectionMenu } from './deck-setup-controls';
-import { FontPicker, FontSizePicker } from './font-controls';
+import { FlyoutItem } from './effects-menu';
+import { FontSizePicker } from './font-controls';
+import { FontPicker } from './font-picker';
 import { useRibbon } from './ribbon';
 import { ShapeGallery } from './shape-gallery';
 import { TextDirectionMenu } from './text-direction';
@@ -92,7 +101,7 @@ const NUMBERING: { scheme: string; label: string; sample: string }[] = [
 
 const LINE_SPACINGS = [1, 1.15, 1.5, 2, 2.5, 3];
 
-/** Arrange menu: order, group, align, rotate. Shared with Shape Format. */
+/** Arrange menu: order, group, and Align and Rotate submenus. Shared with Shape Format. */
 export function ArrangeMenu(props: { close: () => void }) {
   const env = useRibbon();
   const c = env.commands;
@@ -119,12 +128,25 @@ export function ArrangeMenu(props: { close: () => void }) {
       icon: <AlignCenterVertical />,
     },
   ];
+  // Align and Rotate open beside the menu, as in PowerPoint; another row
+  // under the pointer closes them.
+  const [flyout, setFlyout] = createSignal<string | null>(null);
   return (
-    <div class="flex w-56 flex-col">
+    <div
+      class="flex min-w-56 flex-col"
+      onPointerOver={(e) => {
+        if (
+          e.target instanceof Element &&
+          !e.target.closest('[data-flyout-item]')
+        )
+          setFlyout(null);
+      }}
+    >
       <PopoverItem
         label="Selection Pane…"
         icon={<Stack />}
         hint="⌥F10"
+        checkbox
         active={env.selectionPane.open()}
         testId="pptx-selection-pane-toggle"
         onClick={run(env.selectionPane.toggle)}
@@ -174,44 +196,65 @@ export function ArrangeMenu(props: { close: () => void }) {
         onClick={run(() => c.ungroup())}
       />
       <PopoverLabel>Position objects</PopoverLabel>
-      <For each={alignItems}>
-        {(item) => (
-          <PopoverItem
-            label={item.label}
-            icon={item.icon}
-            disabled={
-              item.mode.startsWith('distribute')
-                ? count() < 3 && count() !== 1
-                : count() === 0
-            }
-            onClick={run(() => c.alignShapes(item.mode))}
-          />
+      <FlyoutItem
+        id="align"
+        label="Align"
+        icon={<AlignLeft />}
+        testId="pptx-arrange-align"
+        open={flyout}
+        setOpen={setFlyout}
+        disabled={count() === 0}
+        content={() => (
+          <div class="flex min-w-48 flex-col" role="menu" aria-label="Align">
+            <For each={alignItems}>
+              {(item) => (
+                <PopoverItem
+                  label={item.label}
+                  icon={item.icon}
+                  disabled={
+                    item.mode.startsWith('distribute')
+                      ? count() < 3 && count() !== 1
+                      : count() === 0
+                  }
+                  onClick={run(() => c.alignShapes(item.mode))}
+                />
+              )}
+            </For>
+          </div>
         )}
-      </For>
-      <PopoverLabel>Rotate</PopoverLabel>
-      <PopoverItem
-        label="Rotate right 90°"
-        disabled={count() === 0}
+      />
+      <FlyoutItem
+        id="rotate"
+        label="Rotate"
         icon={<ArrowClockwise />}
-        onClick={run(() => c.rotate('right90'))}
-      />
-      <PopoverItem
-        label="Rotate left 90°"
+        testId="pptx-arrange-rotate"
+        open={flyout}
+        setOpen={setFlyout}
         disabled={count() === 0}
-        icon={<ArrowCounterClockwise />}
-        onClick={run(() => c.rotate('left90'))}
-      />
-      <PopoverItem
-        label="Flip vertical"
-        disabled={count() === 0}
-        icon={<FlipVertical />}
-        onClick={run(() => c.rotate('flipV'))}
-      />
-      <PopoverItem
-        label="Flip horizontal"
-        disabled={count() === 0}
-        icon={<FlipHorizontal />}
-        onClick={run(() => c.rotate('flipH'))}
+        content={() => (
+          <div class="flex min-w-48 flex-col" role="menu" aria-label="Rotate">
+            <PopoverItem
+              label="Rotate right 90°"
+              icon={<ArrowClockwise />}
+              onClick={run(() => c.rotate('right90'))}
+            />
+            <PopoverItem
+              label="Rotate left 90°"
+              icon={<ArrowCounterClockwise />}
+              onClick={run(() => c.rotate('left90'))}
+            />
+            <PopoverItem
+              label="Flip vertical"
+              icon={<FlipVertical />}
+              onClick={run(() => c.rotate('flipV'))}
+            />
+            <PopoverItem
+              label="Flip horizontal"
+              icon={<FlipHorizontal />}
+              onClick={run(() => c.rotate('flipH'))}
+            />
+          </div>
+        )}
       />
     </div>
   );
@@ -394,66 +437,81 @@ export function HomeTab() {
   const f = () => c.format();
   const text = () => c.textActive() && !env.readonly();
   const shapes = () => env.selection().length > 0 && !env.readonly();
+  /** The line spacing of every paragraph formatted, when they agree. */
+  const lineSpacing = () => {
+    const edited = c.editedParagraphs();
+    const values = env
+      .selection()
+      .flatMap((shape) =>
+        (shape.paragraphs ?? [])
+          .filter((_, i) => !edited || (i >= edited[0] && i <= edited[1]))
+          .map((p) => p.format?.lineSpacing)
+      );
+    const first = values[0];
+    return values.every((v) => v === first) ? first : undefined;
+  };
   const ro = () => env.readonly();
   const colors = () => env.deck()?.themeColors ?? [];
   return (
     <>
-      <RibbonGroup label="Clipboard">
-        <RibbonButton
-          aria-label="Paste"
+      <RibbonGroup label="Clipboard" icon={<ClipboardIcon />}>
+        <RibbonLargeButton
+          label="Paste"
+          icon={<ClipboardIcon />}
           tooltip="Paste (⌘V)"
           disabled={ro()}
           onClick={env.paste}
-        >
-          <ClipboardIcon />
-        </RibbonButton>
-        <RibbonButton
-          aria-label="Cut"
-          tooltip="Cut (⌘X)"
-          disabled={ro()}
-          onClick={env.cut}
-        >
-          <Scissors />
-        </RibbonButton>
-        <RibbonButton aria-label="Copy" tooltip="Copy (⌘C)" onClick={env.copy}>
-          <CopyIcon />
-        </RibbonButton>
-        <RibbonButton
-          aria-label="Format Painter"
-          tooltip="Format Painter: click to paint once, double-click to keep painting (⇧⌘C / ⇧⌘V)"
-          disabled={ro() || env.selection().length === 0}
-          aria-pressed={env.formatPainter.active()}
-          data-testid="pptx-format-painter"
-          onClick={() => {
-            if (env.formatPainter.active()) env.formatPainter.cancel();
-            else fireAndForget(env.formatPainter.arm(false), 'pptx-editor');
-          }}
-          onDblClick={() =>
-            fireAndForget(env.formatPainter.arm(true), 'pptx-editor')
-          }
-        >
-          <PaintBrush />
-        </RibbonButton>
+        />
+        <RibbonStack>
+          <RibbonTextButton
+            aria-label="Cut"
+            tooltip="Cut (⌘X)"
+            disabled={ro()}
+            onClick={env.cut}
+          >
+            <Scissors />
+            Cut
+          </RibbonTextButton>
+          <RibbonTextButton
+            aria-label="Copy"
+            tooltip="Copy (⌘C)"
+            onClick={env.copy}
+          >
+            <CopyIcon />
+            Copy
+          </RibbonTextButton>
+          <RibbonTextButton
+            aria-label="Format Painter"
+            tooltip="Format Painter: click to paint once, double-click to keep painting (⇧⌘C / ⇧⌘V)"
+            disabled={ro() || env.selection().length === 0}
+            aria-pressed={env.formatPainter.active()}
+            data-testid="pptx-format-painter"
+            onClick={() => {
+              if (env.formatPainter.active()) env.formatPainter.cancel();
+              else fireAndForget(env.formatPainter.arm(false), 'pptx-editor');
+            }}
+            onDblClick={() =>
+              fireAndForget(env.formatPainter.arm(true), 'pptx-editor')
+            }
+          >
+            <PaintBrush />
+            Format Painter
+          </RibbonTextButton>
+        </RibbonStack>
       </RibbonGroup>
-      <RibbonGroup label="Slides">
-        <RibbonTextButton
-          aria-label="New slide"
+      <RibbonGroup label="Slides" icon={<Plus />}>
+        <RibbonSplitButton
+          label="New slide"
+          icon={<Plus />}
           tooltip="New slide (⌘M)"
           disabled={ro()}
-          data-testid="pptx-new-slide"
+          testId="pptx-new-slide"
           onClick={() => fireAndForget(c.addSlide(), 'pptx-editor')}
-        >
-          <Plus />
-          New slide
-        </RibbonTextButton>
-        <RibbonPopover
-          label="New slide with layout"
-          icon={<span class="sr-only">Layouts</span>}
-          disabled={ro()}
-          testId="pptx-new-slide-layout"
+          menuLabel="New slide with layout"
+          menuTestId="pptx-new-slide-layout"
         >
           {(close) => (
-            <div class="flex max-h-[60vh] w-56 flex-col overflow-y-auto">
+            <div class="flex max-h-[60vh] min-w-56 flex-col overflow-y-auto">
               <PopoverLabel>Layouts</PopoverLabel>
               <For each={env.deck()?.layouts ?? []}>
                 {(layout) => (
@@ -468,423 +526,439 @@ export function HomeTab() {
               </For>
             </div>
           )}
-        </RibbonPopover>
-        <RibbonPopover
-          label="Layout"
-          icon={<span>Layout</span>}
-          disabled={ro()}
-        >
-          {(close) => (
-            <div class="flex max-h-[60vh] w-56 flex-col overflow-y-auto">
-              <For each={env.deck()?.layouts ?? []}>
-                {(layout) => (
-                  <PopoverItem
-                    label={layout.name}
-                    active={layout.name === env.slide()?.layout}
-                    onClick={() => {
-                      close();
-                      fireAndForget(c.setLayout(layout.name), 'pptx-editor');
-                    }}
-                  />
-                )}
-              </For>
-            </div>
-          )}
-        </RibbonPopover>
-        <SectionMenu />
-        <RibbonButton
-          aria-label="Duplicate slide"
-          tooltip="Duplicate slide"
-          disabled={ro()}
-          onClick={() => fireAndForget(c.duplicateSlide(), 'pptx-editor')}
-        >
-          <CopySimple />
-        </RibbonButton>
-        <RibbonButton
-          aria-label="Delete slide"
-          tooltip="Delete slide"
-          disabled={ro() || (env.deck()?.slides.length ?? 0) <= 1}
-          onClick={() => {
-            const s = env.slide();
-            if (s) fireAndForget(c.deleteSlides([s.id]), 'pptx-editor');
-          }}
-        >
-          <Trash />
-        </RibbonButton>
-      </RibbonGroup>
-      <RibbonGroup label="Font">
-        <FontPicker
-          value={text() ? f().font : undefined}
-          disabled={!text()}
-          recent={env.recentFonts()}
-          themeFonts={env.deck()?.themeFonts}
-          onPick={(font) => fireAndForget(c.setFont(font), 'pptx-editor')}
-        />
-        <FontSizePicker
-          value={text() ? f().size : undefined}
-          disabled={!text()}
-          onPick={(size) => fireAndForget(c.setFontSize(size), 'pptx-editor')}
-        />
-        <RibbonButton
-          aria-label="Increase font size"
-          tooltip="Increase font size (⇧⌘>)"
-          disabled={!text()}
-          onClick={() => fireAndForget(c.stepSize(1), 'pptx-editor')}
-        >
-          <span class="font-semibold text-[13px] leading-none">
-            A<sup>+</sup>
-          </span>
-        </RibbonButton>
-        <RibbonButton
-          aria-label="Decrease font size"
-          tooltip="Decrease font size (⇧⌘<)"
-          disabled={!text()}
-          onClick={() => fireAndForget(c.stepSize(-1), 'pptx-editor')}
-        >
-          <span class="font-semibold text-[11px] leading-none">
-            A<sup>−</sup>
-          </span>
-        </RibbonButton>
-        <RibbonButton
-          aria-label="Clear formatting"
-          tooltip="Clear all formatting"
-          disabled={!text()}
-          onClick={() => fireAndForget(c.clearFormatting(), 'pptx-editor')}
-        >
-          <Eraser />
-        </RibbonButton>
-        <RibbonButton
-          aria-label="Bold"
-          tooltip="Bold (⌘B)"
-          data-testid="pptx-bold"
-          disabled={!text()}
-          aria-pressed={text() && f().bold}
-          onClick={() => fireAndForget(c.toggle('bold'), 'pptx-editor')}
-        >
-          <TextB />
-        </RibbonButton>
-        <RibbonButton
-          aria-label="Italic"
-          tooltip="Italic (⌘I)"
-          disabled={!text()}
-          aria-pressed={text() && f().italic}
-          onClick={() => fireAndForget(c.toggle('italic'), 'pptx-editor')}
-        >
-          <TextItalic />
-        </RibbonButton>
-        <RibbonButton
-          aria-label="Underline"
-          tooltip="Underline (⌘U)"
-          disabled={!text()}
-          aria-pressed={text() && f().underline}
-          onClick={() => fireAndForget(c.toggle('underline'), 'pptx-editor')}
-        >
-          <TextUnderline />
-        </RibbonButton>
-        <RibbonButton
-          aria-label="Strikethrough"
-          tooltip="Strikethrough"
-          disabled={!text()}
-          aria-pressed={text() && f().strike}
-          onClick={() => fireAndForget(c.toggle('strike'), 'pptx-editor')}
-        >
-          <TextStrikethrough />
-        </RibbonButton>
-        <RibbonButton
-          aria-label="Superscript"
-          tooltip="Superscript (⇧⌘=)"
-          disabled={!text()}
-          aria-pressed={text() && (f().baseline ?? 0) > 0}
-          onClick={() =>
-            fireAndForget(c.toggleBaseline('super'), 'pptx-editor')
-          }
-        >
-          <TextSuperscript />
-        </RibbonButton>
-        <RibbonButton
-          aria-label="Subscript"
-          tooltip="Subscript (⌘=)"
-          disabled={!text()}
-          aria-pressed={text() && (f().baseline ?? 0) < 0}
-          onClick={() => fireAndForget(c.toggleBaseline('sub'), 'pptx-editor')}
-        >
-          <TextSubscript />
-        </RibbonButton>
-        <RibbonPopover
-          label="Text highlight color"
-          disabled={!text()}
-          icon={
-            <ColorBarIcon
-              icon={<Highlighter class="size-3.5" />}
-              color={f().highlight ?? '#FFFF00'}
-            />
-          }
-        >
-          {(close) => (
-            <ColorPicker
-              themeGrid={[]}
-              standard={env.standardColors}
-              noneLabel="No color"
-              onPick={(v) => {
-                close();
-                fireAndForget(c.setHighlight(v), 'pptx-editor');
-              }}
-            />
-          )}
-        </RibbonPopover>
-        <RibbonPopover
-          label="Font color"
-          testId="pptx-text-color"
-          disabled={!text()}
-          icon={
-            <ColorBarIcon
-              icon={<TextAa class="size-3.5" />}
-              color={swatchCss(f().color, colors()) ?? '#C00000'}
-            />
-          }
-        >
-          {(close) => (
-            <ColorPicker
-              themeGrid={env.themeGrid()}
-              standard={env.standardColors}
-              onPick={(v) => {
-                close();
-                if (v) fireAndForget(c.setTextColor(v), 'pptx-editor');
-              }}
-            />
-          )}
-        </RibbonPopover>
-        <RibbonPopover
-          label="Character spacing"
-          testId="pptx-char-spacing"
-          disabled={!text()}
-          icon={<ArrowsHorizontal class="size-3.5" />}
-        >
-          {(close) => (
-            <div class="flex w-48 flex-col">
-              <For each={CHARACTER_SPACINGS}>
-                {(s) => (
-                  <PopoverItem
-                    label={s.label}
-                    active={(f().spacing ?? 0) === s.value}
-                    testId={`pptx-char-spacing-${s.value}`}
-                    onClick={() => {
-                      close();
-                      fireAndForget(c.setCharSpacing(s.value), 'pptx-editor');
-                    }}
-                  />
-                )}
-              </For>
-              <div class="mt-1 flex items-center justify-between gap-2 border-edge-muted border-t px-2 pt-2 text-ink-muted text-xs">
-                More spacing
-                <NumberField
-                  label="Character spacing"
-                  unit="pt"
-                  value={f().spacing ?? 0}
-                  min={-100}
-                  max={400}
-                  step={0.5}
-                  precision={1}
-                  width="4.5rem"
-                  testId="pptx-char-spacing-custom"
-                  onCommit={(v) =>
-                    fireAndForget(c.setCharSpacing(v), 'pptx-editor')
-                  }
-                />
+        </RibbonSplitButton>
+        <RibbonStack>
+          <RibbonPopover
+            label="Layout"
+            text="Layout"
+            icon={<LayoutIcon />}
+            disabled={ro()}
+          >
+            {(close) => (
+              <div class="flex max-h-[60vh] min-w-56 flex-col overflow-y-auto">
+                <For each={env.deck()?.layouts ?? []}>
+                  {(layout) => (
+                    <PopoverItem
+                      label={layout.name}
+                      active={layout.name === env.slide()?.layout}
+                      onClick={() => {
+                        close();
+                        fireAndForget(c.setLayout(layout.name), 'pptx-editor');
+                      }}
+                    />
+                  )}
+                </For>
               </div>
-            </div>
-          )}
-        </RibbonPopover>
-      </RibbonGroup>
-      <RibbonGroup label="Paragraph">
-        <RibbonButton
-          aria-label="Bullets"
-          tooltip="Bullets"
-          disabled={!text()}
-          aria-pressed={text() && f().bullet}
-          onClick={() => fireAndForget(c.toggleBullets(), 'pptx-editor')}
-        >
-          <ListBullets />
-        </RibbonButton>
-        <RibbonPopover
-          label="Bullet styles"
-          icon={<span class="sr-only">Bullet styles</span>}
-          disabled={!text()}
-        >
-          {(close) => (
-            <div class="flex w-48 flex-col">
-              <PopoverItem
-                label="None"
-                onClick={() => {
-                  close();
-                  fireAndForget(c.setBullets({ kind: 'none' }), 'pptx-editor');
-                }}
-              />
-              <For each={BULLETS}>
-                {(b) => (
-                  <PopoverItem
-                    label={b.label}
-                    icon={<span class="text-sm">{b.char}</span>}
-                    onClick={() => {
-                      close();
-                      fireAndForget(
-                        c.setBullets({ kind: 'char', char: b.char }),
-                        'pptx-editor'
-                      );
-                    }}
-                  />
-                )}
-              </For>
-            </div>
-          )}
-        </RibbonPopover>
-        <RibbonButton
-          aria-label="Numbering"
-          tooltip="Numbering"
-          disabled={!text()}
-          onClick={() => fireAndForget(c.toggleNumbering(), 'pptx-editor')}
-        >
-          <ListNumbers />
-        </RibbonButton>
-        <RibbonPopover
-          label="Numbering styles"
-          icon={<span class="sr-only">Numbering styles</span>}
-          disabled={!text()}
-        >
-          {(close) => (
-            <div class="flex w-44 flex-col">
-              <For each={NUMBERING}>
-                {(n) => (
-                  <PopoverItem
-                    label={n.label}
-                    icon={<span class="text-[10px]">{n.sample}</span>}
-                    onClick={() => {
-                      close();
-                      fireAndForget(
-                        c.setBullets({
-                          kind: 'number',
-                          scheme: n.scheme,
-                          start: 1,
-                        }),
-                        'pptx-editor'
-                      );
-                    }}
-                  />
-                )}
-              </For>
-            </div>
-          )}
-        </RibbonPopover>
-        <RibbonButton
-          aria-label="Decrease list level"
-          tooltip="Decrease list level (⇧Tab)"
-          disabled={!text()}
-          onClick={() => fireAndForget(c.indent(-1), 'pptx-editor')}
-        >
-          <TextOutdent />
-        </RibbonButton>
-        <RibbonButton
-          aria-label="Increase list level"
-          tooltip="Increase list level (Tab)"
-          disabled={!text()}
-          onClick={() => fireAndForget(c.indent(1), 'pptx-editor')}
-        >
-          <TextIndent />
-        </RibbonButton>
-        <RibbonPopover
-          label="Line spacing"
-          icon={<ArrowsVertical class="size-3.5" />}
-          disabled={!text()}
-        >
-          {(close) => (
-            <div class="flex w-40 flex-col">
-              <For each={LINE_SPACINGS}>
-                {(n) => (
-                  <PopoverItem
-                    label={n.toFixed(n % 1 === 0 ? 1 : 2)}
-                    onClick={() => {
-                      close();
-                      fireAndForget(c.lineSpacing(n), 'pptx-editor');
-                    }}
-                  />
-                )}
-              </For>
-              <PopoverItem
-                label="Line spacing options…"
-                onClick={() => {
-                  close();
-                  env.openFormatPane('text');
-                }}
-              />
-            </div>
-          )}
-        </RibbonPopover>
-        <For
-          each={
-            [
-              ['left', 'Align left (⌘L)', TextAlignLeft],
-              ['center', 'Center (⌘E)', TextAlignCenter],
-              ['right', 'Align right (⌘R)', TextAlignRight],
-              ['justify', 'Justify (⌘J)', TextAlignJustify],
-            ] as const
-          }
-        >
-          {([value, label, Icon]) => (
+            )}
+          </RibbonPopover>
+          <SectionMenu />
+          <RibbonRow>
             <RibbonButton
-              aria-label={label.split(' (')[0]}
-              tooltip={label}
-              disabled={!text()}
-              aria-pressed={text() && f().align === value}
-              onClick={() => fireAndForget(c.align(value), 'pptx-editor')}
+              aria-label="Duplicate slide"
+              tooltip="Duplicate slide"
+              disabled={ro()}
+              onClick={() => fireAndForget(c.duplicateSlide(), 'pptx-editor')}
             >
-              <Icon />
+              <CopySimple />
             </RibbonButton>
-          )}
-        </For>
-        <RibbonPopover
-          label="Align text"
-          icon={<AlignCenterVertical class="size-3.5" />}
-          disabled={!text()}
-        >
-          {(close) => (
-            <div class="flex w-36 flex-col">
-              <For
-                each={
-                  [
-                    ['top', 'Top', AlignTop],
-                    ['middle', 'Middle', AlignCenterVertical],
-                    ['bottom', 'Bottom', AlignBottom],
-                  ] as const
-                }
+            <RibbonButton
+              aria-label="Delete slide"
+              tooltip="Delete slide"
+              disabled={ro() || (env.deck()?.slides.length ?? 0) <= 1}
+              onClick={() => {
+                const s = env.slide();
+                if (s) fireAndForget(c.deleteSlides([s.id]), 'pptx-editor');
+              }}
+            >
+              <Trash />
+            </RibbonButton>
+          </RibbonRow>
+        </RibbonStack>
+      </RibbonGroup>
+      <RibbonGroup
+        label="Font"
+        icon={<TextAa />}
+        launcher={() => env.openFormatPane('text')}
+      >
+        <RibbonStack>
+          <RibbonRow>
+            <FontPicker
+              source={env.fontSource}
+              value={text() ? f().font : undefined}
+              disabled={!text()}
+              themeFonts={env.deck()?.themeFonts}
+              onPick={(font) => fireAndForget(c.setFont(font), 'pptx-editor')}
+              onDismiss={env.refocus}
+            />
+            <FontSizePicker
+              value={text() ? f().size : undefined}
+              disabled={!text()}
+              onPick={(size, keepFocus) => c.setFontSize(size, keepFocus)}
+            />
+            <RibbonButton
+              aria-label="Increase font size"
+              tooltip="Increase font size (⇧⌘>)"
+              disabled={!text()}
+              onClick={() => fireAndForget(c.stepSize(1), 'pptx-editor')}
+            >
+              <span
+                aria-hidden="true"
+                class="font-semibold text-[13px] leading-none"
               >
-                {([anchor, label, Icon]) => (
+                A<sup>+</sup>
+              </span>
+            </RibbonButton>
+            <RibbonButton
+              aria-label="Decrease font size"
+              tooltip="Decrease font size (⇧⌘<)"
+              disabled={!text()}
+              onClick={() => fireAndForget(c.stepSize(-1), 'pptx-editor')}
+            >
+              <span
+                aria-hidden="true"
+                class="font-semibold text-[11px] leading-none"
+              >
+                A<sup>−</sup>
+              </span>
+            </RibbonButton>
+            <RibbonButton
+              aria-label="Clear formatting"
+              tooltip="Clear all formatting"
+              disabled={!text()}
+              onClick={() => fireAndForget(c.clearFormatting(), 'pptx-editor')}
+            >
+              <Eraser />
+            </RibbonButton>
+          </RibbonRow>
+          <RibbonRow>
+            <RibbonButton
+              aria-label="Bold"
+              tooltip="Bold (⌘B)"
+              data-testid="pptx-bold"
+              disabled={!text()}
+              aria-pressed={text() && f().bold}
+              onClick={() => fireAndForget(c.toggle('bold'), 'pptx-editor')}
+            >
+              <TextB />
+            </RibbonButton>
+            <RibbonButton
+              aria-label="Italic"
+              tooltip="Italic (⌘I)"
+              disabled={!text()}
+              aria-pressed={text() && f().italic}
+              onClick={() => fireAndForget(c.toggle('italic'), 'pptx-editor')}
+            >
+              <TextItalic />
+            </RibbonButton>
+            <RibbonButton
+              aria-label="Underline"
+              tooltip="Underline (⌘U)"
+              disabled={!text()}
+              aria-pressed={text() && f().underline}
+              onClick={() =>
+                fireAndForget(c.toggle('underline'), 'pptx-editor')
+              }
+            >
+              <TextUnderline />
+            </RibbonButton>
+            <RibbonButton
+              aria-label="Strikethrough"
+              tooltip="Strikethrough"
+              disabled={!text()}
+              aria-pressed={text() && f().strike}
+              onClick={() => fireAndForget(c.toggle('strike'), 'pptx-editor')}
+            >
+              <TextStrikethrough />
+            </RibbonButton>
+            <RibbonButton
+              aria-label="Superscript"
+              tooltip="Superscript (⇧⌘=)"
+              disabled={!text()}
+              aria-pressed={text() && (f().baseline ?? 0) > 0}
+              onClick={() =>
+                fireAndForget(c.toggleBaseline('super'), 'pptx-editor')
+              }
+            >
+              <TextSuperscript />
+            </RibbonButton>
+            <RibbonButton
+              aria-label="Subscript"
+              tooltip="Subscript (⌘=)"
+              disabled={!text()}
+              aria-pressed={text() && (f().baseline ?? 0) < 0}
+              onClick={() =>
+                fireAndForget(c.toggleBaseline('sub'), 'pptx-editor')
+              }
+            >
+              <TextSubscript />
+            </RibbonButton>
+            <RibbonPopover
+              label="Text highlight color"
+              disabled={!text()}
+              icon={
+                <ColorBarIcon
+                  icon={<Highlighter class="size-3.5" />}
+                  color={f().highlight ?? '#FFFF00'}
+                />
+              }
+            >
+              {(close) => (
+                <ColorPicker
+                  themeGrid={[]}
+                  standard={env.standardColors}
+                  noneLabel="No color"
+                  onPick={(v) => {
+                    close();
+                    fireAndForget(c.setHighlight(v), 'pptx-editor');
+                  }}
+                />
+              )}
+            </RibbonPopover>
+            <RibbonPopover
+              label="Font color"
+              testId="pptx-text-color"
+              disabled={!text()}
+              icon={
+                <ColorBarIcon
+                  icon={<TextAa class="size-3.5" />}
+                  color={swatchCss(f().color, colors()) ?? '#C00000'}
+                />
+              }
+            >
+              {(close) => (
+                <ColorPicker
+                  themeGrid={env.themeGrid()}
+                  standard={env.standardColors}
+                  onPick={(v) => {
+                    close();
+                    if (v) fireAndForget(c.setTextColor(v), 'pptx-editor');
+                  }}
+                />
+              )}
+            </RibbonPopover>
+            <CharacterSpacingMenu
+              value={f().spacing ?? 0}
+              disabled={!text()}
+              onPick={(v) => fireAndForget(c.setCharSpacing(v), 'pptx-editor')}
+            />
+          </RibbonRow>
+        </RibbonStack>
+      </RibbonGroup>
+      <RibbonGroup
+        label="Paragraph"
+        icon={<TextAlignLeft />}
+        launcher={() => env.openFormatPane('text')}
+      >
+        <RibbonStack>
+          <RibbonRow>
+            <RibbonButton
+              aria-label="Bullets"
+              tooltip="Bullets"
+              disabled={!text()}
+              aria-pressed={text() && f().bullet}
+              onClick={() => fireAndForget(c.toggleBullets(), 'pptx-editor')}
+            >
+              <ListBullets />
+            </RibbonButton>
+            <RibbonPopover
+              label="Bullet styles"
+              icon={<span class="sr-only">Bullet styles</span>}
+              disabled={!text()}
+            >
+              {(close) => (
+                <div class="flex min-w-48 flex-col">
                   <PopoverItem
-                    label={label}
-                    icon={<Icon />}
+                    label="None"
+                    // An empty icon keeps the label in line with the styles'.
+                    icon={<span />}
                     onClick={() => {
                       close();
-                      fireAndForget(c.body({ anchor }), 'pptx-editor');
+                      fireAndForget(
+                        c.setBullets({ kind: 'none' }),
+                        'pptx-editor'
+                      );
                     }}
                   />
-                )}
-              </For>
-            </div>
-          )}
-        </RibbonPopover>
-        <TextDirectionMenu
-          current={c.textDirection()}
-          disabled={!text()}
-          testId="pptx-text-direction"
-          onPick={(direction) =>
-            fireAndForget(c.setTextDirection(direction), 'pptx-editor')
-          }
-          onMore={() => env.openFormatPane('text')}
-        />
+                  <For each={BULLETS}>
+                    {(b) => (
+                      <PopoverItem
+                        label={b.label}
+                        icon={<span class="text-sm">{b.char}</span>}
+                        onClick={() => {
+                          close();
+                          fireAndForget(
+                            c.setBullets({ kind: 'char', char: b.char }),
+                            'pptx-editor'
+                          );
+                        }}
+                      />
+                    )}
+                  </For>
+                </div>
+              )}
+            </RibbonPopover>
+            <RibbonButton
+              aria-label="Numbering"
+              tooltip="Numbering"
+              disabled={!text()}
+              onClick={() => fireAndForget(c.toggleNumbering(), 'pptx-editor')}
+            >
+              <ListNumbers />
+            </RibbonButton>
+            <RibbonPopover
+              label="Numbering styles"
+              icon={<span class="sr-only">Numbering styles</span>}
+              disabled={!text()}
+            >
+              {(close) => (
+                <div class="flex min-w-44 flex-col">
+                  <For each={NUMBERING}>
+                    {(n) => (
+                      <PopoverItem
+                        label={n.label}
+                        icon={<span class="text-[10px]">{n.sample}</span>}
+                        onClick={() => {
+                          close();
+                          fireAndForget(
+                            c.setBullets({
+                              kind: 'number',
+                              scheme: n.scheme,
+                              start: 1,
+                            }),
+                            'pptx-editor'
+                          );
+                        }}
+                      />
+                    )}
+                  </For>
+                </div>
+              )}
+            </RibbonPopover>
+            <RibbonButton
+              aria-label="Decrease list level"
+              tooltip="Decrease list level (⇧Tab)"
+              disabled={!text()}
+              onClick={() => fireAndForget(c.indent(-1), 'pptx-editor')}
+            >
+              <TextOutdent />
+            </RibbonButton>
+            <RibbonButton
+              aria-label="Increase list level"
+              tooltip="Increase list level (Tab)"
+              disabled={!text()}
+              onClick={() => fireAndForget(c.indent(1), 'pptx-editor')}
+            >
+              <TextIndent />
+            </RibbonButton>
+            <RibbonPopover
+              label="Line spacing"
+              icon={<ArrowsVertical class="size-3.5" />}
+              disabled={!text()}
+            >
+              {(close) => (
+                <div class="flex min-w-40 flex-col">
+                  <For each={LINE_SPACINGS}>
+                    {(n) => (
+                      <PopoverItem
+                        // As PowerPoint lists them: 1.0, 1.15, 1.5.
+                        label={n % 1 === 0 ? n.toFixed(1) : String(n)}
+                        active={
+                          Math.abs((lineSpacing() ?? Number.NaN) - n) < 0.005
+                        }
+                        onClick={() => {
+                          close();
+                          fireAndForget(c.lineSpacing(n), 'pptx-editor');
+                        }}
+                      />
+                    )}
+                  </For>
+                  <PopoverSeparator />
+                  <PopoverItem
+                    label="Line spacing options…"
+                    onClick={() => {
+                      close();
+                      env.openFormatPane('text');
+                    }}
+                  />
+                </div>
+              )}
+            </RibbonPopover>
+          </RibbonRow>
+          <RibbonRow>
+            <For
+              each={
+                [
+                  ['left', 'Align left (⌘L)', TextAlignLeft],
+                  ['center', 'Center (⌘E)', TextAlignCenter],
+                  ['right', 'Align right (⌘R)', TextAlignRight],
+                  ['justify', 'Justify (⌘J)', TextAlignJustify],
+                ] as const
+              }
+            >
+              {([value, label, Icon]) => (
+                <RibbonButton
+                  aria-label={label.split(' (')[0]}
+                  tooltip={label}
+                  disabled={!text()}
+                  aria-pressed={text() && f().align === value}
+                  onClick={() => fireAndForget(c.align(value), 'pptx-editor')}
+                >
+                  <Icon />
+                </RibbonButton>
+              )}
+            </For>
+            <RibbonPopover
+              label="Align text"
+              icon={<AlignCenterVertical class="size-3.5" />}
+              disabled={!text()}
+            >
+              {(close) => (
+                <div class="flex min-w-36 flex-col">
+                  <For
+                    each={
+                      [
+                        ['top', 'Top', AlignTop],
+                        ['middle', 'Middle', AlignCenterVertical],
+                        ['bottom', 'Bottom', AlignBottom],
+                      ] as const
+                    }
+                  >
+                    {([anchor, label, Icon]) => (
+                      <PopoverItem
+                        label={label}
+                        icon={<Icon />}
+                        onClick={() => {
+                          close();
+                          fireAndForget(c.body({ anchor }), 'pptx-editor');
+                        }}
+                      />
+                    )}
+                  </For>
+                </div>
+              )}
+            </RibbonPopover>
+            <TextDirectionMenu
+              current={c.textDirection()}
+              disabled={!text()}
+              testId="pptx-text-direction"
+              onPick={(direction) =>
+                fireAndForget(c.setTextDirection(direction), 'pptx-editor')
+              }
+              onMore={() => env.openFormatPane('text')}
+            />
+          </RibbonRow>
+        </RibbonStack>
       </RibbonGroup>
-      <RibbonGroup label="Drawing">
+      <RibbonGroup
+        label="Drawing"
+        icon={<ShapesIcon />}
+        launcher={() => env.openFormatPane('shape')}
+      >
         <RibbonPopover
           label="Shapes"
-          icon={<ShapesIcon class="size-3.5" />}
+          text="Shapes"
+          large
+          icon={<ShapesIcon />}
           disabled={ro()}
           testId="pptx-insert-shape"
         >
@@ -900,52 +974,131 @@ export function HomeTab() {
         </RibbonPopover>
         <RibbonPopover
           label="Arrange"
-          icon={<Stack class="size-3.5" />}
+          // Align and Rotate open beside the menu.
+          class="overflow-visible"
+          text="Arrange"
+          large
+          icon={<Stack />}
           testId="pptx-arrange"
         >
           {(close) => <ArrangeMenu close={close} />}
         </RibbonPopover>
-        <RibbonPopover
-          label="Shape fill"
-          icon={<PaintBucket class="size-3.5" />}
-          disabled={!shapes()}
-          testId="pptx-fill"
-        >
-          {(close) => <FillMenu close={close} />}
-        </RibbonPopover>
-        <RibbonPopover
-          label="Shape outline"
-          icon={<PenNib class="size-3.5" />}
-          disabled={!shapes()}
-          testId="pptx-outline"
-        >
-          {(close) => <OutlineMenu close={close} />}
-        </RibbonPopover>
+        <RibbonStack>
+          <RibbonPopover
+            label="Shape fill"
+            text="Shape Fill"
+            icon={<PaintBucket />}
+            disabled={!shapes()}
+            testId="pptx-fill"
+          >
+            {(close) => <FillMenu close={close} />}
+          </RibbonPopover>
+          <RibbonPopover
+            label="Shape outline"
+            text="Shape Outline"
+            icon={<PenNib />}
+            disabled={!shapes()}
+            testId="pptx-outline"
+          >
+            {(close) => <OutlineMenu close={close} />}
+          </RibbonPopover>
+        </RibbonStack>
       </RibbonGroup>
-      <RibbonGroup label="Editing">
-        <RibbonButton
-          aria-label="Find"
-          tooltip="Find (⌘F)"
-          onClick={() => env.find(false)}
-        >
-          <MagnifyingGlass />
-        </RibbonButton>
-        <RibbonTextButton
-          aria-label="Replace"
-          tooltip="Replace (⌘H)"
-          disabled={ro()}
-          onClick={() => env.find(true)}
-        >
-          Replace
-        </RibbonTextButton>
-        <RibbonButton
-          aria-label="Select all"
-          tooltip="Select all (⌘A)"
-          onClick={() => c.selectAll()}
-        >
-          <SelectionAll />
-        </RibbonButton>
+      <RibbonGroup label="Editing" icon={<MagnifyingGlass />}>
+        <RibbonStack>
+          <RibbonTextButton
+            aria-label="Find"
+            tooltip="Find (⌘F)"
+            onClick={() => env.find(false)}
+          >
+            <MagnifyingGlass />
+            Find
+          </RibbonTextButton>
+          <RibbonTextButton
+            aria-label="Replace"
+            tooltip="Replace (⌘H)"
+            disabled={ro()}
+            onClick={() => env.find(true)}
+          >
+            <ArrowsLeftRight />
+            Replace
+          </RibbonTextButton>
+          <RibbonTextButton
+            aria-label="Select all"
+            tooltip="Select all (⌘A)"
+            onClick={() => c.selectAll()}
+          >
+            <SelectionAll />
+            Select All
+          </RibbonTextButton>
+        </RibbonStack>
       </RibbonGroup>
     </>
+  );
+}
+
+/**
+ * Home ▸ Character spacing, as in PowerPoint: the presets with a check on the
+ * current one, then Custom…, which shows an exact value in points.
+ */
+function CharacterSpacingMenu(props: {
+  value: number;
+  disabled: boolean;
+  onPick: (spacing: number) => void;
+}) {
+  const preset = () => CHARACTER_SPACINGS.some((s) => s.value === props.value);
+  return (
+    <RibbonPopover
+      label="Character spacing"
+      testId="pptx-char-spacing"
+      disabled={props.disabled}
+      icon={<ArrowsHorizontal class="size-4" />}
+    >
+      {(close) => {
+        // Per opening: the field shows for Custom…, or a value no preset has.
+        const [custom, setCustom] = createSignal(!preset());
+        return (
+          <div class="flex min-w-48 flex-col">
+            <For each={CHARACTER_SPACINGS}>
+              {(s) => (
+                <PopoverItem
+                  label={s.label}
+                  active={props.value === s.value}
+                  testId={`pptx-char-spacing-${s.value}`}
+                  onClick={() => {
+                    close();
+                    props.onPick(s.value);
+                  }}
+                />
+              )}
+            </For>
+            <PopoverSeparator />
+            <PopoverItem
+              label="Custom…"
+              active={!preset()}
+              testId="pptx-char-spacing-more"
+              onClick={() => setCustom(true)}
+            />
+            <Show when={custom()}>
+              <div class="flex items-center justify-between gap-3 py-1 pr-1 pl-8 text-ink-muted text-xs">
+                <span>Spacing</span>
+                <NumberField
+                  label="Character spacing"
+                  unit="pt"
+                  value={props.value}
+                  min={-100}
+                  max={400}
+                  step={0.5}
+                  precision={1}
+                  width="5rem"
+                  testId="pptx-char-spacing-custom"
+                  onCommit={props.onPick}
+                />
+              </div>
+            </Show>
+          </div>
+        );
+      }}
+    </RibbonPopover>
   );
 }

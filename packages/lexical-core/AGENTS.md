@@ -10,8 +10,7 @@ explicit unlinks and canvas text.
 - In `apps/web`: `bun run test --project lexical-core`.
 - Here: `bunx @biomejs/biome ci <changed-files>` (include untracked files).
 - Link changes: also `bun run test --project core linksPlugin.test.ts
-  StaticMarkdown.test.tsx` in `apps/web`, plus the browser check in
-  `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/`.
+  StaticMarkdown.test.tsx` in `apps/web`.
 
 ## Gotchas
 
@@ -27,8 +26,7 @@ explicit unlinks and canvas text.
 - A user mention needs only `userId`, a document mention only `documentId`
   (`documentName` is a cached label); `parseDateMentionBody` accepts JSON or a
   bare ISO date.
-- GitHub bodies go through `normalizeGithubMarkdown` first. `DetailsNode` is
-  registered only for read-only renderers; editors keep `<details>` as text.
+- GitHub bodies go through `normalizeGithubMarkdown` first. `DetailsNode` is registered only for read-only renderers; editors keep `<details>` as text.
 - Table cell sets keep chip entries matching the paragraph sets (export in
   `EXTERNAL_TRANSFORMERS` order), or tables drop chips.
 - `NodeReplacements` copies `ListNode` start when wrapping as `TaskListNode`, or
@@ -40,7 +38,7 @@ explicit unlinks and canvas text.
   menus; editors that opt in offer it themselves.
 - Notion database occurrences are counted per container across recursive
   imports, ignoring code, comments and escaped tags; both parsers read
-  `crates/import_notion/fixtures/database_occurrences.md`. Keep malformed and
+  `crates/importers/import_notion/fixtures/database_occurrences.md`. Keep malformed and
   external URLs, code and unmapped anchors intact.
 - Creation-time snapshots write explicit root pins as `pending:<definitionId>`;
   omit initial pins to keep the blank golden snapshot.

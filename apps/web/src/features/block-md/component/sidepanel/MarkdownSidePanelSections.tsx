@@ -4,6 +4,7 @@ import {
   EntityPropertiesSection,
   EntityTagsSection,
 } from '@app/features/property/side-panel/properties';
+import { t } from '@app/lib/i18n';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { SidePanel } from '@components/app/side-panel';
 import {
@@ -30,6 +31,7 @@ import { useAttachmentReferencesQuery } from '@queries/storage/attachment-refere
 import { useDocumentMetadataQuery } from '@queries/storage/document-metadata';
 import type { EntityType as PropertiesEntityType } from '@service-properties/generated/schemas/entityType';
 import { createCallback } from '@solid-primitives/rootless';
+import { Skeleton } from '@ui';
 import { createMemo, Show } from 'solid-js';
 import { useMarkdownDocument } from '../../context/markdown-document-context';
 import { createPinnedProperties } from '../../primitives/create-pinned-properties';
@@ -104,16 +106,23 @@ function DetailsSectionContent(props: { documentId: string }) {
   const metadata = createMemo(() => query.data);
 
   return (
-    <DetailsGrid
-      owner={() => metadata()?.owner}
-      folder={() => {
-        const id = metadata()?.projectId;
-        const name = metadata()?.projectName;
-        return id && name ? { id, name } : undefined;
-      }}
-      createdAt={() => metadata()?.createdAt}
-      updatedAt={() => metadata()?.updatedAt}
-    />
+    <Show
+      when={!query.isPending}
+      fallback={
+        <Skeleton.Section label={t('documentLoading.document')} count={3} />
+      }
+    >
+      <DetailsGrid
+        owner={() => metadata()?.owner}
+        folder={() => {
+          const id = metadata()?.projectId;
+          const name = metadata()?.projectName;
+          return id && name ? { id, name } : undefined;
+        }}
+        createdAt={() => metadata()?.createdAt}
+        updatedAt={() => metadata()?.updatedAt}
+      />
+    </Show>
   );
 }
 
@@ -217,21 +226,26 @@ function PropertiesSectionContent(props: {
   );
 }
 
-// Side-panel ordering: Status, Priority, Assignees pinned to the top so the
-// most-frequently scanned task properties always sit in the same place; the
-// remaining properties keep their incoming order below.
+// Put task dependencies immediately after Status, ahead of Due.
 const PINNED_ORDER: readonly string[] = [
   SYSTEM_PROPERTY_IDS.STATUS,
+  SYSTEM_PROPERTY_IDS.DEPENDS_ON,
+  SYSTEM_PROPERTY_IDS.BLOCKING,
+  SYSTEM_PROPERTY_IDS.DUE_DATE,
   SYSTEM_PROPERTY_IDS.PRIORITY,
   SYSTEM_PROPERTY_IDS.ASSIGNEES,
   SYSTEM_PROPERTY_IDS.PROJECT,
 ];
 
-// With start dates, Start Date sits right above the Due Date it begins.
 const PINNED_ORDER_WITH_DATES: readonly string[] = [
-  ...PINNED_ORDER,
+  SYSTEM_PROPERTY_IDS.STATUS,
+  SYSTEM_PROPERTY_IDS.DEPENDS_ON,
+  SYSTEM_PROPERTY_IDS.BLOCKING,
   SYSTEM_PROPERTY_IDS.START_DATE,
   SYSTEM_PROPERTY_IDS.DUE_DATE,
+  SYSTEM_PROPERTY_IDS.PRIORITY,
+  SYSTEM_PROPERTY_IDS.ASSIGNEES,
+  SYSTEM_PROPERTY_IDS.PROJECT,
 ];
 
 const TASK_ORDER: readonly string[] = [

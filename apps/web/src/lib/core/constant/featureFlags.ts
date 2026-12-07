@@ -170,7 +170,7 @@ export const enableAgentTeammates = defineFlag({
 /**
  * The teammate sidebar's People pane: who an agent teammate knows, read from
  * its computer through the harness for its owner. The harness checks the
- * same key (`crates/feature_flags`) and answers 404 when it is off.
+ * same key (`crates/platform/config/feature_flags`) and answers 404 when it is off.
  */
 export const enableTeammatePeople = defineFlag({
   key: 'enable-teammate-people',
@@ -919,18 +919,8 @@ export const enableAgentNotifications = defineFlag({
   default: LOCAL_ONLY || undefined,
 });
 
-// The unified notifications view: the /notifications route (redirects to Home
-// when off), the rail bell, its go-to hotkey, and the mobile dock bell's
-// target. PostHog-gated with a dev-mode default; override with
-// VITE_ENABLE_UNIFIED_NOTIFICATIONS.
-export const enableUnifiedNotifications = defineFlag({
-  key: 'enable-unified-notifications',
-  env: 'ENABLE_UNIFIED_NOTIFICATIONS',
-  default: onInDev,
-});
-
 // Keep navigation numbers off in every environment while unread counts are
-// being investigated. Unified unread dots continue to use the subscription.
+// being investigated. Unread dots continue to use the subscription.
 export const enableNavigationUnreadCounts = defineFlag({
   env: 'ENABLE_NAVIGATION_UNREAD_COUNTS',
   default: false,
@@ -975,8 +965,8 @@ export const enableCodexAgents = defineFlag({
 });
 
 // Macro's built-in routine templates (Sort my inbox, Morning brief, ...): the
-// strip above the routines list and New routine's Templates section. Not
-// shared templates, which follow enable-routine-sharing.
+// desktop preview, Discover library, and New routine's Templates section.
+// Shared templates follow enable-routine-sharing.
 export const enableRoutineStarterTemplates = defineFlag({
   key: 'enable-routine-starter-templates',
   env: 'ENABLE_ROUTINE_STARTER_TEMPLATES',
@@ -1063,6 +1053,30 @@ export const enablePptxEditor = defineFlag({
   key: 'enable-pptx-editor',
   env: 'ENABLE_PPTX_EDITOR',
   default: onInDev,
+});
+
+/**
+ * New shared presentations share slide text as rich text (collaborative
+ * format 2), so people typing in one text box merge character by character.
+ * Every version of the app since this flag reads format 2; nothing writes
+ * it while this is off. Off everywhere, dev included, until the reading
+ * versions are deployed and older tabs have aged out (format-1-only tabs
+ * refuse format-2 presentations rather than misread them).
+ */
+export const officeCrdtPptxText = defineFlag({
+  key: 'office-crdt-pptx-text',
+  env: 'OFFICE_CRDT_PPTX_TEXT',
+});
+
+/**
+ * New PowerPoint presentations from the create menus (Launcher, a project's
+ * New menu, and the mobile create sheet). Needs the editor too. Off by
+ * default everywhere, dev included, until the blank-deck flow is ready to
+ * show: PostHog decides; `VITE_ENABLE_PPTX_CREATE=true` turns it on locally.
+ */
+export const enablePptxCreate = defineFlag({
+  key: 'enable-pptx-create',
+  env: 'ENABLE_PPTX_CREATE',
 });
 
 /**

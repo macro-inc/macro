@@ -1,4 +1,3 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
 import LightningIcon from '@icon/system/regular/lightning.svg';
 import {
@@ -6,23 +5,15 @@ import {
   isDatabaseQueryChartMode,
 } from '@macro-inc/lexical-core/nodes/databaseQueryData';
 import { cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { For, Match, Show, Switch } from 'solid-js';
 import { ResizableAnswer } from './resizable-answer';
 
 /** Header and cell widths; the answer's own columns are unknown until it loads. */
-const COLUMN_WIDTHS = ['w-20', 'w-28', 'w-16'];
+const COLUMN_WIDTHS = [80, 112, 64];
 const ROWS = [0, 1, 2];
 const BAR_HEIGHTS = ['h-[45%]', 'h-[80%]', 'h-[60%]', 'h-full', 'h-[35%]'];
 const BAR_WIDTHS = ['w-[70%]', 'w-[45%]', 'w-[90%]'];
-
-/** A bar that sits on the text line, so its row keeps the text's height. */
-function LineBar(props: { class: string }) {
-  return (
-    <ListSkeleton.Bar
-      class={cn('inline-block h-2 align-middle', props.class)}
-    />
-  );
-}
 
 /** The table `QueryResults` draws, with bars for its header, rows and count. */
 function TableSkeleton() {
@@ -34,7 +25,7 @@ function TableSkeleton() {
             <For each={COLUMN_WIDTHS}>
               {(width) => (
                 <th class="border-b border-edge-muted px-3 py-2.5 font-medium">
-                  <LineBar class={width} />
+                  <Skeleton.Line size="xs" width={width} />
                 </th>
               )}
             </For>
@@ -47,7 +38,7 @@ function TableSkeleton() {
                 <For each={COLUMN_WIDTHS}>
                   {(width) => (
                     <td class="border-b border-edge-muted/60 px-3 py-2">
-                      <LineBar class={width} />
+                      <Skeleton.Line size="xs" width={width} />
                     </td>
                   )}
                 </For>
@@ -57,7 +48,7 @@ function TableSkeleton() {
         </tbody>
       </table>
       <div class="px-3 py-2 text-[11px]">
-        <LineBar class="w-14" />
+        <Skeleton.Line size="xs" width={56} />
       </div>
     </div>
   );
@@ -70,8 +61,8 @@ function HorizontalBars() {
       <For each={BAR_WIDTHS}>
         {(width) => (
           <div class="flex items-center gap-2">
-            <ListSkeleton.Bar class="h-2 w-14 shrink-0" />
-            <ListSkeleton.Bar class={cn('h-5 rounded-sm', width)} />
+            <Skeleton.Line size="xs" width={56} />
+            <Skeleton.Box radius="sm" class={cn('h-5', width)} />
           </div>
         )}
       </For>
@@ -85,7 +76,7 @@ function VerticalBars() {
     <div class="flex h-60 items-end justify-center gap-3 px-2">
       <For each={BAR_HEIGHTS}>
         {(height) => (
-          <ListSkeleton.Bar class={cn('w-full max-w-12 rounded-sm', height)} />
+          <Skeleton.Box radius="sm" class={cn('w-full max-w-12', height)} />
         )}
       </For>
     </div>
@@ -97,23 +88,23 @@ function ChartSkeleton(props: { displayMode: DatabaseQueryDisplayMode }) {
   return (
     <>
       <div class="min-w-0 space-y-3 rounded-lg border border-edge-muted bg-panel p-3">
-        <div class="text-sm">
-          <LineBar class="w-32" />
-        </div>
+        <Skeleton.Line size="sm" width={128} />
         <Switch fallback={<VerticalBars />}>
           <Match when={props.displayMode === 'bar'}>
             <HorizontalBars />
           </Match>
           <Match when={props.displayMode === 'pie'}>
             <div class="flex justify-center">
-              <ListSkeleton.Bar class="aspect-square h-auto w-full max-w-70 rounded-full" />
+              <Skeleton.Box
+                radius="full"
+                aspect="1/1"
+                class="w-full max-w-70"
+              />
             </div>
           </Match>
         </Switch>
       </div>
-      <div class="mt-3 text-xs">
-        <LineBar class="w-16" />
-      </div>
+      <Skeleton.Line size="xs" width={64} class="mt-3" />
     </>
   );
 }
@@ -123,20 +114,27 @@ export function AnswerSkeleton(props: {
   displayMode: DatabaseQueryDisplayMode;
 }) {
   return (
-    <ListSkeleton.Root label={t('databaseAnswers.loadingAnswer')}>
+    <Skeleton.Root label={t('databaseAnswers.loadingAnswer')}>
       <Show
         when={isDatabaseQueryChartMode(props.displayMode)}
         fallback={<TableSkeleton />}
       >
         <ChartSkeleton displayMode={props.displayMode} />
       </Show>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 
 /** A single value's place in its line while it loads. */
 export function ValueSkeleton() {
-  return <LineBar class="w-12" />;
+  return (
+    <Skeleton.Root
+      label={t('databaseAnswers.loadingAnswer')}
+      class="inline-flex align-middle"
+    >
+      <Skeleton.Line size="sm" width={48} />
+    </Skeleton.Root>
+  );
 }
 
 /**

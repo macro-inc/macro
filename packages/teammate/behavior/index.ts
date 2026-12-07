@@ -43,9 +43,8 @@ import { chatCapabilities } from './capabilities/chat/index.ts';
 import { credentialsContext } from './capabilities/credentials/context.ts';
 import { credentialsCapabilities } from './capabilities/credentials/index.ts';
 import { gitCapabilities } from './capabilities/git/index.ts';
-import { commit } from './capabilities/heartbeat/commit.ts';
 import { committer } from './capabilities/heartbeat/committer.ts';
-import { limits, logs } from './capabilities/heartbeat/config.ts';
+import { logs } from './capabilities/heartbeat/config.ts';
 import { heartbeatContext } from './capabilities/heartbeat/context.ts';
 import {
   counted,
@@ -53,7 +52,11 @@ import {
   wakesBusy,
 } from './capabilities/heartbeat/idle-restart.ts';
 import { heartbeatCapabilities } from './capabilities/heartbeat/index.ts';
-import { repositoryOf, restartPortsOf } from './capabilities/heartbeat/live.ts';
+import {
+  commitOf,
+  repositoryOf,
+  restartPortsOf,
+} from './capabilities/heartbeat/live.ts';
 import {
   nextWakeReporter,
   type ReportNextWake,
@@ -167,6 +170,7 @@ import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
 import { selfHandlers } from './events/handlers/self.ts';
 import { statusHandlers } from './events/handlers/status.ts';
 import { showJobs } from './events/handlers/steer.ts';
+import { teammateEventsHandlers } from './events/handlers/teammate-events.ts';
 import { telemetryHandlers } from './events/handlers/telemetry.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
@@ -175,6 +179,7 @@ import { listeningSources } from './events/sources/listening.ts';
 import { mailboxSources } from './events/sources/mailbox.ts';
 import { screenSources } from './events/sources/screen.ts';
 import { secretsSources } from './events/sources/secrets.ts';
+import { teammateEventsSources } from './events/sources/teammate-events.ts';
 
 /** The owner of the schedules' state. */
 const schedulesOwner = 'schedules';
@@ -269,15 +274,16 @@ export const assistant = (
   // commits with git's commit): batched and paced, under the same git lock
   // as every commit.
   // Only the agent's own process asks it: a script's process ends too soon.
-  const repository = () =>
-    repositoryOf({
-      ...base,
-      ...heartbeat.decorations,
-      schedules: scheduled.decorations.schedules,
-      chat: chat.decorations.chat,
-    });
+  const repositoryNeeds = () => ({
+    ...base,
+    ...heartbeat.decorations,
+    schedules: scheduled.decorations.schedules,
+    chat: chat.decorations.chat,
+  });
+  const repository = () => repositoryOf(repositoryNeeds());
   const commits = committer({
-    commit: (message) => commit(repository(), message, limits.commitLockWait),
+    // After each, HEAD is checked against the boot (`commitOf`).
+    commit: (message) => commitOf(repositoryNeeds())(message),
     clock: base.clock,
     // The log is where the committer reports; a line that can't be written
     // has nowhere else to go, and must not reject unobserved.
@@ -418,6 +424,8 @@ export const assistant = (
   });
   const telemetry = telemetryContext(base);
   const mailboxEvents = mailboxSources(mailbox.decorations);
+  // The server's per-agent event log; each area moves its events onto it.
+  const teammateEvents = teammateEventsSources(base);
   // The budget's bookkeeping, in its `run` bucket: who heard the paused
   // line, when the owner heard credits ran out, and the last
   // `usage.restored` handled.
@@ -587,6 +595,8 @@ export const assistant = (
     .use(diagnosisHandlers(telemetry))
     .use(steerCapabilities)
     .use(mailboxHandlers(mailboxEvents))
+    .use(teammateEvents)
+    .use(teammateEventsHandlers(teammateEvents))
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
       sectionsInOrder<

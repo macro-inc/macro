@@ -122,9 +122,7 @@ including underscores and other Markdown punctuation in it.
 Verify a bare App Store URL on desktop and mobile, a percent-encoded URL, a URL
 containing Markdown punctuation, a URL with `_` sent right after pasting it,
 and Remove link → send → reopen. Channel and
-Home previews remain display-only as described above. The backend-free browser
-check is in
-`apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/README.md`.
+Home previews remain display-only as described above.
 
 ## Block formatting
 
@@ -140,17 +138,12 @@ within a quote, then type after the paste and save the message; every pasted
 paragraph must still have the quote styling.
 Selections across adjacent quoted paragraphs preserve quoting too. A selection
 that includes unquoted paragraphs keeps the normal paste behavior.
-The backend-free quote check is documented in the Markdown browser-test README
-linked above.
 
 ## Query document ownership
 
 Switch between Home and Channels repeatedly, including after backgrounding the
 native app. Conversation queries must remain reusable: their operation names and
-serialized GraphQL documents must stay consistent. The backend-free desktop and
-iPhone WebKit regression is
-`bunx playwright test --config src/lib/urql-solid/browser-test/playwright.config.ts`
-from `apps/web`.
+serialized GraphQL documents must stay consistent.
 
 Data and loading state publish together, so automatic pagination observes the
 new page cursor before deciding whether to request another page.
@@ -562,9 +555,6 @@ document cards are off). In a composer or a document every card stays the
 document card. Posting an email card never shares the thread with the channel,
 and links in messages still unfurl only on hover. On a phone the cards are
 full width with one main action and a `More actions` sheet for the rest.
-
-To exercise them without a backend: `bunx playwright test --config
-src/features/agent-cards/browser-test/playwright.config.ts` from `apps/web`.
 
 ## Inline image actions
 
@@ -1184,7 +1174,13 @@ on `SearchbarInput`, `channelMembersTyped`: a word of each name, or the
 address, starting with what is typed, at most eight), and `From <member>` for
 a word of three letters or more that starts a member's name. Enter on an active row writes it; otherwise Enter submits, then steps to
 the next match (Shift+Enter the previous one), the arrows step when no row is
-shown, and Escape hides the rows first and then closes the bar. Closing it
+shown, and Escape hides the rows first and then closes the bar. Only a new
+search's first results and those steps move the list to a match and flash it:
+results that change under the same search (another page, a refetch, the same
+matches derived again when a live update changes the channel directory, or no
+results for a moment) keep the current match, found again by message id (or
+the one now at its place once it leaves the list), without scrolling
+(`createFindBarController`). Closing it
 (Escape, its close button, `Cmd+F` again) gives the focus back to what had it
 when the bar opened, or to where the person was when they last went back into
 the field (`Cmd+F`, a click or a tap). An editor takes it back through its
@@ -1296,9 +1292,6 @@ Visibility is conservative: moving a partly off-window pane without crossing
 either observer's visibility threshold can leave a now-visible reply unread
 until the next intersection update or an explicit mark-read action.
 
-The backend-free regression uses the real message read marker and channel
-virtualizer on desktop, phone, and tablet:
-`bunx playwright test --config src/features/notifications/browser-test/playwright.config.ts`.
 Check the last channel message with a long collapsed unread thread: at the bottom,
 the inline dot and accent border should be visible without a downward chip. With
 another unread thread above, an upward chip should remain and count only that offscreen thread.
@@ -2027,7 +2020,7 @@ and full notification edge load before the split opens with the same top-level
 read policy. Selecting another channel while that request is pending must cancel
 the pending open; failed lookups must not open a split or mark anything seen.
 
-With unified notifications on, the app-shell Chat badge lights for an unseen
+The app-shell Chat badge lights for an unseen
 top-level message or a mention, thread mentions included: what can make a channel
 unread in the sidebar or show a mention count on its row. A thread reply, a
 reaction, a ping or an invite leaves it dark (see
@@ -2036,12 +2029,7 @@ thread you are part of: the badge stays dark and Notifications lists the reply a
 unread. Then have them mention you in that thread: the badge lights and the
 channel's row shows **1**, under **Unread only** too.
 
-With unified notifications off, the badge uses `ChannelUnreadPresence`: only
-channel IDs and at most one unread top-level message/mention ID/state per channel, with a
-500-channel candidate bound and no history, message previews, or metadata. It
-excludes replies, thread mentions, and reactions, matching the channel-row badges.
-It shares the channel lists' refreshes after notification patches, mark-read, and
-reconnect. Merely rendering that badge, subscribing to realtime notifications,
+Merely rendering that badge, subscribing to realtime notifications,
 or applying local read/done overrides must not start the full `SoupNotifications`
 feed. Check this with document-mention notifications disabled too (the production
 default): mention cleanup must wait until a real data/status reader activates the
@@ -2078,10 +2066,7 @@ channel you are not viewing: the row shows **1** without a reload, and opening t
 channel clears it. Then mention yourself in a thread reply, open the channel
 without the thread, and the count should stay.
 
-A backend-free cache regression runs on desktop and phone viewports:
-`bunx playwright test --config src/lib/queries/channel/browser-test/playwright.config.ts`.
-It uses the production normalized exchange, query adapter, and detail state with a
-controlled transport. Confirm a channel, type a draft, then fail a refresh with an
+Confirm a channel, type a draft, then fail a refresh with an
 uncoded GraphQL error: the draft stays, and the background retry recovers without
 a manual refresh. Deliver repeated empty
 cache projections: the composer must remain mounted. A fresh server absence must

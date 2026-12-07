@@ -6,8 +6,8 @@ area: "email"
 crates:
   - "email_e2e"
 paths:
-  - "crates/email_e2e/coverage/functions.toml"
-  - "crates/email_e2e/coverage/waivers.toml"
+  - "crates/testing/email_e2e/coverage/functions.toml"
+  - "crates/testing/email_e2e/coverage/waivers.toml"
 severity: ci
 source: written
 ---
@@ -31,13 +31,13 @@ Two independent changes, each checked only by this main-only suite:
 
 - #12968, #13190, #13120, #13254 and #13670 added ten agent mailbox routes
   to email_service without regenerating
-  `crates/email_e2e/coverage/entrypoints.tsv` or giving the routes a line in
+  `crates/testing/email_e2e/coverage/entrypoints.tsv` or giving the routes a line in
   `functions.toml` and `waivers.toml`. #12754 regenerated the list for its
   own routes, which carried the ten rows in, so `list --check` passes on
   `main` from then on and the report fails instead: the routes belong to no
   function and no scenario reaches them.
 - #13183 imported `AiStandingReader` at the top of
-  `crates/ai_billing/src/composition.rs` for a function gated on the
+  `crates/billing/ai_billing/src/composition.rs` for a function gated on the
   `pg-admission` feature. The search shard builds `search_processing_service`
   on its own, where `ai_billing` has no `pg-admission`, so the import was
   unused and `-Dwarnings` failed the build. #13937 gated the import on the

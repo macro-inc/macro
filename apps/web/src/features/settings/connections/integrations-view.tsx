@@ -1,5 +1,6 @@
 import { SearchBar } from '@app/components/view-shell';
 import { toast } from '@core/component/Toast/Toast';
+import { connectFailureMessage } from '@core/connectors/connect-failure';
 import {
   clearPendingConnectApp,
   pendingConnectApp,
@@ -15,6 +16,7 @@ import {
 } from '@queries/connectors';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { ResultAsync } from 'neverthrow';
 import {
   type Accessor,
@@ -27,6 +29,7 @@ import {
   Show,
   Suspense,
 } from 'solid-js';
+import { SettingsRowsSkeleton } from '../components/settings-skeletons';
 import { SettingsPage } from '../primitives';
 import { AddCustomMcpDialog } from './add-custom-mcp-dialog';
 import { AiProviderPage } from './ai-provider';
@@ -134,7 +137,12 @@ function ConnectionsContent(props: IntegrationsViewProps) {
       }
       await connectConnector({ key });
     } catch {
-      toast.failure(`Failed to connect ${appSlug}`);
+      toast.failure(
+        connectFailureMessage(
+          appConnectorKey(appSlug),
+          `Failed to connect ${appSlug}`
+        )
+      );
     }
   }
   const slackConnected = () =>
@@ -167,11 +175,9 @@ function ConnectionsContent(props: IntegrationsViewProps) {
               </Show>
               <Show
                 when={ready() || error()}
-                fallback={
-                  <p class="text-sm text-ink-muted">Loading integrations…</p>
-                }
+                fallback={<IntegrationsSkeleton />}
               >
-                <Suspense>
+                <Suspense fallback={<IntegrationsSkeleton />}>
                   <IntegrationsOverview
                     {...props}
                     model={model}
@@ -189,10 +195,14 @@ function ConnectionsContent(props: IntegrationsViewProps) {
       <Show
         when={ready()}
         fallback={
-          <p class="text-sm text-ink-muted">Loading Slack connection…</p>
+          <SettingsRowsSkeleton label="Loading Slack connection" count={4} />
         }
       >
-        <Suspense>
+        <Suspense
+          fallback={
+            <SettingsRowsSkeleton label="Loading Slack channels" count={4} />
+          }
+        >
           <SlackChannelImportFlow
             connected={slackConnected()}
             onBack={() => setImportSlackChannels(false)}
@@ -353,5 +363,19 @@ function IntegrationsOverview(
         onAdded={view.showOverview}
       />
     </>
+  );
+}
+
+/** Integration cards in the page's two-column grid. */
+function IntegrationsSkeleton() {
+  return (
+    <Skeleton.Root
+      label="Loading integrations"
+      class="grid grid-cols-1 gap-3 @lg:grid-cols-2"
+    >
+      <For each={[0, 1, 2, 3, 4, 5]}>
+        {() => <Skeleton.Box radius="xl" class="h-20 w-full" />}
+      </For>
+    </Skeleton.Root>
   );
 }

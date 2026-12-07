@@ -9,8 +9,8 @@
 //! CodeRabbit's ast-grep integration on changed code instead. The rules encode
 //! conventions from `docs/development/style-guide.md` at the repo root.
 //!
-//! Also runs `checks/run.py`, the repository rules written as Python scripts
-//! in `checks/checks/` (see `checks/README.md`).
+//! The Python repository checks run in every `PR CI` run in `repository checks`
+//! (`code_check_repository.rs`) instead.
 
 use gh_workflow::{Event, Job, Level, Permissions, Run, Step, Workflow, WorkflowCall};
 use xtask_paths::RepoGlob;
@@ -21,21 +21,10 @@ use crate::workflows::{runners, steps, vars};
 pub const PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!("crates/**"),
     xtask_paths::repo_glob!("services/**"),
-    xtask_paths::repo_glob!("tooling/xtask/**"),
+    xtask_paths::repo_glob!("tooling/**"),
     xtask_paths::repo_glob!("apps/web/**"),
     xtask_paths::repo_glob!("packages/**"),
     xtask_paths::repo_glob!("rules/**"),
-    xtask_paths::repo_glob!("checks/**"),
-    // checks/checks/python/agents_md_guardrails.py checks AGENTS.md / CLAUDE.md / .agents/rules/.
-    xtask_paths::repo_glob!("CLAUDE.md"),
-    xtask_paths::repo_glob!("AGENTS.md"),
-    xtask_paths::repo_glob!("**/AGENTS.md"),
-    xtask_paths::repo_glob!("**/CLAUDE.md"),
-    xtask_paths::repo_glob!(".agents/rules/**"),
-    // checks/checks/python/native_build_inputs.py reads the desktop builds' Nix source lists.
-    xtask_paths::repo_glob!("nix/tauri-desktop.nix"),
-    // Read at compile time by cache-schema and listed in both desktop Nix source lists.
-    xtask_paths::repo_glob!("static_assets/schema.graphql"),
     xtask_paths::repo_glob!("sgconfig.yml"),
     xtask_paths::repo_glob!(".github/actions/teardown-nix/**"),
     xtask_paths::repo_glob!(".github/workflows/code_check_conventions.yml"),
@@ -57,7 +46,6 @@ pub fn code_check_conventions() -> Workflow {
         })
         .on(Event::default().workflow_call(WorkflowCall::default()))
         .add_job("ast-grep", ast_grep())
-        .add_job("checks", checks())
 }
 
 fn ast_grep() -> Job {
@@ -75,15 +63,4 @@ fn ast_grep() -> Job {
 
 fn run_ast_grep() -> Step<Run> {
     Step::new("Run ast-grep").run("bunx --yes @ast-grep/cli@0.44.1 scan")
-}
-
-/// The checks use only the Python standard library, so the job needs no Nix
-/// dev shell: the runner's `python3` is enough.
-fn checks() -> Job {
-    Job::default()
-        .timeout_minutes(5u32)
-        .name("Repository checks")
-        .runs_on(runners::Runner::Small.to_string())
-        .add_step(steps::checkout(false, false))
-        .add_step(Step::new("Run checks").run("python3 checks/run.py"))
 }

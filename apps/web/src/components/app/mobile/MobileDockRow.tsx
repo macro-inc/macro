@@ -1,4 +1,3 @@
-import { ContentLoading } from '@app/components/app/ContentLoading';
 import { MobileSearchInput } from '@app/features/command/mobile/MobileSearchInput';
 import { SearchState } from '@app/features/command/mobile/mobileSearchState';
 import { unreadLabel } from '@app/features/notifications-inbox/core/inbox-unread';
@@ -17,6 +16,7 @@ import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import { Telemetry } from '@macro-inc/observability';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, createSignal, For, Show, Suspense } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { unreadDescription } from '../unread-description';
@@ -172,7 +172,9 @@ function MoreViewsDrawer(props: {
               </MobileDrawer.ScrollBody>
             }
           >
-            <Suspense fallback={<ContentLoading />}>
+            <Suspense
+              fallback={<Skeleton.List label={t('common.loading')} count={6} />}
+            >
               <CustomizeDock
                 views={props.views}
                 visibleCount={props.visibleCount}

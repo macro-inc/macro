@@ -13,7 +13,10 @@ the take-over counts), it turns every request that makes input into a
 NoOperation of the same length: XTEST's FakeInput, the core SendEvent and
 WarpPointer, and XInput's SendExtensionEvent and XIWarpPointer. Everything else passes byte for byte, so the agent can still
 look (screenshots, accessibility), and the request's sequence number, which
-the server's replies count by, stays the same.
+the server's replies count by, stays the same. A SendEvent of a
+SelectionNotify passes too: it is how a selection's owner answers the one
+asking for it, so the agent's browser hands a copy to Xvnc, which sends it
+on to the person driving; it makes no input.
 
 It fails closed: when it can't tell (the driver file's directory is gone or
 unreadable) it holds the agent's input back. It logs each change of state,
@@ -37,6 +40,10 @@ from macro_agent_gate import Driver  # noqa: E402
 # Core requests that make input (X11 protocol, "Requests").
 SEND_EVENT = 25
 WARP_POINTER = 41
+# The core SelectionNotify event, which SendEvent carries at byte 12 (its top
+# bit marks it as sent).
+SELECTION_NOTIFY = 31
+SEND_EVENT_EVENT = 12
 NO_OPERATION = 127
 # XTEST's FakeInput minor opcode.
 XTEST_FAKE_INPUT = 2
@@ -73,7 +80,9 @@ class Requests:
 
     def makes_input(self, request: bytes) -> bool:
         opcode = request[0]
-        if opcode in (SEND_EVENT, WARP_POINTER):
+        if opcode == SEND_EVENT:
+            return request[SEND_EVENT_EVENT] & 0x7F != SELECTION_NOTIFY
+        if opcode == WARP_POINTER:
             return True
         if self.xtest is not None and opcode == self.xtest:
             return request[1] == XTEST_FAKE_INPUT

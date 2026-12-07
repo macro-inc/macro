@@ -153,9 +153,12 @@ The reference column and table are protected against removal or type changes. Se
 Teams migrated from the legacy CRM have a team-shared **Sales** pipeline with
 their visible companies and copied Stage, Owner and Revenue values, including
 closed and unstaged companies. Hidden companies are excluded. The migration is
-a one-time copy, and companies no longer have those properties. A second copy
-put the Stage, Owner and Revenue companies still held in a **Company deals**
-pipeline per team. The pipeline can be renamed, customized or trashed normally.
+a one-time copy. A second copy records remaining visible-company values in an
+existing matching entry in any live team-shared company pipeline, or appends to
+**Company deals** when none matches. Uncopied legacy values remain readable; archived values stay
+private on the company until restore copies them transactionally. Pipeline rows
+and their other cells are not hidden when a Company reference becomes inaccessible.
+The pipeline can be renamed, customized or trashed normally.
 
 Pipeline primary columns use the shared database column protections: their header
 must disable deletion and type changes. Renaming and reordering remain allowed.
@@ -168,11 +171,7 @@ pipeline sharing does not grant access to the referenced record's details.
 Pipelines use the shared database editor. Verify that column-menu sorting orders
 all records, including records beyond the first page, and that opening a record
 keeps it available when a view filter excludes it. Cell edits and **Add column**
-use pipeline authorization. Viewer grants hide editing controls. The CRM editor
-fixture (`features/crm/browser-test/editor.html`) covers the real pipeline API
-adapter and shared provider against local test responses, including wrapped and
-multi-line notes; the plain-database counterpart is
-`features/block-database/browser-test/records.html?multiline`.
+use pipeline authorization. Viewer grants hide editing controls.
 Pipelines poll every five seconds. A poll that returns unchanged data must not
 remount company previews or request them again.
 

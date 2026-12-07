@@ -1,4 +1,4 @@
-use entity_access::domain::models::{EntityAccessAuth, EntityType};
+use {entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityType};
 
 use super::handle::{count_occurrences, document_and_owner, document_cleanup_receipt};
 use aws_sdk_sqs::types::{Message, MessageAttributeValue};
@@ -91,4 +91,29 @@ fn test_count_occurrences() {
             ("g7h8i9".to_string(), 1),
         ]
     );
+}
+
+#[tokio::test]
+async fn failed_property_cleanup_keeps_deletion_and_acknowledgement_pending() {
+    for failure in ["Task dependencies changed; retry", "database unavailable"] {
+        let completed = std::cell::Cell::new(false);
+        let result = super::handle::complete_after_property_cleanup(
+            async { Err(anyhow::anyhow!(failure)) },
+            async {
+                completed.set(true);
+                Ok(())
+            },
+        )
+        .await;
+        assert!(result.is_err());
+        assert!(!completed.get());
+    }
+    let completed = std::cell::Cell::new(false);
+    super::handle::complete_after_property_cleanup(async { Ok(()) }, async {
+        completed.set(true);
+        Ok(())
+    })
+    .await
+    .unwrap();
+    assert!(completed.get());
 }

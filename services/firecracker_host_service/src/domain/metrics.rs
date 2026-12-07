@@ -488,6 +488,7 @@ fn error_code(error: &HostError) -> &'static str {
         HostError::Staged(_) => "staged",
         HostError::Busy(_) => "busy",
         HostError::MoveRefused(_) => "move_refused",
+        HostError::GoldenInUse(..) => "golden_in_use",
         HostError::Internal(_) => "internal",
     }
 }

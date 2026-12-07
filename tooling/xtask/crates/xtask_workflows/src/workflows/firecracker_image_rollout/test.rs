@@ -366,146 +366,265 @@ fn rejects_invalid_file_metadata_in_a_published_manifest() {
     }
 }
 
-/// The one computer the migrator tests name.
-const COMPUTER: &str = "00000000-0000-0000-0000-000000000001";
-
-fn run_migrator(root: &Path, digest: Option<&str>, computers: &str) -> std::process::Output {
+/// Runs a workflow script with `bin` first on PATH and `vars` in its environment.
+fn run_script(script: &str, bin: &Path, vars: &[(&str, &str)]) -> std::process::Output {
     let mut command = std::process::Command::new("bash");
     command
         .args([
             "-c",
             "export PATH=\"$STUB_BIN:$PATH\"\nexec bash \"$STUB_SCRIPT\"",
         ])
-        .env_remove("BASH_ENV")
-        .env_remove("CLI_SHA256")
-        .env("STUB_BIN", root)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .env("STUB_BIN", bin)
         .env(
             "STUB_SCRIPT",
             Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("src/workflows/scripts/firecracker_image_rollout_run.sh"),
-        )
-        .env("ENVIRONMENT", "dev")
-        .env("CLI_DIR", root)
-        .env("FILES_DIR", root)
-        .env("RUNNER_TEMP", root)
-        .env("GITHUB_STEP_SUMMARY", root.join("summary"))
-        .env("NIX_CACHE_URL", "s3://fixture-bucket?region=us-east-1")
-        .env("AWS_ACCESS_KEY_ID", "fixture-key")
-        .env("AWS_SECRET_ACCESS_KEY", "fixture-secret")
-        .env("SOURCE_SHA", SOURCE_SHA)
-        .env("IMAGE_VERSION", VERSION)
-        .env("COMPUTERS", computers)
-        .env("BATCH_SIZE", "1")
-        .env("IDLE_WAIT_MINUTES", "30")
-        .env("RECONNECT_TIMEOUT_MINUTES", "10")
-        .env("RUN_URL", "https://example.invalid/run/1");
-    if let Some(digest) = digest {
-        command.env("CLI_SHA256", digest);
-    }
-    command.output().expect("run the migrator script")
-}
-
-#[test]
-fn the_migrator_rejects_a_missing_malformed_or_mismatched_digest() {
-    let temp = tempfile::tempdir().expect("fixture directory");
-    std::fs::write(temp.path().join("image-upgrade"), "other bytes").expect("write binary");
-    let mismatch = sha256_hex(b"original bytes");
-
-    for (digest, message) in [
-        (None, "the rollout CLI checksum is missing or invalid"),
-        (
-            Some("xyz"),
-            "the rollout CLI checksum is missing or invalid",
-        ),
-        (
-            Some(mismatch.as_str()),
-            "the rollout CLI checksum could not be verified",
-        ),
-    ] {
-        let output = run_migrator(temp.path(), digest, COMPUTER);
-        assert!(!output.status.success(), "{output:?}");
-        assert!(
-            String::from_utf8_lossy(&output.stdout).contains(message),
-            "{output:?}"
+                .join("src/workflows/scripts")
+                .join(script),
         );
+    for (name, value) in vars {
+        command.env(name, value);
     }
+    command.output().expect("run the script")
 }
 
-#[test]
-fn the_migrator_runs_the_verified_cli_without_bucket_credentials() {
+/// A downloaded `teammates_admin` that logs each call and the credentials it
+/// was given, a Doppler that answers `STUB_DOPPLER_KEY` for the config asked
+/// (logged), and the image's `files.json`, in a fresh directory.
+fn roll_out_fixture() -> (tempfile::TempDir, String) {
     let temp = tempfile::tempdir().expect("fixture directory");
     stub(
         temp.path(),
-        "aws",
-        r#"
-case "$1" in
-  s3) [[ "$2" == presign && -v AWS_ACCESS_KEY_ID && -v AWS_SECRET_ACCESS_KEY ]];
-      echo 'https://example.invalid/image.zst' ;;
-  secretsmanager) [[ ! -v AWS_ACCESS_KEY_ID && ! -v AWS_SECRET_ACCESS_KEY ]];
-                  echo 'postgres://example.invalid/test' ;;
-  *) exit 1 ;;
-esac"#,
+        "teammates_admin",
+        r#"printf '%s|key=%s|doppler=%s\n' "$*" "$TEAMMATES_OPERATOR_KEY" "${DOPPLER_TOKEN:-none}" >> "$CLI_DIR/calls"
+[ "$3 $4" != "images wait-staged" ] || [ -z "${STUB_NOT_STAGED:-}" ] || { echo 'not staged in time' >&2; exit 1; }"#,
     );
     stub(
         temp.path(),
-        "image-upgrade",
-        r#"
-[[ ! -v AWS_ACCESS_KEY_ID && ! -v AWS_SECRET_ACCESS_KEY ]]
-case "$1" in
-  start) printf '%s\n' "$*" >"$STUB_BIN/start-args"; echo 'upgrade-id' ;;
-  wait) echo 'rollout completed' ;;
-  *) exit 1 ;;
-esac"#,
+        "curl",
+        r#"[[ "$*" == *"Authorization: Bearer doppler-token"* ]] || exit 22
+url=${@: -1}; config=${url#*config=}; echo "${config%%&*}" >> "$CLI_DIR/doppler"
+printf '{"TEAMMATES_OPERATOR_KEY":"%s"}' "$STUB_DOPPLER_KEY""#,
     );
-    let kernel_sha = "1".repeat(64);
+    let sha = "1".repeat(64);
     let files: Vec<_> = ["vmlinux", "rootfs.ext4", "boot_args"]
         .into_iter()
-        .map(|name| serde_json::json!({"name": name, "sha256": kernel_sha, "bytes": 1}))
+        .map(|name| serde_json::json!({"name": name, "sha256": sha, "bytes": 1}))
         .collect();
     let manifest = serde_json::json!({"source_sha": SOURCE_SHA, "files": files});
     std::fs::write(temp.path().join("files.json"), manifest.to_string()).expect("write manifest");
-    let binary = temp.path().join("image-upgrade");
+    let binary = temp.path().join("teammates_admin");
     let digest = sha256_hex(&std::fs::read(&binary).expect("read binary fixture"));
     std::fs::set_permissions(binary, std::fs::Permissions::from_mode(0o644))
         .expect("strip the executable bit as artifact download does");
+    (temp, digest)
+}
 
-    let output = run_migrator(temp.path(), Some(&digest), COMPUTER);
-    assert!(output.status.success(), "{output:?}");
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("upgrade upgrade-id recorded"), "{stdout}");
-    assert!(stdout.contains("rollout completed"), "{stdout}");
-    let start = std::fs::read_to_string(temp.path().join("start-args")).expect("start ran");
-    assert!(
-        start.contains(&format!("--computers {COMPUTER} ")),
-        "{start}"
-    );
+fn roll_out(directory: &Path, digest: &str, extra: &[(&str, &str)]) -> std::process::Output {
+    let directory = directory.to_str().expect("utf-8 path");
+    let mut vars = vec![
+        ("ENVIRONMENT", "dev"),
+        ("CLI_DIR", directory),
+        ("FILES_DIR", directory),
+        ("CLI_SHA256", digest),
+        ("DOPPLER_TOKEN", "doppler-token"),
+        ("STUB_DOPPLER_KEY", "operator-key"),
+        ("RUNNER_TEMP", directory),
+        ("IMAGE_VERSION", VERSION),
+        ("STAGE_TIMEOUT_MINUTES", "180"),
+        ("RUN_URL", "https://example.invalid/run/1"),
+        ("GITHUB_STEP_SUMMARY", "/dev/null"),
+    ];
+    vars.extend_from_slice(extra);
+    run_script(
+        "firecracker_image_rollout_run.sh",
+        Path::new(directory),
+        &vars,
+    )
+}
 
-    // No computers named: image-upgrade picks every agent computer itself.
-    let output = run_migrator(temp.path(), Some(&digest), "");
-    assert!(output.status.success(), "{output:?}");
-    let start = std::fs::read_to_string(temp.path().join("start-args")).expect("start ran");
-    assert!(start.contains("--every-agent-computer"), "{start}");
-    assert!(!start.contains("--computers"), "{start}");
+fn calls(directory: &Path) -> Vec<String> {
+    std::fs::read_to_string(directory.join("calls"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .collect()
 }
 
 #[test]
-fn the_workflow_builds_the_cli_before_publish_and_runs_it_without_cargo_on_the_migrator() {
+fn the_roll_out_publishes_waits_for_staging_then_sets_both_families_with_only_the_operator_key() {
+    let (temp, digest) = roll_out_fixture();
+    let output = roll_out(temp.path(), &digest, &[]);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        std::fs::read_to_string(temp.path().join("doppler")).expect("doppler asked"),
+        "dev\n"
+    );
+    let manifest = temp.path().join("files.json");
+    assert_eq!(
+        calls(temp.path()),
+        [
+            format!(
+                "--env dev images publish --version {VERSION} --manifest {} --by https://example.invalid/run/1|key=operator-key|doppler=none",
+                manifest.display()
+            ),
+            format!(
+                "--env dev images wait-staged {VERSION} --timeout-minutes 180|key=operator-key|doppler=none"
+            ),
+            format!(
+                "--env dev images set-desired agent {VERSION} --by https://example.invalid/run/1 --yes|key=operator-key|doppler=none"
+            ),
+            format!(
+                "--env dev images set-desired regular {VERSION} --by https://example.invalid/run/1 --yes|key=operator-key|doppler=none"
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_prod_roll_out_reads_the_prd_key() {
+    let (temp, digest) = roll_out_fixture();
+    let output = roll_out(temp.path(), &digest, &[("ENVIRONMENT", "prod")]);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        std::fs::read_to_string(temp.path().join("doppler")).expect("doppler asked"),
+        "prd\n"
+    );
+    assert!(
+        calls(temp.path())
+            .iter()
+            .all(|call| call.starts_with("--env prod images ")),
+        "{:?}",
+        calls(temp.path())
+    );
+}
+
+#[test]
+fn an_image_the_hosts_did_not_stage_is_never_set_desired() {
+    let (temp, digest) = roll_out_fixture();
+    let output = roll_out(temp.path(), &digest, &[("STUB_NOT_STAGED", "1")]);
+    assert!(!output.status.success(), "{output:?}");
+    let made = calls(temp.path());
+    assert_eq!(made.len(), 2, "{made:?}");
+    assert!(
+        made.iter().all(|call| !call.contains("set-desired")),
+        "{made:?}"
+    );
+}
+
+#[test]
+fn the_roll_out_refuses_without_the_operator_key_or_a_verified_cli() {
+    let (temp, digest) = roll_out_fixture();
+    let mismatch = sha256_hex(b"other bytes");
+    for (extra, message) in [
+        (
+            vec![("STUB_DOPPLER_KEY", "")],
+            "agent-harness-service/dev has no TEAMMATES_OPERATOR_KEY in Doppler",
+        ),
+        (
+            vec![("DOPPLER_TOKEN", "wrong")],
+            "agent-harness-service/dev's operator key could not be read from Doppler",
+        ),
+        (
+            vec![("CLI_SHA256", "xyz")],
+            "the rollout CLI checksum is missing or invalid",
+        ),
+        (
+            vec![("CLI_SHA256", mismatch.as_str())],
+            "the rollout CLI checksum could not be verified",
+        ),
+        (
+            vec![("ENVIRONMENT", "staging")],
+            "environment must be dev or prod, not 'staging'",
+        ),
+    ] {
+        let output = roll_out(temp.path(), &digest, &extra);
+        assert!(!output.status.success(), "{extra:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains(message),
+            "{extra:?}: {output:?}"
+        );
+        assert!(calls(temp.path()).is_empty(), "{extra:?}");
+    }
+}
+
+fn resolved(extra: &[(&str, &str)]) -> String {
+    let temp = tempfile::tempdir().expect("fixture directory");
+    let out = temp.path().join("output");
+    let out_text = out.to_str().expect("utf-8 path");
+    let mut vars = vec![("GITHUB_OUTPUT", out_text), ("GITHUB_SHA", SOURCE_SHA)];
+    vars.extend_from_slice(extra);
+    let output = run_script("firecracker_image_rollout_resolve.sh", temp.path(), &vars);
+    assert!(output.status.success(), "{output:?}");
+    std::fs::read_to_string(out).expect("read outputs")
+}
+
+#[test]
+fn a_dispatch_rolls_out_its_inputs_and_the_schedule_rolls_todays_main_out_to_dev() {
+    assert_eq!(
+        resolved(&[
+            ("EVENT_NAME", "workflow_dispatch"),
+            ("INPUT_ENVIRONMENT", "prod"),
+            ("INPUT_SOURCE_SHA", "2".repeat(40).as_str()),
+            ("INPUT_IMAGE_VERSION", VERSION),
+        ]),
+        format!(
+            "environment=prod\nsource_sha={}\nimage_version={VERSION}\n",
+            "2".repeat(40)
+        )
+    );
+
+    let scheduled = resolved(&[("EVENT_NAME", "schedule")]);
+    let lines: Vec<&str> = scheduled.lines().collect();
+    assert_eq!(
+        lines[..2],
+        ["environment=dev", &format!("source_sha={SOURCE_SHA}")]
+    );
+    let version = lines[2]
+        .strip_prefix("image_version=macro-box/")
+        .expect("version");
+    let date = version.strip_suffix('n').expect("the schedule's letter");
+    let parts: Vec<&str> = date.split('-').collect();
+    assert_eq!(
+        parts.iter().map(|part| part.len()).collect::<Vec<_>>(),
+        [4, 2, 2],
+        "{version}"
+    );
+    assert!(
+        parts
+            .iter()
+            .all(|part| part.bytes().all(|byte| byte.is_ascii_digit())),
+        "{version}"
+    );
+}
+
+#[test]
+fn the_roll_out_job_has_no_database_or_aws_access_and_reads_its_key_from_doppler() {
     let yaml = super::firecracker_image_rollout()
         .to_string()
         .expect("render rollout workflow");
-    let build_step = yaml
-        .find("name: Build the rollout CLI")
-        .expect("build CLI step");
-    let publish_step = yaml
-        .find("name: Build, hash and publish the image")
-        .expect("publish step");
-    assert!(build_step < publish_step);
+    let workflow: serde_yaml::Value = serde_yaml::from_str(&yaml).expect("parse rollout workflow");
+    assert!(
+        workflow["on"]["schedule"]
+            .as_sequence()
+            .is_some_and(|crons| !crons.is_empty())
+    );
 
     let rollout = yaml.split("\n  roll-out:\n").nth(1).expect("rollout job");
+    assert!(rollout.contains("DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}"));
     assert!(rollout.contains("CLI_SHA256: ${{ needs.build.outputs.cli_sha256 }}"));
-    assert!(rollout.contains("name: Download Rollout CLI"));
+    for forbidden in [
+        "environment:",
+        "secretsmanager",
+        "macro-db",
+        "AWS_",
+        "DATABASE",
+        "cargo ",
+    ] {
+        assert!(!rollout.contains(forbidden), "{forbidden}");
+    }
     assert!(!rollout.contains("actions/checkout@"));
-    assert!(!rollout.contains("cargo "));
 }
 
 #[test]
@@ -529,7 +648,9 @@ fn the_image_is_built_only_after_the_teammate_checks_pass_at_its_commit() {
         .expect("check steps");
     let image_checkout = steps
         .iter()
-        .position(|step| step["with"]["ref"].as_str() == Some("${{ inputs.source_sha }}"))
+        .position(|step| {
+            step["with"]["ref"].as_str() == Some("${{ needs.validate.outputs.source_sha }}")
+        })
         .expect("checks out the image's commit");
     let check = steps
         .iter()
@@ -587,6 +708,9 @@ esac"#,
             "-c",
             "export PATH=\"$STUB_BIN:$PATH\"\nexec bash \"$STUB_SCRIPT\"",
         ])
+        // CI's dev shell sets `BASH_ENV`, which would put the real
+        // `realpath` back in front of the stand-in.
+        .env_remove("BASH_ENV")
         .current_dir(&root)
         .env("STUB_BIN", &bin)
         .env("STUB_DIR", temp.path())
@@ -658,4 +782,21 @@ fn the_build_job_pushes_to_the_nix_cache_even_when_its_build_fails() {
     let push = position("Push what the build built to the nix cache");
     assert!(snapshot < build && build < push);
     assert_eq!(steps[push]["if"].as_str(), Some("always()"));
+}
+
+#[test]
+fn the_rollout_cli_is_built_with_the_operator_commands() {
+    // Without `operator` the binary is only the guest daemon: no `--env`, no
+    // `images`, and the roll-out job fails on its first call.
+    let workflow: serde_yaml::Value =
+        serde_yaml::from_str(&super::firecracker_image_rollout().to_string().unwrap()).unwrap();
+    let build = workflow["jobs"]
+        .as_mapping()
+        .unwrap()
+        .values()
+        .flat_map(|job| job["steps"].as_sequence().into_iter().flatten())
+        .find(|step| step["name"].as_str() == Some("Build the rollout CLI"))
+        .expect("a step builds the rollout CLI");
+    assert_eq!(build["env"]["CLI_DEFAULT_FEATURES"].as_str(), Some("false"));
+    assert_eq!(build["env"]["CLI_FEATURE"].as_str(), Some("operator"));
 }

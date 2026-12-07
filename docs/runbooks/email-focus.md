@@ -64,10 +64,10 @@ step.
 | Classifier unavailable or rejecting | under 1% of calls, hourly; the rules wait for 2 failures | Jev's API errors in the worker's `jev.evaluate` spans. Unavailable threads are retried by the next sweep. |
 | Due dates failing | under 5% of asks, hourly; the rules wait for 2 failures | `email_focus.due_date` spans, and the agent harness's `universal_input/thread-due-date` errors and latency. A failed ask stores the thread without a date. |
 | Mail waiting to be classified (p95) | under 2 minutes | `email_focus.queue` spans' `event_age_ms`, the falling-behind check below, and classifier latency. |
-| Sweep duration | under 30 minutes | The "focus sweep finished" log (`inboxes`, `inboxes_read_in_full`, `candidates`, `stopped_early`) and the `sweep` span; the stale-thread read below. The first sweep after a start reads every inbox in full and is the slowest; later sweeps read about a twenty-fourth of them in full. |
-| Sweep failures | 0 failed sweeps and 0 left-out inboxes in 2 hours | The "focus sweep failed" error log, and "focus sweep left out an inbox" for an inbox whose threads could not be read (the sweep goes on to the others; `inboxes_failed` on "focus sweep finished"). |
-| New inbox backfill time (p95) | under 15 minutes | `email_focus.backfill` spans: `candidates` per pass, and the classifier. Only inboxes that joined the rollout while the worker ran are timed; the inboxes its first look finds after a start are not. |
-| Stale-thread read (p95) | under 500 ms | MacroDB CPU and load on the Prod alerts dashboard; the read's plan for a large inbox; in database monitoring, the read's time and `shared_blks_read` per call by query signature. Most reads take only mail from the last day; each inbox's daily full read is the slow tail. Compare hours with one sweep: a start's extra sweep adds fast reads that lower the hour's p95. |
+| Sweep duration | under 30 minutes | The "focus sweep finished" log (`inboxes`, `inboxes_read_in_full`, `inboxes_read_partway`, `candidates`, `stopped_early`) and the `sweep` span; the stale-thread read below. Each inbox is read in full once a day, at a time spread over the day by its id, so every sweep reads about a twenty-fourth of them in full; a start doesn't change that. A sweep reads at most 40 pages per walk of an inbox; a read in full with more (`inboxes_read_partway`) goes on from there in the next sweep, after a walk of the inbox's recent mail, unless the worker restarted in between. |
+| Sweep failures | 0 failed sweeps and 0 left-out inboxes in 2 hours | The "focus sweep failed" error log, and "focus sweep left out an inbox" or "focus sweep left part of an inbox" for an inbox whose threads could not be read (the sweep goes on to the others; `inboxes_failed` on "focus sweep finished"). |
+| New inbox backfill time (p95) | under 15 minutes | `email_focus.backfill` spans: `candidates` per pass, and the classifier. Only inboxes that joined the rollout while the worker ran are timed; after a start, the inboxes `email_focus_inboxes` doesn't list as filled are filled again but not timed. |
+| Stale-thread read (p95) | under 500 ms | MacroDB CPU and load on the Prod alerts dashboard; the read's plan for a large inbox; in database monitoring, the read's time and `shared_blks_read` per call by query signature. Each call reads one page (250 threads) of one phase, so the metric times pages, not inboxes. Most reads take only mail since the inbox's last read, less 2 hours; the reads are kept in `email_focus_inboxes`, so a start reads no inbox in full before its day is up. A page of threads with no current `email_thread_focus_checks` row (none yet in an inbox's first full read; a stale one after a rule bump) reads their received mail and is the slow tail; a page whose threads are all checked reads only the thread rows. |
 | Worker restarts | at most 3 in 30 minutes | ECS stopped-task reasons for `email-focus-worker`, and the worker's last logs. A start counts only once the worker is up; a worker that fails earlier (configuration, database) shows only in ECS. A worker whose Kafka consumer held no partition for 5 minutes stops itself ("email focus consumer lost its group") so ECS replaces it; repeated, look at the brokers and the `email-focus` group. |
 | Worker publishing | a sample in the last 30 minutes | No Email Focus metrics for 30 minutes: the worker is down, stuck or can't reach CloudWatch. ECS tasks and stopped-task reasons for `email-focus-worker`, then the worker's last logs for its metrics publisher. |
 | Falling behind on new mail | the lowest lag sample in 10 minutes at most 1,000 events; warning above 1,000, critical above 10,000 or with no lag reported | [Falling behind on new mail](#falling-behind-on-new-mail). |
@@ -128,7 +128,7 @@ it runs again; silence it.
 
 Lower the `enable-email-focus` rollout percentage in PostHog; the same flag
 shows the tab. The worker evaluates the flag locally from definitions it
-fetches from PostHog every 5 minutes (`feature_flags::outbound::posthog_local`),
+fetches from PostHog every 5 minutes (`feature_flags_outbound::posthog_local`),
 so it keeps classifying a removed user's new mail, in their own inboxes and
 those linked to them, for about 5 minutes,
 as long as its polls succeed: a failed poll keeps the last definitions, for up
@@ -142,6 +142,30 @@ condition it can't evaluate locally (a cohort, variants, an unknown field),
 every user reads as unknown and nothing is classified: the backfill's
 `EnrollmentUnknown` count rises and the worker logs the reason
 (`feature_flags.definitions_poll` spans, "can't be evaluated locally").
+
+## Checks that wait for expiry
+
+A thread the stale read rules out gets a row in `email_thread_focus_checks`
+and is not read again until its mail, signal or inbox state changes, the rule
+version is bumped, the owner writes to one of its senders, or the check
+expires (7 days plus up to 7 of jitter). When the owner sends, the worker
+makes due the ruled-out checks of threads from the people written to
+(`email_focus.owner_wrote` spans, "focus recheck failed" in its logs). These
+miss a write and leave the thread until expiry: a recheck that fails, or that a
+worker dies in the middle of (a stopping worker waits for its rechecks); a
+stale read that began before the owner's mail was stored and records the
+thread's first check after the recheck ran; and threads of a sender with more
+than 500 messages in the inbox beyond the 500 read. A thread with more than
+100 messages is judged from its latest message as the worker reads it and from
+its senders (with more than 200 senders, from whether one of the owner's
+recent recipients wrote in it, looked up at most 20,000 times a page beyond
+the page's first such thread; a page ends before the first it can't afford,
+and the next page starts at it). The worker reads a thread's
+newest 1,000 messages, so one whose newest 1,000 are all drafts or trash
+reads as empty, and a thread whose latest time is shared by more messages
+than that also goes to the worker, which judges it itself.
+Deleting a thread's check row makes the next sweep that covers it read it
+again.
 
 ## Drafts written ahead of time
 

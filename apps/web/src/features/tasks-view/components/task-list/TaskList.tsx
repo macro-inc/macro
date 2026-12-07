@@ -36,7 +36,6 @@ import {
 } from '@entity';
 import { soupPropertyToProperty } from '@entity/extractors-property';
 import CheckIcon from '@icon/system/regular/check.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
@@ -72,6 +71,7 @@ import { TASK_LIST_COLUMNS } from './task-grid-template';
 import './task-list.css';
 import { ProjectAssignmentDialog } from '@app/features/projects/projects';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { TaskRowsSkeleton } from '../../tasks-skeleton';
 
 const getStatusProperty = (task: TaskEntityWithProperties) => {
   const status = task.properties?.find(
@@ -117,6 +117,7 @@ export function TaskList(props: TaskListProps) {
     scopeKey,
     filterByTag,
     filterByAssignee,
+    filterByProject,
   } = useTasksView();
   const forceEmptyState = useDebugSetting(
     DEBUG_SETTING_KEYS.FORCE_EMPTY_STATES
@@ -483,6 +484,20 @@ export function TaskList(props: TaskListProps) {
               : `${timestampHeaderWidth()}px`,
         }}
       >
+        <Show
+          when={
+            source.dependencyLoad?.error() &&
+            props.referencePropertyIds?.some(
+              (id) =>
+                id === SYSTEM_PROPERTY_IDS.DEPENDS_ON ||
+                id === SYSTEM_PROPERTY_IDS.BLOCKING
+            )
+          }
+        >
+          <span role="alert" class="sr-only">
+            {t('entityActions.taskDependenciesFailed')}
+          </span>
+        </Show>
         <div
           class="flex min-h-0 min-w-0 flex-col px-2 @min-[640px]/u-list:px-3 mobile:px-1"
           classList={{ 'size-full': !props.scrollContainer }}
@@ -505,11 +520,7 @@ export function TaskList(props: TaskListProps) {
                 <Match when={!forceEmptyState() && source.isLoading()}>
                   <Show
                     when={props.loadingContent !== undefined}
-                    fallback={
-                      <div class="grid min-h-0 flex-1 place-items-center text-ink-muted">
-                        <SpinnerIcon class="size-5 animate-spin" />
-                      </div>
-                    }
+                    fallback={<TaskRowsSkeleton />}
                   >
                     {props.loadingContent}
                   </Show>
@@ -573,18 +584,12 @@ export function TaskList(props: TaskListProps) {
                       <Button
                         variant="secondary"
                         size="sm"
-                        disabled={source.isLoadingMore()}
+                        loading={source.isLoadingMore()}
                         onClick={() =>
                           fireAndForget(source.loadMore(), 'tasks-view')
                         }
                       >
-                        <Show
-                          when={source.isLoadingMore()}
-                          fallback="Search more results"
-                        >
-                          <SpinnerIcon class="size-3 animate-spin" />
-                          Searching
-                        </Show>
+                        Search more results
                       </Button>
                     </Show>
                   </div>
@@ -659,6 +664,7 @@ export function TaskList(props: TaskListProps) {
                               }}
                             >
                               <TaskListEntity
+                                dependencyLoad={source.dependencyLoad}
                                 referencePropertyIds={
                                   props.referencePropertyIds
                                 }
@@ -675,6 +681,7 @@ export function TaskList(props: TaskListProps) {
                                 )}
                                 onFilterByTag={filterByTag}
                                 onFilterByAssignee={filterByAssignee}
+                                onFilterByProject={filterByProject}
                                 onMouseMove={() =>
                                   list.focus.set(entityRow().id, {
                                     reason: 'hover',

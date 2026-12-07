@@ -6,7 +6,7 @@ import type { CollectionNode } from '@kobalte/core';
 import { Combobox, useComboboxContext } from '@kobalte/core/combobox';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { makeResizeObserver } from '@solid-primitives/resize-observer';
-import { cn, Layer } from '@ui';
+import { cn, Layer, Skeleton, type SkeletonWidth } from '@ui';
 import { MultiSelectItemContent } from '@ui/components/MultiSelectItemContent';
 import {
   applyMultiSelectSelection,
@@ -17,6 +17,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  For,
   type JSX,
   on,
   onCleanup,
@@ -54,6 +55,8 @@ const LISTBOX_CLASS = 'max-h-[240px] overflow-y-auto scrollbar-hidden';
 type SearchableMultiSelectProps = {
   source?: SearchableOptionSource;
   options: Accessor<SearchableOption[]>;
+  /** `options` are still loading: show option rows, not the empty state. */
+  optionsLoading?: Accessor<boolean>;
   activeIds: Accessor<string[]>;
   onChange: (ids: string[]) => void;
   placeholder?: string;
@@ -583,15 +586,20 @@ export const SearchableMultiSelect = (props: SearchableMultiSelectProps) => {
               <Show
                 when={hasMatches()}
                 fallback={
-                  <div class="py-3 px-2 text-center text-xs text-ink-muted">
-                    <Show when={!props.source}>
-                      {searchQuery().trim()
-                        ? t('viewMenus.noOptionsMatch', {
-                            query: searchQuery(),
-                          })
-                        : t('viewMenus.noOptionsAvailable')}
-                    </Show>
-                  </div>
+                  <Show
+                    when={!props.optionsLoading?.()}
+                    fallback={<OptionRowsSkeleton />}
+                  >
+                    <div class="py-3 px-2 text-center text-xs text-ink-muted">
+                      <Show when={!props.source}>
+                        {searchQuery().trim()
+                          ? t('viewMenus.noOptionsMatch', {
+                              query: searchQuery(),
+                            })
+                          : t('viewMenus.noOptionsAvailable')}
+                      </Show>
+                    </div>
+                  </Show>
                 }
               >
                 <VirtualizedListbox
@@ -614,15 +622,35 @@ export const SearchableMultiSelect = (props: SearchableMultiSelectProps) => {
   );
 };
 
+const OPTION_WIDTHS: readonly SkeletonWidth[] = ['3/5', '2/5', '1/2', '2/3'];
+
+/** Option rows at the listbox's row height while the first options load. */
+function OptionRowsSkeleton() {
+  return (
+    <Skeleton.Root label={t('common.loadingOptions')} class="flex flex-col">
+      <For each={OPTION_WIDTHS}>
+        {(width) => (
+          <div class="flex h-9 items-center gap-2 px-2">
+            <Skeleton.Box radius="sm" class="size-4" />
+            <Skeleton.Line width={width} />
+          </div>
+        )}
+      </For>
+    </Skeleton.Root>
+  );
+}
+
 /** Shared status for growing menu and drawer lists; an empty page continues. */
 export function SearchableSourceStatus(props: {
   source: SearchableOptionSource;
 }) {
   return (
     <div class="px-2 text-xs text-ink-muted">
-      <Show when={props.source.loading()}>
-        <div role="status" class="py-2">
-          {t('common.loadingOptions')}
+      <Show
+        when={props.source.loading() && props.source.visibleIds().length === 0}
+      >
+        <div class="-mx-2">
+          <OptionRowsSkeleton />
         </div>
       </Show>
       <Show when={props.source.error()}>
@@ -693,6 +721,16 @@ export const SearchableMultiSelectInline = (
   );
 
   const activeOptions = useActiveOptions(props.options, props.activeIds);
+  // Kobalte resets the input when its controlled selection changes. Its
+  // selection is keyed by ID, independent of refreshed labels or option order.
+  const selection = createMemo(activeOptions, undefined, {
+    equals: (previous, next) => {
+      if (previous === next) return true;
+      if (!props.createOption || previous.length !== next.length) return false;
+      const selected = new Set(previous.map(({ id }) => id));
+      return next.every(({ id }) => selected.has(id));
+    },
+  });
   const visibleIds = createMemo(
     () => new Set(props.source?.visibleIds() ?? [])
   );
@@ -825,7 +863,7 @@ export const SearchableMultiSelectInline = (
           ? (option) => option.id === ACTION_ID || visibleIds().has(option.id)
           : undefined
       }
-      value={activeOptions()}
+      value={selection()}
       onChange={handleChange}
       onInputChange={(value) => {
         // Kobalte also clears its input when selected option objects refresh.
@@ -870,7 +908,7 @@ export const SearchableMultiSelectInline = (
           fallback={
             <div class="py-3 px-2 text-center text-xs text-ink-muted">
               <Show when={!props.source}>
-                No options match "{searchQuery()}"
+                {t('viewMenus.noOptionsMatch', { query: searchQuery() })}
               </Show>
             </div>
           }

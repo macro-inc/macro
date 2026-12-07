@@ -51,11 +51,6 @@ export const agentHarnessExcluded = [
   'completeClaudeSignIn', // Computer account credentials are managed in the app.
   'getClaudeMode', // Computer account credentials are managed in the app.
   'startClaudeSignIn', // Computer account credentials are managed in the app.
-  // An agent teammate's computer keeps its browser network: it reads it,
-  // renews its residential proxy lease and reports a failing proxy.
-  'getOwnTeamAgentBrowserNetwork',
-  'renewOwnTeamAgentBrowserProxy',
-  'reportOwnTeamAgentBrowserProxyFailed',
 ] as const satisfies readonly (keyof AgentHarnessSdk)[];
 
 export const agentHarnessBacklog = [
@@ -334,7 +329,10 @@ export const notificationBacklog =
   [] as const satisfies readonly (keyof NotificationSdk)[];
 
 export const propertiesExcluded = [
+  // Task completion policy controls belong to the app's Settings page.
+  'getTaskSettings',
   'mergeTag',
+  'patchTaskSettings',
   'promoteTag',
 ] as const satisfies readonly (keyof PropertiesSdk)[];
 
@@ -465,6 +463,9 @@ export const storageExcluded = [
   // Suggestions for the web app's assignee picker.
   'getOutsideTeamPeople',
   'getPendingProjectsHandler',
+  // The web app's access-checked thumbnails of AI slide renders; SDK renders
+  // are the caller's static files, read by their id.
+  'getPresentationRender',
   'getProjectsHandler',
   'getRingStatus',
   // Membership-scoped channel rows used by the email Share dialog.
@@ -549,6 +550,9 @@ export const storageExcluded = [
   // Chip titles for a page of CRM records, a web-app batch preview; the SDK
   // reads companies and contacts by handle.
   'previewCrmRecords',
+  // The presentation editor's whole-deck autosave, conditioned on the version
+  // it opened; the SDK edits decks with editPresentation's operations.
+  'savePresentationFile',
   // Live presence between viewers of a database, internal to the web app.
   'shareDatabaseAwareness',
   // Composer dictation is an app-internal, user-only upload flow.
