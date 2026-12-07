@@ -8,24 +8,29 @@ and the public CA bundle via their existing Doppler sync.
 ## Rollout
 
 Use the repository’s Pulumi backend. Initialize the `dev` and `prod` stacks
-with `pulumi stack init <stack>` on their first rollout. For each environment,
-in order:
+with `pulumi stack init <stack>` on their first rollout.
 
-1. From this directory, apply `pulumi up --stack dev` or
-   `pulumi up --stack prod` using a Doppler token authorized to manage the
-   listed project configs. Wait for the Doppler sync to AWS Secrets Manager.
-2. From `infra/stacks/authentication-service`, apply `pulumi up --stack <stack>`
-   with `register_rpc_targets` disabled to provision the private endpoint.
+1. Before deploying the gRPC-enabled authentication image in an environment,
+   run `pulumi up --stack dev` or `pulumi up --stack prod` from this
+   directory. The manual PKI apply writes the Doppler values. Wait for
+   Doppler to sync them to AWS Secrets Manager.
+2. The authentication stack applies automatically in dev on merge through
+   Deploy on Push and in prod at the next release. It provisions the
+   internal NLB, its TCP target group and listener on 8445, the NLB security
+   group and its rules, ingress on the auth task security group, and the
+   private Route53 zone and alias record. The new auth task definition
+   causes a rolling redeploy. Targets stay unregistered while
+   `register_rpc_targets` is false, so this can happen before the PKI apply.
 3. Deploy the authentication image that listens on TCP 8445. After the new
    tasks are ready, set `authentication-service:register_rpc_targets: true`
    in the corresponding stack YAML on a deployment ref that contains the
-   gRPC listener and apply
-   `pulumi up --stack <stack>` from the authentication service stack again. Verify healthy NLB targets
-   and a successful mTLS call from an allowed caller before switching
-   callers in that environment. Disable registration before rolling back
-   to a REST-only image.
-4. From `infra/stacks/monitoring`, apply `pulumi up --stack prod` once for the
-   organization-wide monitoring stack.
+   gRPC listener. Apply `pulumi up --stack <stack>` from
+   `infra/stacks/authentication-service` to register the targets. Verify
+   healthy targets and a successful mTLS call from an allowed caller before
+   switching callers in that environment. Disable registration before
+   rolling back to a REST-only image.
+4. From `infra/stacks/monitoring`, manually apply `pulumi up --stack prod`
+   once for the organization-wide monitoring stack.
 
 ## Renewal
 
