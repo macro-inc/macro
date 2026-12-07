@@ -828,7 +828,6 @@ fn is_refresh(seen: &connector_testkit::vendor::Seen) -> bool {
 /// refreshed by the new service against `FakeVendor`: the refresh
 /// authenticates as that same client and the call goes through.
 #[tokio::test]
-#[ignore = "needs connector_core pipelines (connector-core)"]
 async fn the_new_service_refreshes_a_migrated_grant_on_its_own_client() {
     use connector_testkit::world::PROD_ORIGIN;
     use connector_testkit::{World, modes};

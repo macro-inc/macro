@@ -25,5 +25,4 @@ guide: [`connector`](../AGENTS.md).
 
 - `cargo test -p connector_cli` with a Postgres 14 as in
   [`outbound`](../outbound/AGENTS.md) (one end-to-end test on it).
-- The FakeVendor refresh test is ignored until connector-core's pipelines
-  merge; run it with `-- --include-ignored` then.
+- The FakeVendor refresh test runs a migrated grant through the real core.
