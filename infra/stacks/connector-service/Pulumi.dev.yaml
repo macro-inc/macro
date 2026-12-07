@@ -36,7 +36,7 @@ config:
   # A test signing key's public half, trusted after the KMS key (the binary
   # refuses `devtest-` kids outside dev).
   connector-service:extraTokenPublicKeys:
-    - kid: devtest-bigpickle-1
+    - kid: devtest-local-1
       pem: |
         -----BEGIN PUBLIC KEY-----
         MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAERqY4IZMt1MNgF+IF3xVwWi6ZGtJN

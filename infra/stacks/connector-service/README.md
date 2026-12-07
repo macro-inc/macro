@@ -30,11 +30,11 @@ The connector service (`services/connector_service`) in its own VPC in the main 
 | `connector-service:servedHostname` | `connector.dev.macro.com` | never |
 | `connector-service:tunnelSecurityGroupName` | `gab-opensearch-tunnel` | never |
 | `connector-service:tunnelHostname` | `connector-tunnel.dev.macro-internal.com` | never |
-| `connector-service:extraTokenPublicKeys` | `[{kid: devtest-bigpickle-1, pem}]` | never |
+| `connector-service:extraTokenPublicKeys` | `[{kid: devtest-local-1, pem}]` | never |
 | `connector-service:writeCallerConfig` | `false` | never (absent: `true`) |
 
 The last five are dev only (see Additive dev deploy): `readSettings` refuses
-each on prod, naming the key, and `settings.test.ts` checks `Pulumi.prod.yaml`
+each on every stack but `dev` (prod or any other name), naming the key, and `settings.test.ts` checks `Pulumi.prod.yaml`
 sets none of them.
 
 `publicHostnames` are the service's OAuth identity hosts, the origins vendors
@@ -74,13 +74,27 @@ other stack owns: a `pulumi preview` of dev shows only creates.
   ```
 
   `privateEndpointDnsName` is a stack output.
+
+  The box and its group (`gab-opensearch-tunnel`) are not this stack's: they
+  belong to another team's OpenSearch tunnel and may be deleted by their owner.
+  While this stack's ingress rule references the group, AWS refuses to delete
+  it (DependencyViolation); if it is gone anyway, every dev deploy of this stack
+  fails at the group lookup. Then point `tunnelSecurityGroupName` at another
+  SSM box's group (or give the stack its own dev-only box) and redeploy.
 - **Dev test key.** `extraTokenPublicKeys` (kids `devtest-*`, PEM public keys)
   are appended after the KMS key in `CONNECTOR_TOKEN_PUBLIC_KEYS`, so a local
   signer holding the private half can mint tokens dev accepts. The binary
-  refuses `devtest-` kids outside dev.
+  accepts a `devtest-` kid only for test users (`sub` `macro|<name>@example.com`;
+  any other subject is 401), so the key can't act for a real dev user, and
+  refuses `devtest-` kids entirely in prod. Dev's kid is `devtest-local-1`.
 - **Caller config off.** `writeCallerConfig: false` writes nothing into the
   harness's or DSS's Doppler projects (Callers): they keep the values old dev
   Macro Connect gave them.
+- **Events have no receiver yet.** The deployed dev connector posts its events
+  to dev cognition (`ConnectorEventsUrl`), which has no receiver and no events
+  secret until the branch merges (caller config is off). Every event retries
+  until `gave_up`: a growing outbox of given-up events on dev is expected, not
+  a fault.
 - **Set by hand in Doppler `connector-service/dev`** (the stack doesn't write
   them; a rebuilt dev needs them again, both refused by the binary in prod):
   `CONNECTOR_CALLBACK_FORWARD=connectordev:443`, without which every consent

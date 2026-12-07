@@ -75,7 +75,7 @@ describe('stack config', () => {
       writeCallerConfig: false,
     });
     expect(dev.extraTokenPublicKeys.map((key) => key.kid)).toEqual([
-      'devtest-bigpickle-1',
+      'devtest-local-1',
     ]);
     expect(parseSettings(rawSettings('prod'), 'prod')).toMatchObject({
       servedHostname: undefined,
@@ -210,12 +210,14 @@ describe('settings', () => {
     writeCallerConfig: false,
   };
 
-  test('prod refuses each dev-only key, naming it', () => {
+  test('every stack but dev refuses each dev-only key, naming it', () => {
     for (const key of DEV_ONLY_KEYS) {
       const raw = { ...base, [key]: devOnlyValues[key] };
-      expect(() => parseSettings(raw, 'prod')).toThrow(
-        `connector-service:${key} is dev only`
-      );
+      for (const stackName of ['prod', 'staging', 'Dev', '']) {
+        expect(() => parseSettings(raw, stackName)).toThrow(
+          `connector-service:${key} is dev only`
+        );
+      }
       expect(() => parseSettings(raw, 'dev')).not.toThrow();
     }
     // Even the default value: prod's file never names the key.

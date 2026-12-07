@@ -17,15 +17,16 @@ the internet sees only the hosted pages, through an ALB behind WAF.
 
 - Sizes, counts, retention and protections are constants (`constants.ts`), never stack
   config; `settings.test.ts` pins the config key set. Never branch on the stack name
-  (the one exception: `readSettings` refuses dev-only keys on prod).
+  (the one exception: `readSettings` refuses dev-only keys on every stack but `dev`).
 - Public hostnames are the OAuth identity hosts (`ConnectorPublicUrl` first, then the
   legacy host; `settings.test.ts` reads the Rust table). One certificate covers them all.
   The stack makes no record for them: their own are a cutover step, and their
   validation records belong to the old Macro Connect stack (README, Public edge).
 - Additive dev deploy (README): dev-only keys (`DEV_ONLY_KEYS` in `settings.ts`: served
   host, tunnel group and host, `devtest-` token keys, `writeCallerConfig`) are refused on
-  prod and absent from `Pulumi.prod.yaml`. Only the served host (`ConnectorHostedUrl`'s
-  dev host) gets `macro.com` records. Never add a rule to an existing security group.
+  every stack but `dev` and absent from `Pulumi.prod.yaml`. Only the served host
+  (`ConnectorHostedUrl`'s dev host) gets `macro.com` records. Never add a rule to an
+  existing security group. A `devtest-` key verifies only `macro|*@example.com` users.
 - The stack is the single source of its callers' config: it writes the token key ID and
   the events signing secret into the harness's and DSS's Doppler projects (`doppler.ts`).
 - Never reorder `ZONES` or rename the NAT EIPs (`protect`): vendors allowlist them.

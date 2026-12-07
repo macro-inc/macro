@@ -72,13 +72,16 @@ export function readSettings(): Settings {
   );
 }
 
-/** Validates the raw config; a prod stack may set none of DEV_ONLY_KEYS. */
+/**
+ * Validates the raw config; only the `dev` stack may set DEV_ONLY_KEYS (any
+ * other stack name, prod or a new one, fails closed).
+ */
 export function parseSettings(raw: RawSettings, stackName: string): Settings {
-  if (stackName === 'prod') {
+  if (stackName !== 'dev') {
     for (const key of DEV_ONLY_KEYS) {
       if (raw[key] !== undefined) {
         throw new Error(
-          `connector-service:${key} is dev only and must not be set on prod`
+          `connector-service:${key} is dev only and must not be set on ${stackName}`
         );
       }
     }
