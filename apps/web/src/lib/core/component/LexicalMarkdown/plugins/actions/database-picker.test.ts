@@ -7,11 +7,13 @@ import {
   COLLABORATION_TAG,
   SupportedNodeTypes,
 } from '@macro-inc/lexical-core';
+import { $setId } from '@macro-inc/lexical-core/plugins/nodeIdPlugin';
 import {
   $createParagraphNode,
   $createTextNode,
   $getNodeByKey,
   $getRoot,
+  CAN_REDO_COMMAND,
   CAN_UNDO_COMMAND,
   createEditor,
   HISTORY_MERGE_TAG,
@@ -98,7 +100,8 @@ function addCard(
   editor: LexicalEditor,
   databaseId: string,
   tag?: string,
-  mentionUuid?: string
+  mentionUuid?: string,
+  persistedId?: string
 ) {
   let key = '';
   editor.update(
@@ -109,6 +112,7 @@ function addCard(
         blockName: 'database',
         mentionUuid,
       });
+      if (persistedId) $setId(card, persistedId);
       $getRoot().append(card);
       key = card.getKey();
     },
@@ -370,6 +374,59 @@ describe('trashing a created database on undo', () => {
     expect(
       editor.read(() => $getRoot().getChildren().filter($isDocumentCardNode))
     ).toHaveLength(0);
+    expect(trash).toHaveBeenCalledWith('db-1');
+  });
+
+  it('keeps the database when Undo removes a pasted copy a nearby edit updated', () => {
+    const { editor, trash, created } = tracked();
+    created.add('db-1', addCard(editor, 'db-1', undefined, 'embed-1'));
+    removeCards(editor);
+    const copy = addCard(editor, 'db-1', undefined, 'embed-1');
+    editor.update(
+      () => {
+        $getNodeByKey(copy)?.getWritable();
+      },
+      { discrete: true, tag: HISTORY_MERGE_TAG }
+    );
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    expect(
+      editor.read(() => $getRoot().getChildren().filter($isDocumentCardNode))
+    ).toHaveLength(0);
+    expect(trash).not.toHaveBeenCalled();
+  });
+
+  it('keeps the database when collaborative Redo brings back a pasted copy that Undo removes', () => {
+    const { editor, trash, created } = tracked('collaborative');
+    created.add(
+      'db-1',
+      addCard(editor, 'db-1', undefined, 'embed-1', 'card-1')
+    );
+    removeCards(editor);
+    // A paste gives the copy a fresh persisted id; the CRDT keeps it.
+    addCard(editor, 'db-1', undefined, 'embed-1', 'card-2');
+    editor.dispatchCommand(CAN_UNDO_COMMAND, true);
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    removeCards(editor, COLLABORATION_TAG);
+    editor.dispatchCommand(CAN_REDO_COMMAND, true);
+    editor.dispatchCommand(REDO_COMMAND, undefined);
+    addCard(editor, 'db-1', COLLABORATION_TAG, 'embed-1', 'card-2');
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    removeCards(editor, COLLABORATION_TAG);
+    expect(trash).not.toHaveBeenCalled();
+  });
+
+  it('knows a creation card collaborative Undo brought back by its persisted id', () => {
+    const { editor, trash, created } = tracked('collaborative');
+    created.add(
+      'db-1',
+      addCard(editor, 'db-1', undefined, undefined, 'card-1')
+    );
+    removeCards(editor);
+    editor.dispatchCommand(CAN_UNDO_COMMAND, true);
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    addCard(editor, 'db-1', COLLABORATION_TAG, undefined, 'card-1');
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    removeCards(editor, COLLABORATION_TAG);
     expect(trash).toHaveBeenCalledWith('db-1');
   });
 

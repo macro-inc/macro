@@ -6,6 +6,7 @@ import {
   COLLABORATION_TAG,
   DocumentCardNode,
 } from '@macro-inc/lexical-core';
+import { $getId } from '@macro-inc/lexical-core/plugins/nodeIdPlugin';
 import {
   $getNodeByKey,
   CAN_REDO_COMMAND,
@@ -111,12 +112,20 @@ function changedNodes(prev: EditorState, next: EditorState) {
 type DatabaseEmbed = { databaseId: string; embed: string };
 
 /**
- * An embed's identity: its tracked mention, which collaborative history keeps,
- * or else its node, which Lexical history keeps. Without a tracked mention, a
- * card collaborative Undo recreates is not known again, and its database stays.
+ * An embed's identity: its persisted node id, which both histories keep and a
+ * paste replaces; else its tracked mention, which collaborative history keeps;
+ * else its node key, which Lexical history keeps. A card keeps the identity it
+ * was first seen with. Without a persisted id or tracked mention, a card
+ * collaborative Undo recreates is not known again, and its database stays.
  */
-const embedIdentity = (key: NodeKey, mentionUuid?: string) =>
-  mentionUuid ? `mention:${mentionUuid}` : `node:${key}`;
+const embedIdentity = (
+  key: NodeKey,
+  persistedId?: string | null,
+  mentionUuid?: string
+) => {
+  if (persistedId) return `id:${persistedId}`;
+  return mentionUuid ? `mention:${mentionUuid}` : `node:${key}`;
+};
 
 /** Tags of the update that applies an Undo or Redo, local or collaborative. */
 const $isHistoryUpdate = (tags: ReadonlySet<string>) =>
@@ -235,16 +244,22 @@ export function registerCreatedDatabaseUndo(
               node.getBlockName() === 'database'
                 ? {
                     databaseId: node.getDocumentId(),
-                    embed: embedIdentity(key, node.getMentionUuid()),
+                    embed: embedIdentity(
+                      key,
+                      $getId(node),
+                      node.getMentionUuid()
+                    ),
                   }
                 : undefined;
-            // Only history brings a creation back; a pasted copy keeps its
-            // mention but is an embed of its own, also when Redo restores it.
-            const copy =
-              !before &&
-              !!after &&
-              (copies.has(key) || (!historic && creations.has(after.embed)));
-            if (after && copy) {
+            // A card keeps its identity through in-place updates. Only history
+            // brings a creation back; a pasted copy keeps its mention but is
+            // an embed of its own, also when Redo restores it.
+            if (after && before?.databaseId === after.databaseId) {
+              after.embed = before.embed;
+            } else if (
+              after &&
+              (copies.has(key) || (!historic && creations.has(after.embed)))
+            ) {
               copies.add(key);
               after.embed = embedIdentity(key);
             }
