@@ -1,6 +1,6 @@
 config:
   gcp:project: macro-435922
-  gcp:zone: us-east4-c
+  gcp:zone: us-east4-a
   firecracker-host:hostName: firecracker-prod-1
   firecracker-host:hostKind: metal
   # Fallbacks, in order: c3-standard-192-metal, c4-standard-288-metal.

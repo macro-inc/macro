@@ -76,7 +76,7 @@ teammates, Passwords and mail),
 
 The stack is `infra/stacks/firecracker-host`, stack `prod`
 (`Pulumi.prod.yaml`): host `firecracker-prod-1`, `c3-highcpu-192-metal`
-(`hostKind: metal`) in `us-east4-c`, a 4000 GB Hyperdisk Balanced durable
+(`hostKind: metal`) in `us-east4-a`, a 4000 GB Hyperdisk Balanced durable
 disk (40000 IOPS, 1200 MiB/s), subnet `10.203.0.0/24`.
 
 **Security exception.** This section serves the agent API on the host's
@@ -208,7 +208,7 @@ install -Dm0600 <datadog key file> "$extra/var/lib/macro/datadog-api-key"
 install -Dm0600 <metrics password file> "$extra/var/lib/macro/metrics-remote-write-password"
 chmod 0700 "$extra/var/lib/macro"
 nixos-anywhere --flake .#firecracker-prod-1 --extra-files "$extra" \
-  --ssh-option "ProxyCommand=gcloud compute start-iap-tunnel firecracker-prod-1 22 --listen-on-stdin --zone us-east4-c" \
+  --ssh-option "ProxyCommand=gcloud compute start-iap-tunnel firecracker-prod-1 22 --listen-on-stdin --zone us-east4-a" \
   root@firecracker-prod-1
 rm -rf "$extra"
 ```
