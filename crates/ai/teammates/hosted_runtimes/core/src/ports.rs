@@ -186,6 +186,13 @@ pub trait ComputerRepo: Send + Sync + 'static {
         secret_hash: [u8; 32],
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
+    /// Whether the guest daemon claimed generation `generation`'s secret.
+    fn guest_claimed(
+        &self,
+        computer_id: ComputerId,
+        generation: crate::enrollment::EnrollmentGeneration,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
     /// Revoke every guest credential of the computer and drop its unclaimed
     /// secrets, so nothing of a destroyed computer can dial or claim again.
     fn revoke_guest_credentials(
@@ -676,7 +683,7 @@ pub struct FleetInstance {
     pub created_at: Option<DateTime<Utc>>,
 }
 
-/// A harness pre-approved for a computer.
+/// A harness pre-approved for a person's computer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostedPairing {
     /// One-time enrollment pairing.
@@ -719,11 +726,19 @@ pub trait Harnesses: Send + Sync + 'static {
     /// Adapter failure type.
     type Err: std::error::Error + Send + Sync + 'static;
 
-    /// Create, or re-key, the team harness for a computer.
+    /// Create, or re-key, the team harness for a person's computer, with the
+    /// pairing its macrod claims.
     fn create_hosted_pairing(
         &self,
         computer: &Computer,
     ) -> impl Future<Output = Result<HostedPairing, Self::Err>> + Send;
+
+    /// Create the team harness for an agent's computer, or find it: no
+    /// pairing, since its guest daemon claims its own credential.
+    fn create_hosted_harness(
+        &self,
+        computer: &Computer,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// Whether this exact pairing has been claimed, independently of presence.
     fn pairing_claimed(
@@ -814,10 +829,13 @@ pub enum PaidPlanError {
 /// A lazy one-time enrollment, requested only after the fleet checks its guest.
 /// It borrows the operator for the duration of one Create effect.
 pub trait FleetEnrollment: Send + Sync {
-    /// Check the persisted pairing claim, not WebSocket presence.
+    /// Whether the guest's daemon claimed its credential, from what is
+    /// persisted, not from socket presence: on a person's computer, the
+    /// harness pairing the fleet recorded for it (`pairing`; none is never
+    /// claimed); on an agent's, its guest claim of this generation.
     fn claimed(
         &self,
-        pairing: PairingId,
+        pairing: Option<PairingId>,
     ) -> impl Future<Output = Result<bool, EnrollmentIssueError>> + Send;
 
     /// Rotate credentials and pairing, without retaining or replaying plaintext.
