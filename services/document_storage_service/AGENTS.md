@@ -20,6 +20,7 @@ DSS composes document/item CRUD and cross-entity APIs. Soup GraphQL lives in
   `enable-programmatic-calls`, `enable-crm-thread-exclusions` on writes); a
   local stack turns time tracking and Passwords on without PostHog. The
   stream kill switch `disable-soup-sync-stream` fails open.
+  `enable-soup-source-items` is read once at startup (flips need a restart).
 - Passwords: `OPENBAO_ADDRESS`, `PASSWORDS_JWT_ISSUER` and
   `PASSWORDS_JWT_SIGNING_KEY` go together (partial config fails startup);
   values stay in OpenBao; account or membership deletion never erases items.
