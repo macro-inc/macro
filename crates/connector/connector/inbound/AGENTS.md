@@ -10,9 +10,7 @@ are documented in `src/lib.rs`'s crate docs; keep them current.
   plus `MacroTokens`; public fields, `max_request_bytes` caps a proxied body.
 - `ClientMetadata`: the Client ID Metadata Documents, shared and Macro
   Connect's per-customer `/v1/oauth/clients/{partition}/…` (no inbound port
-  carries them); implemented here for `ConnectorService`. Until the core's
-  `client_metadata_document(host, partition)` lands, partitioned ones are
-  `NotFound` (marked TEMPORARY in `src/lib.rs`).
+  carries them); implemented here for `ConnectorService`.
 - `private_router(state)` on the listener only Macro's network reaches;
   `public_router(state)` on the internet-facing one. Build both inside a tokio
   runtime. Never merge them: the private routes must never face the internet.

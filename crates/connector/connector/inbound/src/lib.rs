@@ -116,14 +116,7 @@ pub trait ClientMetadata: Send + Sync {
 
 impl ClientMetadata for ConnectorService {
     fn client_metadata_document(&self, host: &str, partition: Option<&str>) -> Result<Bytes> {
-        // TEMPORARY until connector-core lands
-        // `ConnectorService::client_metadata_document(host, partition)`: the
-        // core's method still takes no partition, so partitioned documents
-        // are `NotFound` here. Replace the body with the one-line call then.
-        match partition {
-            None => ConnectorService::client_metadata_document(self, host),
-            Some(_) => Err(connector_core::model::Error::NotFound),
-        }
+        ConnectorService::client_metadata_document(self, host, partition)
     }
 }
 
