@@ -43,6 +43,11 @@ export type UnifiedModelSelectorState = {
   agents?: RosterAgent[];
   /** Model-only target editors show the override alongside the selected agent. */
   showModelLabel?: boolean;
+  /**
+   * Open on the model and agent list instead of the card, for hosts that
+   * only choose (a saved default), with no effort or speed to set.
+   */
+  openOnList?: boolean;
   recentModelIds?: readonly string[];
   recentAgentIds?: readonly string[];
   loading?: boolean;

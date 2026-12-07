@@ -31,9 +31,11 @@ type Hosts = {
 };
 
 /**
- * Where new conversations start, per composer mode: an agent (which fixes the
- * runtime it runs on) and a model. Saves on pick; the composer still lets a
- * conversation switch without changing it.
+ * Settings › Agents › Defaults: the model or agent new conversations start
+ * with, per composer mode. The composer's own selector picks either a model
+ * (on Macro, or on the row's agent) or an agent (which fixes the runtime it
+ * runs on). Saves on pick; the composer still lets a conversation switch
+ * without changing it.
  */
 export function ConversationDefaultsSetting(props: Hosts) {
   const roster = createAgentRosterSource();
@@ -42,7 +44,7 @@ export function ConversationDefaultsSetting(props: Hosts) {
     <Show when={defaults.enabled()}>
       <SettingsSection
         title={t('agentControls.defaultsTitle')}
-        target="New conversations"
+        target="Defaults"
         description={t('agentControls.defaultsDescription')}
       >
         <SettingsCard class="@container">
@@ -168,6 +170,7 @@ function DefaultRow(
           selected={shown()}
           modelOverride={saved()?.model}
           loading={props.settling}
+          openOnList
           onSelect={(agent, model) =>
             fireAndForget(save(agent, model), 'settings.conversation-defaults')
           }

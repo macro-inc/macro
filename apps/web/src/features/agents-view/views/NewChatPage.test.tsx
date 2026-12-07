@@ -2922,7 +2922,7 @@ describe('agent-led new conversation', () => {
       screen.getByRole('button', { name: 'Choose an agent or model' });
     const footer = () =>
       within(screen.getByRole('dialog')).getByRole('group', {
-        name: 'Default for new conversations',
+        name: 'Defaults',
       });
     async function openCard() {
       fireEvent.click(trigger());

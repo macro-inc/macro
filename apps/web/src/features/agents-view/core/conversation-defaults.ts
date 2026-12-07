@@ -1,3 +1,4 @@
+import { currentModelId } from '@core/component/AI/constant/model';
 import type { AgentsMode } from './mode';
 import type { RosterAgent } from './roster';
 
@@ -8,6 +9,17 @@ export type ConversationDefault = { agentId: string; model?: string };
 export type ConversationDefaults = Partial<
   Record<AgentsMode, ConversationDefault>
 >;
+
+/**
+ * A default as stored. A model since retired reads as its replacement, the
+ * same way saved chats and drafts reopen ({@link currentModelId}).
+ */
+export function savedConversationDefault(
+  agentId: string,
+  model: string | null | undefined
+): ConversationDefault {
+  return { agentId, model: model ? currentModelId(model) : undefined };
+}
 
 /** Why a saved default can't start exactly as saved. */
 export type ConversationDefaultProblem =

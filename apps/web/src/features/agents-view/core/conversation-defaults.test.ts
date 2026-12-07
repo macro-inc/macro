@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isOnDefault,
   resolveConversationDefault,
+  savedConversationDefault,
 } from './conversation-defaults';
 import { buildAgentRoster } from './roster';
 
@@ -142,5 +143,20 @@ describe('isOnDefault', () => {
         'chat-default'
       )
     ).toBe(false);
+  });
+});
+
+describe('savedConversationDefault', () => {
+  it('reads a default saved on a retired model as its replacement', () => {
+    expect(
+      savedConversationDefault(CODER, 'anthropic/claude-haiku-4-5')
+    ).toEqual({ agentId: CODER, model: 'anthropic/claude-haiku-5-5' });
+    expect(
+      savedConversationDefault(CODER, 'anthropic/claude-opus-5-5')
+    ).toEqual({ agentId: CODER, model: 'anthropic/claude-opus-5-5' });
+    expect(savedConversationDefault(CODER, null)).toEqual({
+      agentId: CODER,
+      model: undefined,
+    });
   });
 });

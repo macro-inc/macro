@@ -43,7 +43,7 @@ export default {
   speedFastDescription: 'Faster output · 2× usage',
   speedUltrafastDescription: 'Fastest output · 6× usage',
   loadingTiers: 'Loading priority tiers',
-  defaultGroup: 'Default for new conversations',
+  defaultGroup: 'Defaults',
   defaultInviteChat: 'Use this for every new chat?',
   defaultInviteCode: 'Use this for every new coding session?',
   setAsDefault: 'Set as default',
@@ -59,9 +59,9 @@ export default {
   defaultAgentUnavailable: 'Your default, {{agent}}, can’t start right now.',
   defaultModelNeedsPlan: 'Your default, {{model}}, needs a paid plan.',
   defaultModelRetired: 'Your default, {{model}}, is no longer available.',
-  defaultsTitle: 'New conversations',
+  defaultsTitle: 'Defaults',
   defaultsDescription:
-    'Where new conversations start. You can switch for one conversation from the composer.',
+    'Pick the model or agent new conversations start with. You can still switch for one conversation from the composer.',
   defaultsChat: 'Chat',
   defaultsCode: 'Code',
   defaultsRunsOn: 'Runs on {{runtime}}',
@@ -70,6 +70,6 @@ export default {
   defaultsNotSetCode:
     'Not set: new coding sessions start with the agent you used last',
   defaultsReset: 'Reset',
-  defaultsPickerChat: 'Default for new chats',
-  defaultsPickerCode: 'Default for new coding sessions',
+  defaultsPickerChat: 'Default model or agent for chat',
+  defaultsPickerCode: 'Default model or agent for code',
 };

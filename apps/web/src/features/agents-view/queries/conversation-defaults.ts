@@ -5,9 +5,10 @@ import {
   useSetConversationDefaultsMutation,
 } from '@queries/agents/conversation-defaults';
 import type { AgentDefaultsBody } from '@service-agent-harness/client';
-import type {
-  ConversationDefault,
-  ConversationDefaults,
+import {
+  type ConversationDefault,
+  type ConversationDefaults,
+  savedConversationDefault,
 } from '../core/conversation-defaults';
 import type { AgentsMode } from '../core/mode';
 
@@ -15,7 +16,7 @@ function defaultFromBody(
   body: AgentDefaultsBody['chat']
 ): ConversationDefault | undefined {
   if (!body) return;
-  return { agentId: body.agentId, model: body.model ?? undefined };
+  return savedConversationDefault(body.agentId, body.model);
 }
 
 function bodyFromDefault(

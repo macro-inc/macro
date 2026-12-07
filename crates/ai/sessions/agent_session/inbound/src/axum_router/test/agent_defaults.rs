@@ -21,14 +21,14 @@ fn defaults_router() -> Router {
     agent_defaults_router(AgentSessionRouterState::new(
         AgentSessionServiceImpl::new(
             repo.clone(),
-            agent_fold::domain::service::FoldedMessageService::new(repo),
+            agent_fold_core::service::FoldedMessageService::new(repo),
             NoOpRealtime,
             NoOpAgentSessionNameGenerator,
             Arc::new(NoOpTurnObserver),
             Arc::new(NoopLifecyclePublisher),
             ReplicaId::mint(),
         ),
-        Arc::new(entity_access::domain::ports::NoOpEntityAccessService),
+        Arc::new(entity_access_core::ports::NoOpEntityAccessService),
         MacroAuthorizationState::new(Arc::new(auth)),
     ))
 }

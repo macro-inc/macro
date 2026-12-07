@@ -36,7 +36,7 @@ async function mockServices(page: Page) {
 const trigger = (page: Page) =>
   page.getByRole('button', { name: 'Choose an agent or model' });
 const footer = (page: Page) =>
-  page.getByRole('group', { name: 'Default for new conversations' });
+  page.getByRole('group', { name: 'Defaults' });
 const started = (page: Page) => page.getByRole('region', { name: 'Started' });
 
 async function pickModel(page: Page, name: string) {

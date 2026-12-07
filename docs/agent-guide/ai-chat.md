@@ -710,10 +710,11 @@ the shimmer.
   over 200ms, with reduced-motion preferences respected. **Agent** and **Send**
   sit inside the input on the right.
   The unified trigger shows its provider or agent icon and name, a Thinking level only when it differs from the model default, and an accent speed glyph for Fast or Ultrafast. An agent's non-default model appears separately in muted text, followed by a pin when kept. Routine configuration always retains its model label.
-- **Defaults for new conversations** (`enable-conversation-defaults`). A user
-  can save one Chat and one Code default, each an agent (which fixes where it
-  runs) and a model or the agent's own default, from Settings → Agents → New
-  conversations or from the selector card. New conversations on the Agents
+- **Defaults** (`enable-conversation-defaults`). A user can save one Chat and
+  one Code default, each a model (on Macro, or on the row's agent) or an agent
+  (which fixes where it runs, on its own model), from Settings → Agents →
+  Defaults or from the selector card. A default saved on a since-retired model
+  reads as its replacement (`RETIRED_MODELS`). New conversations on the Agents
   page, Home, the phone composer and Cmd+K start on the mode's default, and
   replace the remembered last agent, last Macro model and kept pin while one is
   saved; with none saved those still decide. A pick in the selector lasts one
@@ -721,7 +722,7 @@ the shimmer.
   card's last row (new-conversation hosts only, not session composers,
   Cmd+K or routines) reads `Use this for every new chat?` with **Set as
   default** when none is saved, `Your default` with **Change** (Settings →
-  Agents) on it, and `Default: <name>` with **Use default** and **Set as
+  Agents → Defaults) on it, and `Default: <name>` with **Use default** and **Set as
   default** after a swap. A default that can't start falls back for the
   conversation and says why under the composer and in the card: an agent
   deleted or unshared (Macro, or the last agent used), an agent whose machine
