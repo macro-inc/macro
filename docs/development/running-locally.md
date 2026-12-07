@@ -433,6 +433,98 @@ just run_local --no-doppler --env-file ./local.env
 
 Keys in the file override the code-defined defaults, so you only need to list the integrations you care about. With Doppler access, `just run_local` (without `--no-doppler`) supplies everything automatically.
 
+## Connector service
+
+Every local stack runs the connector service (`services/connector_service`,
+its [README](../../services/connector_service/README.md)) beside the other
+services, with its own settings from `xtask_local`'s `connector.rs`:
+
+- **Database and key:** a `connector` database on the stack's Postgres, created
+  at every start and migrated by the service at boot, and the vault key
+  `alias/connector-local` in the stack's LocalStack.
+- **Ports:** the private API on the instance's connector port (`18081` on the
+  default instance; the ready summary prints it as `connector api`), which
+  Macro's services call in-network through `OVERRIDE_CONNECTOR_SERVICE_URL`
+  (`http://connector:8080`). Its public pages answer on the stack's own
+  HTTPS origin, at the root: `/connect/*` (the hosted connect page),
+  `/v1/oauth/*` (callback, CIMD) and `/installed`, plus the whole public
+  listener under `/connector/*` (`/connector/health`). The
+  service links its hosted page at its origin's root, so these routes can't
+  sit under a prefix; no other route of the stack uses them.
+- **Origins:** its public, legacy and hosted origins are the stack's app origin
+  (`OVERRIDE_APP_SERVICE_URL`), where a finished flow lands too, so a browser
+  (or a bot that can reach only the app's origin) stays on one origin.
+- **Tokens:** Macro's services sign connector tokens with a P-256 key made once
+  per instance (`infra/local/generated/<instance>/connector/`; issuer `local`,
+  audience `connector-service-local`); the connector verifies with its public
+  half.
+- **Events:** the connector posts its signed events to cognition in-network
+  (`/cognition/connectors/events`), signed with the secrets file's
+  `service.webhook_signing_key`, which cognition is given as
+  `CONNECTOR_EVENTS_SIGNING_SECRET`.
+- **Secrets:** `services/connector_service/secrets.example.json` by default:
+  fake OAuth clients, so the service boots and the hosted page opens, but no
+  vendor accepts the flow.
+
+Check it on a running stack:
+
+```bash
+curl -fsS --cacert infra/local/certs/ca.pem https://localhost:<proxy port>/connector/health
+curl -fsS http://localhost:<connector api port>/health
+just run_local logs --service connector_service --instance <name>
+```
+
+### Real vendors through dev's callback forward
+
+Vendors send the browser back only to callbacks registered with them, which
+are dev's (`https://connect.dev.macro.com/v1/oauth/callback`). Dev forwards a
+callback whose OAuth `state` starts `fwd.<key>.<port>.` to that key's host on
+that port (the connector README, "Testing against real vendors through dev's
+callback forward"). Start the stack behind it with dev's secrets:
+
+```bash
+just run_local --instance <name> --connector-forward bigpickle \
+  --connector-secrets ~/.config/connector-dev/secrets.dev.sops.json
+```
+
+- `--connector-secrets <file>`: a plain JSON file outside the repository, or a
+  SOPS-encrypted one. A SOPS file is decrypted inside the connector's
+  container by `sops exec-file --no-fifo` into its in-memory `/tmp`, so the
+  plaintext exists only while the service runs. The age key is
+  `SOPS_AGE_KEY_FILE`, else `~/.config/connector-dev/age.key`. Only
+  `service.webhook_signing_key` is read out at bring-up (for cognition), into
+  the instance's generated env file. When the file changes, the connector
+  database starts over: rows sealed under another file's sealer key can't be
+  opened.
+- `--connector-forward bigpickle`: the stack's proxy goes on the tailnet with
+  `tailscale serve` (Serve, never Funnel) at
+  `https://big-pickle.tail41eab0.ts.net:<proxy port + 40>`. That origin is
+  then the hosted page's and the app's (`OVERRIDE_APP_SERVICE_URL`): open the
+  app there (`/app/`), so the finished flow lands where you are signed in.
+  `just destroy_local` (or `stack down`) removes the mapping.
+- `--connector-forward localhost`: for a browser on this machine. Callbacks
+  come back to `http://localhost:<connector public port>`, where the hosted
+  page is too; the app stays on its usual origin.
+- Either way vendors get dev's public hosts
+  (`OVERRIDE_CONNECTOR_PUBLIC_URL=https://connect.dev.macro.com`, the legacy
+  `connect-dev.macro.com`) and `CONNECTOR_CALLBACK_FORWARD=<key>:<port>`.
+  The stack records both options, so `rebuild` and `stack update` keep them;
+  start again without them to go back to the fake secrets.
+
+### Turn the connector on for a user
+
+Macro sends a user to the connector service when the PostHog flag
+`connector-service` is on for them. A local stack has no PostHog project, so
+`run_local` sets `CONNECTOR_SERVICE_LOCAL_ROLLOUT=true` instead: the harness
+(cognition) and document storage then treat the flag as on for every user,
+without reading PostHog (they refuse it outside `ENVIRONMENT=local`). Start
+with `--no-connector-rollout` to leave the flag to PostHog, which is off for
+everyone on a stack without its key.
+
+Start the stack again with other connector options (`--connector-forward`,
+`--connector-secrets`, `--no-connector-rollout`, or none of them) and it comes
+up again over its data, even when it was healthy.
+
 ## Tracing, Logs, and the Debug Browser
 
 Local service console logs rotate at 20 MB per file and retain three files per
