@@ -194,6 +194,9 @@ fn connectors_error(error: ConnectorsError) -> SlackSourceError {
         ConnectorsError::NeedsReauth(_) | ConnectorsError::NotFound(_) => {
             SlackSourceError::NotConnected
         }
+        ConnectorsError::MissingScope { needed, .. } => {
+            SlackSourceError::MissingScope(needed.join(","))
+        }
         other => SlackSourceError::Other(other.into()),
     }
 }

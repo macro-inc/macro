@@ -325,6 +325,13 @@ impl<S: ApiConnectionsService> Session<S> {
                 // A grant that stopped working is not retried: the user must
                 // connect again.
                 Err(ConnectorsError::NeedsReauth(_)) => return Err(TrackerError::NotConnected),
+                // The grant lacks a scope the read needs: not retried either.
+                Err(ConnectorsError::MissingScope { .. }) => {
+                    return Err(TrackerError::Forbidden {
+                        status: http::StatusCode::FORBIDDEN.as_u16(),
+                        reason: ForbiddenReason::MissingScopes,
+                    });
+                }
                 Err(error) if attempt == 4 => {
                     return Err(TrackerError::Transport(
                         rootcause::Report::new(error).into_dynamic(),
@@ -416,6 +423,13 @@ impl<S: ApiConnectionsService> Session<S> {
             let response = match response {
                 Ok(response) => response,
                 Err(ConnectorsError::NeedsReauth(_)) => return Err(TrackerError::NotConnected),
+                // The grant lacks a scope the read needs: not retried either.
+                Err(ConnectorsError::MissingScope { .. }) => {
+                    return Err(TrackerError::Forbidden {
+                        status: http::StatusCode::FORBIDDEN.as_u16(),
+                        reason: ForbiddenReason::MissingScopes,
+                    });
+                }
                 Err(error) if attempt == 4 => {
                     return Err(TrackerError::Transport(
                         rootcause::Report::new(error).into_dynamic(),

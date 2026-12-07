@@ -913,6 +913,19 @@ pub enum ConnectorsError {
     /// The connection's grant stopped working while it was being used.
     #[error("the connection to {0} must be authorized again")]
     NeedsReauth(ConnectorKey),
+    /// The connection's grant lacks scopes the call needs: the user must
+    /// authorize the app again, granting them.
+    #[error("the connection to {key} lacks the scopes {needed:?}")]
+    MissingScope {
+        /// The connection.
+        key: ConnectorKey,
+        /// The scopes the call needs, as the vendor names them.
+        needed: Vec<String>,
+    },
+    /// The vendor, or the service holding the connection, is unavailable
+    /// for now: the same call may work later.
+    #[error("the connection to {0} is unavailable for now")]
+    Unavailable(ConnectorKey),
     /// An agent tried to add a server that is not public `https`.
     #[error("`{0}` is not a public https URL")]
     NonPublicServer(ServerUrl),

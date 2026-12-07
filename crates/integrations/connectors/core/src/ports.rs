@@ -125,6 +125,19 @@ pub enum SourceRefusal {
     /// again mends it.
     #[error("the connection to {0} must be authorized again")]
     NeedsReauth(ConnectorKey),
+    /// The connection's grant lacks scopes the call needs: only the user
+    /// authorizing again, granting them, mends it.
+    #[error("the connection to {key} lacks the scopes {needed:?}")]
+    MissingScope {
+        /// The connection.
+        key: ConnectorKey,
+        /// The scopes the call needs, as the vendor names them.
+        needed: Vec<String>,
+    },
+    /// The vendor, or the service holding the connection, is unavailable
+    /// for now: the same call may work later.
+    #[error("the connection to {0} is unavailable for now")]
+    Unavailable(ConnectorKey),
     /// The source does not serve this key at all.
     #[error("this source does not serve {0}")]
     Unsupported(ConnectorKey),

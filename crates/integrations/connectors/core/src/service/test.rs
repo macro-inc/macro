@@ -46,6 +46,18 @@ fn a_sources_refusal_answers_as_the_error_it_means() {
         ConnectorsError::EmptyName
     ));
     assert!(matches!(
+        refused(SourceRefusal::MissingScope {
+            key: app_key("slack"),
+            needed: vec!["search:read".to_owned()],
+        }),
+        ConnectorsError::MissingScope { key, needed }
+            if key == app_key("slack") && needed == ["search:read"]
+    ));
+    assert!(matches!(
+        refused(SourceRefusal::Unavailable(app_key("slack"))),
+        ConnectorsError::Unavailable(key) if key == app_key("slack")
+    ));
+    assert!(matches!(
         refusal_error(rootcause::report!("vendor down")),
         ConnectorsError::Internal(_)
     ));

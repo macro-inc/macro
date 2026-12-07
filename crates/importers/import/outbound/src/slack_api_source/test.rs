@@ -294,3 +294,29 @@ fn members_keep_only_valid_user_ids() {
         ["U123", "W123"]
     );
 }
+
+/// The connectors' typed refusals keep their meaning: a missing scope is
+/// Slack's missing scope, a dead or missing connection is not connected.
+#[test]
+fn connector_refusals_keep_their_meaning() {
+    let slack = || {
+        connectors_core::models::ConnectorKey::App(
+            connectors_core::models::ConnectorId::parse("slack").unwrap(),
+        )
+    };
+    assert!(matches!(
+        connectors_error(ConnectorsError::MissingScope {
+            key: slack(),
+            needed: vec!["channels:read".to_owned(), "users:read".to_owned()],
+        }),
+        SlackSourceError::MissingScope(scopes) if scopes == "channels:read,users:read"
+    ));
+    assert!(matches!(
+        connectors_error(ConnectorsError::NeedsReauth(slack())),
+        SlackSourceError::NotConnected
+    ));
+    assert!(matches!(
+        connectors_error(ConnectorsError::Unavailable(slack())),
+        SlackSourceError::Other(_)
+    ));
+}

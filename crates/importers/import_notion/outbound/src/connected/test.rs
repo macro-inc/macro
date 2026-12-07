@@ -192,5 +192,24 @@ async fn a_timeout_and_a_refused_connection_are_told_apart_from_other_failures()
         )),
         TransportClass::NeedsReauth
     );
+    let notion = || {
+        connectors_core::models::ConnectorKey::App(
+            connectors_core::models::ConnectorId::parse("notion").unwrap(),
+        )
+    };
+    assert_eq!(
+        super::transport_class(&connectors_core::models::ConnectorsError::MissingScope {
+            key: notion(),
+            needed: vec!["read_content".to_owned()],
+        }),
+        TransportClass::NeedsReauth,
+        "a grant without a read scope is mended by authorizing again"
+    );
+    assert_eq!(
+        super::transport_class(&connectors_core::models::ConnectorsError::Unavailable(
+            notion()
+        )),
+        TransportClass::Other
+    );
     drop(silent);
 }

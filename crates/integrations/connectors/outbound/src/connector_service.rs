@@ -685,6 +685,15 @@ impl ServiceConnection {
                     ServiceError::NotFound => {
                         CallOutcome::Failed(refusal(SourceRefusal::NotFound(self.key.clone())))
                     }
+                    ServiceError::MissingScope { needed } => {
+                        CallOutcome::Failed(refusal(SourceRefusal::MissingScope {
+                            key: self.key.clone(),
+                            needed: needed.into_iter().map(|scope| scope.0).collect(),
+                        }))
+                    }
+                    ServiceError::Unavailable => {
+                        CallOutcome::Failed(refusal(SourceRefusal::Unavailable(self.key.clone())))
+                    }
                     ServiceError::RateLimited { retry_after_secs } => {
                         CallOutcome::RateLimited { retry_after_secs }
                     }

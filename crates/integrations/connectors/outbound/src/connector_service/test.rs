@@ -552,7 +552,23 @@ async fn service_errors_map_to_refusals(pool: PgPool) {
     assert_eq!(paced.retry_after(), Some(std::time::Duration::from_secs(7)));
 
     service.state().answer = Some(Err(ServiceError::Unavailable));
-    assert!(api.call(api_request(url)).await.is_err());
+    let error = api.call(api_request(url)).await.unwrap_err();
+    assert!(matches!(
+        refusal_of(&error),
+        Some(SourceRefusal::Unavailable(_))
+    ));
+
+    service.state().answer = Some(Err(ServiceError::MissingScope {
+        needed: vec![connector_core::model::Scope("search:read".to_owned())],
+    }));
+    let error = api.call_bytes(api_request(url), 16).await.unwrap_err();
+    assert_eq!(
+        refusal_of(&error),
+        Some(&SourceRefusal::MissingScope {
+            key: ConnectorKey::App(app("notion")),
+            needed: vec!["search:read".to_owned()],
+        })
+    );
 }
 
 /// Downloads keep the body's bytes, and stop reading past the limit.

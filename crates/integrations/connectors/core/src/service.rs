@@ -620,6 +620,10 @@ fn refusal_error(report: rootcause::Report) -> ConnectorsError {
             ConnectorsError::NotFound(key)
         }
         SourceRefusal::NeedsReauth(key) => ConnectorsError::NeedsReauth(key),
+        SourceRefusal::MissingScope { key, needed } => {
+            ConnectorsError::MissingScope { key, needed }
+        }
+        SourceRefusal::Unavailable(key) => ConnectorsError::Unavailable(key),
         SourceRefusal::Unsupported(ConnectorKey::App(app)) => ConnectorsError::UnknownApp(app),
         SourceRefusal::NonPublic(url) => ConnectorsError::NonPublicServer(url),
         SourceRefusal::EmptyName => ConnectorsError::EmptyName,

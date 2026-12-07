@@ -250,9 +250,10 @@ impl IntoResponse for ConnectorsHttpError {
                 ConnectorsError::UnknownApp(_) | ConnectorsError::NotFound(_) => {
                     StatusCode::NOT_FOUND
                 }
-                ConnectorsError::NeedsReauth(_) | ConnectorsError::SignedInAccountOnly(_) => {
-                    StatusCode::CONFLICT
-                }
+                ConnectorsError::NeedsReauth(_)
+                | ConnectorsError::MissingScope { .. }
+                | ConnectorsError::SignedInAccountOnly(_) => StatusCode::CONFLICT,
+                ConnectorsError::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
                 ConnectorsError::NonPublicServer(_)
                 | ConnectorsError::NotHttps(_)
                 | ConnectorsError::EmptyName => StatusCode::BAD_REQUEST,

@@ -108,7 +108,11 @@ fn transport(error: ConnectorsError) -> NotionError {
 /// What the connection can tell about a request that did not complete.
 fn transport_class(error: &ConnectorsError) -> TransportClass {
     match error {
-        ConnectorsError::NeedsReauth(_) => TransportClass::NeedsReauth,
+        // A grant without the scopes a read needs is mended the same way:
+        // the user authorizes Notion again.
+        ConnectorsError::NeedsReauth(_) | ConnectorsError::MissingScope { .. } => {
+            TransportClass::NeedsReauth
+        }
         ConnectorsError::NotFound(_) => TransportClass::NotConnected,
         ConnectorsError::Internal(report) => report
             .iter_reports()
@@ -125,6 +129,7 @@ fn transport_class(error: &ConnectorsError) -> TransportClass {
             })
             .map_or(TransportClass::Other, http_class),
         ConnectorsError::UnknownApp(_)
+        | ConnectorsError::Unavailable(_)
         | ConnectorsError::NonPublicServer(_)
         | ConnectorsError::NotHttps(_)
         | ConnectorsError::SignedInAccountOnly(_)
