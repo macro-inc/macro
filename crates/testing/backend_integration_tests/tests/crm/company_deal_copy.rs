@@ -167,13 +167,13 @@ async fn value(pool: &PgPool, company: Uuid, definition: Uuid, value: PropertyVa
 
 /// Stores JSON that no current writer produces.
 async fn corrupt(pool: &PgPool, company: Uuid, definition: Uuid, values: Value) {
-    let updated = sqlx::query(
+    let updated = sqlx::query!(
         "UPDATE entity_properties SET values = $3 \
          WHERE entity_type = 'COMPANY' AND entity_id = $1 AND property_definition_id = $2",
+        company.to_string(),
+        definition,
+        values,
     )
-    .bind(company.to_string())
-    .bind(definition)
-    .bind(values)
     .execute(pool)
     .await
     .unwrap();
