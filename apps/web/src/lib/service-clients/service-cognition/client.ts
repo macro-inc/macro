@@ -24,6 +24,7 @@ import type { GetBatchPreviewResponse } from './generated/schemas/getBatchPrevie
 import type { GetChatPermissionsResponse } from './generated/schemas/getChatPermissionsResponse';
 import type { GetChatResponse } from './generated/schemas/getChatResponse';
 import type { GetChatsForAttachmentResponse } from './generated/schemas/getChatsForAttachmentResponse';
+import type { RemovedConnector } from './generated/schemas/removedConnector';
 import type { StopChatStreamRequest } from './generated/schemas/stopChatStreamRequest';
 import type { StopChatStreamResponse } from './generated/schemas/stopChatStreamResponse';
 import type { StructuredCompletionRequest } from './generated/schemas/structuredCompletionRequest';
@@ -236,13 +237,14 @@ export const cognitionApiServiceClient = {
   },
 
   /**
-   * Remove a connection, revoking its grant; removing the user's own GitHub
-   * unlinks the account.
+   * Remove a connection, revoking its grant where the app can, and say
+   * whether it did; removing the user's own GitHub unlinks the account.
    */
   async removeConnector(args: ConnectorArgs) {
-    return await dcsFetch(`${connectorsPath(args.account)}/${args.key}`, {
-      method: 'DELETE',
-    });
+    return await dcsFetch<RemovedConnector>(
+      `${connectorsPath(args.account)}/${args.key}`,
+      { method: 'DELETE' }
+    );
   },
 
   async databaseQuery(args: DatabaseQueryRequest) {

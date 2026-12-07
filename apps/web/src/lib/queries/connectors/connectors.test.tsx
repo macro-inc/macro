@@ -182,7 +182,7 @@ describe('useConnectors', () => {
     client.listConnectors.mockResolvedValue(
       ok([...LIST, connector({ type: 'app', slug: 'github' }, 'connected')])
     );
-    client.removeConnector.mockResolvedValue(ok(undefined));
+    client.removeConnector.mockResolvedValue(ok({ revocation: 'revoked' }));
     const { connectors, remove } = renderConnectors();
     await loaded(connectors);
     client.listConnectors.mockResolvedValue(ok(LIST));
@@ -235,7 +235,7 @@ describe("a teammate's connectors", () => {
     await loaded(agent);
     // Held unanswered, so the refetch after it can't race the check.
     client.updateConnector.mockReturnValue(new Promise(() => {}));
-    client.removeConnector.mockResolvedValue(ok(undefined));
+    client.removeConnector.mockResolvedValue(ok({ revocation: 'revoked' }));
 
     update.mutate({
       account: AGENT,

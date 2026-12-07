@@ -1,5 +1,6 @@
 import { toast } from '@core/component/Toast/Toast';
 import { createConnectAction } from '@core/connectors/connect-action';
+import { announceRemoval } from '@core/connectors/removal';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   appConnectorKey,
@@ -101,7 +102,10 @@ export function AiProviderPage(props: {
       onConfirm: () =>
         remove.mutate(
           { key },
-          { onError: () => toast.failure('Failed to disconnect') }
+          {
+            onSuccess: (removed) => announceRemoval(copy.title, removed),
+            onError: () => toast.failure('Failed to disconnect'),
+          }
         ),
     });
 

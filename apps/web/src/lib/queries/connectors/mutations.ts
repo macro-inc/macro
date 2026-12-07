@@ -86,12 +86,14 @@ export function useUpdateConnectorMutation() {
 }
 
 async function removeConnector(variables: Target) {
-  await Telemetry.span('connector.remove', async (span) => {
+  return await Telemetry.span('connector.remove', async (span) => {
     span.setAttr('connector.kind', variables.key.split('/')[0] ?? '');
     span.setAttr('connector.managed', variables.account !== undefined);
-    await throwOnErr(
+    const removed = await throwOnErr(
       async () => await cognitionApiServiceClient.removeConnector(variables)
     );
+    span.setAttr('connector.revocation', removed.revocation);
+    return removed;
   });
 }
 

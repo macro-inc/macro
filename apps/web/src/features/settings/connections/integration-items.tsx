@@ -2,6 +2,7 @@ import { SlackImport } from '@app/features/slack-import/slack-import';
 import { toast } from '@core/component/Toast/Toast';
 import { ConnectedAppIcon } from '@core/connectors/ConnectedAppIcon';
 import { createConnectAction } from '@core/connectors/connect-action';
+import { announceRemoval } from '@core/connectors/removal';
 import { ENABLE_EMAIL } from '@core/constant/featureFlags';
 import { useEmailLinks } from '@core/email-link';
 import { BetaBadge } from '@core/email-link/BetaBadge';
@@ -218,7 +219,10 @@ export function useGithubItem(
   const disconnect = () =>
     remove.mutate(
       { key: GITHUB_CONNECTOR_KEY },
-      { onError: () => toast.failure('Failed to disconnect GitHub') }
+      {
+        onSuccess: (removed) => announceRemoval('GitHub', removed),
+        onError: () => toast.failure('Failed to disconnect GitHub'),
+      }
     );
 
   function Actions() {

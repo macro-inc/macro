@@ -1,4 +1,5 @@
 import { toast } from '@core/component/Toast/Toast';
+import { announceRemoval } from '@core/connectors/removal';
 import {
   appConnectorKey,
   connectConnector,
@@ -52,7 +53,10 @@ export function createGranolaConnection() {
 
   const disconnect = async () => {
     try {
-      await remove.mutateAsync({ key: GRANOLA_KEY });
+      announceRemoval(
+        'Granola',
+        await remove.mutateAsync({ key: GRANOLA_KEY })
+      );
     } catch {
       toast.failure('Failed to disconnect Granola');
     }

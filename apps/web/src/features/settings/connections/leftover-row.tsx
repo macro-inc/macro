@@ -1,6 +1,7 @@
 import { toast } from '@core/component/Toast/Toast';
 import { ConnectedAppIcon } from '@core/connectors/ConnectedAppIcon';
 import { createConnectAction } from '@core/connectors/connect-action';
+import { announceRemoval } from '@core/connectors/removal';
 import { fireAndForget } from '@core/util/fireAndForget';
 import PlugIcon from '@icon/system/regular/plug.svg';
 import {
@@ -60,6 +61,10 @@ export function LeftoverRow(props: { leftover: Leftover }) {
     removal.mutate(
       { key: props.leftover.key },
       {
+        onSuccess: (removed) => {
+          // Only a connection held access worth revoking.
+          if (connected) announceRemoval(props.leftover.title, removed);
+        },
         onError: () =>
           toast.failure(
             connected ? 'Failed to disconnect' : 'Failed to remove'
