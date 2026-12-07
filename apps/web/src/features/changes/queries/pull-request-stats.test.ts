@@ -113,6 +113,25 @@ describe('GitHub PR statistics', () => {
     ).toBeUndefined();
   });
 
+  it('keeps the last state GitHub reported when a later read has none', async () => {
+    enrich.mockResolvedValue(
+      ok({ pullRequests: [{ ...reference, status: 'merged' }] })
+    );
+    await queryClient.fetchQuery(
+      pullRequestStatsQueryOptions(reference.url, 'capture-1')
+    );
+    enrich.mockResolvedValue(
+      ok({ pullRequests: [{ ...reference, status: null }] })
+    );
+    const relinked = 'https://github.com/Macro-Inc/Macro/pull/42';
+    const later = await pullRequestStatsQueryOptions(
+      relinked,
+      'capture-2'
+    ).queryFn();
+    expect(later?.state).toBeUndefined();
+    expect(later?.previousState).toBe('merged');
+  });
+
   it('preserves the PR title when GitHub totals are unavailable', async () => {
     enrich.mockResolvedValue(
       ok({ pullRequests: [{ ...reference, name: 'PR title' }] })

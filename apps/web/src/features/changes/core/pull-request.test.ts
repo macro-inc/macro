@@ -4,7 +4,6 @@ import {
   type LivePullRequestState,
   type PullRequestState,
   parsePullRequestState,
-  rememberReportedState,
 } from './pull-request';
 
 const current = (state?: PullRequestState): LivePullRequestState => ({
@@ -37,21 +36,6 @@ describe('combinePullRequestState', () => {
     );
     expect(combinePullRequestState(current(), 'closed')).toBe('closed');
     expect(combinePullRequestState(current(), undefined)).toBeUndefined();
-  });
-
-  it('keeps the last reported state for the same PR only', () => {
-    const url = 'https://github.com/o/r/pull/1';
-    const merged = rememberReportedState(
-      { url: undefined, state: undefined },
-      url,
-      'merged'
-    );
-    expect(rememberReportedState(merged, url, undefined).state).toBe('merged');
-    expect(rememberReportedState(merged, url, 'open').state).toBe('open');
-    expect(
-      rememberReportedState(merged, 'https://github.com/o/r/pull/2', undefined)
-        .state
-    ).toBeUndefined();
   });
 
   it('parses only GitHub pull request states', () => {

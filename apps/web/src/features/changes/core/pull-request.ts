@@ -37,19 +37,3 @@ export function combinePullRequestState(
   if (live.current) return live.state;
   return synced ?? live.state;
 }
-
-/** The live state last reported for a PR URL, kept while a read reports none. */
-export interface ReportedPullRequestState {
-  url: string | undefined;
-  state: PullRequestState | undefined;
-}
-
-export function rememberReportedState(
-  previous: ReportedPullRequestState,
-  url: string | undefined,
-  reported: PullRequestState | undefined
-): ReportedPullRequestState {
-  if (reported !== undefined) return { url, state: reported };
-  if (previous.url === url) return previous;
-  return { url, state: undefined };
-}
