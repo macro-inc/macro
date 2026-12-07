@@ -10,4 +10,6 @@ export {
   isHidden,
   isQuoteContainer,
   isSignature,
+  outlookHistoryIndex,
+  signatureDelimiterIndex,
 } from './signature';

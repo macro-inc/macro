@@ -50,6 +50,52 @@ export function isSignature<N>(
   );
 }
 
+/** Ids and classes of the header Outlook puts above the message it quotes. */
+const OUTLOOK_HISTORY_IDS = ['divRplyFwdMsg', 'replyForwardMsg'];
+const OUTLOOK_HISTORY_CLASSES = ['OutlookMessageHeader'];
+
+/*
+ * The two rules below cover a run of siblings, not one node: a node belongs
+ * to the run when it or any earlier sibling starts it. HtmlTree has no
+ * sibling access, so each rule scans a parent's children once, in order, and
+ * returns the index of the child that starts the run, or -1 when none does.
+ * That child and every later sibling of it are covered. One pass per parent
+ * also avoids a walk back through the earlier siblings of every node.
+ */
+
+/**
+ * Index of the first child of `parent` that is a plain-text signature
+ * delimiter: an element or text whose trimmed text is `--`. Everything from
+ * it to the end of `parent` is signature. -1 when there is none.
+ */
+export function signatureDelimiterIndex<N>(
+  tree: HtmlTree<N>,
+  parent: N
+): number {
+  return Array.from(tree.children(parent)).findIndex((child) => {
+    const text =
+      tree.tag(child) === undefined ? tree.text(child) : textOf(tree, child);
+    return text?.trim() === '--';
+  });
+}
+
+/**
+ * Index of the first child of `parent` that is the header Outlook puts above
+ * quoted history (`#divRplyFwdMsg`, `#replyForwardMsg` or
+ * `.OutlookMessageHeader`). Everything from it to the end of `parent` is
+ * quoted history. -1 when there is none.
+ */
+export function outlookHistoryIndex<N>(tree: HtmlTree<N>, parent: N): number {
+  return Array.from(tree.children(parent)).findIndex((child) => {
+    const id = tree.attr(child, 'id');
+    return (
+      tree.tag(child) !== undefined &&
+      (OUTLOOK_HISTORY_IDS.some((name) => id === name) ||
+        hasClass(tree, child, OUTLOOK_HISTORY_CLASSES))
+    );
+  });
+}
+
 /** Nothing a reader sees: whitespace, no-break and zero-width spaces. */
 const BLANK = /^[\s\u200b-\u200d]*$/;
 const NOT_CONTENT = new Set(['head', 'style', 'title', 'script', 'template']);

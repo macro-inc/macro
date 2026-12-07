@@ -12,10 +12,14 @@ There are two entry points:
   cleanup.
   It requires a browser, but no framework.
 
-The core entry point also exports `HtmlTree`, `isSignature`, `isHidden`, and
-`isQuoteContainer` so display-only features can reuse the renderer's exclusions
-without duplicating provider markers.
+The core entry point also exports `HtmlTree`, `isSignature`, `isHidden`,
+`isQuoteContainer`, `signatureDelimiterIndex`, and `outlookHistoryIndex` so
+display-only features and services can reuse the renderer's exclusions without
+duplicating provider markers.
 Pass `false` as `isQuoteContainer`'s third argument to keep ordinary unmarked blockquotes.
+The two `…Index` rules cover a run of siblings: each scans a parent's children
+and returns the index of the first `--` delimiter or Outlook reply header, or -1.
+That child and every later sibling are signature or quoted history.
 
 ```ts
 import { prepareEmailBody } from '@macro-inc/email-renderer';
