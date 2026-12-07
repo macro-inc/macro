@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14530
 title: "fix(agents): show Cursor's subagent reports as task rows, not prompts"
 date: 2026-12-07
 area: "agents"
@@ -19,7 +19,7 @@ source: written
 
 # fix(agents): show Cursor's subagent reports as task rows, not prompts
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14530](https://github.com/macro-inc/macro/pull/14530), opened 2026-12-07.
 
 ## Symptom
 
@@ -40,11 +40,12 @@ fell through to the prompt bubble, which is drawn as the viewer's.
 
 ## Fix
 
-`notificationMessageParts` strips Cursor's timestamp and follow-up wrappers,
-keeps sourced notifications as text for their card, and turns each `<task>`
-in a sourceless notification into a `task_notification` part, the same row
-a Claude Code task report renders. A message that is anything else, or has
-a person's text around it, stays a prompt.
+`notificationMessageParts` turns each `<task>` in a sourceless notification,
+in a message nobody sent, into a `task_notification` part: the row a Claude
+Code task report renders. It reads only the fields before a task's `detail:`,
+which is the subagent's own output. Sourced notifications keep their card,
+also inside Cursor's wrapper. A prompt a person sent, or text around the
+envelope, stays a prompt.
 
 ## How it was found
 
@@ -54,7 +55,8 @@ from a run Cursor started after a subagent finished.
 ## Prevention
 
 `state/notification-message.test.ts` covers the report, failed, stopped and
-other-kind tasks, and look-alikes that stay prompts.
+other-kind tasks, tags quoted in a task's output, report-shaped prompts a
+person sent, and look-alikes that stay prompts.
 `browser-test/cursor-task.browser.e2e.ts` checks on desktop and phone widths
 that the report renders as one task row and no prompt bubble.
 
