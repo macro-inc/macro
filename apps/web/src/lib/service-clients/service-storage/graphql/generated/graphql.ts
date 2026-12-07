@@ -337,6 +337,8 @@ export type CreateInitiativeInput = {
   memberIds?: Array<string> | null | undefined;
   /** Initial name. */
   name: string;
+  /** Optional parent Drive folder to nest this project inside upon creation. */
+  parentFolderId?: string | number | null | undefined;
   /** Initial property values, set in the same create; a rejected value fails it. */
   propertyValues?: Array<InitialPropertyValueInput> | null | undefined;
   /** Whether to share with the owner's team, defaulting to true. */
@@ -3815,6 +3817,8 @@ export type UpdateInitiativeInput = {
   memberIds?: Array<string> | null | undefined;
   /** Replacement name. */
   name?: string | null | undefined;
+  /** Parent Drive folder update: omit to leave unchanged, pass null to move to Drive root, or pass a folder ID to nest. */
+  parentFolderId?: string | number | null | undefined;
   /** Sharing patch, authorized by the domain service. */
   sharePermission?: InitiativeSharePermissionInput | null | undefined;
 };
