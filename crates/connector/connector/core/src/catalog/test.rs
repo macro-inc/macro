@@ -2101,3 +2101,667 @@ async fn a_refused_app_jwt_is_unavailable_and_a_gone_installation_is_revoked() {
         }
     }
 }
+
+// =====================================================================
+// Mutation-testing gaps (see MUTANTS.md)
+// =====================================================================
+
+const KEY_FORM: &str = r#"
+id: acme
+name: Acme
+connect:
+  kind: form
+  credential: key
+  fields: [{ name: api_key, label: API key, secret: true }]
+api: { base_url: https://api.acme.com, auth: { kind: bearer } }
+identify: { request: GET /me, account_id: /id, label: /name }
+"#;
+
+/// A change to a definition, for table-driven checks.
+type Edit = Box<dyn FnOnce(&mut ProviderDef)>;
+
+/// `KEY_FORM` changed by `edit`, built with OAuth secrets: its problems.
+fn problems_of(edit: impl FnOnce(&mut ProviderDef)) -> Vec<Problem> {
+    let mut def = parse(KEY_FORM);
+    edit(&mut def);
+    let clock = clock();
+    match build(
+        &def,
+        &Inputs {
+            secrets: &oauth_secrets(),
+            hooks: &Hooks::builtin(),
+            clock: &clock,
+        },
+    ) {
+        Ok(_) => vec![],
+        Err(list) => list,
+    }
+}
+
+fn api_mut(def: &mut ProviderDef) -> &mut crate::provider_def::ApiDef {
+    def.api.as_mut().expect("api")
+}
+
+#[test]
+fn every_common_field_is_checked() {
+    assert!(problems_of(|_| {}).is_empty(), "the base definition builds");
+    let cases: Vec<(&str, &str, Edit)> = vec![
+        (
+            "id",
+            "lowercase",
+            Box::new(|d| d.id = ProviderId("Acme".into())),
+        ),
+        (
+            "id",
+            "lowercase",
+            Box::new(|d| d.id = ProviderId("a.b".into())),
+        ),
+        (
+            "id",
+            "lowercase",
+            Box::new(|d| d.id = ProviderId("a".repeat(64))),
+        ),
+        ("name", "needs a name", Box::new(|d| d.name = "  ".into())),
+        (
+            "icon_url",
+            "https",
+            Box::new(|d| d.icon_url = Some("http://acme.com/i.svg".into())),
+        ),
+        (
+            "api.mcp_endpoint",
+            "fixed path",
+            Box::new(|d| api_mut(d).mcp_endpoint = Some("mcp".into())),
+        ),
+        (
+            "api.mcp_endpoint",
+            "fixed path",
+            Box::new(|d| api_mut(d).mcp_endpoint = Some("/m?x=1".into())),
+        ),
+        (
+            "api.mcp_endpoint",
+            "fixed path",
+            Box::new(|d| api_mut(d).mcp_endpoint = Some("/{a}".into())),
+        ),
+        (
+            "api.mcp_endpoint",
+            "fixed path",
+            Box::new(|d| api_mut(d).mcp_endpoint = Some("/a/../b".into())),
+        ),
+        (
+            "api.auth.template",
+            "{token}",
+            Box::new(|d| {
+                api_mut(d).auth = crate::provider_def::AuthDef::Header {
+                    name: "X-Key".into(),
+                    template: "Key {token} {x}".into(),
+                }
+            }),
+        ),
+        (
+            "api.auth.template",
+            "{token}",
+            Box::new(|d| {
+                api_mut(d).auth = crate::provider_def::AuthDef::Header {
+                    name: "X-Key".into(),
+                    template: "Key }".into(),
+                }
+            }),
+        ),
+        (
+            "api.auth.name",
+            "not a header",
+            Box::new(|d| {
+                api_mut(d).auth = crate::provider_def::AuthDef::Header {
+                    name: "Cookie".into(),
+                    template: "{token}".into(),
+                }
+            }),
+        ),
+        (
+            "api.auth.name",
+            "parameter name",
+            Box::new(|d| api_mut(d).auth = crate::provider_def::AuthDef::Query { name: "".into() }),
+        ),
+        (
+            "identify.request",
+            "GET /path",
+            Box::new(|d| d.identify.as_mut().expect("identify").request = "GET me".into()),
+        ),
+        (
+            "identify.request",
+            "GET /path",
+            Box::new(|d| d.identify.as_mut().expect("identify").request = "GET /{x}".into()),
+        ),
+        (
+            "identify.request",
+            "GET /path",
+            Box::new(|d| d.identify.as_mut().expect("identify").request = "DELETE /me".into()),
+        ),
+    ];
+    for (at, problem, edit) in cases {
+        let errs = problems_of(edit);
+        assert!(has(&errs, at, problem), "{at}: {problem}\n{errs:#?}");
+    }
+    // Fine as they are.
+    for edit in [
+        Box::new(|d: &mut ProviderDef| d.id = ProviderId("a-b_c9".into()))
+            as Edit,
+        Box::new(|d| d.icon_url = Some("https://acme.com/i.svg".into())),
+        Box::new(|d| api_mut(d).mcp_endpoint = Some("/".into())),
+        Box::new(|d| api_mut(d).mcp_endpoint = Some("/v1/mcp".into())),
+        Box::new(|d| {
+            api_mut(d).auth = crate::provider_def::AuthDef::Header {
+                name: "Authorization".into(),
+                template: "Token {token}".into(),
+            }
+        }),
+        Box::new(|d| d.identify.as_mut().expect("identify").request = "POST /me?x=1".into()),
+    ] {
+        let errs = problems_of(edit);
+        assert!(errs.is_empty(), "{errs:#?}");
+    }
+}
+
+#[test]
+fn form_fields_must_fit_their_credential_and_the_signer() {
+    let form = |credential: &str, fields: &str, auth: &str| {
+        format!(
+            "id: f\nname: F\nconnect:\n  kind: form\n  credential: {credential}\n  fields: {fields}\napi: {{ base_url: https://api.f.example.com, auth: {auth} }}\nidentify: {{ request: GET /me, account_id: /id, label: /id }}\n"
+        )
+    };
+    let none = ProviderSecrets::default();
+    let cases = [
+        (
+            form("key", "[{ name: k, label: K }]", "{ kind: bearer }"),
+            "connect.fields",
+            "must be secret",
+        ),
+        (
+            form(
+                "key",
+                "[{ name: k, label: K, secret: true }, { name: j, label: J, secret: true }]",
+                "{ kind: bearer }",
+            ),
+            "connect.fields",
+            "exactly one",
+        ),
+        (
+            form(
+                "basic",
+                "[{ name: username, label: U }, { name: password, label: P }]",
+                "{ kind: basic }",
+            ),
+            "connect.fields",
+            "`password` must be secret",
+        ),
+        (
+            form(
+                "basic",
+                "[{ name: username, label: U, config: true }, { name: password, label: P, secret: true }]",
+                "{ kind: basic }",
+            ),
+            "connect.fields",
+            "cannot be config",
+        ),
+        (
+            form(
+                "basic",
+                "[{ name: username, label: U }, { name: password, label: P, secret: true }]",
+                "{ kind: bearer }",
+            ),
+            "api.auth",
+            "Basic credential",
+        ),
+        (
+            form(
+                "signing_secret",
+                "[{ name: key_id, label: K }, { name: secret, label: S, secret: true }, { name: region, label: R, config: true }]",
+                "{ kind: bearer }",
+            ),
+            "api.auth",
+            "SigningSecret credential",
+        ),
+        (
+            form(
+                "signing_secret",
+                "[{ name: key_id, label: K }, { name: secret, label: S, secret: true }, { name: region, label: R, config: true }]",
+                "{ kind: sigv4, service: S3 }",
+            ),
+            "api.auth.service",
+            "AWS service",
+        ),
+    ];
+    for (def, at, problem) in cases {
+        let errs = errors(&def, &none);
+        assert!(has(&errs, at, problem), "{at}: {problem}\n{def}\n{errs:#?}");
+    }
+    let fine = form(
+        "signing_secret",
+        "[{ name: key_id, label: K }, { name: secret, label: S, secret: true }, { name: region, label: R, config: true }]",
+        "{ kind: sigv4, service: s3 }",
+    );
+    let _ = spec(&fine, &none);
+}
+
+#[tokio::test]
+async fn a_value_takes_the_shape_of_every_url_it_fills() {
+    // `tenant` fills only the authorize and token hosts (the base URL is
+    // fixed), so it must still be one DNS label.
+    let oauth = r#"
+id: t
+name: T
+connect:
+  kind: oauth2_code
+  authorize_url: "https://{tenant}.auth.example.com/authorize"
+  token_url: "https://{tenant}.auth.example.com/token"
+  ask_first: [{ name: tenant, label: Tenant, config: true }]
+api: { base_url: https://api.example.com, auth: { kind: bearer } }
+identify: { request: GET /me, account_id: /id, label: /id }
+"#;
+    let cc = r#"
+id: c
+name: C
+connect:
+  kind: form
+  credential: { client_credentials: { token_url: "https://{tenant}.auth.example.com/token" } }
+  fields:
+    - { name: tenant, label: Tenant, config: true }
+    - { name: client_id, label: Client ID }
+    - { name: client_secret, label: Client secret, secret: true }
+api: { base_url: https://api.example.com, auth: { kind: bearer } }
+identify: { request: GET /me, account_id: /id, label: /id }
+"#;
+    let net = FakeNet::offline();
+    let c = Ctx::new();
+    let ctx = c.with(&net);
+    for (def, s) in [(oauth, oauth_secrets()), (cc, ProviderSecrets::default())] {
+        let spec = spec(def, &s);
+        let (_, st) = start(&spec, &ctx).await;
+        let typed = form(&[
+            ("tenant", "a.b"),
+            ("client_id", "x"),
+            ("client_secret", "y"),
+        ]);
+        let res = spec.connect.advance(&ctx, st, typed).await;
+        assert!(
+            matches!(&res, Ok(Advance::Show(Step::Form(f), _)) if f.iter().any(|f| f.name == "tenant" && f.note.is_some())),
+            "{def}: {:?}",
+            res.err()
+        );
+    }
+}
+
+#[test]
+fn an_empty_provider_key_is_missing() {
+    let mut s = github_secrets();
+    s.keys.insert("app_id".into(), Secret(String::new()));
+    assert!(has(&errors(GITHUB_APP, &s), "secrets.app_id", "missing"));
+}
+
+#[test]
+fn hooks_for_every_part_are_found_and_applied() {
+    let mut hooks = Hooks::builtin();
+    hooks.endpoints.insert(
+        "fixed".into(),
+        Hook::new(|i| i.standard.ok_or_else(|| "no standard".to_owned())),
+    );
+    hooks.signer.insert(
+        "plain".into(),
+        Hook::new(|_| Ok(Box::new(super::call::BasicSigner) as Box<dyn Signer>)),
+    );
+    hooks.refresher.insert(
+        "none".into(),
+        Hook::new(|i| i.standard.ok_or_else(|| "no standard".to_owned())),
+    );
+    let def = NOTION.replace(
+        "identify:\n",
+        "hooks: { endpoints: fixed, signer: plain, refresher: none }\nidentify:\n",
+    );
+    let spec = build_with(&def, &oauth_secrets(), &hooks).expect("every hook is found");
+    let mut req = http::Request::get("https://api.notion.com/v1/users/me")
+        .body(Bytes::new())
+        .expect("request");
+    spec.signer
+        .sign(&Credential::Key(Secret("k".into())), &config(&[]), &mut req)
+        .expect("signs");
+    assert!(
+        req.headers()["authorization"]
+            .to_str()
+            .expect("ascii")
+            .starts_with("Basic "),
+        "the signer hook replaced the bearer signer"
+    );
+    // A hook failing to build is a problem at its part.
+    hooks.refresher.insert(
+        "broken".into(),
+        Hook::new(|_| Err("cannot build".to_owned())),
+    );
+    let def = NOTION.replace("identify:\n", "hooks: { refresher: broken }\nidentify:\n");
+    let errs = build_with(&def, &oauth_secrets(), &hooks)
+        .err()
+        .expect("problems");
+    assert!(has(&errs, "hooks.refresher", "cannot build"), "{errs:#?}");
+}
+
+#[tokio::test]
+async fn a_comma_cannot_smuggle_a_scope_into_a_comma_joined_list() {
+    let comma = NOTION.replace(
+        "identify:\n",
+        "hooks: { connect: comma_scopes }\nidentify:\n",
+    );
+    let net = FakeNet::offline();
+    let mut c = Ctx::new();
+    c.scopes = vec![Scope("read,admin".into())];
+    let res = spec(&comma, &oauth_secrets())
+        .connect
+        .advance(&c.with(&net), FlowState::default(), Input::Start)
+        .await;
+    assert!(matches!(res.err(), Some(Error::Invalid(_))));
+    // Space-joined, a comma is just part of the scope.
+    let (url, _) = redirect_of(&spec(NOTION, &oauth_secrets()), &c.with(&net)).await;
+    assert_eq!(query(&url)["scope"], "read,admin");
+}
+
+#[test]
+fn every_credential_shape_signs() {
+    let mut req = http::Request::get("https://api.example.com/x")
+        .body(Bytes::new())
+        .expect("request");
+    let cc = Credential::ClientCredentials {
+        client_id: "id".into(),
+        client_secret: Secret("s".into()),
+        token: Some((Secret("minted".into()), NOW + 60)),
+    };
+    super::call::BearerSigner
+        .sign(&cc, &config(&[]), &mut req)
+        .expect("a client-credentials token signs");
+    assert_eq!(req.headers()["authorization"], "Bearer minted");
+    let basic = |c: &Credential| {
+        let mut req = http::Request::get("https://api.example.com/x")
+            .body(Bytes::new())
+            .expect("request");
+        super::call::BasicSigner
+            .sign(c, &config(&[]), &mut req)
+            .map(|()| {
+                req.headers()["authorization"]
+                    .to_str()
+                    .expect("ascii")
+                    .to_owned()
+            })
+    };
+    let pair = Credential::Basic {
+        username: "u".into(),
+        password: Secret("p".into()),
+    };
+    assert_eq!(
+        basic(&pair),
+        Ok(format!("Basic {}", STANDARD.encode("u:p")))
+    );
+    assert_eq!(
+        basic(&Credential::Key(Secret("k".into()))),
+        Ok(format!("Basic {}", STANDARD.encode("k:"))),
+        "a key is the username with an empty password"
+    );
+    assert_eq!(basic(&token("t", None)), Err(Error::Unavailable));
+}
+
+#[test]
+fn sigv4_encodes_paths_and_queries_as_aws_does() {
+    use super::sigv4::encode;
+    assert_eq!(encode("a b/c~d", false), "a%20b/c~d");
+    assert_eq!(
+        encode("a/b", true),
+        "a%2Fb",
+        "a query value encodes its slash"
+    );
+    let s3 = Sigv4Signer {
+        service: "s3".into(),
+        clock: clock(),
+    };
+    let iam = Sigv4Signer {
+        service: "iam".into(),
+        clock: clock(),
+    };
+    assert_eq!(
+        s3.canonical_path("/a%20b"),
+        "/a%20b",
+        "S3 signs the path as sent"
+    );
+    assert_eq!(iam.canonical_path("/a%20b"), "/a%2520b");
+}
+
+#[test]
+fn hook_classifiers_read_only_what_they_need() {
+    let slack = spec(SLACK, &oauth_secrets());
+    let text = head(200, &[("content-type", "text/plain")]);
+    assert_eq!(slack.classify.peek(&text), 0, "only JSON bodies are read");
+    let json = head(
+        200,
+        &[("content-type", "application/json"), ("retry-after", "7")],
+    );
+    assert_eq!(
+        slack
+            .classify
+            .classify(&json, br#"{"ok":false,"error":"ratelimited"}"#),
+        Verdict::RateLimited {
+            retry_after_secs: 7
+        }
+    );
+    let google = spec(GOOGLE, &oauth_secrets());
+    let peek = |status, ct: &str| google.classify.peek(&head(status, &[("content-type", ct)]));
+    assert_eq!(peek(403, "application/json"), 4 * 1024);
+    assert_eq!(peek(403, "text/html"), 0);
+    assert_eq!(peek(200, "application/json"), 0);
+}
+
+#[tokio::test]
+async fn revoker_hooks_send_what_their_provider_takes() {
+    let github = r#"
+id: gh
+name: GitHub
+connect:
+  kind: oauth2_code
+  authorize_url: https://github.com/login/oauth/authorize
+  token_url: https://github.com/login/oauth/access_token
+api: { base_url: https://api.github.com, auth: { kind: bearer } }
+identify: { request: GET /user, account_id: /id, label: /login }
+hooks: { revoker: github_revoke }
+"#;
+    let net = FakeNet::new(|_| reply(204, ""));
+    let spec = spec(github, &oauth_secrets());
+    let revoker = spec.revoker.as_ref().expect("a revoker");
+    revoker
+        .revoke(&token("gho_1", None), &config(&[]), &net)
+        .await
+        .expect("revoked");
+    let sent = &net.seen()[0];
+    assert_eq!(
+        (sent.method.as_str(), sent.url.as_str()),
+        ("DELETE", "https://api.github.com/applications/cid/token")
+    );
+    assert_eq!(sent.json(), serde_json::json!({ "access_token": "gho_1" }));
+    assert_eq!(
+        sent.header("authorization"),
+        format!("Basic {}", STANDARD.encode("cid:csecret"))
+    );
+    // 429 and 5xx retry later; any other refusal is the provider's no.
+    for (status, unavailable) in [(429, true), (502, true), (404, false)] {
+        let net = FakeNet::new(move |_| reply(status, ""));
+        match revoker
+            .revoke(&token("gho_1", None), &config(&[]), &net)
+            .await
+        {
+            Err(Error::Unavailable) if unavailable => {}
+            Err(Error::Invalid(_)) if !unavailable => {}
+            other => panic!("{status}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn an_app_key_never_prints() {
+    let key = super::github::AppKey::parse(&test_app_pem()).expect("a key");
+    assert_eq!(format!("{key:?}"), "AppKey(***)");
+}
+
+#[test]
+fn secrets_compare_whole_and_scalars_are_never_empty() {
+    assert!(same("abc", "abc"));
+    for (a, b) in [("abc", "abd"), ("abc", "ab"), ("abc", "xbc"), ("", "a")] {
+        assert!(!same(a, b), "{a:?} {b:?}");
+    }
+    assert_eq!(scalar(&serde_json::json!("")), None);
+    assert_eq!(scalar(&serde_json::json!("x")), Some("x".into()));
+    assert_eq!(scalar(&serde_json::json!(42)), Some("42".into()));
+    assert_eq!(scalar(&serde_json::json!(null)), None);
+}
+
+/// (year, month, day, hour, minute, second).
+type Civil = (i64, i64, i64, u64, u64, u64);
+
+#[test]
+fn civil_time_round_trips_through_the_calendar() {
+    // (unix seconds, the date and time it is)
+    let known: [(u64, Civil); 6] = [
+        (0, (1970, 1, 1, 0, 0, 0)),
+        (951_782_400, (2000, 2, 29, 0, 0, 0)),
+        (1_709_210_096, (2024, 2, 29, 12, 34, 56)),
+        (1_735_689_599, (2024, 12, 31, 23, 59, 59)),
+        (4_107_542_400, (2100, 3, 1, 0, 0, 0)),
+        (1_800_000_000, (2027, 1, 15, 8, 0, 0)),
+    ];
+    for (secs, date) in known {
+        assert_eq!(civil(secs), date, "{secs}");
+        let (y, m, d, h, mi, s) = date;
+        assert_eq!(
+            parse_utc(&format!("{y:04}-{m:02}-{d:02}T{h:02}:{mi:02}:{s:02}Z")),
+            Some(secs)
+        );
+        assert_eq!(
+            u64::try_from(days_from_civil(y, m, d) * 86_400).expect("after 1970")
+                + h * 3600
+                + mi * 60
+                + s,
+            secs
+        );
+    }
+    for bad in [
+        "2027-01-15 08:00:00Z",
+        "2027/01-15T08:00:00Z",
+        "2027-01/15T08:00:00Z",
+        "2027-01-15T08-00:00Z",
+        "2027-01-15T08:00-00Z",
+        "2027-01-15T08:00:00+",
+        "2027-01-15T08:00:00",
+        "2027-01-15T08:00:0xZ",
+    ] {
+        assert_eq!(parse_utc(bad), None, "{bad}");
+    }
+}
+
+#[tokio::test]
+async fn a_built_spec_is_reused_until_its_ttl_then_rebuilt_from_fresh_secrets() {
+    struct Moving(AtomicU64);
+    impl Clock for Moving {
+        fn now(&self) -> u64 {
+            self.0.load(Ordering::Relaxed)
+        }
+    }
+    struct Swappable(Mutex<ProviderSecrets>);
+    #[async_trait]
+    impl Secrets for Swappable {
+        async fn provider(&self, _: &ProviderId) -> Result<ProviderSecrets> {
+            Ok(self
+                .0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone())
+        }
+    }
+    let clock = Arc::new(Moving(AtomicU64::new(NOW)));
+    let secrets = Arc::new(Swappable(Mutex::new(oauth_secrets())));
+    let cat = DefinitionCatalog::new(
+        vec![parse(NOTION)],
+        CatalogEnv {
+            secrets: secrets.clone(),
+            clients: Arc::new(NoClients),
+            clock: clock.clone(),
+            public_origin: Url::parse("https://connect.example.com").expect("url"),
+        },
+    );
+    let id = ProviderId("notion".into());
+    let first = cat.get(&id, &config(&[])).await.expect("built");
+    assert_eq!(client_of(&first).await, "cid");
+    *secrets.0.lock().unwrap_or_else(PoisonError::into_inner) = ProviderSecrets {
+        clients: Some(ClientSet {
+            current: client("rotated", "s", ClientAuth::Basic),
+            retired: vec![],
+        }),
+        keys: BTreeMap::new(),
+    };
+    clock.0.store(NOW + 299, Ordering::Relaxed);
+    let again = cat.get(&id, &config(&[])).await.expect("cached");
+    assert!(Arc::ptr_eq(&first, &again), "reused inside the TTL");
+    clock.0.store(NOW + 300, Ordering::Relaxed);
+    let fresh = cat.get(&id, &config(&[])).await.expect("rebuilt");
+    assert!(!Arc::ptr_eq(&first, &fresh), "rebuilt at the TTL");
+    assert_eq!(client_of(&fresh).await, "rotated");
+}
+
+#[tokio::test]
+async fn an_alias_through_another_alias_names_the_link_that_breaks() {
+    let cat = catalog(
+        &[
+            "id: a\nname: A\nalias: b\n",
+            "id: b\nname: B\nalias: gone\n",
+        ],
+        &[],
+    );
+    let Err(Error::Invalid(problems)) = cat.check().await else {
+        panic!("problems expected")
+    };
+    assert!(
+        problems
+            .lines()
+            .any(|l| l.starts_with("a: alias") && l.contains("(through b)")),
+        "{problems}"
+    );
+    assert!(
+        problems
+            .lines()
+            .any(|l| l.starts_with("b: alias") && !l.contains("through")),
+        "{problems}"
+    );
+}
+
+#[tokio::test]
+async fn an_mcp_oauth_definitions_own_fields_are_checked() {
+    let def = r#"
+id: m
+name: M
+connect: { kind: mcp_oauth, scopes: ["a b"], params: { state: x } }
+api: { base_url: https://mcp.m.example.com, auth: { kind: bearer } }
+identify: { request: POST /, account_id: /id, label: /id }
+"#;
+    let Err(Error::Invalid(problems)) = catalog(&[def], &[]).check().await else {
+        panic!("problems expected")
+    };
+    for (at, word) in [
+        ("connect.scopes[0]", "spaces"),
+        ("connect.params.state", "set by the service"),
+        ("api.mcp_endpoint", "MCP endpoint"),
+    ] {
+        assert!(
+            problems.lines().any(|l| l.contains(at) && l.contains(word)),
+            "{at} {word}:\n{problems}"
+        );
+    }
+}
+
+/// The client ID a spec's consent redirect names.
+async fn client_of(spec: &ProviderSpec) -> String {
+    let net = FakeNet::offline();
+    let c = Ctx::new();
+    let (url, _) = redirect_of(spec, &c.with(&net)).await;
+    query(&url)["client_id"].clone()
+}

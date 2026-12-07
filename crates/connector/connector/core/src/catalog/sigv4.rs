@@ -73,12 +73,7 @@ impl Signer for Sigv4Signer {
             .collect::<Vec<_>>()
             .join(";");
         let canonical_headers: String = headers.iter().map(|(k, v)| format!("{k}:{v}\n")).collect();
-        // S3 signs the path as sent; every other service encodes it once more.
-        let path = if self.service == S3 {
-            uri.path().to_owned()
-        } else {
-            encode(uri.path(), false)
-        };
+        let path = self.canonical_path(uri.path());
         let mut query: Vec<(String, String)> =
             url::form_urlencoded::parse(uri.query().unwrap_or_default().as_bytes())
                 .map(|(k, v)| (encode(&k, true), encode(&v, true)))
@@ -115,6 +110,18 @@ impl Signer for Sigv4Signer {
     }
 }
 
+impl Sigv4Signer {
+    /// The path as the canonical request writes it: S3 signs the path as
+    /// sent; every other service encodes it once more.
+    pub(crate) fn canonical_path(&self, path: &str) -> String {
+        if self.service == S3 {
+            path.to_owned()
+        } else {
+            encode(path, false)
+        }
+    }
+}
+
 pub(crate) fn hmac(key: &[u8], msg: &[u8]) -> Result<Vec<u8>> {
     let mut m = Hmac::<Sha256>::new_from_slice(key).map_err(|_| Error::Unavailable)?;
     m.update(msg);
@@ -127,7 +134,7 @@ pub(crate) fn hex(b: &[u8]) -> String {
 
 /// AWS URI encoding: everything but unreserved characters, and `/` too
 /// unless it separates path segments.
-fn encode(s: &str, slash: bool) -> String {
+pub(crate) fn encode(s: &str, slash: bool) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) || (b == b'/' && !slash) {
