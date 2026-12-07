@@ -201,6 +201,19 @@ notification until delivery-time permission checks are added separately.
 Opening its record always requires current access. Already copied text in
 messages, documents, or agent transcripts is not retroactively redacted.
 
+## Settings and record labels
+
+Company and person headers show **Team** for their existing team visibility.
+Archive remains a separate lifecycle control. Restoring a company resumes its
+email sync unless an explicit team domain block remains; the web app has no
+separate company sync switch.
+
+CRM settings and the opt-in dialog call the team exclusions **Blocked domains**
+and the owner-only exclusions **My blocked domains**. The team list appears
+once on each surface, with any member adding and only admins or owners removing.
+Settings search targets these existing controls, not the retired team CRM switch.
+These labels do not change consent, exclusion rules, or member access.
+
 ## Consent and exclusions
 
 - Each person explicitly opts their primary mailbox into sharing the full content

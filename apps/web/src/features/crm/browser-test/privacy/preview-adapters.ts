@@ -161,6 +161,21 @@ export const useCrmContext = () => ({
     ),
   createNavigation: useSplitLayout,
   createMailboxRemoval: () => removalSource,
+  createTeamConfigSource: () => ({
+    config: () => ({ excludePersonalEmails: true }),
+    isLoading: () => false,
+    update: { isPending: false, mutate: () => {} },
+  }),
+  createBlockedDomains: () => ({
+    domains: () => ['team.example.com'],
+    isError: () => false,
+    isPending: () => false,
+    setBlocked: { isPending: false, mutate: () => {} },
+  }),
+  createCompanySuggestions: () => ({
+    companies: () => [],
+    query: { isLoading: false },
+  }),
   isTeamAdmin: () => () => params.has('admin'),
   userId: () => 'macro|member@example.com',
   feedback: toast,

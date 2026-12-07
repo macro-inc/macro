@@ -105,13 +105,13 @@ for (const admin of [false, true]) {
       .getByRole('button', { name: 'Share my emails with CRM', exact: true });
     await expect(share).toBeInViewport();
     // Beside the status on desktop, wrapped right under it on a phone, and
-    // above both blacklists either way.
+    // above both blocked-domain lists either way.
     const status = await dialog
       .getByText('Sharing off', { exact: true })
       .boundingBox();
     const shareBox = await share.boundingBox();
     const teamHeading = await dialog
-      .getByRole('heading', { name: 'Team blacklist', exact: true })
+      .getByRole('heading', { name: 'Blocked domains', exact: true })
       .boundingBox();
     expect(
       status && shareBox && shareBox.y < status.y + status.height + 16
@@ -309,7 +309,7 @@ test('banner opens review using the device input mode', async ({
   ).toBeEnabled();
 });
 
-async function openTeamBlacklist(page: Page, query: string) {
+async function openTeamBlockedDomains(page: Page, query: string) {
   await page.goto(query);
   const open = page.getByRole('button', {
     name: 'Email settings',
@@ -322,7 +322,7 @@ async function openTeamBlacklist(page: Page, query: string) {
   return {
     dialog,
     team: dialog
-      .getByRole('heading', { name: 'Team blacklist', exact: true })
+      .getByRole('heading', { name: 'Blocked domains', exact: true })
       .locator('xpath=ancestor::section'),
   };
 }
@@ -332,7 +332,7 @@ const archivedCompanyId = '00000000-0000-4000-8000-000000000060';
 test('an archived company’s team domain points an admin at the company instead of Remove', async ({
   page,
 }, testInfo) => {
-  const { dialog, team } = await openTeamBlacklist(
+  const { dialog, team } = await openTeamBlockedDomains(
     page,
     '/?admin&archived-domain'
   );
@@ -368,7 +368,7 @@ test('an archived company’s team domain points an admin at the company instead
 test('a refused removal from a stale list says to restore the company', async ({
   page,
 }) => {
-  const { team } = await openTeamBlacklist(page, '/?admin&stale-archived');
+  const { team } = await openTeamBlockedDomains(page, '/?admin&stale-archived');
   await team
     .getByRole('button', { name: 'Remove archived.example.com', exact: true })
     .click();

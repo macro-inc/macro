@@ -1,3 +1,5 @@
+export { DEFAULT_ITEM_TYPE } from '@service-storage/itemType';
+
 import { ThrownResultError } from '@core/util/result';
 import type { EntityData } from '@entity';
 import type { storageServiceClient as Storage } from '@service-storage/client';

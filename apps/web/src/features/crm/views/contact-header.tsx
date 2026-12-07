@@ -1,4 +1,6 @@
+import { t } from '@app/lib/i18n';
 import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
+import { ShareStatusBadge } from '@core/component/TopBar/ShareStatusBadge';
 import { formatDateAndTime, formatRelativeTimestamp } from '@entity';
 import ContactIcon from '@icon/system/regular/address-book.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
@@ -98,6 +100,16 @@ export function ContactHeader(props: {
             {(contact) => <TitleEditor contact={contact()} />}
           </Show>
         </h1>
+        <Show when={props.contact}>
+          <ShareStatusBadge
+            label={t('crmRecord.teamVisibility')}
+            tooltip={t(
+              props.contact?.hidden
+                ? 'crmRecord.sharedWithAdmins'
+                : 'crmRecord.sharedWithTeam'
+            )}
+          />
+        </Show>
         <Show when={props.contact}>
           {(contact) => (
             <ContactVisibilityButton

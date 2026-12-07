@@ -1,6 +1,11 @@
 import '@fontsource-variable/inter';
 import { ViewShell } from '@app/components/view-shell';
+import { SettingsSearchTarget } from '@app/features/settings/components/settings-search-target';
 import { SettingsSidebar } from '@app/features/settings/components/settings-sidebar';
+import {
+  type SettingsSearchResult,
+  searchSettings,
+} from '@app/features/settings/core/settings-search';
 import { MobileSettingsSheet } from '@app/features/settings/MobileSettingsSheet';
 import { SettingsPage } from '@app/features/settings/primitives';
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
@@ -18,6 +23,7 @@ import {
   TrashRemovalSettings,
 } from '../../mailbox-removal-settings';
 import { CrmEmailPrivacySettings } from '../../views/email-privacy';
+import { EmailSyncSection } from '../../views/email-sync-settings';
 import { finishPolicyRead, policyCalls } from './policy-adapter';
 import { finishPrivacyRead, lastChange, lastToast } from './preview-adapters';
 import {
@@ -45,6 +51,8 @@ const groups = SETTINGS_TAB_GROUPS.filter(
 );
 export function SelectiveSettingsFixture() {
   const [open, setOpen] = createSignal(true);
+  const [search, setSearch] = createSignal('');
+  const [selection, setSelection] = createSignal<SettingsSearchResult>();
   const [retired, setRetired] = createSignal(false);
   const [trashRemoval, setTrashRemoval] = createSignal<string>();
   const params = new URLSearchParams(location.search);
@@ -92,6 +100,7 @@ export function SelectiveSettingsFixture() {
                   </Button>
                 </Show>
                 {body}
+                <EmailSyncSection />
                 <Show when={params.has('removals')}>
                   <MailboxRemovalSettings onViewRemoval={setTrashRemoval} />
                 </Show>
@@ -147,16 +156,20 @@ export function SelectiveSettingsFixture() {
           <ViewShell.Aside>
             <SettingsSidebar
               groups={groups}
-              results={[]}
+              results={searchSettings(groups, search())}
               searchable
-              searchQuery=""
-              onSearchQueryChange={() => {}}
+              searchQuery={search()}
+              onSearchQueryChange={setSearch}
               isItemActive={(tab) => tab === 'CRM'}
               onSelect={() => {}}
-              onSelectResult={() => {}}
+              onSelectResult={setSelection}
             />
           </ViewShell.Aside>
-          <ViewShell.Main>{content()}</ViewShell.Main>
+          <ViewShell.Main>
+            <SettingsSearchTarget result={selection()}>
+              {content()}
+            </SettingsSearchTarget>
+          </ViewShell.Main>
         </ViewShell.Root>
       </Show>
     </div>

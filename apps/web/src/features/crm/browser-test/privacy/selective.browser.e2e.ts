@@ -247,14 +247,14 @@ test('limit refusals stay inline and do not save', async ({ page }) => {
   await expect(page.getByTestId('policy-calls')).not.toContainText('replace');
 });
 
-test('a long blacklist domain wraps beside Remove, lined up with short rows', async ({
+test('a long blocked domain wraps beside Remove, lined up with short rows', async ({
   page,
 }) => {
   await openSettings(page, '/?selective-settings&long-domain&admin');
   const long = 'regional-sales-office.north-america.example.com';
   for (const [title, short] of [
-    ['Team blacklist', 'team.example.com'],
-    ['My blacklist', 'personal.example.com'],
+    ['Blocked domains', 'team.example.com'],
+    ['My blocked domains', 'personal.example.com'],
   ]) {
     const section = page
       .getByRole('heading', { name: title, exact: true })
@@ -375,7 +375,7 @@ test('a disconnected mailbox connects without enabling selected sharing', async 
     page.getByText('Primary mailbox · Sharing off', { exact: true })
   ).toBeVisible();
   await expect(
-    page.getByText('Review both blacklists below before you share.', {
+    page.getByText('Review both blocked-domain lists below before you share.', {
       exact: true,
     })
   ).toBeVisible();
@@ -442,4 +442,40 @@ test('preview is explicit, count-only and never activates sharing', async ({
     before.filter((call) => call === 'preview').length
   );
   await expect(page.getByTestId('policy-calls')).not.toContainText('replace');
+});
+
+test('CRM settings shows one team domain list and the personal list', async ({
+  page,
+}) => {
+  await openSettings(page, '/?selective-settings&admin');
+  await expect(page.getByText('Blocked domains', { exact: true })).toHaveCount(
+    1
+  );
+  await expect(
+    page.getByRole('heading', { name: 'My blocked domains', exact: true })
+  ).toHaveCount(1);
+  await expect(page.getByText(/blacklist/i)).toHaveCount(0);
+  await expect(
+    page.getByRole('switch', { name: 'Keep personal emails out' })
+  ).toBeAttached();
+});
+
+test('settings search opens the current blocked domains control', async ({
+  page,
+  isMobile,
+}) => {
+  await openSettings(page, '/?selective-settings&admin');
+  if (isMobile)
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+  const search = page.getByRole('textbox', {
+    name: 'Search settings',
+    exact: true,
+  });
+  await search.fill('team crm');
+  await expect(page.getByText('Team CRM', { exact: true })).toHaveCount(0);
+  await search.fill('blocked domains');
+  await page.getByRole('button', { name: /Blocked domains/ }).click();
+  await expect(
+    page.locator('[data-settings-target="blocked-domains"]')
+  ).toBeFocused();
 });

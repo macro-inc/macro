@@ -28,6 +28,9 @@ test('a company emails its team, adds a task and asks Macro about itself', async
   page,
 }) => {
   await page.goto('/?kind=company');
+  await expect(
+    page.locator('h1').locator('..').getByText('Team', { exact: true })
+  ).toBeVisible();
   const topBar = page.locator('header');
   for (const name of ['Ask Macro', 'Share', 'Copy company link']) {
     await expect(
@@ -65,6 +68,9 @@ test('a person is emailed, tasked with their company, and asked about', async ({
   page,
 }) => {
   await page.goto('/?kind=contact');
+  await expect(
+    page.locator('h1').locator('..').getByText('Team', { exact: true })
+  ).toBeVisible();
   const topBar = page.locator('header');
   for (const name of ['Ask Macro', 'Share', 'Copy contact link']) {
     await expect(
