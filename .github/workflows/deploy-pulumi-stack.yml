@@ -51,8 +51,10 @@ jobs:
             echo "::error::Deploy openbao with deploy-openbao.yml; openbao-ci is applied by hand (its AGENTS.md)."
             exit 1
           fi
+          # Services with their own database (uses_macro_db: false) ship
+          # no code that waits on MacroDB's migrations.
           ships_code=$(jq -r --arg stack_path "infra/stacks/$STACK/**" '
-            [.services[] | select(.stack_path == $stack_path) | (.deploy_binaries // []) + (.deploy_lambdas // []) | length]
+            [.services[] | select(.stack_path == $stack_path and .uses_macro_db != false) | (.deploy_binaries // []) + (.deploy_lambdas // []) | length]
             | add // 0
             | . > 0
           ' .github/services-config.json)

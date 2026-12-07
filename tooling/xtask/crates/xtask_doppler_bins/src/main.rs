@@ -11,7 +11,8 @@
 //! changed, i.e. when any feature `config.rs`, `src/doppler_config.rs`, or
 //! `Cargo.toml` changed.
 //! Services explicitly awaiting bootstrap in `.github/services-config.json`
-//! defer this live check. Changing the inventory revalidates every ready service,
+//! defer this live check, even when some environments are already listed in
+//! `bootstrapped_environments`: the binary loads both dev and prd. Changing the inventory revalidates every ready service,
 //! so removing that marker cannot bypass its first config validation.
 //!
 //! Input is a newline-delimited file of paths relative to the repository root

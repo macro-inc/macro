@@ -82,7 +82,11 @@
       "deploy_binaries": [
         "connector_service"
       ],
-      "bootstrap_pending": "Doppler project connector-service (dev, prd) and the first deploy of each environment are not done yet"
+      "bootstrap_pending": "dev is bootstrapped and deployed by hand (Deploy Service (Generic)); prd's Doppler config and first deploy are not done yet",
+      "bootstrapped_environments": [
+        "dev"
+      ],
+      "uses_macro_db": false
     },
     "contacts-service": {
       "source_paths": [

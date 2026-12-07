@@ -31,6 +31,9 @@ pub(crate) struct SetupOutputs {
     pub has_binaries: JobOutput<Flag>,
     /// Whether the service builds lambdas.
     pub has_lambdas: JobOutput<Flag>,
+    /// Whether the service's code reads MacroDB (`uses_macro_db`, default
+    /// true), so its deploy waits on MacroDB's migrations.
+    pub uses_macro_db: JobOutput<Flag>,
 }
 
 /// The job that resolves which artifacts the service builds.
@@ -39,6 +42,7 @@ pub(crate) const SETUP: JobHandle<SetupOutputs> = JobHandle::new(
     SetupOutputs {
         has_binaries: JobOutput::new("setup", "has_binaries"),
         has_lambdas: JobOutput::new("setup", "has_lambdas"),
+        uses_macro_db: JobOutput::new("setup", "uses_macro_db"),
     },
 );
 
@@ -47,6 +51,8 @@ pub(crate) struct CheckOutputs {
     pub has_binaries: StepOutput<Flag>,
     /// Whether the service builds lambdas.
     pub has_lambdas: StepOutput<Flag>,
+    /// Whether the service's code reads MacroDB.
+    pub uses_macro_db: StepOutput<Flag>,
 }
 
 /// The step that writes [`SETUP`]'s outputs.
@@ -55,6 +61,7 @@ pub(crate) const CHECK: StepHandle<CheckOutputs> = StepHandle::new(
     CheckOutputs {
         has_binaries: StepOutput::new("check", "has_binaries"),
         has_lambdas: StepOutput::new("check", "has_lambdas"),
+        uses_macro_db: StepOutput::new("check", "uses_macro_db"),
     },
 );
 
@@ -148,6 +155,11 @@ pub fn reusable_deploy_service() -> Workflow {
 /// Resolve which artifact kinds this service produces so the heavy nix build
 /// jobs only spin up a Namespace runner + /nix volume when there's something
 /// to build (mirrors deploy-all-services' matrix filtering, for one service).
+///
+/// It also refuses a service still awaiting bootstrap (`bootstrap_pending`),
+/// unless the target environment is one of its `bootstrapped_environments`:
+/// a service can go live in dev by this manual deploy while every automatic
+/// deploy keeps skipping it and prod stays refused.
 fn setup() -> Job {
     Job::default()
         .name(format!("Check {} artifacts", service_name()))
@@ -160,6 +172,10 @@ fn setup() -> Job {
             SETUP.outputs.has_lambdas.name(),
             CHECK.outputs.has_lambdas.read(),
         )
+        .add_output(
+            SETUP.outputs.uses_macro_db.name(),
+            CHECK.outputs.uses_macro_db.read(),
+        )
         .add_step(steps::checkout_v4_action().sparse_checkout(".github/"))
         .add_step(check_artifact_config())
 }
@@ -171,17 +187,24 @@ fn check_artifact_config() -> Step<Run> {
             cfg=.github/services-config.json
             if jq -e --arg service "$SERVICE" '.services[$service].bootstrap_pending != null' "$cfg" > /dev/null; then
               reason=$(jq -r --arg service "$SERVICE" '.services[$service].bootstrap_pending' "$cfg")
-              echo "::error::Cannot deploy $SERVICE before bootstrap: $reason"
-              exit 1
+              if jq -e --arg service "$SERVICE" --arg environment "$ENVIRONMENT" '.services[$service].bootstrapped_environments // [] | any(. == $environment)' "$cfg" > /dev/null; then
+                echo "::notice::Deploying $SERVICE to $ENVIRONMENT, one of its bootstrapped_environments; automatic deploys still skip it: $reason"
+              else
+                echo "::error::Cannot deploy $SERVICE to $ENVIRONMENT before bootstrap: $reason"
+                exit 1
+              fi
             fi
             has_binaries=$(jq -r --arg service "$SERVICE" '((.services[$service].deploy_binaries // []) | length) > 0' "$cfg")
             has_lambdas=$(jq -r --arg service "$SERVICE" '((.services[$service].deploy_lambdas // []) | length) > 0' "$cfg")
+            uses_macro_db=$(jq -r --arg service "$SERVICE" '.services[$service].uses_macro_db != false' "$cfg")
             echo "has_binaries=$has_binaries" >> "$GITHUB_OUTPUT"
             echo "has_lambdas=$has_lambdas" >> "$GITHUB_OUTPUT"
-            echo "service=$SERVICE binaries=$has_binaries lambdas=$has_lambdas"
+            echo "uses_macro_db=$uses_macro_db" >> "$GITHUB_OUTPUT"
+            echo "service=$SERVICE binaries=$has_binaries lambdas=$has_lambdas uses_macro_db=$uses_macro_db"
         "#})
         .id(CHECK.id())
         .add_env(Env::new("SERVICE", service_name()))
+        .add_env(Env::new("ENVIRONMENT", input::<Str>("environment")))
 }
 
 /// Base for the two Nix build jobs using Namespace's warm `/nix` volume.
@@ -344,6 +367,8 @@ fn log_lambda_receipt() -> Step<Run> {
         .shell("bash")
 }
 
+/// Only code that reads MacroDB waits on its migrations: a service with its
+/// own database (`uses_macro_db: false`) skips the check.
 fn check_migrations() -> Job {
     steps::check_macro_db_migrations_job(
         &format!("Check {} migrations are applied", service_name()),
@@ -353,7 +378,8 @@ fn check_migrations() -> Job {
             .has_binaries
             .read()
             .is_set()
-            .or(SETUP.outputs.has_lambdas.read().is_set()),
+            .or(SETUP.outputs.has_lambdas.read().is_set())
+            .and(SETUP.outputs.uses_macro_db.read().is_set()),
     )
 }
 
@@ -469,5 +495,115 @@ mod test {
             }
         }
         assert_eq!(signing_steps, 2, "{yaml}");
+    }
+
+    /// Runs the setup step against `config` for `service` in `environment`:
+    /// whether it passed, and the outputs it wrote.
+    fn run_setup(
+        config: &serde_json::Value,
+        service: &str,
+        environment: &str,
+    ) -> (bool, std::collections::BTreeMap<String, String>) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join(".github")).unwrap();
+        std::fs::write(
+            dir.path().join(".github/services-config.json"),
+            config.to_string(),
+        )
+        .unwrap();
+        let output_path = dir.path().join("output");
+        std::fs::write(&output_path, "").unwrap();
+        let output = std::process::Command::new("bash")
+            .args(["-c", &check_artifact_config().value.run.unwrap()])
+            .current_dir(dir.path())
+            .env("GITHUB_OUTPUT", &output_path)
+            .env("SERVICE", service)
+            .env("ENVIRONMENT", environment)
+            .output()
+            .unwrap();
+        let outputs = std::fs::read_to_string(output_path)
+            .unwrap()
+            .lines()
+            .filter_map(|line| line.split_once('='))
+            .map(|(key, value)| (key.to_owned(), value.to_owned()))
+            .collect();
+        (output.status.success(), outputs)
+    }
+
+    /// A service awaiting bootstrap deploys by hand only to the environments
+    /// it lists as bootstrapped; a ready service deploys anywhere.
+    #[test]
+    fn manual_deploys_reach_only_bootstrapped_environments() {
+        let config = serde_json::json!({"services": {
+            "ready": {"deploy_binaries": ["ready"]},
+            "pending": {"bootstrap_pending": "prod not set up", "deploy_binaries": ["pending"]},
+            "dev-only": {
+                "bootstrap_pending": "prod not set up",
+                "bootstrapped_environments": ["dev"],
+                "deploy_binaries": ["dev_only"]
+            }
+        }});
+        for (service, environment, proceeds) in [
+            ("ready", "dev", true),
+            ("ready", "prod", true),
+            ("pending", "dev", false),
+            ("pending", "prod", false),
+            ("dev-only", "dev", true),
+            ("dev-only", "prod", false),
+        ] {
+            let (passed, outputs) = run_setup(&config, service, environment);
+            assert_eq!(passed, proceeds, "{service} to {environment}");
+            if proceeds {
+                assert_eq!(outputs["has_binaries"], "true", "{service}");
+            } else {
+                assert!(outputs.is_empty(), "{service}: {outputs:?}");
+            }
+        }
+    }
+
+    /// The real inventory lets connector-service go to dev by hand, never
+    /// prod, and its deploy skips the MacroDB migration check.
+    #[test]
+    fn connector_service_deploys_to_dev_only_without_the_macro_db_check() {
+        let config: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(xtask_paths::repo_root().join(".github/services-config.json")).unwrap(),
+        )
+        .unwrap();
+        let (passed, outputs) = run_setup(&config, "connector-service", "dev");
+        assert!(passed);
+        assert_eq!(outputs["uses_macro_db"], "false");
+        assert!(!run_setup(&config, "connector-service", "prod").0);
+
+        let (passed, outputs) = run_setup(&config, "authentication-service", "prod");
+        assert!(passed);
+        assert_eq!(outputs["uses_macro_db"], "true");
+    }
+
+    /// The migration check runs only for code that reads MacroDB, and a
+    /// skipped check does not stop the deploy.
+    #[test]
+    fn the_migration_check_is_skipped_for_services_with_their_own_database() {
+        let yaml = reusable_deploy_service()
+            .to_string()
+            .expect("workflow yaml");
+        let root: serde_yaml::Value = serde_yaml::from_str(&yaml).expect("parsed yaml");
+        let jobs = &root["jobs"];
+        let check = jobs[CHECK_MIGRATIONS.id()]["if"].as_str().unwrap();
+        assert!(
+            check.contains("needs.setup.outputs.uses_macro_db == 'true'"),
+            "{check}"
+        );
+        assert_eq!(
+            jobs["setup"]["outputs"]["uses_macro_db"].as_str(),
+            Some("${{ steps.check.outputs.uses_macro_db }}")
+        );
+        let deploy = &jobs["deploy"];
+        assert!(
+            deploy["needs"]
+                .as_sequence()
+                .unwrap()
+                .contains(&CHECK_MIGRATIONS.id().into())
+        );
+        assert_eq!(deploy["if"].as_str(), Some("!failure() && !cancelled()"));
     }
 }

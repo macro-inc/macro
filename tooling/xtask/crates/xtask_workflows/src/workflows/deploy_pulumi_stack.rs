@@ -14,7 +14,8 @@ use crate::workflows::actions::LocalDeployCloudStoragePulumi;
 use crate::workflows::{runners, steps, vars};
 
 pub(crate) struct SetupOutputs {
-    /// Whether the stack ships service code (binaries or Lambdas).
+    /// Whether the stack ships service code (binaries or Lambdas) that reads
+    /// MacroDB.
     pub ships_code: JobOutput<Flag>,
 }
 
@@ -64,9 +65,10 @@ pub fn deploy_pulumi_stack() -> Workflow {
         .add_job("deploy", deploy())
 }
 
-/// Resolve whether the stack belongs to a service with binaries or Lambdas,
-/// so infrastructure-only stacks (including the migration runner's own) skip
-/// the migration check.
+/// Resolve whether the stack belongs to a service with binaries or Lambdas
+/// that reads MacroDB, so infrastructure-only stacks (including the migration
+/// runner's own) and services with their own database skip the migration
+/// check.
 fn setup() -> Job {
     Job::default()
         .name(format!("Check whether {} ships service code", stack()))
@@ -95,8 +97,10 @@ fn check_artifact_config() -> Step<Run> {
               echo "::error::Deploy openbao with deploy-openbao.yml; openbao-ci is applied by hand (its AGENTS.md)."
               exit 1
             fi
+            # Services with their own database (uses_macro_db: false) ship
+            # no code that waits on MacroDB's migrations.
             ships_code=$(jq -r --arg stack_path "infra/stacks/$STACK/**" '
-              [.services[] | select(.stack_path == $stack_path) | (.deploy_binaries // []) + (.deploy_lambdas // []) | length]
+              [.services[] | select(.stack_path == $stack_path and .uses_macro_db != false) | (.deploy_binaries // []) + (.deploy_lambdas // []) | length]
               | add // 0
               | . > 0
             ' .github/services-config.json)

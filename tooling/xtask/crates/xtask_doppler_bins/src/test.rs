@@ -58,3 +58,26 @@ fn nested_feature_configs_validate_the_shared_harness_project() {
         );
     }
 }
+
+#[test]
+fn the_real_inventory_parses_and_keeps_partly_bootstrapped_services_deferred() {
+    let graph = build_graph(true).unwrap();
+    let root = graph.workspace().root();
+    let _: ServicesConfig =
+        serde_json::from_slice(&std::fs::read(root.join(SERVICES_CONFIG)).unwrap()).unwrap();
+    let partly: ServicesConfig = serde_json::from_value(serde_json::json!({
+        "services": {
+            "contacts-service": {
+                "bootstrap_pending": "prd not configured",
+                "bootstrapped_environments": ["dev"],
+                "uses_macro_db": false,
+                "deploy_binaries": ["contacts_service"]
+            }
+        }
+    }))
+    .unwrap();
+    let changed = BTreeSet::from([root
+        .join("services/contacts_service/src/config.rs")
+        .into_std_path_buf()]);
+    assert!(config_bins(&graph, &changed, &partly).unwrap().is_empty());
+}

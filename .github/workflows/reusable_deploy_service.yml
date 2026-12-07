@@ -46,6 +46,7 @@ jobs:
     outputs:
       has_binaries: ${{ steps.check.outputs.has_binaries }}
       has_lambdas: ${{ steps.check.outputs.has_lambdas }}
+      uses_macro_db: ${{ steps.check.outputs.uses_macro_db }}
     steps:
       - name: Checkout Repo
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
@@ -62,16 +63,23 @@ jobs:
           cfg=.github/services-config.json
           if jq -e --arg service "$SERVICE" '.services[$service].bootstrap_pending != null' "$cfg" > /dev/null; then
             reason=$(jq -r --arg service "$SERVICE" '.services[$service].bootstrap_pending' "$cfg")
-            echo "::error::Cannot deploy $SERVICE before bootstrap: $reason"
-            exit 1
+            if jq -e --arg service "$SERVICE" --arg environment "$ENVIRONMENT" '.services[$service].bootstrapped_environments // [] | any(. == $environment)' "$cfg" > /dev/null; then
+              echo "::notice::Deploying $SERVICE to $ENVIRONMENT, one of its bootstrapped_environments; automatic deploys still skip it: $reason"
+            else
+              echo "::error::Cannot deploy $SERVICE to $ENVIRONMENT before bootstrap: $reason"
+              exit 1
+            fi
           fi
           has_binaries=$(jq -r --arg service "$SERVICE" '((.services[$service].deploy_binaries // []) | length) > 0' "$cfg")
           has_lambdas=$(jq -r --arg service "$SERVICE" '((.services[$service].deploy_lambdas // []) | length) > 0' "$cfg")
+          uses_macro_db=$(jq -r --arg service "$SERVICE" '.services[$service].uses_macro_db != false' "$cfg")
           echo "has_binaries=$has_binaries" >> "$GITHUB_OUTPUT"
           echo "has_lambdas=$has_lambdas" >> "$GITHUB_OUTPUT"
-          echo "service=$SERVICE binaries=$has_binaries lambdas=$has_lambdas"
+          echo "uses_macro_db=$uses_macro_db" >> "$GITHUB_OUTPUT"
+          echo "service=$SERVICE binaries=$has_binaries lambdas=$has_lambdas uses_macro_db=$uses_macro_db"
         env:
           SERVICE: ${{ inputs.service-name }}
+          ENVIRONMENT: ${{ inputs.environment }}
   build-service-binaries:
     needs:
       - setup
@@ -234,7 +242,7 @@ jobs:
   check-migrations:
     needs:
       - setup
-    if: needs.setup.outputs.has_binaries == 'true' || needs.setup.outputs.has_lambdas == 'true'
+    if: (needs.setup.outputs.has_binaries == 'true' || needs.setup.outputs.has_lambdas == 'true') && needs.setup.outputs.uses_macro_db == 'true'
     name: Check ${{ inputs.service-name }} migrations are applied
     runs-on: db-migrator
     steps:
