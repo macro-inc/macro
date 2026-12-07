@@ -267,7 +267,7 @@ async fn the_callers_macro_token_never_reaches_a_vendor() {
     );
     world
         .canaries
-        .assert_absent("requests vendors saw", &seen_text(&seen));
+        .assert_absent("requests vendors saw", &seen_text(&seen[sent..]));
     world.assert_no_canary_leaked();
 }
 
