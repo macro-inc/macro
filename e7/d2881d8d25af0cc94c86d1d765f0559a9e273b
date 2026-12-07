@@ -1,0 +1,30 @@
+services/connector_service/local/run.sh
+  s_5a8c9fefc84322::t_a2998404a42b15 117-120,122-126,219-220,248,250-254,259-261,271-272,274-275,308-316
+services/connector_service/README.md
+  s_8c0696bd26f944::t_ed0a6f4a4fe7fd 33-39
+  s_5a8c9fefc84322::t_a2998404a42b15 29-30,79-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e7d2881d8d25af0cc94c86d1d765f0559a9e273b",
+  "prompts": {},
+  "sessions": {
+    "s_5a8c9fefc84322": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a1572837-f2d5-4e23-ace4-9143766f55eb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_8c0696bd26f944": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5183c3b3-4885-4fbe-882d-25d7b1739ea3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
