@@ -126,6 +126,8 @@ pub struct FakeRepo {
     pub enrollment_locks: Mutex<HashMap<ComputerId, Arc<tokio::sync::Mutex<()>>>>,
     /// Guest claim secret hashes recorded, by computer and generation.
     pub guest_secrets: Mutex<HashMap<(ComputerId, u32), [u8; 32]>>,
+    /// Guest claims made, by computer and generation.
+    pub guest_claims: Mutex<std::collections::HashSet<(ComputerId, u32)>>,
     /// Computers whose guest credentials were revoked.
     pub guest_revocations: Mutex<Vec<ComputerId>>,
     pub effect_run_after: Mutex<HashMap<i64, DateTime<Utc>>>,
@@ -302,6 +304,18 @@ impl ComputerRepo for FakeRepo {
             .unwrap()
             .insert((computer_id, generation.get()), secret_hash);
         Ok(())
+    }
+
+    async fn guest_claimed(
+        &self,
+        computer_id: ComputerId,
+        generation: crate::enrollment::EnrollmentGeneration,
+    ) -> Result<bool, FakeError> {
+        Ok(self
+            .guest_claims
+            .lock()
+            .unwrap()
+            .contains(&(computer_id, generation.get())))
     }
 
     async fn revoke_guest_credentials(&self, computer_id: ComputerId) -> Result<(), FakeError> {
@@ -1044,21 +1058,26 @@ pub fn scripted_process<Err: Send + 'static>(
     }
 }
 
-/// A fixture enrollment for `computer_id`, carrying an agent when `agent`.
+/// A fixture enrollment for `computer_id`: an agent's computer when
+/// `agent`, else a person's.
 pub fn enrollment(computer_id: ComputerId, agent: bool) -> crate::enrollment::Enrollment {
     crate::enrollment::Enrollment {
         computer_id,
         generation: crate::enrollment::EnrollmentGeneration::new(1),
-        pairing_id: crate::ids::PairingId::new_from_uuid(Uuid::from_u128(1)),
-        device_secret: crate::enrollment::DeviceSecret::new("fixture-pairing-value".to_owned()),
+        claim: if agent {
+            crate::enrollment::EnrollmentClaim::Agent {
+                guest_secret: crate::enrollment::GuestSecret::try_from("ab".repeat(32)).unwrap(),
+            }
+        } else {
+            crate::enrollment::EnrollmentClaim::Person {
+                pairing_id: crate::ids::PairingId::new_from_uuid(Uuid::from_u128(1)),
+                device_secret: crate::enrollment::DeviceSecret::new(
+                    "fixture-pairing-value".to_owned(),
+                ),
+            }
+        },
         name: crate::models::ComputerName::try_new("Fixture computer").unwrap(),
         deployment: deployment(),
         traceparent: None,
-        role: if agent {
-            crate::enrollment::ComputerRole::Agent
-        } else {
-            crate::enrollment::ComputerRole::Person
-        },
-        guest_secret: None,
     }
 }
