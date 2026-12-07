@@ -135,6 +135,7 @@ type EmailReadMarkerProps = {
   threadId: string;
   /** Whether the thread reads as unread when the mark is sent. */
   unread: () => boolean;
+  shownUnreadMessageIds?: () => readonly string[];
 };
 
 /** Marks an email thread seen; waits, like the others, in a pane an agent opened. */
@@ -168,6 +169,7 @@ function EmailSeenOnMount(props: EmailReadMarkerProps & { markRead: boolean }) {
           markSeenMutation.mutate({
             threadId: props.threadId,
             unread: props.unread(),
+            shownUnreadMessageIds: props.shownUnreadMessageIds?.(),
           });
         }}
       />

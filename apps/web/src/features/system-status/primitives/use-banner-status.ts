@@ -1,41 +1,10 @@
-import {
-  makePersistedState,
-  type PersistenceStorage,
-} from '@app/lib/persistence';
+import { dismissedIdStorage, makePersistedState } from '@app/lib/persistence';
 import { useCurrentSystemStatusQuery } from '@queries/system-status/status';
 import { createEffect, createSignal, on } from 'solid-js';
-import { z } from 'zod';
 import { type BannerStatus, bannerStatus } from '../core/status';
 
-const DISMISSED_STORAGE_KEY = 'macro:system-status:dismissed';
-
-const dismissedIdSchema = z.string().min(1);
-
-/**
- * The dismissed banner's id in localStorage, shared by every account on this
- * device since the status is the same for everyone. Storage failures degrade
- * to not remembering the dismissal.
- */
-const DISMISSED_STORAGE: PersistenceStorage<string | undefined> = {
-  restore: () => {
-    try {
-      const result = dismissedIdSchema.safeParse(
-        localStorage.getItem(DISMISSED_STORAGE_KEY)
-      );
-      return result.success ? result.data : undefined;
-    } catch {
-      return undefined;
-    }
-  },
-  write: (id) => {
-    try {
-      if (id) localStorage.setItem(DISMISSED_STORAGE_KEY, id);
-      else localStorage.removeItem(DISMISSED_STORAGE_KEY);
-    } catch {
-      // Unavailable storage only loses the dismissal across reloads.
-    }
-  },
-};
+/** The status is the same for everyone, so every account shares it. */
+const DISMISSED_STORAGE = dismissedIdStorage('macro:system-status:dismissed');
 
 /**
  * The banner every user sees while Macro is not operational. Never suspends:

@@ -172,7 +172,7 @@ jobs:
           # carry sqlx macros; offline mode keeps a release build from wanting a database.
           export SQLX_OFFLINE=true
 
-          cargo zigbuild --release --package coding_agent_worker --target "$TARGET"
+          cargo zigbuild --release --package macrod --target "$TARGET"
         shell: bash
         env:
           TARGET: x86_64-unknown-linux-musl
@@ -413,7 +413,7 @@ jobs:
           # carry sqlx macros; offline mode keeps a release build from wanting a database.
           export SQLX_OFFLINE=true
 
-          cargo zigbuild --release --package coding_agent_worker --target "$TARGET"
+          cargo zigbuild --release --package macrod --target "$TARGET"
         shell: bash
         env:
           TARGET: aarch64-unknown-linux-musl
@@ -605,7 +605,7 @@ jobs:
             brew install cmake
           fi
 
-          cargo build --release --package coding_agent_worker --target "$TARGET"
+          cargo build --release --package macrod --target "$TARGET"
         shell: bash
         env:
           TARGET: aarch64-apple-darwin
@@ -794,7 +794,7 @@ jobs:
             brew install cmake
           fi
 
-          cargo build --release --package coding_agent_worker --target "$TARGET"
+          cargo build --release --package macrod --target "$TARGET"
         shell: bash
         env:
           TARGET: x86_64-apple-darwin
@@ -989,7 +989,7 @@ jobs:
             export PATH="/c/Program Files/CMake/bin:$PATH"
           fi
 
-          cargo build --release --package coding_agent_worker --target "$TARGET"
+          cargo build --release --package macrod --target "$TARGET"
         shell: bash
         env:
           TARGET: x86_64-pc-windows-msvc
@@ -1124,6 +1124,38 @@ jobs:
           name: macrod-windows-x86_64-${{ steps.metadata.outputs.safe_tag }}
           if-no-files-found: error
           retention-days: '30'
+  daemon-installers:
+    needs:
+      - resolve-ref
+    name: Attach daemon installers
+    runs-on: namespace-profile-linux-tiny-no-cache;job.priority=10
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: ${{ needs.resolve-ref.outputs.ref }}
+          persist-credentials: 'false'
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Collect installers
+        run: |
+          set -euo pipefail
+          # Copy the one-line installers into artifacts/ under their release asset names.
+          mkdir -p artifacts
+          cp "$INSTALL_SH" artifacts/macrod-install.sh
+          cp "$INSTALL_PS1" artifacts/macrod-install.ps1
+        shell: bash
+        env:
+          INSTALL_SH: crates/ai/teammates/macrod/install/install.sh
+          INSTALL_PS1: crates/ai/teammates/macrod/install/install.ps1
+      - name: Upload macrod-installers artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: artifacts/*
+          name: macrod-installers
+          if-no-files-found: error
+          retention-days: '30'
   publish-daemon:
     needs:
       - resolve-ref
@@ -1132,6 +1164,7 @@ jobs:
       - build-daemon-macos-aarch64
       - build-daemon-macos-x86-64
       - build-daemon-windows-x86-64
+      - daemon-installers
     if: '!cancelled() && needs.resolve-ref.result == ''success'' && (needs.build-daemon-linux-x86-64.result == ''success'' || needs.build-daemon-linux-aarch64.result == ''success'' || needs.build-daemon-macos-aarch64.result == ''success'' || needs.build-daemon-macos-x86-64.result == ''success'' || needs.build-daemon-windows-x86-64.result == ''success'')'
     name: Upload Release Artifacts
     runs-on: ubuntu-latest

@@ -1,10 +1,11 @@
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
 import { t } from '@app/lib/i18n';
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
+import { sheetActionClasses } from '@components/app/mobile/SheetFooter';
 import { idToDisplayName, idToEmail } from '@core/user';
 import { Popover } from '@kobalte/core/popover';
 import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEntitySelector';
-import { Button, cn } from '@ui';
+import { Button, cn, MenuLayer } from '@ui';
 import {
   type Accessor,
   type ComponentProps,
@@ -58,7 +59,7 @@ export function TeamOooMemberPicker(props: {
   // Pressing an action keeps focus in the search, as picking a row does, so
   // the phone keyboard stays up.
   const keepSearchFocus = (event: Event) => event.preventDefault();
-  const size = () => (props.sheet ? 'sheet' : 'xs');
+  const size = () => (props.sheet ? 'lg' : 'xs');
 
   return (
     <div class={cn(props.sheet && 'flex min-h-0 flex-1 flex-col')}>
@@ -73,6 +74,7 @@ export function TeamOooMemberPicker(props: {
         <Button
           variant="ghost"
           size={size()}
+          class={props.sheet ? sheetActionClasses() : undefined}
           onClick={() =>
             props.choice.setMembers(
               props.choice.members().map((member) => member.user_id)
@@ -84,6 +86,7 @@ export function TeamOooMemberPicker(props: {
         <Button
           variant="ghost"
           size={size()}
+          class={props.sheet ? sheetActionClasses() : undefined}
           onClick={() => props.choice.resetMembers()}
         >
           {t('calendar.reset')}
@@ -104,6 +107,7 @@ export function TeamOooMemberPicker(props: {
           fillHeight: props.sheet,
         }}
         presentation={props.sheet ? 'sheet' : undefined}
+        autoFocus={props.sheet === true}
         selectedOptions={() => new Set(props.choice.selectedMemberIds())}
         setSelectedOptions={(ids) => props.choice.setMembers([...ids])}
         onCancel={props.onCancel}
@@ -127,22 +131,24 @@ export function TeamOooMemberPopoverContent(props: {
   let content: HTMLDivElement | undefined;
   return (
     <Popover.Portal>
-      <Popover.Content
-        ref={content}
-        class="menu-surface z-action-menu w-80 max-w-[calc(100vw-2rem)]"
-        onOpenAutoFocus={(event: Event) => {
-          event.preventDefault();
-          content
-            ?.querySelector<HTMLInputElement>('input:not([type="checkbox"])')
-            ?.focus();
-        }}
-        onPointerDownOutside={props.onPointerDownOutside}
-      >
-        <Popover.Title class="sr-only">
-          {t('calendar.configureTeamCalendars')}
-        </Popover.Title>
-        <TeamOooMemberPicker choice={props.choice} onCancel={props.onClose} />
-      </Popover.Content>
+      <MenuLayer>
+        <Popover.Content
+          ref={content}
+          class="menu-surface z-action-menu w-80 max-w-[calc(100vw-2rem)]"
+          onOpenAutoFocus={(event: Event) => {
+            event.preventDefault();
+            content
+              ?.querySelector<HTMLInputElement>('input:not([type="checkbox"])')
+              ?.focus();
+          }}
+          onPointerDownOutside={props.onPointerDownOutside}
+        >
+          <Popover.Title class="sr-only">
+            {t('calendar.configureTeamCalendars')}
+          </Popover.Title>
+          <TeamOooMemberPicker choice={props.choice} onCancel={props.onClose} />
+        </Popover.Content>
+      </MenuLayer>
     </Popover.Portal>
   );
 }

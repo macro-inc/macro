@@ -115,6 +115,7 @@ import {
   type SocketViewerQuery,
 } from './graphql/generated/graphql';
 import { isActivityUpdatesSubscription } from './graphql-activity-updates';
+import { isAiUsageUpdatesSubscription } from './graphql-ai-usage-updates';
 import { shouldRetryGraphqlMutation } from './graphql-mutation-retry';
 import { notificationReceiptExchange } from './graphql-notification-receipt';
 import {
@@ -1212,7 +1213,11 @@ export function getGraphqlSoupClient(): Client {
               emailTrashRereadLeftToRestore(mutation) ||
               delegateChannelNotificationRefresh(client, query, trace),
             externalWriteTypes: resolveSoupExternalWriteTypes,
-            isUncachedSubscription: isActivityUpdatesSubscription,
+            // Signals and AI usage write no cache record: their readers are
+            // refetches and the usage summary's own query.
+            isUncachedSubscription: (operation) =>
+              isActivityUpdatesSubscription(operation) ||
+              isAiUsageUpdatesSubscription(operation),
             onUpdatesMissed: (refetch) => {
               refetchQueries = refetch;
               return () => {
@@ -1286,6 +1291,9 @@ export function getGraphqlSoupCacheHost(): CacheHost | undefined {
 
 /** Shared entity GraphQL client used by both Soup queries and mutations. */
 export const getEntityGraphqlClient = getGraphqlSoupClient;
+
+// Existing task query callers still import this shared property projection here.
+export { mapGraphqlProperties } from '@queries/soup/graphql/record-fields';
 
 export type GraphqlSoupInput = SoupInput;
 export type GraphqlSoupInitialInput = SoupInitialInput;

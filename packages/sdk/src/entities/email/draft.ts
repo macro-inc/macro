@@ -214,7 +214,7 @@ export class EmailDraft extends EmailMessage {
   }
 
   /**
-   * The files attached to this draft: uploads reserved with
+   * The files attached to this draft. They are uploads reserved with
    * {@link addAttachment} (`pending` until `complete()` runs) and attachments
    * forwarded with {@link forwardAttachment}. A draft's files are not among
    * {@link attachments}, which lists a message's received or sent files.

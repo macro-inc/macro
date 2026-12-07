@@ -17,8 +17,26 @@ export interface EmailThreadOrganizationStatus {
   announceRead: Accessor<boolean>;
 }
 
+/** Macro writing a reply draft to the thread's latest message. */
+export interface EmailThreadDraftReply {
+  /** Whether the person can ask for one here: their own inbox, with the feature on. */
+  available: Accessor<boolean>;
+  /** Whether a reply draft is being written for this thread, from any view. */
+  writing: Accessor<boolean>;
+  /** Whether a request can reach the server now. */
+  offline: Accessor<boolean>;
+  /** Ask for a reply draft; the thread reads again once it is saved. */
+  draft(): void;
+  /**
+   * The reply drafts it saved in this view. They show even for a message
+   * whose earlier draft the person discarded this session.
+   */
+  saved: Accessor<readonly string[]>;
+}
+
 export interface EmailThreadViewContext {
   thread: EmailThreadContext;
+  draftReply?: EmailThreadDraftReply;
   copySubject?: (subject: string) => void | boolean | Promise<void | boolean>;
   compose: EmailComposeContext;
   composeHost?: EmailComposeHost;
@@ -37,10 +55,10 @@ export interface EmailThreadViewContext {
     renderOperation?: (message: EmailMessage) => JSX.Element;
     /**
      * What the host knows about where a saved reply draft came from, drawn
-     * as the footer of the card that holds its composer; nothing for a
-     * draft it knows nothing about. `onRewrite` is called when the footer
-     * asks an agent to rewrite the draft, so the reply reads the draft again
-     * once that agent finishes.
+     * as the footer of the card that holds its composer, or on touch of the
+     * card that previews it; nothing for a draft it knows nothing about.
+     * `onRewrite` is called when the footer asks an agent to rewrite the
+     * draft, so the reply reads the draft again once that agent finishes.
      */
     renderDraftOrigin?: (
       draftId: string,

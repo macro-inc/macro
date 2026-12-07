@@ -6,7 +6,6 @@ false && internalDrag;
 import { SERVER_HOSTS } from '@core/constant/servers';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { throwOnErr } from '@core/util/result';
-import Spinner from '@icon/system/bold/spinner-gap-bold.svg?component-solid';
 import ExpandIcon from '@icon/system/regular/arrows-out-simple.svg';
 import ThreeDotsIcon from '@icon/system/regular/dots-three-vertical.svg';
 import DownloadIcon from '@icon/system/regular/download-simple.svg';
@@ -16,6 +15,7 @@ import { constrainImageDimensions } from '@macro-inc/lexical-core/utils/media';
 import { fetchBinaryDocumentData } from '@queries/storage/binary-document';
 import { fetchBinary } from '@service-storage/util/fetchBinary';
 import { Button, cn, Dropdown } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { createEffect, createSignal, onCleanup, Show } from 'solid-js';
 import {
   copyImageToClipboard,
@@ -82,7 +82,7 @@ function ImagePlaceholder(props: {
             }
       }
     >
-      <Spinner class="size-4 animate-spin" />
+      <Spinner decorative class="size-4" />
     </div>
   );
 }

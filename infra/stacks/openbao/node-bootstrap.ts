@@ -18,6 +18,9 @@ const HOST_CONFIG_DIRECTORY = '/etc/openbao/config';
 const HOST_TLS_DIRECTORY = '/etc/openbao/tls';
 const SETUP_SCRIPT = '/usr/local/sbin/openbao-node-setup';
 const STARTED_SCRIPT = '/usr/local/sbin/openbao-node-started';
+const SNAPSHOT_SCRIPT = '/usr/local/sbin/openbao-raft-snapshot';
+/** The log line each uploaded snapshot writes; Datadog's snapshot age monitor counts it. */
+export const SNAPSHOT_SAVED_MESSAGE = 'openbao raft snapshot saved';
 
 /**
  * Cloud-init runs this once per instance: it writes the config, the TLS
@@ -34,6 +37,11 @@ const STARTED_SCRIPT = '/usr/local/sbin/openbao-node-started';
  * 3. `openbao-started` (oneshot, launch only): once the API answers, complete
  *    the Auto Scaling launch hook, so an instance that never gets there is
  *    abandoned and replaced.
+ *
+ * And the `openbao-snapshot` timer, hourly on every node: the active node
+ * logs in with its certificate (the `cert` auth role `raft-snapshot`, README
+ * "Raft snapshots"), saves a Raft snapshot and uploads it to the snapshot
+ * bucket, then logs `SNAPSHOT_SAVED_MESSAGE` to its log group. Standbys skip.
  *
  * The volume and the interface, and so the node's Raft state and address,
  * survive the instance.
@@ -56,6 +64,9 @@ export function renderNodeUserData(args: {
   nodeCertificatePem: string;
   /** SSM SecureString holding the node's TLS private key. */
   tlsKeyParameterName: string;
+  /** The bucket and key prefix Raft snapshots go to. */
+  snapshotBucket: string;
+  snapshotPrefix: string;
 }): string {
   const registry = args.imageUri.split('/')[0];
   // Nitro instances expose EBS volumes as NVMe devices named by volume ID.
@@ -157,7 +168,39 @@ until result=$(aws autoscaling complete-lifecycle-action \\
   sleep 10
 done
 OPENBAO_STARTED
-chmod 755 ${SETUP_SCRIPT} ${STARTED_SCRIPT}
+cat > ${SNAPSHOT_SCRIPT} <<'OPENBAO_SNAPSHOT'
+${preamble}
+
+# Only the active node saves; a standby, or a node that can't answer, skips.
+leader=$(curl -sf --cacert ${HOST_TLS_DIRECTORY}/ca.pem \\
+  --resolve ${NODE_TLS_SERVER_NAME}:${API_PORT}:127.0.0.1 \\
+  https://${NODE_TLS_SERVER_NAME}:${API_PORT}/v1/sys/leader) || exit 0
+case "$leader" in *'"is_self":true'*) ;; *) exit 0 ;; esac
+
+file=${HOST_DATA_DIRECTORY}/raft-snapshot.tmp
+trap 'rm -f "$file"' EXIT
+# A short-lived token from the node certificate, revoked once saved.
+docker exec openbao sh -ec '
+  BAO_TOKEN=$(bao login -method=cert -path=cert -token-only \\
+    -client-cert=${NODE_TLS_DIRECTORY}/node.pem -client-key=${NODE_TLS_DIRECTORY}/node-key.pem name=raft-snapshot)
+  export BAO_TOKEN
+  bao operator raft snapshot save ${DATA_MOUNT_PATH}/raft-snapshot.tmp
+  bao token revoke -self'
+key="${args.snapshotPrefix}$(date -u +%Y/%m/%d/%H%M%SZ)-${args.nodeId}.snap"
+bytes=$(stat -c %s "$file")
+# Object Lock needs a checksum on every upload; the bucket's default lock
+# and KMS encryption apply.
+aws s3 cp "$file" "s3://${args.snapshotBucket}/$key" --only-show-errors \\
+  --checksum-algorithm SHA256
+
+stream=${args.nodeId}-snapshots
+aws logs create-log-stream --log-group-name ${args.logGroupName} \\
+  --log-stream-name "$stream" 2>/dev/null || true
+aws logs put-log-events --log-group-name ${args.logGroupName} \\
+  --log-stream-name "$stream" --log-events \\
+  "[{\\"timestamp\\":$(date +%s%3N),\\"message\\":\\"${SNAPSHOT_SAVED_MESSAGE} key=$key bytes=$bytes\\"}]" >/dev/null
+OPENBAO_SNAPSHOT
+chmod 755 ${SETUP_SCRIPT} ${STARTED_SCRIPT} ${SNAPSHOT_SCRIPT}
 
 cat > /etc/systemd/system/openbao-setup.service <<'OPENBAO_UNIT'
 [Unit]
@@ -227,7 +270,33 @@ TimeoutStartSec=infinity
 ExecStart=${STARTED_SCRIPT}
 OPENBAO_UNIT
 
+cat > /etc/systemd/system/openbao-snapshot.service <<'OPENBAO_UNIT'
+[Unit]
+Description=Save an OpenBao Raft snapshot to S3 (active node only)
+# Never start a server an operator stopped (a restore in progress).
+Requisite=openbao.service
+After=openbao.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=15min
+ExecStart=${SNAPSHOT_SCRIPT}
+OPENBAO_UNIT
+
+cat > /etc/systemd/system/openbao-snapshot.timer <<'OPENBAO_UNIT'
+[Unit]
+Description=Hourly OpenBao Raft snapshot
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target
+OPENBAO_UNIT
+
 systemctl daemon-reload
+systemctl enable --now openbao-snapshot.timer
 systemctl enable openbao-setup.service openbao.service
 # Only a launch has a hook to complete, so this one isn't enabled.
 systemctl start --no-block openbao-started.service

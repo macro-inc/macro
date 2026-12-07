@@ -1,0 +1,181 @@
+diff --git a/crates/billing/referral/core/Cargo.toml b/crates/billing/referral/core/Cargo.toml
+index c99aa40e4a1..df66a102b84 100644
+--- a/crates/billing/referral/core/Cargo.toml
++++ b/crates/billing/referral/core/Cargo.toml
+@@ -17,8 +17,8 @@ entity_kind = { workspace = true }
+ invite_email = { workspace = true }
+ macro_user_id = { workspace = true }
+ macro_uuid = { workspace = true }
+-notification = { workspace = true, default-features = true }
+-rate_limit = { workspace = true, features = ["axum"] }
++notification_core = { workspace = true, default-features = false }
++rate_limit_core = { workspace = true, default-features = false }
+ rootcause = { workspace = true }
+ thiserror = { workspace = true }
+ tracing = { workspace = true }
+@@ -27,6 +27,5 @@ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+ mockall = { workspace = true }
+-rate_limit = { workspace = true, features = ["axum", "testing"] }
+ serde = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+diff --git a/crates/billing/referral/core/src/models.rs b/crates/billing/referral/core/src/models.rs
+index aeb8086d55f..a1e928b4e21 100644
+--- a/crates/billing/referral/core/src/models.rs
++++ b/crates/billing/referral/core/src/models.rs
+@@ -4,7 +4,7 @@ pub use invite_email::{InviteToMacro, ReferralCode};
+ 
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::ShortUuidConverter;
+-use rate_limit::RateLimitExceeded;
++use rate_limit_core::models::RateLimitExceeded;
+ 
+ /// A referral recorded for the first time.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+@@ -39,9 +39,7 @@ pub enum ReferralError {
+ }
+ 
+ /// Converts the referral code (short uuid) to the full uuid
+-pub(crate) fn referral_code_to_uuid(
+-    referral_code: &ReferralCode,
+-) -> Result<uuid::Uuid, ReferralError> {
++pub fn referral_code_to_uuid(referral_code: &ReferralCode) -> Result<uuid::Uuid, ReferralError> {
+     let short_uuid_converter = ShortUuidConverter::default();
+     short_uuid_converter
+         .to_uuid(&referral_code.0)
+diff --git a/crates/billing/referral/core/src/service.rs b/crates/billing/referral/core/src/service.rs
+index 22334d09699..0cfe3268a76 100644
+--- a/crates/billing/referral/core/src/service.rs
++++ b/crates/billing/referral/core/src/service.rs
+@@ -12,7 +12,7 @@ use macro_user_id::{
+     lowercased::Lowercase,
+     user_id::{MacroUserId, MacroUserIdStr},
+ };
+-use notification::domain::{models::SendNotificationRequestBuilder, service::NotificationIngress};
++use notification_core::{models::SendNotificationRequestBuilder, service::NotificationIngress};
+ use rootcause::compat::boxed_error::IntoBoxedError;
+ 
+ use crate::{
+diff --git a/crates/billing/referral/core/src/service/test.rs b/crates/billing/referral/core/src/service/test.rs
+index f0f491cd2ed..4ba85d2737b 100644
+--- a/crates/billing/referral/core/src/service/test.rs
++++ b/crates/billing/referral/core/src/service/test.rs
+@@ -1,7 +1,7 @@
+ use std::ops::Deref;
+ 
+ use macro_user_id::{email::EmailStr, user_id::MacroUserIdStr};
+-use notification::domain::{
++use notification_core::{
+     models::SendNotificationRequest, service::NotificationIngress, service::SendNotificationError,
+ };
+ use rootcause::Report;
+@@ -20,13 +20,13 @@ struct MockNotificationIngressInner;
+ impl NotificationIngress for MockNotificationIngressInner {
+     async fn send_notification<
+         'a,
+-        T: notification::domain::models::Notification + Clone + 'static,
++        T: notification_core::models::Notification + Clone + 'static,
+         U: serde::Serialize + Send + Sync + 'static,
+     >(
+         &'a self,
+         _req: SendNotificationRequest<'a, T, U>,
+     ) -> Result<
+-        Option<notification::domain::models::NotificationResult<'a>>,
++        Option<notification_core::models::NotificationResult<'a>>,
+         Report<SendNotificationError>,
+     > {
+         Ok(None)
+diff --git a/crates/billing/referral/inbound/Cargo.toml b/crates/billing/referral/inbound/Cargo.toml
+index 72b68a11f16..d2a0988b825 100644
+--- a/crates/billing/referral/inbound/Cargo.toml
++++ b/crates/billing/referral/inbound/Cargo.toml
+@@ -29,6 +29,7 @@ referral_core = { workspace = true, default-features = false, features = ["inbou
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+ tower = { workspace = true }
++thiserror = { workspace = true }
+ tracing = { workspace = true }
+ utoipa = { workspace = true }
+ 
+diff --git a/crates/billing/referral/inbound/src/axum_router.rs b/crates/billing/referral/inbound/src/axum_router.rs
+index 2faf893b8b3..46c724af915 100644
+--- a/crates/billing/referral/inbound/src/axum_router.rs
++++ b/crates/billing/referral/inbound/src/axum_router.rs
+@@ -26,9 +26,15 @@ mod send_invite;
+ #[cfg(test)]
+ mod test;
+ 
+-impl IntoResponse for ReferralError {
++/// HTTP response mapping for referral use-case errors.
++#[derive(Debug, thiserror::Error)]
++#[error(transparent)]
++pub struct ReferralApiError(#[from] ReferralError);
++
++impl IntoResponse for ReferralApiError {
+     fn into_response(self) -> axum::response::Response {
+-        let status_code = match &self {
++        let Self(error) = self;
++        let status_code = match &error {
+             ReferralError::RateLimitExceeded(_) => StatusCode::TOO_MANY_REQUESTS,
+             ReferralError::NotFound(_) => StatusCode::NOT_FOUND,
+             ReferralError::Unauthorized => StatusCode::UNAUTHORIZED,
+@@ -37,9 +43,9 @@ impl IntoResponse for ReferralError {
+             ReferralError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+         };
+ 
+-        let mut message = self.to_string();
++        let mut message = error.to_string();
+         if status_code.is_server_error() {
+-            tracing::error!(error=?self, "internal server error");
++            tracing::error!(error=?error, "internal server error");
+             // override internal server error to hide errors
+             message = "internal server error".to_string();
+         }
+diff --git a/crates/billing/referral/inbound/src/axum_router/get_referral_code.rs b/crates/billing/referral/inbound/src/axum_router/get_referral_code.rs
+index f5f8ef30b0b..02ffab1aa40 100644
+--- a/crates/billing/referral/inbound/src/axum_router/get_referral_code.rs
++++ b/crates/billing/referral/inbound/src/axum_router/get_referral_code.rs
+@@ -3,8 +3,8 @@
+ use axum::{Json, extract::State};
+ use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOrInternal};
+ 
+-use super::ReferralRouterState;
+-use referral_core::models::{ReferralCode, ReferralError};
++use super::{ReferralApiError, ReferralRouterState};
++use referral_core::models::ReferralCode;
+ use referral_core::ports::ReferralService;
+ 
+ /// Handler for `GET /referral-code`.
+@@ -25,7 +25,7 @@ use referral_core::ports::ReferralService;
+ pub async fn get_referral_code_handler<T: ReferralService, R, Auth: MacroAuthorizationService>(
+     State(state): State<ReferralRouterState<T, R, Auth>>,
+     authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+-) -> Result<Json<ReferralCode>, ReferralError> {
++) -> Result<Json<ReferralCode>, ReferralApiError> {
+     let user = authorization.authorization.user;
+     let code = state
+         .service
+diff --git a/crates/billing/referral/inbound/src/axum_router/send_invite.rs b/crates/billing/referral/inbound/src/axum_router/send_invite.rs
+index 32e5909ca7b..5c14cd3f893 100644
+--- a/crates/billing/referral/inbound/src/axum_router/send_invite.rs
++++ b/crates/billing/referral/inbound/src/axum_router/send_invite.rs
+@@ -16,8 +16,7 @@ use rate_limit::{RateLimitConfig, RateLimitKey};
+ use serde::Deserialize;
+ use std::time::Duration;
+ 
+-use super::ReferralRouterState;
+-use referral_core::models::ReferralError;
++use super::{ReferralApiError, ReferralRouterState};
+ use referral_core::ports::ReferralService;
+ 
+ /// The body which is used to describe the recipient email
+@@ -51,7 +50,7 @@ pub async fn post_referral_invite_handler<
+     State(state): State<ReferralRouterState<T, R, Auth>>,
+     Cached(authorization): Cached<MacroAuthorizationExtractor<Auth, UserOrInternal>>,
+     Json(SendInviteBody { recipient }): Json<SendInviteBody>,
+-) -> Result<StatusCode, ReferralError> {
++) -> Result<StatusCode, ReferralApiError> {
+     let user = authorization.authorization.user;
+     let () = state
+         .service

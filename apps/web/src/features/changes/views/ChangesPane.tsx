@@ -14,12 +14,11 @@ import { Resize } from '@core/component/Resize';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowsClockwiseIcon from '@icon/system/regular/arrows-clockwise.svg';
-import CircleNotchIcon from '@icon/system/regular/circle-notch.svg';
 import FileIcon from '@icon/system/regular/file.svg';
 import SidebarIcon from '@icon/system/regular/sidebar-simple.svg';
 import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
 import * as Dialog from '@kobalte/core/dialog';
-import { Button, cn, Panel } from '@ui';
+import { Button, Panel, Spinner } from '@ui';
 import { CollapseTransition } from '@ui/components/CollapseTransition';
 import { FileTree } from '@ui/components/FileTree';
 import {
@@ -35,6 +34,10 @@ import {
 import { ChangesHeader } from '../components/ChangesHeader';
 import { CaptureBanner, ChangesNotice } from '../components/ChangesNotice';
 import { CopyFilePathButton } from '../components/CopyFilePathButton';
+import {
+  ChangesSkeleton,
+  DiffPatchSkeleton,
+} from '../components/changes-skeleton';
 import { NoteAnnotation } from '../components/NoteAnnotation';
 import { useChanges } from '../context/changes-controller';
 import {
@@ -122,7 +125,10 @@ function ChangesTreeToggle(props: {
 }
 
 /** Borderless diff controls above the stack, scoped to the diff column's width. */
-function ChangesControls(props: { narrow: boolean; drawerOpen: boolean }) {
+export function ChangesControls(props: {
+  narrow: boolean;
+  drawerOpen: boolean;
+}) {
   const { model, layout, diffStyle, setDiffStyle } = useChanges();
   const refreshing = () =>
     model.refreshing() || model.state().kind === 'capturing';
@@ -162,22 +168,20 @@ function ChangesControls(props: { narrow: boolean; drawerOpen: boolean }) {
         tooltip="Refresh pull request changes"
         variant="ghost"
         size="icon-sm"
-        disabled={refreshing()}
+        loading={refreshing()}
         onClick={() => fireAndForget(model.refresh(), 'changes')}
       >
-        <ArrowsClockwiseIcon
-          class={cn(
-            'size-3.5 shrink-0 touch:size-6',
-            refreshing() && 'animate-spin'
-          )}
-        />
+        <ArrowsClockwiseIcon class="size-3.5 shrink-0 touch:size-6" />
       </Button>
     </div>
   );
 }
 
 /** Count on the left, with the tree visibility toggle on the right. */
-function ChangesTreeHeader(props: { narrow: boolean; onClose: () => void }) {
+export function ChangesTreeHeader(props: {
+  narrow: boolean;
+  onClose: () => void;
+}) {
   const { model, layout } = useChanges();
   return (
     <div
@@ -415,10 +419,7 @@ function ChangesBodyContent(props: {
                     />
                   </Match>
                   <Match when={true}>
-                    <div class="flex flex-1 items-center justify-center gap-2 text-xs text-ink-placeholder">
-                      <CircleNotchIcon class="size-4 animate-spin" />
-                      Loading the diff…
-                    </div>
+                    <DiffPatchSkeleton />
                   </Match>
                 </Switch>
               </div>
@@ -452,10 +453,7 @@ function ChangesNotices() {
       <CaptureBanners />
       <Switch>
         <Match when={state().kind === 'loading'}>
-          <ChangesNotice
-            icon={<CircleNotchIcon class="animate-spin" />}
-            title="Loading changes"
-          />
+          <ChangesSkeleton />
         </Match>
         <Match when={state().kind === 'load_error'}>
           <ChangesNotice
@@ -497,7 +495,7 @@ function ChangesNotices() {
         </Match>
         <Match when={state().kind === 'capturing' && !showsChangeset()}>
           <ChangesNotice
-            icon={<CircleNotchIcon class="animate-spin" />}
+            icon={<Spinner size="lg" decorative />}
             title="Capturing the changes"
             detail="Reading the linked pull request from GitHub."
           />

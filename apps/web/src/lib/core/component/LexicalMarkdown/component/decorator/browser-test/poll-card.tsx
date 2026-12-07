@@ -1,5 +1,6 @@
+import { t } from '@app/lib/i18n';
+import { Skeleton } from '@ui/components/Skeleton';
 import '@app/index.css';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { FormProvider } from '@app/features/block-form/context/form-context';
 import type { FormDetail } from '@app/features/block-form/core/form-model';
 import { createMockFormContext } from '@app/features/block-form/tests/mock-context';
@@ -169,7 +170,11 @@ function PollExample(props: {
     <FormProvider value={context}>
       <Show
         when={loaded()}
-        fallback={<ListSkeleton.Bar class="h-24 w-full rounded-xl" />}
+        fallback={
+          <Skeleton.Root label={t('common.loading')}>
+            <Skeleton.Box radius="full" class="h-24 w-full rounded-xl" />
+          </Skeleton.Root>
+        }
       >
         <FormCardView
           detail={detail}

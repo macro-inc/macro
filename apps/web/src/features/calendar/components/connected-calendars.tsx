@@ -6,7 +6,7 @@ import {
 } from '@app/features/settings/primitives';
 import { t } from '@app/lib/i18n';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import { Checkbox, ToggleSwitch } from '@ui';
+import { Checkbox, Skeleton, ToggleSwitch } from '@ui';
 import { Index, Show } from 'solid-js';
 import type { CalendarSource } from '../types';
 import { CalendarColorPicker } from './calendar-color-picker';
@@ -56,6 +56,7 @@ export function ConnectedCalendars(props: {
       <SettingsCard>
         <SettingsRow
           label={t('calendar.calendarAccounts')}
+          target="Calendar accounts"
           description={
             <Show
               when={accountNeedingPermission()}
@@ -102,9 +103,12 @@ export function ConnectedCalendars(props: {
           </Show>
         </SettingsRow>
         <Show when={props.loading}>
-          <p role="status" class="px-6 py-4 text-sm text-ink-muted">
-            {t('calendar.loadingCalendars')}
-          </p>
+          <Skeleton.List
+            label={t('calendar.loadingCalendars')}
+            variant="entity"
+            count={3}
+            class="px-3 py-2"
+          />
         </Show>
         <Show when={props.error}>
           <div

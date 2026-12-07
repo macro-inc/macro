@@ -30,6 +30,7 @@ let
   firstSeen = "macro:error_tracking_issue:first_seen_timestamp_seconds";
   lastSeen = "macro:error_tracking_issue:last_seen_timestamp_seconds";
   started = "macro:error_tracking:started_timestamp_seconds";
+  serviceStarted = "macro:error_tracking_service:started_timestamp_seconds";
 
   # An issue's labels: what the table shows and the alerts carry.
   issueLabels = "deployment_environment, service, source, operation, error_type, message, search, issue";
@@ -537,8 +538,8 @@ let
         kind = "new";
         title = "New error issue";
         summary = "New error in {{ $labels.service }}, issue {{ $labels.issue }}";
-        description = "First seen in the last 15 minutes, and not in the 30 days before. Quiet for the first day the rules run, when every issue is new.";
-        expr = noText "(last_over_time(${firstSeen}{${f}}[10m]) > time() - 900) and on () (time() - min(last_over_time(${started}[10m])) > 86400)";
+        description = "First tracked in the last 15 minutes, and not seen in the 30 days before. Quiet for a service's first day of spans, when every issue it has is new (a service with no spans only waits for the tracker's own first day).";
+        expr = noText "(last_over_time(${firstSeen}{${f}}[10m]) > time() - 900) and on () (time() - min(last_over_time(${started}[10m])) > 86400) unless on (deployment_environment, service) (time() - last_over_time(${serviceStarted}{${f}}[10m]) <= 86400)";
       })
       (rule {
         inherit env;

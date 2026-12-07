@@ -43,6 +43,7 @@ const policies = {
   SetFavorite: 'custom: favorite list membership',
   ReorderFavorites: 'custom: ordered favorite links',
   SetEntityProperty: 'custom: assignment identity and parent links',
+  SetTaskProperty: 'custom: durable reciprocal task dependency recipes',
   UpdateEntityPropertyOptions: 'custom: ordered option deltas',
   UpdateSoupEntityPropertyOptions:
     'authoritative: durable option additions settle with the full parent row',
@@ -125,6 +126,11 @@ const policies = {
   UpdateTimeEntry:
     'custom: whole-entry edit queued per entry, and Time logged on the task',
   DeleteTimeEntry: 'custom: entry list removal and Time logged on the task',
+  PlanTime: 'custom: client session identity and task/session list links',
+  UpdatePlannedSession: 'custom: queued session movement and list membership',
+  DeletePlannedSession: 'custom: session removal and task/session list links',
+  LogPlannedSession:
+    'custom: session replacement by a time entry and task total',
   StartTimer:
     'authoritative: the server clock starts it and may stop and save another timer',
   StopTimer:
@@ -141,6 +147,10 @@ const policies = {
   DeletePasswordFolder:
     'custom: subtree deletions and folder list links; unfiled items read again',
   DiscardTimer: 'authoritative: the server confirms which timer it removed',
+  StartTimerWithoutSession:
+    'authoritative: StartTimer resent without the replaced session it refused; the server clock starts it',
+  StopTimerWithoutSession:
+    'authoritative: StopTimer resent without the replaced session it refused; the server clock decides the length',
 } satisfies Record<
   string,
   | 'resolver'

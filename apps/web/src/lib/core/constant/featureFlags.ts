@@ -117,6 +117,15 @@ export function isFeatureEnabled(flag: Flag): boolean {
 }
 
 /**
+ * Imperative snapshot that tells "off" from "not answered yet": `undefined`
+ * until PostHog has an answer for the flag. Env/`default` override wins.
+ */
+export function featureFlagAnswer(flag: RemoteFlag): boolean | undefined {
+  if (flag.override !== undefined) return flag.override;
+  return analytics.posthog.isFeatureEnabled(flag.key);
+}
+
+/**
  * Shows the SQL behind database answers and tool results. Off everywhere;
  * turn on locally with VITE_SHOW_DATABASE_SQL=true.
  */
@@ -159,13 +168,15 @@ export const enableAgentTeammates = defineFlag({
 });
 
 /**
- * The teammate sidebar's People pane, a mock over invented people until
- * teammates expose their relationship records. Never on outside dev builds.
+ * The teammate sidebar's People pane: who an agent teammate knows, read from
+ * its computer through the harness for its owner. The harness checks the
+ * same key (`crates/platform/config/feature_flags`) and answers 404 when it is off.
  */
-export const ENABLE_TEAMMATE_PEOPLE = defineFlag({
+export const enableTeammatePeople = defineFlag({
+  key: 'enable-teammate-people',
   env: 'ENABLE_TEAMMATE_PEOPLE',
-  default: DEV_MODE_ENV,
-}).enabled;
+  default: DEV_MODE_ENV || undefined,
+});
 
 /**
  * Auto in the agent composer's mode switch: the agent harness picks Chat or
@@ -608,6 +619,15 @@ export const enableEmailFocus = defineFlag({
   default: onInDev,
 });
 
+// Draft reply in Mail: a thread's reply row writes an AI reply to its latest
+// message as a saved draft, and Settings → Email can have Focus threads
+// drafted ahead of time. The email service reads the same flag per person.
+export const enableEmailDraftReply = defineFlag({
+  key: 'enable-email-draft-reply',
+  env: 'ENABLE_EMAIL_DRAFT_REPLY',
+  default: onInDev,
+});
+
 export const enableHistoryComponent = defineFlag({
   key: 'enable-history-component',
   env: 'ENABLE_HISTORY_COMPONENT',
@@ -955,8 +975,8 @@ export const enableCodexAgents = defineFlag({
 });
 
 // Macro's built-in routine templates (Sort my inbox, Morning brief, ...): the
-// strip above the routines list and New routine's Templates section. Not
-// shared templates, which follow enable-routine-sharing.
+// desktop preview, Discover library, and New routine's Templates section.
+// Shared templates follow enable-routine-sharing.
 export const enableRoutineStarterTemplates = defineFlag({
   key: 'enable-routine-starter-templates',
   env: 'ENABLE_ROUTINE_STARTER_TEMPLATES',
@@ -1043,6 +1063,30 @@ export const enablePptxEditor = defineFlag({
   key: 'enable-pptx-editor',
   env: 'ENABLE_PPTX_EDITOR',
   default: onInDev,
+});
+
+/**
+ * New shared presentations share slide text as rich text (collaborative
+ * format 2), so people typing in one text box merge character by character.
+ * Every version of the app since this flag reads format 2; nothing writes
+ * it while this is off. Off everywhere, dev included, until the reading
+ * versions are deployed and older tabs have aged out (format-1-only tabs
+ * refuse format-2 presentations rather than misread them).
+ */
+export const officeCrdtPptxText = defineFlag({
+  key: 'office-crdt-pptx-text',
+  env: 'OFFICE_CRDT_PPTX_TEXT',
+});
+
+/**
+ * New PowerPoint presentations from the create menus (Launcher, a project's
+ * New menu, and the mobile create sheet). Needs the editor too. Off by
+ * default everywhere, dev included, until the blank-deck flow is ready to
+ * show: PostHog decides; `VITE_ENABLE_PPTX_CREATE=true` turns it on locally.
+ */
+export const enablePptxCreate = defineFlag({
+  key: 'enable-pptx-create',
+  env: 'ENABLE_PPTX_CREATE',
 });
 
 /**
@@ -1167,4 +1211,16 @@ export const enableWholeDayDates = defineFlag({
   key: 'enable-whole-day-dates',
   env: 'ENABLE_WHOLE_DAY_DATES',
   default: onInDev,
+});
+
+/**
+ * The third-party integrations outage notice, on Agents and at the top of
+ * Settings → Integrations, while our main connector provider (Pipedream) is
+ * down. Off by default everywhere, dev
+ * included, so PostHog alone turns it on and off without a deploy. Override
+ * locally with VITE_PIPEDREAM_OUTAGE_BANNER=true.
+ */
+export const pipedreamOutageBanner = defineFlag({
+  key: 'pipedream-outage-banner',
+  env: 'PIPEDREAM_OUTAGE_BANNER',
 });

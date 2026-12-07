@@ -2,7 +2,11 @@ import { type Accessor, createMemo } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import type { EmailMessage } from '../../email-message/core/email-message';
 
-/** Reconcile server snapshots with newer local knowledge and discarded drafts. */
+/**
+ * Reconcile server snapshots with newer local knowledge and discarded drafts.
+ * `kept` names drafts written for the person after a discard (Draft reply's),
+ * which show although their message's earlier draft was discarded.
+ */
 export function createThreadDrafts(
   source: Accessor<
     | {
@@ -11,7 +15,8 @@ export function createThreadDrafts(
         filtered: EmailMessage[];
       }
     | undefined
-  >
+  >,
+  kept: Accessor<readonly string[]> = () => []
 ) {
   // The newest version of each reply draft seen across query snapshots,
   // keyed by the replied-to message id. A server identity replacing a client
@@ -55,6 +60,10 @@ export function createThreadDrafts(
   const [deletedDraftIds, setDeletedDraftIds] = createStore<
     Record<string, true | undefined>
   >({});
+  // The drafts themselves, so a kept draft can't bring one of them back.
+  const [discardedDraftIds, setDiscardedDraftIds] = createStore<
+    Record<string, true | undefined>
+  >({});
   const [restoredDrafts, setRestoredDrafts] = createStore<
     Record<
       string,
@@ -63,6 +72,8 @@ export function createThreadDrafts(
   >({});
 
   const deleteDraftForMessage = (messageId: string) => {
+    const discarded = getDraftForMessage(messageId)?.db_id;
+    if (discarded) setDiscardedDraftIds(discarded, true);
     setDeletedDraftIds(messageId, true);
     setRestoredDrafts(messageId, undefined);
   };
@@ -77,8 +88,14 @@ export function createThreadDrafts(
   };
 
   const getDraftForMessage = (messageId: string) => {
-    if (deletedDraftIds[messageId]) return undefined;
     const current = serverDrafts()?.map[messageId];
+    if (deletedDraftIds[messageId]) {
+      return current &&
+        kept().includes(current.db_id) &&
+        !discardedDraftIds[current.db_id]
+        ? current
+        : undefined;
+    }
     const restoration = restoredDrafts[messageId];
     if (!restoration || restoration.draft.thread_db_id !== source()?.db_id)
       return current;

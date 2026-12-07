@@ -9,13 +9,13 @@
 
 use std::collections::HashSet;
 
-use channels::domain::models::{ChannelType, CreateChannelRequest};
-use messages::domain::models::PostMessage;
-use messages::domain::ports::MessagePatch;
-use model::project::request::{CreateProjectRequest, PatchProjectRequestV2};
-use models_permissions::share_permission::UpdateSharePermissionRequestV2;
+use channels_core::models::{CreateChannelRequest, CreateChannelType};
+use messages_core::models::PostMessage;
+use messages_core::ports::MessagePatch;
+use permissions_types::share_permission::UpdateSharePermissionRequestV2;
 use reqwest::{Method, StatusCode};
 use serde::{Deserialize, Serialize};
+use shared_types::project::request::{CreateProjectRequest, PatchProjectRequestV2};
 use uuid::Uuid;
 
 use super::macro_api::{ApiError, Call, MacroApi, NO_BODY};
@@ -37,7 +37,7 @@ fn token_of<F: PartialEq>(texts: &[(F, Token)], field: F) -> Option<Token> {
         .map(|(_, token)| token.clone())
 }
 
-/// Mirrors `documents::domain::models::CreateMarkdownDocumentRequest`.
+/// Mirrors `documents_core::models::CreateMarkdownDocumentRequest`.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CreateMarkdown<'a> {
@@ -45,7 +45,7 @@ struct CreateMarkdown<'a> {
     markdown: Option<&'a str>,
 }
 
-/// Mirrors `documents::domain::models::CreateMarkdownDocumentResponse`.
+/// Mirrors `documents_core::models::CreateMarkdownDocumentResponse`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CreatedMarkdown {
@@ -78,7 +78,7 @@ fn private() -> UpdateSharePermissionRequestV2 {
     }
 }
 
-/// Mirrors `documents::domain::models::EditDocumentServiceArgs`'
+/// Mirrors `documents_core::models::EditDocumentServiceArgs`'
 /// `sharePermission` field.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,7 +86,7 @@ struct ShareDocument {
     share_permission: UpdateSharePermissionRequestV2,
 }
 
-/// Mirrors `documents::domain::models::EditDocumentServiceArgs`' name field.
+/// Mirrors `documents_core::models::EditDocumentServiceArgs`' name field.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RenameDocument {
@@ -290,7 +290,7 @@ impl Messages {
                 Call::new(Method::POST, "/dss/channels", "/dss/channels".to_owned()),
                 Some(&CreateChannelRequest {
                     name: Some(MARKER.to_owned()),
-                    channel_type: ChannelType::Private,
+                    channel_type: CreateChannelType::Private,
                     team_id: None,
                     auto_join_team: false,
                     participants: HashSet::new(),

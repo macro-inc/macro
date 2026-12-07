@@ -6,9 +6,13 @@ let
     uid = "cloudwatch";
   };
 
-  # Threshold steps colour a value from the step it reaches upwards.
+  # Threshold steps colour a value from the step it reaches upwards. An entry
+  # with a recovery threshold shows it in place of a warning.
   thresholdSteps =
     alert:
+    let
+      warning = alert.warning or alert.recover;
+    in
     if alert.firesWhen == "above" then
       [
         {
@@ -17,7 +21,7 @@ let
         }
         {
           color = "orange";
-          value = alert.warning;
+          value = warning;
         }
         {
           color = "red";
@@ -36,7 +40,7 @@ let
         }
         {
           color = "green";
-          value = alert.warning;
+          value = warning;
         }
       ];
 
@@ -45,7 +49,11 @@ let
     inherit (alert) title;
     inherit datasource gridPos;
     type = "timeseries";
-    description = "Alerts on the ${alert.reducer} over ${toString (alert.window / 60)} minutes: warning (orange) and critical (red). Rules ${alert.uid}-warn and ${alert.uid}-crit.";
+    description =
+      if alert ? recover then
+        "Alerts when the ${alert.reducer} over ${toString (alert.window / 60)} minutes reaches the critical line, and resolves when the ${alert.recoverReducer} is back past the recovery line. Rule ${alert.uid}-crit."
+      else
+        "Alerts on the ${alert.reducer} over ${toString (alert.window / 60)} minutes: warning (orange) and critical (red). Rules ${alert.uid}-warn and ${alert.uid}-crit.";
     targets = [ (prodAlerts.cloudwatchQuery alert.metric // { inherit datasource; }) ];
     fieldConfig.defaults = {
       inherit (alert) unit;
@@ -119,7 +127,7 @@ let
       from = "now-6h";
       to = "now";
     };
-    description = "One panel per prod alert rule in nixos/alerting.nix, with its warning and critical thresholds. Alert notifications link to the panel that fired. Reads CloudWatch in us-east-1.";
+    description = "One panel per prod alert rule in nixos/alerting.nix (and the dev MacroDB memory rules), with its warning or recovery threshold and its critical one. Alert notifications link to the panel that fired. Reads CloudWatch in us-east-1.";
     inherit panels;
   };
 in

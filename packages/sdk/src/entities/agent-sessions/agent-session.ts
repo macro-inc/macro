@@ -16,6 +16,7 @@ import type {
   SessionBot,
 } from '../../../generated/agent-harness/types.gen';
 import type { AgentSessionNotificationKind } from '../../../generated/notification/types.gen';
+import { documentCard, type MentionPart, wrapXml } from '../../mentions';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import type { Agent } from '../agents/agent';
@@ -703,7 +704,7 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
   }
 
   /**
-   * Resize this session's sandbox and remember the size as the owner's default.
+   * Resize this session's sandbox. The size becomes the owner's default.
    *
    * @write
    * @idempotent
@@ -832,7 +833,7 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
   }
 
   /**
-   * Read the latest captured GitHub pull request changes and capture status.
+   * The latest captured pull request changes. Also returns the capture status.
    *
    * @readonly
    */
@@ -926,7 +927,7 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
   };
 
   /**
-   * Recorded activity caused by this session, lazily paginated newest first; `maxItems` caps the total.
+   * Activity this session caused, newest first. Lazily paginated; `maxItems` caps the total.
    *
    * @readonly
    */
@@ -950,6 +951,30 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
       client.agentHarness.deleteAgentSession({
         path: { session_id: this.id },
       }),
+    );
+  }
+
+  /**
+   * A chip for it.
+   *
+   * @readonly
+   */
+  toMention(): MentionPart {
+    return {
+      tag: wrapXml('m-agent-session-mention', { id: this.id, label: '' }),
+      mention: { entity_type: 'agent_session', entity_id: this.id },
+    };
+  }
+
+  /**
+   * A card for it. The card follows its latest turn.
+   *
+   * @readonly
+   */
+  toCard(): MentionPart {
+    return documentCard(
+      { documentId: this.id, documentName: '', blockName: 'agent' },
+      { entity_type: 'agent_session', entity_id: this.id },
     );
   }
 }

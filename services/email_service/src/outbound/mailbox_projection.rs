@@ -2,25 +2,8 @@
 
 use crate::outbound::inbox_source::inbox_provider;
 use chrono::{DateTime, Utc};
-use contacts::domain::{
-    models::{list::InboxSource, messages::ContactConnection},
-    ports::{ContactListIngress, ContactsIngress},
-};
-use email::domain::{
-    events::EmailMacroEvent,
-    invitation_extraction::InvitationExtractionRepository,
-    mailbox::{
-        DatabaseFailure, EffectFailure, MailboxError, MailboxKey, projection::*,
-        telemetry::defer_reason,
-    },
-    models::calendar_invitation::CalendarInvitation,
-};
 use email_db_client::attachments::provider::upload::ClaimedAttachment;
-use macro_event_broker::MacroEventBroker;
-use macro_user_id::user_id::MacroUserIdStr;
-use model_entity::EntityType;
-use model_notifications::NewEmailMetadata;
-use models_email::{
+use email_types::{
     api::refresh::RefreshEmailEvent,
     service::{
         attachment::{AttachmentUploadArgs, AttachmentUploadDestination},
@@ -29,10 +12,32 @@ use models_email::{
         },
     },
 };
-use notification::domain::{models::SendNotificationRequestBuilder, service::NotificationIngress};
+use entity_kind::EntityType;
+use macro_event_broker_core::MacroEventBroker;
+use macro_user_id::user_id::MacroUserIdStr;
+use model_notifications::NewEmailMetadata;
 use std::{collections::HashSet, sync::Arc};
-use system_properties::{PgSystemPropertiesRepository, SystemPropertiesServiceImpl};
 use uuid::Uuid;
+use {
+    contacts_core::models::list::InboxSource, contacts_core::models::messages::ContactConnection,
+    contacts_core::ports::ContactListIngress, contacts_core::ports::ContactsIngress,
+};
+use {
+    email_core::events::EmailMacroEvent,
+    email_core::invitation_extraction::InvitationExtractionRepository,
+    email_core::mailbox::EffectFailure, email_core::mailbox::MailboxError,
+    email_core::mailbox::MailboxKey, email_core::mailbox::projection::*,
+    email_core::mailbox::telemetry::defer_reason,
+    email_core::models::calendar_invitation::CalendarInvitation,
+};
+use {
+    notification_core::models::SendNotificationRequestBuilder,
+    notification_core::service::NotificationIngress,
+};
+use {
+    system_properties_core::service::SystemPropertiesServiceImpl,
+    system_properties_outbound::pgpool::PgSystemPropertiesRepository,
+};
 
 #[cfg(test)]
 mod test;
@@ -64,8 +69,26 @@ fn failed<E: std::fmt::Debug>(error: E) -> MailboxError {
 fn database_failed(error: &dyn std::fmt::Debug, cause: Option<&sqlx::Error>) -> MailboxError {
     tracing::warn!(?error, "mailbox projection effect deferred");
     cause.map_or(MailboxError::Persistence, |cause| {
-        MailboxError::database(DatabaseFailure::from(cause))
+        MailboxError::database(email_outbound::mailbox_pg::database_failure(cause))
     })
+}
+
+/// Durable refreshes retry a refused gateway handoff. Delivery may repeat;
+/// readers coalesce these idempotent invalidations and catch up on reconnect.
+async fn refresh_email_durable(
+    gateway: &connection_gateway_client::client::ConnectionGatewayClient,
+    viewer: &str,
+    event: RefreshEmailEvent,
+) -> Result<(), MailboxError> {
+    if cfg!(feature = "connection_gateway") {
+        let payload = serde_json::to_value(event)
+            .map_err(|_| MailboxError::Effect(EffectFailure::Downstream))?;
+        gateway.refresh_email(viewer, payload).await.map_err(|_| {
+            tracing::warn!("mailbox refresh gateway handoff failed");
+            MailboxError::Effect(EffectFailure::Downstream)
+        })?;
+    }
+    Ok(())
 }
 
 impl<A, I, B, N, C> MailboxProjectionEffects for MailboxEffects<A, I, B, N, C>
@@ -129,12 +152,30 @@ where
         viewers: &HashSet<MacroUserIdStr<'static>>,
     ) -> Result<(), MailboxError> {
         for viewer in viewers {
-            crate::pubsub::util::cg_refresh_email(
+            refresh_email_durable(
                 &self.gateway,
                 viewer.as_ref(),
                 RefreshEmailEvent::UpsertMessage { link_id },
             )
-            .await;
+            .await?;
+        }
+        Ok(())
+    }
+    async fn import_completed(
+        &self,
+        link_id: Uuid,
+        viewers: &HashSet<MacroUserIdStr<'static>>,
+    ) -> Result<(), MailboxError> {
+        for viewer in viewers {
+            refresh_email_durable(
+                &self.gateway,
+                viewer.as_ref(),
+                RefreshEmailEvent::Backfill {
+                    link_id,
+                    status: email_types::api::refresh::BackfillStatus::Complete,
+                },
+            )
+            .await?;
         }
         Ok(())
     }
@@ -306,6 +347,7 @@ where
                 let data = self
                     .attachments
                     .download(
+                        context.link.provider,
                         mailbox,
                         &attachment.email_provider_id,
                         &attachment.provider_attachment_id,

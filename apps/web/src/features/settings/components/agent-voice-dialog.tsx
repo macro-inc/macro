@@ -2,7 +2,6 @@ import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode } from '@core/util/result';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import {
   useAgentVoiceQuery,
@@ -10,6 +9,7 @@ import {
 } from '@queries/team-agents/voices';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { Button, Dialog, Panel } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { createSignal, onCleanup, Show } from 'solid-js';
 import { currentVoice } from '../core/voices';
 import { useVoicePickerSource, VoicePicker } from './voice-picker';
@@ -132,7 +132,7 @@ function AgentVoiceSettings(props: {
             onClick={submit}
           >
             <Show when={save.isPending} fallback={t('teamAgents.saveVoice')}>
-              <SpinnerIcon class="size-4 animate-spin" />
+              <Spinner size="sm" decorative />
               <span class="sr-only">{t('teamAgents.savingVoice')}</span>
             </Show>
           </Button>

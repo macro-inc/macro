@@ -1,6 +1,6 @@
 use super::*;
-use agent_session::domain::model::AgentSessionId;
-use agent_session::testing::test_agent_session;
+use agent_session_core::model::AgentSessionId;
+use agent_session_core::testing::test_agent_session;
 use std::{
     future::Future,
     pin::Pin,
@@ -36,7 +36,7 @@ impl NativeToolGate for Gate {
 async fn owner_approval_is_required_before_credentials_and_cancel_skips_gate() {
     let session = test_agent_session(AgentSessionId::new());
     let identity = ExecutionIdentity {
-        execution: agent_code_mode::domain::ExecutionId::mint(),
+        execution: agent_code_mode_core::ExecutionId::mint(),
         acting_as: ai_toolset::actor::ToolActor::Owner,
         session: session.id,
         agent_id: session.bot_id,
@@ -75,7 +75,7 @@ async fn execution_credentials_use_the_gate_resolved_requester() {
     let requester =
         macro_user_id::user_id::MacroUserIdStr::try_from_email("requester@example.com").unwrap();
     let identity = ExecutionIdentity {
-        execution: agent_code_mode::domain::ExecutionId::mint(),
+        execution: agent_code_mode_core::ExecutionId::mint(),
         acting_as: ai_toolset::actor::ToolActor::Requester,
         session: session.id,
         owner: session.owner_user().unwrap().clone(),
@@ -218,7 +218,7 @@ fn concrete(path: &str) -> String {
 #[test]
 fn the_dry_run_scope_is_every_sdk_read_and_no_write() {
     let scope = SessionScope::DryRun;
-    for (key, operation) in code_execution::domain::operations() {
+    for (key, operation) in code_execution_core::operations() {
         assert_eq!(
             scope.allows(&operation.method, &concrete(&operation.path)),
             !operation.write,
@@ -246,7 +246,7 @@ fn the_generation_scope_matches_the_sdk_catalog() {
         "cognition.structuredCompletion",
     ];
     let scope = SessionScope::Generation;
-    for (key, operation) in code_execution::domain::operations() {
+    for (key, operation) in code_execution_core::operations() {
         let allowed = scope.allows(&operation.method, &concrete(&operation.path));
         if !operation.write {
             assert!(
@@ -287,6 +287,7 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         // Stopping a chat's stream reaches nobody and starts nothing.
         "cognition.stopChatStream",
         "email.createDraft",
+        "email.draftReply",
         "email.deleteDraft",
         "email.deleteScheduledDraft",
         // Cancelling the caller's queued mail stops a send.
@@ -360,9 +361,14 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "email.healthCheckLinks",
         "email.initUser",
         "email.patchSettings",
+        "email.putDraftReplySettings",
+        // Owner-only folder preferences, like sync/settings above; no mail is sent.
+        "email.updateImapMailboxSettings",
         "email.resyncLink",
         "email.updateThreadProject",
         "email.updateThreadState",
+        // Registers only the caller's expected mail; no mail or channel content is shared.
+        "email.expectAgentMailboxMail",
         "storage.setCrmContactEmail",
         "storage.addCrmContactEmail",
         "storage.removeCrmContactEmail",
@@ -408,11 +414,10 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "agent-harness.putAgentAutoArchivePreferences",
         "agent-harness.putAgentCodingPreferences",
         "agent-harness.putAgentSandboxSize",
-        // An agent teammate saying when its own computer must be awake.
+        // An agent teammate saying when its own computer must be awake, and
+        // which of its own server events it has handled.
         "agent-harness.setAgentNextWake",
-        // Only the computer's dedicated browser-network key authorizes these routes.
-        "agent-harness.renewOwnTeamAgentBrowserProxy",
-        "agent-harness.reportOwnTeamAgentBrowserProxyFailed",
+        "agent-harness.ackTeammateEvents",
         // The person's own call recording settings, which the route refuses
         // to every program anyway.
         "storage.setCallRecordingSettings",
@@ -477,7 +482,7 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         .any(|word| text.contains(word))
     };
     let scope = SessionScope::NoSend;
-    let operations = code_execution::domain::operations();
+    let operations = code_execution_core::operations();
     // A reviewed entry names an operation the scope still allows, so a
     // renamed or newly refused one doesn't linger.
     let stale: Vec<&str> = reviewed
@@ -509,7 +514,7 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
 /// bot, which acts later.
 #[test]
 fn a_run_that_sends_nothing_starts_no_work_with_the_persons_access() {
-    let operations = code_execution::domain::operations();
+    let operations = code_execution_core::operations();
     for key in [
         "agent-harness.createAgentSession",
         "agent-harness.controlAgentSession",
@@ -543,10 +548,10 @@ fn a_run_that_sends_nothing_starts_no_work_with_the_persons_access() {
 
 /// How a host's service holds a scoped session's credential to its scope.
 enum ScopeEnforcement {
-    /// `agent_correlation::inbound::propagate`: the scope stored with the
+    /// `agent_correlation_inbound::propagate`: the scope stored with the
     /// correlation and the one the credential signs.
     Propagate,
-    /// `agent_correlation::inbound::enforce_signed_scope`: the signed scope
+    /// `agent_correlation_inbound::enforce_signed_scope`: the signed scope
     /// alone, for a service with no database.
     SignedScope,
     /// The service accepts no Macro API token, so the credential grants
@@ -612,7 +617,7 @@ fn every_sdk_host_holds_a_scoped_credential_to_its_scope() {
                 .to_owned();
             match enforcement(host(name)) {
                 ScopeEnforcement::Propagate | ScopeEnforcement::SignedScope => assert!(
-                    agent_correlation::scope::matches(
+                    agent_attribution::scope::matches(
                         &format!("{path}/suggestions"),
                         "/suggestions"
                     ),
@@ -622,7 +627,7 @@ fn every_sdk_host_holds_a_scoped_credential_to_its_scope() {
             }
         }
     }
-    for (key, operation) in code_execution::domain::operations() {
+    for (key, operation) in code_execution_core::operations() {
         let (service, _) = key.split_once('.').unwrap();
         if let ScopeEnforcement::NoMacroCredential = enforcement(host(service)) {
             for scope in [
@@ -665,7 +670,7 @@ async fn a_run_signs_its_sessions_scope_into_its_credential(pool: sqlx::PgPool) 
     .await
     .unwrap();
     sqlx::raw_sql(include_str!(
-        "../../../../crates/agent_code_mode/src/outbound/postgres/test/sessions.sql"
+        "../../../../crates/ai/code_mode/agent_code_mode/outbound/src/postgres/test/sessions.sql"
     ))
     .execute(&pool)
     .await
@@ -677,7 +682,7 @@ async fn a_run_signs_its_sessions_scope_into_its_credential(pool: sqlx::PgPool) 
     // The agent the fixture's session runs, which a correlation must name.
     let agent = bot_id::BotId::new_from_uuid(macro_uuid::Uuid::from_u128(0xa9e7));
     let identity = ExecutionIdentity {
-        execution: agent_code_mode::domain::ExecutionId::mint(),
+        execution: agent_code_mode_core::ExecutionId::mint(),
         acting_as: ai_toolset::actor::ToolActor::Owner,
         session: session.id,
         agent_id: agent,
@@ -704,7 +709,7 @@ async fn a_run_signs_its_sessions_scope_into_its_credential(pool: sqlx::PgPool) 
         let run = RunCredentials {
             egress: EgressRollout::new(None),
             signer: MacroApiTokenSigner::new(pool.clone(), "fixture", PRIVATE),
-            correlations: agent_correlation::outbound::PgCorrelationRepository(pool.clone()),
+            correlations: agent_correlation_outbound::PgCorrelationRepository(pool.clone()),
             gate: Arc::new(Gate {
                 verdict: NativeToolVerdict::RunAs(owner.clone()),
                 calls: AtomicUsize::new(0),
@@ -723,7 +728,7 @@ async fn a_run_signs_its_sessions_scope_into_its_credential(pool: sqlx::PgPool) 
         let run = UserRunCredentials {
             egress: EgressRollout::new(None),
             signer: MacroApiTokenSigner::new(pool.clone(), "fixture", PRIVATE),
-            correlations: agent_correlation::outbound::PgCorrelationRepository(pool.clone()),
+            correlations: agent_correlation_outbound::PgCorrelationRepository(pool.clone()),
             endpoints: SdkEndpoints::default(),
             scopes: Arc::new(Scopes(scope)),
         }
@@ -743,8 +748,11 @@ async fn a_run_signs_its_sessions_scope_into_its_credential(pool: sqlx::PgPool) 
 /// unreadable, they go directly.
 #[tokio::test]
 async fn the_egress_flag_fails_closed_to_direct() {
-    use code_execution::domain::Egress;
-    use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
+    use code_execution_core::Egress;
+    use {
+        feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
+        feature_flags_core::fake::FakeFeatureFlags,
+    };
     let user = MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap();
     let flags = |result: Result<FlagSnapshot, String>| {
         let mut flags = FakeFeatureFlags::default();
@@ -823,9 +831,9 @@ async fn a_scoped_session_calls_no_connected_apps_tool_directly() {
 /// shorter while before asking again.
 #[tokio::test(start_paused = true)]
 async fn the_egress_flag_is_read_once_per_user_for_a_while() {
-    use code_execution::domain::Egress;
-    use feature_flags::{FlagSnapshot, FlagValue};
+    use code_execution_core::Egress;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 
     /// Counts its loads; fails while `failing`.
     struct Counted {
@@ -833,7 +841,7 @@ async fn the_egress_flag_is_read_once_per_user_for_a_while() {
         failing: Arc<std::sync::atomic::AtomicBool>,
     }
 
-    impl feature_flags::FeatureFlags for Counted {
+    impl feature_flags_core::FeatureFlags for Counted {
         async fn load(&self, _: &MacroUserIdStr<'_>) -> Result<FlagSnapshot, rootcause::Report> {
             self.loads.fetch_add(1, Ordering::SeqCst);
             if self.failing.load(Ordering::SeqCst) {
@@ -880,14 +888,14 @@ async fn the_egress_flag_is_read_once_per_user_for_a_while() {
 struct Accepts;
 
 #[async_trait::async_trait]
-impl code_execution::domain::CodeRunner for Accepts {
+impl code_execution_core::CodeRunner for Accepts {
     async fn run(
         &self,
-        _job: code_execution::domain::ExecutionJob,
-        _events: &mut code_execution::domain::EventSink,
+        _job: code_execution_core::ExecutionJob,
+        _events: &mut code_execution_core::EventSink,
         _cancellation: tokio_util::sync::CancellationToken,
-    ) -> code_execution::domain::Outcome {
-        code_execution::domain::Outcome::Succeeded {
+    ) -> code_execution_core::Outcome {
+        code_execution_core::Outcome::Succeeded {
             value: serde_json::Value::Null,
         }
     }
@@ -898,10 +906,10 @@ impl code_execution::domain::CodeRunner for Accepts {
 #[tokio::test]
 #[ignore = "requires pinned Deno runtime"]
 async fn suggestions_brief_programs_type_check() {
-    use code_execution::domain::{
+    use code_execution_core::{
         EventKind, ExecuteRequest, ExecutionService, Limits, Outcome, RunEnvironment,
     };
-    use suggestions::domain::{model::GenerationTrigger, prompt::brief};
+    use {suggestions_core::model::GenerationTrigger, suggestions_core::prompt::brief};
 
     let root = tempfile::tempdir().unwrap();
     let binary = tokio::process::Command::new("which")
@@ -910,7 +918,7 @@ async fn suggestions_brief_programs_type_check() {
         .await
         .unwrap();
     assert!(binary.status.success(), "Deno 2.9.6 must be on PATH");
-    let checker = code_execution::outbound::deno::check::DenoChecker::new(
+    let checker = code_execution_outbound::deno::check::DenoChecker::new(
         String::from_utf8(binary.stdout).unwrap().trim().into(),
         root.path().to_owned(),
         2,

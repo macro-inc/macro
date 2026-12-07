@@ -113,7 +113,6 @@ function Fixture() {
       />
       <ul class="grid grid-cols-2 gap-3" aria-label="Suggestions">
         <SuggestionCard
-          on="page"
           model={{
             title: 'Summarize alert threads',
             look: 'email',
