@@ -14,12 +14,11 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use super::config::{Config, Paths, Provision, Setting, Switch};
-use super::unix_ns;
+use crate::config::{Config, Paths, Provision, SWITCH_VAR, Setting, Switch};
 
 #[cfg(test)]
 mod test;
@@ -27,7 +26,7 @@ mod test;
 const STATE_FILE: &str = "provision.json";
 /// How long a failed (or unfinished) attempt keeps later runs from recording
 /// and retrying.
-pub(crate) const RETRY_AFTER: Duration = Duration::from_secs(3600);
+pub const RETRY_AFTER: Duration = Duration::from_secs(3600);
 /// How long the token command may run before it is killed. Doppler's own
 /// `--timeout` covers its HTTP request, not a stuck keyring or DNS lookup.
 const FETCH_DEADLINE: Duration = Duration::from_secs(15);
@@ -67,9 +66,15 @@ fn now_unix() -> u64 {
     unix_ns(SystemTime::now()) / 1_000_000_000
 }
 
+fn unix_ns(at: SystemTime) -> u64 {
+    at.duration_since(UNIX_EPOCH)
+        .map(|d| u64::try_from(d.as_nanos()).unwrap_or(u64::MAX))
+        .unwrap_or_default()
+}
+
 /// Whether an attempt failed within [`RETRY_AFTER`], or one is in flight
 /// (started within [`FETCH_DEADLINE`]).
-pub(crate) fn backing_off(buffer_dir: &Path) -> bool {
+pub fn backing_off(buffer_dir: &Path) -> bool {
     read_state(buffer_dir).is_some_and(|state| {
         let window = if state.pending {
             FETCH_DEADLINE
@@ -106,11 +111,7 @@ fn load_on(path: &Path) -> Option<Config> {
 /// With it set (the endpoint refused that provisioned config's token), the file
 /// is replaced only while it still holds exactly that provisioned config, so a
 /// file the user has since edited or swapped is left alone.
-pub(crate) fn provision(
-    paths: &Paths,
-    source: &Provision,
-    rejected: Option<&Config>,
-) -> Option<Config> {
+pub fn provision(paths: &Paths, source: &Provision, rejected: Option<&Config>) -> Option<Config> {
     if rejected.is_none() && paths.config.exists() {
         // Another run, or the user, wrote it after this run started.
         return load_on(&paths.config);
@@ -289,7 +290,7 @@ fn fetch_token(source: &Provision, config: &Path) -> Option<String> {
 }
 
 /// Long enough to be the real token, and plain enough to sit in TOML and a header.
-pub(crate) fn token_is_valid(token: &str) -> bool {
+pub fn token_is_valid(token: &str) -> bool {
     token.len() >= MIN_TOKEN_LEN
         && token
             .bytes()
@@ -414,6 +415,6 @@ pub fn take_hint(paths: &Paths) -> Option<String> {
     Some(format!(
         "local telemetry: no token yet (Doppler observability/lcl LOCAL_TELEMETRY_TOKEN; \
          `doppler login` and retried hourly). `{}=off` turns it off.",
-        super::config::SWITCH_VAR
+        SWITCH_VAR
     ))
 }

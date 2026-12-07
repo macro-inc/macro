@@ -1,0 +1,20 @@
+[package]
+description = "Local telemetry settings: endpoint, token file, off switch and Doppler provisioning"
+edition = "2024"
+name = "local_telemetry_config"
+publish = false
+version = "0.1.0"
+
+# Explicit versions, never `workspace = true`: mj builds this crate from its own
+# workspace (see AGENTS.md). Keep them equal to the root [workspace.dependencies].
+[dependencies]
+libc = "0.2"
+serde = { version = "1.0.214", features = ["derive"] }
+serde_json = { version = "1.0.132" }
+thiserror = "2.0.0"
+toml = "0.8"
+url = "2.5.0"
+uuid = { version = "1.15.1", features = ["v7"] }
+
+[dev-dependencies]
+tempfile = "3"

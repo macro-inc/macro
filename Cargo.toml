@@ -600,6 +600,7 @@ members = [
   "services/whatsapp_session_service",
   "services/worker_trigger_service",
   "tooling/ai_billing_cli",
+  "tooling/local_telemetry_config",
   "tooling/native_app_server",
   "tooling/notification_sandbox",
   "tooling/seed_cli",
@@ -1343,6 +1344,7 @@ last_online_tracker_outbound = { path = "crates/accounts/last_online_tracker/out
 lexical_client = { path = "crates/clients/services/lexical_client" }
 lexical_mention_extractor = { path = "crates/documents/lexical_mention_extractor" }
 local_e2e_test_support = { path = "crates/testing/local_e2e_test_support" }
+local_telemetry_config = { path = "tooling/local_telemetry_config" }
 loops_client = { path = "crates/clients/vendors/loops_client" }
 macro_auth = { path = "crates/platform/auth/macro_auth" }
 macro_authorization_core = { path = "crates/platform/auth/macro_authorization/core", default-features = false }
