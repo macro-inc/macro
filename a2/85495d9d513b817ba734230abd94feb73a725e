@@ -1,0 +1,21 @@
+crates/databases/properties/AGENTS.md
+  s_14b19a76e4ba46::t_8fc802e7bfd426 28
+crates/graphql/graphql_properties/AGENTS.md
+  s_14b19a76e4ba46::t_8fc802e7bfd426 15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a285495d9d513b817ba734230abd94feb73a725e",
+  "prompts": {},
+  "sessions": {
+    "s_14b19a76e4ba46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b37b9518-5b96-4527-9669-fcd8bd5b5864",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
