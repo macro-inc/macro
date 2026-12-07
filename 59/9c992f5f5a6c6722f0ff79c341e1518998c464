@@ -1,0 +1,53 @@
+crates/email/email/outbound/src/email_pg_repo/mailbox_action.rs
+  s_46b25d283ea5d8::t_91726e48f5de97 198
+crates/ai/sessions/agent_trigger/core/src/sources.rs
+  s_46b25d283ea5d8::t_e120646ccdf4f8 90-91
+crates/ai/sessions/agent_trigger/core/src/project_assignment/test.rs
+  s_46b25d283ea5d8::t_e120646ccdf4f8 239-274
+crates/comms/channels/inbound/src/teammate_dms_consumer.rs
+  s_46b25d283ea5d8::t_590f132b88437c 216
+crates/email/email/core/src/mailbox/projection.rs
+  s_46b25d283ea5d8::t_91726e48f5de97 80-83,130-136,391
+crates/email/email_db_client/src/messages/scheduled/upsert.rs
+  s_46b25d283ea5d8::t_e3c6bd06048a97 14,16,21,31-32
+crates/ai/sessions/agent_trigger/core/src/project_assignment.rs
+  s_46b25d283ea5d8::t_e120646ccdf4f8 41-46,81-82,85-99,303-305,307-312
+crates/email/email/core/src/mailbox/projection/test.rs
+  s_46b25d283ea5d8::t_91726e48f5de97 427,431,436
+crates/email/email/core/src/scheduled_delivery/state/test.rs
+  s_46b25d283ea5d8::t_373c212b2597fa 34
+crates/macro_db/macro_db_client/migrations/20261207232405_email_scheduled_messages_cascade.sql
+  s_46b25d283ea5d8::t_fe4d48c1c9ef77 1-5
+crates/email/email/outbound/src/email_pg_repo/scheduled.rs
+  s_46b25d283ea5d8::t_e3c6bd06048a97 122-123,125,128
+crates/email/email/core/src/scheduled_delivery/state.rs
+  s_46b25d283ea5d8::t_373c212b2597fa 23-26,55-56,228
+crates/email/email/outbound/src/scheduled_delivery_pg.rs
+  s_46b25d283ea5d8::t_373c212b2597fa 49
+crates/email/email/outbound/src/mailbox_pg/test/label_gains.rs
+  s_46b25d283ea5d8::t_91726e48f5de97 254,257,270
+crates/email/email/outbound/src/email_pg_repo/message.rs
+  s_46b25d283ea5d8::t_e3c6bd06048a97 643,645,650,660
+crates/email/email_db_client/src/messages/scheduled/delivery.rs
+  s_46b25d283ea5d8::t_e3c6bd06048a97 11,112-113,128
+services/email_service/src/outbound/scheduled_delivery.rs
+  s_46b25d283ea5d8::t_c19f5fd2f6a116 312-319
+crates/email/email_db_client/Cargo.toml
+  s_46b25d283ea5d8::t_e3c6bd06048a97 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "599c992f5f5a6c6722f0ff79c341e1518998c464",
+  "prompts": {},
+  "sessions": {
+    "s_46b25d283ea5d8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6fbac81-eba5-4f01-b25c-110cb17aef21",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
