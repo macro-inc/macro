@@ -6,7 +6,6 @@ area: "ci"
 crates:
   - "agent_code_mode_core"
   - "agent_tools"
-  - "graphql_time_tracking"
   - "agent_harness_service"
   - "soup-filter-cache-adapter"
   - "xtask_local"
@@ -21,12 +20,10 @@ paths:
   - "apps/web/src/lib/i18n/browser-test/menus.tsx"
   - "crates/ai/code_mode/agent_code_mode/core/src/documentation/test.rs"
   - "crates/ai/primitives/agent_tools/src/tool_context/test/import_link_access.rs"
-  - "crates/graphql/graphql_time_tracking/src/objects.rs"
   - "crates/local_cache/soup_filter_cache_adapter/src/mail/test/viewer_inboxes.rs"
   - "docs/development/ci.md"
   - "services/agent_harness_service/src/code_mode/test.rs"
   - "services/agent_harness_service/src/routine_code/test.rs"
-  - "static_assets/schema.graphql"
   - "tooling/xtask/crates/xtask_local/src/local/resources.rs"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/agent_runtime_rollout/test.rs"
   - "tooling/xtask/crates/xtask_workflows/src/workflows/cloud_storage_tests/test.rs"
@@ -136,7 +133,9 @@ setup succeeded, so a run reports every failing test.
 While this PR waited, #14303 fixed the Agents sidebar, due date picker,
 routine picker, document panel rows, mutation coverage and IMAP connect
 tests and the two `senderName` query fixtures on `main`, and #14332 the
-signing test, the same way; this PR keeps `main`'s copies of them.
+signing test, the same way. #11844 described `ReplacedPlannedSession` and
+classified `email.expectAgentMailboxMail`. This PR keeps `main`'s copies of
+them.
 
 ## How it was found
 
