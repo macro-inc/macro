@@ -22,6 +22,7 @@ const sources = [
 	"/features/block-form/views",
 	"/features/block-form/components/respond",
 	"/features/scheduling/components",
+	"/features/scheduling/views",
 	"/components/ui",
 ];
 fs.writeFileSync(
@@ -29,7 +30,7 @@ fs.writeFileSync(
 	css +
 		"\n" +
 		sources.map((s) => '@source "' + src + s + '";').join("\n") +
-		'\n@source "./main.jsx";\nhtml, body, #root { min-height: 100%; margin: 0; color: var(--color-ink); background: var(--color-canvas-base); }',
+		'\n@source "./main.jsx";\nhtml, body, #root { min-height: 100%; margin: 0; color-scheme: dark; color: var(--color-ink); background-color: var(--color-surface-1, #121212); }',
 );
 export default defineConfig({
 	root: here,

@@ -23,24 +23,12 @@ import { createAppFormContext } from './form-context-production';
 import { SignInToRespond } from './sign-in-to-respond';
 import { FormLoadFailureView, FormSkeleton } from './views/form-page-view';
 import { RespondView } from './views/respond-view';
-
-function RespondFooter() {
-  return (
-    <footer class="mx-auto flex w-full max-w-[680px] flex-col gap-1 px-4 pb-8 text-center text-[11px] text-ink-muted">
-      <p>Never submit passwords through Macro Forms.</p>
-      <p>
-        <a
-          href="mailto:abuse@macro.com?subject=Report%20a%20form"
-          class="hover:underline"
-        >
-          Report this form
-        </a>
-      </p>
-    </footer>
-  );
-}
+import { RespondFooter } from './components/respond/respond-footer';
+import './demo-request-embed.css';
 
 function FormRespondContent(props: { formId: string }) {
+  const embeddedDemo = () =>
+    props.formId === DEMO_FORM_ID && window.self !== window.top;
   const navigate = useNavigate();
   const userId = useUserId();
   const [searchParams] = useSearchParams();
@@ -77,7 +65,10 @@ function FormRespondContent(props: { formId: string }) {
   return (
     <FormProvider value={context}>
       <Layer depth={1}>
-        <main class="h-full min-h-0 overflow-y-auto bg-canvas-base text-ink touch:pt-(--safe-top) touch:pb-(--mobile-content-inset-bottom)">
+        <main
+          classList={{ 'demo-request-respond': embeddedDemo() }}
+          class="h-full min-h-0 overflow-y-auto bg-canvas-base text-ink touch:pt-(--safe-top) touch:pb-(--mobile-content-inset-bottom)"
+        >
           <Show
             when={source.detail()}
             fallback={
@@ -152,7 +143,7 @@ function FormRespondContent(props: { formId: string }) {
                   />
                 </Show>
                 <Show when={!preview() && detail().form.audience === 'public'}>
-                  <Show when={!userId()}>
+                  <Show when={!userId() && !embeddedDemo()}>
                     <p class="mx-auto mb-6 max-w-3xl px-6 text-center text-xs text-ink-muted">
                       You’re responding anonymously.{' '}
                       <SignInToRespond>Sign in</SignInToRespond> to edit your

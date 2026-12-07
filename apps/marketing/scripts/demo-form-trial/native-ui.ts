@@ -11,3 +11,4 @@ export { Layer } from "@websrc/components/ui/components/Layer";
 export { cn } from "@websrc/components/ui/utils/classname";
 export { Spinner } from "@websrc/components/ui/components/Spinner";
 export { Dropdown } from "@websrc/components/ui/components/Dropdown";
+export { DatePicker } from "@websrc/components/ui/components/DatePicker";
