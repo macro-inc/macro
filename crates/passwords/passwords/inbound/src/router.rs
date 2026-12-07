@@ -14,7 +14,6 @@ use uuid::Uuid;
 use {
     macro_authorization_core::models::CredentialOrigin,
     macro_authorization_core::ports::MacroAuthorizationService,
-    macro_authorization_inbound::InternalOnly,
     macro_authorization_inbound::MacroAuthorizationExtractor,
     macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly,
 };
@@ -108,26 +107,6 @@ pub fn router<A: MacroAuthorizationService, T: Send + Sync + 'static>(
         .layer(map_response(no_store))
         .with_state(state)
 }
-/// Internal lifecycle routes accept only authenticated service identities.
-/// They deliberately remain outside the public Swagger and human CSRF routes.
-pub fn internal_router<A: MacroAuthorizationService, T: Send + Sync + 'static>(
-    state: PasswordRouterState<A>,
-) -> Router<T> {
-    Router::new()
-        .route("/teams/{team}", delete(purge_team_internal::<A>))
-        .layer(map_response(no_store))
-        .with_state(state)
-}
-#[tracing::instrument(skip_all,err,name="passwords.team.purge.internal",fields(team_id=%team))]
-async fn purge_team_internal<A: MacroAuthorizationService>(
-    _: MacroAuthorizationExtractor<A, InternalOnly>,
-    State(state): State<PasswordRouterState<A>>,
-    Path(team): Path<Uuid>,
-) -> Result<StatusCode, ApiError> {
-    state.service.purge_team(TeamId(team)).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
 pub(super) async fn csrf(request: axum::extract::Request, next: Next) -> Response {
     if !matches!(
         *request.method(),

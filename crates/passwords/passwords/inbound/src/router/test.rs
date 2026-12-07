@@ -752,59 +752,5 @@ async fn access_and_lease_contention_have_distinct_typed_failures() {
     );
 }
 
-#[tokio::test]
-async fn lifecycle_routes_reject_human_agent_and_api_credentials_before_any_mutation() {
-    use crate::test_support::fakes::FakeRepository;
-    let repository = Arc::new(FakeRepository::new());
-    let app: Router = internal_router(PasswordRouterState {
-        authorization: MacroAuthorizationState::new(Arc::new(Authorization)),
-        service: Arc::new(PasswordService {
-            setup: Arc::new(crate::test_support::fakes::NoSetup),
-            changes: Arc::new(passwords_core::ports::NoVaultChanges),
-            repository: repository.clone(),
-            provider: Arc::new(UnavailableProvider),
-            availability: Arc::new(Disabled),
-        }),
-    });
-    for token in ["session", "api", "key", "agent", "internal"] {
-        for (method, path) in [("DELETE", format!("/teams/{}", Uuid::from_u128(1)))] {
-            let response = app
-                .clone()
-                .oneshot(
-                    Request::builder()
-                        .method(method)
-                        .uri(path)
-                        .header("authorization", format!("Bearer {token}"))
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .unwrap();
-            assert_eq!(response.status(), StatusCode::FORBIDDEN);
-            assert_eq!(response.headers()[CACHE_CONTROL], "private, no-store");
-        }
-    }
-    assert!(repository.closed_teams.lock().unwrap().is_empty());
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method("DELETE")
-                .uri(format!("/teams/{}", Uuid::from_u128(1)))
-                .header("x-internal-auth-key", "synthetic-credential")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        response.status(),
-        StatusCode::SERVICE_UNAVAILABLE,
-        "verified internal callers reach fail-closed lifecycle service"
-    );
-    let bytes = to_bytes(response.into_body(), 1024).await.unwrap();
-    let failure: Failure = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(failure.code, FailureCode::VaultUnavailable);
-}
-
 mod admission;
 mod capabilities;

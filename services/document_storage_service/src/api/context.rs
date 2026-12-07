@@ -673,7 +673,7 @@ pub(crate) type DssChatMutationService = ai_chat_core::service::ChatServiceImpl<
     DssEventBroker,
 >;
 
-/// State of `DELETE /internal/owned/{entity_type}/{entity_id}`.
+/// DSS services that permanently purge their owned entities.
 pub(crate) type DssOwnedPurgeState =
     OwnedPurgeState<DssDocumentPurger, DssChatMutationService, ProjectService>;
 
