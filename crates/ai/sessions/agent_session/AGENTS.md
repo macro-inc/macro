@@ -1,7 +1,7 @@
 # agent_session
 
-Session lifecycle, controls, sharing, log and queue.
-Runtimes use `agent_harness`/`agent_inmem`. Logs fold in `agent_fold_core`.
+Session lifecycle, control, sharing, log, queue, naming and archiving.
+Runtimes use `agent_harness`/`agent_inmem`. Logs fold in `crates/ai/folds/agent_fold`.
 Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md), [`cli`](cli/AGENTS.md).
 
 ## Gotchas
@@ -15,9 +15,9 @@ Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](o
   kinds decode as `System`; an edit keeps the less trusted kind.
 - Never expose notification metadata through public controls; history reads
   test `has_trusted_notifications`, never the log's JSON.
-- A writer without a claim appends through `create_projected_if_current` and
-  refolds on refusal. The fenced writer, Cursor projection and that append lock
-  the row `FOR UPDATE`; don't add a `NOWAIT` locker beside them.
+- Without a claim, append via `create_projected_if_current` and refold on refusal.
+  The fenced writer, Cursor projection and that append lock `FOR UPDATE`.
+  Keep `NOWAIT` lockers off the same row.
 - Never touch `is_archived`, `list_hidden` or `work_registration`: triggers keep
   them in step for older replicas; `agent_session_hidden_sync` must sort before
   `agent_session_legacy_warm_write`.

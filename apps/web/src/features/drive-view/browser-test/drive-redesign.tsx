@@ -1,7 +1,6 @@
 import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
 import type { BlockOrchestrator } from '@core/orchestrator';
 import type { NotificationSource } from '@notifications';
-import { authKeys } from '@queries/auth/user-info';
 import { MutationUndoProvider } from '@queries/undo';
 import '@fontsource-variable/inter';
 import '@app/index.css';
@@ -22,6 +21,7 @@ import {
   driveSplitRoute,
   legacyContentRoute,
 } from '@app/routes/routes';
+import { SplitBackButton } from '@components/app/split-layout/components/SplitBackButton';
 import {
   SplitPanelContext,
   type SplitPanelContextType,
@@ -39,6 +39,7 @@ import {
   KnownFoldersProvider,
 } from '@entity';
 import { TagSetsProvider } from '@property/tags/tag-sets-context';
+import { authKeys, type UserInfoData } from '@queries/auth/user-info';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { MemoryRouter, Route } from '@solidjs/router';
@@ -137,6 +138,10 @@ declare global {
      */
     holdDriveRenames?: boolean;
     driveRenameReleases?: Array<() => void>;
+    /** The ids each Share call was given, in order. */
+    driveShareCalls?: string[][];
+    /** The id of each entity whose link Drive's host copied, in order. */
+    driveCopyLinkCalls?: string[];
   }
 }
 const holdRename = async () => {
@@ -217,6 +222,15 @@ const SEEDED_FOLDERS: DriveFolderMetadata[] = [
     userId: ALICE_ID,
     createdAt: minsAgo(180),
     updatedAt: minsAgo(10),
+  },
+  {
+    // A fourth level, so the header's breadcrumbs collapse.
+    id: 'folder-q3-assets',
+    name: 'Launch Assets and Partner Review Materials',
+    parentId: 'folder-q3',
+    userId: ALICE_ID,
+    createdAt: minsAgo(170),
+    updatedAt: minsAgo(9),
   },
   {
     id: 'folder-design',
@@ -553,14 +567,30 @@ function DriveRedesignFixture() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, enabled: false } },
   });
-  // The real sidebar's folder menus offer Rename and New subfolder only to
-  // the folder's owner, whom they read from the signed-in user.
-  if (realSidebar)
-    queryClient.setQueryData(authKeys.userInfo.queryKey, {
-      authenticated: true,
+  // With `?signedIn` the viewer is signed in, so Share opens instead of
+  // asking to log in. The real sidebar's folder menus read the same viewer:
+  // they offer Rename and New subfolder only to the folder's owner. No
+  // session exists, and tests abort every service call.
+  if (params.has('signedIn') || realSidebar) {
+    const viewer: UserInfoData = {
       id: ALICE_ID,
+      userId: ALICE_ID,
+      authenticated: true,
       permissions: [],
-    });
+      email: '',
+      name: null,
+      licenseStatus: 'inactive',
+      tutorialComplete: true,
+      isAgent: false,
+      group: null,
+      hasChromeExt: false,
+      hasTrialed: false,
+      aiDataConsent: false,
+      referralCode: '',
+      createdAt: undefined,
+    };
+    queryClient.setQueryData(authKeys.userInfo.queryKey, viewer);
+  }
   const router = createSplitRouter({
     routes: {
       definitions: [
@@ -1165,8 +1195,18 @@ function DriveRedesignFixture() {
       setFavorites((prev) => prev.filter((f) => f.entityId !== fav.entityId));
     },
     duplicateEntities: async () => {},
-    shareEntities: () => {},
-    copyLink: async () => {},
+    shareEntities: (entities) => {
+      window.driveShareCalls = [
+        ...(window.driveShareCalls ?? []),
+        entities.map((entity) => entity.id),
+      ];
+    },
+    copyLink: async (entity) => {
+      window.driveCopyLinkCalls = [
+        ...(window.driveCopyLinkCalls ?? []),
+        entity.id,
+      ];
+    },
     createNewItem: (blockName) => {
       const id = `doc-created-${createdSeq++}`;
       setDocs((prev) => [
@@ -1441,6 +1481,16 @@ function DriveRedesignFixture() {
                                 data-ask-ai-calls={askAiCalls()}
                                 class="flex h-screen w-screen overflow-hidden bg-page text-ink"
                               >
+                                {/* The shell's Back control, for tests that
+                                    hold Drive's own Back to its look. */}
+                                <Show when={params.has('backReference')}>
+                                  <div
+                                    data-testid="split-back-reference"
+                                    class="fixed bottom-2 left-2 z-50"
+                                  >
+                                    <SplitBackButton onBack={() => {}} />
+                                  </div>
+                                </Show>
                                 <div
                                   id="fixture-main"
                                   ref={attachSplit}
