@@ -9,18 +9,29 @@
 //! reaches no vendor; the caller's Macro token never reaches a vendor;
 //! absolute URLs off the allowed hosts, dot segments, other schemes,
 //! userinfo, ports and IP literals are refused before anything is sent; a
-//! `Host` header doesn't move a call; hop-by-hop headers are stripped; and
-//! Macro's callback carries only the session ID.
+//! `Host` header doesn't move a call; hop-by-hop headers, and the headers
+//! `Connection` names, are stripped; a bad placeholder value in a stored
+//! config is refused at every call; and Macro's callback carries only the
+//! session ID.
+//!
+//! The callback itself: a forged `state`, an MCP callback whose `iss` isn't
+//! the recorded issuer, and an `installation_id` edited into an app
+//! install's callback are refused before any code is exchanged or token
+//! minted, and store nothing.
 
 use bytes::Bytes;
-use connector_core::model::{ConnectTarget, Error, Screen, SessionOutcome};
+use connector_core::model::{
+    Account, AccountId, ConnectTarget, Connection, ConnectionConfig, ConnectionId, Credential,
+    Error, Event, Screen, Secret, SessionOutcome, Status, StoredConnection,
+};
 use connector_core::ports::inbound::Connections;
+use connector_core::ports::outbound::{ConnectionRepo, Vault};
 use connector_testkit::World;
 use connector_testkit::modes::{self, Mode};
 use connector_testkit::vendor::{Consent, Seen};
 use connector_testkit::world::call::{api_request, fixed_api_host, identify_request};
 use connector_testkit::world::caps::caps;
-use connector_testkit::world::flow::assert_lands_with_only_the_session;
+use connector_testkit::world::flow::{assert_lands_with_only_the_session, is_refused, query};
 use connector_testkit::world::{PROD_ORIGIN, WEB_CALLBACK, journey, parse};
 
 const SEED: u64 = 0x5ec;
@@ -55,6 +66,52 @@ fn get(uri: &str) -> http::Request<Bytes> {
     http::Request::get(uri)
         .body(Bytes::new())
         .unwrap_or_else(|e| panic!("{uri}: {e}"))
+}
+
+fn approve(account: &str) -> Consent {
+    Consent::approve(account)
+}
+
+/// Whether `seen` is a code exchange (`grant_type=authorization_code`).
+fn is_code_exchange(seen: &Seen) -> bool {
+    url::form_urlencoded::parse(&seen.body)
+        .any(|(k, v)| k == "grant_type" && v == "authorization_code")
+}
+
+/// Panics if a code exchange reached any vendor since `sent` requests.
+fn assert_no_code_exchange_since(world: &World, sent: usize, what: &str) {
+    let exchanges: Vec<String> = world.vendor.requests()[sent..]
+        .iter()
+        .filter(|s| is_code_exchange(s))
+        .map(|s| s.url.to_string())
+        .collect();
+    assert!(
+        exchanges.is_empty(),
+        "{what}: a code was exchanged at {exchanges:?}"
+    );
+}
+
+fn connected_events(world: &World) -> usize {
+    world
+        .events
+        .events()
+        .iter()
+        .filter(|e| matches!(e, Event::Connected(_)))
+        .count()
+}
+
+/// Whether a callback was turned away: refused outright, or the flow ended
+/// (back to Macro's callback, the session `Failed`).
+fn is_turned_away(res: &connector_core::model::Result<Screen>) -> bool {
+    is_refused(res) || matches!(res, Ok(Screen::Done { .. }))
+}
+
+/// `state` with its last character changed, its prefix (the session) kept.
+fn with_last_char_changed(state: &str) -> String {
+    let mut chars: Vec<char> = state.chars().collect();
+    let last = chars.last_mut().expect("a non-empty state");
+    *last = if *last == 'A' { 'B' } else { 'A' };
+    chars.into_iter().collect()
 }
 
 /// Text of every request a vendor saw, for scans.
@@ -388,4 +445,299 @@ async fn a_pasted_mcp_url_that_isnt_a_public_https_server_is_refused_at_begin() 
     }
     assert!(world.vendor.requests().is_empty(), "nothing was probed");
     assert!(world.sessions.sessions().is_empty());
+}
+
+#[tokio::test]
+async fn a_callback_with_a_forged_state_is_refused_before_any_exchange() {
+    let world = world(vec![modes::oauth_code(), modes::oauth_pkce_rotating()]);
+    let mode = world.mode("oauth_code").clone();
+    let name = mode.profile.name.clone();
+    let (ada, ben) = (World::user("ada"), World::user("ben"));
+
+    // The last character changed: the prefix still names ada's session, but
+    // the whole value must match before anything else is read.
+    let at = world.to_vendor(&ada, &mode, "alice").await;
+    let back = world
+        .consent_at_vendor(&at, &approve("alice"))
+        .expect("consent");
+    let state = back.get("state").expect("the vendor echoes state").clone();
+    let mut forged = back.clone();
+    forged.insert("state".into(), with_last_char_changed(&state));
+    let sent = world.vendor.requests().len();
+    let res = world.arrive(forged).await;
+    assert!(is_refused(&res), "a forged state: {res:?}");
+    assert_no_code_exchange_since(&world, sent, "a forged state");
+    assert_eq!(world.vendor.stats(&name).code_exchanges, 0);
+    assert!(world.connections.rows().is_empty(), "nothing was stored");
+    let outcome = world.outcome(&ada, &at.session.id).await;
+    assert!(
+        matches!(outcome, Ok(SessionOutcome::Pending)),
+        "a forged callback doesn't end ada's flow: {outcome:?}"
+    );
+
+    // The forged callback spent nothing: the real one still connects.
+    let res = world.arrive(back).await;
+    assert!(
+        matches!(res, Ok(Screen::Done { .. })),
+        "the real callback: {res:?}"
+    );
+    assert!(matches!(
+        world.outcome(&ada, &at.session.id).await,
+        Ok(SessionOutcome::Connected(_))
+    ));
+    assert_eq!(world.vendor.stats(&name).code_exchanges, 1);
+
+    // Ben's pending session's state with ada's code. The state finds ben's
+    // flow; what ties a code to the flow that asked for it is PKCE: the
+    // exchange carries ben's verifier, the vendor refuses ada's code, and
+    // nothing is stored for anyone.
+    let pkce = world.mode("oauth_pkce_rotating").clone();
+    let ada_at = world.to_vendor(&ada, &pkce, "alice").await;
+    let ada_back = world
+        .consent_at_vendor(&ada_at, &approve("alice"))
+        .expect("consent");
+    let ben_at = world.to_vendor(&ben, &pkce, "bob").await;
+    let ben_state = query(&ben_at.url)
+        .get("state")
+        .cloned()
+        .expect("state on ben's authorize URL");
+    let mut swapped = ada_back.clone();
+    swapped.insert("state".into(), ben_state);
+    let res = world.arrive(swapped).await;
+    assert!(is_turned_away(&res), "ada's code on ben's state: {res:?}");
+    assert_eq!(
+        world.vendor.stats(&pkce.profile.name).code_exchanges,
+        0,
+        "ada's code bought no token"
+    );
+    assert!(
+        world
+            .connections
+            .rows()
+            .iter()
+            .all(|r| r.connection.provider.0 != pkce.profile.name),
+        "nothing was stored for ada's code"
+    );
+    let outcome = world.outcome(&ben, &ben_at.session.id).await;
+    assert!(
+        !matches!(outcome, Ok(SessionOutcome::Connected(_))),
+        "ben's flow didn't connect alice: {outcome:?}"
+    );
+    assert!(matches!(
+        world.outcome(&ada, &ada_at.session.id).await,
+        Ok(SessionOutcome::Pending)
+    ));
+    assert_eq!(connected_events(&world), 1, "only ada's real connect");
+    world.assert_no_canary_leaked();
+}
+
+/// RFC 9207, as the MCP authorization spec requires: `iss` on the callback
+/// must be the issuer recorded when the flow began, before the code is
+/// sent anywhere. The fake authorization server advertises
+/// `authorization_response_iss_parameter_supported`, so a callback without
+/// `iss` is refused too.
+#[tokio::test]
+async fn an_mcp_callback_with_another_issuer_is_refused_before_any_exchange() {
+    let world = world(vec![modes::mcp_cimd()]);
+    let mode = world.mode("mcp_cimd").clone();
+    let ada = World::user("ada");
+    for (case, iss) in [
+        ("another issuer", Some("https://evil.example")),
+        ("no issuer", None),
+    ] {
+        let at = world.to_vendor(&ada, &mode, "alice").await;
+        let mut back = world
+            .consent_at_vendor(&at, &approve("alice"))
+            .expect("consent");
+        assert!(
+            back.contains_key("iss"),
+            "the authorization server sends iss: {back:?}"
+        );
+        if let Some(iss) = iss {
+            back.insert("iss".into(), iss.into());
+        } else {
+            back.remove("iss");
+        }
+        let sent = world.vendor.requests().len();
+        let res = world.arrive(back).await;
+        assert!(is_turned_away(&res), "{case}: {res:?}");
+        assert_no_code_exchange_since(&world, sent, case);
+        let outcome = world.outcome(&ada, &at.session.id).await;
+        assert!(
+            matches!(
+                outcome,
+                Ok(SessionOutcome::Pending | SessionOutcome::Failed { .. })
+            ),
+            "{case}: {outcome:?}"
+        );
+    }
+    assert_eq!(world.vendor.stats(&mode.profile.name).code_exchanges, 0);
+    assert!(world.connections.rows().is_empty(), "nothing was stored");
+    assert_eq!(connected_events(&world), 0);
+    world.assert_no_canary_leaked();
+}
+
+/// `installation_id` is in the user's own address bar, and the app's key
+/// can mint a token for any installation of the app: the service asks the
+/// vendor which installations the installing user can reach before it
+/// mints anything.
+#[tokio::test]
+async fn an_installation_id_edited_into_the_callback_is_refused() {
+    let world = world(vec![modes::app_install()]);
+    let mode = world.mode("app_install").clone();
+    let (ada, ben) = (World::user("ada"), World::user("ben"));
+
+    // Bob installs the app: his installation exists, so a token could be
+    // minted for it.
+    let ben_at = world.to_vendor(&ben, &mode, "bob").await;
+    let bob_back = world
+        .consent_at_vendor(&ben_at, &approve("bob"))
+        .expect("bob installs");
+    let bobs = bob_back
+        .get("installation_id")
+        .cloned()
+        .expect("bob's installation ID");
+
+    // Alice installs too, then edits bob's installation ID into her callback.
+    let at = world.to_vendor(&ada, &mode, "alice").await;
+    let mut back = world
+        .consent_at_vendor(&at, &approve("alice"))
+        .expect("alice installs");
+    assert_ne!(back.get("installation_id"), Some(&bobs));
+    back.insert("installation_id".into(), bobs.clone());
+    let res = world.arrive(back).await;
+    assert!(is_turned_away(&res), "{res:?}");
+    let outcome = world.outcome(&ada, &at.session.id).await;
+    assert!(
+        matches!(
+            outcome,
+            Ok(SessionOutcome::Pending | SessionOutcome::Failed { .. })
+        ),
+        "{outcome:?}"
+    );
+
+    let bobs_tokens = format!("/app/installations/{bobs}/access_tokens");
+    let minted: Vec<String> = world
+        .vendor
+        .requests()
+        .iter()
+        .filter(|s| s.url.path().ends_with(&bobs_tokens))
+        .map(|s| s.url.to_string())
+        .collect();
+    assert!(
+        minted.is_empty(),
+        "a token was asked for bob's installation: {minted:?}"
+    );
+    assert!(world.connections.rows().is_empty(), "nothing was stored");
+    assert_eq!(connected_events(&world), 0);
+    world.assert_no_canary_leaked();
+}
+
+#[tokio::test]
+async fn headers_the_connection_header_names_are_stripped_too() {
+    let (world, mode, conn) = connected().await;
+    let ada = World::user("ada");
+    let sent = world.vendor.requests().len();
+    let mut req = api_request(&mode);
+    let headers = req.headers_mut();
+    headers.insert(
+        http::header::CONNECTION,
+        "x-drop-me, X-Drop-Too".parse().expect("header"),
+    );
+    headers.insert("x-drop-me", "1".parse().expect("header"));
+    headers.insert("x-drop-too", "2".parse().expect("header"));
+    headers.insert("x-request-note", "kept".parse().expect("header"));
+    let res = world.call(&ada, &conn.id, req).await;
+    assert!(res.is_ok(), "{res:?}");
+    let seen = &world.vendor.requests()[sent..];
+    assert_eq!(seen.len(), 1);
+    for name in ["connection", "x-drop-me", "x-drop-too"] {
+        assert!(
+            !seen[0].headers.contains_key(name),
+            "{name} reached the vendor (RFC 9110 §7.6.1)"
+        );
+    }
+    assert_eq!(
+        seen[0].headers.get("x-request-note").map(|v| v.as_bytes()),
+        Some(&b"kept"[..]),
+        "headers Connection doesn't name pass through"
+    );
+}
+
+/// Placeholder values are checked at intake, after identify and on every
+/// call: a row whose config holds a bad shop (put there by a bug, a
+/// migration or a hand edit) never makes the service send its token
+/// anywhere.
+#[tokio::test]
+async fn a_bad_value_in_a_stored_config_is_refused_at_every_call() {
+    let world = world(vec![modes::shop_scoped()]);
+    let mode = world.mode("shop_scoped").clone();
+    let provider = mode.def.as_ref().expect("definition").id.clone();
+    let client = world.installed[&mode.profile.name]
+        .clients
+        .as_ref()
+        .expect("an OAuth client")
+        .current
+        .id
+        .clone();
+    let ada = World::user("ada");
+    let bad = [
+        "evil.example/x",
+        "a.evil.example",
+        "x@evil.example",
+        "shop:443",
+        "-shop",
+        "shop%2eevil",
+        "",
+    ];
+    for (i, shop) in bad.iter().enumerate() {
+        let id = ConnectionId(format!("conn_bad_shop_{i}"));
+        let credential = Credential::Token {
+            access: Secret(world.canaries.mint("stored_shop_token")),
+            refresh: None,
+            expires_at: None,
+        };
+        let sealed = world
+            .vault
+            .seal(&ada, &id, &credential)
+            .await
+            .expect("seal");
+        world
+            .connections
+            .upsert(StoredConnection {
+                connection: Connection {
+                    id: id.clone(),
+                    user: ada.clone(),
+                    provider: provider.clone(),
+                    account: Account {
+                        id: AccountId(format!("shop-{i}")),
+                        label: format!("Shop {i}"),
+                    },
+                    scopes: vec![],
+                    status: Status::Active,
+                },
+                config: ConnectionConfig([("shop".to_owned(), (*shop).to_owned())].into()),
+                sealed,
+                client: Some(client.clone()),
+                expires_at: None,
+                version: 1,
+            })
+            .await
+            .expect("upsert");
+        for attempt in ["first", "second"] {
+            let sent = world.vendor.requests().len();
+            let res = world.call(&ada, &id, api_request(&mode)).await;
+            assert!(
+                matches!(res, Err(Error::Invalid(_))),
+                "shop {shop:?}, {attempt} call: {res:?}"
+            );
+            assert_eq!(
+                world.vendor.requests().len(),
+                sent,
+                "shop {shop:?}, {attempt} call: nothing was sent"
+            );
+        }
+    }
+    assert!(world.vendor.strays().is_empty());
+    world.assert_no_canary_leaked();
 }
