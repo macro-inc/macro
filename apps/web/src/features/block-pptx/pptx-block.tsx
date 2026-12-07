@@ -4,10 +4,10 @@
  */
 
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
-import type { PersistenceStorage } from '@app/lib/persistence';
 import { useFlow, usePending } from '@app/observability/flow';
 import { useBlockId } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
+import { ribbonTabsOnlyStorage } from '@core/component/OfficeRibbon/tabs-only';
 import { toast } from '@core/component/Toast/Toast';
 import { useShareModal } from '@core/component/TopBar/shareModal';
 import {
@@ -28,7 +28,6 @@ import {
   useBlockDocumentName,
 } from '@core/util/currentBlockDocumentName';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { createUserScopedStorage } from '@core/util/userScopedStorage';
 import { downloadFile } from '@filesystem/download';
 import DownloadSimple from '@icon/system/regular/download-simple.svg';
 import type { Span } from '@macro-inc/observability';
@@ -91,22 +90,6 @@ function download(bytes: Uint8Array | Blob, name: string, mimeType?: string) {
       ? bytes
       : new Blob([bytes as BlobPart], { type: mimeType ?? PPTX_MIME });
   fireAndForget(downloadFile(blob, name), 'pptx-download');
-}
-
-const RIBBON_TABS_ONLY = createUserScopedStorage('pptx-ribbon-tabs-only-v1');
-
-/** Remembers, per person on this device, whether the ribbon shows tabs only. */
-function ribbonTabsOnlyStorage(
-  userId: string | undefined
-): PersistenceStorage<boolean> | undefined {
-  if (!userId) return undefined;
-  return {
-    restore: () => {
-      const stored = RIBBON_TABS_ONLY.read(userId);
-      return stored === null ? undefined : stored === 'true';
-    },
-    write: (on) => RIBBON_TABS_ONLY.write(userId, String(on)),
-  };
 }
 
 /** Opens a presentation engine and mounts the editor once ready. */
@@ -181,7 +164,7 @@ function PresentationHost(props: {
     collaboration: props.collaboration,
     currentUser: () => ({ name: author() }),
     googleFonts: createGoogleFontSource(),
-    ribbonTabsOnly: ribbonTabsOnlyStorage(userId()),
+    ribbonTabsOnly: ribbonTabsOnlyStorage('pptx', userId()),
   });
 
   return (

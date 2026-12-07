@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import type { EditOp, PageRect, Pos } from '@core/docx-engine/types';
+import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { MessageListItem } from '@service-storage/messages';
 import { Skeleton } from '@ui';
@@ -20,9 +21,11 @@ import { DocxFindBar } from '../components/DocxFindBar';
 import {
   type DocxAlignment,
   type DocxParagraphStyle,
+  DocxPhoneBar,
+  DocxRibbon,
+  type DocxRibbonProps,
   type DocxTableOp,
-  DocxToolbar,
-} from '../components/DocxToolbar';
+} from '../components/DocxRibbon';
 import {
   createDocxComments,
   type DocxComments,
@@ -351,6 +354,111 @@ export function DocxEditorView(props: DocxEditorViewProps) {
     </Show>
   );
 
+  /** What the ribbon and the phone's command bar show and do (getters, so
+   * they stay reactive when spread). */
+  const ribbonProps: DocxRibbonProps = {
+    get canEdit() {
+      return props.canEdit;
+    },
+    get canComment() {
+      return (
+        !!props.commentRoots &&
+        props.canComment() &&
+        editor.state()?.story.kind === 'body'
+      );
+    },
+    get format() {
+      return {
+        bold: format()?.bold,
+        italic: format()?.italic,
+        underline: format()?.underline,
+        strike: format()?.strike,
+        superscript: format()?.superscript,
+        subscript: format()?.subscript,
+      };
+    },
+    get fontSize() {
+      return format()?.size ?? null;
+    },
+    get fontFamily() {
+      return format()?.font ?? null;
+    },
+    get color() {
+      return format()?.color ?? null;
+    },
+    get highlight() {
+      return format()?.highlight ?? null;
+    },
+    get lineSpacing() {
+      return format()?.lineSpacing ?? null;
+    },
+    get inTable() {
+      return !!format()?.table;
+    },
+    get paragraphStyle() {
+      return format()?.style ?? null;
+    },
+    get paragraphStyles() {
+      return paragraphStyles();
+    },
+    get showMarkup() {
+      return editor.markup();
+    },
+    get tracking() {
+      return !!format()?.tracking;
+    },
+    get onRevision() {
+      return !!format()?.revision;
+    },
+    onFormat: (key) => {
+      editor.run([{ op: 'toggleFormat', format: key }]);
+      input?.focus();
+    },
+    onFontSize: (size) => {
+      editor.run([{ op: 'setFormat', size }]);
+      input?.focus();
+    },
+    onFontFamily: (font) => command([{ op: 'setFormat', font }]),
+    onColor: (color) => command([{ op: 'setFormat', color }]),
+    onHighlight: (highlight) => command([{ op: 'setFormat', highlight }]),
+    onClearFormat: () => command([{ op: 'clearFormat' }]),
+    onIndent: (forward) => command([{ op: 'indent', forward }]),
+    onLineSpacing: (value) =>
+      command([{ op: 'setParagraph', lineSpacing: { rule: 'auto', value } }]),
+    onTable: (op) => command([tableOp(op)]),
+    onRefocus: () => input?.focus(),
+    onParagraphStyle: (id) => {
+      if (id) editor.run([{ op: 'setStyle', style: id }]);
+      input?.focus();
+    },
+    onList: (kind) => {
+      editor.run([{ op: 'toggleList', kind }]);
+      input?.focus();
+    },
+    onAlign: (alignment: DocxAlignment) => {
+      editor.run([{ op: 'setParagraph', align: alignment }]);
+      input?.focus();
+    },
+    onUndo: () => fireAndForget(editor.undo(), 'docx-editor'),
+    onRedo: () => fireAndForget(editor.redo(), 'docx-editor'),
+    onInsertTable: () => {
+      editor.run([{ op: 'insertTable', rows: 3, cols: 3 }]);
+      input?.focus();
+    },
+    onInsertNote: (endnote) => command([{ op: 'insertNote', endnote }]),
+    get inBody() {
+      return editor.state()?.story.kind === 'body';
+    },
+    onToggleMarkup: () =>
+      fireAndForget(editor.setMarkup(!editor.markup()), 'docx-editor'),
+    onToggleTracking: () =>
+      editor.run([{ op: 'setTracking', on: !format()?.tracking }]),
+    onAccept: (all) => editor.run([{ op: 'acceptChanges', all }]),
+    onReject: (all) => editor.run([{ op: 'rejectChanges', all }]),
+    onComment: beginComment,
+    onFind: () => find.show(false),
+  };
+
   return (
     <div class="flex size-full min-h-0 min-w-0 flex-col bg-panel">
       {/* A DOCX is authored for paper: the engine draws white sheets with the
@@ -367,83 +475,9 @@ export function DocxEditorView(props: DocxEditorViewProps) {
 .docx-veil { background: rgb(255 255 255 / 0.55); }
 .docx-story-edge { border-color: oklch(from var(--color-accent, #3b82f6) l c h / 0.8); }`}</style>
       {props.actions?.(download)}
-      <DocxToolbar
-        canEdit={props.canEdit}
-        canComment={
-          !!props.commentRoots &&
-          props.canComment() &&
-          editor.state()?.story.kind === 'body'
-        }
-        format={{
-          bold: format()?.bold,
-          italic: format()?.italic,
-          underline: format()?.underline,
-          strike: format()?.strike,
-          superscript: format()?.superscript,
-          subscript: format()?.subscript,
-        }}
-        fontSize={format()?.size ?? null}
-        fontFamily={format()?.font ?? null}
-        color={format()?.color ?? null}
-        highlight={format()?.highlight ?? null}
-        lineSpacing={format()?.lineSpacing ?? null}
-        inTable={!!format()?.table}
-        paragraphStyle={format()?.style ?? null}
-        paragraphStyles={paragraphStyles()}
-        showMarkup={editor.markup()}
-        tracking={!!format()?.tracking}
-        onRevision={!!format()?.revision}
-        onFormat={(key) => {
-          editor.run([{ op: 'toggleFormat', format: key }]);
-          input?.focus();
-        }}
-        onFontSize={(size) => {
-          editor.run([{ op: 'setFormat', size }]);
-          input?.focus();
-        }}
-        onFontFamily={(font) => command([{ op: 'setFormat', font }])}
-        onColor={(color) => command([{ op: 'setFormat', color }])}
-        onHighlight={(highlight) => command([{ op: 'setFormat', highlight }])}
-        onClearFormat={() => command([{ op: 'clearFormat' }])}
-        onIndent={(forward) => command([{ op: 'indent', forward }])}
-        onLineSpacing={(value) =>
-          command([
-            { op: 'setParagraph', lineSpacing: { rule: 'auto', value } },
-          ])
-        }
-        onTable={(op) => command([tableOp(op)])}
-        onRefocus={() => input?.focus()}
-        onParagraphStyle={(id) => {
-          if (id) editor.run([{ op: 'setStyle', style: id }]);
-          input?.focus();
-        }}
-        onList={(kind) => {
-          editor.run([{ op: 'toggleList', kind }]);
-          input?.focus();
-        }}
-        onAlign={(alignment: DocxAlignment) => {
-          editor.run([{ op: 'setParagraph', align: alignment }]);
-          input?.focus();
-        }}
-        onUndo={() => fireAndForget(editor.undo(), 'docx-editor')}
-        onRedo={() => fireAndForget(editor.redo(), 'docx-editor')}
-        onInsertTable={() => {
-          editor.run([{ op: 'insertTable', rows: 3, cols: 3 }]);
-          input?.focus();
-        }}
-        onInsertNote={(endnote) => command([{ op: 'insertNote', endnote }])}
-        inBody={editor.state()?.story.kind === 'body'}
-        onToggleMarkup={() =>
-          fireAndForget(editor.setMarkup(!editor.markup()), 'docx-editor')
-        }
-        onToggleTracking={() =>
-          editor.run([{ op: 'setTracking', on: !format()?.tracking }])
-        }
-        onAccept={(all) => editor.run([{ op: 'acceptChanges', all }])}
-        onReject={(all) => editor.run([{ op: 'rejectChanges', all }])}
-        onComment={beginComment}
-        onFind={() => find.show(false)}
-      />
+      <Show when={!isMobile()}>
+        <DocxRibbon {...ribbonProps} />
+      </Show>
       <div class="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={setScroller}
@@ -542,6 +576,9 @@ export function DocxEditorView(props: DocxEditorViewProps) {
           </div>
         </Show>
       </div>
+      <Show when={isMobile()}>
+        <DocxPhoneBar {...ribbonProps} />
+      </Show>
     </div>
   );
 }

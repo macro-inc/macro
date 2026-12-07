@@ -165,6 +165,7 @@ test('two people edit the same DOCX live through the sync service', async ({
     // Comments: select a paragraph, comment, and the thread appears beside
     // it for both collaborators, with the text highlighted.
     await selectParagraph(alice, 'Each party shall use');
+    await alice.getByTestId('docx-tab-review').click();
     await alice.getByRole('button', { name: 'Comment on selection' }).click();
     await alice
       .getByRole('textbox', { name: 'Comment text' })
@@ -654,6 +655,7 @@ test('tracked changes are recorded per author and resolved for everyone', async 
     const original = await paragraphs(alice);
 
     // Alice turns tracking on for the document; Bob's editor follows.
+    await alice.getByTestId('docx-tab-review').click();
     await alice.getByRole('button', { name: 'Track changes' }).click();
     await expect.poll(() => tracking(alice)).toBe(true);
     await expect
@@ -680,7 +682,8 @@ test('tracked changes are recorded per author and resolved for everyone', async 
     if (SHOTS) await alice.screenshot({ path: `${SHOTS}/06-tracked.png` });
 
     // Alice rejects everything: both see the original text again.
-    await alice.getByRole('button', { name: 'Reject all changes' }).click();
+    await alice.getByRole('button', { name: 'Reject changes' }).click();
+    await alice.getByRole('menuitem', { name: 'Reject all changes' }).click();
     for (const page of [alice, bob])
       await expect.poll(() => paragraphs(page)).toEqual(original);
   } finally {
@@ -803,9 +806,13 @@ test('toolbar formatting and table commands reach collaborators', async ({
   logErrors(bob, 'bob');
   const rowCount = (page: Page) =>
     page.evaluate(() => window.docxFixture?.sharedCount('tr') ?? 0);
+  // A ribbon menu: its choices are radio items, its commands plain items.
   const menu = async (page: Page, name: string, item: string) => {
-    await page.locator(`[data-docx-menu="${name}"]`).click();
-    await page.getByRole('menuitem', { name: item, exact: true }).click();
+    await page.getByTestId(`docx-menu-${name}`).click();
+    await page
+      .locator('[role="menuitem"], [role="menuitemradio"]')
+      .filter({ hasText: new RegExp(`^${item}$`) })
+      .click();
   };
   try {
     await open(alice, documentId, ALICE, { fixture: 'complex-msa.docx' });
@@ -835,13 +842,14 @@ test('toolbar formatting and table commands reach collaborators', async ({
       )
       .toBe('yellow');
 
-    // Rows added from the table menu, which shows inside tables only.
+    // Rows added from the Table tab, which shows inside tables only.
     const before = await rowCount(bob);
-    await expect(alice.locator('[data-docx-menu="table"]')).toBeVisible();
-    await menu(alice, 'table', 'Insert row below');
+    await alice.getByTestId('docx-tab-table').click();
+    await alice.getByRole('button', { name: 'Insert row below' }).click();
     await expect.poll(() => rowCount(bob)).toBe(before + 1);
     await caretAtEnd(alice, 'Provider shall perform');
-    await expect(alice.locator('[data-docx-menu="table"]')).toHaveCount(0);
+    await expect(alice.getByTestId('docx-tab-table')).toHaveCount(0);
+    await alice.getByTestId('docx-tab-home').click();
     await menu(alice, 'line-spacing', '2.0');
     await expect
       .poll(
@@ -1038,6 +1046,7 @@ test('comment cards leave a narrow pane a legible page', async ({
   try {
     await open(page, crypto.randomUUID(), ALICE);
     await selectParagraph(page, 'Each party shall use');
+    await page.getByTestId('docx-tab-review').click();
     await page.getByRole('button', { name: 'Comment on selection' }).click();
     await page.getByRole('textbox', { name: 'Comment text' }).fill('Why?');
     await page.getByRole('button', { name: 'Comment', exact: true }).click();
@@ -1076,7 +1085,7 @@ test('viewers follow along read-only', async ({ browser }) => {
       readonly: '1',
       fixture: 'complex-msa.docx',
     });
-    await expect(viewer.getByRole('button', { name: 'Bold' })).toHaveCount(0);
+    await expect(viewer.getByRole('button', { name: 'Bold' })).toBeDisabled();
     await expect(viewer.locator('[data-docx-input]')).toHaveAttribute(
       'readonly',
       ''

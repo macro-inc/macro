@@ -9,7 +9,7 @@ import CheckIcon from '@icon/system/regular/check.svg';
 import Eyedropper from '@icon/system/regular/eyedropper.svg';
 import SquaresFour from '@icon/system/regular/squares-four.svg';
 import { Popover } from '@kobalte/core/popover';
-import { cn, Dropdown } from '@ui';
+import { cn, Dropdown, selectTriggerClasses } from '@ui';
 import {
   Button,
   type ButtonProps,
@@ -701,6 +701,11 @@ export function RibbonPopover(props: {
   placement?: 'bottom-start' | 'bottom-end' | 'bottom';
   /** A large trigger (icon over its caption) while the group is full size. */
   large?: boolean;
+  /**
+   * Drawn as a select box of this width class (`w-36`) showing `text`, as
+   * a font or style box; it keeps its width at every level.
+   */
+  field?: string;
   children: (close: () => void) => JSX.Element;
 }) {
   const [open, setOpen] = createSignal(false);
@@ -709,6 +714,7 @@ export function RibbonPopover(props: {
   const sheet = useContext(RibbonSheetContext);
   const large = () =>
     !!props.large && level() === 0 && props.icon !== undefined;
+  // A field shows its value, not its name: it keeps its tooltip.
   const captionShown = () =>
     large() || (!!props.text && !(props.icon !== undefined && level() >= 2));
   return (
@@ -724,11 +730,15 @@ export function RibbonPopover(props: {
         variant="ghost"
         size="sm"
         class={
-          sheet
-            ? 'h-auto min-h-11 w-full flex-col justify-center gap-1 whitespace-normal rounded-lg px-1 py-1.5 text-center text-xs leading-tight'
-            : large()
-              ? 'h-full min-h-0 w-auto min-w-12 max-w-28 flex-col justify-start gap-1 whitespace-normal rounded-md px-1.5 pt-1.5 pb-1 text-center text-xs leading-tight'
-              : 'h-6 min-h-0 gap-0.5 rounded-md px-1.5 text-xs [&_svg]:size-4'
+          props.field && !sheet
+            ? selectTriggerClasses(
+                `h-7 ${props.field} rounded-md px-2 text-ink text-xs disabled:opacity-50`
+              )
+            : sheet
+              ? 'h-auto min-h-11 w-full flex-col justify-center gap-1 whitespace-normal rounded-lg px-1 py-1.5 text-center text-xs leading-tight'
+              : large()
+                ? 'h-full min-h-0 w-auto min-w-12 max-w-28 flex-col justify-start gap-1 whitespace-normal rounded-md px-1.5 pt-1.5 pb-1 text-center text-xs leading-tight'
+                : 'h-6 min-h-0 gap-0.5 rounded-md px-1.5 text-xs [&_svg]:size-4'
         }
         // The open menu says what the control is; a tooltip would cover it.
         tooltip={captionTooltip(
@@ -740,43 +750,55 @@ export function RibbonPopover(props: {
         data-testid={props.testId}
       >
         <Show
-          when={large() || sheet}
+          when={!props.field || sheet}
           fallback={
             <>
-              {/* The label names the button; a glyph icon (Aa, A⁺) is decoration. */}
-              <span aria-hidden="true" class="contents">
-                {props.icon}
+              <span class="min-w-0 flex-1 truncate text-left">
+                {props.text}
               </span>
-              <Show when={props.text}>
-                {(text) => (
-                  <Show when={props.icon !== undefined} fallback={text()}>
-                    <RibbonCaption>{text()}</RibbonCaption>
-                  </Show>
-                )}
-              </Show>
-              <CaretDown class="size-2.5 opacity-60" />
+              <CaretDown class="size-3 shrink-0 text-ink-extra-muted" />
             </>
           }
         >
-          <span
-            aria-hidden="true"
-            class={cn(
-              'flex size-7 shrink-0 items-center justify-center',
-              sheet ? '[&_svg]:size-5' : '[&_svg]:size-6'
-            )}
+          <Show
+            when={large() || sheet}
+            fallback={
+              <>
+                {/* The label names the button; a glyph icon (Aa, A⁺) is decoration. */}
+                <span aria-hidden="true" class="contents">
+                  {props.icon}
+                </span>
+                <Show when={props.text}>
+                  {(text) => (
+                    <Show when={props.icon !== undefined} fallback={text()}>
+                      <RibbonCaption>{text()}</RibbonCaption>
+                    </Show>
+                  )}
+                </Show>
+                <CaretDown class="size-2.5 opacity-60" />
+              </>
+            }
           >
-            {props.icon}
-          </span>
-          {/* The ▾ flows with the words, held to the last one, so a long
+            <span
+              aria-hidden="true"
+              class={cn(
+                'flex size-7 shrink-0 items-center justify-center',
+                sheet ? '[&_svg]:size-5' : '[&_svg]:size-6'
+              )}
+            >
+              {props.icon}
+            </span>
+            {/* The ▾ flows with the words, held to the last one, so a long
               caption wraps whole ("Insert / Placeholder ▾") instead of
               being cut or leaving the ▾ alone on a line. */}
-          <span class="line-clamp-2 min-w-0 max-w-full">
-            {props.text ?? props.label}
-            <span class="whitespace-nowrap">
-              {'\u00a0'}
-              <CaretDown class="inline size-2.5 align-middle opacity-60" />
+            <span class="line-clamp-2 min-w-0 max-w-full">
+              {props.text ?? props.label}
+              <span class="whitespace-nowrap">
+                {'\u00a0'}
+                <CaretDown class="inline size-2.5 align-middle opacity-60" />
+              </span>
             </span>
-          </span>
+          </Show>
         </Show>
       </Popover.Trigger>
       <Popover.Portal>
