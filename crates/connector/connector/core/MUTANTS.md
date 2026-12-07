@@ -5,13 +5,16 @@
 survivor is listed with the test that kills it now, or a one-line reason. Per
 Eric's 2026-12-06 order the runs were stopped where they stood and not re-run
 after the kill tests or review 1's fixes, so a "killed by" line is the test's
-claim, not a second run's verdict. Lines marked open are known test gaps.
+claim, not a second run's verdict, except where the gap run (last section)
+re-tested it: every survivor in `catalog/template.rs`, `catalog/identify.rs`,
+`mcp.rs` and `mcp/*`. No survivor is open.
 
 | Part | Mutants | Caught | Missed | Unviable | Timeout | Run |
 |---|---|---|---|---|---|---|
 | service + conventions | 163 | 105 | 22 (19 killed since, 3 equivalent) | 36 | 0 | complete, at 636c321905 |
-| catalog | 897 | 681 | 131 (95 killed since, 12 equivalent, 2 message text, 2 gone, 20 open) | 78 | 7 | complete, at 5dadc3f2f7 |
-| mcp | 162 of 232 | 114 | 11 (6 equivalent or memory bound, 5 open) | 37 | 0 | stopped; `mcp/oauth.rs`, `parts.rs`, `server_url.rs` not reached |
+| catalog | 897 | 681 | 131 (117 killed since, 12 equivalent, 2 gone, 0 open) | 78 | 7 | complete, at 5dadc3f2f7 |
+| mcp | 162 of 232 | 114 | 11 (all killed since) | 37 | 0 | stopped; superseded by the gap run |
+| gap run: template + identify + all mcp | 354 | 248 | 42 (39 killed, verified; 3 with a reason, 0 open) | 64 | 0 | complete, at ca5c038c44 (`mcp/oauth.rs`, `parts.rs`, `server_url.rs` included) |
 
 To re-run one part: `cargo mutants -p connector_core -f 'crates/connector/connector/core/src/<part>*' --test-package connector_core`
 (never `--in-place` in a shared worktree).
@@ -103,7 +106,7 @@ Run: cargo-mutants 27.1.0, `-p connector_core -f src/catalog.rs -f 'src/catalog/
 - `catalog/hooks.rs:386:9: replace <impl Classify for GoogleRateLimit>::peek -> usize with 1` — killed by catalog::test::hook_classifiers_read_only_what_they_need
 - `catalog/hooks.rs:387:55: replace && with || in <impl Classify for GoogleRateLimit>::peek` — killed by catalog::test::hook_classifiers_read_only_what_they_need
 - `catalog/hooks.rs:509:9: replace <impl Revoker for GithubRevoke>::revoke -> Result<()> with Ok(())` — killed by catalog::test::revoker_hooks_send_what_their_provider_takes
-- `catalog/identify.rs:47:18: replace match guard !(200..300).contains(&s) with false in <impl Identify for PointerIdentify>::identify` — open: no test yet; a 3xx/1xx identify answer should be Unavailable (one FakeNet reply(302) case in identify_refuses_... would kill it)
+- `catalog/identify.rs:47:18: replace match guard !(200..300).contains(&s) with false in <impl Identify for PointerIdentify>::identify` — killed by catalog::test::identify_treats_an_answer_outside_2xx_as_unavailable (verified in the gap run below)
 - `catalog/oauth.rs:325:40: replace match guard e == "invalid_client" || e == "unauthorized_client" with false in ClientCredentialsGrant::mint` — killed by catalog::test::a_users_own_client_refused_is_their_grant_ending (701215e766)
 - `catalog/oauth.rs:325:40: replace match guard e == "invalid_client" || e == "unauthorized_client" with true in ClientCredentialsGrant::mint` — killed by catalog::test::a_users_own_client_refused_is_their_grant_ending (701215e766)
 - `catalog/oauth.rs:325:42: replace == with != in ClientCredentialsGrant::mint` — killed by catalog::test::a_users_own_client_refused_is_their_grant_ending (701215e766)
@@ -155,40 +158,76 @@ Run: cargo-mutants 27.1.0, `-p connector_core -f src/catalog.rs -f 'src/catalog/
 - `catalog.rs:356:68: replace + with - in parse_utc` — killed by catalog::test::civil_time_round_trips_through_the_calendar
 - `catalog/sigv4.rs:77:36: replace == with != in <impl Signer for Sigv4Signer>::sign` — killed by catalog::test::sigv4_encodes_paths_and_queries_as_aws_does (canonical_path, encode)
 - `catalog/sigv4.rs:133:76: replace && with || in encode` — killed by catalog::test::sigv4_encodes_paths_and_queries_as_aws_does (canonical_path, encode)
-- `catalog/template.rs:39:45: replace && with || in ValueKind::check` — open: no direct test of this pattern branch yet (template unit cases: Numeric > 20 digits, Segment `.`/`..`/bad chars, Text control chars, bad placeholder names, bad literal segments, `{` in a query, `\` or `%5c` in a caller path); the host-lock and form tests cover the common paths only
-- `catalog/template.rs:44:21: replace && with || in ValueKind::check` — open: no direct test of this pattern branch yet (template unit cases: Numeric > 20 digits, Segment `.`/`..`/bad chars, Text control chars, bad placeholder names, bad literal segments, `{` in a query, `\` or `%5c` in a caller path); the host-lock and form tests cover the common paths only
-- `catalog/template.rs:45:21: replace && with || in ValueKind::check` — open: no direct test of this pattern branch yet (template unit cases: Numeric > 20 digits, Segment `.`/`..`/bad chars, Text control chars, bad placeholder names, bad literal segments, `{` in a query, `\` or `%5c` in a caller path); the host-lock and form tests cover the common paths only
-- `catalog/template.rs:46:21: replace && with || in ValueKind::check` — open: no direct test of this pattern branch yet (template unit cases: Numeric > 20 digits, Segment `.`/`..`/bad chars, Text control chars, bad placeholder names, bad literal segments, `{` in a query, `\` or `%5c` in a caller path); the host-lock and form tests cover the common paths only
-- `catalog/template.rs:50:56: replace && with || in ValueKind::check` — open: no direct test of this pattern branch yet (template unit cases: Numeric > 20 digits, Segment `.`/`..`/bad chars, Text control chars, bad placeholder names, bad literal segments, `{` in a query, `\` or `%5c` in a caller path); the host-lock and form tests cover the common paths only
-- `catalog/template.rs:78:9: replace ValueKind::describe -> &'static str with ""` — message text only (shown under a refused field); no behaviour depends on it
-- `catalog/template.rs:78:9: replace ValueKind::describe -> &'static str with "xyzzy"` — message text only (shown under a refused field); no behaviour depends on it
-- `catalog/template.rs:108:5: replace is_name -> bool with true` — open: no direct test of this pattern branch yet (template unit cases: Numeric > 20 digits, Segment `.`/`..`/bad chars, Text control chars, bad placeholder names, bad literal segments, `{` in a query, `\` or `%5c` in a caller path); the host-lock and form tests cover the common paths only
-- `catalog/template.rs:109:9: replace && with || in is_name` — open: no direct test of this pattern branch yet (template unit cases: Numeric > 20 digits, Segment `.`/`..`/bad chars, Text control chars, bad placeholder names, bad literal segments, `{` in a query, `\` or `%5c` in a caller path); the host-lock and form tests cover the common paths only
-- `catalog/template.rs:110:9: replace && with || in is_name` — open: no direct test of this pattern branch yet (template unit cases: Numeric > 20 digits, Segment `.`/`..`/bad chars, Text control chars, bad placeholder names, bad literal segments, `{` in a query, `\` or `%5c` in a caller path); the host-lock and form tests cover the common paths only
-- `catalog/template.rs:130:24: replace || with && in piece` — open: no direct test of this pattern branch yet (template unit cases: Numeric > 20 digits, Segment `.`/`..`/bad chars, Text control chars, bad placeholder names, bad literal segments, `{` in a query, `\` or `%5c` in a caller path); the host-lock and form tests cover the common paths only
-- `catalog/template.rs:220:21: replace && with || in PathTemplate::parse` — open: no direct test of this pattern branch yet (template unit cases: Numeric > 20 digits, Segment `.`/`..`/bad chars, Text control chars, bad placeholder names, bad literal segments, `{` in a query, `\` or `%5c` in a caller path); the host-lock and form tests cover the common paths only
-- `catalog/template.rs:221:21: replace && with || in PathTemplate::parse` — open: no direct test of this pattern branch yet (template unit cases: Numeric > 20 digits, Segment `.`/`..`/bad chars, Text control chars, bad placeholder names, bad literal segments, `{` in a query, `\` or `%5c` in a caller path); the host-lock and form tests cover the common paths only
-- `catalog/template.rs:222:21: replace && with || in PathTemplate::parse` — open: no direct test of this pattern branch yet (template unit cases: Numeric > 20 digits, Segment `.`/`..`/bad chars, Text control chars, bad placeholder names, bad literal segments, `{` in a query, `\` or `%5c` in a caller path); the host-lock and form tests cover the common paths only
-- `catalog/template.rs:223:21: replace && with || in PathTemplate::parse` — open: no direct test of this pattern branch yet (template unit cases: Numeric > 20 digits, Segment `.`/`..`/bad chars, Text control chars, bad placeholder names, bad literal segments, `{` in a query, `\` or `%5c` in a caller path); the host-lock and form tests cover the common paths only
-- `catalog/template.rs:269:46: replace || with && in UrlTemplate::parse` — open: no direct test of this pattern branch yet (template unit cases: Numeric > 20 digits, Segment `.`/`..`/bad chars, Text control chars, bad placeholder names, bad literal segments, `{` in a query, `\` or `%5c` in a caller path); the host-lock and form tests cover the common paths only
-- `catalog/template.rs:303:9: replace UrlTemplate::query -> Option<&str> with None` — open: no direct test; only the authorize URL's reserved-key check reads it (a definition with `?state=x` in authorize_url would kill it)
-- `catalog/template.rs:303:9: replace UrlTemplate::query -> Option<&str> with Some("")` — open: no direct test; only the authorize URL's reserved-key check reads it (a definition with `?state=x` in authorize_url would kill it)
-- `catalog/template.rs:303:9: replace UrlTemplate::query -> Option<&str> with Some("xyzzy")` — open: no direct test; only the authorize URL's reserved-key check reads it (a definition with `?state=x` in authorize_url would kill it)
+- `catalog/template.rs:39:45: replace && with || in ValueKind::check` — killed by catalog::test::each_value_kind_refuses_what_its_pattern_leaves_out (verified in the gap run below)
+- `catalog/template.rs:44:21: replace && with || in ValueKind::check` — killed by catalog::test::each_value_kind_refuses_what_its_pattern_leaves_out (verified in the gap run below)
+- `catalog/template.rs:45:21: replace && with || in ValueKind::check` — killed by catalog::test::each_value_kind_refuses_what_its_pattern_leaves_out (verified in the gap run below)
+- `catalog/template.rs:46:21: replace && with || in ValueKind::check` — killed by catalog::test::each_value_kind_refuses_what_its_pattern_leaves_out (verified in the gap run below)
+- `catalog/template.rs:50:56: replace && with || in ValueKind::check` — killed by catalog::test::each_value_kind_refuses_what_its_pattern_leaves_out (verified in the gap run below)
+- `catalog/template.rs:78:9: replace ValueKind::describe -> &'static str with ""` — killed by catalog::test::a_refused_value_names_the_shape_it_must_have (verified in the gap run below)
+- `catalog/template.rs:78:9: replace ValueKind::describe -> &'static str with "xyzzy"` — killed by catalog::test::a_refused_value_names_the_shape_it_must_have (verified in the gap run below)
+- `catalog/template.rs:108:5: replace is_name -> bool with true` — killed by catalog::test::names_start_with_a_lowercase_letter (verified in the gap run below)
+- `catalog/template.rs:109:9: replace && with || in is_name` — killed by catalog::test::names_start_with_a_lowercase_letter (verified in the gap run below)
+- `catalog/template.rs:110:9: replace && with || in is_name` — killed by catalog::test::names_start_with_a_lowercase_letter (verified in the gap run below)
+- `catalog/template.rs:130:24: replace || with && in piece` — killed by catalog::test::a_brace_in_a_label_or_segment_is_a_placeholder_that_does_not_fill_it (verified in the gap run below)
+- `catalog/template.rs:220:21: replace && with || in PathTemplate::parse` — caught in the gap run (below) by the existing tests (the `api.mcp_endpoint` cases in every_common_field_is_checked); also by catalog::test::literal_path_segments_are_never_empty_or_dot_segments
+- `catalog/template.rs:221:21: replace && with || in PathTemplate::parse` — caught in the gap run (below) by the existing tests (the `api.mcp_endpoint` cases in every_common_field_is_checked); also by catalog::test::literal_path_segments_are_never_empty_or_dot_segments
+- `catalog/template.rs:222:21: replace && with || in PathTemplate::parse` — caught in the gap run (below) by the existing tests (the `api.mcp_endpoint` cases in every_common_field_is_checked); also by catalog::test::literal_path_segments_are_never_empty_or_dot_segments
+- `catalog/template.rs:223:21: replace && with || in PathTemplate::parse` — caught in the gap run (below) by the existing tests (the `api.mcp_endpoint` cases in every_common_field_is_checked); also by catalog::test::literal_path_segments_are_never_empty_or_dot_segments
+- `catalog/template.rs:269:46: replace || with && in UrlTemplate::parse` — killed by catalog::test::a_url_template_keeps_its_literal_query_and_refuses_any_brace_in_it (verified in the gap run below)
+- `catalog/template.rs:303:9: replace UrlTemplate::query -> Option<&str> with None` — killed by catalog::test::a_url_template_keeps_its_literal_query_and_refuses_any_brace_in_it (verified in the gap run below)
+- `catalog/template.rs:303:9: replace UrlTemplate::query -> Option<&str> with Some("")` — killed by catalog::test::a_url_template_keeps_its_literal_query_and_refuses_any_brace_in_it (verified in the gap run below)
+- `catalog/template.rs:303:9: replace UrlTemplate::query -> Option<&str> with Some("xyzzy")` — killed by catalog::test::a_url_template_keeps_its_literal_query_and_refuses_any_brace_in_it (verified in the gap run below)
 - `catalog/template.rs:321:13: replace || with && in UrlTemplate::fill` — equivalent (defence in depth): the host is joined from pattern-checked labels, so the parsed URL always has that host, no port, no userinfo
 - `catalog/template.rs:322:13: replace || with && in UrlTemplate::fill` — equivalent (defence in depth): the host is joined from pattern-checked labels, so the parsed URL always has that host, no port, no userinfo
-- `catalog/template.rs:334:28: replace || with && in check_caller_path` — open: no direct test of this pattern branch yet (template unit cases: Numeric > 20 digits, Segment `.`/`..`/bad chars, Text control chars, bad placeholder names, bad literal segments, `{` in a query, `\` or `%5c` in a caller path); the host-lock and form tests cover the common paths only
-- `catalog/template.rs:334:48: replace || with && in check_caller_path` — open: no direct test of this pattern branch yet (template unit cases: Numeric > 20 digits, Segment `.`/`..`/bad chars, Text control chars, bad placeholder names, bad literal segments, `{` in a query, `\` or `%5c` in a caller path); the host-lock and form tests cover the common paths only
+- `catalog/template.rs:334:28: replace || with && in check_caller_path` — killed by catalog::test::caller_paths_start_with_a_slash_and_hold_no_backslash_fragment_or_dot_segment (verified in the gap run below)
+- `catalog/template.rs:334:48: replace || with && in check_caller_path` — killed by catalog::test::caller_paths_start_with_a_slash_and_hold_no_backslash_fragment_or_dot_segment (verified in the gap run below)
 
 ## mcp
 
-Run: `cargo mutants -p connector_core --in-place -f core/src/mcp.rs -f 'core/src/mcp/*.rs' -f core/src/conventions.rs` (cargo-mutants 27.1.0), on connector-mcp at b089713d26 in its own worktree, stopped by order before the end: 162 of 232 mutants tested, 114 caught, 11 missed, 37 unviable, 0 timeout. Not reached: the rest of `mcp/discovery.rs`, and all of `mcp/oauth.rs`, `mcp/parts.rs`, `mcp/server_url.rs` (also not re-run after b04a1d6596). `conventions.rs`: 10/10 caught (also 0 survivors in connector-pipelines' run). No survivor has a killing test yet; each line says why, or which test would kill it (open).
+Run: `cargo mutants -p connector_core --in-place -f core/src/mcp.rs -f 'core/src/mcp/*.rs' -f core/src/conventions.rs` (cargo-mutants 27.1.0), on connector-mcp at b089713d26 in its own worktree, stopped by order before the end: 162 of 232 mutants tested, 114 caught, 11 missed, 37 unviable, 0 timeout. Not reached: the rest of `mcp/discovery.rs`, and all of `mcp/oauth.rs`, `mcp/parts.rs`, `mcp/server_url.rs` (also not re-run after b04a1d6596). `conventions.rs`: 10/10 caught (also 0 survivors in connector-pipelines' run). Every survivor below now has a killing test, verified by the gap run (next section); line numbers are from b089713d26.
 
-- `mcp.rs:187` match guard `!template.contains('{')` → `true` (hook `mcp_dcr`): untested, a real gap. A `{placeholder}` base_url with `mcp_dcr` would be built as a fixed server. Kill: a `for_def` test where `hooks: {connect: mcp_dcr}` plus a templated base_url must be `Invalid`. Open.
-- `mcp/challenge.rs:72` match guard `in_header` → `true`: untested, a real gap. A `name=value` at the start of a second `WWW-Authenticate` header would attach to the previous header's challenge. Kill: headers `["Bearer", "scope=\"x\""]` must give one challenge with no `scope`. Open.
-- `mcp/connect.rs:270` match guard `p.iss_supported` → `true` (missing `iss`): untested, a real gap. A callback without `iss` from an authorization server that doesn't advertise RFC 9207 would be refused. Kill: drop `authorization_response_iss_parameter_supported` in the fake, then a callback without `iss` must connect. Open.
-- `mcp/connect.rs:348` `&&` → `||` in `is_dns_label` (`!s.is_empty() && s.len() <= 63`): partly equivalent. An empty label is refused later anyway, by `canonical_server_url` (a leading dot isn't a public name). A 64+ character label would be accepted. Kill: a 64-character subdomain must re-show the form. Open.
-- `mcp/discovery.rs:87` `&&` → `||` in `Discovered::default_scopes`: untested, a real gap. A server named by URL would ask for `offline_access` even when its authorization server doesn't list it. Kill: an AS without `offline_access` in `scopes_supported` must not get it in `scope`. Open.
-- `mcp/discovery.rs:265` `>` → `>=` in `Discovery::hit` (`until > now`): equivalent in practice. The entry would be served for one extra second exactly at its expiry; TTLs are clamped to 300 s or more.
-- `mcp/discovery.rs:274` `>=` → `<` in `Discovery::put` (prune when full): equivalent in behaviour. The prune would run on every put below the cap instead, and it drops only entries that have already expired, which `hit` never serves.
-- `mcp/discovery.rs:275` `>` → `==` / `<` / `>=` in the prune's `retain(until > now)` (3 mutants): not worth a test. This only runs once the cache holds 10,000 entries (`MAX_CACHED`); it is a memory bound, not a correctness path. Covering it would need a configurable cap.
-- `mcp/discovery.rs:277` `<` → `<=` in `Discovery::put` (insert below the cap): equivalent. It is an off-by-one in a soft memory bound of 10,000.
+- `mcp.rs:187` match guard `!template.contains('{')` → `true` (hook `mcp_dcr`): killed by mcp::test::mcp_dcr_does_not_make_a_templated_base_url_a_fixed_server.
+- `mcp/challenge.rs:72` match guard `in_header` → `true`: killed by mcp::challenge::test::a_parameter_opening_a_second_header_belongs_to_no_challenge.
+- `mcp/connect.rs:270` match guard `p.iss_supported` → `true` (missing `iss`): killed by mcp::connect::test::a_callback_without_iss_connects_when_the_server_does_not_promise_it.
+- `mcp/connect.rs:348` `&&` → `||` in `is_dns_label` (`!s.is_empty() && s.len() <= 63`): killed by mcp::connect::test::a_subdomain_is_one_dns_label_of_at_most_63_characters.
+- `mcp/discovery.rs:87` `&&` → `||` in `Discovered::default_scopes`: killed by mcp::discovery::test::offline_access_is_asked_only_when_offered_and_only_once.
+- `mcp/discovery.rs:265` `>` → `>=` in `Discovery::hit` (`until > now`): killed by mcp::discovery::test::a_cached_document_expires_at_its_expiry.
+- `mcp/discovery.rs:274` `>=` → `<` in `Discovery::put` (prune when full): killed by mcp::discovery::test::a_full_cache_drops_only_what_has_expired_and_never_grows_past_its_cap.
+- `mcp/discovery.rs:275` `>` → `==` / `<` / `>=` in the prune's `retain(until > now)` (3 mutants): killed by mcp::discovery::test::a_full_cache_drops_only_what_has_expired_and_never_grows_past_its_cap.
+- `mcp/discovery.rs:277` `<` → `<=` in `Discovery::put` (insert below the cap): killed by mcp::discovery::test::a_full_cache_drops_only_what_has_expired_and_never_grows_past_its_cap.
+
+## gap run
+
+`cargo mutants -p connector_core --test-package connector_core --in-place -f crates/connector/connector/core/src/catalog/template.rs -f crates/connector/connector/core/src/catalog/identify.rs -f crates/connector/connector/core/src/mcp.rs -f 'crates/connector/connector/core/src/mcp/*.rs' -e '**/test.rs' -e '**/fakes.rs'` (cargo-mutants 27.1.0), `--in-place` only in a private `git archive` copy of ca5c038c44 (catalog and mcp sources unchanged since). Baseline: 354 mutants, 248 caught, 42 missed, 64 unviable, 0 timeout. Kill tests in 9a6e2e6a09; then `--iterate` on the 42: 39 caught, 3 missed (reasons below). Line numbers are from ca5c038c44.
+
+Killed (each re-tested and caught):
+
+- `catalog/identify.rs:47:18` guard `!(200..300).contains(&s)` → `false`: catalog::test::identify_treats_an_answer_outside_2xx_as_unavailable
+- `catalog/template.rs:39:45`, `44:21`, `45:21`, `46:21`, `50:56` `&&` → `||` in `ValueKind::check`: catalog::test::each_value_kind_refuses_what_its_pattern_leaves_out
+- `catalog/template.rs:78:9` `ValueKind::describe` → `""` / `"xyzzy"`: catalog::test::a_refused_value_names_the_shape_it_must_have
+- `catalog/template.rs:108:5` `is_name` → `true`, `109:9` and `110:9` `&&` → `||`: catalog::test::names_start_with_a_lowercase_letter
+- `catalog/template.rs:130:24` `||` → `&&` in `piece`: catalog::test::a_brace_in_a_label_or_segment_is_a_placeholder_that_does_not_fill_it
+- `catalog/template.rs:269:46` `||` → `&&` in `UrlTemplate::parse`, `303:9` `UrlTemplate::query` → `None` / `Some("")` / `Some("xyzzy")`: catalog::test::a_url_template_keeps_its_literal_query_and_refuses_any_brace_in_it
+- `catalog/template.rs:334:28`, `334:48` `||` → `&&` in `check_caller_path`: catalog::test::caller_paths_start_with_a_slash_and_hold_no_backslash_fragment_or_dot_segment
+- `mcp.rs:187:42` guard `!template.contains('{')` → `true`: mcp::test::mcp_dcr_does_not_make_a_templated_base_url_a_fixed_server
+- `mcp/challenge.rs:72:45` guard `in_header` → `true`: mcp::challenge::test::a_parameter_opening_a_second_header_belongs_to_no_challenge
+- `mcp/connect.rs:270:21` guard `p.iss_supported` → `true`: mcp::connect::test::a_callback_without_iss_connects_when_the_server_does_not_promise_it
+- `mcp/connect.rs:348:32` `&&` → `||` in `is_dns_label`: mcp::connect::test::a_subdomain_is_one_dns_label_of_at_most_63_characters
+- `mcp/discovery.rs:87:58` `&&` → `||` in `default_scopes`: mcp::discovery::test::offline_access_is_asked_only_when_offered_and_only_once
+- `mcp/discovery.rs:270:33` `>` → `>=` in `hit`: mcp::discovery::test::a_cached_document_expires_at_its_expiry
+- `mcp/discovery.rs:279:24` `>=` → `<`, `280:41` `>` → `==` / `<` / `>=`, `282:24` `<` → `<=` in `put`: mcp::discovery::test::a_full_cache_drops_only_what_has_expired_and_never_grows_past_its_cap (fills the real 10,000-entry cap; runs in milliseconds)
+- `mcp/discovery.rs:471:9` delete arm `429 | 500..=599` in `get_json`: mcp::connect::test::a_metadata_document_that_is_down_is_unavailable_not_missing
+- `mcp/oauth.rs:61:9` `TokenResponse::scopes` → `None`: mcp::oauth::test::the_granted_scopes_are_read_when_the_server_names_them
+- `mcp/oauth.rs:139:22` `||` → `&&` in `token_request`: mcp::oauth::test::a_busy_or_failing_token_endpoint_is_unavailable_not_a_refusal
+- `mcp/parts.rs:110:45` `||` → `&&` in `McpEndpoints::resolve`: mcp::parts::test::a_request_naming_only_another_authority_is_refused_not_sent_to_the_server
+- `mcp/parts.rs:154:28` guard `error == insufficient_scope` → `true`: mcp::parts::test::insufficient_scope_403_becomes_missing_scope (a 403 `invalid_token` challenge case)
+- `mcp/server_url.rs:26:20` `>` → `==` / `>=` (URL length cap): mcp::server_url::test::a_pasted_url_may_be_up_to_2048_bytes
+- `mcp/server_url.rs:43:9` delete arm `Some(Host::Domain(_))`: mcp::server_url::test::the_refusal_says_whether_the_host_is_private_or_an_address
+- `mcp/server_url.rs:68:26`, `68:51` `&&` → `||` in `text`: mcp::server_url::test::only_the_slash_of_an_empty_path_is_dropped_from_the_text
+
+Not killed, with reasons:
+
+- `catalog/template.rs:321:13`, `322:13` `||` → `&&` in `UrlTemplate::fill`: equivalent (defence in depth). The host is joined from pattern-checked labels, so the parsed URL always has exactly that host, no port and no userinfo; no input can make one of the three checks fail alone.
+- `mcp/parts.rs:245:34` `==` → `!=` in `McpRefresher::refresh`: log field only. It picks the `error_kind` label of the `connector.mcp.refresh_refused` warning; the result is `Unavailable` either way, and the core's tests capture no logs.
+
+No mutant showed a bug in the code.
