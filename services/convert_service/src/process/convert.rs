@@ -33,6 +33,11 @@ const LOK_PROFILE_DIR: &str = "lok-profile";
 /// converting the document.
 const LOK_READY_MARKER: &str = "lok-ready";
 
+/// Minimum free space required on the job folder's filesystem to treat a
+/// failed LibreOffice load or save as a document failure rather than a full
+/// task disk.
+const MIN_FREE_DISK_BYTES_FOR_DAMAGED: u64 = 64 * 1024 * 1024;
+
 /// LibreOfficeKit load options for every conversion. `Batch=true` cancels
 /// every dialog LibreOffice opens in the child from then on, which nothing
 /// there can answer: a damaged package otherwise waits on "repair this file?"
@@ -466,12 +471,40 @@ fn elapsed_ms(start: Instant) -> u64 {
     u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
+/// Free bytes available to an unprivileged process on `path`'s filesystem.
+pub(super) fn available_disk_bytes(path: &Path) -> Option<u64> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+
+    let c_path = CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut stat: nix::libc::statvfs = unsafe { std::mem::zeroed() };
+    let rc = unsafe { nix::libc::statvfs(c_path.as_ptr(), &mut stat) };
+    if rc != 0 {
+        return None;
+    }
+    #[allow(
+        clippy::unnecessary_cast,
+        reason = "statvfs fields are u32 on macOS and u64 on Linux"
+    )]
+    let block_size = if stat.f_frsize > 0 {
+        stat.f_frsize as u64
+    } else {
+        stat.f_bsize as u64
+    };
+    #[allow(
+        clippy::unnecessary_cast,
+        reason = "statvfs f_bavail is u32 on macOS and u64 on Linux"
+    )]
+    Some((stat.f_bavail as u64).saturating_mul(block_size))
+}
+
 pub(super) fn classify_child_status(
     job_id: &str,
     child: nix::unistd::Pid,
     status: nix::sys::wait::WaitStatus,
     timed_out: bool,
     lok_ready: bool,
+    low_disk_space: bool,
 ) -> Result<(), ConvertError> {
     use nix::sys::signal::Signal;
     use nix::sys::wait::WaitStatus;
@@ -499,6 +532,17 @@ pub(super) fn classify_child_status(
         // initialization or the task disk, not the document.
         status if !lok_ready => {
             tracing::error!(job_id=%job_id, status=?status, "conversion failed with non-zero status code");
+            Err(ConvertError::Other(anyhow::anyhow!("conversion failed")))
+        }
+        // A filled ephemeral disk makes LibreOffice return opaque load/save
+        // failures; do not blame the document when free space is exhausted.
+        status if low_disk_space => {
+            tracing::error!(
+                job_id=%job_id,
+                status=?status,
+                low_disk_space=true,
+                "conversion failed with non-zero status code"
+            );
             Err(ConvertError::Other(anyhow::anyhow!("conversion failed")))
         }
         status => {
@@ -656,7 +700,17 @@ pub(crate) async fn run_lok_conversion(
         .map_err(ConvertError::Other)?
     {
         Ok((timed_out, status)) => {
-            classify_child_status(job_id, child, status, timed_out, lok_ready_path.exists())
+            let low_disk_space = !matches!(status, nix::sys::wait::WaitStatus::Exited(_, 0))
+                && available_disk_bytes(&job_folder)
+                    .is_some_and(|free| free < MIN_FREE_DISK_BYTES_FOR_DAMAGED);
+            classify_child_status(
+                job_id,
+                child,
+                status,
+                timed_out,
+                lok_ready_path.exists(),
+                low_disk_space,
+            )
         }
         Err(e) => {
             tracing::error!(job_id=%job_id, error=?e, "unable to wait for the conversion child");

@@ -1286,8 +1286,8 @@ mod failed_conversion_marking {
 
     use crate::process::convert::{
         CONVERT_MAX_RECEIVES, ConvertError, EXIT_CONVERSION_FAILED, EXIT_LOK_INIT_FAILED,
-        FailedDocumentStore, classify_child_status, is_last_receive, process_message_with,
-        run_lok_conversion, word_document_id_for_failure,
+        FailedDocumentStore, available_disk_bytes, classify_child_status, is_last_receive,
+        process_message_with, run_lok_conversion, word_document_id_for_failure,
     };
 
     fn worker() -> sqs_worker::SQSWorker {
@@ -1547,16 +1547,22 @@ mod failed_conversion_marking {
     fn child_exit_classification_separates_conversion_failures_from_host_errors() {
         let pid = Pid::from_raw(1234);
 
-        assert!(classify_child_status("job", pid, WaitStatus::Exited(pid, 0), false, true).is_ok());
-        assert!(classify_child_status("job", pid, WaitStatus::Exited(pid, 0), true, true).is_ok());
+        assert!(
+            classify_child_status("job", pid, WaitStatus::Exited(pid, 0), false, true, false)
+                .is_ok()
+        );
+        assert!(
+            classify_child_status("job", pid, WaitStatus::Exited(pid, 0), true, true, true).is_ok()
+        );
 
-        // Document-caused conversion failures (after LOK initialized).
+        // Document-caused conversion failures (after LOK initialized, with disk free).
         let conv = classify_child_status(
             "job",
             pid,
             WaitStatus::Exited(pid, EXIT_CONVERSION_FAILED),
             false,
             true,
+            false,
         )
         .unwrap_err();
         assert!(conv.is_conversion_failure());
@@ -1567,6 +1573,7 @@ mod failed_conversion_marking {
             WaitStatus::Signaled(pid, Signal::SIGKILL, false),
             true,
             true,
+            false,
         )
         .unwrap_err();
         assert!(timed_out.is_conversion_failure());
@@ -1578,18 +1585,20 @@ mod failed_conversion_marking {
                 WaitStatus::Signaled(pid, crash_signal, false),
                 false,
                 true,
+                false,
             )
             .unwrap_err();
             assert!(crash.is_conversion_failure(), "{crash_signal:?}");
         }
 
-        // Host / LOK-init / stop / OOM failures must not mark documents damaged.
+        // Host / LOK-init / stop / OOM / full-disk failures must not mark documents damaged.
         for timed_out in [false, true] {
             let lok_init = classify_child_status(
                 "job",
                 pid,
                 WaitStatus::Exited(pid, EXIT_LOK_INIT_FAILED),
                 timed_out,
+                false,
                 false,
             )
             .unwrap_err();
@@ -1602,6 +1611,7 @@ mod failed_conversion_marking {
                     WaitStatus::Signaled(pid, stop_signal, false),
                     timed_out,
                     true,
+                    false,
                 )
                 .unwrap_err();
                 assert!(!stopped.is_conversion_failure());
@@ -1615,6 +1625,7 @@ mod failed_conversion_marking {
             WaitStatus::Signaled(pid, Signal::SIGKILL, false),
             false,
             true,
+            false,
         )
         .unwrap_err();
         assert!(!oom.is_conversion_failure());
@@ -1624,6 +1635,7 @@ mod failed_conversion_marking {
             "job",
             pid,
             WaitStatus::Signaled(pid, Signal::SIGABRT, false),
+            false,
             false,
             false,
         )
@@ -1636,9 +1648,39 @@ mod failed_conversion_marking {
             WaitStatus::Signaled(pid, Signal::SIGKILL, false),
             true,
             false,
+            false,
         )
         .unwrap_err();
         assert!(!init_timeout.is_conversion_failure());
+
+        // Full task disk after LOK initialized must not mark a valid upload damaged.
+        let full_disk_exit = classify_child_status(
+            "job",
+            pid,
+            WaitStatus::Exited(pid, EXIT_CONVERSION_FAILED),
+            false,
+            true,
+            true,
+        )
+        .unwrap_err();
+        assert!(!full_disk_exit.is_conversion_failure());
+
+        let full_disk_timeout = classify_child_status(
+            "job",
+            pid,
+            WaitStatus::Signaled(pid, Signal::SIGKILL, false),
+            true,
+            true,
+            true,
+        )
+        .unwrap_err();
+        assert!(!full_disk_timeout.is_conversion_failure());
+
+        let dir = tempfile::tempdir().unwrap();
+        assert!(
+            available_disk_bytes(dir.path()).is_some_and(|free| free > 0),
+            "statvfs should report available bytes on an existing job folder"
+        );
     }
 
     #[tokio::test]

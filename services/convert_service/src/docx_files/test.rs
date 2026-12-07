@@ -198,3 +198,43 @@ async fn marking_a_non_pending_or_non_docx_document_damaged_leaves_it_unchanged(
 
     Ok(())
 }
+
+#[sqlx::test(
+    migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("docx_files"))
+)]
+async fn marking_a_locked_document_times_out_instead_of_stalling(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    sqlx::query!(
+        r#"
+        UPDATE "Document"
+        SET "contentState" = 'pending',
+            "contentLocation" = 'converted_pdf',
+            "contentFailure" = NULL
+        WHERE id = 'docx-a'
+        "#
+    )
+    .execute(&pool)
+    .await?;
+
+    let mut holder = pool.begin().await?;
+    sqlx::query!(r#"SELECT id FROM "Document" WHERE id = 'docx-a' FOR UPDATE"#)
+        .fetch_one(&mut *holder)
+        .await?;
+
+    let err = mark_pending_docx_damaged(&pool, "docx-a")
+        .await
+        .expect_err("contended row must fail at lock_timeout");
+    let sqlx_err = err
+        .downcast_ref::<sqlx::Error>()
+        .and_then(sqlx::Error::as_database_error);
+    assert_eq!(
+        sqlx_err.and_then(|db_err| db_err.code()).as_deref(),
+        Some("55P03"),
+        "expected lock_not_available (55P03), got {err:?}"
+    );
+
+    holder.rollback().await?;
+    Ok(())
+}

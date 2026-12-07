@@ -516,14 +516,15 @@ any `.docx` upload when it is a Word document, so it opens in the Word editor
 and downloads as a `.docx`, and marks it `damaged` otherwise (never another
 upgrade). It stays `pending` meanwhile; if the upgrade or PDF conversion fails
 in `convert_service` on its final queue receive (`maxReceiveCount = 2`), the
-pending `.docx` is marked `failed` as `damaged` (leaving `ready`, already-failed,
-and non-`.docx` documents unchanged, and ignoring S3, LOK-init, OOM, and stop
-errors).
-Any other upload without Word parts (a legacy `.xls` or `.ppt`,
-a zip without a Word main part, or a PDF, RTF, HTML or text file renamed
-`.docx`) converts as before, since the conversion opens files by their
-content, and stays `pending` until its PDF lands or its final conversion fails.
-Every upload without parts, legacy Word files included, is kept at
+worker best-effort marks the pending `.docx` `failed` as `damaged` (leaving
+`ready`, already-failed, and non-`.docx` documents unchanged, and skipping S3,
+LOK-init, full-disk, OOM, and stop errors; a DB write error leaves the row
+`pending` while the message still moves to the DLQ). Any other upload without
+Word parts (a legacy `.xls` or `.ppt`, a zip without a Word main part, or a
+PDF, RTF, HTML or text file renamed `.docx`) converts as before, since the
+conversion opens files by their content, and stays `pending` until its PDF
+lands or the worker marks it `damaged` after a qualifying final conversion
+failure. Every upload without parts, legacy Word files included, is kept at
 `{owner}/{document_id}/original.docx` in document storage (the upload bucket
 expires objects after a day), and **Download** (`/documents/{id}/export`)
 serves that copy whenever the document has no parts. Nothing writes
