@@ -129,11 +129,9 @@ pub fn generate(
     computers: &Computers,
 ) -> Result<PathBuf> {
     super::tls::issue(instance)?;
-    let internal_rpc = if mode == Mode::Local {
-        super::internal_rpc::issue(instance)?
-    } else {
-        Default::default()
-    };
+    // Both Compose modes boot services with ENVIRONMENT=local and use
+    // local RPC identities for calls within the stack.
+    let internal_rpc = super::internal_rpc::issue(instance)?;
     let mut services: IndexMap<String, Option<dct::Service>> = IndexMap::new();
     let mounts = binaries.compose_mounts();
     let runtime_libraries = binaries.runtime_library_path();

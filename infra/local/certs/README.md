@@ -45,7 +45,7 @@ This preserves the CA. The generated directory contains the certificate and key.
 
 ## Internal RPC certificates
 
-`lcl_personal` stack-up also issues each service that serves or calls an internal gRPC API
+Stack-up in both modes also issues each service that serves or calls an internal gRPC API
 (`authentication-service`, `email-service`, `calendar-service`,
 `document-storage-service`, `agent-harness-service`) a leaf of this CA under
 `infra/local/generated/<instance>/internal-rpc/<service>/` with
