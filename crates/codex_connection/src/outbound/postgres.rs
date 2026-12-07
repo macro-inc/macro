@@ -1,10 +1,10 @@
 //! Owner rows provide a cross-replica lock across token exchange and rotation.
 
 use crate::domain::{
-    ConnectionError, ConnectionRepository, ConnectionState, ConnectionTransaction, EncryptedState,
-    StateCipher,
+    ConnectionError, ConnectionRepository, ConnectionState, ConnectionTransaction, StateCipher,
 };
 use async_trait::async_trait;
+use macro_kms::SealedEnvelope;
 use sqlx::{PgPool, Postgres, Transaction};
 use std::sync::Arc;
 
@@ -51,7 +51,7 @@ impl ConnectionRepository for PostgresRepository {
         .map_err(|_| ConnectionError::Storage)?;
         let state = match row.encrypted_state {
             Some(value) => {
-                let envelope: EncryptedState =
+                let envelope: SealedEnvelope =
                     serde_json::from_value(value).map_err(|_| ConnectionError::Encryption)?;
                 self.cipher.decrypt(owner, &envelope).await?
             }

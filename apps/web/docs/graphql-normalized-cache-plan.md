@@ -711,8 +711,9 @@ draining it, answers:
   newer, and the requester's tabs are superseded.
 
 A superseded page offers a persistent reload prompt. It reloads by itself only
-while hidden, online, not holding work (a call or an upload, via
-`holdAutomaticReload`), and not focused on a text field that holds text.
+while hidden, online, not holding work (a call, an upload or a message being
+sent, via `holdAutomaticReload`), and not focused on a text field that holds
+text.
 Otherwise it retries the next time it is hidden or comes back online. A page
 that registers with a superseded coordinator later, for example after a
 rollback or from stale HTML, is told the same. Its reload could land on the same

@@ -1,9 +1,10 @@
+use macro_kms::SealedDirect;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 
 use super::models::{
-    AgentKeyError, AgentKeyStatus, AgentOwner, EncryptedProviderApiKey, ModelProvider,
-    ProviderApiKey, StoredAgentKey, UsableAgentKey,
+    AgentKeyError, AgentKeyStatus, AgentOwner, ModelProvider, ProviderApiKey, StoredAgentKey,
+    UsableAgentKey,
 };
 
 /// Result alias for this crate.
@@ -13,14 +14,14 @@ pub type Result<T> = std::result::Result<T, AgentKeyError>;
 #[async_trait::async_trait]
 pub trait AgentKeyCipher: Send + Sync + 'static {
     /// Encrypt `key` for the agent `bot_id`.
-    async fn encrypt(&self, bot_id: Uuid, key: &ProviderApiKey) -> Result<EncryptedProviderApiKey>;
+    async fn encrypt(&self, bot_id: Uuid, key: &ProviderApiKey) -> Result<SealedDirect>;
 
     /// Decrypt the `provider` key of the agent `bot_id`.
     async fn decrypt(
         &self,
         bot_id: Uuid,
         provider: ModelProvider,
-        encrypted: &EncryptedProviderApiKey,
+        encrypted: &SealedDirect,
     ) -> Result<ProviderApiKey>;
 }
 
@@ -32,7 +33,7 @@ pub trait AgentKeyRepo: Send + Sync + 'static {
         &self,
         bot_id: Uuid,
         provider: ModelProvider,
-        encrypted: &EncryptedProviderApiKey,
+        encrypted: &SealedDirect,
         key_prefix: &str,
     ) -> Result<AgentKeyStatus>;
 

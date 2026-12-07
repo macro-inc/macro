@@ -1,8 +1,5 @@
-//! A company's own deal Stage, Owner and Revenue live on its pipeline
-//! entries: every value mutator refuses them, and a customized team's "Deal
-//! Stage", before touching storage, for every caller, and reads and listings
-//! leave them out. The values companies hold stay as they are until their
-//! copy into pipelines is verified.
+//! Legacy company deal writes remain frozen. Reads hide only source values
+//! proven copied, while unrelated fields keep their normal visibility.
 
 use super::*;
 use crate::domain::model::EntityPropertyInfo;
@@ -48,6 +45,109 @@ fn repo_reading(definition: PropertyDefinition) -> MockPropertiesRepo {
         .times(1)
         .return_once(move |_| Box::pin(async move { Ok(Some(definition)) }));
     repo
+}
+
+// Tasks have document access receipts; exercise their resolved storage type.
+const TASK: &str = "01970000-0000-7000-8000-00000000a001";
+const CONTACT: &str = "01970000-0000-7000-8000-00000000a002";
+
+fn repo_for_team_stage_target(entity_type: EntityType) -> MockPropertiesRepo {
+    let mut repo = repo_reading(team_stage());
+    if entity_type == EntityType::Task {
+        expect_task_storage(&mut repo, Uuid::parse_str(TASK).unwrap());
+    }
+    repo
+}
+
+#[tokio::test]
+async fn a_teams_single_select_deal_stage_can_be_set_and_cleared_on_tasks_and_contacts() {
+    for (entity_id, entity_type) in [(TASK, EntityType::Task), (CONTACT, EntityType::Contact)] {
+        for option_id in [Some(Uuid::from_u128(0x52)), None] {
+            let mut repo = repo_for_team_stage_target(entity_type);
+            if option_id.is_some() {
+                repo.expect_count_valid_property_options()
+                    .times(1)
+                    .returning(|_, _| Box::pin(async { Ok(1) }));
+            }
+            let expected_value = option_id.map(|id| PropertyValue::SelectOption(vec![id]));
+            repo.expect_upsert_entity_property()
+                .withf(move |id, kind, definition, value| {
+                    id == entity_id
+                        && *kind == entity_type
+                        && *definition == team_stage().id
+                        && *value == expected_value
+                })
+                .times(1)
+                .returning(|id, kind, definition, value| {
+                    let snapshot = entity_property_mutation(id, kind, definition, value);
+                    Box::pin(async move { Ok(snapshot) })
+                });
+            let events = RecordingEventBroker::default();
+            let service = service_with_event_broker(repo, events.clone());
+            let result = service
+                .set_entity_property(
+                    &edit_receipt(entity_id, entity_type),
+                    team_stage().id,
+                    option_id.map(|option_id| SetPropertyValue::SelectOption { option_id }),
+                )
+                .await
+                .unwrap();
+            assert_eq!(result.property.entity_type, entity_type);
+            assert_eq!(
+                result.value,
+                option_id.map(|id| PropertyValue::SelectOption(vec![id]))
+            );
+            assert_eq!(events.events().len(), 1);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_teams_single_select_deal_stage_uses_normal_option_validation_on_tasks_and_contacts() {
+    for (entity_id, entity_type) in [(TASK, EntityType::Task), (CONTACT, EntityType::Contact)] {
+        for operation in 0..3 {
+            // Only the single-entity bulk API resolves task storage before
+            // rejecting an invalid single-select delta.
+            let repo = if operation == 1 {
+                repo_for_team_stage_target(entity_type)
+            } else {
+                repo_reading(team_stage())
+            };
+            let events = RecordingEventBroker::default();
+            let service = service_with_event_broker(repo, events.clone());
+            let receipt = edit_receipt(entity_id, entity_type);
+            let option_id = Uuid::from_u128(0x52);
+            let error = match operation {
+                0 => service
+                    .add_entity_property_option(&receipt, team_stage().id, option_id)
+                    .await
+                    .unwrap_err(),
+                1 => service
+                    .bulk_update_entity_property_options(
+                        &receipt,
+                        vec![crate::domain::model::EntityPropertyOptionUpdate {
+                            property_definition_id: team_stage().id,
+                            add_option_ids: vec![option_id],
+                            remove_option_ids: vec![],
+                        }],
+                    )
+                    .await
+                    .unwrap_err(),
+                _ => service
+                    .bulk_update_entities_property_options(
+                        &[receipt],
+                        team_stage().id,
+                        vec![option_id],
+                        vec![],
+                    )
+                    .await
+                    .unwrap_err(),
+            };
+            assert!(matches!(error, PropertiesErr::Validation(message)
+                if message == "Option add/remove is only supported for multi-select properties"));
+            assert!(events.events().is_empty());
+        }
+    }
 }
 
 #[tokio::test]
@@ -339,6 +439,14 @@ async fn a_companys_properties_leave_out_its_deal_fields() {
     let mut stored: Vec<EntityPropertyInfo> = deal_definitions().iter().map(info).collect();
     stored.push(info(&region()));
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_copied_company_deal_properties().returning(|_| {
+        Box::pin(async {
+            Ok(deal_definitions()
+                .into_iter()
+                .map(|d| (Uuid::parse_str(COMPANY).unwrap(), d.id))
+                .collect())
+        })
+    });
     repo.expect_get_editable_property_definition_ids()
         .returning(|ids, _| {
             let ids = ids.to_vec();
@@ -364,6 +472,14 @@ async fn a_companys_properties_leave_out_its_deal_fields() {
 #[tokio::test]
 async fn reading_a_companys_stage_by_id_reads_nothing() {
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_copied_company_deal_properties().returning(|_| {
+        Box::pin(async {
+            Ok(deal_definitions()
+                .into_iter()
+                .map(|d| (Uuid::parse_str(COMPANY).unwrap(), d.id))
+                .collect())
+        })
+    });
     repo.expect_get_entity_property_value().times(0);
     repo.expect_get_entity_property_values().times(0);
     let service = service_with_event_broker(repo, RecordingEventBroker::default());
@@ -396,6 +512,10 @@ async fn definition_listings_leave_out_the_deal_fields() {
     let mut definitions = deal_definitions();
     definitions.push(region());
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_retired_company_deal_definitions()
+        .returning(|_| {
+            Box::pin(async { Ok(deal_definitions().into_iter().map(|d| d.id).collect()) })
+        });
     repo.expect_list_property_definitions()
         .times(1)
         .return_once(move |_, _, _| Box::pin(async move { Ok(definitions) }));
@@ -434,4 +554,57 @@ async fn a_teams_own_deal_stage_of_another_type_stays_readable() {
         .map(|property| property.property_definition_id)
         .collect();
     assert_eq!(ids, vec![team_text_deal_stage().id]);
+}
+
+#[tokio::test]
+async fn an_uncopied_company_owner_remains_readable() {
+    let definition = system_field(SystemPropertyKey::COMPANY_OWNER_UUID, DataType::Entity);
+    let stored = vec![info(&definition)];
+    let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_entity_properties()
+        .return_once(move |_, _, _| Box::pin(async move { Ok(stored) }));
+    let service = service_with_event_broker(repo, RecordingEventBroker::default());
+    let properties = service
+        .get_entity_properties(&view_receipt(COMPANY, EntityType::Company))
+        .await
+        .unwrap();
+    assert_eq!(properties.len(), 1);
+    assert_eq!(properties[0].property_definition_id, definition.id);
+}
+
+#[tokio::test]
+async fn a_teams_own_single_select_deal_stage_on_a_contact_remains_readable() {
+    let definition = team_stage();
+    let stored = vec![info(&definition)];
+    let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_editable_property_definition_ids()
+        .returning(|ids, _| {
+            let ids = ids.to_vec();
+            Box::pin(async move { Ok(ids) })
+        });
+    repo.expect_get_entity_properties()
+        .return_once(move |_, _, _| Box::pin(async move { Ok(stored) }));
+    let service = service_with_event_broker(repo, RecordingEventBroker::default());
+    let properties = service
+        .get_entity_properties(&view_receipt("contact-1", EntityType::Contact))
+        .await
+        .unwrap();
+    assert_eq!(properties.len(), 1);
+    assert_eq!(properties[0].property_definition_id, definition.id);
+}
+
+#[tokio::test]
+async fn definition_listings_keep_unrecorded_single_select_deal_stage() {
+    let mut repo = MockPropertiesRepo::new();
+    repo.expect_list_property_definitions()
+        .returning(|_, _, _| Box::pin(async { Ok(vec![team_stage()]) }));
+    let service = service_with_event_broker(repo, RecordingEventBroker::default());
+    for kind in [EntityType::Company, EntityType::Contact, EntityType::Task] {
+        let listed = service
+            .list_property_definitions(None, None, false, Some(kind))
+            .await
+            .unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].id, team_stage().id);
+    }
 }

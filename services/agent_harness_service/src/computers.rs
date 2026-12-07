@@ -36,7 +36,7 @@ use hosted_runtimes::outbound::docker_fleet::{DockerFleet, DockerFleetConfig};
 use hosted_runtimes::outbound::firecracker_fleet;
 use hosted_runtimes::outbound::host_fleets::{FirecrackerSettings, HostFleets};
 use hosted_runtimes::outbound::pg::{
-    PgComputerAgents, PgComputerRepo, PgEffectSignals, PgReleaseChannels,
+    PgComputerAgents, PgComputerRepo, PgEffectSignals, PgGuests, PgReleaseChannels,
 };
 use hosted_runtimes::outbound::runtime_release_catalog::S3RuntimeReleaseCatalog;
 use sqlx::PgPool;
@@ -95,6 +95,9 @@ const CLAUDE_SIGN_IN_TICK: Duration = Duration::from_secs(60);
 /// How often every awake computer's harnessd status is read, catching a
 /// sign-in or sign-out made on the computer itself.
 const CLAUDE_STATUS_TICK: Duration = Duration::from_secs(60);
+/// How often finished teammate guest commands past their retention are
+/// deleted; a computer adds a few hundred a day.
+const GUEST_COMMAND_RETENTION_TICK: Duration = Duration::from_secs(10 * 60);
 
 /// The harness service over the harness table, marking agent teammates'
 /// computers from the computer table.
@@ -547,6 +550,7 @@ enum Pass {
     ReleaseRollout,
     ClaudeSignIns,
     ClaudeStatus,
+    GuestCommandRetention,
 }
 
 impl Pass {
@@ -563,6 +567,7 @@ impl Pass {
             Self::ReleaseRollout => RELEASE_ROLLOUT_TICK,
             Self::ClaudeSignIns => CLAUDE_SIGN_IN_TICK,
             Self::ClaudeStatus => CLAUDE_STATUS_TICK,
+            Self::GuestCommandRetention => GUEST_COMMAND_RETENTION_TICK,
         }
     }
 }
@@ -588,12 +593,13 @@ pub fn spawn_loops<Ingress: notification::domain::service::NotificationIngress>(
     claude_sign_ins: ClaudeSignInWatch<Ingress>,
     rollouts: Rollouts,
     effect_signals: PgEffectSignals,
+    guest_commands: PgGuests,
     tracker: &TaskTracker,
     shutdown: CancellationToken,
 ) {
     let claude_sign_ins = Arc::new(claude_sign_ins);
-    let release_rollout = Arc::new(rollouts.release);
-    let image_convergence = Arc::new(rollouts.images);
+    let guest_commands = Arc::new(guest_commands);
+    let rollouts = Arc::new(rollouts);
     let passes = [
         Pass::Effects,
         Pass::Timers,
@@ -607,15 +613,16 @@ pub fn spawn_loops<Ingress: notification::domain::service::NotificationIngress>(
         Pass::ReleaseRollout,
         Pass::ClaudeSignIns,
         Pass::ClaudeStatus,
+        Pass::GuestCommandRetention,
     ];
     for pass in passes {
         tracker.spawn(run_pass(
             pass,
             Arc::clone(&operator),
             Arc::clone(&claude_sign_ins),
-            Arc::clone(&release_rollout),
-            Arc::clone(&image_convergence),
+            Arc::clone(&rollouts),
             effect_signals.clone(),
+            Arc::clone(&guest_commands),
             shutdown.clone(),
         ));
     }
@@ -625,9 +632,9 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
     pass: Pass,
     operator: Arc<Operator>,
     claude_sign_ins: Arc<ClaudeSignInWatch<Ingress>>,
-    release_rollout: Arc<Rollout>,
-    image_convergence: Arc<Convergence>,
+    rollouts: Arc<Rollouts>,
     effect_signals: PgEffectSignals,
+    guest_commands: Arc<PgGuests>,
     shutdown: CancellationToken,
 ) {
     let mut interval = tokio::time::interval(pass.tick());
@@ -650,7 +657,8 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
                 | Pass::Goldens
                 | Pass::ReleaseRollout
                 | Pass::ClaudeSignIns
-                | Pass::ClaudeStatus => std::future::pending().await,
+                | Pass::ClaudeStatus
+                | Pass::GuestCommandRetention => std::future::pending().await,
             }
         };
         tokio::select! {
@@ -697,7 +705,7 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
                     .map(|_| ())
                     .map_err(anyhow::Error::from),
                 Pass::ImageConvergence => shutdown
-                    .run_until_cancelled(image_convergence.pass())
+                    .run_until_cancelled(rollouts.images.pass())
                     .await
                     .transpose()
                     .map(|_| ())
@@ -712,7 +720,7 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
                 Pass::ReleaseRollout => shutdown
                     .run_until_cancelled(async {
                         let hosts = operator.driven_hosts().await?;
-                        release_rollout.pass(&hosts).await
+                        rollouts.release.pass(&hosts).await
                     })
                     .await
                     .transpose()
@@ -739,6 +747,12 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
                         claude_sign_ins.harnessd.refresh_each(&computers).await;
                         Ok::<_, hosted_runtimes::domain::service::ComputerError>(())
                     })
+                    .await
+                    .transpose()
+                    .map(|_| ())
+                    .map_err(anyhow::Error::from),
+                Pass::GuestCommandRetention => shutdown
+                    .run_until_cancelled(operator.prune_guest_commands(guest_commands.as_ref()))
                     .await
                     .transpose()
                     .map(|_| ())

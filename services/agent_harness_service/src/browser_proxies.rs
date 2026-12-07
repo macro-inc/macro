@@ -21,7 +21,7 @@ use team_agents::inbound::browser_network_router::{
 use team_agents::outbound::agent_addresses::AgentAddresses;
 use team_agents::outbound::hosted_runtimes_computers::HostedRuntimesComputers;
 use team_agents::outbound::http_proxy_prober::HttpProxyProber;
-use team_agents::outbound::kms_proxy_credentials::{AwsKmsCiphertexts, KmsProxyCredentials};
+use team_agents::outbound::kms_proxy_credentials::KmsProxyCredentials;
 use team_agents::outbound::pg_browser_proxies::PgBrowserProxyStore;
 use team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo;
 use tokio_util::sync::CancellationToken;
@@ -68,7 +68,7 @@ pub(crate) fn agent_computers(pool: &PgPool) -> AgentComputers {
 /// The pool over Postgres, KMS and Macro's own gateway checks.
 pub(crate) type BrowserProxies = BrowserProxyServiceImpl<
     PgBrowserProxyStore,
-    KmsProxyCredentials<AwsKmsCiphertexts>,
+    KmsProxyCredentials<macro_kms::AwsKms>,
     HttpProxyProber,
     PgTeamAgentsRepo,
     AgentComputers,
@@ -78,15 +78,12 @@ pub(crate) type BrowserProxies = BrowserProxyServiceImpl<
 /// The pool, with its sign-ins under `AGENT_BROWSER_PROXY_KMS_KEY_ID`.
 pub(crate) fn service(
     pool: &PgPool,
-    kms: aws_sdk_kms::Client,
+    kms: macro_kms::AwsKms,
     config: &Config,
 ) -> anyhow::Result<BrowserProxies> {
     Ok(BrowserProxyServiceImpl::new(
         PgBrowserProxyStore::new(pool.clone()),
-        KmsProxyCredentials::new(AwsKmsCiphertexts::new(
-            kms,
-            config.agent_browser_proxy_kms_key_id.as_ref().to_owned(),
-        )),
+        KmsProxyCredentials::new(kms, config.agent_browser_proxy_kms_key_id.as_ref().parse()?),
         HttpProxyProber::new()?,
         PgTeamAgentsRepo::new(pool.clone()),
         agent_computers(pool),

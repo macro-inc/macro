@@ -1,10 +1,13 @@
 //! `/anthropic/v1/*`: the Anthropic Messages API for agent sessions on Macro credits.
 //!
-//! A runtime (Claude Code on a Macro computer) points `ANTHROPIC_BASE_URL` here
-//! and sends its session's egress token as `ANTHROPIC_AUTH_TOKEN`. The request
-//! is forwarded unchanged with Macro's key; the response streams back
-//! unchanged while its `usage` is read and recorded against the session owner.
-//! Only sessions whose bot runs on a Macro computer are served.
+//! A runtime points its Anthropic base URL here and sends its session's egress
+//! token: Claude Code on a Macro computer as `ANTHROPIC_AUTH_TOKEN` (a bearer),
+//! opencode in a managed sandbox as its API key (`x-api-key`). The request is
+//! forwarded unchanged with Macro's key; the response streams back unchanged
+//! while its `usage` is read and recorded against the session owner. Only
+//! sessions whose bot runs on a Macro computer, and the sandboxed coder's
+//! sessions, are served: an external runtime holding a session token runs on
+//! its own provider account.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -50,9 +53,13 @@ enum GatewayModel {
     Opus48,
     Sonnet46,
     Opus55,
+    Opus5,
     Sonnet55,
     Sonnet5,
     Haiku45,
+    /// Haiku 4.5 by its undated alias, as the managed sandbox's opencode
+    /// names it.
+    Haiku45Alias,
     Fable51,
 }
 
@@ -60,9 +67,11 @@ const ALLOWED_MODELS: &[GatewayModel] = &[
     GatewayModel::Opus48,
     GatewayModel::Sonnet46,
     GatewayModel::Opus55,
+    GatewayModel::Opus5,
     GatewayModel::Sonnet55,
     GatewayModel::Sonnet5,
     GatewayModel::Haiku45,
+    GatewayModel::Haiku45Alias,
     GatewayModel::Fable51,
 ];
 
@@ -80,16 +89,18 @@ impl GatewayModel {
             Self::Opus48 => "claude-opus-4-8",
             Self::Sonnet46 => "claude-sonnet-4-6",
             Self::Opus55 => "claude-opus-5-5",
+            Self::Opus5 => "claude-opus-5",
             Self::Sonnet55 => "claude-sonnet-5-5",
             Self::Sonnet5 => "claude-sonnet-5",
             Self::Haiku45 => "claude-haiku-4-5-20251001",
+            Self::Haiku45Alias => "claude-haiku-4-5",
             Self::Fable51 => "claude-fable-5-1",
         }
     }
 
     fn pricing_id(self) -> &'static str {
         match self {
-            Self::Haiku45 => "claude-haiku-4-5",
+            Self::Haiku45 | Self::Haiku45Alias => "claude-haiku-4-5",
             _ => self.request_id(),
         }
     }
@@ -404,17 +415,22 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
             .owner_user()
             .map_err(|_| Rejection::permission("this session's owner cannot spend Macro credits"))?
             .clone();
-        // The computer is the gate: the rollout limits selling computers, not
-        // using them, so a teammate outside it, or anyone once it is off, still
-        // runs Claude on a team computer.
-        let computer = state
-            .computers
-            .computer_for(session.bot_id)
-            .await
-            .inspect_err(|error| tracing::warn!(error = ?error, "session computer lookup failed"))
-            .map_err(|_| Rejection::NOT_ON_A_COMPUTER)?
-            .ok_or(Rejection::NOT_ON_A_COMPUTER)?;
-        span.record("agent.computer.id", tracing::field::display(computer));
+        // The sandboxed coder runs in a sandbox Macro provisions, on Macro
+        // credits. Otherwise the computer is the gate: the rollout limits
+        // selling computers, not using them, so a teammate outside it, or
+        // anyone once it is off, still runs Claude on a team computer.
+        if !in_a_macro_sandbox(&session) {
+            let computer = state
+                .computers
+                .computer_for(session.bot_id)
+                .await
+                .inspect_err(
+                    |error| tracing::warn!(error = ?error, "session computer lookup failed"),
+                )
+                .map_err(|_| Rejection::NOT_ON_A_COMPUTER)?
+                .ok_or(Rejection::NOT_ON_A_COMPUTER)?;
+            span.record("agent.computer.id", tracing::field::display(computer));
+        }
         (owner, Some(session.id.as_uuid()))
     };
 
@@ -747,16 +763,29 @@ fn observe(
     parser.stopped()
 }
 
+/// The session whose egress token the request carries: as a bearer, or as
+/// `x-api-key` (what an Anthropic SDK sends its API key as).
 async fn authenticate<Sessions: AgentSessionRepo>(
     sessions: &Sessions,
     headers: &HeaderMap,
 ) -> Result<AgentSession, Rejection> {
-    let bearer = headers
-        .typed_get::<Authorization<Bearer>>()
-        .ok_or(Rejection::UNAUTHENTICATED)?;
-    authenticate_session(sessions, &SessionToken::new(bearer.token()).hash())
+    let bearer = headers.typed_get::<Authorization<Bearer>>();
+    let token = match &bearer {
+        Some(bearer) => bearer.token(),
+        None => headers
+            .get("x-api-key")
+            .and_then(|key| key.to_str().ok())
+            .ok_or(Rejection::UNAUTHENTICATED)?,
+    };
+    authenticate_session(sessions, &SessionToken::new(token).hash())
         .await
         .map_err(|_| Rejection::UNAUTHENTICATED)
+}
+
+/// Whether the session runs in a sandbox this deployment provisions.
+fn in_a_macro_sandbox(session: &AgentSession) -> bool {
+    agent_harness::domain::model::AgentKind::for_session(session.bot_id, &session.harness)
+        .is_ok_and(|kind| kind == agent_harness::domain::model::AgentKind::SandboxedCoder)
 }
 
 fn upstream_headers(caller: &HeaderMap, api_key: &HeaderValue) -> HeaderMap {
