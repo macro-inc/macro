@@ -13,8 +13,9 @@ key, and CA bundle via the existing Doppler sync.
    `pulumi stack init <stack>` on its first rollout. Install the dependencies
    with Bun and use Node.js for Pulumi. Set `signingPrincipalArn` to the
    authorized IAM role or user that will run this stack with
-   `pulumi config set signingPrincipalArn <iam-arn> --stack <stack>`. The
-   stack requires this value per environment. Use the same AWS credentials
+   `pulumi config set signingPrincipalArn <iam-arn> --stack <stack>`. Commit
+   the resulting `Pulumi.<stack>.yaml` before the first apply. The stack
+   requires this value per environment. Use the same AWS credentials
    for Pulumi and the Node SDK. The principal needs permission to manage
    the key and its policy and write the Doppler values. The key policy grants
    it `kms:GetPublicKey` and signing with `ECDSA_SHA_256`.
@@ -60,7 +61,7 @@ test by piping in fresh test credentials.
 
 ```sh
 bun infra/stacks/internal-pki/interop-fixture.ts |
-  cargo test -p macro_rpc --lib kms_provider_leaf_round_trip -- --ignored
+  cargo test -p macro_rpc --lib tls::test::kms_provider_leaf_round_trip -- --exact --ignored
 ```
 
 ## Follow-ups
