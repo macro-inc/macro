@@ -316,11 +316,15 @@ export class QueryObserver<
       // the subscription. A listener that throws then would skip the
       // assignment below and leave the operation running in the client after
       // this observer is gone, so hold the error until the subscription exists.
+      // A source that also ends inside `subscribe` must not complete the
+      // execution the held error fails.
       let subscribing = true;
       let synchronousFailure: { cause: unknown } | undefined;
       const subscription = pipe(
         currentExecution.source,
-        onEnd(() => this.onEnd(currentExecution, 'completed')),
+        onEnd(() => {
+          if (!synchronousFailure) this.onEnd(currentExecution, 'completed');
+        }),
         subscribe((nextResult) => {
           if (!subscribing) {
             this.handleResult(currentExecution, nextResult);
