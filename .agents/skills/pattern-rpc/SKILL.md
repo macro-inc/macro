@@ -114,7 +114,7 @@ It replaced the host's REST API in one cutover, with no REST fallback.
   maps that to `DeadlineExceeded` when the caller's own deadline has passed.
 - A connection lost after the request was sent is also `UNAVAILABLE`, so a
   retried call may run twice. Retry only idempotent calls.
-- `cargo shear` can't see generated code. List `prost-types` / `tonic-prost`
+- `cargo shear` can't see generated code. List `prost`, `prost-types` and `tonic-prost`
   under `[package.metadata.cargo-shear] ignored`, with a comment.
 - After any `Cargo.toml` change, run `cargo x deps`.
 - A new port needs both the NixOS firewall and the infra firewall. The infra
