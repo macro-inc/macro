@@ -45,3 +45,5 @@ config:
   # The callers (harness, DSS) keep their own Doppler values while old dev
   # Macro Connect serves them: write none into their projects.
   connector-service:writeCallerConfig: false
+  doppler:dopplerToken:
+    secure: AAABAFWkP1Be28xMk2txeVZF2lwyxs/tmsrhFqmXPZ1Y3KvalB9uV55sOJPmm5oKKla9W7/FMQGuWGglCPNgsAafOReq5PwNuXY0sFSjfxW8
