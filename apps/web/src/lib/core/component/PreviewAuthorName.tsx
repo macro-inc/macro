@@ -4,7 +4,7 @@ import { useBotProfile, useLiveBotSender } from '@queries/bots/profiles';
 import { queryReadyGate } from '@queries/gate';
 import {
   getBotDisplayName,
-  senderFromStorageId,
+  normalizeMessageSender,
 } from '@queries/messages/message-sender';
 import type { MessageContext } from '@queries/preview/types';
 import { useUserTeamsQuery } from '@queries/team/teams';
@@ -25,7 +25,7 @@ function asKind<K extends PreviewAuthorResolution['kind']>(
 
 function LiveBotMessageAuthor(props: { message: MessageContext }) {
   const sender = useLiveBotSender(
-    () => props.message.sender ?? senderFromStorageId(props.message.sender_id)
+    () => normalizeMessageSender(props.message).sender
   );
   return <>{getBotDisplayName(props.message.sender_id, sender()) ?? 'Bot'}</>;
 }

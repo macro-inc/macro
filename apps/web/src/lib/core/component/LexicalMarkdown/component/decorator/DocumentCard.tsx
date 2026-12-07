@@ -594,6 +594,9 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
     blockName: string;
     blockParams: DocumentCardDecoratorProps['blockParams'];
   }) => {
+    const hasDescription = createMemo(() =>
+      Boolean(props.item.owner || props.item.updatedAt)
+    );
     return (
       <CardHeaderRow
         icon={
@@ -639,7 +642,7 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
           </BlockLink>
         }
         description={
-          props.item.owner || props.item.updatedAt ? (
+          hasDescription() ? (
             <>
               <Show when={props.item.owner}>
                 {(owner) => <PreviewAuthorName owner={owner()} />}

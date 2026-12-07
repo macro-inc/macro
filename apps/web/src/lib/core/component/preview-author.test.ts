@@ -61,6 +61,18 @@ describe('resolvePreviewAuthor', () => {
       kind: 'text',
       text: 'Claude Code',
     });
+
+    const unnormalized = messageContext({
+      sender: undefined,
+      triggered_via: 'Claude Code',
+    });
+
+    expect(
+      resolvePreviewAuthor({ messageContext: unnormalized }, resolveUser)
+    ).toEqual({
+      kind: 'text',
+      text: 'Claude Code',
+    });
   });
 
   it('resolves first-party bot messages and owners directly without a profile query', () => {
@@ -112,12 +124,25 @@ describe('resolvePreviewAuthor', () => {
           messageContext: messageContext({
             sender_id: 'guest|visitor-1',
             sender: undefined,
-            guest_name: 'Sam',
+            guest_name: '  Sam  ',
           }),
         },
         resolveUser
       )
     ).toEqual({ kind: 'text', text: 'Sam (Guest)' });
+
+    expect(
+      resolvePreviewAuthor(
+        {
+          messageContext: messageContext({
+            sender_id: 'guest|visitor-1',
+            sender: undefined,
+            guest_name: '   ',
+          }),
+        },
+        resolveUser
+      )
+    ).toEqual({ kind: 'text', text: 'Guest' });
 
     expect(
       resolvePreviewAuthor(

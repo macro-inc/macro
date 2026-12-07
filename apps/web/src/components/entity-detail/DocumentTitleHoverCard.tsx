@@ -47,14 +47,14 @@ function DocumentTitleDetails(props: DocumentTitleProps) {
       role="group"
       aria-label={`Details for ${props.name}`}
     >
-      <div class="flex min-w-0 items-center gap-2.5 pb-3 text-xs">
+      <div class="flex min-h-6 min-w-0 items-center pb-3 text-xs">
         <Show when={ownerId()} fallback="Not available">
           {(owner) => (
             <OwnerLabel
               ownerId={owner()}
               suppressClick
               showTooltip={false}
-              iconClass="size-6"
+              iconSize="md"
             />
           )}
         </Show>
