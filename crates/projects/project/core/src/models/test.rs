@@ -41,3 +41,20 @@ fn create_request_deserializes_camel_case() {
     );
     assert_eq!(request.share_with_team, Some(true));
 }
+
+#[test]
+fn update_request_distinguishes_omitted_null_and_set_parent_folder() {
+    let omitted: UpdateInitiativeRequest = serde_json::from_value(serde_json::json!({})).unwrap();
+    assert_eq!(omitted.parent_folder_id, None);
+
+    let cleared: UpdateInitiativeRequest =
+        serde_json::from_value(serde_json::json!({ "parentFolderId": null })).unwrap();
+    assert_eq!(cleared.parent_folder_id, Some(None));
+
+    let folder_id = Uuid::now_v7();
+    let moved: UpdateInitiativeRequest = serde_json::from_value(serde_json::json!({
+        "parentFolderId": folder_id.to_string()
+    }))
+    .unwrap();
+    assert_eq!(moved.parent_folder_id, Some(Some(folder_id)));
+}
