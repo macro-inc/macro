@@ -21,7 +21,7 @@ use crate::exec::{ExecRequest, Frame, FrameError};
 mod moves;
 use crate::{
     Action, Computer, ComputerId, CreateComputer, ErrorCode, ErrorResponse, GoldenImage, GoldenKey,
-    HostInfo, HostLimits, ReplaceSystemDisk, SetEnrollment, StageImage, StagedImage,
+    GoldenUsage, HostInfo, HostLimits, ReplaceSystemDisk, SetEnrollment, StageImage, StagedImage,
 };
 
 /// Where the agent is and how to authenticate to it.
@@ -230,6 +230,25 @@ impl HostClient {
     pub async fn build_golden(&self, key: &GoldenKey) -> Result<GoldenImage, ClientError> {
         self.json(Method::POST, "/v1/goldens", "/v1/goldens", Some(key))
             .await
+    }
+
+    /// Every golden and what depends on it.
+    pub async fn golden_usage(&self) -> Result<Vec<GoldenUsage>, ClientError> {
+        self.json(
+            Method::GET,
+            "/v1/goldens/usage",
+            "/v1/goldens/usage",
+            NO_BODY,
+        )
+        .await
+    }
+
+    /// Delete a golden; absent is fine. Refused with
+    /// [`ErrorCode::GoldenInUse`] while anything depends on it.
+    pub async fn delete_golden(&self, key: &GoldenKey) -> Result<(), ClientError> {
+        self.call(Method::DELETE, "/v1/goldens", "/v1/goldens", Some(key))
+            .await
+            .map(drop)
     }
 
     /// Every computer.

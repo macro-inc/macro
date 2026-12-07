@@ -397,3 +397,60 @@ test('Enter on a Customers control does what a click does, not open the highligh
   await press(page.getByRole('button', { name: 'Merge', exact: true }));
   await expect(page.getByTestId('merge-open')).toHaveText('true');
 });
+
+test('phone People view swaps the floating pill to Contact without duplicating an inline New contact button', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'phone', 'Phone-only floating create bar');
+  let status = 503;
+  await page.route('**/fixture-authority', (route) =>
+    route.fulfill({
+      status,
+      headers:
+        status === 200
+          ? {
+              'x-macro-crm-access':
+                '00000000-0000-7000-8000-000000000001:allowed',
+            }
+          : {},
+      body: '{}',
+    })
+  );
+  await openFixture(page, '/');
+  const accessory = page.locator('[data-float-region="accessory"]');
+
+  // Errored access suppresses the floating slot so no + Company bleeds over the retry view.
+  await expect(
+    page.getByRole('button', { name: 'Try again', exact: true })
+  ).toBeVisible();
+  await expect(accessory.getByRole('button')).toHaveCount(0);
+  await expect(accessory).toBeHidden();
+
+  status = 200;
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(
+    accessory.getByRole('button', { name: 'New company', exact: true })
+  ).toHaveText('Company');
+
+  const nav = page.getByRole('navigation', { name: 'CRM views' });
+  await nav.getByRole('button', { name: 'People', exact: true }).click();
+  const contactPill = accessory.getByRole('button', {
+    name: 'New contact',
+    exact: true,
+  });
+  await expect(contactPill).toHaveText('Contact');
+  await expect(
+    accessory.getByRole('button', { name: 'New company', exact: true })
+  ).toHaveCount(0);
+  // Only the floating pill carries "New contact" — no duplicate inline header button.
+  await expect(
+    page.getByRole('button', { name: 'New contact', exact: true })
+  ).toHaveCount(1);
+  await contactPill.click();
+  await expect(page.getByTestId('created-records')).toHaveText('["contact"]');
+
+  // Opening a record detail on narrow phone suppresses the fallback slot when the record adds no accessory.
+  await page.getByRole('button', { name: 'Open record route' }).click();
+  await expect(accessory.getByRole('button')).toHaveCount(0);
+  await expect(accessory).toBeHidden();
+});
