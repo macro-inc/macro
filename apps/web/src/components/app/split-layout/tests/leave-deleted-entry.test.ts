@@ -181,3 +181,34 @@ describe('leaving a deleted document', () => {
     expect(app.history(beside)).toEqual([`drive-document:${other}`]);
   });
 });
+
+describe('leaving a deleted task', () => {
+  it('returns to the Tasks list it was opened from, out of reach of Back and Forward', async () => {
+    const app = openApp('/tasks', '/tasks');
+    await app.open(`/tasks/${deleted}`);
+
+    await app.leave(deleted);
+
+    expect(app.history()).toEqual(['view-tasks']);
+    expect(await app.traverse('back')).toEqual(['view-tasks']);
+    expect(await app.traverse('forward')).toEqual(['view-tasks']);
+  });
+
+  it('closes the split a task opened in from the Tasks list, leaving the list beside it', async () => {
+    const app = openApp('/tasks', '/tasks');
+    const beside = await app.openBeside(`/drive/task/${deleted}`);
+
+    await app.leave(deleted, beside);
+
+    expect(app.shown()).toEqual(['view-tasks']);
+    expect(await app.traverse('back')).toEqual(['view-tasks']);
+  });
+
+  it('opens the Tasks list in a lone split nothing came before', async () => {
+    const app = openApp(`/task/${deleted}`, '/tasks');
+
+    await app.leave(deleted);
+
+    expect(app.history()).toEqual(['view-tasks']);
+  });
+});
