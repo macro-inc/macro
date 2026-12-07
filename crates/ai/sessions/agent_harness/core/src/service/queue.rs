@@ -57,7 +57,7 @@ pub(super) trait ErasedForwarder: Send + Sync + 'static {
         session: AgentSessionId,
         command: HarnessCommand,
         target: crate::ports::CommandTarget,
-    ) -> std::pin::Pin<Box<dyn Future<Output = Result<CommandOutcome>> + Send + 'a>>;
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<crate::ports::Forwarded>> + Send + 'a>>;
 }
 
 impl<F: CommandForwarder> ErasedForwarder for F {
@@ -66,7 +66,7 @@ impl<F: CommandForwarder> ErasedForwarder for F {
         session: AgentSessionId,
         command: HarnessCommand,
         target: crate::ports::CommandTarget,
-    ) -> std::pin::Pin<Box<dyn Future<Output = Result<CommandOutcome>> + Send + 'a>> {
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<crate::ports::Forwarded>> + Send + 'a>> {
         Box::pin(CommandForwarder::forward(self, session, command, target))
     }
 }
@@ -249,7 +249,9 @@ where
 {
     /// Execute where the session's live actor is: locally when nobody (or
     /// this replica) manages it, on the managing peer otherwise, and nowhere
-    /// at all when this replica is draining.
+    /// at all when this replica is draining. An external session nobody
+    /// manages goes to the replica holding its runtime's connection, and
+    /// runs here when no replica claims it (see [`Self::execute_unclaimed`]).
     /// The routing decision is recorded on the span, not only logged: which of
     /// the lease's answers came back, which peer it named, and whether the
     /// command left this process. Those are the fields you group by when a
@@ -262,6 +264,7 @@ where
             agent.session.management = tracing::field::Empty,
             agent.session.manager_replica = tracing::field::Empty,
             agent.command.forwarded = tracing::field::Empty,
+            agent.command.forward_claimed = tracing::field::Empty,
         )
     )]
     pub(super) async fn route_then_execute(
@@ -287,46 +290,31 @@ where
             }
             SessionManagement::Unmanaged => {
                 span.record("agent.session.management", "unmanaged");
-                span.record("agent.command.forwarded", false);
-                // A new conversation has a reserved id but no session row yet. External
-                // personas still route to the replica holding their connection;
-                // an existing session uses its pinned harness configuration.
-                let (bot_id, kind) = match self.sessions.get_session(session_id).await {
-                    Ok(session) => (
-                        session.bot_id,
-                        AgentKind::for_session(session.bot_id, &session.harness)?,
-                    ),
-                    Err(AgentSessionError::NotFound(_)) => match &command {
-                        HarnessCommand::ConversationMessage(open) => {
-                            (open.bot_id, open.runtime.kind)
-                        }
-                        _ => return Err(AgentSessionError::NotFound(session_id).into()),
-                    },
-                    Err(error) => return Err(error.into()),
-                };
-                if kind != AgentKind::External {
-                    return self.execute(session_id, command).await;
-                }
-                let Some(harness) = self
-                    .runtimes
-                    .bound_harness(bot_id)
-                    .await
-                    .map_err(AgentSessionError::Unknown)?
-                else {
+                let Some(harness) = self.remote_harness(session_id, &command).await? else {
+                    span.record("agent.command.forwarded", false);
                     return self.execute(session_id, command).await;
                 };
-                if self.runtimes.is_connected(harness) {
-                    return self.execute(session_id, command).await;
-                }
                 span.record("agent.command.forwarded", true);
-                return self
+                // Kept to run here if no replica claims the original.
+                let fallback = command.clone();
+                let forwarded = self
                     .forwarder
                     .forward(
                         session_id,
                         command,
                         crate::ports::CommandTarget::Harness(harness),
                     )
-                    .await;
+                    .await?;
+                span.record(
+                    "agent.command.forward_claimed",
+                    forwarded == crate::ports::Forwarded::Accepted,
+                );
+                return match forwarded {
+                    crate::ports::Forwarded::Accepted => Ok(CommandOutcome::Completed),
+                    crate::ports::Forwarded::Unclaimed => {
+                        self.execute_unclaimed(session_id, fallback).await
+                    }
+                };
             }
             SessionManagement::Ours => {
                 span.record("agent.session.management", "ours");
@@ -342,13 +330,99 @@ where
         );
         span.record("agent.command.forwarded", true);
         tracing::info!(%session_id, peer = %manager.replica, "forwarding an agent session command");
-        self.forwarder
+        let forwarded = self
+            .forwarder
             .forward(
                 session_id,
                 command,
                 crate::ports::CommandTarget::Replica(manager.replica),
             )
+            .await?;
+        span.record(
+            "agent.command.forward_claimed",
+            forwarded == crate::ports::Forwarded::Accepted,
+        );
+        match forwarded {
+            crate::ports::Forwarded::Accepted => Ok(CommandOutcome::Completed),
+            // A replica target is never claimed; a forwarder answering so
+            // is broken, and the command did not run anywhere.
+            crate::ports::Forwarded::Unclaimed => Err(HarnessError::Disconnected(session_id)),
+        }
+    }
+
+    /// The harness holding an unmanaged external session's runtime on
+    /// another replica, if the command should go there: `None` runs it here,
+    /// because the session is not external, its bot has no harness bound, or
+    /// this replica holds that harness.
+    async fn remote_harness(
+        &self,
+        session_id: AgentSessionId,
+        command: &HarnessCommand,
+    ) -> Result<Option<harness_id::HarnessId>> {
+        // A new conversation has a reserved id but no session row yet. External
+        // personas still route to the replica holding their connection;
+        // an existing session uses its pinned harness configuration.
+        let (bot_id, kind) = match self.sessions.get_session(session_id).await {
+            Ok(session) => (
+                session.bot_id,
+                AgentKind::for_session(session.bot_id, &session.harness)?,
+            ),
+            Err(AgentSessionError::NotFound(_)) => match command {
+                HarnessCommand::ConversationMessage(open) => (open.bot_id, open.runtime.kind),
+                _ => return Err(AgentSessionError::NotFound(session_id).into()),
+            },
+            Err(error) => return Err(error.into()),
+        };
+        if kind != AgentKind::External {
+            return Ok(None);
+        }
+        let Some(harness) = self
+            .runtimes
+            .bound_harness(bot_id)
             .await
+            .map_err(AgentSessionError::Unknown)?
+        else {
+            return Ok(None);
+        };
+        Ok((!self.runtimes.is_connected(harness)).then_some(harness))
+    }
+
+    /// Run a command no replica claimed: its session's runtime is connected
+    /// nowhere. Running it here is what keeps it: a prompt lands in the
+    /// durable queue, which the runtime's next dial dispatches
+    /// (`dial_reattach` restores any session with a waiting queue), and is
+    /// answered as queued, not as an error, once delivery finds no runtime.
+    ///
+    /// This replica's copy of the session's queue is dropped first: it may
+    /// be left from an earlier fallback and miss what another replica has
+    /// since dispatched, and persisting it would bring those prompts back.
+    async fn execute_unclaimed(
+        &self,
+        session_id: AgentSessionId,
+        command: HarnessCommand,
+    ) -> Result<CommandOutcome> {
+        tracing::info!(%session_id, "no replica holds the session's runtime; running the command here");
+        let queued_action = match &command {
+            HarnessCommand::Deliver(deliver) if deliver.action.occupies_turn() => Some(deliver.id),
+            _ => None,
+        };
+        if !self.busy.is_pending(session_id) {
+            self.forget_queue(session_id);
+        }
+        match self.execute(session_id, command).await {
+            Err(error)
+                if is_runtime_disconnected(&error)
+                    && queued_action
+                        .is_some_and(|action_id| self.queues.contains(session_id, action_id)) =>
+            {
+                tracing::info!(
+                    %session_id,
+                    "prompt queued until the session's runtime connects"
+                );
+                Ok(CommandOutcome::Queued)
+            }
+            result => result,
+        }
     }
 
     /// Run one command; see [`Self::execute_unboxed`].
@@ -1893,6 +1967,14 @@ pub(super) fn queue_result<T>(
             QueueError::Full => AgentSessionError::ControlQueueFull(session_id),
         })
     })
+}
+
+/// Whether `error` says no runtime is connected to take the command.
+fn is_runtime_disconnected(error: &HarnessError) -> bool {
+    matches!(
+        error,
+        HarnessError::Disconnected(_) | HarnessError::Session(AgentSessionError::Disconnected(_))
+    )
 }
 
 /// Whether a conversation message that failed to execute stays queued for

@@ -459,6 +459,53 @@ async fn a_redial_delivers_the_prompt_queued_behind_the_turn_the_drop_interrupte
     );
 }
 
+/// No replica holds the runtime, so nobody claims the forwarded prompt: it
+/// runs here instead of being dropped, waits in the durable queue, is
+/// answered as queued, and reaches the runtime when it dials in again.
+#[tokio::test]
+async fn a_prompt_no_replica_can_deliver_waits_for_the_runtimes_dial() {
+    let (service, repo, _containers, _announcer, runtimes) = harness();
+    let bot_id = BotId::new_from_uuid(macro_uuid::generate_uuid_v7());
+    let session = native_session(&service, &repo, bot_id).await;
+
+    let outcome = prompt(&service, session, "pick up the new task")
+        .await
+        .expect("a prompt for a runtime that is away is accepted");
+    assert!(matches!(outcome, CommandOutcome::Queued));
+    assert_eq!(
+        repo.list_queued_actions(session).await.unwrap().len(),
+        1,
+        "the prompt waits in the durable queue"
+    );
+
+    let runtime = ContainerMock::default();
+    runtimes.attach(harness_for_bot(bot_id), runtime.clone());
+    let drive = async {
+        initializes_loading(&runtime).await;
+        let agent = runtime.agent();
+        agent.wait_for_requests(2).await;
+        agent.loads_session(LoadSessionResponse::new());
+    };
+    let (report, ()) = tokio::join!(
+        service.reattach_live_sessions(
+            harness_for_bot(bot_id),
+            vec![ListedSession {
+                id: SessionId::new(session.to_string()),
+                updated_at: None,
+            }],
+            tracing::Span::none(),
+        ),
+        drive
+    );
+
+    assert_eq!(report.required, 1, "{report:?}");
+    assert_eq!(
+        prompts(&runtime.agent()),
+        [vec![ContentBlock::from("pick up the new task")]]
+    );
+    assert!(repo.list_queued_actions(session).await.unwrap().is_empty());
+}
+
 #[tokio::test]
 async fn a_redial_restores_recent_sessions_and_leaves_idle_ones_to_their_next_prompt() {
     let (service, repo, _containers, _announcer, runtimes) = harness();

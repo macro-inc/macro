@@ -2792,21 +2792,15 @@ async fn a_disconnected_external_session_never_gets_a_sandbox() {
         .await
         .expect("open");
 
-    // No runtime ever dialed in, so a follow-up prompt has nowhere to go -
-    // and must NOT fall into the managed resume path and boot a sandbox for
-    // an operator-hosted bot.
-    let error = service
+    // No runtime ever dialed in, so a follow-up prompt waits for one - and
+    // must NOT fall into the managed resume path and boot a sandbox for an
+    // operator-hosted bot.
+    let outcome = service
         .execute(session.id, HarnessCommand::Deliver(forward_message("more")))
         .await
-        .expect_err("nothing is attached");
+        .expect("the prompt waits for the runtime");
 
-    assert!(
-        matches!(
-            error,
-            HarnessError::Disconnected(id) if id == session.id,
-        ),
-        "got {error:?}"
-    );
+    assert_eq!(outcome, CommandOutcome::Queued);
     assert_eq!(containers.spawned(), 0);
     assert_eq!(containers.resumed(), 0);
 }
@@ -3225,9 +3219,9 @@ impl crate::ports::CommandForwarder for RecordingForwarder {
         session: AgentSessionId,
         _command: HarnessCommand,
         target: crate::ports::CommandTarget,
-    ) -> crate::error::Result<CommandOutcome> {
+    ) -> crate::error::Result<crate::ports::Forwarded> {
         self.calls.lock().unwrap().push((target, session));
-        Ok(CommandOutcome::Completed)
+        Ok(crate::ports::Forwarded::Accepted)
     }
 }
 

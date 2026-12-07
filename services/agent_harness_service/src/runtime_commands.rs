@@ -488,31 +488,23 @@ where
                 let session = request.session();
                 let selected = match request.target() {
                     RuntimeCommandTarget::Replica(target) => target == replica.as_uuid(),
+                    // The sender waits for the claim and runs the command
+                    // itself when no replica holding the harness makes one.
                     RuntimeCommandTarget::Harness(harness) if connected(harness) => {
-                        let mut connection = match redis.get_multiplexed_async_connection().await {
-                            Ok(connection) => connection,
+                        match request.claim(&redis, replica).await {
+                            Ok(claimed) => claimed,
                             Err(error) => {
-                                tracing::error!(error = ?error, "failed to claim a harness command");
+                                tracing::error!(error = ?error, %request_id, "failed to claim a harness command");
                                 return;
                             }
-                        };
-                        connection
-                            .set_options::<_, _, Option<String>>(
-                                format!("agent-harness.runtime-command.claim.{request_id}"),
-                                replica.as_uuid().to_string(),
-                                SetOptions::default()
-                                    .conditional_set(ExistenceCheck::NX)
-                                    .with_expiration(SetExpiry::EX(120)),
-                            )
-                            .await
-                            .is_ok_and(|result| result.is_some())
+                        }
                     }
                     RuntimeCommandTarget::Harness(_) => false,
                 };
                 if selected {
-                    // The forwarding replica answered its caller the moment it
-                    // published, so this is the only record that the command
-                    // arrived anywhere and what became of it. Logged on
+                    // The forwarding replica answered its caller once the
+                    // command was published (or, for a harness, claimed), so
+                    // this is the only record of what became of it. Logged on
                     // success too: a session whose queue never drains is
                     // debugged by asking whether its commands reached the
                     // replica that manages it.

@@ -17,9 +17,9 @@ use macro_user_id::user_id::MacroUserIdStr;
 
 use super::error::{HarnessError, Result};
 use super::model::{
-    AgentKind, AgentRuntimeConfig, AnnouncedMessage, CommandOutcome, DeclinedMention,
-    HarnessCommand, ProvisionedEgress, ReachableRepository, ResolvedReply, SandboxEgress,
-    SessionAnnouncement, SessionBlocker, SpawnContainer, ToolApprovalChange,
+    AgentKind, AgentRuntimeConfig, AnnouncedMessage, DeclinedMention, HarnessCommand,
+    ProvisionedEgress, ReachableRepository, ResolvedReply, SandboxEgress, SessionAnnouncement,
+    SessionBlocker, SpawnContainer, ToolApprovalChange,
 };
 use super::notifications::PlannedNotification;
 use super::sandbox::SandboxResizeEffect;
@@ -64,20 +64,34 @@ pub trait RepositoryBranches: Send + Sync + 'static {
     ) -> Result<Vec<String>>;
 }
 
+/// What became of a command handed to [`CommandForwarder::forward`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Forwarded {
+    /// The target took the command and runs it; its own outcome is not
+    /// reported back.
+    Accepted,
+    /// No replica holds the target harness, and none ever will run this
+    /// command: running it is the sender's job.
+    Unclaimed,
+}
+
 /// Forwards commands to the replica currently responsible for execution.
 pub trait CommandForwarder: Send + Sync + 'static {
-    /// Run `command` at `target`.
+    /// Run `command` at `target`. A [`CommandTarget::Harness`] command that
+    /// no replica claims answers [`Forwarded::Unclaimed`], never
+    /// [`Forwarded::Accepted`].
     fn forward(
         &self,
         session: AgentSessionId,
         command: HarnessCommand,
         target: CommandTarget,
-    ) -> impl Future<Output = Result<CommandOutcome>> + Send;
+    ) -> impl Future<Output = Result<Forwarded>> + Send;
 }
 
 /// A forwarder for deployments with exactly one replica, where a live peer
-/// cannot exist: being asked to forward is itself the error, loudly, rather
-/// than a silent local fallback that would mask a mis-wiring.
+/// cannot exist: being asked to forward to a replica is itself the error,
+/// loudly, rather than a silent local fallback that would mask a
+/// mis-wiring. A harness this replica does not hold is held by no one.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoPeers;
 
@@ -86,9 +100,12 @@ impl CommandForwarder for NoPeers {
         &self,
         session: AgentSessionId,
         _command: HarnessCommand,
-        _target: CommandTarget,
-    ) -> Result<CommandOutcome> {
-        Err(HarnessError::Disconnected(session))
+        target: CommandTarget,
+    ) -> Result<Forwarded> {
+        match target {
+            CommandTarget::Replica(_) => Err(HarnessError::Disconnected(session)),
+            CommandTarget::Harness(_) => Ok(Forwarded::Unclaimed),
+        }
     }
 }
 

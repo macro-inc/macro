@@ -1,4 +1,5 @@
 use super::*;
+use agent_harness_core::ports::Forwarded;
 use agent_harness_outbound::forward::RedisCommandForwarder;
 use agent_session_core::model::AgentSessionId;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -103,7 +104,7 @@ async fn a_command_executes_on_exactly_one_responsible_replica() {
         .await
         .unwrap();
 
-    assert_eq!(outcome, CommandOutcome::Completed);
+    assert_eq!(outcome, Forwarded::Accepted);
     wait_for_calls(&peer_harness, 1).await;
     assert_eq!(origin_harness.calls.load(Ordering::SeqCst), 0);
     origin_consumer.abort();
@@ -136,13 +137,15 @@ async fn a_responsible_replicas_error_does_not_fail_the_publish() {
         .await
         .expect("the command publishes");
 
-    assert_eq!(outcome, CommandOutcome::Completed);
+    assert_eq!(outcome, Forwarded::Accepted);
     wait_for_calls(&harness, 1).await;
     consumer.abort();
 }
 
+/// Nobody holds the harness, so nobody runs the command: the sender hears
+/// that, and runs it itself, instead of answering as if it were sent.
 #[tokio::test]
-async fn publishing_without_an_owner_still_succeeds() {
+async fn a_harness_command_no_replica_holds_is_unclaimed() {
     let redis = redis_client();
     let harness = harness(false);
     let (ready_tx, mut readiness) = tokio::sync::watch::channel(false);
@@ -167,7 +170,7 @@ async fn publishing_without_an_owner_still_succeeds() {
         .await
         .expect("the command publishes");
 
-    assert_eq!(outcome, CommandOutcome::Completed);
+    assert_eq!(outcome, Forwarded::Unclaimed);
     assert_eq!(harness.calls.load(Ordering::SeqCst), 0);
     consumer.abort();
 }
@@ -201,7 +204,7 @@ async fn overlapping_harness_connections_execute_once() {
     ready(&mut first_readiness).await;
     ready(&mut second_readiness).await;
 
-    RedisCommandForwarder::new(redis)
+    let outcome = RedisCommandForwarder::new(redis)
         .forward(
             AgentSessionId::TEST_A,
             HarnessCommand::Delete,
@@ -210,6 +213,7 @@ async fn overlapping_harness_connections_execute_once() {
         .await
         .unwrap();
 
+    assert_eq!(outcome, Forwarded::Accepted);
     tokio::time::timeout(std::time::Duration::from_secs(2), async {
         while first.calls.load(Ordering::SeqCst) + second.calls.load(Ordering::SeqCst) != 1 {
             tokio::task::yield_now().await;

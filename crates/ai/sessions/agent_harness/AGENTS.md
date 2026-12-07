@@ -33,6 +33,8 @@ credentials → `crates/ai/teammates/agent_egress`; ACP wire protocol →
   that might be held fails to dispatch.
 - Idle release of an in-process session uses `release_session`, never
   `close_session`: no disconnect frame, lifecycle event or webhook.
+- A harness-targeted forward that no replica claims runs on the sender (its
+  prompt then waits in the durable queue); never answer it as delivered.
 - A new message to runtimes goes only to those that list it in the
   `x-macro-runtime-accepts` dial header (`RuntimeAccepts`).
 - Owner-caused wakes (`domain/owner_wakes.rs`: `app.connected`, `review.decided`,
