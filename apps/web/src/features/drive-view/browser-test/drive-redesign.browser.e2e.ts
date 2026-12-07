@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const FIXTURE_URL = '/src/features/drive-view/browser-test/drive-redesign.html';
 
@@ -10,6 +10,49 @@ test.beforeEach(async ({ page }) => {
     window.localStorage.clear();
   });
 });
+
+/** What a Back control looks like at rest and under the pointer. */
+async function backControlStyle(page: Page, button: Locator) {
+  const read = () =>
+    button.evaluate((el) => {
+      const style = getComputedStyle(el);
+      const icon = el.querySelector('svg');
+      const iconStyle = icon ? getComputedStyle(icon) : undefined;
+      return {
+        width: style.width,
+        height: style.height,
+        padding: style.padding,
+        borderRadius: style.borderRadius,
+        borderWidth: style.borderWidth,
+        color: style.color,
+        background: `${style.backgroundColor} ${style.backgroundImage}`,
+        boxShadow: style.boxShadow,
+        icon: icon?.innerHTML,
+        iconWidth: iconStyle?.width,
+        iconHeight: iconStyle?.height,
+        iconPointerEvents: iconStyle?.pointerEvents,
+      };
+    });
+  await page.mouse.move(1, 1);
+  await page.waitForTimeout(250);
+  const rest = await read();
+  await button.hover();
+  await page.waitForTimeout(250);
+  const hovered = await read();
+  await page.mouse.move(1, 1);
+  return {
+    rest,
+    hover: {
+      color: hovered.color,
+      background: hovered.background,
+    },
+  };
+}
+
+const shareCalls = (page: Page) =>
+  page.evaluate(() => window.driveShareCalls ?? []);
+const copyLinkCalls = (page: Page) =>
+  page.evaluate(() => window.driveCopyLinkCalls ?? []);
 
 test('desktop My Drive unifies folders and files, supports inline expand, Grid, and long filename truncation', async ({
   page,
@@ -1186,6 +1229,290 @@ test('desktop Shared with me keeps a section whose read failed, with its own Try
   await expect(directSection.getByRole('alert')).toHaveCount(0);
 });
 
+test('desktop folder header: Back goes up one level with the shell Back control, and Share shares the open folder', async ({
+  page,
+  context,
+}) => {
+  // Share's dialog warms its roster on hover; no service is reachable here.
+  await page.route('https://**', (route) => route.abort());
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${FIXTURE_URL}?signedIn&backReference`);
+  const row = (id: string) => page.locator(`[data-drive-row-id="${id}"]`);
+  const share = page.getByRole('button', { name: 'Share', exact: true });
+  const copyLink = page.getByRole('button', { name: 'Copy Share Link' });
+  const crumbs = page.getByRole('navigation', { name: 'Folders' });
+
+  // My Drive itself has no folder to share or level to go up from.
+  await expect(row('folder-product')).toBeVisible({ timeout: 15_000 });
+  await expect(share).toHaveCount(0);
+  await expect(crumbs).toHaveCount(0);
+
+  // Depth 1: Back returns to My Drive, and looks like the shell's Back.
+  await row('folder-product').click();
+  const upToMyDrive = crumbs.getByRole('button', { name: 'Up to My Drive' });
+  await expect(upToMyDrive).toBeVisible();
+  await expect(share).toBeVisible();
+  await expect(share).toContainText('Share');
+  const reference = page
+    .getByTestId('split-back-reference')
+    .getByRole('button');
+  expect(await backControlStyle(page, upToMyDrive)).toEqual(
+    await backControlStyle(page, reference)
+  );
+
+  // Share and Copy Share Link act on the open folder.
+  await share.hover();
+  await expect(page.getByRole('tooltip')).toHaveText('Share folder');
+  await share.click();
+  expect(await shareCalls(page)).toEqual([['folder-product']]);
+  await copyLink.click();
+  await expect(copyLink.locator('[data-copy-feedback]')).toHaveCount(1);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
+    /\/app\/project\/folder-product$/
+  );
+
+  // Depth 2: Back returns to the parent folder, not to My Drive. Each
+  // folder gets its own Copy button, so Product's check stays behind
+  // however soon the next folder opens.
+  const productCopy = await copyLink.elementHandle();
+  await row('folder-specs').click();
+  await expect(row('folder-q3')).toBeVisible();
+  expect(await productCopy?.evaluate((el) => el.isConnected)).toBe(false);
+  await expect(copyLink.locator('[data-copy-feedback]')).toHaveCount(0);
+  await crumbs.getByRole('button', { name: 'Up to Product' }).click();
+  await expect(row('folder-specs')).toBeVisible();
+
+  await upToMyDrive.click();
+  await expect(row('folder-engineering')).toBeVisible();
+  await expect(share).toHaveCount(0);
+  await row('folder-product').click();
+
+  // Depth 4 collapses the middle crumbs; Back still goes up one level.
+  await row('folder-specs').click();
+  await row('folder-q3').click();
+  await row('folder-q3-assets').click();
+  await expect(
+    crumbs.getByRole('button', { name: 'Show parent folders' })
+  ).toBeVisible();
+  const upToQ3 = crumbs.getByRole('button', { name: 'Up to Q3 Launch' });
+  expect(await backControlStyle(page, upToQ3)).toEqual(
+    await backControlStyle(page, reference)
+  );
+  await share.click();
+  expect((await shareCalls(page)).at(-1)).toEqual(['folder-q3-assets']);
+  await upToQ3.click();
+  await expect(row('folder-q3-assets')).toBeVisible();
+  await expect(
+    crumbs.getByRole('button', { name: 'Up to Specs' })
+  ).toBeVisible();
+});
+
+test('desktop Share stays in a shared folder header, and a 500px pane keeps it as an icon', async ({
+  page,
+}) => {
+  await page.route('https://**', (route) => route.abort());
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${FIXTURE_URL}?signedIn`);
+  const row = (id: string) => page.locator(`[data-drive-row-id="${id}"]`);
+  const share = page.getByRole('button', { name: 'Share', exact: true });
+  await expect(row('folder-product')).toBeVisible({ timeout: 15_000 });
+
+  // A folder shared with the viewer, who can't edit it, still offers Share:
+  // its dialog decides what this viewer may change.
+  await page
+    .getByRole('navigation', { name: 'Drive views' })
+    .getByRole('button', { name: 'Shared with me' })
+    .click();
+  await row('folder-partner')
+    .getByText('Partner Portal', { exact: true })
+    .click();
+  await expect(row('doc-shared-sla')).toBeVisible();
+  await page
+    .getByRole('navigation', { name: 'Folders' })
+    .getByRole('button', { name: 'More actions', exact: true })
+    .click();
+  await expect(page.getByRole('menuitem', { name: 'Share' })).toBeVisible();
+  await expect(
+    page.getByRole('menuitem', { name: 'New subfolder' })
+  ).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await share.click();
+  expect(await shareCalls(page)).toEqual([['folder-partner']]);
+
+  // Narrow: Share drops its label before List, Grid and Sort leave, then
+  // Copy Share Link, then the middle breadcrumbs, and New, Search, Share and
+  // Back stay inside the header at every width, with a short and a long
+  // breadcrumb trail.
+  // Reads the header once layout has settled: each control is checked
+  // against every clipping box around it (the actions scroller, the
+  // title, the row), on both edges.
+  const header = (folder: string, parent: string) =>
+    page.evaluate(
+      async ({ folder, parent }) => {
+        await new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done))
+        );
+        const button = (name: string) =>
+          document.querySelector<HTMLElement>(`button[aria-label="${name}"]`);
+        const shareButton = button('Share');
+        // The header row holds both the breadcrumbs and the actions.
+        let top = shareButton?.parentElement ?? null;
+        while (top && !top.querySelector('nav[aria-label="Folders"]'))
+          top = top.parentElement;
+        const copy = button('Copy Share Link');
+        const clipped: string[] = [];
+        for (const name of [
+          'Share',
+          `New file or folder in ${folder}`,
+          'Search Drive',
+          `Up to ${parent}`,
+          ...(copy ? ['Copy Share Link'] : []),
+        ]) {
+          const control = button(name);
+          if (!control) {
+            clipped.push(`${name}: missing`);
+            continue;
+          }
+          const box = control.getBoundingClientRect();
+          for (let el = control.parentElement; el; el = el.parentElement) {
+            const style = getComputedStyle(el);
+            if (style.overflowX !== 'visible') {
+              const clip = el.getBoundingClientRect();
+              if (box.left < clip.left - 0.5 || box.right > clip.right + 0.5)
+                clipped.push(`${name}: outside ${el.className}`);
+              if (el.scrollWidth > el.clientWidth + 1)
+                clipped.push(`${name}: ${el.className} overflows`);
+            }
+            if (el === top) break;
+          }
+        }
+        const label = shareButton?.querySelector('[data-header-action-label]');
+        return {
+          clipped,
+          copy: !!copy,
+          // Compact keeps only My Drive and the open folder.
+          crumbsCompact: ![
+            ...(top?.querySelectorAll('nav[aria-label="Folders"] button') ??
+              []),
+          ].some((crumb) => crumb.textContent?.trim() === parent),
+          // Every control in the trail, by its text or its name.
+          crumbs: [
+            ...(top?.querySelectorAll('nav[aria-label="Folders"] button') ??
+              []),
+          ].map(
+            (crumb) =>
+              crumb.textContent?.trim() || crumb.getAttribute('aria-label')
+          ),
+          shareLabel: !!label && getComputedStyle(label).display !== 'none',
+          shareCollapsed: !!shareButton
+            ?.closest('[class~="group/header-labels"]')
+            ?.hasAttribute('data-labels-hidden'),
+          viewOptions: !!button('List')?.checkVisibility(),
+        };
+      },
+      { folder, parent }
+    );
+  // Above 720px the sidebar is docked beside the pane; at 720px and below it
+  // overlays, so the pane takes the whole window.
+  const sweep = async (folder: string, parent: string, from = 760) => {
+    const seen = {
+      shareCollapsedFirst: false,
+      copyCollapsed: false,
+      copyOnly: false,
+      crumbsCompact: false,
+    };
+    // The trail at the narrowest width.
+    let crumbs: Array<string | null | undefined> = [];
+    for (let width = from; width >= 500; width -= 10) {
+      await page.setViewportSize({ width, height: 800 });
+      const at = `${folder} at ${width}px`;
+      await expect
+        .poll(async () => (await header(folder, parent)).clipped, {
+          message: at,
+        })
+        .toEqual([]);
+      const state = await header(folder, parent);
+      crumbs = state.crumbs;
+      if (!state.viewOptions) expect(state.shareLabel, at).toBe(false);
+      if (state.viewOptions) expect(state.copy, at).toBe(true);
+      if (state.crumbsCompact) expect(state.copy, at).toBe(false);
+      if (state.shareCollapsed && state.viewOptions)
+        seen.shareCollapsedFirst = true;
+      if (!state.copy) seen.copyCollapsed = true;
+      if (!state.copy && !state.crumbsCompact) seen.copyOnly = true;
+      if (state.crumbsCompact) seen.crumbsCompact = true;
+    }
+    const overflows = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1
+    );
+    expect(overflows).toBe(false);
+    return { ...seen, crumbs };
+  };
+  await page
+    .getByRole('navigation', { name: 'Drive views' })
+    .getByRole('button', { name: 'My Drive' })
+    .click();
+  await row('folder-product').click();
+  await expect(share).toBeVisible();
+  // Some width hides only Share's label, through Drive's own collapse step.
+  expect((await sweep('Product', 'My Drive')).shareCollapsedFirst).toBe(true);
+  await expect(share.locator('[data-header-action-label]')).toBeHidden();
+
+  // Four levels deep, in a folder with a long name, Copy Share Link and
+  // then the middle breadcrumbs give way before Share would leave the pane.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await row('folder-specs').click();
+  await row('folder-q3').click();
+  await row('folder-q3-assets').click();
+  await expect(
+    page.getByRole('button', { name: 'Up to Q3 Launch' })
+  ).toBeVisible();
+  // Some width hides only Copy Share Link; at 500px the trail is My Drive,
+  // the parent-folders menu (which reaches every hidden folder) and the
+  // open folder.
+  expect(
+    await sweep('Launch Assets and Partner Review Materials', 'Q3 Launch', 1200)
+  ).toEqual({
+    shareCollapsedFirst: expect.any(Boolean),
+    copyCollapsed: true,
+    copyOnly: true,
+    crumbsCompact: true,
+    crumbs: [
+      'Up to Q3 Launch',
+      'My Drive',
+      'Show parent folders',
+      'Launch Assets and Partner Review Materials',
+      'More actions',
+    ],
+  });
+  await page.getByRole('button', { name: 'Show parent folders' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText([
+    'Product',
+    'Specs',
+    'Q3 Launch',
+  ]);
+  await page.keyboard.press('Escape');
+  // With Copy Share Link gone, the folder's "…" menu still copies its link.
+  await page
+    .getByRole('navigation', { name: 'Folders' })
+    .getByRole('button', { name: 'More actions', exact: true })
+    .click();
+  await page.getByRole('menuitem', { name: 'Copy Link' }).click();
+  expect(await copyLinkCalls(page)).toEqual(['folder-q3-assets']);
+
+  // Given room again, the same folder gets its trail and Copy back.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(
+    page.getByRole('button', { name: 'Copy Share Link' })
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Folders' })
+      .getByRole('button', { name: 'Specs', exact: true })
+  ).toBeVisible();
+});
+
 test.describe('mobile phone width (390x844 touch)', () => {
   test.use({ hasTouch: true, isMobile: true });
 
@@ -1369,5 +1696,50 @@ test.describe('mobile phone width (390x844 touch)', () => {
     await expect(
       page.getByRole('button', { name: 'Load more in Shared directly' })
     ).toHaveCount(0);
+  });
+
+  test('folder header Back goes up one level with the shell Back control, and Share shares the folder', async ({
+    page,
+  }) => {
+    await page.route('https://**', (route) => route.abort());
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${FIXTURE_URL}?mobile=1&signedIn&backReference`);
+    const row = (id: string) => page.locator(`[data-drive-mobile-row="${id}"]`);
+    const share = page.getByRole('button', { name: 'Share', exact: true });
+
+    await expect(row('folder-product')).toBeVisible({ timeout: 15_000 });
+    await expect(share).toHaveCount(0);
+
+    await row('folder-product').click();
+    await expect(page.getByRole('heading', { name: 'Product' })).toBeVisible();
+    const upToMyDrive = page.getByRole('button', { name: 'Up to My Drive' });
+    const reference = page
+      .getByTestId('split-back-reference')
+      .getByRole('button');
+    expect(await backControlStyle(page, upToMyDrive)).toEqual(
+      await backControlStyle(page, reference)
+    );
+
+    // Icon only, with Copy link left to the folder's own sheet.
+    await expect(share).toBeVisible();
+    await expect(share.locator('[data-header-action-label]')).toBeHidden();
+    await expect(
+      page.getByRole('button', { name: 'Copy Share Link' })
+    ).toHaveCount(0);
+    await share.click();
+    expect(await shareCalls(page)).toEqual([['folder-product']]);
+
+    await row('folder-specs').click();
+    await expect(page.getByRole('heading', { name: 'Specs' })).toBeVisible();
+    await page.getByRole('button', { name: 'Up to Product' }).click();
+    await expect(page.getByRole('heading', { name: 'Product' })).toBeVisible();
+    await upToMyDrive.click();
+    await expect(page.getByRole('heading', { name: 'My Drive' })).toBeVisible();
+    await expect(share).toHaveCount(0);
+
+    const overflows = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1
+    );
+    expect(overflows).toBe(false);
   });
 });
