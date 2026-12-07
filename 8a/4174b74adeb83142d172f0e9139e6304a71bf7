@@ -1,0 +1,96 @@
+crates/integrations/connector_client/src/proofs.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 162-165,179-182
+crates/ai/teammates/agent_egress/core/src/service/test.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 1919-1923
+Cargo.toml
+  s_2a3e5fa0ce1a19::t_b4a12a9ffa78e7 1159
+crates/integrations/connector_client/tests/fake.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 84-88,90-93,129-132,151-156,183-195
+crates/integrations/connectors/outbound/src/composition.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 28,60
+crates/integrations/connectors/outbound/src/lib.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 17-18
+crates/integrations/connector_client/src/client.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 167,353-354,457-460,663-666,687-691
+crates/ai/teammates/agent_egress/outbound/src/actor_mcp/test.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 201-203
+crates/ai/primitives/agent_tools/src/connectors_config/test.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 85-88
+crates/integrations/connector_client/src/client/test.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 173-177,184-188,195-198,203-206,209-212,214-217,236,248-257,271-275,326-329,331-335,348-351,378-380,399-408,458-461
+crates/integrations/connector_client/src/jose.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 8,62-64,86-91,167-170
+  s_2a3e5fa0ce1a19::t_4d817d90450e05 171
+crates/integrations/connectors/core/src/service.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 10-11
+crates/integrations/connectors/inbound/src/managed.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 25
+crates/integrations/connectors/outbound/src/connector_connections/test.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 249-253,263-269,273-275,286-288,308-310,328-330,382-388,392-398,443-445
+crates/integrations/connectors/outbound/src/connector_service/mcp.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 25-26,157-163,246-252
+crates/integrations/connectors/outbound/src/connector_service.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 34-36,122-124,160-161,337-340,384-387,709-713
+crates/integrations/connector_client/src/proxy/test.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 73-77,95-98,100-105,114-116,120-122,125-128,148-157,167-170
+crates/integrations/connector_client/src/signer.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 6
+crates/integrations/connectors/outbound/src/connector_service/test.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 290-292,337-339,341-344,374-381,405-412
+crates/ai/primitives/agent_tools/src/connectors_config.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 14
+crates/integrations/connectors/outbound/src/connector_service/secrets/test.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 50-53,57-60,64-67
+crates/ai/teammates/agent_egress/outbound/src/mcp_credentials/test.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 548-550,566-568
+crates/connector/connector_client/src/lib.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 232-235,471-474,481-484
+tooling/xtask/crates/xtask_local/src/local/connector/test.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 108-119
+tooling/xtask/crates/xtask_local/src/local/connector.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 66,174,262-265
+crates/integrations/connectors/outbound/src/connector_service/events.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 3-5
+crates/ai/teammates/agent_egress/core/src/service.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 708-712
+crates/connector/connector_client/tests/suites.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 46
+crates/integrations/connector_client/src/jose/test.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 14-20,22-25
+crates/ai/teammates/agent_egress/outbound/src/actor_mcp/traced_client.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 17-18,73
+crates/integrations/connector_client/src/lib.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 54-55
+crates/integrations/connectors/inbound/src/axum_router.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 10-11,639-642
+crates/integrations/connectors/outbound/src/connector_service/auth_requests/test.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 42-45
+crates/integrations/connectors/outbound/src/connector_service/connection.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 8,206-209,213-214,344-347,361-365,403-405,419-423
+crates/integrations/connectors/outbound/src/connector_service/access.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 14-15,243-247
+crates/integrations/connectors/core/src/ports.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 12-13
+crates/integrations/connectors/inbound/src/connector_events/test.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 117,184-190,210-216
+crates/connector/connector/cli/src/bin/connector/client.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 41
+crates/integrations/connector_client/src/set/test.rs
+  s_2a3e5fa0ce1a19::t_338317327d9f37 36-39,47-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8a4174b74adeb83142d172f0e9139e6304a71bf7",
+  "prompts": {},
+  "sessions": {
+    "s_2a3e5fa0ce1a19": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d5935845-3f33-4ef1-b990-2d178f7d49e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
