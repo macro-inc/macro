@@ -13,7 +13,7 @@ pub use render::{MAX_IMAGES, MAX_PNG_BYTES, MAX_RENDER_SLIDES, SlideImage, plan_
 pub use structure::{
     ChartSeriesStructure, ChartStructure, HeaderFooterStructure, LayoutStructure,
     MAX_STRUCTURE_BYTES, ParagraphStructure, PlaceholderStructure, PresentationStructure,
-    ShapeKind, ShapeStructure, SlideStructure, TableStructure, ThemeColor, ThemeStructure,
+    ShapeKind, ShapeStructure, SlideStructure, TableStructure, ThemeColorStructure, ThemeStructure,
 };
 
 use super::rendered_images::{NoRenderedImages, RenderedImageStore};
@@ -407,7 +407,6 @@ impl PresentationService {
     #[tracing::instrument(
         name = "presentation.structure",
         skip_all,
-        err,
         fields(
             document_id = %receipt.entity().entity_id,
             slides_requested = slides.map(<[usize]>::len),
@@ -416,6 +415,16 @@ impl PresentationService {
         )
     )]
     pub async fn structure(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        slides: Option<&[usize]>,
+    ) -> anyhow::Result<PresentationStructure> {
+        self.read_structure(receipt, slides)
+            .await
+            .inspect_err(|error| log_failure("reading the structure", error))
+    }
+
+    async fn read_structure(
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         slides: Option<&[usize]>,
@@ -458,7 +467,6 @@ impl PresentationService {
     #[tracing::instrument(
         name = "presentation.edit_versioned",
         skip_all,
-        err,
         fields(
             document_id = %receipt.entity().entity_id,
             operations = ops.len(),
@@ -477,9 +485,10 @@ impl PresentationService {
         }
         let document_id = &receipt.entity().entity_id;
         let saved = match expected {
-            None => self.apply_and_save(document_id, ops).await?,
-            Some(expected) => self.apply_at(document_id, ops, expected).await?,
-        };
+            None => self.apply_and_save(document_id, ops).await,
+            Some(expected) => self.apply_at(document_id, ops, expected).await,
+        }
+        .inspect_err(|error| log_failure("editing", error))?;
         tracing::Span::current().record("version", saved.version);
         Ok((saved.outcome, saved.version))
     }
@@ -579,8 +588,7 @@ impl PresentationService {
     #[tracing::instrument(
         name = "presentation.apply_at",
         skip_all,
-        fields(document_id = %document_id, operations = ops.len(), expected),
-        err
+        fields(document_id = %document_id, operations = ops.len(), expected)
     )]
     async fn apply_at(
         &self,
@@ -768,6 +776,23 @@ fn render_changed(
 
 /// Records on the edit's span that its preview failed. The error names no
 /// slide content, only what failed.
+/// Logs a failed read or edit by its kind alone: the error's text can quote
+/// the deck's content (a parse error, a rejected operation).
+fn log_failure(step: &'static str, error: &anyhow::Error) {
+    let kind = match error.downcast_ref::<PresentationError>() {
+        Some(PresentationError::Unreadable(_)) => "unreadable",
+        Some(PresentationError::Rejected(_)) => "rejected",
+        Some(PresentationError::BatchSize) => "batch_size",
+        Some(PresentationError::Busy) => "busy",
+        Some(PresentationError::NoSuchSlide { .. }) => "no_such_slide",
+        Some(PresentationError::StructureTooLarge { .. }) => "structure_too_large",
+        Some(PresentationError::Changed { .. }) => "changed",
+        Some(PresentationError::ImageTooLarge { .. }) => "image_too_large",
+        None => "internal",
+    };
+    tracing::error!(step, error_kind = kind, "presentation request failed");
+}
+
 fn preview_failed(step: &'static str, error: &anyhow::Error) {
     tracing::Span::current().record("preview_failed", true);
     tracing::warn!(step, error = %error, "the presentation edit was saved without a preview");

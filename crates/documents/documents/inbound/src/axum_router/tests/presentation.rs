@@ -240,6 +240,23 @@ async fn structure_refuses_a_slide_outside_the_deck() {
 }
 
 #[tokio::test]
+async fn structure_refuses_slide_zero() {
+    let (router, _, _, _) = deck_router(FileType::Pptx);
+
+    let status = send_status(
+        &router,
+        with_jwt(Request::get(format!(
+            "/{DECK_ID}/presentation/structure?slide=0"
+        )))
+        .body(Body::empty())
+        .unwrap(),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn edit_returns_the_new_version_and_honours_an_expected_one() {
     let (router, deck, _, _) = deck_router(FileType::Pptx);
     let (slide, shape) = first_text_shape(DECK);

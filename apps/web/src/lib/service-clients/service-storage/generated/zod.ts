@@ -32099,11 +32099,9 @@ export const readPresentationParams = zod.object({
   document_id: zod.string().describe('Document identity'),
 });
 
-export const readPresentationQuerySlideItemMin = 0;
-
 export const readPresentationQueryParams = zod.object({
   slide: zod
-    .array(zod.number().min(readPresentationQuerySlideItemMin))
+    .array(zod.number().min(1).describe('A 1-based slide number.'))
     .optional()
     .describe('1-based slide numbers to read; omit for the whole deck.'),
 });
@@ -36772,7 +36770,7 @@ export const editPresentationBody = zod
       .number()
       .nullish()
       .describe(
-        "The version the operations were planned on (a structured read's\n`version`). Given, the edit applies only while it is the latest\nversion (409 otherwise, nothing saved); omitted, an edit raced by\nanother save is applied again to the newer version."
+        "The version the operations were planned on (a structured read's\n`version`). Given, the edit applies only while it is the latest\nversion: an older one answers 409 and a version that does not exist\nyet 400, nothing saved. Omitted, an edit raced by another save is\napplied again to the newer version."
       ),
     operations: zod
       .array(
@@ -40579,11 +40577,9 @@ export const readPresentationStructureParams = zod.object({
   document_id: zod.string().describe('Document identity'),
 });
 
-export const readPresentationStructureQuerySlideItemMin = 0;
-
 export const readPresentationStructureQueryParams = zod.object({
   slide: zod
-    .array(zod.number().min(readPresentationStructureQuerySlideItemMin))
+    .array(zod.number().min(1).describe('A 1-based slide number.'))
     .optional()
     .describe('1-based slide numbers to read; omit for the whole deck.'),
 });
@@ -40850,16 +40846,10 @@ export const readPresentationStructureResponse = zod
           .array(
             zod
               .object({
-                color: zod.string().describe('`RRGGBB`.'),
-                slot: zod
-                  .string()
-                  .describe(
-                    '`dk1`, `lt1`, `dk2`, `lt2`, `accent1`-`accent6`, `hlink`, or `folHlink`.'
-                  ),
+                name: zod.string().describe('Slot name (`accent1`).'),
+                value: zod.string().describe('`#RRGGBB`.'),
               })
-              .describe(
-                'One theme color for [`EditOp::SetThemeColors`](super::EditOp::SetThemeColors).'
-              )
+              .describe('One theme color.')
           )
           .describe(
             'Color slots (`dk1`, `lt1`, `accent1`...) and their `#RRGGBB` values.'
