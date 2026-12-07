@@ -19,11 +19,11 @@ and CloudTrail records every read.
 `writer` for the service that saves keys, a `reader` for the one that only
 decrypts) and `outbound/src/pg.rs` (columns typed as `KmsCiphertext`,
 `SchemeVersion`, `KmsKeyArn`), with the compatibility tests in
-`outbound/src/kms/test.rs` and `outbound/src/pg/test.rs`. Rules PR: #13195.
+`outbound/src/kms/test.rs` and `outbound/src/pg/test.rs`.
 
-Every KMS caller is on `macro_kms`. Three of them (`codex_connection`, the
+Every KMS caller is on `macro_kms`. Four of them (`codex_connection`, the
 Microsoft token cipher in `authentication_service`, `team_agents` browser
-proxies) build their context with `EncryptionContext::unmigrated`, because
+proxies, `imap_engine` credentials) build their context with `EncryptionContext::unmigrated`, because
 their rows predate the standard layout; don't copy that. The static-key AES in
 `connectors` (`mcp_servers.credentials`) and `granola_sync` has no KMS and no
 owner binding; never copy it.
@@ -60,7 +60,7 @@ owner binding; never copy it.
 - [CS-72](../../rules/rust/security.md): secrets only through `macro_kms`.
 - ast-grep `kms-only-through-macro-kms`: no `aws_sdk_kms` or `aes_gcm` outside
   the crate. ast-grep `kms-unmigrated-context`: `EncryptionContext::unmigrated`
-  only in the three files that read pre-standard rows.
+  only in the four files that read pre-standard rows.
 - [Config](../../rules/config-and-service-urls.md): KMS key ids are Doppler
   config, read through `MacroConfig`.
 - [Observability](../../rules/observability.md): `AwsKms` spans every call
