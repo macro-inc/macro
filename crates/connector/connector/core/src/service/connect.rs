@@ -20,7 +20,9 @@
 //! The code goes only into that redirect: never a span, a log or the
 //! session (only its digest). A wrong code is `Invalid` and may be retried
 //! until the session expires; the right one spends the parked grant before
-//! storing it, so it works once. Spans and logs name sessions by
+//! storing it, with `SessionRepo::swap_state` from the state it read, so it
+//! works once even when two confirms race: one swap wins and stores, the
+//! other is `Invalid`. Spans and logs name sessions by
 //! `session_tag`, never by ID.
 //!
 //! The session's `FlowState` is the core's envelope ([`Kept`]) around the
@@ -35,8 +37,6 @@
 //! exchange, and the vendor's one-time code refuses the second. `complete`
 //! and `fail` treat a `finish` another request won as done: a stored
 //! connection is still reported, and the browser still goes back to Macro.
-//! Two confirms with the right code at the same instant can likewise both
-//! store (the same account, so the same row) before either spends the grant.
 
 use std::collections::BTreeMap;
 
@@ -541,12 +541,25 @@ impl ConnectorService {
                 "the confirmation code does not match".into(),
             ));
         }
-        // Spend the grant before storing it, so the code works once.
+        // Spend the grant before storing it, so the code works once: a
+        // compare-and-swap from the state read above, so of two confirms
+        // racing with the right code exactly one spends it and goes on to
+        // store; the other is told the code is used.
         let spent = Kept {
             spent: true,
             ..Kept::default()
         };
-        self.ports.sessions.set_state(id, spent.save()?).await?;
+        let won = self
+            .ports
+            .sessions
+            .swap_state(id, &session.state, spent.save()?)
+            .await?;
+        if !won {
+            tracing::info!(kind = "already_spent", "connector.confirm_refused");
+            return Err(Error::Invalid(
+                "this connection is already confirmed".into(),
+            ));
+        }
         let connection = match self.store(user, parked).await {
             Ok(connection) => connection,
             Err(e) => {
@@ -569,9 +582,9 @@ impl ConnectorService {
             .finish(id, SessionOutcome::Connected(connection.clone()))
             .await
         {
-            // Another request finished it first (expiry, or a confirm at the
-            // same instant). The connection is stored all the same, so Macro
-            // is told about it.
+            // Expiry finished it first (a racing confirm can't: it lost the
+            // swap above). The connection is stored all the same, so Macro is
+            // told about it.
             tracing::warn!(error = super::error_kind(&e), "connector.finish_lost");
         }
         self.ports

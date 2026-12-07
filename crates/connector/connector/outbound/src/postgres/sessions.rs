@@ -139,6 +139,43 @@ impl SessionRepo for PgSessionRepo {
         Ok(())
     }
 
+    /// One transaction holding the row lock from the read to the write, so a
+    /// racing swap waits and then sees the winner's state. The stored state
+    /// is sealed (a fresh nonce each time), so the comparison is on the
+    /// opened state.
+    #[tracing::instrument(name = "connector.sessions.swap_state", skip_all, fields(session = %session_tag(id), swapped = tracing::field::Empty), err)]
+    async fn swap_state(
+        &self,
+        id: &SessionId,
+        expected: &FlowState,
+        new: FlowState,
+    ) -> Result<bool> {
+        const OP: &str = "sessions.swap_state";
+        let sealed = self.seal(id, &new).await?;
+        let mut tx = self.pool.begin().await.map_err(|e| db_error(OP, e))?;
+        let current: Option<Vec<u8>> = sqlx::query_scalar(
+            "SELECT state FROM sessions WHERE id = $1 AND outcome IS NULL FOR UPDATE",
+        )
+        .bind(&id.0)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| db_error(OP, e))?;
+        let current = current.ok_or(Error::NotFound)?;
+        let current = self.sealer.open(&state_aad(id), &current).await?;
+        let swapped = current == expected.0;
+        if swapped {
+            sqlx::query("UPDATE sessions SET state = $2 WHERE id = $1")
+                .bind(&id.0)
+                .bind(sealed)
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| db_error(OP, e))?;
+        }
+        tx.commit().await.map_err(|e| db_error(OP, e))?;
+        tracing::Span::current().record("swapped", swapped);
+        Ok(swapped)
+    }
+
     #[tracing::instrument(name = "connector.sessions.finish", skip_all, fields(session = %session_tag(id)))]
     async fn finish(&self, id: &SessionId, outcome: SessionOutcome) -> Result<()> {
         const OP: &str = "sessions.finish";

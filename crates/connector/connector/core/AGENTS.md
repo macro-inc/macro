@@ -21,7 +21,7 @@ Submodules are listed in each module's `//!` docs.
 
 - A session's `FlowState` is the core's envelope (`service::connect::Kept`) around the method's state: the `state` a callback must echo (consumed before the method runs), the last form, and, once the method is done, the parked grant (`connect::parked`) waiting for `Connect::confirm`, which spends it. Nothing is stored before `confirm`; spans and logs name a session only by `conventions::session_tag`.
 - Refresh only through `ConnectorService::refresh` (lock, re-read, reuse a moved row, else refresh and compare-and-swap); never call a `Refresher` elsewhere.
-- Status and session writes have no compare-and-swap: `needs_reauth` re-reads the version first, and `complete`/`fail` treat a lost `finish` as done. Small races remain; see `service::refresh` and `service::connect`.
+- Status writes and `set_state` have no compare-and-swap: `needs_reauth` re-reads the version first, and `complete`/`fail` treat a lost `finish` as done. Small races remain; see `service::refresh` and `service::connect`. `confirm` spends the parked grant with `SessionRepo::swap_state`, so it works once even under a race.
 
 ## Deployment notes
 

@@ -76,6 +76,24 @@ impl SessionRepo for MemSessionRepo {
         Ok(())
     }
 
+    async fn swap_state(
+        &self,
+        id: &SessionId,
+        expected: &FlowState,
+        new: FlowState,
+    ) -> Result<bool> {
+        let mut sessions = self.lock();
+        let session = sessions
+            .get_mut(id)
+            .filter(|s| is_pending(s))
+            .ok_or(Error::NotFound)?;
+        if &session.state != expected {
+            return Ok(false);
+        }
+        session.state = new;
+        Ok(true)
+    }
+
     async fn finish(&self, id: &SessionId, outcome: SessionOutcome) -> Result<()> {
         if matches!(outcome, SessionOutcome::Pending) {
             return Err(Error::Invalid("a session can't finish as Pending".into()));

@@ -338,6 +338,23 @@ impl SessionRepo for MemSessions {
         s.state = state;
         Ok(())
     }
+    async fn swap_state(
+        &self,
+        id: &SessionId,
+        expected: &FlowState,
+        new: FlowState,
+    ) -> Result<bool> {
+        let mut sessions = self.sessions.lock().unwrap();
+        let s = sessions
+            .get_mut(id)
+            .filter(|s| matches!(s.outcome, SessionOutcome::Pending))
+            .ok_or(Error::NotFound)?;
+        if &s.state != expected {
+            return Ok(false);
+        }
+        s.state = new;
+        Ok(true)
+    }
     async fn finish(&self, id: &SessionId, outcome: SessionOutcome) -> Result<()> {
         if self.refuse_finish.load(Ordering::SeqCst) {
             return Err(Error::Invalid("finished".into()));

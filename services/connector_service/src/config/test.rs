@@ -255,6 +255,9 @@ fn a_callback_forward_loads_locally_only_and_a_bad_one_is_refused_naming_it() {
     env.set("CONNECTOR_DATABASE_URL", "postgres://fake/connector");
     env.set("CONNECTOR_KMS_KEY_ID", "alias/fake-connector");
     env.set("CONNECTOR_LOCAL_SECRETS_FILE", "secrets.example.json");
+    env.set("CONNECTOR_TOKEN_ISSUER", "local");
+    env.set("CONNECTOR_TOKEN_AUDIENCE", "connector-service-local");
+    env.set("CONNECTOR_TOKEN_PUBLIC_KEYS", &public_keys(&["local"]));
     env.set("CONNECTOR_CALLBACK_FORWARD", "bigpickle:8443");
     let settings = Config::from_env()
         .expect("config loads")
@@ -316,7 +319,7 @@ fn local_config() -> Config {
         connector_cimd_partitions: Vec::new(),
         connector_session_prefix: None,
         connector_callback_forward: None,
-        connector_token_issuer: "connector-local-issuer".into(),
+        connector_token_issuer: "local".into(),
         connector_token_audience: "connector-service-local".into(),
         connector_token_public_keys: serde_json::from_str(&public_keys(&["local"])).expect("keys"),
         local_aws_url: None,

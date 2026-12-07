@@ -986,6 +986,39 @@ pub async fn a_used_confirm_code_is_refused_the_second_time(imp: &dyn Implementa
     world.assert_no_canary_leaked();
 }
 
+/// Two confirms with the right code at once: exactly one stores the
+/// connection and publishes `Connected`; the other is `Invalid`.
+pub async fn two_confirms_at_once_connect_once(imp: &dyn Implementation) {
+    let world = world(imp, vec![modes::oauth_code()]).await;
+    let ada = World::user("ada");
+    let (id, code) = parked(&world, &ada, "alice").await;
+
+    let (first, second) = futures::join!(
+        world.confirm(&ada, &id, &code),
+        world.confirm(&ada, &id, &code)
+    );
+    let results = [first, second];
+    let connected: Vec<_> = results.iter().filter_map(|r| r.as_ref().ok()).collect();
+    assert_eq!(connected.len(), 1, "exactly one confirm wins: {results:?}");
+    assert!(
+        results.iter().any(|r| matches!(r, Err(Error::Invalid(_)))),
+        "the other is told the code is used: {results:?}"
+    );
+    let conn = connected[0].clone();
+    assert_eq!(
+        world.events.events(),
+        vec![Event::Connected(conn.clone())],
+        "Connected is published once"
+    );
+    assert_eq!(world.service.list(&ada).await, Ok(vec![conn.clone()]));
+    let outcome = world.outcome(&ada, &id).await;
+    assert!(
+        matches!(&outcome, Ok(SessionOutcome::Connected(c)) if *c == conn),
+        "{outcome:?}"
+    );
+    world.assert_no_canary_leaked();
+}
+
 /// A session whose callback hasn't come back has nothing to confirm:
 /// `NotFound`, whatever the code; and so has an unknown session.
 pub async fn confirm_before_the_callback_is_not_found(imp: &dyn Implementation) {
@@ -1095,32 +1128,44 @@ pub async fn spans_name_the_connection_provider_and_outcome_never_the_user(
     let lines = world.canaries.logged();
     let connection = format!("connection={}", conn.id.0);
     let provider = format!("provider={provider}");
-    let tag = format!("session={}", connector_core::conventions::session_tag(&session));
+    let tag = format!(
+        "session={}",
+        connector_core::conventions::session_tag(&session)
+    );
 
     let connect = span_text(&lines, "connector.connect", &tag);
     let call = span_text(&lines, "connector.call", &connection);
     let refresh = span_text(&lines, "connector.refresh", &connection);
     for (span, text, needles) in [
-        ("connect", &connect, vec![provider.as_str(), "outcome=started"]),
+        (
+            "connect",
+            &connect,
+            vec![provider.as_str(), "outcome=started"],
+        ),
         (
             "call",
             &call,
-            vec![
-                provider.as_str(),
-                "host=",
-                "status=200",
-                "outcome=answered",
-            ],
+            vec![provider.as_str(), "host=", "status=200", "outcome=answered"],
         ),
-        ("refresh", &refresh, vec![provider.as_str(), "outcome=refreshed"]),
+        (
+            "refresh",
+            &refresh,
+            vec![provider.as_str(), "outcome=refreshed"],
+        ),
     ] {
         for needle in needles {
             assert!(text.contains(needle), "{span} has no {needle}: {text}");
         }
     }
     for text in [&connect, &call, &refresh] {
-        assert!(!text.contains("@example.com"), "the user is in a span: {text}");
-        assert!(!text.contains(&session.0), "the session ID is in a span: {text}");
+        assert!(
+            !text.contains("@example.com"),
+            "the user is in a span: {text}"
+        );
+        assert!(
+            !text.contains(&session.0),
+            "the session ID is in a span: {text}"
+        );
     }
     world.assert_no_canary_leaked();
 }

@@ -40,6 +40,7 @@ pub async fn session_repo<R: SessionRepo + ?Sized>(repo: &R) {
     create(repo).await;
     duplicate(repo).await;
     set_state(repo).await;
+    swap_state(repo).await;
     finish_once(repo).await;
     outcomes(repo).await;
     owner_only(repo).await;
@@ -199,6 +200,91 @@ async fn set_state<R: SessionRepo + ?Sized>(repo: &R) {
     assert!(
         matches!(missing, Err(Error::NotFound)),
         "session_repo/{CASE}: set_state of a missing session must be NotFound, got {missing:?}"
+    );
+}
+
+async fn swap_state<R: SessionRepo + ?Sized>(repo: &R) {
+    const CASE: &str = "swap_state";
+    let alice = user("session-swap-alice@example.com");
+    let start = session(&alice, "sess_swap_1", LATER);
+    created(repo, CASE, start.clone()).await;
+    let first = FlowState(b"spent by the first".to_vec());
+    let second = FlowState(b"spent by the second".to_vec());
+
+    // Two swaps from the same state, one after the other: only the first wins.
+    let won = repo
+        .swap_state(&start.id, &start.state, first.clone())
+        .await;
+    assert_eq!(
+        won,
+        Ok(true),
+        "session_repo/{CASE}: a swap from the current state must win"
+    );
+    let lost = repo
+        .swap_state(&start.id, &start.state, second.clone())
+        .await;
+    assert_eq!(
+        lost,
+        Ok(false),
+        "session_repo/{CASE}: a swap from a stale state must lose"
+    );
+    let read = pending_of(repo, CASE, &start.id).await;
+    assert_eq!(
+        read.state, first,
+        "session_repo/{CASE}: a lost swap must change nothing"
+    );
+
+    // At once: exactly one of many wins, and its state is the one kept.
+    let racing = session(&alice, "sess_swap_2", LATER);
+    created(repo, CASE, racing.clone()).await;
+    let states: Vec<FlowState> = (0..8u8).map(|i| FlowState(vec![b'r', i])).collect();
+    let results = futures::future::join_all(
+        states
+            .iter()
+            .map(|new| repo.swap_state(&racing.id, &racing.state, new.clone())),
+    )
+    .await;
+    let winners: Vec<&FlowState> = results
+        .iter()
+        .zip(&states)
+        .filter_map(|(r, s)| matches!(r, Ok(true)).then_some(s))
+        .collect();
+    assert_eq!(
+        winners.len(),
+        1,
+        "session_repo/{CASE}: exactly one of racing swaps must win, got {results:?}"
+    );
+    assert!(
+        results.iter().all(Result::is_ok),
+        "session_repo/{CASE}: racing swaps must not fail, got {results:?}"
+    );
+    let read = pending_of(repo, CASE, &racing.id).await;
+    assert_eq!(
+        &read.state, winners[0],
+        "session_repo/{CASE}: the winner's state is kept"
+    );
+
+    // A missing or finished session is NotFound.
+    let missing = repo
+        .swap_state(
+            &SessionId("sess_swap_nope".into()),
+            &start.state,
+            second.clone(),
+        )
+        .await;
+    assert_eq!(
+        missing,
+        Err(Error::NotFound),
+        "session_repo/{CASE}: swapping a missing session must be NotFound"
+    );
+    repo.finish(&start.id, SessionOutcome::Expired)
+        .await
+        .unwrap_or_else(|e| panic!("session_repo/{CASE}: finish failed: {e}"));
+    let finished = repo.swap_state(&start.id, &first, second).await;
+    assert_eq!(
+        finished,
+        Err(Error::NotFound),
+        "session_repo/{CASE}: swapping a finished session must be NotFound"
     );
 }
 

@@ -173,6 +173,8 @@ struct BrokenSessions {
 enum SessionFlaw {
     /// Every `finish` succeeds and the last one wins.
     LastFinishWins,
+    /// `swap_state` reads, then writes without checking: every swap wins.
+    SwapAlwaysWins,
     /// `outcome` answers for any user's session.
     OutcomeIgnoresOwner,
     /// `overdue` includes sessions at their expiry second.
@@ -201,6 +203,18 @@ impl SessionRepo for BrokenSessions {
 
     async fn set_state(&self, id: &SessionId, state: FlowState) -> Result<()> {
         self.inner.set_state(id, state).await
+    }
+
+    async fn swap_state(
+        &self,
+        id: &SessionId,
+        expected: &FlowState,
+        new: FlowState,
+    ) -> Result<bool> {
+        match self.flaw {
+            SessionFlaw::SwapAlwaysWins => self.inner.set_state(id, new).await.map(|()| true),
+            _ => self.inner.swap_state(id, expected, new).await,
+        }
     }
 
     async fn finish(&self, id: &SessionId, outcome: SessionOutcome) -> Result<()> {
@@ -260,6 +274,12 @@ impl SessionRepo for BrokenSessions {
 #[should_panic(expected = "session_repo/finish_once")]
 async fn session_repo_catches_a_second_finish_winning() {
     contracts::session_repo(&BrokenSessions::new(SessionFlaw::LastFinishWins)).await;
+}
+
+#[tokio::test]
+#[should_panic(expected = "session_repo/swap_state")]
+async fn session_repo_bites_a_swap_that_always_wins() {
+    contracts::session_repo(&BrokenSessions::new(SessionFlaw::SwapAlwaysWins)).await;
 }
 
 #[tokio::test]

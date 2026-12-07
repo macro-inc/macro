@@ -47,3 +47,9 @@ with why. Only the project manager makes them.
   replaces Macro's JWTs at the edge, and the audit must say which agent or
   routine made a call and with which token. Approved by the launch manager
   per D4.
+- 2026-12-06: `SessionRepo::swap_state(id, expected, new) -> bool`
+  (default: `Unavailable`, never a racing read-then-write). Why:
+  `Connect::confirm` spent the parked grant with a read, a check and
+  `set_state`, so two confirms at once could both store and publish
+  `Connected` twice; it now spends it with a compare-and-swap and the loser
+  is `Invalid`. Approved by the launch manager.

@@ -180,6 +180,7 @@ macro_rules! security_suite {
             #[tokio::test] async confirm_by_another_user_is_not_found,
             #[tokio::test] async a_wrong_confirm_code_is_invalid_and_the_right_one_still_confirms,
             #[tokio::test] async a_used_confirm_code_is_refused_the_second_time,
+            #[tokio::test(flavor = "multi_thread", worker_threads = 2)] async two_confirms_at_once_connect_once,
             #[tokio::test] async confirm_before_the_callback_is_not_found,
             #[tokio::test] async confirm_after_the_session_expires_is_not_found,
             #[tokio::test] async the_confirm_code_goes_nowhere_but_macros_landing,

@@ -56,6 +56,19 @@ pub trait SessionRepo: Send + Sync {
     /// `NotFound` unless the session exists and is still `Pending`.
     async fn pending(&self, id: &SessionId) -> Result<StoredSession>;
     async fn set_state(&self, id: &SessionId, state: FlowState) -> Result<()>;
+    /// Replace a pending session's state with `new` only if it is still
+    /// `expected`, atomically: of two swaps from the same state, exactly one
+    /// returns `true`; the other changes nothing and returns `false`.
+    /// `NotFound` unless the session exists and is still `Pending`. The
+    /// default refuses (`Unavailable`): a read-then-write here would race.
+    async fn swap_state(
+        &self,
+        _id: &SessionId,
+        _expected: &FlowState,
+        _new: FlowState,
+    ) -> Result<bool> {
+        Err(crate::model::Error::Unavailable)
+    }
     /// Record how the flow ended. Only the first call wins; later ones return
     /// `Invalid`, so a session can't be finished twice.
     async fn finish(&self, id: &SessionId, outcome: SessionOutcome) -> Result<()>;
