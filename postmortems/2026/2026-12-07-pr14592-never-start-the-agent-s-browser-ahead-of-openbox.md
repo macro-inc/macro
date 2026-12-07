@@ -16,7 +16,7 @@ source: written
 
 # fix(macro-box): never start the agent's browser ahead of Openbox
 
-[#14592](https://github.com/macro-inc/macro/pull/14592), merged YYYY-MM-DD.
+[#14592](https://github.com/macro-inc/macro/pull/14592), not yet merged.
 
 ## Symptom
 
