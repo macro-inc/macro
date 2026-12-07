@@ -1,7 +1,6 @@
 //! The Macro API tokens the OAuth broker issues to MCP servers that hand their
 //! bearer straight to Macro's APIs.
 
-use agent_egress::outbound::macro_mcp::{MINTED_TOKEN_LIFETIME_SECONDS, MacroApiTokenSigner};
 use ai_toolset::ToolCaller;
 use anyhow::Context;
 use macro_auth::middleware::decode_jwt::{JwtToken, JwtValidationArgs, handler};
@@ -11,6 +10,10 @@ use mcp_auth_proxy::domain::{
     ports::{MacroApiTokenMinter, MintedAccessToken, MintedAccessTokenFuture},
 };
 use std::time::Duration;
+use {
+    agent_egress_outbound::macro_mcp::MINTED_TOKEN_LIFETIME_SECONDS,
+    agent_egress_outbound::macro_mcp::MacroApiTokenSigner,
+};
 
 /// Signs, for the user a FusionAuth access token names, the attribution the
 /// public MCP gives an OAuth client: the Macro bot, labelled with the client's

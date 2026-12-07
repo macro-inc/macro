@@ -85,9 +85,9 @@ impl AiAdmissionService for OutOfCredits {
         &'a self,
         _user: &'a MacroUserIdStr<'_>,
         _feature: AiFeature,
-    ) -> ai_billing::AdmissionFuture<'a> {
+    ) -> ai_billing_core::AdmissionFuture<'a> {
         Box::pin(async {
-            Err(ai_billing::AiAdmissionError::Denied(
+            Err(ai_billing_core::AiAdmissionError::Denied(
                 DenyReason::FreeAllowanceExhausted,
             ))
         })
@@ -99,12 +99,12 @@ fn rollout_on() -> BrainRollout {
     let agent = MacroUserIdStr::try_from(AGENT.to_owned()).unwrap();
     let mut creators = agent_credentials::FakeAgentCreators::default();
     creators.set(agent.clone(), agent.clone());
-    let mut flags = feature_flags::outbound::fake::FakeFeatureFlags::default();
+    let mut flags = feature_flags_core::fake::FakeFeatureFlags::default();
     flags.set(
         agent,
-        Ok(feature_flags::FlagSnapshot::new([(
+        Ok(feature_flags_core::FlagSnapshot::new([(
             agent_credentials::AGENT_TEAMMATES_FLAG.into(),
-            feature_flags::FlagValue::Boolean(true),
+            feature_flags_core::FlagValue::Boolean(true),
         )])),
     );
     BrainRollout::new(creators, flags)

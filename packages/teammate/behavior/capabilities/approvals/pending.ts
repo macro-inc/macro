@@ -4,6 +4,7 @@
  * is pending. What it asked is kept in the run bucket; what the answers
  * mean is pure.
  */
+import { createHash } from 'node:crypto';
 import { match } from 'ts-pattern';
 import { z } from 'zod';
 import type { Base } from '../../context/index.ts';
@@ -21,6 +22,8 @@ const PendingSchema = z.array(
     danger: z.enum(dangers),
     /** When it was asked, as an ISO instant: for how long people took. */
     askedAt: z.string(),
+    /** Which action it asks about, hashed (`askedKey`): asking again finds it. */
+    asked: z.string().optional(),
   })
 );
 export type Pending = z.infer<typeof PendingSchema>[number];
@@ -57,6 +60,19 @@ const writePending = (
   pending: readonly Pending[]
 ): Promise<void> =>
   context.disk.write(file(context), `${JSON.stringify(pending, null, 2)}\n`);
+
+/**
+ * What makes two asks one: the danger, the conversation, and the action (or,
+ * without one, the question). Hashed, so the run bucket keeps no question.
+ */
+export const askedKey = (
+  danger: string,
+  channelId: string,
+  action: string
+): string =>
+  createHash('sha256')
+    .update(JSON.stringify([danger, channelId, action]))
+    .digest('hex');
 
 /** Records a request, once. */
 export const addPending = async (

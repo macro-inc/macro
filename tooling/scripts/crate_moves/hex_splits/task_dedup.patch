@@ -1,0 +1,303 @@
+diff --git a/.config/layers.toml b/.config/layers.toml
+index 49e49808b50..6d9b7663898 100644
+--- a/.config/layers.toml
++++ b/.config/layers.toml
+@@ -226,6 +226,11 @@ from = "item-filter-index"
+ to = "item_filters"
+ reason = "uses the item_filters AST and NotificationState; needs a wasm-safe types crate"
+ 
++[[allow]]
++from = "task_dedup_core"
++to = "lexical_client"
++reason = "task models carry lexical_client's EmbeddingMarkdown newtype; move it to a types crate"
++
+ [[allow]]
+ from = "lexical_client"
+ to = "agent_fold"
+diff --git a/crates/projects/task_dedup/AGENTS.md b/crates/projects/task_dedup/AGENTS.md
+index f83317d67e0..fffd1bf0c14 100644
+--- a/crates/projects/task_dedup/AGENTS.md
++++ b/crates/projects/task_dedup/AGENTS.md
+@@ -15,7 +15,7 @@ LLM.
+   embedding, vector-db, and judge ports.
+ - `outbound/src/{cohere,connection_gateway,judge,postgres}.rs`: concrete
+   adapters for each port.
+-- `core/src/eval/corpus.rs`: labeled-corpus loading for the semantic eval.
++- `src/eval/corpus.rs`: labeled-corpus loading for the semantic eval.
+ 
+ ## Scope
+ 
+diff --git a/crates/projects/task_dedup/Cargo.toml b/crates/projects/task_dedup/Cargo.toml
+index 3bd8ffa8038..7e3f011b51b 100644
+--- a/crates/projects/task_dedup/Cargo.toml
++++ b/crates/projects/task_dedup/Cargo.toml
+@@ -31,6 +31,7 @@ backfill = [
+ default = ["backfill"]
+ 
+ [dependencies]
++tracing = { workspace = true }
+ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+ agent_loop = { workspace = true }
+ ai_usage = { workspace = true }
+@@ -58,3 +59,7 @@ macro_db_migrator = { workspace = true }
+ macro_env_var = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+ uuid = { workspace = true }
++
++[package.metadata.cargo-shear]
++# The bins' `macro_env_var` macros expand to `#[tracing::instrument]`.
++ignored = ["tracing"]
+diff --git a/crates/projects/task_dedup/core/src/lib.rs b/crates/projects/task_dedup/core/src/lib.rs
+index 2c8199c8ab9..9f538e3164a 100644
+--- a/crates/projects/task_dedup/core/src/lib.rs
++++ b/crates/projects/task_dedup/core/src/lib.rs
+@@ -8,8 +8,9 @@
+ //!
+ //! Domain model, ports, and service for task duplicate detection.
+ 
++/// The labeled corpus schema the semantic evaluation of duplicate detection
++/// runs against.
++pub mod eval;
+ pub mod models;
+ pub mod ports;
+ pub mod service;
+-
+-pub mod eval;
+diff --git a/crates/projects/task_dedup/core/src/service/test.rs b/crates/projects/task_dedup/core/src/service/test.rs
+index 16bfd304567..100c3e73fee 100644
+--- a/crates/projects/task_dedup/core/src/service/test.rs
++++ b/crates/projects/task_dedup/core/src/service/test.rs
+@@ -16,9 +16,9 @@ use embedding::{
+ use uuid::Uuid;
+ 
+ use super::{TaskDedupConfig, TaskDedupService};
+-use crate::EmbeddingMarkdown;
+ use crate::models::{JudgeResult, NewTask, TaskDedupError, TaskDuplicate, TaskSearchParameters};
+ use crate::ports::{TaskDedupNotifier, TaskDuplicateJudge, TaskMatchRepo};
++use lexical_client::parse_markdown::EmbeddingMarkdown;
+ 
+ /// Small embedding width so mock vectors stay tiny.
+ const DIMS: usize = 4;
+diff --git a/crates/projects/task_dedup/outbound/Cargo.toml b/crates/projects/task_dedup/outbound/Cargo.toml
+index dcca4946861..e440fc95089 100644
+--- a/crates/projects/task_dedup/outbound/Cargo.toml
++++ b/crates/projects/task_dedup/outbound/Cargo.toml
+@@ -25,4 +25,5 @@ tracing = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
++lexical_client = { workspace = true }
+ macro_db_migrator = { workspace = true }
+diff --git a/crates/projects/task_dedup/outbound/src/lib.rs b/crates/projects/task_dedup/outbound/src/lib.rs
+index 77031b84e44..29db7fca906 100644
+--- a/crates/projects/task_dedup/outbound/src/lib.rs
++++ b/crates/projects/task_dedup/outbound/src/lib.rs
+@@ -7,3 +7,13 @@ pub mod cohere;
+ pub mod connection_gateway;
+ pub mod judge;
+ pub mod postgres;
++
++use embedding::embedding_provider::openai::{DIMS, TextEmbedding3Small};
++use task_dedup_core::service::TaskDedupService;
++
++/// The production task-dedup service: OpenAI `text-embedding-3-small` embeddings,
++/// a Postgres/pgvector store, and the Cohere reranker. Consumers depend on this
++/// concrete type so the generic [`TaskDedupService`] parameters do not leak into
++/// axum state and handler signatures.
++pub type PgTaskDedupService =
++    TaskDedupService<DIMS, TextEmbedding3Small, postgres::PgTaskVectorDb, cohere::CohereReranker>;
+diff --git a/crates/projects/task_dedup/outbound/src/postgres.rs b/crates/projects/task_dedup/outbound/src/postgres.rs
+index ffb5604af42..01a6f65d0e4 100644
+--- a/crates/projects/task_dedup/outbound/src/postgres.rs
++++ b/crates/projects/task_dedup/outbound/src/postgres.rs
+@@ -290,7 +290,8 @@ impl TaskMatchRepo for PgTaskMatchRepo {
+             judge_reason,
+         )
+         .execute(&self.pool)
+-        .await?;
++        .await
++        .map_err(map_sqlx_error)?;
+         Ok(())
+     }
+ 
+@@ -327,7 +328,8 @@ impl TaskMatchRepo for PgTaskMatchRepo {
+             document_ids,
+         )
+         .fetch_all(&self.pool)
+-        .await?;
++        .await
++        .map_err(map_sqlx_error)?;
+ 
+         Ok(rows.into_iter().map(|row| row.document_id).collect())
+     }
+@@ -355,7 +357,8 @@ impl TaskMatchRepo for PgTaskMatchRepo {
+             limit,
+         )
+         .execute(&self.pool)
+-        .await?;
++        .await
++        .map_err(map_sqlx_error)?;
+         Ok(())
+     }
+ 
+@@ -393,7 +396,7 @@ impl TaskMatchRepo for PgTaskMatchRepo {
+             &closed_status_option_ids(),
+         )
+         .fetch_all(&self.pool)
+-        .await?;
++        .await.map_err(map_sqlx_error)?;
+ 
+         Ok(rows
+             .into_iter()
+@@ -428,7 +431,8 @@ impl TaskMatchRepo for PgTaskMatchRepo {
+             dismissed_by,
+         )
+         .execute(&self.pool)
+-        .await?
++        .await
++        .map_err(map_sqlx_error)?
+         .rows_affected();
+ 
+         Ok(rows > 0)
+@@ -452,7 +456,8 @@ impl TaskMatchRepo for PgTaskMatchRepo {
+             document_id,
+         )
+         .fetch_one(&self.pool)
+-        .await?;
++        .await
++        .map_err(map_sqlx_error)?;
+ 
+         Ok(exists.unwrap_or(false))
+     }
+@@ -467,7 +472,8 @@ impl TaskMatchRepo for PgTaskMatchRepo {
+             match_id,
+         )
+         .fetch_optional(&self.pool)
+-        .await?;
++        .await
++        .map_err(map_sqlx_error)?;
+ 
+         Ok(row
+             .map(|row| vec![row.task_id, row.duplicate_task_id])
+@@ -484,7 +490,8 @@ impl TaskMatchRepo for PgTaskMatchRepo {
+             match_id,
+         )
+         .execute(&self.pool)
+-        .await?;
++        .await
++        .map_err(map_sqlx_error)?;
+         Ok(())
+     }
+ 
+@@ -505,7 +512,8 @@ impl TaskMatchRepo for PgTaskMatchRepo {
+             document_ids,
+         )
+         .fetch_all(&self.pool)
+-        .await?;
++        .await
++        .map_err(map_sqlx_error)?;
+ 
+         Ok(rows.into_iter().map(|row| (row.id, row.name)).collect())
+     }
+@@ -565,11 +573,9 @@ fn search_key_static(key: &str) -> Option<&'static str> {
+     }
+ }
+ 
+-// The domain error stays sqlx-free; this adapter owns the mapping so `?`
+-// works on sqlx results throughout the crate's outbound code. The raw sqlx
+-// error travels inside the report.
+-impl From<sqlx::Error> for TaskDedupError {
+-    fn from(e: sqlx::Error) -> Self {
+-        Self::Storage(rootcause::report!(e).into_dynamic())
+-    }
++// The domain error stays sqlx-free; this adapter maps sqlx errors into it
++// throughout the crate's outbound code. The raw sqlx error travels inside the
++// report.
++pub(crate) fn map_sqlx_error(e: sqlx::Error) -> TaskDedupError {
++    TaskDedupError::Storage(rootcause::report!(e).into_dynamic())
+ }
+diff --git a/crates/projects/task_dedup/outbound/src/postgres/test.rs b/crates/projects/task_dedup/outbound/src/postgres/test.rs
+index 0d0fd78a0e9..c522db07bd0 100644
+--- a/crates/projects/task_dedup/outbound/src/postgres/test.rs
++++ b/crates/projects/task_dedup/outbound/src/postgres/test.rs
+@@ -8,8 +8,8 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use sqlx::PgPool;
+ 
+ use super::*;
+-use crate::EmbeddingMarkdown;
+ use crate::judge::LocalDuplicateJudge;
++use lexical_client::parse_markdown::EmbeddingMarkdown;
+ use task_dedup_core::models::NewTask;
+ use task_dedup_core::ports::TaskDedupNotifier;
+ use task_dedup_core::service::TaskDedupService;
+diff --git a/crates/projects/task_dedup/src/bin/expand_eval_corpus.rs b/crates/projects/task_dedup/src/bin/expand_eval_corpus.rs
+index 1643567407a..f1b64ffac6c 100644
+--- a/crates/projects/task_dedup/src/bin/expand_eval_corpus.rs
++++ b/crates/projects/task_dedup/src/bin/expand_eval_corpus.rs
+@@ -21,11 +21,11 @@
+ //! Both run entirely on model calls + local files. Usage:
+ //! ```text
+ //! cargo run -p task_dedup --features backfill --bin expand_eval_corpus -- generate \
+-//!   --per-scenario 8 --out crates/projects/task_dedup/fixtures/eval/synthetic_generated.json
++//!   --per-scenario 8 --out crates/projects/task_dedup/outbound/fixtures/eval/synthetic_generated.json
+ //! cargo run -p task_dedup --features backfill --bin expand_eval_corpus -- mine \
+-//!   --prod crates/projects/task_dedup/fixtures/eval/prod_title_only.json \
+-//!   --prod crates/projects/task_dedup/fixtures/eval/prod_with_body.json \
+-//!   --out  crates/projects/task_dedup/fixtures/eval/prod_mined_pairs.json
++//!   --prod crates/projects/task_dedup/outbound/fixtures/eval/prod_title_only.json \
++//!   --prod crates/projects/task_dedup/outbound/fixtures/eval/prod_with_body.json \
++//!   --out  crates/projects/task_dedup/outbound/fixtures/eval/prod_mined_pairs.json
+ //! ```
+ //! Requires `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `CEREBRAS_API_KEY` (the
+ //! agent router).
+diff --git a/crates/projects/task_dedup/src/bin/pull_task_corpus.rs b/crates/projects/task_dedup/src/bin/pull_task_corpus.rs
+index 4738eb02a82..0ecf08722b4 100644
+--- a/crates/projects/task_dedup/src/bin/pull_task_corpus.rs
++++ b/crates/projects/task_dedup/src/bin/pull_task_corpus.rs
+@@ -27,8 +27,8 @@
+ //! ```text
+ //! cargo run -p task_dedup --features backfill --bin pull_task_corpus -- prod \
+ //!   --limit-per-set 100 \
+-//!   --out-title-only crates/projects/task_dedup/fixtures/eval/prod_title_only.json \
+-//!   --out-with-body  crates/projects/task_dedup/fixtures/eval/prod_with_body.json
++//!   --out-title-only crates/projects/task_dedup/outbound/fixtures/eval/prod_title_only.json \
++//!   --out-with-body  crates/projects/task_dedup/outbound/fixtures/eval/prod_with_body.json
+ //! ```
+ //! Requires `aws` auth (source DB URL + secrets) and `ANTHROPIC_API_KEY` /
+ //! `OPENAI_API_KEY` / `CEREBRAS_API_KEY` in the environment (the agent router
+diff --git a/crates/projects/task_dedup/src/lib.rs b/crates/projects/task_dedup/src/lib.rs
+index 7a066df87fa..7b3cce6f759 100644
+--- a/crates/projects/task_dedup/src/lib.rs
++++ b/crates/projects/task_dedup/src/lib.rs
+@@ -8,13 +8,13 @@
+ /// The domain: models, ports and services. No I/O (`task_dedup_core`).
+ pub use task_dedup_core as domain;
+ 
++/// The labeled corpus schema the semantic evaluation runs against
++/// (`task_dedup_core::eval`).
+ pub use task_dedup_core::eval;
+ 
+ /// The outbound adapters behind the core's ports: storage, queues and external clients (`task_dedup_outbound`).
+ pub use task_dedup_outbound as outbound;
+ 
+-use embedding::embedding_provider::openai::{DIMS, TextEmbedding3Small};
+-
+ pub use domain::models::{
+     JudgeResult, NewTask, TaskDedupError, TaskDuplicate, TaskSearchParameters, TaskSimilarityResult,
+ };
+@@ -27,13 +27,5 @@ pub use domain::service::{TaskDedupConfig, TaskDedupService};
+ /// client-trusted wrapper, so wrong-format bodies cannot reach the embedder.
+ pub use lexical_client::parse_markdown::EmbeddingMarkdown;
+ 
+-use outbound::cohere::CohereReranker;
+-
+-use outbound::postgres::PgTaskVectorDb;
+-
+-/// The production task-dedup service: OpenAI `text-embedding-3-small` embeddings,
+-/// a Postgres/pgvector store, and the Cohere reranker. Consumers depend on this
+-/// concrete type so the generic [`TaskDedupService`] parameters do not leak into
+-/// axum state and handler signatures.
+-pub type PgTaskDedupService =
+-    TaskDedupService<DIMS, TextEmbedding3Small, PgTaskVectorDb, CohereReranker>;
++/// The production task-dedup service (`task_dedup_outbound::PgTaskDedupService`).
++pub use outbound::PgTaskDedupService;

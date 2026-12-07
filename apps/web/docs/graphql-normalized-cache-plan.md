@@ -104,7 +104,7 @@ entire cache in browser memory. With 10s of thousands of cached objects
     open under another schema keeps every record it can still read: additive
     changes keep all of them, a changed type drops only its own records and
     rows derived from them, and a renamed operation root drops every record
-    (`crates/client/README.md#schema-changes`). Manually bump the schema
+    (`docs/architecture/graphql-cache.md#schema-changes`). Manually bump the schema
     compatibility epoch only for cache semantics the schema cannot show.
     Discard records on compatibility-epoch/format mismatch (cache is
     disposable, rebuild from network). Every schema change keeps queued
@@ -847,7 +847,7 @@ native reset still drops the queue.
 
 Both hosts use the same `Storage` implementation and compound entity keys.
 Wasm futures are not `Send`, so the `Storage` trait's futures are bound by
-`MaybeSend` (`crates/maybe_send`): `Send` on native targets, where Tauri drives
+`MaybeSend` (`crates/types/primitives/maybe_send`): `Send` on native targets, where Tauri drives
 the engine directly from its multi-threaded runtime, and unbounded on wasm.
 
 ### 4.4 Data model
@@ -893,16 +893,16 @@ it through `createSoupLiveQuery`; no TanStack-level normalizer mirrors it.
 ## 5. Repo layout
 
 ```
-crates/client/            # members of the root cargo workspace
-  cache-core/                  # pure engine, native tests (schema codegen in build.rs)
-  cache-turso/                 # Turso Storage (browser OPFS + Tauri filesystem)
-  turso-opfs/                  # browser OPFS adapter for Turso
-  cache-wasm/                  # wasm-bindgen shell (web)
+crates/clients/            # members of the root cargo workspace
+  cache_core/                  # pure engine, native tests (schema codegen in build.rs)
+  cache_turso/                 # Turso Storage (browser OPFS + Tauri filesystem)
+  turso_opfs/                  # browser OPFS adapter for Turso
+  cache_wasm/                  # wasm-bindgen shell (web)
 apps/web/tauri/graphql_cache_plugin/ # tauri commands + engine thread wrapping
                                      # cache-core over cache-turso. Lives in the
-                                     # tauri workspace (not crates/client): it
+                                     # tauri workspace (not crates/clients): it
                                      # depends on the patched tauri fork pinned
-                                     # there, path-deps back to crates/client.
+                                     # there, path-deps back to crates/clients.
 apps/web/src/lib/graphql-cache/ # JS glue
   host/                        # CacheHost interface + worker & tauri transports
   exchange/                    # urql normalizedCacheExchange
@@ -923,7 +923,7 @@ apps/web/src/lib/graphql-cache/ # JS glue
   after the decisions landed — recover them from history (`jj`/git) if
   re-measurement is ever needed; the results live in Appendix A.
 
-**Phase 1 — cache-core (native, no wasm)** *(done — `crates/client/cache-core`)*
+**Phase 1 — cache-core (native, no wasm)** *(done — `crates/local_cache/cache_core`)*
 - Schema metadata codegen from `static_assets/schema.graphql`
   (`build.rs`; key policy derived via the presence-of-id convention, build
   fails on malformed shapes).
@@ -966,7 +966,7 @@ apps/web/src/lib/graphql-cache/ # JS glue
   4 exchange integration.
 - ~~Tauri host~~ (`apps/web/tauri/graphql_cache_plugin`, in the *tauri*
   workspace — it needs the patched tauri fork pinned there; path-deps on
-  `crates/client/{cache-core,cache-turso}`): engine behind an async mutex
+  `crates/clients/{cache-core,cache-turso}`): engine behind an async mutex
   on the tauri runtime (`Storage` futures are `MaybeSend` → `Send` native;
   Turso uses its synchronous native IO driver), commands mirroring the worker protocol
   registered app-level in `src-tauri` (bundle-updater pattern, no
@@ -1440,6 +1440,31 @@ and removes its queue entry without publishing copied content, projections or
 link recipes, then revalidates active queries. The draft journal sees the full
 server result before content is discarded. A confirmed local settlement retry
 keeps its original generation; a new HTTP attempt captures the current one.
+
+Task dependency optimism persists an optional `TaskDependencyRecipe` containing
+the edited task ID and authored add/remove IDs or a Status assignment. Legacy
+full-set recipes remain decodable. Both hosts register the Soup task adapter
+through cache-core's generic demand-driven replay hook; the generic engine has
+no task UUIDs, GraphQL field paths, typenames, or display names. The adapter
+replays against committed records plus surviving earlier layers before ordinary
+normalization. Teammate links survive delta rebase, rejection, and engine reload.
+Completed and Canceled prerequisites resolve blockers. An uncached task root
+never creates reciprocal records; canonical visibility keeps private facts opaque.
+
+Replay preserves the authored property assignment ID so record-rooted parent
+links and canonical identity bindings address the same normalized record.
+`UpsertByField` prefers its declared assignment ID among response records;
+only an absent ID requires unique-definition discovery. The task adapter opts
+its own mutation into missing-parent repair without inventing cached data;
+generic explicit record-rooted patches retain strict missing-parent rejection.
+Durable patches remain available for later hydration and targeted settlement repair.
+
+Generation retirement removes task recipes alongside copied optimism, while
+preserving authored commands, identity bindings, client metadata and fresh
+query revalidations. Stale-generation enqueue drops the recipe immediately;
+stale settlement consumes the command without restoring its task neighborhood.
+`cache-core/tests/task_dependency_optimistic.rs` exercises these paths through
+the real engine, including reload, rejection and canonical assignment IDs.
 
 Initial access stays pending until proof succeeds. Network failures and stale
 proof generations retry once; network retries wait 250 ms and use a 3-second
@@ -2253,7 +2278,7 @@ place through the registered 11 to 12 storage step, keeping queued mutations;
 browsers open a fresh `s4.v4.t12` file and do not replay older files' queues.
 Existing cleanup safeguards for those older files remain. That streaming-search
 cutover did not change the record format or schema epoch. See
-[streaming text search](../../../crates/client/README.md#streaming-text-search)
+[streaming text search](../../../docs/architecture/graphql-cache.md#streaming-text-search)
 for the memory boundary and native/OPFS verification.
 
 ## Contact cache foundation
@@ -2476,10 +2501,10 @@ row, an `incomplete` or `unsupported` answer and a failed read all keep the
 thread out (`quick_access.shared_mail` span). A revoked share is known only
 once the thread's record is rewritten without it or the Shared backfill's full
 scan invalidates it, which `shared_threads` in
-`crates/soup_filter_cache_adapter/src/mail/test/` covers; the web tests only
+`crates/local_cache/soup_filter_cache_adapter/src/mail/test/` covers; the web tests only
 check that each evaluation asks again. That test and the web builder's read one
 fixture of the filters the web sends
-(`crates/soup_filter_cache_adapter/fixtures/web-shared-threads-email-filter.json`),
+(`crates/local_cache/soup_filter_cache_adapter/fixtures/web-shared-threads-email-filter.json`),
 so either side changing alone fails a test. Until the links read answers (a cold
 start, or offline), the viewer's links are the ones the cache holds for the
 signed-in account: the `GraphqlUser:<id>` record's `emailLinks`, which the
@@ -2494,7 +2519,7 @@ read; one that fails or finds none is made again by the next query, because
 other buckets never wait on it: the email rows join as a late completion when
 it answers. `viewer_inboxes` in the crate's Mail tests checks that what
 `MailAccounts` writes answers this read, against the fixture
-`crates/soup_filter_cache_adapter/fixtures/web-viewer-inboxes.json`, which a
+`crates/local_cache/soup_filter_cache_adapter/fixtures/web-viewer-inboxes.json`, which a
 web test keeps equal to the generated documents. With neither it lists no
 cached thread, and a change of links replays the search.
 This needs no new persistence: the record lives and retires with the cache. The share read never

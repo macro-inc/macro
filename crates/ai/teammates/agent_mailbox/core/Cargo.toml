@@ -1,0 +1,34 @@
+[package]
+edition = "2024"
+name = "agent_mailbox_core"
+publish = false
+version = "0.1.0"
+
+[features]
+wire = ["uuid/serde"]
+# The admin and service fakes, for agent_mailbox_inbound's admin route tests.
+test-utils = ["dep:tokio"]
+
+[dependencies]
+# Only for `#[tokio::test]` in the fakes' modules under `test-utils`: no runtime.
+tokio = { workspace = true, optional = true, features = ["macros"] }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_mail_events = {workspace = true, features = ["schema"]}
+chrono = { workspace = true, features = ["serde"] }
+email_utils = { workspace = true }
+email_validator = { workspace = true }
+lazy-regex = { workspace = true }
+macro_user_id = {workspace = true, features = ["schema"]}
+opentelemetry = { workspace = true, features = ["trace"] }
+rootcause = { workspace = true }
+serde = {workspace = true}
+strum = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+unicode-normalization = { workspace = true }
+utoipa = {workspace = true, features = ["chrono", "uuid"]}
+uuid = { workspace = true, features = ["v5", "v7"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

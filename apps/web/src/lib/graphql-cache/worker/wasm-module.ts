@@ -1,3 +1,4 @@
+import type { TaskDependencyRecipe } from '../authority.generated';
 import type {
   ContactReconcile,
   ContactSnapshot,
@@ -19,7 +20,7 @@ import type { IdentityBindingWire, MutationInspection } from '../protocol';
  *
  * Build the package with:
  *   just build-cache-wasm
- * which runs wasm-pack over crates/client/cache-wasm into
+ * which runs wasm-pack over crates/local_cache/cache_wasm into
  * src/lib/graphql-cache/wasm/ (gitignored).
  */
 
@@ -305,7 +306,8 @@ export interface CacheEngine extends SyncEngine {
     leaseExpiresAtMs: number,
     clientMetadata: Record<string, unknown> | undefined,
     uncertainCalendarEventKeys: string[] | undefined,
-    generation: string | undefined
+    generation: string | undefined,
+    taskDependencyRecipe?: TaskDependencyRecipe
   ): Promise<EnqueueOptimisticMutationResult>;
   inspectQueryVariants(
     query: string,
