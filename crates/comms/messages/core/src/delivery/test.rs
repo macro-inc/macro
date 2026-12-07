@@ -196,6 +196,36 @@ async fn document_mentions_inherit_link_sharing_for_uuid_parents() {
 }
 
 #[tokio::test]
+async fn a_silent_comment_notifies_no_one_but_is_delivered_and_grants_mention_access() {
+    let log = DeliveryLog::default();
+    let shares = Shares::default();
+    let document = Uuid::from_u128(22);
+    let mut event = event();
+    event.parent = MessageParent::parse("document", &document.to_string()).unwrap();
+    let MessageChange::Posted {
+        notification_policy,
+        ..
+    } = &mut event.change
+    else {
+        unreachable!()
+    };
+    *notification_policy = PostMessageNotificationPolicy::Silent;
+
+    DiscussionDelivery::new(Context, Access, log.clone(), log.clone())
+        .with_sharing(shares.clone())
+        .publish(event)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        *log.live.lock().unwrap(),
+        HashSet::from(["viewer".to_owned()])
+    );
+    assert!(log.notices.lock().unwrap().is_empty());
+    assert_eq!(*shares.0.lock().unwrap(), vec![document]);
+}
+
+#[tokio::test]
 async fn initiative_mentions_recheck_access_without_granting_document_shares() {
     let log = DeliveryLog::default();
     let shares = Shares::default();
