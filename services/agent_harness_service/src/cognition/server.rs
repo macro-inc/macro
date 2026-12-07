@@ -1034,26 +1034,23 @@ pub async fn build(
             .collect(),
     );
     let removed_hook = integration_analytics.hook(IntegrationChange::Disconnected);
-    let connector_events = match (
-        composed.service_events.clone(),
+    let events_secret = connector_events_secret(
+        composed.service_events.is_some(),
         config.connector_events_signing_secret.value(),
-    ) {
-        (Some(events), Some(secret)) if !secret.trim().is_empty() => Some(
-            connectors_inbound::connector_events::ConnectorEventsState::new(
-                secret.to_owned(),
-                events,
-            )
-            .with_connected_hook(connected_hook.clone())
-            .with_removed_hook(removed_hook.clone()),
-        ),
-        (Some(_), _) => {
-            tracing::warn!(
-                "CONNECTOR_EVENTS_SIGNING_SECRET is unset: the connector service's events are not received"
-            );
-            None
-        }
-        (None, _) => None,
-    };
+    )?;
+    let connector_events =
+        composed
+            .service_events
+            .clone()
+            .zip(events_secret)
+            .map(|(events, secret)| {
+                connectors_inbound::connector_events::ConnectorEventsState::new(
+                    secret.to_owned(),
+                    events,
+                )
+                .with_connected_hook(connected_hook.clone())
+                .with_removed_hook(removed_hook.clone())
+            });
     let connectors_state = connectors_inbound::axum_router::ConnectorsRouterState::new(
         composed.connectors.clone(),
         composed.catalog.clone(),
@@ -1144,6 +1141,24 @@ pub async fn build(
         workers,
         cancellation,
     })
+}
+
+/// The secret the connector service signs its events with, when this
+/// process has the service. A process with the service and no secret fails
+/// startup: it would never apply an event (a revocation, a grant needing
+/// reauth), and the service would retry each one until it gave up.
+fn connector_events_secret(
+    service_configured: bool,
+    secret: Option<&str>,
+) -> anyhow::Result<Option<&str>> {
+    let secret = secret.filter(|secret| !secret.trim().is_empty());
+    match (service_configured, secret) {
+        (true, None) => Err(anyhow::anyhow!(
+            "the connector service is configured but CONNECTOR_EVENTS_SIGNING_SECRET is unset"
+        )),
+        (true, Some(secret)) => Ok(Some(secret)),
+        (false, _) => Ok(None),
+    }
 }
 
 /// The apps Macro imports from, and what each import reads: Linear, Jira,

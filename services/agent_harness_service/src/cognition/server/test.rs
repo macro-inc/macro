@@ -1,4 +1,4 @@
-use super::importable_apps;
+use super::{connector_events_secret, importable_apps};
 use axum::{
     Router,
     body::{Body, to_bytes},
@@ -126,4 +126,21 @@ async fn attio_offers_import_only_through_a_connection_that_names_its_account() 
         assert_eq!(attio["api"], true);
         assert_eq!(attio["importAvailable"], offered, "{attio}");
     }
+}
+
+/// A process with the connector service must have the secret its events
+/// are signed with: without it, startup fails rather than never apply one.
+#[test]
+fn the_connector_service_needs_its_events_secret() {
+    assert!(connector_events_secret(true, None).is_err());
+    assert!(connector_events_secret(true, Some("  ")).is_err());
+    assert_eq!(
+        connector_events_secret(true, Some("secret")).unwrap(),
+        Some("secret")
+    );
+    assert_eq!(connector_events_secret(false, None).unwrap(), None);
+    assert_eq!(
+        connector_events_secret(false, Some("secret")).unwrap(),
+        None
+    );
 }
