@@ -41,10 +41,6 @@ impl Executor for FakeExecutor {
 struct FakeMachine;
 
 impl Machine for FakeMachine {
-    fn now(&self) -> SystemTime {
-        SystemTime::UNIX_EPOCH
-    }
-
     fn system_pressure(&self) -> Option<Pressure> {
         None
     }
@@ -147,7 +143,7 @@ fn context(mode: Mode) -> Context {
         worktree: None,
         recipe: Some("check".to_string()),
         package: None,
-        user: "someone".to_string(),
+        user: Some("someone".to_string()),
         agent: Agent::Human,
         host: Host {
             name: "box".to_string(),

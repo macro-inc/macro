@@ -3,6 +3,7 @@
 
 use std::ffi::OsString;
 
+use sha2::{Digest, Sha256};
 use strum::IntoStaticStr;
 
 /// Whether a coding agent ran the command, and which one.
@@ -80,6 +81,44 @@ const MAX_RECIPE_LEN: usize = 64;
 /// The recipe of a `just` command line: its first argument that is not an
 /// option, an option's value or a `NAME=value` override, e.g. `check` for
 /// `just --set x 1 check full`, or `apps/web/build-wasm` for a path recipe.
+/// How a run names the person who ran it, on its span and metrics. The one
+/// place to change it.
+pub const USER_IDENTITY: UserIdentity = UserIdentity::Login;
+
+/// How the login name appears in telemetry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the choices USER_IDENTITY can switch to")
+)]
+pub enum UserIdentity {
+    /// The login name as it is.
+    Login,
+    /// A stable pseudonym: the first 12 hex digits of its SHA-256.
+    Hashed,
+    /// Not sent.
+    Omitted,
+}
+
+impl UserIdentity {
+    pub fn of(self, login: &str) -> Option<String> {
+        match self {
+            UserIdentity::Login => Some(login.to_string()),
+            UserIdentity::Hashed => {
+                let digest = Sha256::digest(login.as_bytes());
+                Some(
+                    digest
+                        .iter()
+                        .take(6)
+                        .map(|byte| format!("{byte:02x}"))
+                        .collect(),
+                )
+            }
+            UserIdentity::Omitted => None,
+        }
+    }
+}
+
 pub fn recipe_from_just_args(arguments: &[OsString]) -> Option<String> {
     let mut arguments = arguments
         .iter()

@@ -1278,9 +1278,22 @@
 
       # mj wraps the heavy command of every heavy `just` recipe and records
       # its time and resource use (tooling/mj/AGENTS.md). It has its own
-      # lockfile, so the dev shell builds it without the root workspace.
+      # lockfile, so the dev shell builds it without the root workspace. It
+      # shares the local telemetry settings crate, so the source is both.
       mjArgs = {
-        src = craneLib.cleanCargoSource ../tooling/mj;
+        src = pkgs.lib.fileset.toSource {
+          root = ../tooling;
+          fileset = pkgs.lib.fileset.unions [
+            (craneLib.fileset.commonCargoSources ../tooling/mj)
+            (craneLib.fileset.commonCargoSources ../tooling/local_telemetry_config)
+          ];
+        };
+        cargoToml = ../tooling/mj/Cargo.toml;
+        cargoLock = ../tooling/mj/Cargo.lock;
+        postUnpack = ''
+          cd $sourceRoot/mj
+          sourceRoot="."
+        '';
         strictDeps = true;
       };
       mjCargoArtifacts = craneLib.buildDepsOnly mjArgs;

@@ -3,7 +3,7 @@
 
 use std::ffi::OsString;
 
-use crate::core::identity::Agent;
+use crate::core::identity::{Agent, USER_IDENTITY};
 use crate::core::key::{self, Key};
 use crate::core::measurement::{
     self, ACTIVE_ENV, Ending, Ports, SCOPE_READY_FD_ENV, SCOPE_UNIT_ENV,
@@ -77,9 +77,9 @@ pub fn run(cli: Cli, mj_arguments: &[OsString], settings: &Settings) -> Outcome 
         worktree,
         recipe: process::recipe(),
         package: key::package(&cli.command),
-        user: host::user(env),
+        user: USER_IDENTITY.of(&host::user(env)),
         agent: Agent::detect(env),
-        host: host::current_host(),
+        host: host::current_host(settings.host_name.clone()),
         span: SpanContext::start(env(TRACEPARENT_ENV).as_deref(), &process::random_ids()),
         mode,
         others_at_start: Others::default(),

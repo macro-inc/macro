@@ -38,23 +38,8 @@ pub struct SpanData {
     pub error: Option<String>,
 }
 
-/// The time a delta metric point covers.
-#[derive(Debug, Clone, Copy)]
-pub struct Interval {
-    pub start: SystemTime,
-    pub end: SystemTime,
-}
-
-/// The span a histogram observation links to, so a dashboard can jump from
-/// a slow bucket to the run.
-#[derive(Debug, Clone)]
-pub struct Exemplar {
-    pub trace_id: String,
-    pub span_id: String,
-}
-
-/// One metric point. Every metric is a delta: each run reports only its own
-/// contribution.
+/// One metric point. Counters and histograms are deltas: each run reports
+/// only its own contribution. The exporter stamps the times.
 #[derive(Debug, Clone)]
 pub enum Metric {
     /// A histogram holding one observation.
@@ -64,8 +49,6 @@ pub enum Metric {
         bounds: &'static [f64],
         value: f64,
         labels: Attributes,
-        interval: Interval,
-        exemplar: Exemplar,
     },
     /// A monotonic counter increment.
     Counter {
@@ -73,14 +56,12 @@ pub enum Metric {
         unit: &'static str,
         value: u64,
         labels: Attributes,
-        interval: Interval,
     },
     Gauge {
         name: &'static str,
         unit: &'static str,
         value: u64,
         labels: Attributes,
-        time: SystemTime,
     },
 }
 
@@ -246,7 +227,8 @@ pub struct Context {
     pub worktree: Option<PathBuf>,
     pub recipe: Option<String>,
     pub package: Option<String>,
-    pub user: String,
+    /// As `identity::USER_IDENTITY` says; `None` when not sent.
+    pub user: Option<String>,
     pub agent: Agent,
     pub host: Host,
     pub span: SpanContext,
@@ -357,13 +339,15 @@ impl Report<'_> {
         let mut labels = vec![
             ("name".to_string(), text(context.key.as_str())),
             ("host".to_string(), text(&context.host.name)),
-            ("user".to_string(), text(&context.user)),
             ("agent".to_string(), text(context.agent.as_str())),
             (
                 "exit_class".to_string(),
                 text(<&str>::from(self.exit_class())),
             ),
         ];
+        if let Some(user) = &context.user {
+            labels.push(("user".to_string(), text(user)));
+        }
         if let Some(recipe) = &context.recipe {
             labels.push(("recipe".to_string(), text(recipe)));
         }
@@ -385,7 +369,6 @@ impl Report<'_> {
                 "process.command_args".to_string(),
                 AttributeValue::TextList(context.command.clone()),
             ),
-            ("user.name".to_string(), text(&context.user)),
             ("mj.agent".to_string(), text(context.agent.as_str())),
             ("host.name".to_string(), text(&context.host.name)),
             (
@@ -452,6 +435,9 @@ impl Report<'_> {
         }
         if let Some(worktree) = &context.worktree {
             add("mj.worktree", text(worktree.to_string_lossy()));
+        }
+        if let Some(user) = &context.user {
+            add("user.name", text(user));
         }
         if let Some(recipe) = &context.recipe {
             add("mj.recipe", text(recipe));
@@ -531,15 +517,6 @@ impl Report<'_> {
     /// already include it.
     pub fn metrics(&self, dropped_exports: u64) -> Vec<Metric> {
         let labels = self.metric_labels();
-        let interval = Interval {
-            start: self.finished.start,
-            end: self.finished.end,
-        };
-        let exemplar = Exemplar {
-            trace_id: self.context.span.trace_id.clone(),
-            span_id: self.context.span.span_id.clone(),
-        };
-
         let mut duration_labels = labels.clone();
         duration_labels.push((
             "load".to_string(),
@@ -558,8 +535,6 @@ impl Report<'_> {
                 bounds: SECONDS_BOUNDS,
                 value: self.finished.wall_seconds,
                 labels: duration_labels.clone(),
-                interval,
-                exemplar: exemplar.clone(),
             },
             Metric::Histogram {
                 name: "mj.command.cpu.time",
@@ -567,8 +542,6 @@ impl Report<'_> {
                 bounds: CPU_SECONDS_BOUNDS,
                 value: self.usage.user_seconds + self.usage.system_seconds,
                 labels: labels.clone(),
-                interval,
-                exemplar: exemplar.clone(),
             },
             Metric::Histogram {
                 name: "mj.command.parallelism",
@@ -576,15 +549,12 @@ impl Report<'_> {
                 bounds: PARALLELISM_BOUNDS,
                 value: self.parallelism(),
                 labels: labels.clone(),
-                interval,
-                exemplar: exemplar.clone(),
             },
             Metric::Counter {
                 name: "mj.command.runs",
                 unit: "1",
                 value: 1,
                 labels: labels.clone(),
-                interval,
             },
         ];
 
@@ -595,8 +565,6 @@ impl Report<'_> {
                 bounds: MEMORY_BOUNDS,
                 value: peak as f64,
                 labels: labels.clone(),
-                interval,
-                exemplar: exemplar.clone(),
             });
         }
         if exit_class != ExitClass::Ok {
@@ -605,7 +573,6 @@ impl Report<'_> {
                 unit: "1",
                 value: 1,
                 labels: labels.clone(),
-                interval,
             });
         }
         if let Some(kills) = self.usage.oom_kills.filter(|kills| *kills > 0) {
@@ -614,7 +581,6 @@ impl Report<'_> {
                 unit: "1",
                 value: kills,
                 labels: labels.clone(),
-                interval,
             });
         }
         if let Some(kache) = self.usage.kache {
@@ -623,14 +589,12 @@ impl Report<'_> {
                 unit: "1",
                 value: kache.hits,
                 labels: labels.clone(),
-                interval,
             });
             metrics.push(Metric::Counter {
                 name: "mj.kache.misses",
                 unit: "1",
                 value: kache.misses,
                 labels: labels.clone(),
-                interval,
             });
         }
         if dropped_exports > 0 {
@@ -640,7 +604,6 @@ impl Report<'_> {
                 unit: "1",
                 value: dropped_exports,
                 labels: host_labels.clone(),
-                interval,
             });
         }
         metrics
@@ -653,17 +616,12 @@ const RUNNING_UNIT: &str = "{command}";
 
 /// Gauges of what is running on this host, sent when a command starts and
 /// again when it ends, for the dashboard's "running now".
-pub fn running_gauges(
-    context: &Context,
-    others: Others,
-    including_self: bool,
-    time: SystemTime,
-) -> Vec<Metric> {
+pub fn running_gauges(context: &Context, others: Others, including_self: bool) -> Vec<Metric> {
     let own = u64::from(including_self);
-    let host_labels = vec![
-        ("host".to_string(), text(&context.host.name)),
-        ("user".to_string(), text(&context.user)),
-    ];
+    let mut host_labels = vec![("host".to_string(), text(&context.host.name))];
+    if let Some(user) = &context.user {
+        host_labels.push(("user".to_string(), text(user)));
+    }
     let mut name_labels = host_labels.clone();
     name_labels.push(("name".to_string(), text(context.key.as_str())));
 
@@ -673,14 +631,12 @@ pub fn running_gauges(
             unit: RUNNING_UNIT,
             value: u64::from(others.all) + own,
             labels: host_labels.clone(),
-            time,
         },
         Metric::Gauge {
             name: "mj.command.running",
             unit: RUNNING_UNIT,
             value: u64::from(others.same_key) + own,
             labels: name_labels.clone(),
-            time,
         },
     ]
 }

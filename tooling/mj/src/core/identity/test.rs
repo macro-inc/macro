@@ -1,6 +1,6 @@
 use std::ffi::OsString;
 
-use crate::core::identity::{self, Agent};
+use crate::core::identity::{self, Agent, UserIdentity};
 
 fn os(arguments: &[&str]) -> Vec<OsString> {
     arguments.iter().map(OsString::from).collect()
@@ -67,4 +67,17 @@ fn detects_agents_from_their_environment() {
     );
     assert_eq!(Agent::detect(env_of(&[("CLAUDECODE", "")])), Agent::Human);
     assert_eq!(Agent::detect(env_of(&[])), Agent::Human);
+}
+
+#[test]
+fn user_identity_sends_the_login_a_pseudonym_or_nothing() {
+    assert_eq!(
+        UserIdentity::Login.of("someone"),
+        Some("someone".to_string())
+    );
+    let hashed = UserIdentity::Hashed.of("someone").unwrap();
+    assert_eq!(hashed.len(), 12);
+    assert_ne!(hashed, "someone");
+    assert_eq!(UserIdentity::Hashed.of("someone"), Some(hashed));
+    assert_eq!(UserIdentity::Omitted.of("someone"), None);
 }

@@ -17,7 +17,7 @@ use crate::outbound::config::{Settings, env};
 fn main() -> ExitCode {
     let arguments: Vec<OsString> = std::env::args_os().collect();
     let cli = Cli::parse_from(&arguments);
-    let settings = Settings::from_env(env);
+    let settings = Settings::resolve(env);
 
     let code = match dispatch::run(cli, &arguments[1..], &settings) {
         Outcome::Ran(ending) => ending.exit_code(),

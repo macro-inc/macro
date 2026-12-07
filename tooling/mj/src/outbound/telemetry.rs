@@ -1,34 +1,43 @@
-//! Sending telemetry without ever slowing or breaking the command.
+//! Sending the run's span and metrics with the OpenTelemetry SDK
+//! (OTLP/HTTP protobuf) without ever slowing or breaking the command.
 //!
-//! Requests go out on a helper thread and mj waits for them only until a
-//! deadline; a request still resolving or connecting then is abandoned (the
-//! process exits under it). A failure counts as a dropped export and marks
-//! the collector unreachable for a while, so machines off the tailnet (CI,
-//! other people's laptops) pay the timeout once, not on every command. The
-//! next export that gets through reports how many were dropped.
+//! Each batch is exported on a helper thread through mj's own blocking ureq
+//! client, so there is no async runtime. mj waits for it only until
+//! [`EXPORT_BUDGET`] after it started: the SDK's own shutdown timeouts don't
+//! bound a metric export, so the deadline is mj's. A failure counts as a
+//! dropped export and backs off for a while, so a machine that can't reach the
+//! collector pays the deadline once, not on every command. The next export
+//! that gets through reports how many were dropped.
+//!
+//! Metrics go through a manual reader with delta temporality, collected once
+//! per batch: each run reports only its own contribution. The SDK records no
+//! exemplars, so a run is found from a metric by searching traces for its
+//! `mj.name` and time.
+
+mod http_client;
+mod sdk;
 
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde_json::Value;
-
 use crate::core::measurement::Telemetry;
 use crate::core::report::Batch;
-use crate::outbound::config::Settings;
+use crate::outbound::config::{Collector, Settings};
 
-mod otlp_json;
-
-pub const TRACES_PATH: &str = "/v1/traces";
-pub const METRICS_PATH: &str = "/v1/metrics";
-
-/// How long an export may delay the command's exit.
-pub const EXPORT_BUDGET: Duration = Duration::from_millis(200);
+/// How long an export may delay the command's exit. The collector is a
+/// remote HTTPS endpoint: a new connection costs a TLS handshake (about
+/// 100 ms from the devbox), and a build longer than the keep-alive pays it
+/// again at the end.
+pub const EXPORT_BUDGET: Duration = Duration::from_millis(500);
 /// How long to skip exporting after a failure.
 const UNREACHABLE_BACKOFF: Duration = Duration::from_secs(300);
 
 const UNREACHABLE_UNTIL_FILE: &str = "unreachable-until";
 const DROPPED_FILE: &str = "dropped-exports";
+/// Written when the collector refused the token; the next run fetches a new
+/// one (see `outbound::config`).
+pub const TOKEN_REJECTED_FILE: &str = "token-rejected";
 
 #[derive(Debug, thiserror::Error)]
 pub enum ExportError {
@@ -36,91 +45,86 @@ pub enum ExportError {
     BackingOff,
     #[error("no answer within {0:?}")]
     Timeout(Duration),
-    #[error("request to {url} failed: {source}")]
-    Request {
-        url: String,
-        #[source]
-        source: Box<ureq::Error>,
-    },
+    #[error("export failed: {0}")]
+    Failed(#[from] sdk::SdkError),
 }
 
-pub struct Exporter {
-    collector_url: String,
-    state_directory: PathBuf,
-}
-
-/// Requests in flight on a helper thread.
-pub struct Pending {
-    receiver: mpsc::Receiver<Result<(), ExportError>>,
-    sent_at: Instant,
+/// Telemetry to the configured collector, or nowhere.
+pub enum Exporter {
+    Off,
+    On(Otlp),
 }
 
 impl Exporter {
     pub fn new(settings: &Settings) -> Exporter {
-        Exporter {
-            collector_url: settings.collector_url.clone(),
-            state_directory: settings.state_directory.clone(),
+        match &settings.collector {
+            Collector::Off => Exporter::Off,
+            Collector::On {
+                endpoint,
+                token,
+                traces,
+            } => Exporter::On(Otlp {
+                target: sdk::Target::new(endpoint, token.as_ref(), *traces),
+                state_directory: settings.state_directory.clone(),
+            }),
         }
     }
+}
 
+pub struct Otlp {
+    target: sdk::Target,
+    state_directory: PathBuf,
+}
+
+/// An export in flight on a helper thread; `None` when telemetry is off.
+pub struct Pending(Option<InFlight>);
+
+struct InFlight {
+    receiver: mpsc::Receiver<Result<(), sdk::SdkError>>,
+    sent_at: Instant,
+}
+
+impl Otlp {
     #[cfg(test)]
-    pub fn with(collector_url: &str, state_directory: &std::path::Path) -> Exporter {
-        Exporter {
-            collector_url: collector_url.to_string(),
+    pub fn with(target: sdk::Target, state_directory: &std::path::Path) -> Otlp {
+        Otlp {
+            target,
             state_directory: state_directory.to_path_buf(),
         }
     }
 
-    /// Starts sending `(path, body)` requests in order, unless a recent
-    /// failure is still backing off.
-    fn send_requests(&self, requests: Vec<(&'static str, Value)>) -> Result<Pending, ExportError> {
+    /// Starts exporting `batch`, unless a recent failure is still backing off.
+    fn start(&self, batch: Batch) -> Result<InFlight, ExportError> {
         if self.is_backing_off() {
             return Err(ExportError::BackingOff);
         }
 
         let (sender, receiver) = mpsc::channel();
-        let base = self.collector_url.clone();
+        let target = self.target.clone();
         std::thread::spawn(move || {
-            let agent: ureq::Agent = ureq::Agent::config_builder()
-                .timeout_global(Some(EXPORT_BUDGET))
-                .build()
-                .into();
-
-            let mut result = Ok(());
-            for (path, body) in requests {
-                let url = format!("{base}{path}");
-                let response = agent
-                    .post(&url)
-                    .header("content-type", "application/json")
-                    .send(body.to_string());
-                if let Err(source) = response {
-                    result = Err(ExportError::Request {
-                        url,
-                        source: Box::new(source),
-                    });
-                    break;
-                }
-            }
-            let _ = sender.send(result);
+            let _ = sender.send(sdk::export(&target, batch));
         });
 
-        Ok(Pending {
+        Ok(InFlight {
             receiver,
             sent_at: Instant::now(),
         })
     }
 
-    /// Waits for requests until `EXPORT_BUDGET` after they were sent, then
+    /// Waits for the export until `EXPORT_BUDGET` after it started, then
     /// records the outcome.
-    fn finish_requests(&self, pending: Pending) -> Result<(), ExportError> {
-        let remaining = EXPORT_BUDGET.saturating_sub(pending.sent_at.elapsed());
-        let result = pending
-            .receiver
-            .recv_timeout(remaining)
-            .unwrap_or(Err(ExportError::Timeout(EXPORT_BUDGET)));
+    fn wait(&self, in_flight: InFlight) -> Result<(), ExportError> {
+        let remaining = EXPORT_BUDGET.saturating_sub(in_flight.sent_at.elapsed());
+        let result = match in_flight.receiver.recv_timeout(remaining) {
+            Ok(result) => result.map_err(ExportError::from),
+            Err(_) => Err(ExportError::Timeout(EXPORT_BUDGET)),
+        };
 
         if result.is_err() {
             self.mark_unreachable();
+            if self.target.token_rejected() {
+                let _ = std::fs::write(self.state_directory.join(TOKEN_REJECTED_FILE), "");
+            }
         }
         result
     }
@@ -172,33 +176,37 @@ impl Telemetry for Exporter {
     type Error = ExportError;
 
     fn send(&self, batch: Batch) -> Result<Pending, ExportError> {
-        let mut requests = Vec::new();
-        if let Some(span) = &batch.span {
-            requests.push((TRACES_PATH, otlp_json::trace_request(&batch.resource, span)));
+        match self {
+            Exporter::Off => Ok(Pending(None)),
+            Exporter::On(otlp) => otlp.start(batch).map(|in_flight| Pending(Some(in_flight))),
         }
-        if !batch.metrics.is_empty() {
-            requests.push((
-                METRICS_PATH,
-                otlp_json::metrics_request(&batch.resource, &batch.metrics),
-            ));
-        }
-        self.send_requests(requests)
     }
 
     fn finish(&self, pending: Pending) -> Result<(), ExportError> {
-        self.finish_requests(pending)
+        match (self, pending) {
+            (Exporter::On(otlp), Pending(Some(in_flight))) => otlp.wait(in_flight),
+            (Exporter::Off | Exporter::On(_), Pending(None))
+            | (Exporter::Off, Pending(Some(_))) => Ok(()),
+        }
     }
 
     fn dropped(&self) -> u64 {
-        self.dropped_count()
+        match self {
+            Exporter::Off => 0,
+            Exporter::On(otlp) => otlp.dropped_count(),
+        }
     }
 
     fn record_drop(&self) {
-        self.record_one_drop();
+        if let Exporter::On(otlp) = self {
+            otlp.record_one_drop();
+        }
     }
 
     fn clear_drops(&self, delivered: u64) {
-        self.clear_delivered_drops(delivered);
+        if let Exporter::On(otlp) = self {
+            otlp.clear_delivered_drops(delivered);
+        }
     }
 }
 

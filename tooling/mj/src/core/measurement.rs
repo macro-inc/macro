@@ -76,7 +76,6 @@ pub trait Executor {
 
 /// Readings of this machine and of a cgroup.
 pub trait Machine {
-    fn now(&self) -> SystemTime;
     fn system_pressure(&self) -> Option<Pressure>;
     fn cgroup_pressure(&self, cgroup: &str) -> Option<Pressure>;
     fn cgroup_usage(&self, cgroup: &str) -> CgroupUsage;
@@ -147,8 +146,7 @@ where
     };
 
     let start_export = (!is_nested).then(|| {
-        let gauges =
-            report::running_gauges(&context, context.others_at_start, true, ports.machine.now());
+        let gauges = report::running_gauges(&context, context.others_at_start, true);
         ports.telemetry.send(Batch {
             resource: report::resource(&context),
             span: None,
@@ -282,7 +280,7 @@ fn export<Run, Readings, Cache, Running, Export>(
     if context.mode != Mode::Nested {
         metrics = report.metrics(dropped);
         let others = ports.registry.count_others(&context.key);
-        metrics.extend(report::running_gauges(context, others, false, finished.end));
+        metrics.extend(report::running_gauges(context, others, false));
     }
     let batch = Batch {
         resource: report::resource(context),

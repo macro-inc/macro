@@ -2,21 +2,21 @@
 //! of who runs it and where.
 
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 use crate::core::measurement::Machine;
 use crate::core::parsers;
 use crate::core::report::{CgroupUsage, Host, Pressure};
 use crate::outbound::scope;
 
-/// The machine this process runs on.
-pub fn current_host() -> Host {
+/// The machine this process runs on, named `name` (see
+/// `Settings::host_name`).
+pub fn current_host(name: String) -> Host {
     let cores = std::thread::available_parallelism()
         .map(|count| u16::try_from(count.get()).unwrap_or(u16::MAX))
         .unwrap_or(1);
 
     Host {
-        name: hostname(),
+        name,
         cores,
         memory_bytes: memory_bytes(),
         load1: load1(),
@@ -127,10 +127,6 @@ pub fn worktree(start: &Path) -> Option<PathBuf> {
 pub struct LocalMachine;
 
 impl Machine for LocalMachine {
-    fn now(&self) -> SystemTime {
-        SystemTime::now()
-    }
-
     fn system_pressure(&self) -> Option<Pressure> {
         system_pressure()
     }
