@@ -1,25 +1,46 @@
 //! The connector service: the core's pipelines behind every inbound port.
 //!
-//! Stub. Every port method is `todo!()`, so the suites in `connector_testkit`
-//! compile against the real shape and fail until the pipelines land.
+//! - `call`: `Proxy::call`, the call pipeline (load → route → fresh → sign →
+//!   send → classify → audit).
+//! - `connect`: `Connect` and `HostedFlow`, the connect pipeline (session →
+//!   screens → identify → store → report).
+//! - `lifecycle`: `Connections` (list, get, disconnect with revoke).
+//! - `housekeeping`: `Housekeeping` (refresh due tokens, expire sessions).
+//! - `refresh`: the single-flight refresh `call` and `housekeeping` share, and
+//!   what a revoked grant does to its connection.
+//! - `metadata`: the Client ID Metadata Document per public host.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use async_trait::async_trait;
-use bytes::Bytes;
 use url::Url;
 
-use crate::model::{
-    Body, ConnectOptions, ConnectSession, ConnectTarget, Connection, ConnectionId, Input,
-    MacroUserId, Provider, ProviderId, Result, Screen, SessionId, SessionOutcome,
-};
-use crate::ports::inbound::{Connect, Connections, HostedFlow, Housekeeping, Proxy};
+use crate::model::ProviderId;
 use crate::ports::outbound::{
     Audit, ClientRegistry, Clock, ConnectionRepo, Events, Ids, RefreshLock, Secrets, SessionRepo,
     Transport, Vault,
 };
 use crate::provider::Catalog;
+
+mod call;
+mod connect;
+mod housekeeping;
+mod lifecycle;
+mod metadata;
+mod refresh;
+#[cfg(test)]
+mod testing;
+
+/// The service's OAuth callback path, under a public origin.
+pub const CALLBACK_PATH: &str = "/v1/oauth/callback";
+/// The Client ID Metadata Document's path, under a public origin.
+pub const CLIENT_METADATA_PATH: &str = "/v1/oauth/client-metadata.json";
+/// The hosted connect page's path prefix: `/connect/{session}`.
+pub const HOSTED_PAGE_PATH: &str = "/connect";
+/// The service's own page for an install started from a vendor's
+/// marketplace listing (a callback with a `code` and no `state`).
+pub const INSTALLED_PATH: &str = "/installed";
+/// The query parameter Macro's callback gets the session ID in.
+pub const SESSION_PARAM: &str = "session";
 
 /// Every outbound port the service drives. `MacroTokens` is the edge's, not the core's.
 #[derive(Clone)]
@@ -96,86 +117,9 @@ impl ConnectorService {
             config,
         }
     }
-
-    /// The Client ID Metadata Document the edge serves at
-    /// `https://{host}/v1/oauth/client-metadata.json`, byte for byte, for
-    /// `host` (the request's `Host`: the public origin's or an alias's). Its
-    /// URL is the service's client ID at every authorization server that
-    /// supports CIMD, so each host's document names that host. `NotFound` for
-    /// a host the deployment doesn't serve. No inbound port carries it yet, so
-    /// it is an inherent method.
-    pub fn client_metadata_document(&self, host: &str) -> Result<Bytes> {
-        let _ = host;
-        let _ = (&self.ports, &self.catalog, &self.config);
-        todo!("ConnectorService::client_metadata_document")
-    }
 }
 
-#[async_trait]
-impl Connect for ConnectorService {
-    async fn providers(&self) -> Result<Vec<Provider>> {
-        todo!("Connect::providers")
-    }
-
-    async fn begin(
-        &self,
-        _user: &MacroUserId,
-        _target: ConnectTarget,
-        _opts: ConnectOptions,
-    ) -> Result<ConnectSession> {
-        todo!("Connect::begin")
-    }
-
-    async fn session(&self, _user: &MacroUserId, _id: &SessionId) -> Result<SessionOutcome> {
-        todo!("Connect::session")
-    }
-}
-
-#[async_trait]
-impl Connections for ConnectorService {
-    async fn list(&self, _user: &MacroUserId) -> Result<Vec<Connection>> {
-        todo!("Connections::list")
-    }
-
-    async fn get(&self, _user: &MacroUserId, _id: &ConnectionId) -> Result<Connection> {
-        todo!("Connections::get")
-    }
-
-    async fn disconnect(&self, _user: &MacroUserId, _id: &ConnectionId) -> Result<()> {
-        todo!("Connections::disconnect")
-    }
-}
-
-#[async_trait]
-impl Proxy for ConnectorService {
-    async fn call(
-        &self,
-        _user: &MacroUserId,
-        _id: &ConnectionId,
-        _req: http::Request<Bytes>,
-    ) -> Result<http::Response<Body>> {
-        todo!("Proxy::call")
-    }
-}
-
-#[async_trait]
-impl HostedFlow for ConnectorService {
-    async fn page(&self, _session: &SessionId, _input: Input) -> Result<Screen> {
-        todo!("HostedFlow::page")
-    }
-
-    async fn callback(&self, _query: BTreeMap<String, String>) -> Result<Screen> {
-        todo!("HostedFlow::callback")
-    }
-}
-
-#[async_trait]
-impl Housekeeping for ConnectorService {
-    async fn refresh_due(&self, _horizon_secs: u64, _limit: usize) -> Result<usize> {
-        todo!("Housekeeping::refresh_due")
-    }
-
-    async fn expire_sessions(&self) -> Result<usize> {
-        todo!("Housekeeping::expire_sessions")
-    }
+/// `origin` as `scheme://host[:port]`, without a trailing slash.
+fn origin_text(origin: &Url) -> String {
+    origin.origin().ascii_serialization()
 }
