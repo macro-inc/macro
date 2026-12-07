@@ -1094,3 +1094,82 @@ test('a server that predates LinkedIn shows no LinkedIn row or chip', async ({
   await expect(linkedinField(page)).toHaveCount(0);
   await expect(linkedinChip(page)).toHaveCount(0);
 });
+
+test('phone editor adds, refuses, replaces and removes numbers after the server answers', async ({
+  page,
+  isMobile,
+}, info) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Show details', exact: true }).click();
+  const field = page.getByRole('group', { name: 'Phone', exact: true });
+  await field.getByRole('button', { name: 'Add phone', exact: true }).click();
+  const input = page.getByRole('textbox', { name: 'Phone', exact: true });
+  await input.fill('202 555 0143');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(input).toHaveValue('202 555 0143');
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+  await expect(input).toHaveAccessibleDescription(
+    'Enter a number with its country code, starting with +.'
+  );
+  await page.screenshot({
+    animations: 'disabled',
+    path: info.outputPath('phone-refused.png'),
+  });
+  await input.fill('+1 (202) 555-0143');
+  await page.evaluate(() => window.archiveFixture.holdNext());
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(input).toBeVisible();
+  await expect(input).toHaveAttribute('readonly', '');
+  await page.evaluate(() => window.archiveFixture.release());
+  await expect(input).toBeHidden();
+  await expect(field.getByRole('link')).toHaveText('+1 202-555-0143');
+  await expect(field.getByRole('link')).toHaveAttribute(
+    'href',
+    'tel:+12025550143'
+  );
+  await field.getByRole('button', { name: 'Add phone', exact: true }).click();
+  await input.fill('+12025550144');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(field.getByRole('link')).toHaveCount(2);
+  const firstRow = field.getByRole('link').first().locator('..');
+  await (await rowAction(firstRow, 'Edit phone', isMobile)).click();
+  await input.fill('+12025550145');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(field.getByRole('link').first()).toHaveAttribute(
+    'href',
+    'tel:+12025550145'
+  );
+  await page.screenshot({
+    animations: 'disabled',
+    path: info.outputPath('phone-details.png'),
+  });
+  if (isMobile) await page.keyboard.press('Escape');
+  const calls = page.locator('[aria-label="Contact details"] a[href^="tel:"]');
+  await expect(calls).toHaveCount(2);
+  await expect(calls.first()).toHaveAttribute('href', 'tel:+12025550145');
+  await page.screenshot({
+    animations: 'disabled',
+    path: info.outputPath('phone-header.png'),
+  });
+  if (isMobile)
+    await page
+      .getByRole('button', { name: 'Show details', exact: true })
+      .click();
+
+  await (await rowAction(firstRow, 'Remove phone', isMobile)).click();
+  await expect(field.getByRole('link')).toHaveCount(1);
+  await (await rowAction(field, 'Remove phone', isMobile)).click();
+  await expect(field.getByRole('link')).toHaveCount(0);
+  if (isMobile) await page.keyboard.press('Escape');
+  await expect(
+    page.locator('[aria-label="Contact details"] a[href^="tel:"]')
+  ).toHaveCount(0);
+});
+
+test('older servers omit the phone editor', async ({ page }) => {
+  await page.goto('/?legacy');
+  await page.getByRole('button', { name: 'Show details', exact: true }).click();
+  await expect(
+    page.getByRole('group', { name: 'Phone', exact: true })
+  ).toHaveCount(0);
+});

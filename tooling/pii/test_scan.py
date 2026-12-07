@@ -39,11 +39,53 @@ class ScanLineTest(unittest.TestCase):
 
     def test_flags_phone_and_address_not_iso_dates(self):
         empty = Exceptions(set(), set(), set())
-        line = "Call +1 415-555-0100 at 100 Market Street on 2026-10-27"
+        line = "Call +1 415-555-0200 at 100 Market Street on 2026-10-27"
         values = {finding.kind: finding.value for finding in scan_line("note.md", 1, line, empty)}
-        self.assertEqual(values["phone"], "+1 415-555-0100")
+        self.assertEqual(values["phone"], "+1 415-555-0200")
         self.assertEqual(values["address"], "100 Market Street")
         self.assertNotIn("2026-10-27", values.values())
+
+    def test_allows_only_reserved_north_american_fictional_numbers(self):
+        empty = Exceptions(set(), set(), set())
+        for number in (
+            "+1 202 555 0100", "+1 (202) 555-0199", "+1.202.555.0143",
+            "+12025550143", "1 (202) 555-0143", "12025550143",
+            "202-555-0143", "(202) 555-0143", "2025550143",
+            "001 202 555 0143",
+            "(202)555-0143", "+1 (202)555-0143", "0012025550143",
+            "555-0100", "555-0199", "5550143",
+            "00 1 202-555-0143", "+ 1 202-555-0143",
+        ):
+            with self.subTest(number=number):
+                self.assertEqual(scan_line("fixture.rs", 1, number, empty), [])
+
+    def test_other_phone_numbers_remain_flagged(self):
+        empty = Exceptions(set(), set(), set())
+        for number in (
+            "+1 202 555 0099", "+1 (202) 555-0200", "+1.202.555.1212",
+            "+12025550200", "1 (202) 555-0200", "12025550200",
+            "202-555-0200", "(202) 555-0200", "2025550200",
+            "+1 202 556 0143", "+44 202 555 0143", "+0 202 555 0143",
+            "+2025550143", "+1 102 555 0143",
+            "0044 202-555-0143", "00442025550143",
+            "00 44 202-555-0143", "00-44-202-555-0143",
+            "+ 44 202-555-0143", "01144 202-555-0143",
+            "011 44 202-555-0143", "0111 202-555-0143",
+            "(202)555-0200", "+1 (202)555-0200",
+            "555-0099", "555-0200", "555-1212", "5550200",
+        ):
+            with self.subTest(number=number):
+                self.assertEqual(
+                    [f.kind for f in scan_line("fixture.rs", 1, number, empty)],
+                    ["phone"],
+                )
+
+        self.assertEqual(
+            [f.value for f in scan_line(
+                "fixture.rs", 1, "+12025550143 and +12025550200", empty
+            )],
+            ["+12025550200"],
+        )
 
     def test_flags_private_key_and_github_token(self):
         empty = Exceptions(set(), set(), set())
@@ -60,7 +102,7 @@ class ScanLineTest(unittest.TestCase):
                 "\n".join(
                     [
                         "# comment",
-                        "+1 415-555-0100",
+                        "+1 415-555-0200",
                         "docs/guide.md:100 Market Street",
                         "@customers-inc.com",
                     ]
@@ -70,7 +112,7 @@ class ScanLineTest(unittest.TestCase):
             )
             exceptions = load_exceptions(path)
         self.assertEqual(
-            scan_line("any.rs", 1, "pager +1 415-555-0100 and ada@customers-inc.com", exceptions),
+            scan_line("any.rs", 1, "pager +1 415-555-0200 and ada@customers-inc.com", exceptions),
             [],
         )
         self.assertEqual(

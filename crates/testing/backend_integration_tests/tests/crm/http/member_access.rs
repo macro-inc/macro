@@ -159,6 +159,11 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
             get(axum_router::get_company::handler::<_, (), _, _>),
         )
         .route(
+            "/crm/contacts/{contact_id}/phones",
+            get(axum_router::contact_phones::get_handler::<_, (), _, _>)
+                .put(axum_router::contact_phones::set_handler::<_, (), _, _>),
+        )
+        .route(
             "/crm/contacts/{contact_id}",
             get(axum_router::get_contact::handler::<_, (), _, _>),
         )
@@ -207,9 +212,36 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
             serde_json::from_slice(&axum::body::to_bytes(authority.into_body(), 4096).await?)?;
         assert_eq!(authority["team_id"], team.to_string());
         assert_eq!(authority["allowed"], enabled);
+        for body in [
+            serde_json::json!({"phones": ["+12025550143"]}),
+            serde_json::json!({"phones": ["+12025550144"], "append": true}),
+            serde_json::json!({"phones": ["+12025550145"]}),
+            serde_json::json!({"phones": []}),
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("PUT")
+                        .uri(format!("/crm/contacts/{contact}/phones"))
+                        .header("authorization", "Bearer member")
+                        .header("content-type", "application/json")
+                        .body(Body::from(body.to_string()))?,
+                )
+                .await?;
+            if enabled {
+                assert_eq!(response.status(), StatusCode::OK);
+            } else {
+                assert!(matches!(
+                    response.status(),
+                    StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN | StatusCode::NOT_FOUND
+                ));
+            }
+        }
         for path in [
             format!("/crm/companies/{company}"),
             format!("/crm/contacts/{contact}"),
+            format!("/crm/contacts/{contact}/phones"),
             "/crm/contacts".into(),
             "/crm/settings".into(),
         ] {

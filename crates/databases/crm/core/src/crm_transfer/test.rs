@@ -242,9 +242,19 @@ struct Records {
     unavailable_contacts: HashSet<String>,
     companies_created: Mutex<Vec<String>>,
     contacts_created: Mutex<Vec<(Uuid, String)>>,
+    phones: Mutex<Vec<(Uuid, phone_number::PhoneNumber)>>,
 }
 
 impl TransferRecords for Records {
+    async fn add_contact_phones(
+        &self,
+        _: &Viewer,
+        phones: &[(Uuid, phone_number::PhoneNumber)],
+    ) -> Result<u64, TransferError> {
+        self.phones.lock().unwrap().extend_from_slice(phones);
+        Ok(phones.len() as u64)
+    }
+
     async fn company_domains(&self, _: &Viewer) -> Result<HashMap<String, Uuid>, TransferError> {
         Ok(self.domains.clone())
     }
@@ -850,4 +860,46 @@ async fn a_generic_pipeline_exports_its_fields_and_refuses_a_record_import() {
         csv.trim_start_matches('\u{feff}').trim(),
         "Name\nLaunch site"
     );
+}
+
+#[tokio::test]
+async fn csv_phones_are_added_to_existing_people_without_becoming_entry_fields() {
+    let mut contacts = overview(PipelineRecordType::Contact);
+    contacts.fields[0].name = "Contact".into();
+    let pipeline = contacts.pipeline.pipeline.id;
+    let known = Uuid::now_v7();
+    let service = CrmTransferServiceImpl::new(
+        Arc::new(Workflows::new(contacts)),
+        Records {
+            contacts: HashMap::from([("person@example.com".to_owned(), known)]),
+            ..Records::default()
+        },
+        Files::default(),
+    );
+    let outcome = service
+        .import_to_pipeline(
+            &viewer(),
+            pipeline,
+            CsvInput::Text(
+                "Email,Phone,Mobile\nperson@example.com,+1 (202) 555-0143,+12025550144\n".into(),
+            ),
+        )
+        .await
+        .unwrap();
+    assert_eq!(outcome.added, 1);
+    assert!(outcome.ignored_columns.is_empty());
+    assert_eq!(
+        *service.records.phones.lock().unwrap(),
+        [
+            (
+                known,
+                phone_number::PhoneNumber::parse("+12025550143").unwrap()
+            ),
+            (
+                known,
+                phone_number::PhoneNumber::parse("+12025550144").unwrap()
+            )
+        ]
+    );
+    assert!(service.workflows.added.lock().unwrap()[0].set.is_empty());
 }
