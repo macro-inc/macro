@@ -22,6 +22,10 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread::{JoinHandle, ThreadId};
 use std::time::{Duration, SystemTime};
 
+use nom::Parser;
+use nom::bytes::complete::{tag, take_while_m_n};
+use nom::character::complete::char;
+use nom::combinator::all_consuming;
 use serde_json::Value;
 use xtask_local_telemetry::{Event, Paths, Recorder, opaque_id, take_hint};
 
@@ -663,6 +667,12 @@ fn common_fields(
     if let Some(host) = xtask_local_telemetry::host_name() {
         fields.insert("host".to_owned(), Value::from(opaque_id(&host)));
     }
+    if let Some(trace_id) = std::env::var_os("TRACEPARENT")
+        .and_then(|value| value.into_string().ok())
+        .and_then(|value| upstream_trace_id(&value))
+    {
+        fields.insert("upstream_trace_id".to_owned(), Value::from(trace_id));
+    }
     if let Some(sha) = git(&["rev-parse", "--short=12", "HEAD"]) {
         fields.insert("git_sha".to_owned(), Value::from(sha));
     }
@@ -675,6 +685,28 @@ fn common_fields(
         fields.insert("branch".to_owned(), Value::from(branch));
     }
     fields
+}
+
+/// The trace id in a W3C `TRACEPARENT` (`00-<trace id>-<span id>-<flags>`),
+/// set when a caller such as `mj` traces this run. The run keeps its own trace
+/// (its id is the run id), so the caller's trace id is a field to find it by.
+pub(super) fn upstream_trace_id(traceparent: &str) -> Option<String> {
+    let lower_hex = |length: usize| {
+        take_while_m_n(length, length, |c: char| {
+            c.is_ascii_digit() || ('a'..='f').contains(&c)
+        })
+    };
+    let mut parser = all_consuming((
+        tag::<&str, &str, nom::error::Error<&str>>("00-"),
+        lower_hex(32),
+        char('-'),
+        lower_hex(16),
+        char('-'),
+        lower_hex(2),
+    ));
+    let (_, (_, trace_id, _, span_id, _, _)) = parser.parse(traceparent).ok()?;
+    let is_zero = |id: &str| id.bytes().all(|byte| byte == b'0');
+    (!is_zero(trace_id) && !is_zero(span_id)).then(|| trace_id.to_owned())
 }
 
 /// The machine's memory in whole gibibytes.

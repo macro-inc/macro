@@ -1037,7 +1037,8 @@ step), per service build (cargo units compiled, sccache hits when the build
 goes through sccache, and the compile
 time of its slowest crates from `cargo build --timings`) and per container's wait
 for its first passing health probe. Lines carry step, crate and service names,
-timings, outcome, the commit, OS/arch, CPU count and model, memory size, and hashed
+timings, outcome, the commit, OS/arch, CPU count and model, memory size, the
+trace id of a caller that traces the run (such as `mj`), and hashed
 host, worktree, instance and branch ids (`default` and `main` are sent as they
 are); never your name, paths, env values, error text or the token. Add
 `machine = "<name>"` to the settings file to group your runs under a readable

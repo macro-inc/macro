@@ -17511,6 +17511,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "local_telemetry_config"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.18",
+ "toml 0.8.23",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -31777,6 +31791,7 @@ dependencies = [
  "macro_env_var",
  "macro_event_topics",
  "macro_queues",
+ "nom 8.0.0",
  "rdkafka",
  "regex",
  "semver",
@@ -31797,7 +31812,7 @@ name = "xtask_local_telemetry"
 version = "0.1.0"
 dependencies = [
  "flate2",
- "libc",
+ "local_telemetry_config",
  "reqwest 0.13.4",
  "serde",
  "serde_json",
@@ -31805,7 +31820,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.18",
  "tokio",
- "toml 0.8.23",
  "uuid",
  "wiremock",
 ]

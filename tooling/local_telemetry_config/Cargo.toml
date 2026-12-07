@@ -1,0 +1,18 @@
+[package]
+description = "Local telemetry settings: endpoint, token file, off switch and Doppler provisioning"
+edition = "2024"
+name = "local_telemetry_config"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+libc = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+toml = { workspace = true }
+url = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

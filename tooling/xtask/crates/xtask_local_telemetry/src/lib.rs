@@ -34,18 +34,20 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-pub mod config;
 pub mod forwarding;
 mod otlp;
-pub mod provision;
 mod sender;
 
 #[cfg(test)]
 mod test;
 
-pub use config::{ConfigError, Paths, Switch};
-pub use forwarding::{Forwarding, ForwardingError, MachineName, host_name};
-pub use provision::take_hint;
+/// The settings file, the opt-out switches and the machine's name.
+pub use local_telemetry_config as config;
+pub use local_telemetry_config::provision;
+pub use local_telemetry_config::provision::take_hint;
+pub use local_telemetry_config::{ConfigError, MachineName, Paths, Switch, host_name};
+
+pub use forwarding::{Forwarding, ForwardingError};
 
 /// One thing that happened: a finished step, a build, a service turning healthy.
 #[derive(Clone, Debug)]
