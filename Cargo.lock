@@ -7642,10 +7642,12 @@ dependencies = [
  "anyhow",
  "connection_core",
  "connection_gateway_client",
+ "entity_access_core",
  "entity_kind",
  "macro_user_id",
  "serde",
  "serde_json",
+ "tokio",
  "tracing",
  "workspace-hack",
 ]
