@@ -1,0 +1,36 @@
+apps/web/src/features/settings/connections/leftover-row.tsx
+  s_8a8b73a8233ad7::t_195cbc092ab68e 4,63-65,67-68
+  s_8a8b73a8233ad7::t_be362e282f8670 66
+apps/web/src/lib/queries/connectors/connectors.test.tsx
+  s_8a8b73a8233ad7::t_be362e282f8670 199-226
+apps/web/src/features/settings/components/agent-connections-dialog.tsx
+  s_8a8b73a8233ad7::t_195cbc092ab68e 3,291-296,298-303
+apps/web/src/features/settings/connections/ai-provider.tsx
+  s_8a8b73a8233ad7::t_195cbc092ab68e 3,104-105
+apps/web/src/lib/queries/connectors/mutations.ts
+  s_8a8b73a8233ad7::t_195cbc092ab68e 10
+  s_8a8b73a8233ad7::t_5a729cf650cab1 89-98,102,104-107,144,154
+  s_8a8b73a8233ad7::t_be362e282f8670 150-153
+  s_8a8b73a8233ad7::t_7dd44e1d369332 155-156
+apps/web/src/features/settings/connections/integration-items.tsx
+  s_8a8b73a8233ad7::t_195cbc092ab68e 5,221-222
+  s_8a8b73a8233ad7::t_be362e282f8670 312-314
+apps/web/src/lib/core/connectors/removal.ts
+  s_8a8b73a8233ad7::t_195cbc092ab68e 33-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8bff2f0bdf54af621f1f4544071fca32b1c38e4a",
+  "prompts": {},
+  "sessions": {
+    "s_8a8b73a8233ad7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8fdd3a31-31ce-4d8c-8c1f-b98f4f977c75",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
