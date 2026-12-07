@@ -25866,6 +25866,7 @@ dependencies = [
  "soup_types",
  "source_items",
  "sqlx",
+ "strum 0.27.2",
  "system_properties_core",
  "tokio",
  "tracing",
