@@ -1,0 +1,21 @@
+.agents/skills/upgrade-model/SKILL.md
+  s_a75fb170345b7e::t_50b18dadd319d5 45-46,67-68
+postmortems/2026/2026-12-07-pr14506-refuse-retired-claude-models-and-run-saved-ones-on-their.md
+  s_a75fb170345b7e::t_7b6b61ceb5553a 74-81,92-96,101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1acd3726a8191460250c0e2a59d45bfea7972826",
+  "prompts": {},
+  "sessions": {
+    "s_a75fb170345b7e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eb1fa524-4069-409b-9171-4031918b6641",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
