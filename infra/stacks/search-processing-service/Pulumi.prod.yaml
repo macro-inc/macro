@@ -1,2 +1,4 @@
 config:
   aws:region: us-east-1
+  # Enable after the deployed service opens its private mTLS port.
+  search-processing-service:register_rpc_targets: false

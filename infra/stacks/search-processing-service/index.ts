@@ -2,6 +2,7 @@ import * as pulumi from '@pulumi/pulumi';
 import { DynamoDBTable } from '../../packages/resources';
 import {
   BASE_DOMAIN,
+  config,
   getKafkaClusterPolicy,
   getSearchEventQueue,
   stack,
@@ -45,6 +46,18 @@ const backfillJobsTable = new DynamoDBTable('search-processing-backfill-jobs', {
 
 const BASE_NAME = 'search-processing-service';
 
+// Enable only after the running image serves mTLS on 8446. Attaching an
+// unhealthy target group would roll back otherwise healthy HTTP tasks.
+const registerRpcTargets = config.getBoolean('register_rpc_targets') ?? false;
+const rpcCallerSecurityGroupId = registerRpcTargets
+  ? cloudStorageStack.requireOutput('slackImportWorkerSgId').apply((id) => {
+      if (typeof id !== 'string' || id.length === 0) {
+        throw new Error('Deploy the Slack import worker before registering RPC targets');
+      }
+      return id;
+    })
+  : undefined;
+
 const searchProcessingService = new SearchProcessingService(
   `${BASE_NAME}-${stack}`,
   {
@@ -60,6 +73,7 @@ const searchProcessingService = new SearchProcessingService(
     platform: { family: 'linux', architecture: 'amd64' },
     serviceContainerPort: 8080,
     healthCheckPath: '/health',
+    rpcCallerSecurityGroupId,
     containerEnvVars: [
       { name: 'ENVIRONMENT', value: stack },
       // OpenTelemetry / Datadog tracing configuration
