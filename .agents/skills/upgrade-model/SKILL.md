@@ -48,8 +48,15 @@ pinned and server-saved ids.
 Check the pricing setup under `crates/billing/ai_billing` and MacroDB pricing migrations;
 a new provider ID needs the corresponding pricing configuration.
 
-When retiring a model, map it to its replacement in `RETIRED_MODELS`
-(`model_access.rs`) and in the web's `RETIRED_MODELS` (`model.ts`). The backend
+The backend reads retirement from release channels
+(`crates/ai/primitives/agent_loop/src/model/channels.rs`): a release missing
+from `CHAT_MODELS` runs on its channel's current release there, so dropping a
+release from the catalog needs no mapping row. When a provider retires
+releases, raise that channel's `provider_floor` (for Claude, once the date in
+the claude-api skill's retired table has passed): the router and the Anthropic
+gateway then refuse older releases. An id whose name has no channel word
+(`gpt-5-mini`) gets a `LEGACY_LINES` row naming the channel that continues it.
+Mirror the mapping in the web's `RETIRED_MODELS` (`model.ts`). The backend
 upgrades retired ids when a session opens, resumes or changes model, and when a
 chat message, structured completion or database question arrives; the web
 upgrades saved chats, drafts and the remembered agent model, and shows a Macro

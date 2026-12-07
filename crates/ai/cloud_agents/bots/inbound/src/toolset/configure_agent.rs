@@ -87,7 +87,7 @@ pub struct ConfigureAgent {
     pub harness_id: Option<Uuid>,
     /// Replacement model.
     #[schemars(
-        description = "Model id the agent's new sessions should use, as the runtime names it (e.g. `claude-sonnet-4-5`). Valid ids depend on the runtime. Omit to keep the current model."
+        description = "Model id the agent's new sessions should use, as the runtime names it (e.g. `claude-sonnet-5-5`). Valid ids depend on the runtime. Omit to keep the current model."
     )]
     #[serde(default)]
     pub default_model: Option<String>,

@@ -2690,6 +2690,7 @@ name = "ai_chat_core"
 version = "0.1.0"
 dependencies = [
  "activity_core",
+ "agent_loop",
  "ai_toolset",
  "anyhow",
  "async-trait",
