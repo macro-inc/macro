@@ -182,6 +182,30 @@ test('every prod monitor is graphed on its dashboard with its thresholds', () =>
     'apm-server-error-anomaly',
     'computer-fleet-capacity',
     'computer-host-capacity',
+    'connector-alb-5xx-spike-dev',
+    'connector-alb-5xx-spike-prod',
+    'connector-edge-5xx-dev',
+    'connector-edge-5xx-prod',
+    'connector-events-failing-dev',
+    'connector-events-failing-prod',
+    'connector-housekeeping-lag-dev',
+    'connector-housekeeping-lag-prod',
+    'connector-kms-errors-dev',
+    'connector-kms-errors-prod',
+    'connector-private-api-5xx-dev',
+    'connector-private-api-5xx-prod',
+    'connector-rds-cpu-dev',
+    'connector-rds-cpu-prod',
+    'connector-rds-storage-dev',
+    'connector-rds-storage-prod',
+    'connector-refresh-failures-dev',
+    'connector-refresh-failures-prod',
+    'connector-scheduler-failing-dev',
+    'connector-scheduler-failing-prod',
+    'connector-task-count-dev',
+    'connector-task-count-prod',
+    'connector-waf-blocked-spike-dev',
+    'connector-waf-blocked-spike-prod',
     'error-logs-anomaly',
     'event-stream-fan-out-lag',
     'event-stream-feed-evicted-early',
@@ -560,4 +584,43 @@ test('OpenBao watches leader churn, snapshot age and signing, paging only prod s
   for (const dev of openbao.filter((r) => r.name.endsWith('-dev'))) {
     expect(handles(dev.inputs.message)).toEqual([]);
   }
+});
+
+test('connector-service monitors are the same in dev and prod, and only prod notifies', () => {
+  const connector = monitors().filter((r) =>
+    r.inputs.tags?.includes('service:connector-service')
+  );
+  const prod = connector.filter((r) => r.name.endsWith('-prod'));
+  expect(prod.length).toBe(12);
+  expect(connector.length).toBe(24);
+  for (const monitor of prod) {
+    const dev = connector.find(
+      (r) => r.name === monitor.name.replace(/-prod$/, '-dev')
+    );
+    expect({
+      name: dev?.name,
+      title: dev?.inputs.name,
+      query: dev?.inputs.query,
+      thresholds: dev?.inputs.monitorThresholds,
+      priority: dev?.inputs.priority,
+      handles: handles(dev?.inputs.message ?? ''),
+    }).toEqual({
+      name: monitor.name.replace(/-prod$/, '-dev'),
+      title: monitor.inputs.name.replace('[PROD] ', '[DEV] '),
+      query: monitor.inputs.query.replaceAll('prod', 'dev'),
+      thresholds: monitor.inputs.monitorThresholds,
+      priority: '3',
+      handles: [],
+    });
+  }
+  const paging = prod
+    .filter((r) => r.inputs.message.includes('Paging on-call'))
+    .map((r) => r.name)
+    .sort();
+  expect(paging).toEqual([
+    'connector-edge-5xx-prod',
+    'connector-kms-errors-prod',
+    'connector-rds-storage-prod',
+    'connector-task-count-prod',
+  ]);
 });

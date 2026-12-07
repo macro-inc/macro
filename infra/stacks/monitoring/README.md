@@ -7,7 +7,7 @@ Datadog. This stack **adopts** them — it does not recreate them. `import.json`
 lists every one by id. Everything else is declared here first and is created
 on deploy: the prod threshold and anomaly monitors (`monitors/macrodb.ts`,
 `redis.ts`, `queues.ts`, `regressions.ts`, `outlook-sync.ts`,
-`routine-suggestions.ts`, `harness-runtimes.ts`, `computer-capacity.ts`, `storage-pool.ts`) and their dashboards, the rollout monitors, the GoAlert webhooks and health check, the Outlook sync, routine suggestions and agent runtime metrics, the Outlook and dev teammate retention filters, one other log-based metric, and one downtime.
+`routine-suggestions.ts`, `harness-runtimes.ts`, `computer-capacity.ts`, `storage-pool.ts`, `connector-service.ts`) and their dashboards, the rollout monitors, the GoAlert webhooks and health check, the Outlook sync, routine suggestions and agent runtime metrics, the Outlook and dev teammate retention filters, one other log-based metric, and one downtime.
 
 ## Routing
 
@@ -45,13 +45,14 @@ hosts, Lambda error count, web-app source errors, macro-cache memory, RDS high
 CPU, RDS storage, RDS proxy connections, the three SES reputation monitors, the
 GraphQL soup DSS 5xx and DB connections monitors, macrodb blocked
 connections, the AI provider account monitor, and the Stripe inbox's
-dead-lettered and late-apply monitors. `error-logs-overall` notifies without paging because it crosses
+dead-lettered and late-apply monitors, and the connector service's prod edge 5xx rate,
+vault KMS errors, database free storage and running task count. `error-logs-overall` notifies without paging because it crosses
 its thresholds many times a day.
 
 ## Prod threshold monitors
 
 `monitors/macrodb.ts`, `redis.ts`, `queues.ts`, `regressions.ts`,
-`outlook-sync.ts`, `routine-suggestions.ts`, `harness-runtimes.ts`, `computer-capacity.ts`, `storage-pool.ts` and `search-freshness.ts` declare the prod threshold, forecast and anomaly monitors with `prodMonitor()`. The ones
+`outlook-sync.ts`, `routine-suggestions.ts`, `harness-runtimes.ts`, `computer-capacity.ts`, `storage-pool.ts`, `search-freshness.ts` and `connector-service.ts` declare the prod threshold, forecast and anomaly monitors with `prodMonitor()`. The ones
 on CloudWatch metrics, except those whose comment says they have no
 hand-written Grafana copy (in `macrodb.ts`, `redis.ts` and `queues.ts`), have
 hand-written copies in Grafana
@@ -247,6 +248,19 @@ services; creating the monitor alone does not add that telemetry.
 Neither new alert detects successful responses that apply no edits, or failures
 during periods without editing requests. The end-to-end canary remains a
 follow-up.
+
+## Connector service coverage
+
+`monitors/connector-service.ts` declares 12 monitors twice, over `env:dev` and
+`env:prod` with the same queries and thresholds; only prod's notify, and four
+of those page. The alerts, the span- and log-based metrics they read and the
+one dashboard (template variable `env`) are in `dashboards/connector-service.ts`.
+The monitor file's header lists the spans, fields and log lines they depend on.
+The oldest due token's age is approximated (the service emits no gauge for it
+yet). Runbooks: `docs/runbooks/connector-*.md`. Apply only after the service
+runs in an environment; the connector stack's own CloudWatch alarms (key
+policy and role changes, backups, deploys) page through the CloudTrail topic,
+not through this stack.
 
 ## Native call push coverage
 
