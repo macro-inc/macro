@@ -11,21 +11,24 @@
 //! fails the step that uses it. The suite reports every failing definition
 //! by file name. A definition with mistakes, or without its provider
 //! secrets, fails the check naming every problem and where it is.
+//!
+//! Aliases: a definition naming another as `alias` may leave out any
+//! section and inherits it ([`defs::resolve`]); the check reports a
+//! definition missing `connect` with no alias, an alias to an unknown
+//! provider, and an alias cycle.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use connector_core::catalog::{CatalogEnv, DefinitionCatalog};
 use connector_core::model::{
-    ClientAuth, ClientId, ClientSet, ConnectTarget, Credential, Error, OAuthClient,
-    ProviderSecrets, Secret,
+    ClientAuth, ClientId, ClientSet, Credential, Error, OAuthClient, ProviderSecrets, Secret,
 };
 use connector_core::ports::outbound::Vault;
 use connector_core::provider_def::{ConnectDef, ProviderDef};
 use connector_testkit::adapters::{MemClientRegistry, MemSecrets};
 use connector_testkit::clock::ManualClock;
-use connector_testkit::modes::Mode;
-use connector_testkit::vendor::Profile;
+use connector_testkit::modes::{self, Mode};
 use connector_testkit::world::caps::for_def;
 use connector_testkit::world::{PROD_ORIGIN, journey, parse};
 use connector_testkit::{World, defs};
@@ -45,7 +48,7 @@ connect:
   ask_first:
     - { name: tenant, label: Tenant }
 api:
-  hosts: ["{region}.api.acme.com"]
+  base_url: "https://{region}.api.acme.com"
   auth: { kind: header, name: X-Key, template: "{key}" }
   headers: { Authorization: Basic abc }
 identify: { request: FETCH me, account_id: id, label: /name }
@@ -111,26 +114,22 @@ fn fixture_check_every_definition_parses_and_is_named_by_its_id() {
     }
 }
 
-/// Each definition as a mode played by `Profile::from_def`, untuned, by
-/// file name; definitions no vendor can play go to `failures`.
+/// Each definition as a mode played by `Profile::from_def`, untuned (an
+/// alias by its app owner's vendor; see `modes::of_def`), by file name;
+/// definitions that don't resolve or that no vendor can play go to
+/// `failures`.
 fn definition_modes(failures: &mut Vec<String>) -> Vec<(String, Mode)> {
-    let mut modes = Vec::new();
-    for (path, def) in load() {
+    let loaded = load();
+    let all: Vec<ProviderDef> = loaded.iter().map(|(_, d)| d.clone()).collect();
+    let mut out = Vec::new();
+    for (path, def) in loaded {
         let file = file_name(&path);
-        match Profile::from_def(&def) {
-            Ok(profile) => modes.push((
-                file,
-                Mode {
-                    name: Box::leak(stem(&path).into_boxed_str()),
-                    target: ConnectTarget::Provider(def.id.clone()),
-                    def: Some(def),
-                    profile,
-                },
-            )),
+        match modes::of_def(Box::leak(stem(&path).into_boxed_str()), def, &all) {
+            Ok(mode) => out.push((file, mode)),
             Err(e) => failures.push(format!("{file}: no vendor can play it: {e}")),
         }
     }
-    modes
+    out
 }
 
 /// The capabilities `caps::for_def` reads off a definition are what its
@@ -150,9 +149,9 @@ async fn fixture_check_capabilities_read_off_each_definition_match_its_vendor() 
     );
     let mut checked = Vec::new();
     for (file, mode) in &modes {
-        let def = mode.def.as_ref().expect("a definition");
+        let def = mode.resolved.as_ref().expect("a definition");
         match &def.connect {
-            ConnectDef::Oauth2Code { ask_first, .. } if ask_first.is_empty() => {}
+            Some(ConnectDef::Oauth2Code { ask_first, .. }) if ask_first.is_empty() => {}
             _ => continue, // no direct grant for this kind: covered by the journey
         }
         let caps = for_def(def);
@@ -238,7 +237,7 @@ const PLANTED: [(&str, &str); 9] = [
     // No part has that name.
     ("hooks", "colour"),
     // Nothing saves a `region` while connecting.
-    ("api.hosts", "region"),
+    ("api.base_url", "region"),
     // A fixed header may not set the credential's header.
     ("api.headers", "Authorization"),
 ];
@@ -246,20 +245,22 @@ const PLANTED: [(&str, &str); 9] = [
 #[test]
 fn fixture_check_every_planted_mistake_is_in_the_definition() {
     let def = defs::parse(WITH_MISTAKES).expect("it parses: the mistakes are in meaning");
-    let ConnectDef::Oauth2Code { params, scopes, .. } = &def.connect else {
+    let Some(ConnectDef::Oauth2Code { params, scopes, .. }) = &def.connect else {
         panic!("the planted definition is OAuth code");
     };
     assert!(params.contains_key("state"));
     assert!(scopes.iter().any(|s| s.0.contains(' ')));
-    assert!(!def.identify.request.starts_with("GET /"));
-    assert!(!def.identify.account_id.starts_with('/'));
+    let identify = def.identify.as_ref().expect("identify");
+    assert!(!identify.request.starts_with("GET /"));
+    assert!(!identify.account_id.starts_with('/'));
     assert_eq!(
         def.hooks.get("classify").map(String::as_str),
         Some("acme_magic")
     );
     assert!(def.hooks.contains_key("colour"));
-    assert!(def.api.hosts.iter().any(|h| h.contains("{region}")));
-    assert!(def.api.headers.contains_key("Authorization"));
+    let api = def.api.as_ref().expect("api");
+    assert!(api.base_url.contains("{region}"));
+    assert!(api.headers.contains_key("Authorization"));
     let distinct: std::collections::BTreeSet<_> = PLANTED.iter().collect();
     assert_eq!(distinct.len(), PLANTED.len(), "one entry per mistake");
 }
@@ -320,4 +321,91 @@ async fn a_good_catalog_passes_the_check() {
     let defs: Vec<ProviderDef> = load().into_iter().map(|(_, d)| d).collect();
     let secrets = defs.iter().map(|d| (d.clone(), oauth_secrets())).collect();
     assert_eq!(catalog(defs, secrets).check().await, Ok(()));
+}
+
+/// The Google-like mode's definition and its alias's, as their files say.
+fn parent_and_alias() -> (ProviderDef, ProviderDef) {
+    let parent = modes::oauth_pkce_rotating().def.expect("a definition");
+    let alias = modes::oauth_alias().def.expect("a definition");
+    (parent, alias)
+}
+
+#[test]
+fn fixture_check_an_alias_omitting_sections_parses_and_resolve_fills_them_from_its_parent() {
+    let (parent, alias) = parent_and_alias();
+    assert_eq!(alias.alias.as_ref(), Some(&parent.id));
+    assert!(
+        alias.connect.is_none() && alias.identify.is_none(),
+        "the alias leaves connect and identify out"
+    );
+    let resolved = defs::resolve(&alias, &[parent.clone(), alias.clone()]).expect("it resolves");
+    assert_eq!(resolved.id, alias.id, "the alias keeps its own ID");
+    assert_eq!(resolved.name, alias.name);
+    assert_eq!(
+        format!("{:?}", resolved.connect),
+        format!("{:?}", parent.connect),
+        "connect comes from the parent"
+    );
+    assert_eq!(
+        format!("{:?}", resolved.identify),
+        format!("{:?}", parent.identify),
+        "identify comes from the parent"
+    );
+    assert_eq!(resolved.hooks, parent.hooks);
+    let own = |d: &ProviderDef| d.api.as_ref().map(|a| a.base_url.clone());
+    assert_eq!(own(&resolved), own(&alias), "the alias's own base URL");
+    assert_ne!(own(&resolved), own(&parent));
+    assert_eq!(
+        defs::app_owner(&alias, std::slice::from_ref(&parent)),
+        Ok(parent.id.clone()),
+        "the alias uses its parent's OAuth app"
+    );
+}
+
+/// A catalog of `defs`, each with OAuth secrets, checked: the problems.
+async fn check_problems(defs: Vec<ProviderDef>) -> String {
+    let secrets = defs.iter().map(|d| (d.clone(), oauth_secrets())).collect();
+    match catalog(defs, secrets).check().await {
+        Err(Error::Invalid(problems)) => problems,
+        other => panic!("expected Invalid with every problem, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn the_check_reports_a_missing_connect_an_unknown_alias_and_an_alias_cycle() {
+    let (parent, _) = parent_and_alias();
+    let parse = |text: &str| defs::parse(text).unwrap_or_else(|e| panic!("{e}"));
+    let mut orphan = parent.clone();
+    orphan.id = connector_core::model::ProviderId("orphan".into());
+    orphan.connect = None;
+    let defs = vec![
+        parent,
+        orphan,
+        parse("id: stray\nname: Stray\nalias: nowhere\n"),
+        parse("id: loop_a\nname: Loop A\nalias: loop_b\n"),
+        parse("id: loop_b\nname: Loop B\nalias: loop_a\n"),
+    ];
+    let problems = check_problems(defs).await;
+    // (what the problem names: the definition, the field, the culprit)
+    let expected: [(&str, &[&str]); 3] = [
+        ("a missing connect with no alias", &["orphan", "connect"]),
+        (
+            "an alias to an unknown provider",
+            &["stray", "alias", "nowhere"],
+        ),
+        ("an alias cycle", &["alias", "loop_a", "loop_b"]),
+    ];
+    let missing: Vec<&str> = expected
+        .iter()
+        .filter(|(_, words)| {
+            !problems
+                .lines()
+                .any(|line| words.iter().all(|w| line.contains(w)))
+        })
+        .map(|(what, _)| *what)
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "the check reports each alias problem on its own line; missing {missing:?} in:\n{problems}"
+    );
 }

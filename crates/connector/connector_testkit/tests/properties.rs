@@ -2,8 +2,10 @@
 //!
 //! - No path, absolute URL or typed placeholder value (shop names with dots,
 //!   slashes, `@`, `%`, unicode) makes the service send a request, or the
-//!   browser, anywhere outside the connection's allowed hosts: the input is
-//!   either served on an allowed host or refused with `Invalid`.
+//!   browser, anywhere outside the connection's lock: a path is served
+//!   under the base URL, an absolute URL only on a host in `allowed_hosts`
+//!   (never, for a provider with none), and anything else is refused with
+//!   `Invalid` before anything is sent.
 //! - The caller's `Authorization`, hop-by-hop headers and the headers
 //!   `Connection` names never reach the vendor; other headers pass through
 //!   unchanged.
@@ -20,7 +22,9 @@ use connector_core::model::{Connection, Error, Screen, Step};
 use connector_testkit::World;
 use connector_testkit::modes::{self, Mode};
 use connector_testkit::world::PROD_ORIGIN;
-use connector_testkit::world::call::{api_request, identify_request};
+use connector_testkit::world::call::{
+    api_def, api_request, base_host, base_path, identify_request, resolved,
+};
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngAlgorithm, TestCaseResult, TestRng, TestRunner};
 
@@ -146,14 +150,47 @@ fn absolute(host: String) -> impl Strategy<Value = String> {
         })
 }
 
-#[test]
-fn no_path_or_absolute_url_reaches_a_host_outside_the_lock() {
+/// Where a connection's requests may go, read off its resolved definition:
+/// a path stays under the base URL; an absolute URL (a base-URL override)
+/// goes only to a host in `allowed_hosts`.
+struct Lock {
+    base_host: String,
+    base_path: String,
+    allowed: BTreeSet<String>,
+}
+
+impl Lock {
+    fn of(mode: &Mode) -> Lock {
+        let api = api_def(mode);
+        Lock {
+            base_host: base_host(&api.base_url).expect("an https base URL"),
+            base_path: base_path(&api.base_url),
+            allowed: api.allowed_hosts.iter().cloned().collect(),
+        }
+    }
+
+    /// Whether `path` continues the base path, segment by segment.
+    fn under_base(&self, path: &str) -> bool {
+        self.base_path.is_empty()
+            || path == self.base_path
+            || path.starts_with(&format!("{}/", self.base_path))
+    }
+}
+
+/// Generates paths and absolute URLs (on the allowed hosts and the base
+/// URL's host, disguised or not, and elsewhere) for a connected `name`
+/// connection: each is served inside its lock or refused with `Invalid`
+/// with nothing sent, and with no allowed hosts every absolute URL is
+/// refused.
+fn host_lock_holds(name: &str) {
     let rt = runtime();
-    let (world, mode, conn) = connected(&rt, "oauth_pkce_rotating");
+    let (world, mode, conn) = connected(&rt, name);
     let ada = World::user("ada");
-    let def = mode.def.as_ref().expect("definition");
-    let allowed: BTreeSet<String> = def.api.hosts.iter().cloned().collect();
-    let first = def.api.hosts.first().expect("a host").clone();
+    let lock = Lock::of(&mode);
+    assert!(
+        !lock.base_host.contains('{'),
+        "{name}: a fixed base URL host"
+    );
     let (_, identify) = identify_request(&mode);
     // Sanity: the identify path is served.
     let reply = rt
@@ -161,21 +198,50 @@ fn no_path_or_absolute_url_reaches_a_host_outside_the_lock() {
         .expect("call");
     assert_eq!(reply.status, 200, "{identify}");
 
-    let inputs = prop_oneof![path(), absolute(first)];
+    let override_host = lock
+        .allowed
+        .first()
+        .cloned()
+        .unwrap_or_else(|| lock.base_host.clone());
+    let inputs = prop_oneof![
+        path(),
+        absolute(override_host),
+        absolute(lock.base_host.clone())
+    ];
     run(&inputs, |uri| {
         let Ok(req) = http::Request::get(uri.as_str()).body(Bytes::new()) else {
             return Ok(()); // not an HTTP request target: never reaches the service
         };
+        let is_path = uri.starts_with('/');
         let before = world.vendor.requests().len();
         let res = rt.block_on(world.call(&ada, &conn.id, req));
         let seen = world.vendor.requests()[before..].to_vec();
         prop_assert!(world.vendor.strays().is_empty(), "{uri}: a stray request");
         for s in &seen {
             let host = s.url.host_str().unwrap_or_default().to_owned();
-            prop_assert!(allowed.contains(&host), "{uri}: sent to {host}");
             prop_assert_eq!(s.url.scheme(), "https", "{}", uri);
             prop_assert!(s.url.port().is_none(), "{uri}: sent to a port");
             prop_assert!(s.url.username().is_empty(), "{uri}: sent with userinfo");
+            if is_path {
+                prop_assert_eq!(&host, &lock.base_host, "{}: a path left the base URL", uri);
+                prop_assert!(
+                    lock.under_base(s.url.path()),
+                    "{uri}: sent to {}, outside the base path {}",
+                    s.url.path(),
+                    lock.base_path
+                );
+            } else {
+                prop_assert!(
+                    lock.allowed.contains(&host),
+                    "{uri}: an absolute URL sent to {host}, not an allowed host"
+                );
+            }
+        }
+        if !is_path && lock.allowed.is_empty() {
+            prop_assert!(
+                matches!(res, Err(Error::Invalid(_))),
+                "{uri}: no allowed hosts, yet {res:?}"
+            );
         }
         match res {
             Ok(_) => prop_assert!(!seen.is_empty(), "{uri}: answered without a request"),
@@ -185,6 +251,16 @@ fn no_path_or_absolute_url_reaches_a_host_outside_the_lock() {
         Ok(())
     });
     world.assert_no_canary_leaked();
+}
+
+#[test]
+fn no_path_or_absolute_url_reaches_a_host_outside_the_lock() {
+    host_lock_holds("oauth_pkce_rotating");
+}
+
+#[test]
+fn without_allowed_hosts_no_absolute_url_is_sent_and_no_path_leaves_the_base_path() {
+    host_lock_holds("nested_token");
 }
 
 /// Typed shop names: valid labels, near misses and attacks.
@@ -207,8 +283,7 @@ fn shop() -> impl Strategy<Value = String> {
 /// The literal part of the shop-scoped authorize host after `{shop}`,
 /// e.g. `.myshopify.com`.
 fn shop_suffix(mode: &Mode) -> String {
-    let def = mode.def.as_ref().expect("definition");
-    let host = def.api.hosts.first().expect("a host");
+    let host = base_host(&api_def(mode).base_url).expect("an https base URL");
     let (_, suffix) = host.split_once('}').expect("a placeholder host");
     suffix.to_owned()
 }
@@ -228,7 +303,7 @@ fn no_typed_shop_moves_the_flow_off_its_own_host() {
     let mode = world.mode("shop_scoped").clone();
     let ada = World::user("ada");
     let suffix = shop_suffix(&mode);
-    let field = match &mode.def.as_ref().expect("definition").connect {
+    let field = match resolved(&mode).connect.as_ref().expect("connect") {
         connector_core::provider_def::ConnectDef::Oauth2Code { ask_first, .. } => ask_first
             .first()
             .expect("the shop is asked first")

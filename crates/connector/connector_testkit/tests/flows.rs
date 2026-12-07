@@ -11,13 +11,18 @@
 //! revocation), the client rules (retired clients, CIMD, DCR), and scopes:
 //! the caller's reach the vendor exactly, a scope with a space is refused,
 //! and what the user granted is what is stored.
+//!
+//! Providers as Nango models them: an alias shares its parent's OAuth app
+//! (client, redirect URI, secrets) yet is its own provider under its own
+//! base URL, and an MCP provider is listed with kind `Mcp` and serves its
+//! MCP endpoint at path `/`.
 
 use std::collections::BTreeMap;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use connector_core::model::{
-    ClientId, ConnectOptions, ConnectTarget, Error, Event, ProviderId, Scope, Screen,
+    ClientId, ConnectOptions, ConnectTarget, Error, Event, ProviderId, ProviderKind, Scope, Screen,
     SessionOutcome, Status, Step,
 };
 use connector_core::ports::inbound::{Connect, Connections, Housekeeping};
@@ -27,6 +32,7 @@ use connector_testkit::browser::BrowserError;
 use connector_testkit::clock::T0;
 use connector_testkit::modes::{self, Mode};
 use connector_testkit::vendor::{Consent, Down, Misbehave, Seen, StreamMode};
+use connector_testkit::world::call::{MCP_TOOLS_LIST, api_def, api_request, is_mcp};
 use connector_testkit::world::caps::caps;
 use connector_testkit::world::flow::{
     AtVendor, assert_lands_with_only_the_session, is_refused, query,
@@ -45,10 +51,18 @@ fn world(modes: Vec<Mode>) -> World {
     World::new(SEED, PROD_ORIGIN, modes)
 }
 
+/// `mode`'s definition, resolved (an alias's inherited sections filled in).
 fn def(mode: &Mode) -> &ProviderDef {
-    mode.def
+    mode.resolved
         .as_ref()
         .unwrap_or_else(|| panic!("mode {} has no definition", mode.name))
+}
+
+fn connect_def(mode: &Mode) -> &ConnectDef {
+    def(mode)
+        .connect
+        .as_ref()
+        .unwrap_or_else(|| panic!("mode {} has no connect", mode.name))
 }
 
 fn connected_events(world: &World) -> usize {
@@ -96,6 +110,8 @@ journeys!(
     client_credentials,
     mcp_cimd,
     mcp_dcr,
+    mcp_catalog,
+    oauth_alias,
 );
 
 #[test]
@@ -128,22 +144,192 @@ async fn providers_lists_every_installed_catalog_app_and_nothing_else() {
     let world = world(modes::all());
     let providers = world.service.providers().await.expect("providers");
     world.note("providers", &providers);
-    let mut listed: Vec<(ProviderId, String)> = providers
+    let mut listed: Vec<(ProviderId, String, ProviderKind)> = providers
         .iter()
-        .map(|p| (p.id.clone(), p.name.clone()))
+        .map(|p| (p.id.clone(), p.name.clone(), p.kind))
         .collect();
-    listed.sort();
-    let mut expected: Vec<(ProviderId, String)> = world
+    listed.sort_by(|a, b| a.0.cmp(&b.0));
+    // REST APIs are `Api`; a provider with an MCP endpoint is `Mcp`.
+    let mut expected: Vec<(ProviderId, String, ProviderKind)> = world
         .modes
         .iter()
-        .filter_map(|m| m.def.as_ref())
-        .map(|d| (d.id.clone(), d.name.clone()))
+        .filter(|m| m.def.is_some())
+        .map(|m| {
+            let d = def(m);
+            let kind = if is_mcp(m) {
+                ProviderKind::Mcp
+            } else {
+                ProviderKind::Api
+            };
+            (d.id.clone(), d.name.clone(), kind)
+        })
         .collect();
-    expected.sort();
+    expected.sort_by(|a, b| a.0.cmp(&b.0));
     assert_eq!(
         listed, expected,
         "MCP servers named by URL aren't in the catalog"
     );
+    world.assert_no_canary_leaked();
+}
+
+#[tokio::test]
+async fn providers_reports_a_catalog_mcp_server_with_kind_mcp() {
+    let world = world(vec![modes::oauth_code(), modes::mcp_catalog()]);
+    let providers = world.service.providers().await.expect("providers");
+    world.note("providers", &providers);
+    let kind_of = |id: &str| {
+        providers
+            .iter()
+            .find(|p| p.id.0 == id)
+            .map(|p| p.kind)
+            .unwrap_or_else(|| panic!("{id} isn't listed: {providers:?}"))
+    };
+    assert_eq!(kind_of("mcp_catalog"), ProviderKind::Mcp);
+    assert_eq!(kind_of("oauth_code"), ProviderKind::Api);
+    world.assert_no_canary_leaked();
+}
+
+#[tokio::test]
+async fn an_mcp_providers_root_path_is_its_mcp_endpoint() {
+    let world = world(vec![modes::mcp_catalog()]);
+    let mode = world.mode("mcp_catalog").clone();
+    let ada = World::user("ada");
+    let conn = world.connect_ok(&ada, &mode, "alice").await;
+    let api = api_def(&mode);
+    let endpoint = format!(
+        "{}{}",
+        api.base_url.trim_end_matches('/'),
+        api.mcp_endpoint.as_deref().expect("an MCP endpoint")
+    );
+    let req = api_request(&mode);
+    assert_eq!(req.uri(), "/", "the caller names the endpoint as /");
+    let sent = world.vendor.requests().len();
+    let reply = world.call(&ada, &conn.id, req).await.expect("call");
+    assert_eq!(reply.status, 200);
+    let seen = &world.vendor.requests()[sent..];
+    assert_eq!(seen.len(), 1, "one request: {seen:?}");
+    assert_eq!(
+        seen[0].url.as_str(),
+        endpoint,
+        "/ goes to base_url + mcp_endpoint, exactly"
+    );
+    assert_eq!(seen[0].method, http::Method::POST);
+    assert_eq!(&seen[0].body[..], MCP_TOOLS_LIST.as_bytes());
+    let rpc: serde_json::Value = serde_json::from_slice(&reply.body).expect("JSON-RPC");
+    assert!(rpc["result"]["tools"].is_array(), "{rpc}");
+    assert_eq!(conn.provider.0, "mcp_catalog");
+    assert!(world.vendor.strays().is_empty());
+    world.assert_no_canary_leaked();
+}
+
+/// The parent and its alias: the alias's vendor is the parent's.
+fn alias_world() -> (World, Mode, Mode) {
+    let world = world(vec![modes::oauth_pkce_rotating(), modes::oauth_alias()]);
+    let parent = world.mode("oauth_pkce_rotating").clone();
+    let alias = world.mode("oauth_alias").clone();
+    assert_eq!(alias.profile.name, parent.profile.name);
+    (world, parent, alias)
+}
+
+#[tokio::test]
+async fn an_alias_connects_with_its_parents_oauth_app_and_is_its_own_provider() {
+    let (world, parent, alias) = alias_world();
+    let parent_id = def(&parent).id.clone();
+    let alias_id = alias.def.as_ref().expect("a definition").id.clone();
+    // Secrets live only under the parent: the catalog must reach the
+    // parent's app through the alias.
+    assert_eq!(
+        world.secrets.ids(),
+        vec![parent_id],
+        "an alias that inherits connect has no secrets of its own"
+    );
+    let client = world.installed[&parent.profile.name]
+        .clients
+        .clone()
+        .expect("the parent's OAuth app")
+        .current;
+
+    let ada = World::user("ada");
+    let at = world.to_vendor(&ada, &alias, "alice").await;
+    let q = query(&at.url);
+    assert_eq!(
+        q.get("client_id"),
+        Some(&client.id.0),
+        "the parent's client ID"
+    );
+    assert_eq!(
+        q.get("redirect_uri").map(String::as_str),
+        Some(world.callback.as_str()),
+        "the same redirect URI"
+    );
+    let before = world.vendor.stats(&parent.profile.name);
+    let sent = world.vendor.requests().len();
+    let back = world
+        .consent_at_vendor(&at, &approve("alice"))
+        .expect("the parent's consent page takes it");
+    let screen = world.arrive(back).await;
+    assert!(matches!(screen, Ok(Screen::Done { .. })), "{screen:?}");
+    let after = world.vendor.stats(&parent.profile.name);
+    assert_eq!(after.code_exchanges, before.code_exchanges + 1);
+    let exchanges: Vec<Seen> = world.vendor.requests()[sent..]
+        .iter()
+        .filter(|s| {
+            url::form_urlencoded::parse(&s.body)
+                .any(|(k, v)| k == "grant_type" && v == "authorization_code")
+        })
+        .cloned()
+        .collect();
+    assert_eq!(exchanges.len(), 1);
+    assert_eq!(
+        token_client(&exchanges[0]),
+        Some(client.id.clone()),
+        "the code exchange authenticates as the parent's client"
+    );
+    let conn = match world.outcome(&ada, &at.session.id).await {
+        Ok(SessionOutcome::Connected(c)) => c,
+        other => panic!("expected Connected, got {other:?}"),
+    };
+    assert_eq!(conn.provider, alias_id, "the connection is the alias's");
+    assert_eq!(world.stored(&conn.id).client, Some(client.id.clone()));
+    world.assert_no_canary_leaked();
+}
+
+#[tokio::test]
+async fn an_alias_calls_go_under_its_own_base_url() {
+    let (world, parent, alias) = alias_world();
+    let ada = World::user("ada");
+    let conn = world.connect_ok(&ada, &alias, "alice").await;
+    let base = api_def(&alias).base_url.trim_end_matches('/').to_owned();
+    assert_ne!(
+        base,
+        api_def(&parent).base_url.trim_end_matches('/'),
+        "the alias names its own base URL"
+    );
+    for path in ["/users/me/messages?q=x", "/users/me/profile"] {
+        let req = http::Request::get(path)
+            .body(bytes::Bytes::new())
+            .expect("request");
+        let sent = world.vendor.requests().len();
+        let reply = world.call(&ada, &conn.id, req).await.expect("call");
+        assert_eq!(reply.status, 200, "{path}");
+        let seen = &world.vendor.requests()[sent..];
+        assert_eq!(seen.len(), 1, "{path}: {seen:?}");
+        assert_eq!(seen[0].url.as_str(), format!("{base}{path}"), "{path}");
+    }
+    // The parent's connections still go under the parent's base URL.
+    let theirs = world.connect_ok(&ada, &parent, "alice").await;
+    let sent = world.vendor.requests().len();
+    let reply = world
+        .call_api(&ada, &theirs.id, &parent)
+        .await
+        .expect("call");
+    assert_eq!(reply.status, 200);
+    let seen = &world.vendor.requests()[sent..];
+    assert!(
+        seen.iter().all(|s| !s.url.as_str().starts_with(&base)),
+        "{seen:?}"
+    );
+    assert!(world.vendor.strays().is_empty());
     world.assert_no_canary_leaked();
 }
 
@@ -866,7 +1052,7 @@ async fn a_typed_api_key_identify_rejects_never_becomes_a_connection() {
     let world = world(vec![modes::api_key()]);
     let mode = world.mode("api_key").clone();
     let ada = World::user("ada");
-    let key_field = match &def(&mode).connect {
+    let key_field = match connect_def(&mode) {
         ConnectDef::Form { fields, .. } => fields
             .iter()
             .find(|f| f.secret)
@@ -951,7 +1137,7 @@ async fn a_typed_api_key_identify_rejects_never_becomes_a_connection() {
 
 /// The scopes the definition asks for by default.
 fn default_scopes(mode: &Mode) -> Vec<Scope> {
-    match &def(mode).connect {
+    match connect_def(mode) {
         ConnectDef::Oauth2Code { scopes, .. } => scopes.clone(),
         other => panic!("mode {} is not OAuth code: {other:?}", mode.name),
     }

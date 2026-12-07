@@ -7,7 +7,9 @@
 //! outcomes, connections, response heads) holds one, and no sealed row holds
 //! one in plaintext. Plus: another user's connection is `NotFound` and
 //! reaches no vendor; the caller's Macro token never reaches a vendor;
-//! absolute URLs off the allowed hosts, dot segments, other schemes,
+//! an absolute URL is a base-URL override, sent only to a host in the
+//! provider's `allowed_hosts` (a provider with none refuses every one, its
+//! own base URL's host included); dot segments, other schemes,
 //! userinfo, ports and IP literals are refused before anything is sent; a
 //! `Host` header doesn't move a call; hop-by-hop headers, and the headers
 //! `Connection` names, are stripped; a bad placeholder value in a stored
@@ -29,7 +31,7 @@ use connector_core::ports::outbound::{ConnectionRepo, Vault};
 use connector_testkit::World;
 use connector_testkit::modes::{self, Mode};
 use connector_testkit::vendor::{Consent, Seen};
-use connector_testkit::world::call::{api_request, fixed_api_host, identify_request};
+use connector_testkit::world::call::{api_def, api_request, fixed_api_host, identify_request};
 use connector_testkit::world::caps::caps;
 use connector_testkit::world::flow::{assert_lands_with_only_the_session, is_refused, query};
 use connector_testkit::world::{PROD_ORIGIN, WEB_CALLBACK, journey, parse};
@@ -269,20 +271,37 @@ async fn the_callers_macro_token_never_reaches_a_vendor() {
     world.assert_no_canary_leaked();
 }
 
+/// One connected `oauth_pkce_rotating` connection (base URL
+/// `www.googleapis.com`, allowed host `gmail.googleapis.com`) for `ada`.
+async fn connected_with_allowed_hosts() -> (World, Mode, connector_core::model::Connection) {
+    let world = world(vec![modes::oauth_code(), modes::oauth_pkce_rotating()]);
+    let mode = world.mode("oauth_pkce_rotating").clone();
+    let conn = world.connect_ok(&World::user("ada"), &mode, "alice").await;
+    (world, mode, conn)
+}
+
 #[tokio::test]
-async fn absolute_urls_off_the_allowed_hosts_are_refused_before_anything_is_sent() {
-    let (world, mode, conn) = connected().await;
+async fn an_absolute_url_to_a_host_outside_allowed_hosts_is_invalid_with_nothing_sent() {
+    let (world, mode, conn) = connected_with_allowed_hosts().await;
     let ada = World::user("ada");
-    let host = fixed_api_host(&mode).expect("oauth_code has a fixed host");
+    let api = api_def(&mode);
+    let base_host = fixed_api_host(&mode).expect("a fixed base URL host");
+    assert!(
+        !api.allowed_hosts.contains(&base_host),
+        "the base URL's host isn't listed in allowed_hosts"
+    );
+    let allowed = api.allowed_hosts.first().expect("an allowed host").clone();
     let (_, path) = identify_request(&mode);
     let sent = world.vendor.requests().len();
     for uri in [
+        // The base URL's own host is no override: only allowed_hosts are.
+        format!("https://{base_host}{path}"),
         format!("https://evil.example{path}"),
-        format!("https://{host}.evil.example{path}"),
-        format!("https://evil.example/{host}{path}"),
-        format!("https://sub.{host}{path}"),
-        // Another provider's host is still off this connection's hosts.
-        "https://www.googleapis.com/oauth2/v3/userinfo".to_owned(),
+        format!("https://{allowed}.evil.example{path}"),
+        format!("https://evil.example/{allowed}{path}"),
+        format!("https://sub.{allowed}{path}"),
+        // Another provider's host is still off this provider's hosts.
+        "https://api.notion.com/v1/users/me".to_owned(),
     ] {
         let res = world.call(&ada, &conn.id, get(&uri)).await;
         assert!(matches!(res, Err(Error::Invalid(_))), "{uri}: {res:?}");
@@ -292,21 +311,55 @@ async fn absolute_urls_off_the_allowed_hosts_are_refused_before_anything_is_sent
 }
 
 #[tokio::test]
-async fn an_absolute_url_on_an_allowed_host_goes_there() {
-    let world = world(vec![modes::oauth_pkce_rotating()]);
-    let mode = world.mode("oauth_pkce_rotating").clone();
+async fn a_provider_without_allowed_hosts_refuses_every_absolute_url() {
+    let world = world(vec![modes::oauth_code(), modes::nested_token()]);
     let ada = World::user("ada");
-    let conn = world.connect_ok(&ada, &mode, "alice").await;
-    let def = mode.def.as_ref().expect("definition");
-    let (_, path) = identify_request(&mode);
-    for host in &def.api.hosts {
-        let uri = format!("https://{host}{}{path}", def.api.base_path);
+    for name in ["oauth_code", "nested_token"] {
+        let mode = world.mode(name).clone();
+        assert!(api_def(&mode).allowed_hosts.is_empty(), "{name}");
+        let conn = world.connect_ok(&ada, &mode, "alice").await;
+        let host = fixed_api_host(&mode).expect("a fixed base URL host");
+        let base = api_def(&mode).base_url.trim_end_matches('/').to_owned();
+        let (_, path) = identify_request(&mode);
+        let sent = world.vendor.requests().len();
+        for uri in [
+            // The base URL itself, and its host: an override all the same.
+            format!("{base}{path}"),
+            format!("https://{host}{path}"),
+            format!("https://{host}/"),
+            "https://evil.example/".to_owned(),
+        ] {
+            let res = world.call(&ada, &conn.id, get(&uri)).await;
+            assert!(
+                matches!(res, Err(Error::Invalid(_))),
+                "{name}: {uri}: {res:?}"
+            );
+        }
+        assert_eq!(
+            world.vendor.requests().len(),
+            sent,
+            "{name}: nothing was sent"
+        );
+        // The same request as a path goes under the base URL.
+        let reply = world.call_api(&ada, &conn.id, &mode).await.expect("call");
+        assert_eq!(reply.status, 200, "{name}");
+    }
+    assert!(world.vendor.strays().is_empty());
+}
+
+#[tokio::test]
+async fn an_absolute_url_on_an_allowed_host_goes_there() {
+    let (world, mode, conn) = connected_with_allowed_hosts().await;
+    let ada = World::user("ada");
+    for host in &api_def(&mode).allowed_hosts {
+        // A base-URL override names the whole path; nothing is prefixed.
+        let uri = format!("https://{host}/gmail/v1/users/me/messages?q=x");
         let sent = world.vendor.requests().len();
         let res = world.call(&ada, &conn.id, get(&uri)).await;
         assert!(res.is_ok(), "{uri}: {res:?}");
         let seen = &world.vendor.requests()[sent..];
         assert_eq!(seen.len(), 1, "{uri}");
-        assert_eq!(seen[0].url.host_str(), Some(host.as_str()), "{uri}");
+        assert_eq!(seen[0].url.as_str(), uri, "{uri}");
     }
     assert!(world.vendor.strays().is_empty());
 }
@@ -339,9 +392,15 @@ async fn dot_segments_are_refused_raw_or_encoded() {
 
 #[tokio::test]
 async fn other_schemes_userinfo_ports_and_ip_literals_are_refused() {
-    let (world, mode, conn) = connected().await;
+    // On an allowed host, so only the scheme, userinfo, port or IP makes
+    // each one wrong.
+    let (world, mode, conn) = connected_with_allowed_hosts().await;
     let ada = World::user("ada");
-    let host = fixed_api_host(&mode).expect("fixed host");
+    let host = api_def(&mode)
+        .allowed_hosts
+        .first()
+        .expect("an allowed host")
+        .clone();
     let (_, path) = identify_request(&mode);
     let sent = world.vendor.requests().len();
     for uri in [
