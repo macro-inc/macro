@@ -16,9 +16,6 @@ mod remove_link;
 mod revoke_microsoft_grant;
 mod stripe_inbox_replay;
 
-#[cfg(test)]
-mod fusionauth_fixture;
-
 pub fn router() -> Router<ApiContext> {
     Router::new()
         .route("/github_access_token", get(github_access_token::handler))

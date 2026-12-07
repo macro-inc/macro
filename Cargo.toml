@@ -1082,6 +1082,7 @@ attention_feed_core = { path = "crates/search/feeds/attention_feed/core", defaul
 attention_feed_inbound = { path = "crates/search/feeds/attention_feed/inbound", default-features = false }
 attention_feed_outbound = { path = "crates/search/feeds/attention_feed/outbound", default-features = false }
 authentication_service_client = { path = "crates/clients/services/authentication_service_client" }
+authentication_service_rpc = { path = "crates/clients/services/authentication_service_rpc" }
 bearer_token = { path = "crates/types/primitives/bearer_token" }
 bot_id = { path = "crates/types/ids/bot_id" }
 bots_core = { path = "crates/ai/cloud_agents/bots/core", default-features = false }

@@ -4,7 +4,6 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use fusionauth::error::FusionAuthClientError;
 use shared_types::response::{EmptyResponse, ErrorResponse};
 use {
     macro_authorization_inbound::InternalOnly,
@@ -12,6 +11,7 @@ use {
 };
 
 use crate::api::context::{ApiContext, AuthorizationService};
+use crate::rpc::account_links::{DeleteInboxGrantUserError, delete_inbox_grant_user};
 
 #[derive(serde::Deserialize, Debug)]
 pub struct DeleteInboxGrantUserQueryParams {
@@ -19,12 +19,8 @@ pub struct DeleteInboxGrantUserQueryParams {
     pub fusionauth_user_id: String,
 }
 
-/// Hard-deletes the dedicated FusionAuth user minted for a shared mailbox, once the
-/// mailbox itself has been torn down, so the stub doesn't squat the address forever.
-///
-/// Refuses to delete an **active** user: relocated mailbox stubs are always deactivated,
-/// while real accounts are active, so the state doubles as a guard against a caller bug
-/// pointing this at a human's account. Idempotent on an already-deleted user.
+/// Hard-deletes the dedicated FusionAuth user of a torn down shared mailbox; see
+/// [`crate::rpc::account_links::delete_inbox_grant_user`].
 #[tracing::instrument(skip(ctx, _internal_authorization))]
 pub async fn handler(
     State(ctx): State<ApiContext>,
@@ -33,51 +29,20 @@ pub async fn handler(
         DeleteInboxGrantUserQueryParams,
     >,
 ) -> Result<Response, Response> {
-    match ctx.auth_client.get_user_active(&fusionauth_user_id).await {
-        Ok(false) => {}
-        Ok(true) => {
-            tracing::error!(
-                %fusionauth_user_id,
-                "delete_inbox_grant_user: refusing to delete an active user"
-            );
-            return Err((
-                StatusCode::CONFLICT,
+    delete_inbox_grant_user(&ctx.auth_client, &fusionauth_user_id)
+        .await
+        .map_err(|error| {
+            let status = match &error {
+                DeleteInboxGrantUserError::Active => StatusCode::CONFLICT,
+                DeleteInboxGrantUserError::Failed(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            };
+            (
+                status,
                 Json(ErrorResponse {
-                    message: "user is active; only deactivated mailbox stubs may be deleted".into(),
+                    message: error.to_string().into(),
                 }),
             )
-                .into_response());
-        }
-        Err(FusionAuthClientError::UserDoesNotExist) => {
-            return Ok((StatusCode::OK, Json(EmptyResponse::default())).into_response());
-        }
-        Err(e) => {
-            tracing::error!(error=?e, "delete_inbox_grant_user: failed to read user state");
-            return Err((
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(ErrorResponse {
-                    message: "unable to read user state".into(),
-                }),
-            )
-                .into_response());
-        }
-    }
-
-    match ctx.auth_client.delete_user(&fusionauth_user_id).await {
-        // Already gone (possibly deleted between the state check above and here) — the
-        // endpoint is idempotent, so treat as success.
-        Ok(()) | Err(FusionAuthClientError::UserDoesNotExist) => {}
-        Err(e) => {
-            tracing::error!(error=?e, "delete_inbox_grant_user: failed to delete user");
-            return Err((
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(ErrorResponse {
-                    message: "unable to delete user".into(),
-                }),
-            )
-                .into_response());
-        }
-    }
-
+                .into_response()
+        })?;
     Ok((StatusCode::OK, Json(EmptyResponse::default())).into_response())
 }

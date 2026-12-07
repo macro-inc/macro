@@ -1,5 +1,5 @@
 use super::*;
-use crate::api::internal::fusionauth_fixture;
+use crate::rpc::fusionauth_fixture;
 use axum::extract::{self, FromRequestParts};
 use axum::http::Request;
 use url::Url;
