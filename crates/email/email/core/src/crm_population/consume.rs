@@ -256,6 +256,10 @@ where
         };
         let (request, recover_hints) = match pending {
             Ok(PendingContact::Claimed(hints)) => (hints.apply(contact), false),
+            // A newer claim may have replaced a lost entry whose sent hints
+            // this old payload never carried. Recover before acknowledging it;
+            // settlement is fenced and cannot clear the newer claim.
+            Ok(PendingContact::Superseded) if contact.live_mail => (contact.clone(), true),
             Ok(PendingContact::Superseded) => return self.superseded(link.id, contact).await,
             Ok(PendingContact::Missing) => {
                 (contact.clone(), contact.live_mail && !message.uncoalesced)
@@ -359,6 +363,12 @@ where
             contact: hints.apply(&message.contact),
         });
         let Err(error) = self.requests.queue.send(vec![(next, handed)]).await else {
+            if let Err(error) = pending
+                .confirm(link_id, &[(next, message.contact.clone())])
+                .await
+            {
+                tracing::warn!(error = ?error, "could not confirm a CRM population handoff");
+            }
             return Handled::done(outcome);
         };
         tracing::warn!(error = ?error, "could not queue the requests that arrived during a CRM population");

@@ -403,15 +403,18 @@ Re-enabling a folder creates a new stream while retaining its known messages.
 - FIFO groups serialize a mailbox while visibility holds. Team refusal hides
   the message for 5 s doubling to 1 h. Population failures back off from 30 s
   to 15 min and stop after six attempts; history pages, direct requests and
-  missing pending entries use 30 deliveries. Mailbox/team lookups and pending reads retry
-  without these attempt limits; slot errors use the team-busy backoff. Failed
+  missing or failed pending counts use 30 deliveries. This fallback counts
+  lookup failures, pending reads and slot refusals too, but is checked only
+  when population fails; slot errors use the team-busy backoff. Failed
   pending cleanup leaves the message for redelivery. These paths may reach the
   queue's 100-receive redrive limit. The durable outbox republishes unfinished pages.
 - `util::redis::crm_population` merges hints per mailbox, address and
-  `live_mail`. Requests during a run hand off to one new claim; failed sends
+  `live_mail`. Unconfirmed sends retain their publication ID for producer retries;
+  only confirmed queue acceptance absorbs another request. Requests during a run hand off to one new claim; failed handoff sends
   restore the current claim. The entry retains its predecessor until the next
   claim starts, so redelivery recovers even a lost handoff reply and failed
-  restore. Claims idle for an hour can be reclaimed. Lost live-mail hints are
+  restore. Repeated TAKE of one claim preserves requests merged during its run.
+  Claims idle for an hour can be reclaimed. Lost or superseded live-mail hints are
   rebuilt from current eligible stored mail before company admission, then
   revalidated at the write. Personal contacts keep their existing early exclusion
   and single-scan path; historical jobs retain their authority.
@@ -419,6 +422,7 @@ Re-enabling a folder creates a new stream while retaining its known messages.
   slots. Thread imports request before the write and again after commit; the
   latter send sets `uncoalesced`, bypasses pending entries and uses its complete
   hints, so it cannot absorb retryable inbox work or force an extra recovery scan.
+  Both request paths merge repeated correspondents within each batch.
   Its failure is logged, never retried as a thread import.
 - `pubsub::util::keep_invisible` renews visibility every 20 s alongside work,
   bounding each request to 10 s. Heartbeat failures are logged without cancelling

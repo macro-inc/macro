@@ -67,8 +67,8 @@ pub(super) struct State {
     pub link: Option<Link>,
     pub team: Option<Uuid>,
     pub slot: bool,
-    /// Whether `record` gives each request its entry; all when `None`.
-    pub record: Option<Vec<bool>>,
+    /// Claims `record` asks to publish; proposed claims when `None`.
+    pub record: Option<Vec<Option<Uuid>>>,
     pub taken: PendingContact,
     pub attempts: u32,
     pub settled: SettledContact,
@@ -77,7 +77,7 @@ pub(super) struct State {
     pub recorded: Vec<Vec<PopulateCrmContactPayload>>,
     /// The claims `record` was asked to give, failed or not.
     pub recorded_claims: Vec<Uuid>,
-    pub released: Vec<Uuid>,
+    pub confirmed: Vec<Uuid>,
     pub sent: Vec<(Uuid, CrmPopulationMessage)>,
     pub populated: Vec<PopulateCrmContactPayload>,
     pub restored: Option<(Uuid, Uuid)>,
@@ -99,7 +99,7 @@ impl Default for State {
             history: None,
             recorded: vec![],
             recorded_claims: vec![],
-            released: vec![],
+            confirmed: vec![],
             sent: vec![],
             populated: vec![],
             restored: None,
@@ -150,7 +150,7 @@ impl PendingContacts for Fake {
         &self,
         link: Uuid,
         requests: &[(Uuid, PopulateCrmContactPayload)],
-    ) -> anyhow::Result<Vec<bool>> {
+    ) -> anyhow::Result<Vec<Option<Uuid>>> {
         assert_eq!(link, LINK);
         {
             let mut state = self.0.lock().unwrap();
@@ -168,18 +168,18 @@ impl PendingContacts for Fake {
         let state = self.0.lock().unwrap();
         Ok(match &state.record {
             Some(held) => held.clone(),
-            None => vec![true; requests.len()],
+            None => requests.iter().map(|(claim, _)| Some(*claim)).collect(),
         })
     }
-    async fn release(
+    async fn confirm(
         &self,
         _: Uuid,
         claimed: &[(Uuid, PopulateCrmContactPayload)],
     ) -> anyhow::Result<()> {
-        self.call("release_claims")?;
+        self.call("confirm")?;
         let mut state = self.0.lock().unwrap();
         state
-            .released
+            .confirmed
             .extend(claimed.iter().map(|(claim, _)| *claim));
         Ok(())
     }

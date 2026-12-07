@@ -50,15 +50,15 @@ impl PendingContacts for RedisPendingContacts {
         &self,
         link: Uuid,
         requests: &[(Uuid, PopulateCrmContactPayload)],
-    ) -> anyhow::Result<Vec<bool>> {
+    ) -> anyhow::Result<Vec<Option<Uuid>>> {
         self.0.record_crm_population(link, requests).await
     }
-    async fn release(
+    async fn confirm(
         &self,
         link: Uuid,
         claimed: &[(Uuid, PopulateCrmContactPayload)],
     ) -> anyhow::Result<()> {
-        Ok(self.0.release_crm_population(link, claimed).await?)
+        Ok(self.0.confirm_crm_population(link, claimed).await?)
     }
     async fn take(
         &self,

@@ -26,8 +26,7 @@ fn request(email: &str, at: i64, is_sent: bool, name: Option<&str>) -> PopulateC
     }
 }
 
-/// Records `contacts`, each with a new claim: the claim when it took its
-/// entry, `None` when a queued message absorbed it.
+/// Records contacts and confirms the sends, as a successful producer does.
 async fn record(
     redis: &RedisClient,
     link: Uuid,
@@ -38,11 +37,13 @@ async fn record(
         .map(|contact| (Uuid::now_v7(), contact.clone()))
         .collect();
     let held = redis.record_crm_population(link, &requests).await?;
-    Ok(requests
+    let sent = requests
         .into_iter()
-        .zip(held)
-        .map(|((claim, _), held)| held.then_some(claim))
-        .collect())
+        .zip(&held)
+        .filter_map(|((_, contact), claim)| claim.map(|claim| (claim, contact)))
+        .collect::<Vec<_>>();
+    redis.confirm_crm_population(link, &sent).await?;
+    Ok(held)
 }
 
 fn claimed(claims: &[Option<Uuid>]) -> Uuid {
@@ -341,7 +342,7 @@ async fn a_stale_handoff_replacement_fences_out_its_predecessor() {
 }
 
 #[tokio::test]
-async fn failures_count_per_claim_and_a_released_claim_is_sent_again() {
+async fn failures_count_per_claim_and_history_has_its_own_entry() {
     let redis = client();
     let link = mailbox();
     let contact = request("buyer@example.com", 200, false, None);
@@ -372,15 +373,6 @@ async fn failures_count_per_claim_and_a_released_claim_is_sent_again() {
             .unwrap(),
         None
     );
-
-    redis
-        .release_crm_population(link, &[(claim, contact.clone())])
-        .await
-        .unwrap();
-    let resent = record(&redis, link, std::slice::from_ref(&contact))
-        .await
-        .unwrap();
-    assert!(resent[0].is_some(), "released entries are claimed again");
 
     // History requests are separate entries from live ones.
     let history = PopulateCrmContactPayload {
@@ -553,4 +545,225 @@ async fn a_failed_postcommit_send_cannot_absorb_an_inbox_request() {
             .unwrap(),
         PendingContact::Claimed(_)
     ));
+}
+
+#[tokio::test]
+async fn a_failed_send_is_retried_with_the_same_claim_until_confirmed() {
+    use crate::outbound::crm_population::RedisPendingContacts;
+    use email_core::crm_population::{CrmPopulationRequests, PopulationQueue};
+    use email_types::service::crm_population::CrmPopulationMessage;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Clone, Default)]
+    struct Queue(Arc<Mutex<Vec<Vec<(Uuid, CrmPopulationMessage)>>>>);
+    impl PopulationQueue for Queue {
+        async fn send(&self, messages: Vec<(Uuid, CrmPopulationMessage)>) -> anyhow::Result<()> {
+            let mut attempts = self.0.lock().unwrap();
+            attempts.push(messages);
+            if attempts.len() == 1 {
+                anyhow::bail!("queue unavailable");
+            }
+            Ok(())
+        }
+    }
+    let redis = client();
+    let link = mailbox();
+    let queue = Queue::default();
+    let requests = CrmPopulationRequests {
+        pending: RedisPendingContacts(redis.clone()),
+        queue: queue.clone(),
+    };
+    let contact = request("buyer@example.com", 200, false, None);
+    assert!(requests.request(link, vec![contact.clone()]).await.is_err());
+    requests
+        .request(link, vec![contact.clone(), contact.clone()])
+        .await
+        .unwrap();
+    requests.request(link, vec![contact.clone()]).await.unwrap();
+
+    let attempts = queue.0.lock().unwrap();
+    assert_eq!(
+        attempts.len(),
+        2,
+        "only a confirmed send absorbs later requests"
+    );
+    assert_eq!(attempts[0].len(), 1);
+    assert_eq!(attempts[1].len(), 1, "duplicates in a retry batch merge");
+    assert_eq!(
+        attempts[0][0].0, attempts[1][0].0,
+        "reuse the SQS deduplication ID"
+    );
+    let CrmPopulationMessage::Contact(resent) = &attempts[1][0].1 else {
+        panic!("contact request")
+    };
+    assert_eq!(resent.claim, attempts[0][0].0);
+}
+
+#[tokio::test]
+async fn overlapping_deliveries_preserve_a_name_merged_during_the_first_run() {
+    let redis = client();
+    let link = mailbox();
+    let contact = request("buyer@example.com", 200, false, Some("First"));
+    let claim = claimed(
+        &record(&redis, link, std::slice::from_ref(&contact))
+            .await
+            .unwrap(),
+    );
+    redis
+        .take_crm_population(link, &contact, claim)
+        .await
+        .unwrap();
+    record(
+        &redis,
+        link,
+        &[request("buyer@example.com", 300, false, Some("Latest"))],
+    )
+    .await
+    .unwrap();
+    redis
+        .take_crm_population(link, &contact, claim)
+        .await
+        .unwrap();
+    redis
+        .fail_crm_population(link, &contact, claim)
+        .await
+        .unwrap();
+
+    let next = Uuid::now_v7();
+    let SettledContact::Handed(hints) = redis
+        .settle_crm_population(link, &contact, claim, next)
+        .await
+        .unwrap()
+    else {
+        panic!("the successful first run must preserve the newer name")
+    };
+    assert_eq!(hints.name.as_deref(), Some("Latest"));
+    redis
+        .take_crm_population(link, &contact, next)
+        .await
+        .unwrap();
+    redis
+        .take_crm_population(link, &contact, next)
+        .await
+        .unwrap();
+    assert_eq!(
+        redis
+            .settle_crm_population(link, &contact, next, Uuid::now_v7())
+            .await
+            .unwrap(),
+        SettledContact::Cleared
+    );
+}
+
+#[tokio::test]
+async fn superseded_recovery_cannot_clear_a_rebuilt_received_only_claim() {
+    let redis = client();
+    let link = mailbox();
+    let contact = request("buyer@example.com", 200, false, None);
+    let old = claimed(
+        &record(&redis, link, std::slice::from_ref(&contact))
+            .await
+            .unwrap(),
+    );
+    record(
+        &redis,
+        link,
+        &[request("buyer@example.com", 300, true, None)],
+    )
+    .await
+    .unwrap();
+    let mut connection = redis
+        .inner
+        .get_multiplexed_async_connection()
+        .await
+        .unwrap();
+    let _: i64 = redis::cmd("DEL")
+        .arg(key(link, &contact))
+        .query_async(&mut connection)
+        .await
+        .unwrap();
+    let new = claimed(
+        &record(&redis, link, std::slice::from_ref(&contact))
+            .await
+            .unwrap(),
+    );
+
+    assert_eq!(
+        redis
+            .take_crm_population(link, &contact, old)
+            .await
+            .unwrap(),
+        PendingContact::Superseded
+    );
+    assert_eq!(
+        redis
+            .fail_crm_population(link, &contact, old)
+            .await
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        redis
+            .settle_crm_population(link, &contact, old, Uuid::now_v7())
+            .await
+            .unwrap(),
+        SettledContact::Cleared
+    );
+    let PendingContact::Claimed(hints) = redis
+        .take_crm_population(link, &contact, new)
+        .await
+        .unwrap()
+    else {
+        panic!("the rebuilt claim still owns its entry")
+    };
+    assert!(
+        !hints.is_sent,
+        "the old delivery must recover its lost sent hints from stored mail"
+    );
+}
+
+#[tokio::test]
+async fn late_confirmation_cannot_confirm_a_replacement_and_delivery_confirms_its_owner() {
+    let redis = client();
+    let link = mailbox();
+    let contact = request("buyer@example.com", 200, false, None);
+    let old = Uuid::now_v7();
+    let new = Uuid::now_v7();
+    assert_eq!(
+        redis
+            .record_crm_population(link, &[(old, contact.clone())])
+            .await
+            .unwrap(),
+        [Some(old)]
+    );
+    age(&redis, link, &contact).await;
+    assert_eq!(
+        redis
+            .record_crm_population(link, &[(new, contact.clone())])
+            .await
+            .unwrap(),
+        [Some(new)]
+    );
+    redis
+        .confirm_crm_population(link, &[(old, contact.clone())])
+        .await
+        .unwrap();
+    assert_eq!(
+        redis
+            .record_crm_population(link, &[(Uuid::now_v7(), contact.clone())])
+            .await
+            .unwrap(),
+        [Some(new)]
+    );
+    redis
+        .take_crm_population(link, &contact, new)
+        .await
+        .unwrap();
+    assert_eq!(
+        redis
+            .record_crm_population(link, &[(Uuid::now_v7(), contact)])
+            .await
+            .unwrap(),
+        [None]
+    );
 }

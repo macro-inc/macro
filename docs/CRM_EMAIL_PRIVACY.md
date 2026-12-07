@@ -626,12 +626,16 @@ to it only when one of a contact's two witness messages changes between that
 contact's scan and its guards, so a page is not expected to repeat for the same
 contact.
 
-The six-attempt and 30-delivery limits count population failures, not failed
-mailbox/team lookups, pending-entry reads, or slot admission. Lookups and pending
-reads use the failure backoff; slot errors use the team-busy backoff. Failed
+The six-attempt limit counts failed populations recorded on a pending entry.
+Uncoalesced requests and missing or failed pending counts use the 30-delivery
+fallback: every delivery counts, including failed lookups, pending reads and
+slot refusals. The limit is checked when population fails, so 29 refusals can
+make its first failure terminal. Lookups and pending reads use the failure
+backoff; slot errors use the team-busy backoff. Failed
 pending-entry cleanup leaves the message for redelivery. Those paths can reach
 the queue's 100-receive redrive limit. If a live request loses its merged hints,
-the consumer first recovers dates and direction from eligible stored mail, then
+the consumer first recovers dates and direction from eligible stored mail, even
+when another claim has rebuilt the lost entry, then
 rechecks eligibility at the write. This never substitutes live consent for a
 historical job's original authority.
 

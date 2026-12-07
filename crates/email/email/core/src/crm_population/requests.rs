@@ -3,6 +3,7 @@
 use super::ports::{PendingContacts, PopulationQueue};
 use email_types::service::backfill::{PopulateCrmContactPayload, PopulateCrmPolicyPayload};
 use email_types::service::crm_population::{CrmPopulationContact, CrmPopulationMessage};
+use std::collections::BTreeMap;
 use uuid::Uuid;
 
 /// Records population requests and sends the messages they need.
@@ -20,10 +21,11 @@ impl<P: PendingContacts, Q: PopulationQueue> CrmPopulationRequests<P, Q> {
     /// A correspondent whose message is still queued only merges its hints
     /// into the pending entry. When the record's answer is lost, every request
     /// is sent with the claim it asked for: one the record gave its entry runs
-    /// as usual, one it absorbed merges into the queued message, and one it
+    /// as usual, one it absorbed recovers stored live hints (or forwards its
+    /// historical hints), and one it
     /// never recorded runs on its own hints, where a missing request would
-    /// leave the CRM behind until the next mail. If sending fails the claims
-    /// are given back, so a retry sends again.
+    /// leave the CRM behind until the next mail. Unconfirmed sends retain
+    /// their claim so a producer retry sends with the same deduplication ID.
     #[tracing::instrument(
         name = "crm.population.request",
         skip_all,
@@ -39,7 +41,7 @@ impl<P: PendingContacts, Q: PopulationQueue> CrmPopulationRequests<P, Q> {
             return Ok(());
         }
 
-        let requests: Vec<(Uuid, PopulateCrmContactPayload)> = contacts
+        let requests: Vec<(Uuid, PopulateCrmContactPayload)> = merge_contacts(contacts)
             .into_iter()
             .map(|contact| (Uuid::now_v7(), contact))
             .collect();
@@ -51,7 +53,7 @@ impl<P: PendingContacts, Q: PopulationQueue> CrmPopulationRequests<P, Q> {
             Ok(held) => requests
                 .into_iter()
                 .zip(held)
-                .filter_map(|(request, held)| held.then_some(request))
+                .filter_map(|((_, contact), claim)| claim.map(|claim| (claim, contact)))
                 .collect(),
             Err(error) => {
                 tracing::warn!(error = ?error, "could not record CRM population requests; sending each");
@@ -75,11 +77,11 @@ impl<P: PendingContacts, Q: PopulationQueue> CrmPopulationRequests<P, Q> {
                 (*claim, message)
             })
             .collect();
-        if let Err(error) = self.queue.send(messages).await {
-            if let Err(release_error) = self.pending.release(link_id, &claimed).await {
-                tracing::warn!(error = ?release_error, "could not release unsent CRM population claims");
-            }
-            return Err(error);
+        self.queue.send(messages).await?;
+        if let Err(error) = self.pending.confirm(link_id, &claimed).await {
+            // SQS already owns the work. A lost confirmation only makes a
+            // later request resend the same ID until delivery confirms it.
+            tracing::warn!(error = ?error, "could not confirm queued CRM population claims");
         }
         Ok(())
     }
@@ -111,7 +113,7 @@ pub async fn queue_contacts<Q: PopulationQueue>(
     if contacts.is_empty() {
         return Ok(());
     }
-    let messages = contacts
+    let messages = merge_contacts(contacts)
         .into_iter()
         .map(|contact| {
             let claim = Uuid::now_v7();
@@ -127,4 +129,31 @@ pub async fn queue_contacts<Q: PopulationQueue>(
         })
         .collect();
     queue.send(messages).await
+}
+
+/// Merge a batch before assigning claims, preserving the latest supplied name.
+fn merge_contacts(contacts: Vec<PopulateCrmContactPayload>) -> Vec<PopulateCrmContactPayload> {
+    let mut merged = BTreeMap::<(String, bool), PopulateCrmContactPayload>::new();
+    for contact in contacts {
+        let key = (contact.contact_email.clone(), contact.live_mail);
+        match merged.entry(key) {
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                entry.insert(contact);
+            }
+            std::collections::btree_map::Entry::Occupied(mut entry) => {
+                let held = entry.get_mut();
+                held.first_at = held.first_at.min(contact.first_at);
+                held.last_at = held.last_at.max(contact.last_at);
+                held.is_sent |= contact.is_sent;
+                if contact
+                    .contact_name
+                    .as_ref()
+                    .is_some_and(|name| !name.is_empty())
+                {
+                    held.contact_name = contact.contact_name;
+                }
+            }
+        }
+    }
+    merged.into_values().collect()
 }

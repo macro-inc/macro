@@ -3,12 +3,13 @@
 //! population last started and the claim of the one queued message that will
 //! act on them.
 //!
-//! Fields: `claim` (the queued message's claim, absent after a failed send),
+//! Fields: `claim` (the message's claim), `confirmed` (queue acceptance),
 //! `claimed_at` (when the claim was taken or its message last ran, in
 //! milliseconds), `first` and `last` (milliseconds since the epoch), `sent`
 //! (`1` or `0`), `name` (empty for none), `fresh` (`1` when a request merged
 //! since the run started), `attempts` (failed runs of the current claim), and
-//! `handed_from` (the predecessor allowed to recover an unstarted handoff).
+//! `handed_from` (the predecessor allowed to recover an unstarted handoff),
+//! and `started_claim` (whose first TAKE cleared `fresh`).
 //! Every key of a mailbox shares its hash tag, so a request's keys sit in one
 //! cluster slot.
 //!
@@ -17,7 +18,8 @@
 //! has not been taken or run for [`STALE_CLAIM`] counts as unheld: the next
 //! request claims the entry again and sends, and a message that finds it
 //! adopts it. A message held only by a long queue is duplicated at worst; the
-//! older copy then finds the entry superseded and merges into it.
+//! older live copy recovers stored hints without changing its successor's
+//! ownership; a historical copy merges into the successor.
 
 use crate::util::redis::RedisClient;
 use chrono::{DateTime, Utc};
@@ -48,7 +50,8 @@ fn key(link: Uuid, contact: &PopulateCrmContactPayload) -> String {
 }
 
 /// Merges each request into its entry and claims the entries no queued
-/// message holds. Returns 1 for each newly claimed key, 0 for an absorbed one.
+/// message holds. Unconfirmed claims return their existing publication ID;
+/// confirmed claims absorb requests and return an empty string.
 static RECORD: LazyLock<redis::Script> = LazyLock::new(|| {
     redis::Script::new(
         r#"
@@ -59,7 +62,7 @@ static RECORD: LazyLock<redis::Script> = LazyLock::new(|| {
         for i, key in ipairs(KEYS) do
           local at = 3 + (i - 1) * 5
           local first, last, sent, name = ARGV[at + 1], ARGV[at + 2], ARGV[at + 3], ARGV[at + 4]
-          local held = redis.call('HMGET', key, 'claim', 'first', 'last', 'sent', 'name', 'claimed_at')
+          local held = redis.call('HMGET', key, 'claim', 'first', 'last', 'sent', 'name', 'claimed_at', 'confirmed')
           if held[2] and tonumber(held[2]) < tonumber(first) then first = held[2] end
           if held[3] and tonumber(held[3]) > tonumber(last) then last = held[3] end
           if held[4] == '1' then sent = '1' end
@@ -67,11 +70,11 @@ static RECORD: LazyLock<redis::Script> = LazyLock::new(|| {
           redis.call('HSET', key, 'first', first, 'last', last, 'sent', sent, 'name', name, 'fresh', '1')
           local live = held[1] and held[6] and now - tonumber(held[6]) < stale
           if live then
-            claimed[i] = 0
+            claimed[i] = held[7] == '1' and '' or held[1]
           else
             redis.call('HDEL', key, 'handed_from')
-            redis.call('HSET', key, 'claim', ARGV[at], 'claimed_at', now, 'attempts', '0')
-            claimed[i] = 1
+            redis.call('HSET', key, 'claim', ARGV[at], 'claimed_at', now, 'attempts', '0', 'confirmed', '0')
+            claimed[i] = ARGV[at]
           end
           redis.call('EXPIRE', key, ARGV[1])
         end
@@ -80,14 +83,13 @@ static RECORD: LazyLock<redis::Script> = LazyLock::new(|| {
     )
 });
 
-/// Drops each key's claim if it is still the given one, keeping its hints.
-static RELEASE: LazyLock<redis::Script> = LazyLock::new(|| {
+/// Records queue acceptance without changing ownership or merged hints.
+static CONFIRM: LazyLock<redis::Script> = LazyLock::new(|| {
     redis::Script::new(
         r#"
         for i, key in ipairs(KEYS) do
           if redis.call('HGET', key, 'claim') == ARGV[i] then
-            redis.call('HDEL', key, 'claim', 'handed_from')
-            redis.call('HSET', key, 'fresh', '1')
+            redis.call('HSET', key, 'confirmed', '1')
           end
         end
         return 0
@@ -96,7 +98,7 @@ static RELEASE: LazyLock<redis::Script> = LazyLock::new(|| {
 });
 
 /// Starts a run: 1 with the hints when the entry is this claim's (adopting an
-/// entry a failed send released, an unstarted handoff from this claim, or one
+/// unstarted handoff from this claim, or an entry
 /// whose claim went stale), 2 when
 /// another live claim holds it, 0 when there is no entry.
 static TAKE: LazyLock<redis::Script> = LazyLock::new(|| {
@@ -112,7 +114,10 @@ static TAKE: LazyLock<redis::Script> = LazyLock::new(|| {
         end
         if other then redis.call('HSET', KEYS[1], 'attempts', '0') end
         redis.call('HDEL', KEYS[1], 'handed_from')
-        redis.call('HSET', KEYS[1], 'claim', ARGV[1], 'claimed_at', now, 'fresh', '0')
+        if redis.call('HGET', KEYS[1], 'started_claim') ~= ARGV[1] then
+          redis.call('HSET', KEYS[1], 'fresh', '0', 'started_claim', ARGV[1])
+        end
+        redis.call('HSET', KEYS[1], 'claim', ARGV[1], 'claimed_at', now, 'confirmed', '1')
         return {1, held[2], held[3], held[4], held[5] or ''}
         "#,
     )
@@ -140,7 +145,7 @@ static SETTLE: LazyLock<redis::Script> = LazyLock::new(|| {
         if held[2] == '1' then
           local clock = redis.call('TIME')
           local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
-          redis.call('HSET', KEYS[1], 'claim', ARGV[2], 'claimed_at', now, 'attempts', '0', 'handed_from', ARGV[1])
+          redis.call('HSET', KEYS[1], 'claim', ARGV[2], 'claimed_at', now, 'attempts', '0', 'handed_from', ARGV[1], 'confirmed', '0')
           redis.call('EXPIRE', KEYS[1], ARGV[3])
           return {1, held[3], held[4], held[5], held[6] or ''}
         end
@@ -158,7 +163,7 @@ static RESTORE: LazyLock<redis::Script> = LazyLock::new(|| {
         if held[1] == ARGV[2] and held[2] == ARGV[1] then
           local clock = redis.call('TIME')
           local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
-          redis.call('HSET', KEYS[1], 'claim', ARGV[1], 'claimed_at', now, 'fresh', '1')
+          redis.call('HSET', KEYS[1], 'claim', ARGV[1], 'claimed_at', now, 'fresh', '1', 'confirmed', '1')
           redis.call('HDEL', KEYS[1], 'handed_from')
         end
         return 0
@@ -204,7 +209,7 @@ impl RedisClient {
         &self,
         link: Uuid,
         requests: &[(Uuid, PopulateCrmContactPayload)],
-    ) -> anyhow::Result<Vec<bool>> {
+    ) -> anyhow::Result<Vec<Option<Uuid>>> {
         let mut invocation = RECORD.prepare_invoke();
         invocation
             .arg(TTL.as_secs())
@@ -219,23 +224,34 @@ impl RedisClient {
                 .arg(contact.contact_name.as_deref().unwrap_or_default());
         }
         let mut connection = self.inner.get_multiplexed_async_connection().await?;
-        let claimed: Vec<u8> = invocation.invoke_async(&mut connection).await?;
+        let claimed: Vec<String> = invocation.invoke_async(&mut connection).await?;
         anyhow::ensure!(
             claimed.len() == requests.len(),
             "the CRM population record answered {} of {} requests",
             claimed.len(),
             requests.len()
         );
-        Ok(claimed.into_iter().map(|claimed| claimed == 1).collect())
+        claimed
+            .into_iter()
+            .map(|claim| {
+                if claim.is_empty() {
+                    Ok(None)
+                } else {
+                    Uuid::parse_str(&claim).map(Some).map_err(|_| {
+                        anyhow::anyhow!("a pending CRM population holds an invalid claim")
+                    })
+                }
+            })
+            .collect()
     }
 
-    /// See [`email_core::crm_population::PendingContacts::release`].
-    pub async fn release_crm_population(
+    /// See [`email_core::crm_population::PendingContacts::confirm`].
+    pub async fn confirm_crm_population(
         &self,
         link: Uuid,
         claimed: &[(Uuid, PopulateCrmContactPayload)],
     ) -> redis::RedisResult<()> {
-        let mut invocation = RELEASE.prepare_invoke();
+        let mut invocation = CONFIRM.prepare_invoke();
         for (claim, contact) in claimed {
             invocation.key(key(link, contact)).arg(claim.to_string());
         }

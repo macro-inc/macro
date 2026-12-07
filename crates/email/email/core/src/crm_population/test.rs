@@ -45,7 +45,7 @@ fn retried_within(disposition: PopulationDisposition, low: Duration, high: Durat
 #[tokio::test]
 async fn requests_send_only_for_correspondents_without_a_queued_message() {
     let fake = Fake::default();
-    fake.0.lock().unwrap().record = Some(vec![false, true]);
+    fake.0.lock().unwrap().record = Some(vec![Some(CLAIM), None]);
     let requests = fake.service().requests;
 
     requests
@@ -56,9 +56,9 @@ async fn requests_send_only_for_correspondents_without_a_queued_message() {
         .await
         .unwrap();
 
-    assert_eq!(fake.calls(), ["record", "send"]);
+    assert_eq!(fake.calls(), ["record", "send", "confirm"]);
     let state = fake.0.lock().unwrap();
-    let claim = state.recorded_claims[1];
+    let claim = CLAIM;
     let [(deduplication, CrmPopulationMessage::Contact(sent))] = state.sent.as_slice() else {
         panic!("one message: {:?}", state.sent)
     };
@@ -70,9 +70,9 @@ async fn requests_send_only_for_correspondents_without_a_queued_message() {
 }
 
 #[tokio::test]
-async fn requests_give_back_their_claims_when_sending_fails() {
+async fn failed_sends_leave_publication_unconfirmed() {
     let fake = Fake::default();
-    fake.0.lock().unwrap().record = Some(vec![true]);
+    fake.0.lock().unwrap().record = Some(vec![Some(CLAIM)]);
     fake.fail("send");
 
     let result = fake
@@ -82,9 +82,9 @@ async fn requests_give_back_their_claims_when_sending_fails() {
         .await;
 
     assert!(result.is_err());
-    assert_eq!(fake.calls(), ["record", "send", "release_claims"]);
+    assert_eq!(fake.calls(), ["record", "send"]);
     let state = fake.0.lock().unwrap();
-    assert_eq!(state.released, state.recorded_claims);
+    assert!(state.confirmed.is_empty());
 }
 
 #[tokio::test]
@@ -260,20 +260,27 @@ async fn a_population_the_crm_refuses_is_dropped() {
 }
 
 #[tokio::test]
-async fn a_superseded_message_hands_its_hints_to_the_queued_one_without_populating() {
+async fn a_superseded_historical_message_hands_its_hints_to_the_queued_one_without_populating() {
     let fake = Fake::default();
     fake.0.lock().unwrap().taken = PendingContact::Superseded;
-    fake.0.lock().unwrap().record = Some(vec![false]);
+    fake.0.lock().unwrap().record = Some(vec![None]);
 
-    let disposition = fake
-        .service()
-        .process(&delivered("buyer@example.com"), 1)
-        .await;
+    let history = PopulateCrmContactPayload {
+        live_mail: false,
+        ..contact("buyer@example.com")
+    };
+    let message = CrmPopulationMessage::Contact(CrmPopulationContact {
+        uncoalesced: false,
+        link_id: LINK,
+        claim: CLAIM,
+        contact: history.clone(),
+    });
+    let disposition = fake.service().process(&message, 1).await;
 
     assert_eq!(disposition, PopulationDisposition::Done);
     assert!(!fake.calls().contains(&"populate"));
     let state = fake.0.lock().unwrap();
-    assert_eq!(state.recorded, [vec![contact("buyer@example.com")]]);
+    assert_eq!(state.recorded, [vec![history]]);
     assert!(state.sent.is_empty());
 }
 
@@ -524,4 +531,73 @@ async fn a_history_page_checkpoints_only_after_every_contact_inside_a_team_slot(
         fake.service().process(&message, MAX_DELIVERIES).await,
         PopulationDisposition::Done
     );
+}
+
+#[tokio::test]
+async fn postcommit_batches_merge_correspondents_without_claiming_pending_entries() {
+    let fake = Fake::default();
+    let first = PopulateCrmContactPayload {
+        contact_name: Some("First".into()),
+        first_at: at(50),
+        ..contact("buyer@example.com")
+    };
+    let sent = PopulateCrmContactPayload {
+        is_sent: true,
+        last_at: at(300),
+        contact_name: Some("Latest".into()),
+        ..contact("buyer@example.com")
+    };
+    let history = PopulateCrmContactPayload {
+        live_mail: false,
+        ..first.clone()
+    };
+    let unnamed = PopulateCrmContactPayload {
+        contact_name: Some(String::new()),
+        ..contact("buyer@example.com")
+    };
+    queue_contacts(&fake, LINK, vec![first, sent, unnamed, history])
+        .await
+        .unwrap();
+
+    let state = fake.0.lock().unwrap();
+    assert_eq!(state.calls, ["send"]);
+    assert_eq!(state.sent.len(), 2, "historical authority stays separate");
+    let (_, CrmPopulationMessage::Contact(live)) = &state.sent[1] else {
+        panic!("live contact")
+    };
+    assert!(live.uncoalesced);
+    assert!(live.contact.live_mail);
+    assert!(live.contact.is_sent);
+    assert_eq!(live.contact.first_at, at(50));
+    assert_eq!(live.contact.last_at, at(300));
+    assert_eq!(live.contact.contact_name.as_deref(), Some("Latest"));
+}
+
+#[tokio::test]
+async fn queue_acceptance_survives_a_lost_pending_confirmation() {
+    let fake = Fake::default();
+    fake.fail("confirm");
+    fake.service()
+        .requests
+        .request(LINK, vec![contact("buyer@example.com")])
+        .await
+        .unwrap();
+    assert_eq!(fake.calls(), ["record", "send", "confirm"]);
+    assert_eq!(fake.0.lock().unwrap().sent.len(), 1);
+}
+
+#[tokio::test]
+async fn a_superseded_live_request_recovers_stored_hints_before_acknowledging() {
+    let fake = Fake::default();
+    fake.0.lock().unwrap().taken = PendingContact::Superseded;
+    let disposition = fake
+        .service()
+        .process(&delivered("buyer@example.com"), 1)
+        .await;
+    assert_eq!(disposition, PopulationDisposition::Done);
+    let state = fake.0.lock().unwrap();
+    assert!(state.calls.contains(&"recover_hints"));
+    assert!(state.calls.contains(&"settle"));
+    assert!(state.recorded.is_empty());
+    assert_eq!(state.populated.len(), 1);
 }

@@ -131,7 +131,8 @@ Give population its own mailbox-grouped FIFO queue, workers and capped database
 pool. Take fleet admission before receiving, try team admission once, and defer
 refused work. Merge correspondent requests in Redis and preserve legacy-message
 forwarding during rollout.
-Postcommit sends bypass pending claims. Lost coalesced live hints are recovered
+Postcommit sends bypass pending claims; each batch merges repeated contacts.
+Unconfirmed queue sends retain their publication ID for retry. Lost or superseded live hints are recovered
 from eligible stored mail; handoffs keep their predecessor until the next run starts.
 
 ## How it was found
@@ -142,7 +143,8 @@ comparison, showed unrelated imports competing with population work.
 ## Prevention
 
 Domain tests cover admission, bounded retries, coalescing and handoff failures.
-Redis tests cover lost replies, failed restoration and postcommit send races.
+Redis tests cover lost replies, failed restoration, publication retries,
+overlapping deliveries and postcommit send races.
 CRM tests preserve consent, exclusions and sent anchors after hint loss. Email
 end-to-end scenarios verify legacy forwarding with and without `live_mail`. Trace tests
 verify that the consumer adopts its producer's parent before entering its span.

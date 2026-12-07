@@ -62,25 +62,24 @@ pub enum SettledContact {
 /// One pending entry per mailbox, address and `live_mail`, holding merged
 /// hints and the claim of the one queued message that will act on them.
 pub trait PendingContacts: Send + Sync + 'static {
-    /// Merges each request into its entry, and gives each entry no queued
-    /// message covers yet to its request's claim. Returns, in order, whether
-    /// each claim now holds its entry: `false` when a queued message absorbed
-    /// the request. A request repeated in `requests` is absorbed by its first
-    /// occurrence.
+    /// Merges requests and returns the claim each must publish, or `None`
+    /// when a confirmed queued message absorbed it. An unconfirmed entry
+    /// returns its existing claim so retries reuse the same deduplication ID.
     fn record(
         &self,
         link: Uuid,
         requests: &[(Uuid, PopulateCrmContactPayload)],
-    ) -> impl Future<Output = anyhow::Result<Vec<bool>>> + Send;
-    /// Gives back claims whose messages may not have been sent, keeping their
-    /// hints, so the next request for each sends one.
-    fn release(
+    ) -> impl Future<Output = anyhow::Result<Vec<Option<Uuid>>>> + Send;
+    /// Confirms queue acceptance for claims still owned by these messages.
+    /// Does not change hints or ownership; a lost reply permits safe resends.
+    fn confirm(
         &self,
         link: Uuid,
         claimed: &[(Uuid, PopulateCrmContactPayload)],
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
     /// Starts `claim`'s run, recovering its unstarted handoff if necessary:
-    /// requests merged from now on count as new.
+    /// requests merged from then on count as new, including across repeated
+    /// takes by overlapping deliveries of the same claim.
     fn take(
         &self,
         link: Uuid,
