@@ -42,6 +42,7 @@ email_api_client_core = { workspace = true  }
 email_api_client_outbound = { workspace = true, features = ["outbound-outlook"] }
 fusionauth = { workspace = true }
 service_urls = { workspace = true }
+tonic = { workspace = true }
 zeroize = { workspace = true }
 email_types = { workspace = true }
 calendar_events_core = {workspace = true, default-features = false}

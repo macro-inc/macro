@@ -3,6 +3,7 @@
 
 use std::borrow::Cow;
 use std::net::{IpAddr, Ipv4Addr};
+use std::sync::Arc;
 
 use authentication_service_rpc::api::{
     CompletedMicrosoftGrant, FusionAuthUserId, IdentityProviderName, InboxGrantRelocation,
@@ -13,6 +14,7 @@ use fusionauth::FusionAuthClient;
 use fusionauth::error::FusionAuthClientError;
 use fusionauth::identity_provider::{IdentityProviderLink, LinkUserRequest};
 use github_core::models::GithubError;
+use tracing::Instrument;
 use uuid::Uuid;
 
 use super::provider_tokens::GMAIL_IDP_NAME;
@@ -395,16 +397,36 @@ where
         &self,
         relocation: InboxGrantRelocation,
     ) -> Result<FusionAuthUserId, ErrorResponse> {
-        let shared = relocate_inbox_grant(
-            &self.auth_client,
-            relocation.email.as_str(),
-            relocation.owner_fusionauth_user_id.as_str(),
-            relocation
-                .desired_user_id
-                .as_ref()
-                .map(FusionAuthUserId::as_str),
-        )
-        .await?;
+        // The grant is unlinked from the owner, then linked to the shared
+        // user. A call dropped between the two (the caller's deadline, a
+        // connection aging out, a drain) must not leave it linked to nobody,
+        // so the relocation runs to completion on its own task.
+        let (answer, answered) = tokio::sync::oneshot::channel();
+        let auth_client = Arc::clone(&self.auth_client);
+        tokio::spawn(
+            async move {
+                let shared = relocate_inbox_grant(
+                    &auth_client,
+                    relocation.email.as_str(),
+                    relocation.owner_fusionauth_user_id.as_str(),
+                    relocation
+                        .desired_user_id
+                        .as_ref()
+                        .map(FusionAuthUserId::as_str),
+                )
+                .await;
+                // The caller may be gone; the relocation is done either way.
+                let _ = answer.send(shared);
+            }
+            .in_current_span(),
+        );
+        let shared = answered.await.map_err(|_| {
+            tracing::error!("relocate_inbox_grant: the relocation task ended without answering");
+            ErrorResponse::new(
+                ErrorCode::Internal,
+                "the relocation ended without answering",
+            )
+        })??;
         FusionAuthUserId::try_new(shared).map_err(|error| {
             tracing::error!(error=?error, "relocate_inbox_grant: FusionAuth answered an empty user id");
             ErrorResponse::new(ErrorCode::Internal, "FusionAuth answered an empty user id")

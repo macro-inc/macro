@@ -82,10 +82,14 @@ impl Rpc {
             AgentHarnessService, CalendarService, DocumentStorageService, EmailService,
         };
         let callers: &[CallerService] = match self {
-            // Gmail tokens: sync, the composer's send-as, the agent's email tools.
-            Self::GetGoogleAccessToken => {
-                &[EmailService, DocumentStorageService, AgentHarnessService]
-            }
+            // Gmail tokens: mail sync, Google calendar sync and mutations, the
+            // composer's send-as, the agent's email tools.
+            Self::GetGoogleAccessToken => &[
+                EmailService,
+                CalendarService,
+                DocumentStorageService,
+                AgentHarnessService,
+            ],
             // Outlook tokens: mail sync and calendar sync.
             Self::GetMicrosoftAccessToken => &[EmailService, CalendarService],
             // The inbox lifecycle and shared inboxes are the email service's.

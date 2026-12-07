@@ -371,7 +371,8 @@ async fn a_real_client_reaches_the_stand_in_over_mtls_as_the_service_its_leaf_na
         .microsoft_disconnect_token(binding(link))
         .await
         .unwrap_err();
-    assert_eq!(refused.code(), Some(ErrorCode::Forbidden));
+    assert_eq!(refused.code(), None);
+    assert_eq!(refused.grpc_code(), tonic::Code::PermissionDenied);
 
     // A leaf of another CA gets no connection.
     let stranger = InternalRpcAuthority::generate().unwrap();

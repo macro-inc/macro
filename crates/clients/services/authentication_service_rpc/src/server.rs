@@ -2,8 +2,8 @@
 //! [`ProviderTokens`], [`AccountLinks`] and [`AiBilling`] implementations on a
 //! `macro_rpc` server. Only a certificate of the internal CA gets a
 //! connection; each call then checks that the service its certificate names
-//! may make it ([`Rpc::allows`]), and answers `PERMISSION_DENIED` with
-//! [`ErrorCode::Forbidden`](crate::ErrorCode::Forbidden) otherwise. Every
+//! may make it ([`Rpc::allows`]), and answers a bare `PERMISSION_DENIED` (no
+//! domain code: a deployment fault, not the user's) otherwise. Every
 //! message is converted
 //! (malformed input answers `INVALID_ARGUMENT` with
 //! [`ErrorCode::InvalidRequest`](crate::ErrorCode::InvalidRequest)), and every
@@ -18,7 +18,7 @@ use tonic::{Request, Response, Status};
 
 use crate::caller::{CallerService, Rpc};
 use crate::convert;
-use crate::errors::{AuthErrors, ErrorCode, ErrorResponse};
+use crate::errors::{AuthErrors, ErrorResponse};
 use crate::generated as proto;
 use crate::generated::account_links_server::AccountLinksServer;
 use crate::generated::ai_billing_server::AiBillingServer;
@@ -98,11 +98,11 @@ fn authorize<Message>(request: &Request<Message>, rpc: Rpc) -> Result<(), Status
     Ok(())
 }
 
+/// A refused caller is a deployment fault (a certificate or a policy row),
+/// never the user's: it carries no domain code, so callers see a plain
+/// status and never read it as a grant the user must renew.
 fn refused(rpc: Rpc, why: &str) -> Status {
-    error_status::<AuthErrors>(
-        ErrorCode::Forbidden,
-        format!("{}: {why}", <&str>::from(rpc)),
-    )
+    Status::permission_denied(format!("{}: {why}", <&str>::from(rpc)))
 }
 
 fn malformed(error: ConversionError) -> Status {

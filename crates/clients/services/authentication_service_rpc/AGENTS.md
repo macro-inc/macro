@@ -22,4 +22,6 @@ HTTP on the service. Adding an RPC: [Typed RPC services](../../../../docs/develo
   one.
 - Every RPC is idempotent and retried while the service is unreachable; a new
   RPC that is not must use `Idempotency::Once`.
-- Tokens are secrets: their types redact `Debug`, and no span records them.
+- Tokens are secrets and no span records them. `MicrosoftAccessToken`
+  redacts `Debug`; the re-exported `shared_types` Google and GitHub token
+  types do not, so never format them.

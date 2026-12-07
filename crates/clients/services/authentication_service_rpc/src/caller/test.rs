@@ -49,4 +49,5 @@ fn every_rpc_has_a_caller_and_only_the_email_service_moves_grants() {
     assert!(!Rpc::RelocateInboxGrant.allows(CallerService::AgentHarnessService));
     assert!(!Rpc::Settle.allows(CallerService::EmailService));
     assert!(Rpc::GetMicrosoftAccessToken.allows(CallerService::CalendarService));
+    assert!(Rpc::GetGoogleAccessToken.allows(CallerService::CalendarService));
 }

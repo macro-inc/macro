@@ -489,21 +489,17 @@ async fn a_caller_the_policy_does_not_list_is_refused_without_reaching_the_servi
     .await;
     let (anonymous, _) = connect(Arc::clone(&auth), None).await;
 
-    assert_eq!(
-        code(
-            harness
-                .delete_inbox_grant_user(FusionAuthUserId::try_new("stub").unwrap())
-                .await
-        ),
-        Some(ErrorCode::Forbidden)
-    );
-    assert_eq!(
-        code(unknown.settle(user(LINKED_USER)).await),
-        Some(ErrorCode::Forbidden)
-    );
-    assert_eq!(
-        code(anonymous.settle(user(LINKED_USER)).await),
-        Some(ErrorCode::Forbidden)
-    );
+    for refused in [
+        harness
+            .delete_inbox_grant_user(FusionAuthUserId::try_new("stub").unwrap())
+            .await
+            .unwrap_err(),
+        unknown.settle(user(LINKED_USER)).await.unwrap_err(),
+        anonymous.settle(user(LINKED_USER)).await.unwrap_err(),
+    ] {
+        // No domain code: callers must not read it as a refused grant.
+        assert_eq!(refused.code(), None);
+        assert_eq!(refused.grpc_code(), tonic::Code::PermissionDenied);
+    }
     assert!(auth.calls().is_empty());
 }

@@ -136,6 +136,7 @@ async fn a_caller_not_allowed_a_call_is_refused_before_it_reaches_the_service() 
 
     let refused = email.settle(user(LINKED_USER)).await.unwrap_err();
 
-    assert_eq!(refused.code(), Some(ErrorCode::Forbidden));
+    assert_eq!(refused.code(), None);
+    assert_eq!(refused.grpc_code(), tonic::Code::PermissionDenied);
     assert!(fakes.billing.settled.lock().unwrap().is_empty());
 }

@@ -15,7 +15,7 @@ const monitors = [
     threshold: 3,
     description: `At least three linked GitHub token lookups failed in fifteen minutes. OAuth may have succeeded while GitHub still appears disconnected: the MCP store suppresses these lookup errors.
 
-Check the authentication-service response and the caller's resolved AUTHENTICATION_SERVICE_SECRET_KEY. A 401 here is an internal service credential failure, not a reason to ask users to reconnect. Normal unlinked or expired user tokens return no token and do not emit this log.`,
+Check the authentication service's gRPC answer (ProviderTokens.GetGithubLink) and the caller's internal-CA certificate. A PERMISSION_DENIED without a domain code is an internal certificate or caller-policy failure, not a reason to ask users to reconnect. Normal unlinked or expired user tokens return no token and do not emit this log.`,
   },
   {
     name: 'oauth-connection-flow-failing',
