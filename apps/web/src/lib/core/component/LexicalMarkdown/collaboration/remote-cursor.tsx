@@ -213,7 +213,7 @@ export function useRemoteCursors(
       warn("couldn't get remote cursor state");
       return;
     }
-    // Not `editor.read()`: this runs inside update listeners, where `read()`
+    // Not `editor.read()`: this can run inside update listeners, where `read()`
     // would commit a pending update and run every update listener again.
     const cursors = props.editor
       .getEditorState()
