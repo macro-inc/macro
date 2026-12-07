@@ -226,7 +226,22 @@ export const MessageCommentsProvider: VoidComponent<{
     }
   );
 
+  const blockElement = (blockId: string) => {
+    const key = wrapper.mapping.idToNodeKeyMap.get(blockId);
+    return (key && editor.getElementByKey(key)) || undefined;
+  };
+
   const refreshBlockElements = (fromThisSession: boolean) => {
+    // A draft follows its block when the block is turned into another type,
+    // and goes with it when anyone deletes the block: there is nothing left
+    // to post it to.
+    for (const mark of untrack(() => Object.values(marks))) {
+      if (!isBlockMark(mark) || mark.existsOnServer) continue;
+      const element = blockElement(mark.block.blockId);
+      if (element === mark.markNodes.block) continue;
+      if (element) setMarks(mark.id, 'markNodes', 'block', element);
+      else setMarks(mark.id, undefined);
+    }
     const removed: string[] = [];
     const tracked = untrack(anchoredBlocks);
     // Let go of blocks nothing points at any more.
@@ -234,8 +249,7 @@ export const MessageCommentsProvider: VoidComponent<{
       if (!tracked.includes(blockId)) setBlockElements(blockId, undefined);
     }
     for (const blockId of tracked) {
-      const key = wrapper.mapping.idToNodeKeyMap.get(blockId);
-      const element = (key && editor.getElementByKey(key)) || undefined;
+      const element = blockElement(blockId);
       const previous = blockElements[blockId];
       if (previous === element) continue;
       if (previous && !element) removed.push(blockId);
@@ -636,14 +650,17 @@ export const MessageCommentsProvider: VoidComponent<{
 
     // A block discussion leaves the margin with its block or its thread; a
     // draft stays until it is posted or discarded.
-    for (const mark of Object.values(untrack(() => ({ ...marks })))) {
-      if (
-        isBlockMark(mark) &&
-        mark.existsOnServer &&
-        !blockMarkIds.has(mark.id)
-      )
-        setMarks(mark.id, undefined);
-    }
+    // Untracked: the marks set below must not re-run this effect.
+    untrack(() => {
+      for (const mark of Object.values(marks)) {
+        if (
+          isBlockMark(mark) &&
+          mark.existsOnServer &&
+          !blockMarkIds.has(mark.id)
+        )
+          setMarks(mark.id, undefined);
+      }
+    });
 
     for (const anchor of mappedAnchors) {
       if (!anchor) continue;
@@ -801,6 +818,19 @@ export const MessageCommentsProvider: VoidComponent<{
         const blockId = node ? $getId(node) : null;
         const element = editor.getElementByKey(nodeKey);
         if (!node || !blockId || !element) return false;
+        // Choosing Comment again on a block keeps the draft already open on
+        // it. A draft being posted is no longer a draft.
+        const open = Object.values(marks).find(
+          (mark) =>
+            isBlockMark(mark) &&
+            mark.block.blockId === blockId &&
+            !mark.existsOnServer &&
+            mark.isDraft
+        );
+        if (open) {
+          editor.dispatchCommand(SELECT_BLOCK_COMMENT_COMMAND, open.id);
+          return true;
+        }
         deleteNewComments();
         const rootId = newMessageId();
         const id = blockMarkId(blockId, rootId);
