@@ -1,3 +1,5 @@
+import type { MachineDef } from '@macro-inc/machine';
+import { createSolidMachine } from '@macro-inc/machine/solid';
 import { getNearestEditorFromDOMNode } from 'lexical';
 import {
   type Accessor,
@@ -6,6 +8,7 @@ import {
   on,
   onCleanup,
 } from 'solid-js';
+import { match } from 'ts-pattern';
 import { fireAndForget } from '../util/fireAndForget';
 
 type FindBarSourceContext = {
@@ -28,6 +31,40 @@ type FindBarSource<T> = {
   wrapNext?: Accessor<boolean>;
   /** Resolves after the next page is reflected in `results`. */
   loadNextPage?: () => Promise<unknown>;
+};
+
+type PageAdvance = { query: string; key: string };
+type PageAdvanceState = { t: 'idle' } | ({ t: 'loading' } & PageAdvance);
+type PageAdvanceEvent =
+  | ({ t: 'load' } & PageAdvance)
+  | { t: 'loaded' }
+  | { t: 'cancel' };
+
+const PAGE_ADVANCE: MachineDef<
+  PageAdvanceState,
+  PageAdvanceEvent,
+  PageAdvance
+> = {
+  idle: {
+    on: (_, event) =>
+      match(event)
+        .with({ t: 'load' }, ({ query, key }) => ({
+          state: { t: 'loading' as const, query, key },
+        }))
+        .with({ t: 'loaded' }, { t: 'cancel' }, () => undefined)
+        .exhaustive(),
+  },
+  loading: {
+    on: (state, event) =>
+      match(event)
+        .with({ t: 'loaded' }, () => ({
+          state: { t: 'idle' as const },
+          commands: [{ query: state.query, key: state.key }],
+        }))
+        .with({ t: 'cancel' }, () => ({ state: { t: 'idle' as const } }))
+        .with({ t: 'load' }, () => undefined)
+        .exhaustive(),
+  },
 };
 
 /** The find bar, whose own controls are never where the focus returns to. */
@@ -167,12 +204,8 @@ export function createFindBarController<T>(
 
   // The match find last moved to, in the search it moved in.
   let current: { query: string; key: string; index: number } | undefined;
-  let pendingNext: { query: string; key: string } | undefined;
-  onCleanup(() => {
-    pendingNext = undefined;
-  });
   const moveTo = (rs: T[], index: number) => {
-    pendingNext = undefined;
+    pageAdvance.dispatch({ t: 'cancel' });
     const result = rs[index - 1];
     setActiveIndex(index);
     current = { query: submittedQuery(), key: source.key(result), index };
@@ -205,15 +238,33 @@ export function createFindBarController<T>(
   const wrapNext = () => source.wrapNext?.() ?? true;
   const wrapPrevious = () => source.wrapPrevious?.() ?? true;
 
-  const loadAndAdvance = async () => {
-    if (pendingNext || !current || !source.loadNextPage) return;
-    const request = { query: current.query, key: current.key };
-    pendingNext = request;
-    try {
-      await source.loadNextPage();
-      if (pendingNext !== request || !isOpen()) return;
-      if (submittedQuery() !== request.query || current?.key !== request.key)
-        return;
+  const pageAdvance = createSolidMachine<
+    PageAdvanceState,
+    PageAdvanceEvent,
+    PageAdvance
+  >({
+    initial: { t: 'idle' },
+    def: PAGE_ADVANCE,
+    scopes: {
+      loading: (_, dispatch) => {
+        let cancelled = false;
+        const loadPage = async () => {
+          try {
+            await source.loadNextPage?.();
+            if (!cancelled) dispatch({ t: 'loaded' });
+          } finally {
+            if (!cancelled) dispatch({ t: 'cancel' });
+          }
+        };
+        fireAndForget(loadPage(), 'find-bar');
+        return () => {
+          cancelled = true;
+        };
+      },
+    },
+    execute: (request) => {
+      if (!isOpen() || submittedQuery() !== request.query) return;
+      if (current?.key !== request.key) return;
       const rs = source.results();
       const index = rs.findIndex(
         (result) => source.key(result) === request.key
@@ -221,24 +272,27 @@ export function createFindBarController<T>(
       if (index < 0) return;
       if (index + 1 < rs.length) moveTo(rs, index + 2);
       else if (wrapNext()) moveTo(rs, 1);
-    } finally {
-      if (pendingNext === request) pendingNext = undefined;
-    }
-  };
+    },
+  });
 
   const next = () => {
-    if (pendingNext) return;
+    if (pageAdvance.matches('loading')) return;
     const rs = source.results();
     if (rs.length === 0) return;
     if (activeIndex() >= rs.length && !wrapNext()) {
-      fireAndForget(loadAndAdvance(), 'find-bar');
+      if (source.loadNextPage && current)
+        pageAdvance.dispatch({
+          t: 'load',
+          query: current.query,
+          key: current.key,
+        });
       return;
     }
     moveTo(rs, activeIndex() >= rs.length ? 1 : activeIndex() + 1);
   };
 
   const previous = () => {
-    pendingNext = undefined;
+    pageAdvance.dispatch({ t: 'cancel' });
     const rs = source.results();
     if (rs.length === 0) return;
     if (activeIndex() <= 1 && !wrapPrevious()) return;
@@ -246,7 +300,7 @@ export function createFindBarController<T>(
   };
 
   const submit = () => {
-    pendingNext = undefined;
+    pageAdvance.dispatch({ t: 'cancel' });
     const trimmed = query().trim();
     options.onBeforeSubmit?.();
     setSubmittedQuery(validateText(trimmed) ? trimmed : '');
@@ -260,7 +314,7 @@ export function createFindBarController<T>(
     }
     const el = inputEl();
     if (el && el.contains(document.activeElement)) {
-      pendingNext = undefined;
+      pageAdvance.dispatch({ t: 'cancel' });
       setIsOpen(false);
       focus.giveBack();
       return;
@@ -270,7 +324,7 @@ export function createFindBarController<T>(
   };
 
   const close = () => {
-    pendingNext = undefined;
+    pageAdvance.dispatch({ t: 'cancel' });
     current = undefined;
     setIsOpen(false);
     setSubmittedQuery('');
@@ -282,7 +336,7 @@ export function createFindBarController<T>(
     isOpen,
     query,
     setQuery: (value) => {
-      pendingNext = undefined;
+      pageAdvance.dispatch({ t: 'cancel' });
       setQuery(value);
     },
     submittedQuery,
