@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14442
 title: "fix(canvas): open legacy canvases whose groups were painted apart"
 date: 2026-12-07
 area: "canvas"
@@ -15,7 +15,7 @@ source: written
 
 # fix(canvas): open legacy canvases whose groups were painted apart
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14442](https://github.com/macro-inc/macro/pull/14442).
 
 ## Symptom
 
