@@ -103,8 +103,23 @@ async fn provides_api_is_the_catalogs_api_listing_for_the_users_rollout() {
         .with_connector_service_off(&off)
         .build();
 
-    assert!(connectors.provides_api(&owner, &app("slack")).await.unwrap());
-    assert!(!connectors.provides_api(&owner, &app("attio")).await.unwrap());
-    assert!(!connectors.provides_api(&owner, &app("asana")).await.unwrap());
+    assert!(
+        connectors
+            .provides_api(&owner, &app("slack"))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !connectors
+            .provides_api(&owner, &app("attio"))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !connectors
+            .provides_api(&owner, &app("asana"))
+            .await
+            .unwrap()
+    );
     assert!(!connectors.provides_api(&off, &app("slack")).await.unwrap());
 }
