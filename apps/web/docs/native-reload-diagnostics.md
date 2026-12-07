@@ -7,8 +7,11 @@ IPC. The next startup's `previous_document_*` properties report the last recorde
 visibility and whether `pagehide` was observed, including its `persisted` bit.
 Navigation checkpoints include commit, pane, history-entry, and saved-entry-state
 counts. Commits in one JavaScript turn coalesce into one checkpoint after pane
-cleanup; these are not click counts. No routes, result rows, or entry IDs are
-stored. Counts can reveal growing retained navigation state, but do not measure
+cleanup; these are not click counts. Opening a PDF records its size in bytes
+and pages, reported as `previous_document_last_pdf_bytes`,
+`previous_document_last_pdf_pages` and `previous_document_last_pdf_opened_at_ms`
+(the same sizes go to PostHog as `pdf_opened`). No routes, result rows, entry
+IDs, or file names are stored. Counts can reveal growing retained navigation state, but do not measure
 WebContent memory or establish a memory-related termination.
 Missing, malformed, future, or more-than-24-hour-old checkpoints report unavailable
 coverage. Logout clears the checkpoint and stops its listeners. A document that
