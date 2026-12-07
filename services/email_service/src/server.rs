@@ -220,7 +220,7 @@ async fn run_server() -> anyhow::Result<()> {
     )
     .await?;
     let internal_rpc_credentials = config.internal_rpc_credentials();
-    let internal_rpc_port = config.internal_rpc_port;
+    let internal_rpc_port = crate::rpc::listen_port(config.environment)?;
     let state = api_context(ApiDependencies {
         imap_engine,
         read_receipts,
