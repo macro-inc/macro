@@ -18,11 +18,15 @@
 //!
 //! The scheme, for Macro's receiver: the `POST` body is the `model::Event`
 //! serde JSON. Headers: `connector-event-id` (a UUID, the same on retries:
-//! dedupe on it), `connector-timestamp` (Unix seconds at send), and
-//! `connector-signature: v1=<hex>`, the lowercase hex
-//! HMAC-SHA256(secret, "{timestamp}.{body}") over the raw body bytes. Verify
-//! in constant time and refuse stale timestamps. Any 2xx counts as delivered.
-//! [`signature`] computes it.
+//! dedupe on it), `connector-event-sequence` (the outbox row's sequence:
+//! larger for each later event of a connection, so a receiver can ignore
+//! an older event arriving after a newer one), `connector-timestamp` (Unix
+//! seconds at send), and `connector-signature: v2=<hex>`, the lowercase hex
+//! HMAC-SHA256(secret, "{event_id}.{sequence}.{timestamp}.{body}") over the
+//! raw body bytes. The ID and sequence are signed so a captured delivery
+//! can't be replayed under a fresh ID (or a later sequence). Verify in
+//! constant time and refuse stale timestamps (`connector_client::events`
+//! does). Any 2xx counts as delivered. [`signature`] computes it.
 #![deny(missing_docs)]
 #![expect(
     clippy::disallowed_methods,
@@ -51,15 +55,29 @@ pub const SIGNATURE_HEADER: &str = "connector-signature";
 pub const TIMESTAMP_HEADER: &str = "connector-timestamp";
 /// Header with the event's ID: the same on every retry, for deduplication.
 pub const EVENT_ID_HEADER: &str = "connector-event-id";
+/// Header with the event's sequence: larger for each later event of the
+/// same connection (and across connections, without meaning there).
+pub const SEQUENCE_HEADER: &str = "connector-event-sequence";
 /// The signature's version prefix.
-pub const SIGNATURE_VERSION: &str = "v1";
+pub const SIGNATURE_VERSION: &str = "v2";
 
-/// The `connector-signature` value for `body` sent at `timestamp`:
-/// `v1=` + hex(HMAC-SHA256(secret, "{timestamp}.{body}")). (HMAC takes a key
-/// of any length, so the error never happens in practice.)
-pub fn signature(secret: &Secret, timestamp: u64, body: &[u8]) -> Result<String> {
+/// The `connector-signature` value for event `event_id` with `sequence` and
+/// `body`, sent at `timestamp`: `v2=` + hex(HMAC-SHA256(secret,
+/// "{event_id}.{sequence}.{timestamp}.{body}")). (HMAC takes a key of any
+/// length, so the error never happens in practice.)
+pub fn signature(
+    secret: &Secret,
+    event_id: &str,
+    sequence: u64,
+    timestamp: u64,
+    body: &[u8],
+) -> Result<String> {
     let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(secret.0.as_bytes())
         .map_err(|_| Error::Invalid("webhook secret isn't a valid HMAC key".into()))?;
+    mac.update(event_id.as_bytes());
+    mac.update(b".");
+    mac.update(sequence.to_string().as_bytes());
+    mac.update(b".");
     mac.update(timestamp.to_string().as_bytes());
     mac.update(b".");
     mac.update(body);

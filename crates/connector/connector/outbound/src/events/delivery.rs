@@ -12,7 +12,7 @@ use sqlx::PgPool;
 use tracing::Instrument;
 use url::Url;
 
-use super::{EVENT_ID_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER, signature};
+use super::{EVENT_ID_HEADER, SEQUENCE_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER, signature};
 use crate::postgres::{db_error, log_db_error};
 
 /// Per-request timeout for a webhook POST.
@@ -198,7 +198,12 @@ impl WebhookDelivery {
     async fn post(&self, row: &Claimed) -> Sent {
         let span = tracing::Span::current();
         let timestamp = self.clock.now();
-        let signed = match signature(&self.secret, timestamp, row.body.as_bytes()) {
+        let id = row.id.to_string();
+        // The identity column starts at 1; a negative one would be corrupt.
+        let Ok(sequence) = u64::try_from(row.seq) else {
+            return Sent::Failed("sequence".into());
+        };
+        let signed = match signature(&self.secret, &id, sequence, timestamp, row.body.as_bytes()) {
             Ok(s) => s,
             Err(_) => return Sent::Failed("signing".into()),
         };
@@ -209,7 +214,8 @@ impl WebhookDelivery {
             .post(self.url.clone())
             .headers(headers)
             .header(http::header::CONTENT_TYPE, "application/json")
-            .header(EVENT_ID_HEADER, row.id.to_string())
+            .header(EVENT_ID_HEADER, id)
+            .header(SEQUENCE_HEADER, sequence.to_string())
             .header(TIMESTAMP_HEADER, timestamp.to_string())
             .header(SIGNATURE_HEADER, signed)
             .body(row.body.clone())

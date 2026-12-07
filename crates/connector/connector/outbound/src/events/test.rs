@@ -27,7 +27,8 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use url::Url;
 
 use super::{
-    EVENT_ID_HEADER, PgEvents, SIGNATURE_HEADER, TIMESTAMP_HEADER, WebhookDelivery, signature,
+    EVENT_ID_HEADER, PgEvents, SEQUENCE_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER,
+    WebhookDelivery, signature,
 };
 use crate::postgres::test::read_back;
 
@@ -181,35 +182,44 @@ async fn a_delivery_is_signed_and_verifies(pool: PgPool) {
     // Verify as Macro would, independently of `signature`.
     let timestamp = header(r, TIMESTAMP_HEADER);
     assert_eq!(timestamp, START.to_string());
+    let event_id = header(r, EVENT_ID_HEADER);
+    let sequence = header(r, SEQUENCE_HEADER);
     let sent = header(r, SIGNATURE_HEADER)
-        .strip_prefix("v1=")
-        .expect("a v1 signature");
-    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(SECRET.as_bytes()).expect("a key");
-    mac.update(format!("{timestamp}.").as_bytes());
-    mac.update(&r.body);
-    mac.verify_slice(&hex::decode(sent).expect("hex"))
-        .expect("the signature verifies with the shared secret");
+        .strip_prefix("v2=")
+        .expect("a v2 signature");
+    // The ID and sequence are signed: a replay under another doesn't verify.
+    let mac_over = |key: &[u8], id: &str, seq: &str| {
+        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(key).expect("a key");
+        mac.update(format!("{id}.{seq}.{timestamp}.").as_bytes());
+        mac.update(&r.body);
+        mac.verify_slice(&hex::decode(sent).expect("hex")).is_ok()
+    };
+    assert!(
+        mac_over(SECRET.as_bytes(), event_id, sequence),
+        "the signature verifies with the shared secret"
+    );
+    assert!(!mac_over(b"another-secret", event_id, sequence));
+    assert!(!mac_over(SECRET.as_bytes(), "another-id", sequence));
+    assert!(!mac_over(SECRET.as_bytes(), event_id, "999999"));
     assert_eq!(
         header(r, SIGNATURE_HEADER),
-        signature(&Secret(SECRET.into()), START, &r.body).expect("sign")
+        signature(
+            &Secret(SECRET.into()),
+            event_id,
+            sequence.parse().expect("a number"),
+            START,
+            &r.body
+        )
+        .expect("sign")
     );
 
-    // A different secret or a changed body doesn't verify.
-    let mut wrong = <Hmac<Sha256> as Mac>::new_from_slice(b"another-secret").expect("a key");
-    wrong.update(format!("{timestamp}.").as_bytes());
-    wrong.update(&r.body);
-    assert!(
-        wrong
-            .verify_slice(&hex::decode(sent).expect("hex"))
-            .is_err()
-    );
-
-    let (id, delivered_at): (macro_uuid::Uuid, Option<i64>) =
-        sqlx::query_as("SELECT id, delivered_at FROM event_outbox")
+    let (id, seq, delivered_at): (macro_uuid::Uuid, i64, Option<i64>) =
+        sqlx::query_as("SELECT id, seq, delivered_at FROM event_outbox")
             .fetch_one(&s.pool)
             .await
             .expect("the outbox row");
-    assert_eq!(header(r, EVENT_ID_HEADER), id.to_string());
+    assert_eq!(event_id, id.to_string());
+    assert_eq!(sequence, seq.to_string(), "the sequence is the row's");
     assert_eq!(
         delivered_at,
         Some(START as i64),
@@ -321,12 +331,23 @@ async fn one_connections_events_arrive_in_order(pool: PgPool) {
     s.receiver.answer(204);
     s.clock.advance(30);
     assert_eq!(s.delivery.deliver_due(10).await.expect("deliver"), 2);
-    let sent: Vec<Event> = s.receiver.take().iter().map(event_of).collect();
+    let first = s.receiver.take();
+    let sent: Vec<Event> = first.iter().map(event_of).collect();
     assert!(sent.contains(&a1) && sent.contains(&b1) && !sent.contains(&a2));
 
     assert_eq!(s.delivery.deliver_due(10).await.expect("deliver"), 1);
-    let sent: Vec<Event> = s.receiver.take().iter().map(event_of).collect();
-    assert_eq!(sent, vec![a2], "a2 follows once a1 is delivered");
+    let second = s.receiver.take();
+    let sent: Vec<Event> = second.iter().map(event_of).collect();
+    assert_eq!(sent, vec![a2.clone()], "a2 follows once a1 is delivered");
+
+    // Its sequence is larger than a1's, so a receiver can drop a1 arriving late.
+    let seq = |r: &Received| header(r, SEQUENCE_HEADER).parse::<u64>().expect("a number");
+    let a1_seq = first
+        .iter()
+        .find(|r| event_of(r) == a1)
+        .map(seq)
+        .expect("a1 was sent");
+    assert!(seq(&second[0]) > a1_seq);
 }
 
 #[sqlx::test(migrator = "crate::postgres::MIGRATOR")]

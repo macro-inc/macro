@@ -3,7 +3,7 @@
 ## What it is
 
 The connector service's private API over HTTP: `ConnectorClient` implements
-`Connect`, `Connections` and `Proxy` with reqwest, and `events::verify_event`
+`Connect`, `Connections` and `Proxy` with reqwest, and `events::verify_delivery`
 checks the service's webhook signatures. Macro-agnostic: Macro's integration
 and the `connector client` CLI both use it. Family guide:
 [`connector`](../connector/AGENTS.md); routes and errors in

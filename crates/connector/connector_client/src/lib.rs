@@ -6,7 +6,7 @@
 //! ([`Connect`], [`Connections`], [`Proxy`]) over the routes
 //! `connector_inbound::private_router` serves, so code written against the
 //! traits runs on the service in process or across the network unchanged.
-//! [`events::verify_event`] checks the signature on the service's event
+//! [`events::verify_delivery`] checks the signature on the service's event
 //! webhooks.
 //!
 //! # How each call crosses
