@@ -27,6 +27,10 @@ the key already sees is gated by `enable-granola-backfill`. Layers: [`core`](cor
   `enable-granola-backfill` targeted.
 - Deleted notes are skipped; private scratch notes are never imported. Store
   the canonical response id, whatever casing the request used.
-- A Granola connection with MCP only gives no API, so its user is not a holder.
+- Holders are users whose counted Granola connection includes the connector
+  service's `granola` provider (a Granola API key, called through the proxy at
+  `public-api.granola.ai`); `granola-mcp` alone gives no API, so its user is
+  not a holder. The connection id names the credential, so a reconnect
+  mid-read is `CredentialChanged`.
 - Reconcile can't see a reconnect to another Granola account; the connect
   hook's restart moves the webhook.

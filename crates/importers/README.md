@@ -43,7 +43,15 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 - An importer reads an app's REST API only through a connection that counts
   with API access. Until the connector service lists REST definitions for
   Asana, Attio, ClickUp and HubSpot (it lists them as MCP only, or not at
-  all), those importers report the app as not connected.
+  all), those imports answer "not available" (`ImportError::SourceUnavailable`,
+  from `ApiConnectionsService::provides_api`), not "connect it". They turn on
+  by themselves once a REST definition is listed.
+- Slack import reads Slack's Web API (`conversations.list`,
+  `conversations.members`, `users.list`) through the user's Slack connection;
+  agent-led Notion import calls Notion's hosted MCP `notion-fetch` tool
+  through the user's `notion-mcp` connection. Granola sync reads
+  `public-api.granola.ai` through the `granola` REST connection
+  (`crates/integrations/granola_sync`).
 
 ## Recipes
 

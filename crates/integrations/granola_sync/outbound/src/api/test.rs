@@ -545,3 +545,52 @@ async fn mixed_case_request_ids_keep_the_response_note_identity() {
     assert_eq!(call.source.external_id.as_ref(), "not_123456789abcde");
     assert!(urls(&fake)[1].ends_with("/notes/not_123456789abcde/transcript"));
 }
+
+/// The connector service names each Granola connection (its connection
+/// id), so a reconnect to another Granola account while a note is in
+/// flight is caught before the note is admitted.
+#[tokio::test]
+async fn a_reconnect_to_another_account_mid_fetch_is_a_credential_change() {
+    let user = connection().user_id;
+    let fake = FakeConnectors::new().with_service_app("granola", true);
+    let accounts = fake.accounts();
+    let reconnecting = user.clone();
+    let fake = fake.with_connection(
+        &user,
+        FakeConnection::app("granola")
+            .with_account("first")
+            .answering_with(move |call| {
+                // The user reconnects Granola to another account while the
+                // note is being read.
+                accounts.switch(&reconnecting, "granola", "second");
+                let body = if call.url.ends_with("/transcript") {
+                    json!({"transcript": [], "hasMore": false, "cursor": null})
+                } else {
+                    meeting_json()
+                };
+                ApiResponse {
+                    status: http::StatusCode::OK,
+                    headers: http::HeaderMap::new(),
+                    body: body.to_string(),
+                }
+            }),
+    );
+    let adapter = GranolaApi(Arc::new(fake.build()));
+
+    let Err(error) = adapter
+        .meeting(&connection(), &NoteId("not_123456789abcde".into()))
+        .await
+    else {
+        panic!("a note read across a reconnect was admitted");
+    };
+
+    assert!(matches!(
+        error.downcast_current_context::<ProviderError>(),
+        Some(ProviderError::CredentialChanged)
+    ));
+    assert!(
+        urls(&fake)
+            .iter()
+            .all(|url| url.starts_with("https://public-api.granola.ai/v1/notes/"))
+    );
+}
