@@ -17,40 +17,33 @@ import {
 } from '../core/pull-request';
 import { changesKeys } from './keys';
 
-interface PullRequestStats {
-  title: string | undefined;
-  /** What GitHub reported in this read, if anything. */
-  state: PullRequestState | undefined;
-  /** When this read reported no state, the last one an earlier read did. */
-  previousState?: PullRequestState;
-  counts: { additions: number; deletions: number } | undefined;
-}
-
-function isPullRequestStats(value: unknown): value is PullRequestStats {
-  return typeof value === 'object' && value !== null && 'counts' in value;
+function canonicalGithubKey(url: string | undefined): string {
+  const reference = url ? parseGithubPrUrl(url) : null;
+  return reference ? toGithubKey(reference).toLowerCase() : '';
 }
 
 /**
- * The state GitHub last reported for this PR in any cached capture, so a lookup
- * that answers without one, a remount, or a new capture does not forget it.
+ * The state GitHub last reported for a PR, across captures, remounts, and URL
+ * casing. Only a read seeds it, so a read without a state or a failed one keeps
+ * it; a merge is final on GitHub, so a later read cannot replace it.
  */
-function lastReportedState(
-  canonicalGithubKey: string
-): PullRequestState | undefined {
-  const prefix = changesKeys
-    .pullRequestStats(canonicalGithubKey, '')
-    .queryKey.slice(0, -1);
-  let latest: { at: number; state: PullRequestState } | undefined;
-  for (const query of queryClient.getQueryCache().findAll({
-    queryKey: prefix,
-  })) {
-    const data = query.state.data;
-    if (!isPullRequestStats(data)) continue;
-    const state = data.state ?? data.previousState;
-    const at = query.state.dataUpdatedAt;
-    if (state && (!latest || at > latest.at)) latest = { at, state };
-  }
-  return latest?.state;
+export function pullRequestStateQueryOptions(url: string | undefined) {
+  const githubKey = canonicalGithubKey(url);
+  const queryKey = changesKeys.pullRequestState(githubKey).queryKey;
+  return {
+    queryKey,
+    enabled: githubKey !== '',
+    queryFn: () =>
+      queryClient.getQueryData<PullRequestState | null>(queryKey) ?? null,
+    staleTime: Number.POSITIVE_INFINITY,
+  };
+}
+
+function rememberPullRequestState(url: string, state: PullRequestState): void {
+  queryClient.setQueryData<PullRequestState | null>(
+    pullRequestStateQueryOptions(url).queryKey,
+    (previous) => (previous === 'merged' ? previous : state)
+  );
 }
 
 export function pullRequestStatsQueryOptions(
@@ -59,12 +52,12 @@ export function pullRequestStatsQueryOptions(
 ) {
   const reference = url ? parseGithubPrUrl(url) : null;
   const githubKey = reference ? toGithubKey(reference) : '';
-  const canonicalGithubKey = githubKey.toLowerCase();
+  const canonicalKey = canonicalGithubKey(url);
   return {
-    queryKey: changesKeys.pullRequestStats(canonicalGithubKey, captureId ?? '')
+    queryKey: changesKeys.pullRequestStats(canonicalKey, captureId ?? '')
       .queryKey,
     enabled: reference !== null,
-    queryFn: async (): Promise<PullRequestStats | null> => {
+    queryFn: async () => {
       if (!reference) return null;
       // The auth-service proxy calls GitHub with the viewer's linked account.
       const response = await throwOnErr(() =>
@@ -80,17 +73,15 @@ export function pullRequestStatsQueryOptions(
         })
       );
       const pr = response.pullRequests.find(
-        (pr) => pr.githubKey.toLowerCase() === canonicalGithubKey
+        (pr) => pr.githubKey.toLowerCase() === canonicalKey
       );
       if (!pr) return null;
       const state = parsePullRequestState(pr.status);
+      if (state) rememberPullRequestState(prHtmlUrl(reference), state);
       // A title can be known even when GitHub totals are unavailable.
       return {
         title: pr.name ?? undefined,
         state,
-        ...(state
-          ? {}
-          : { previousState: lastReportedState(canonicalGithubKey) }),
         counts:
           pr.additions != null && pr.deletions != null
             ? { additions: pr.additions, deletions: pr.deletions }
@@ -112,16 +103,15 @@ export function createPullRequestStatsSource(
   const query = useQuery(() =>
     pullRequestStatsQueryOptions(url(), captureId())
   );
+  const lastReported = useQuery(() => pullRequestStateQueryOptions(url()));
   const stats = () => (query.isSuccess ? (query.data ?? undefined) : undefined);
-  // Only a successful read that reported a state is current. After a failed
-  // refresh or a read without one, the synced record decides, and the last
-  // state GitHub reported is kept for when the record has none.
-  const state = (): LivePullRequestState => {
-    const data = queryReadyGate(query) ? query.data : undefined;
-    return {
-      state: data?.state ?? data?.previousState,
-      current: query.isSuccess && data?.state !== undefined,
-    };
-  };
+  // Only this capture's latest read, when it succeeded and reported a state,
+  // is current; otherwise the synced record decides before the last report.
+  const state = (): LivePullRequestState => ({
+    state: queryReadyGate(lastReported)
+      ? (lastReported.data ?? undefined)
+      : undefined,
+    current: query.isSuccess && query.data?.state !== undefined,
+  });
   return { stats, state };
 }

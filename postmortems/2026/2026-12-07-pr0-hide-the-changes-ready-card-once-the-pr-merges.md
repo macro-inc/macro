@@ -12,6 +12,7 @@ paths:
   - "apps/web/src/features/changes/core/pull-request.test.ts"
   - "apps/web/src/features/changes/primitives/create-changes.test.ts"
   - "apps/web/src/features/changes/primitives/create-changes.ts"
+  - "apps/web/src/features/changes/queries/keys.ts"
   - "apps/web/src/features/changes/queries/pull-request-state.test.ts"
   - "apps/web/src/features/changes/queries/pull-request-state.ts"
   - "apps/web/src/features/changes/queries/pull-request-stats.test.ts"
@@ -48,7 +49,7 @@ and the synced `github_pull_request` record's status reached only the header chi
 adapter combines GitHub's live state, read through the viewer's linked account, with
 the synced record the chip reads: a merge from either is final; otherwise the live
 read decides while its latest fetch reports a state, and the synced record when
-it fails or reports none. Both are keyed by PR URL, so every agent
+it fails or reports none, before the last state GitHub reported for the PR. Both are keyed by PR URL, so every agent
 kind is covered, and both already refresh on the PR's realtime update.
 
 ## How it was found

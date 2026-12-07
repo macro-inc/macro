@@ -7,7 +7,11 @@ import { authServiceClient } from '@service-auth/client';
 import { QueryObserver } from '@tanstack/query-core';
 import { err, ok } from 'neverthrow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { pullRequestStatsQueryOptions } from './pull-request-stats';
+import type { PullRequestState } from '../core/pull-request';
+import {
+  pullRequestStateQueryOptions,
+  pullRequestStatsQueryOptions,
+} from './pull-request-stats';
 
 vi.mock('@queries/auth/account-scope', () => ({
   currentQueryAccount: () => ({ userId: 'viewer', session: 1 }),
@@ -113,23 +117,28 @@ describe('GitHub PR statistics', () => {
     ).toBeUndefined();
   });
 
-  it('keeps the last state GitHub reported when a later read has none', async () => {
-    enrich.mockResolvedValue(
-      ok({ pullRequests: [{ ...reference, status: 'merged' }] })
-    );
-    await queryClient.fetchQuery(
-      pullRequestStatsQueryOptions(reference.url, 'capture-1')
-    );
-    enrich.mockResolvedValue(
-      ok({ pullRequests: [{ ...reference, status: null }] })
-    );
-    const relinked = 'https://github.com/Macro-Inc/Macro/pull/42';
-    const later = await pullRequestStatsQueryOptions(
-      relinked,
-      'capture-2'
-    ).queryFn();
-    expect(later?.state).toBeUndefined();
-    expect(later?.previousState).toBe('merged');
+  it('remembers the state GitHub last reported for the PR', async () => {
+    const lastReported = () =>
+      queryClient.fetchQuery(pullRequestStateQueryOptions(reference.url));
+    const read = async (
+      status: PullRequestState | null,
+      url: string,
+      capture: string
+    ) => {
+      enrich.mockResolvedValue(
+        ok({ pullRequests: [{ ...reference, status }] })
+      );
+      await pullRequestStatsQueryOptions(url, capture).queryFn();
+    };
+    await read('closed', reference.url, 'capture-1');
+    await read('open', reference.url, 'capture-1');
+    expect(await lastReported()).toBe('open');
+    await read('merged', reference.url, 'capture-1');
+    // A slow read from before the merge, a read without a state, another
+    // capture, or the same PR linked in other casing never forgets it.
+    await read('open', reference.url, 'capture-2');
+    await read(null, 'https://github.com/Macro-Inc/Macro/pull/42', 'capture-3');
+    expect(await lastReported()).toBe('merged');
   });
 
   it('preserves the PR title when GitHub totals are unavailable', async () => {
