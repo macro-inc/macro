@@ -44,8 +44,24 @@ export const constantTimeEqual = (given: string, expected: string): boolean =>
     createHash('sha256').update(expected).digest()
   );
 
+/**
+ * Set on every answer the relay gives itself, so a caller can tell the
+ * relay's own refusal from the service's.
+ */
+export const relayRefusalHeader = 'x-muppet-relay-refusal';
+
 const refuse = (status: number, text: string): Response =>
-  new Response(`${text}\n`, { status });
+  new Response(`${text}\n`, { status, headers: { [relayRefusalHeader]: '1' } });
+
+/**
+ * Checks a request the relay is about to forward, in the agent's own
+ * process: an answer to give instead, or undefined to forward it. `path` is
+ * the relayed path's segments, empty ones dropped, its service first.
+ */
+export type Gate = (
+  request: Request,
+  path: readonly string[]
+) => Promise<Response | undefined>;
 
 const isUpgrade = (request: Request): boolean =>
   request.headers.has('upgrade') ||
@@ -158,7 +174,8 @@ const brainCapability = (request: Request): string =>
 /**
  * The harness's brain routes a script may use, exactly: the CAPTCHA
  * solver's runs, its model (Kimi on Fireworks) and its solves, and the
- * teammate's own brain on OpenAI (Responses) and Gemini. The harness
+ * teammate's own brain on OpenAI (Responses) and Gemini, and its wake and
+ * work log routes. The harness
  * accepts a CAPTCHA model call or a solve only under a live run of the
  * agent's. On the relay each is `/brain/<path>`, upstream `<brain>/<path>`,
  * POST only.
@@ -170,6 +187,8 @@ export const brainRoutes = [
   /^captcha\/solve$/,
   /^openai\/v1\/responses$/,
   geminiRoute,
+  /^teammate\/wakes\/[0-9a-f-]{36}\/finish$/,
+  /^teammate\/work-log$/,
 ] as const;
 
 const brainPrefix = 'brain';
@@ -250,6 +269,7 @@ export const relayHandler =
     anthropic,
     brain,
     local,
+    gate,
   }: {
     /** Each service's real host. */
     readonly targets: Hosts;
@@ -265,6 +285,8 @@ export const relayHandler =
     readonly brain?: string;
     /** What this process serves its scripts itself. */
     readonly local?: LocalRoutes;
+    /** What every request passes first (`capabilities/mcp/gate.ts`): the guards and caps of connected apps. */
+    readonly gate: Gate;
   }) =>
   async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
@@ -294,6 +316,12 @@ export const relayHandler =
       return refuse(401, 'the relay needs its capability');
     if (isUpgrade(request))
       return refuse(403, 'the relay forwards HTTP API calls only');
+    // The gate sees every request, the routes this process serves included.
+    const answered = await gate(
+      request,
+      url.pathname.split('/').filter((segment) => segment !== '')
+    );
+    if (answered !== undefined) return answered;
     const [, first, name = ''] = url.pathname.split('/');
     if (first === localPrefix) {
       const route = local?.(name);
@@ -434,6 +462,7 @@ export const startRelay = ({
   apiKey,
   anthropic,
   local,
+  gate,
 }: {
   readonly targets: Hosts;
   /** What this process serves its scripts itself. */
@@ -444,6 +473,8 @@ export const startRelay = ({
   readonly brain?: string;
   readonly apiKey: string;
   readonly anthropic?: { readonly url: string; readonly token: string };
+  /** What every request passes first (`capabilities/mcp/gate.ts`): the guards and caps of connected apps. */
+  readonly gate: Gate;
 }): Relay => {
   const token = randomBytes(capabilityBytes).toString('hex');
   const http = relayHandler({
@@ -453,6 +484,7 @@ export const startRelay = ({
     anthropic,
     brain,
     local,
+    gate,
     // As it came: Bun decodes a compressed answer but keeps its
     // content-encoding, so the caller would decode it twice.
     fetch: (request) => fetch(request, { decompress: false }),

@@ -30,6 +30,11 @@ export function registerPushRegistrationLifecycle(
   return () => lifecycles.delete(lifecycle);
 }
 
+/** Whether any platform registered for push on this device (iOS, Android). */
+export function hasPushRegistrations(): boolean {
+  return lifecycles.size > 0;
+}
+
 const SYNC_RETRY_DELAY_MS = 5_000;
 
 /**

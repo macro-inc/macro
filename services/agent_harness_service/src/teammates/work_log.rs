@@ -11,28 +11,29 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
-use entity_access::domain::{
-    models::{AccessError, ViewAccessLevel},
-    ports::EntityAccessService,
-};
-use macro_authorization::{
-    AccountHolderOrInternal, MacroAuthorizationExtractor, MacroAuthorizationService,
-    MacroAuthorizationState,
-};
 use macro_user_id::{cowlike::CowLike as _, user_id::MacroUserIdStr};
-use teammate_work_log::{
-    domain::{
-        models::{
-            EntityLink, NewWorkLog, WorkLogCursor, WorkLogError, WorkLogEvent, WorkLogKind,
-            WorkLogPage, WriteOutcome,
-        },
-        ports::EntityVisibility,
-        service::WorkLogService,
-    },
-    outbound::pg_work_log::PgWorkLog,
-};
+use teammate_work_log_core::models::RefusedLink;
 use tracing::{Instrument, field::Empty};
 use uuid::Uuid;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::ViewAccessLevel,
+    entity_access_core::ports::EntityAccessService,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::AccountHolderOrInternal,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
+use {
+    teammate_work_log_core::models::EntityLink, teammate_work_log_core::models::NewWorkLog,
+    teammate_work_log_core::models::WorkLogCursor, teammate_work_log_core::models::WorkLogError,
+    teammate_work_log_core::models::WorkLogEvent, teammate_work_log_core::models::WorkLogKind,
+    teammate_work_log_core::models::WorkLogPage, teammate_work_log_core::models::WriteOutcome,
+    teammate_work_log_core::ports::EntityVisibility,
+    teammate_work_log_core::service::WorkLogService,
+    teammate_work_log_outbound::pg_work_log::PgWorkLog,
+};
 
 use super::{Access, BAD_WAKE, HarnessTeams, TeammateRoutes, caller, named_wake, refusal};
 
@@ -117,6 +118,7 @@ pub(super) async fn write_work_log(
         "teammate.work_log.request",
         work_log.id = %body.id,
         work_log.kind = ?body.kind,
+        work_log.refused_type = Empty,
         agent.wake.id = Empty,
         agent.user.id = Empty,
         agent.team.id = Empty,
@@ -173,11 +175,20 @@ pub(super) async fn write_work_log(
             Err(WorkLogError::InvalidInput(message)) => {
                 refusal(&span, StatusCode::BAD_REQUEST, "invalid_input", &message)
             }
+            Err(WorkLogError::NotVisible(refused)) => {
+                span.record("work_log.refused_type", refused.name());
+                refusal(
+                    &span,
+                    StatusCode::FORBIDDEN,
+                    "not_visible",
+                    &not_visible_message(refused),
+                )
+            }
             Err(WorkLogError::NotFound(what)) => refusal(
                 &span,
-                StatusCode::FORBIDDEN,
-                "not_visible",
-                &format!("the teammate cannot see a {what} it linked"),
+                StatusCode::NOT_FOUND,
+                "not_found",
+                &format!("no such {what}"),
             ),
             Err(WorkLogError::Conflict) => refusal(
                 &span,
@@ -201,6 +212,19 @@ pub(super) async fn write_work_log(
     }
     .instrument(span.clone())
     .await
+}
+
+/// Why a runtime row was refused, for the runtime: which link, never its id.
+fn not_visible_message(refused: RefusedLink) -> String {
+    match refused {
+        RefusedLink::Task => "the teammate cannot see the task it named: taskId is the id of a \
+             Macro task it can open, not of one of its own jobs; leave it out when the work \
+             had no Macro task"
+            .to_string(),
+        RefusedLink::Entity(entity_type) => {
+            format!("the teammate cannot see the {entity_type} it linked")
+        }
+    }
 }
 
 /// Where a page of revert requests continues (`beforeAt` with `beforeId`).
@@ -376,7 +400,10 @@ where
                 &message,
             )),
             Err(
-                WorkLogError::NotFound(_) | WorkLogError::Conflict | WorkLogError::Forbidden(_),
+                WorkLogError::NotFound(_)
+                | WorkLogError::NotVisible(_)
+                | WorkLogError::Conflict
+                | WorkLogError::Forbidden(_),
             ) => Err(refusal(
                 &span,
                 StatusCode::NOT_FOUND,
@@ -440,6 +467,12 @@ where
                 StatusCode::NOT_FOUND,
                 "not_found",
                 &format!("no such {what}"),
+            ),
+            Err(WorkLogError::NotVisible(_)) => refusal(
+                &span,
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "no such self change",
             ),
             Err(WorkLogError::Forbidden(message)) => {
                 refusal(&span, StatusCode::FORBIDDEN, "forbidden", message)

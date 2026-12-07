@@ -17,14 +17,18 @@ import captchaGuidance from '../capabilities/captcha/guidance.md' with {
 import mailboxGuidance from '../capabilities/mailbox/guidance.md' with {
   type: 'text',
 };
+import mcpGuidance from '../capabilities/mcp/guidance.md' with { type: 'text' };
 import secretsGuidance from '../capabilities/secrets/guidance.md' with {
   type: 'text',
 };
+import workLogGuidance from '../capabilities/work-log/guidance.md' with {
+  type: 'text',
+};
 import baseWins from './charter/base-wins.md' with { type: 'text' };
+import chips from './charter/chips.md' with { type: 'text' };
 import intro from './charter/intro.md' with { type: 'text' };
 import macro from './charter/macro.md' with { type: 'text' };
 import memory from './charter/memory.md' with { type: 'text' };
-import mentionTags from './charter/mention-tags.md' with { type: 'text' };
 import owner from './charter/owner.md' with { type: 'text' };
 import running from './charter/running.md' with { type: 'text' };
 import self from './charter/self.md' with { type: 'text' };
@@ -40,14 +44,15 @@ const before = [
   memory,
   running,
   macro,
-  // Word for word Macro's own agent's mention rules (crates/prompt's
-  // mention_tags.md), so a teammate writes the same chips.
-  `## Mentioning Macro items\n\n${mentionTags}`,
+  // Chips and cards come from the SDK's typed helpers, never typed tags.
+  `## Mentioning Macro items\n\n${chips}`,
   callsGuidance,
   browserGuidance,
   captchaGuidance,
   secretsGuidance,
   mailboxGuidance,
+  mcpGuidance,
+  workLogGuidance,
   self,
   source,
   owner,

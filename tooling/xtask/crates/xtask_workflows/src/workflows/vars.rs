@@ -50,7 +50,7 @@ pub const MACRO_BUILD_ALERT_WEBHOOK_URL: Var = Var("MACRO_BUILD_ALERT_WEBHOOK_UR
 pub const CONNECTORS_E2E_ALERT_WEBHOOK_URL: Var = Var("CONNECTORS_E2E_ALERT_WEBHOOK_URL");
 
 /// What the connectors suite's test accounts hold, repo *variables*
-/// (`crates/connectors_e2e/AGENTS.md`): an app the flagged account connected
+/// (`crates/testing/connectors_e2e/AGENTS.md`): an app the flagged account connected
 /// through Macro Connect, an app the unflagged account connected through
 /// Pipedream, whether the unflagged account linked GitHub, an MCP server that
 /// needs no sign-in, and a Notion page to import.
@@ -136,6 +136,45 @@ pub const CI_SCCACHE_NAME: &str = "sccache-ci";
 /// volume.
 pub const WEB_CI_CACHE_TAG: &str = "web-ci";
 
+/// The runner volume of the pull requests' `Test (changed files)` job: a tag of
+/// its own, so it never waits on the same runners as Typecheck and Biome.
+pub const WEB_TEST_CHANGED_CACHE_TAG: &str = "web-ci-vitest";
+
+/// The runner volume and remote sccache of `Main Tests`' web suites on
+/// `main`, which no pull request job writes
+/// ([`super::web_app_check_main::main_web_runner`]).
+pub const MAIN_TESTS_WEB_CACHE_TAG: &str = "main-tests-web";
+
+/// The runner volume and remote sccache of `Main Tests`' workspace suite on
+/// `main`, which no pull request job writes.
+pub const MAIN_TESTS_CACHE_TAG: &str = "main-tests";
+
+/// The input of `Main Tests`' suite workflows that is `true` only when the
+/// run is of `main` itself. `Main Tests`' base job sets it from a
+/// case-sensitive comparison: an expression's `github.ref ==
+/// 'refs/heads/main'` ignores case, so it would hold for a branch named
+/// `Main` too.
+pub const MAIN_CACHES_INPUT: &str = "main_caches";
+
+/// The definition of [`MAIN_CACHES_INPUT`].
+pub fn main_caches_input() -> gh_workflow::WorkflowInput {
+    gh_workflow::WorkflowInput::string()
+        .description("true when the caller runs on main itself: use main's caches")
+        .required(false)
+        .default("false")
+}
+
+/// `main` when the run is of `main` ([`MAIN_CACHES_INPUT`]), else
+/// `branch`: the cache a `Main Tests` job uses. A run by hand on another
+/// branch tests that branch's code, so it uses the caches pull requests
+/// write, and only `main`'s code writes the caches `main`'s verdict reads.
+pub fn on_main_or(main: &str, branch: &str) -> String {
+    gh_workflow::expr::typed::input::<gh_workflow::expr::typed::Str>(MAIN_CACHES_INPUT)
+        .eq("true")
+        .then_else(main.to_owned(), branch.to_owned())
+        .to_string()
+}
+
 /// Nix-only PR checks. They read a Nix store back, so they stay off the small
 /// profile's default volume, where other jobs would overwrite that store.
 pub const NIX_CHECKS_CACHE_TAG: &str = "nix-checks";
@@ -175,7 +214,8 @@ pub const BUN_CACHE_VOLUME_DIR: &str = "/home/runner/.bun/install/cache";
 
 /// Vitest's filesystem module cache for the web `Test` job. `apps/web`'s
 /// Vitest config reads it from `VITEST_MODULE_CACHE_DIR` and keys entries by
-/// the lockfile and tsconfig, so PR jobs can share one volume.
+/// the transform toolchain's versions and tsconfig, so PR jobs can share one
+/// volume and a lockfile change elsewhere keeps it warm.
 pub const VITEST_MODULE_CACHE_VOLUME_DIR: &str = "/home/runner/.cache/vitest-modules";
 
 /// Browser wasm packages keyed by their inputs, so the PR build reuses a package

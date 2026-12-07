@@ -43,6 +43,8 @@ export type ControlEvent =
       readonly driver: Driver;
       /** What they wrote when they handed it back. */
       readonly note?: string;
+      /** When they took it, ISO 8601, when the drive's record says. */
+      readonly takenAt?: string;
       /** When they handed it back, ISO 8601. */
       readonly at: string;
     };
@@ -97,6 +99,7 @@ const returned = (observed: Observed, driveId: string): ControlEvent => {
     driveId,
     driver: { name: record?.driver.name ?? null },
     ...(record?.note === undefined ? {} : { note: record.note }),
+    ...(record === undefined ? {} : { takenAt: record.takenAt }),
     at: record?.returnedAt ?? observed.now,
   };
 };

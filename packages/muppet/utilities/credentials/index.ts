@@ -21,7 +21,6 @@ export {
   parseEnvFile,
   withheldCredentials,
 } from './env-file.ts';
-export { sopsCredentials } from './sops.ts';
 
 /** Credentials kept in memory, e.g. for tests. */
 export const memoryCredentials = (

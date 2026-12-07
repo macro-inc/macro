@@ -6,6 +6,7 @@ import { EmptyStatePanel, PillButton } from '@ui';
 import { Show } from 'solid-js';
 import { searchWaitReason } from '../core/search-unmatched';
 import {
+  apartSearchMessage,
   createSearchEmptyReading,
   unmatchedSearchMessage,
   useOpenMailFolder,
@@ -15,12 +16,13 @@ import { useSoupView } from './soup-view-context';
 
 /**
  * What the Search view shows when a typed search lists nothing: what was
- * typed, and why when an operator names nothing or the search waits for a
- * word, with the closest known name as a one-press fix.
+ * typed, and why when an operator names nothing, two share no kind of item,
+ * or the search waits for a word, with the closest known name as a
+ * one-press fix.
  */
 export function SearchEmptyState() {
   const soup = useSoupView();
-  const { unmatched, fix, unsearchedFolder } = createSearchEmptyReading({
+  const { unmatched, fix, unsearchedFolder, apart } = createSearchEmptyReading({
     text: soup.searchText,
     bindings: soup.searchBindings,
     lookup: soup.searchOperatorLookup,
@@ -30,6 +32,8 @@ export function SearchEmptyState() {
   const description = () => {
     const operator = unmatched();
     if (operator) return unmatchedSearchMessage(operator);
+    const operators = apart();
+    if (operators) return apartSearchMessage(operators);
     if (!soup.searchAwaitingInput()) return t('searchResults.noResultsHint');
     return searchWaitMessage(
       searchWaitReason(

@@ -1,6 +1,7 @@
 import type { NotionImportReport } from '@queries/import';
 import type { ImportDraft as SavedImportDraft } from '@service-agent-reviews/generated/types';
 import type { CrmLoss } from '@service-cognition/generated/schemas';
+import type { DriveLoss } from '@service-cognition/generated/schemas/driveLoss';
 import type { RunErrorKind } from '@service-cognition/import';
 import { match } from 'ts-pattern';
 import type { Review, ReviewItem } from './review';
@@ -32,7 +33,9 @@ export type ImportPlanEntry = {
     | 'pipeline'
     | 'company'
     | 'contact'
-    | 'deal';
+    | 'deal'
+    | 'folder'
+    | 'file';
   title: string;
   /** `null` while planning has not decided it yet. */
   decision: ImportPlanDecision | null;
@@ -157,6 +160,8 @@ export type ImportProgress = {
   failureCount?: number;
   /** A CRM plan's owners and what it cannot carry over (HubSpot, Attio). */
   crm: CrmPlanReport | null;
+  /** What a Google Drive plan leaves in Drive. */
+  drive: DrivePlanReport | null;
 };
 
 /** A CRM plan's owner matching and losses. */
@@ -167,6 +172,21 @@ export type CrmPlanReport = {
   created: number;
   linked: number;
   losses: { loss: CrmLoss; count: number }[];
+};
+
+/** A Google Drive plan's items left behind. */
+export type DrivePlanReport = {
+  /** Items the account sees outside My Drive, which are not imported. */
+  outsideMyDrive: number;
+  /** The largest file the import downloads, in bytes. */
+  fileLimit: number;
+  /** Bytes of the uploaded files to download, as Drive lists them. */
+  bytes: number;
+  /** Sheets and Slides, whose size is known only once exported. */
+  exports: number;
+  /** Items of this Drive still in Macro from an earlier import. */
+  alreadyImported: number;
+  losses: { loss: DriveLoss; count: number }[];
 };
 
 export type ImportReviewPhase =
@@ -262,15 +282,24 @@ export function planTreeEntries(entries: ImportPlanEntry[]): ImportPlanEntry[] {
     .map((entry) => ({ ...entry, parentId: shownParent(entry.parentId) }));
 }
 
-/** Entries a teammate already imported and shared with the team. */
+/**
+ * Entries a teammate already imported and shared with the team. One whose
+ * own write then failed (its link to the copy was refused) is this review's
+ * failure, as the import report counts it, not a copy.
+ */
 export function alreadyInMacro(
   entries: ImportPlanEntry[]
 ): (ImportPlanEntry & { alreadyImported: ImportedCopy })[] {
   return entries.flatMap((entry) =>
-    entry.alreadyImported
+    entry.alreadyImported && !isFailed(entry)
       ? [{ ...entry, alreadyImported: entry.alreadyImported }]
       : []
   );
+}
+
+/** Whether the entry's write failed and left it staged for a new plan. */
+function isFailed(entry: ImportPlanEntry): boolean {
+  return entry.status === 'staged' && entry.error !== null;
 }
 
 /**
@@ -490,6 +519,9 @@ export type ImportVolume = {
   companies: number;
   contacts: number;
   deals: number;
+  /** Google Drive folders and files (Docs count as documents). */
+  folders: number;
+  files: number;
   documents: number;
   databases: number;
   rows: number;
@@ -508,6 +540,8 @@ export function importVolume(
     companies: 0,
     contacts: 0,
     deals: 0,
+    folders: 0,
+    files: 0,
     documents: 0,
     databases: 0,
     rows: 0,
@@ -533,6 +567,10 @@ export function importVolume(
           volume.contacts += 1;
         } else if (entry.kind === 'deal') {
           volume.deals += 1;
+        } else if (entry.kind === 'folder') {
+          volume.folders += 1;
+        } else if (entry.kind === 'file') {
+          volume.files += 1;
         } else {
           volume.documents += 1;
         }
@@ -578,6 +616,10 @@ export function planTotals(
         }
       : null,
     volume.deals > 0 ? { label: 'Deals', value: `${volume.deals}` } : null,
+    volume.folders > 0
+      ? { label: 'Folders', value: `${volume.folders}` }
+      : null,
+    volume.files > 0 ? { label: 'Files', value: `${volume.files}` } : null,
     volume.tasks > 0 && volume.taskLists === 0
       ? { label: 'Tasks', value: `${volume.tasks}` }
       : null,
@@ -666,6 +708,61 @@ export function crmTotals(
   ];
 }
 
+/** How each Google Drive loss reads in the plan's totals. */
+function driveLossLabel(loss: DriveLoss, fileLimit: number): string {
+  return match(loss)
+    .with(
+      'too_large',
+      () => `Files over ${Math.round(fileLimit / (1024 * 1024))} MB`
+    )
+    .with('unknown_size', () => 'Files Drive lists without a size')
+    .with('restricted', () => "Files their owners don't allow downloading")
+    .with('unsupported_file_type', () => 'File types Macro cannot store')
+    .with('unsupported_google_type', () => 'Forms and other Google types')
+    .with('shortcut', () => 'Shortcuts')
+    .exhaustive();
+}
+
+/** Uploaded files' total size, and the exports sized only once made. */
+function downloadSize(report: DrivePlanReport): string {
+  const megabytes = report.bytes / (1024 * 1024);
+  const size =
+    report.bytes === 0
+      ? ''
+      : megabytes < 1
+        ? 'under 1 MB'
+        : `${Math.round(megabytes)} MB`;
+  if (report.exports === 0) return size;
+  const exports = plural(
+    report.exports,
+    'Sheet or Slides deck',
+    'Sheets and Slides decks'
+  );
+  return size ? `${size} plus ${exports}` : exports;
+}
+
+/** What a Google Drive plan leaves in Drive. */
+export function driveTotals(
+  report: DrivePlanReport | null | undefined
+): ImportTotal[] {
+  if (!report) return [];
+  return [
+    ...(report.bytes > 0 || report.exports > 0
+      ? [{ label: 'To download', value: downloadSize(report) }]
+      : []),
+    ...report.losses.map((loss) => ({
+      label: driveLossLabel(loss.loss, report.fileLimit),
+      value: `${loss.count}`,
+    })),
+    ...(report.outsideMyDrive > 0
+      ? [{ label: 'Outside My Drive', value: `${report.outsideMyDrive}` }]
+      : []),
+    ...(report.alreadyImported > 0
+      ? [{ label: 'Already in Macro', value: `${report.alreadyImported}` }]
+      : []),
+  ];
+}
+
 /**
  * What planning is doing: reading Notion until the plan is staged, then
  * deciding each object, e.g. "Deciding what to import: 40 of 84 decided".
@@ -709,6 +806,8 @@ export function volumeLabel(
         : plural(volume.contacts, 'contact', 'contacts')
       : '',
     volume.deals > 0 ? plural(volume.deals, 'deal', 'deals') : '',
+    volume.folders > 0 ? plural(volume.folders, 'folder', 'folders') : '',
+    volume.files > 0 ? plural(volume.files, 'file', 'files') : '',
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(', ') : 'nothing';
 }
@@ -727,7 +826,8 @@ export function planCounts(entries: ImportPlanEntry[]): ImportPlanCounts {
     if (
       entry.kind === 'database' ||
       entry.kind === 'project' ||
-      entry.kind === 'pipeline'
+      entry.kind === 'pipeline' ||
+      entry.kind === 'folder'
     )
       counts.databases += 1;
     else counts.pages += 1;
@@ -803,6 +903,7 @@ export function progressFromEntries(
         reason: entry.error ?? '',
       })),
     crm: null,
+    drive: null,
   };
 }
 
@@ -877,6 +978,7 @@ export function sourceLabel(source: ImportDraft['source']): string {
     .with('hubspot', () => 'HubSpot')
     .with('attio', () => 'Attio')
     .with('clickup', () => 'ClickUp')
+    .with('google_drive', () => 'Google Drive')
     .exhaustive();
 }
 
@@ -903,6 +1005,10 @@ function scanUnits(source: ImportDraft['source']): {
     .with('hubspot', 'attio', () => ({
       items: ['record', 'records'] as [string, string],
       groups: ['pipeline', 'pipelines'] as [string, string],
+    }))
+    .with('google_drive', () => ({
+      items: ['item', 'items'] as [string, string],
+      groups: ['folder', 'folders'] as [string, string],
     }))
     .exhaustive();
 }
@@ -949,6 +1055,10 @@ export function failureCopy(
       'rate_limited',
       () =>
         `${name} is limiting requests right now. Try again in a few minutes.`
+    )
+    .with(
+      'project_quota',
+      () => `Macro’s daily ${name} quota is used up. Try again tomorrow.`
     )
     .with('unreachable', () => `${name} couldn’t be reached. Try again later.`)
     .with(

@@ -1,7 +1,7 @@
 # Stripe event inbox
 
 How Macro receives and applies Stripe billing events. Code:
-`crates/stripe_inbox` (inbox, translator, worker, audit) and
+`crates/billing/stripe_inbox` (inbox, translator, worker, audit) and
 `services/authentication_service` (webhook, consumers).
 
 ## Flow
@@ -32,7 +32,6 @@ another, and one customer's failure never holds back another customer.
 | `personal_plan` | subscription, invoice | roles and tier, `has_trialed`, billing period and usage policy, AI plan change, cancels a newer duplicate subscription |
 | `team_subscription` | subscription, invoice | subscription id, restore or revoke members, `paying`, period and usage policy |
 | `ai_credits` | invoice without subscription, checkout | overage and reload invoice outcomes, credit purchases |
-| `computers` | subscription | `ComputerBillingObserver::subscription_observed` with the snapshot's time |
 | `analytics` | subscription | GA, Meta and PostHog purchase and cancel conversions |
 | `gtm` | subscription | marks a GTM invite link converted |
 
@@ -59,18 +58,20 @@ writes carry `Idempotency-Key = <consumer>:<event_id>:<action>`.
 - `invoice.paid` and `invoice.payment_succeeded` are one fact: a paid
   outcome already seen for the invoice skips the next, and a
   `payment_failed` after it.
-- `computers` acts on the newest snapshot only and skips one a newer
-  received event supersedes. The others apply every snapshot in order, since
-  they react to the change itself (an upgrade, a first activation, a
-  conversion while live).
+- Every consumer applies every snapshot in order, since they react to the
+  change itself (an upgrade, a first activation, a conversion while live).
+- The retired `computers` consumer (computers were billed before they were
+  free) stays in the `stripe_consumer` type until the follow-up drop: its
+  cursors, written by older replicas during a deploy, are never claimed or
+  counted.
 - A paid invoice of a subscription that already ended grants nothing back.
   A team bound to another subscription ignores the old one's lapse.
 - `stripe_objects` holds the newest snapshot of each subscription and
   customer. An invoice reads its subscription from there, and a personal plan
   decision reads all of the customer's subscriptions; the inbox reads Stripe
   only to fill a snapshot it never held, to list a customer's subscriptions
-  once, to page items past ten (for every consumer that reads periods,
-  value or computers), to find the email of a customer no
+  once, to page items past ten (for every consumer that reads periods or
+  value), to find the email of a customer no
   account names, or to confirm a duplicate subscription on Stripe's live
   list right before canceling it (a cancel cannot be undone, and the held
   snapshots may not have the older subscription's end yet).
@@ -95,7 +96,7 @@ carry customer, subscription, team and event ids, never emails.
   legacy, an unsupported API version, a bad id, a customer that belongs to
   no account): dead at once, until replayed.
 - Seat prices: the sold Premium and Max prices, plus
-  `LEGACY_PREMIUM_PRICE_IDS` (`crates/teams` `domain/model.rs`), historical
+  `LEGACY_PREMIUM_PRICE_IDS` (`crates/accounts/teams` `domain/model.rs`), historical
   prices that keep Premium entitlements, as the old webhook's fallback gave
   them. A grant on an unknown price dead-letters. Revokes (cancel, past due,
   unpaid, paused, failed payment) never fail: they remove the subscriber role
@@ -141,7 +142,7 @@ Webhook payloads arrive in the endpoint's version (`2019-12-03` on dev,
 `2023-10-16`. The translator reads all of them into the same facts (the
 period lives on the subscription in older versions and on each item in
 newer ones). A webhook payload in any other version dead-letters; adding one
-needs fixtures and tests (`crates/stripe_inbox/fixtures`).
+needs fixtures and tests (`crates/billing/stripe_inbox/core/fixtures`).
 
 ## Known limits
 

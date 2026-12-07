@@ -20,9 +20,14 @@ import { ToggleButton as KToggleButton } from '@kobalte/core/toggle-button';
 import { isIOS } from '@solid-primitives/platform';
 import { Button, cn, SendButton, Surface, Tooltip } from '@ui';
 import type { LexicalEditor } from 'lexical';
-import { $getRoot, COMMAND_PRIORITY_CRITICAL, KEY_TAB_COMMAND } from 'lexical';
 import {
-  type Accessor,
+  $getRoot,
+  COMMAND_PRIORITY_CRITICAL,
+  COMMAND_PRIORITY_LOW,
+  KEY_ESCAPE_COMMAND,
+  KEY_TAB_COMMAND,
+} from 'lexical';
+import {
   children,
   createResource,
   createSignal,
@@ -34,7 +39,6 @@ import {
 import { MessageOperationRecovery } from '../../email-message/views/message-operation-recovery';
 import { createAttachmentViewer } from '../components/attachment-viewer';
 import { CreateEventButton } from '../components/create-event-button';
-import { DraftBackMenu } from '../components/draft-back-menu';
 import {
   DraftLoadError,
   PendingReply,
@@ -59,6 +63,7 @@ import { registerCcBccHotkeys } from '../primitives/cc-bcc-hotkeys';
 import { registerDraftActionHotkeys } from '../primitives/draft-action-hotkeys';
 import { createDraftLoadRetry } from '../primitives/draft-load-retry';
 import { createDraftSyncStatus } from '../primitives/draft-sync-status';
+import { getScheduleSelection } from '../primitives/email-send-schedule';
 import { EMAIL_FORMAT_SHORTCUTS } from '../primitives/format-shortcuts';
 import { registerToggleAppendedThread } from '../primitives/prepare-email-body';
 import { createWrittenText } from '../primitives/written-text';
@@ -94,10 +99,12 @@ type ReplyInputViewProps = Omit<
   onReloadDraft?: () => void;
   markdownDomRef?: (ref: HTMLDivElement) => void | HTMLDivElement;
   unframed?: boolean;
-  /** The host's own footer for the desktop reply's card, under the composer. */
+  /**
+   * The host's own footer: on desktop the reply card's, under the composer;
+   * on phones under the draft's body.
+   */
   footer?: JSX.Element;
   mobileCompose?: {
-    portalMount: Accessor<HTMLDivElement | undefined>;
     onClose: () => void;
     registerClose: (handler: () => void) => void;
   };
@@ -283,24 +290,27 @@ function LoadedReplyInputView(
         .join('\n\n'),
     });
   };
-  const [draftBackMenuOpen, setDraftBackMenuOpen] = createSignal(false);
+  // Leaving the full-screen reply (Back, Escape, a swipe, navigating away)
+  // keeps what was written as its draft; deleting is the composer's trash or
+  // the draft's card in the thread. A reply with nothing written has nothing
+  // to keep, so it is discarded and leaves no empty card behind.
   const requestClose = () => {
-    // The full-screen dialog owns Escape; dismiss the nested draft choices first.
-    if (draftBackMenuOpen()) {
-      setDraftBackMenuOpen(false);
-      return;
-    }
-    if (collectDraft()) setDraftBackMenuOpen(true);
+    // Back is a composer action even before the user types. A newer draft
+    // snapshot must not replace the composer while its close flow is active.
+    props.onEngaged?.();
+    if (collectDraft()) fireAndForget(saveAndClose(), 'email-compose');
     else fireAndForget(deleteDraftAndReset(), 'email-compose');
   };
   const saveAndClose = async () => {
+    // Leaving can follow the last keystroke at once: send the edit the
+    // autosave still holds now, not on unmount.
+    state.flushPending();
     try {
       await state.flushLocal();
     } catch (error) {
       composeContext.notices.reportError(error);
       return;
     }
-    setDraftBackMenuOpen(false);
     props.mobileCompose?.onClose();
   };
   const reloadForRecovery = async () => {
@@ -314,6 +324,27 @@ function LoadedReplyInputView(
   };
   onMount(() => props.mobileCompose?.registerClose(requestClose));
   const isMobileCompose = () => props.mobileCompose !== undefined;
+  const handBackToThread = (target: 'selected' | 'last') => {
+    // An open that is still focusing the reply would take the keyboard back.
+    state.cancelPendingFocus();
+    const moved = ctx.exitToThread(target);
+    // A caret left in the reply would take the next key typed on the message.
+    editor()?.blur();
+    return moved;
+  };
+  const leaveReply = () => {
+    if (isMobileCompose()) {
+      requestClose();
+      return true;
+    }
+    // Move focus back to the message
+    handBackToThread('selected');
+    if (collectDraft() === null) {
+      // Delete draft and close reply
+      fireAndForget(deleteDraftAndReset(), 'email-compose');
+    }
+    return true;
+  };
   const composePortalScope = () =>
     isMobileCompose() ? ('local' as const) : undefined;
   // File sharing and editor plugin wiring belong to this view. The controller only
@@ -348,6 +379,22 @@ function LoadedReplyInputView(
         KEY_TAB_COMMAND,
         (e) => e.shiftKey && !$canOutdentSelection(),
         COMMAND_PRIORITY_CRITICAL
+      )
+    )
+    // Below the editor's menus, which take Escape while open, and above the
+    // editor's own blur, which would leave the keyboard on the page. The
+    // full-screen phone reply leaves Escape to its dialog.
+    .use((editor) =>
+      editor.registerCommand(
+        KEY_ESCAPE_COMMAND,
+        (e) => {
+          if (isMobileCompose()) return false;
+          e.preventDefault();
+          // After the key's editor update, which reading the draft would commit early.
+          queueMicrotask(leaveReply);
+          return true;
+        },
+        COMMAND_PRIORITY_LOW
       )
     )
     .withFilePaste({
@@ -451,7 +498,7 @@ function LoadedReplyInputView(
           });
         },
         keyDownHandler: () => {
-          return ctx.exitToThread('last');
+          return handBackToThread('last');
         },
         hotkeyToken: TOKENS.email.previousMessage,
       });
@@ -460,23 +507,7 @@ function LoadedReplyInputView(
         hotkey: 'escape',
         scopeId: composeHotkeyScope,
         description: 'Close reply',
-        keyDownHandler: () => {
-          if (isMobileCompose()) {
-            requestClose();
-            return true;
-          }
-          const draft = collectDraft();
-          const isEmpty = draft === null;
-
-          if (isEmpty) {
-            // Delete draft and close reply
-            deleteDraftAndReset().catch(() => {});
-          } else {
-            // Move focus back to the message
-            ctx.exitToThread('selected');
-          }
-          return true;
-        },
+        keyDownHandler: leaveReply,
         // Let editable fields handle Escape before closing the reply.
         runWithInputFocused: false,
         hotkeyToken: TOKENS.email.cancelReply,
@@ -548,16 +579,20 @@ function LoadedReplyInputView(
     </Show>
   );
 
+  const discardLabel = () => (savedDraftId() ? 'Delete draft' : 'Discard');
+
   const AttachButton = () => (
     <Button
       variant="ghost"
       ref={(el) =>
         fileSelector(el, () => ({
           multiple: true,
+          nativeUpload: true,
           onSelect: handleAddAttachments,
         }))
       }
       size="icon-md"
+      aria-label="Attach"
       tooltip="Attach"
       disabled={editingDisabled()}
     >
@@ -640,9 +675,16 @@ function LoadedReplyInputView(
         <Show when={isMobileCompose()}>
           <MobileReplyToolbar
             onBack={requestClose}
+            discard={{
+              label: discardLabel(),
+              disabled: editingDisabled(),
+              onDiscard: () =>
+                fireAndForget(deleteDraftAndReset(), 'email-compose'),
+            }}
             attachRef={(element) =>
               fileSelector(element, () => ({
                 multiple: true,
+                nativeUpload: true,
                 onSelect: handleAddAttachments,
               }))
             }
@@ -696,6 +738,7 @@ function LoadedReplyInputView(
           portalScope={composePortalScope}
           replyType={state.replyType}
           disabled={editingDisabled}
+          recipientError={state.recipientError}
         />
         <div
           class={cn(
@@ -802,6 +845,17 @@ function LoadedReplyInputView(
             <Show when={isMobileCompose()}>
               <AttachmentsRow />
               <SignatureRow />
+              {/* A send time takes the footer, as on desktop. */}
+              <Show
+                when={
+                  footer() &&
+                  getScheduleSelection(scheduleState()) === undefined
+                }
+              >
+                <div class="-mx-4 mt-4 border-t border-edge-muted">
+                  {footer()}
+                </div>
+              </Show>
             </Show>
           </div>
           {/* Sending inserts the signature above the quoted thread, so the
@@ -869,7 +923,8 @@ function LoadedReplyInputView(
                 <Button
                   variant="ghost"
                   onClick={deleteDraftAndReset}
-                  tooltip={savedDraftId() ? 'Delete draft' : 'Discard'}
+                  aria-label={discardLabel()}
+                  tooltip={discardLabel()}
                   size="icon-md"
                   disabled={editingDisabled()}
                 >
@@ -920,21 +975,6 @@ function LoadedReplyInputView(
           </Show>
         </div>
       </Surface>
-      <Show when={isMobileCompose()}>
-        <DraftBackMenu
-          mount={props.mobileCompose?.portalMount()}
-          open={draftBackMenuOpen()}
-          onOpenChange={setDraftBackMenuOpen}
-          onSave={saveAndClose}
-          onDelete={async () => {
-            try {
-              await deleteDraftAndReset();
-            } catch {
-              setDraftBackMenuOpen(false);
-            }
-          }}
-        />
-      </Show>
       <Show when={!isMobileCompose()}>
         {/* The desktop reply sits in its message card; the bar spans the card's
           padding so it reads as the card's footer, like the standalone

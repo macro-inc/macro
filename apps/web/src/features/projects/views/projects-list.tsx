@@ -69,6 +69,7 @@ export function ProjectsList(props: ProjectsListProps) {
     scopeId: props.scopeId,
     enabled: props.isActive,
     scrollHandle: virtualizer,
+    element: () => grid,
     activation: {
       createMetadata: (intent) => ({ newSplit: intent === 'alternate' }),
       alternateDescription: 'Open project in new split',
@@ -233,16 +234,15 @@ export function ProjectsList(props: ProjectsListProps) {
                         >
                           <Button
                             variant="secondary"
-                            disabled={collection.loadingMore()}
+                            data-owns-enter
+                            loading={collection.loadingMore()}
                             onClick={() =>
                               list.activate.key(more().id, {
                                 reason: 'pointer',
                               })
                             }
                           >
-                            {collection.loadingMore()
-                              ? 'Loading…'
-                              : 'Load more projects'}
+                            Load more projects
                           </Button>
                         </div>
                       </div>
@@ -257,6 +257,7 @@ export function ProjectsList(props: ProjectsListProps) {
           <EntitySelectionToolbarModal
             selectedCount={list.selection.count()}
             onClose={interaction.selection.clear}
+            list={() => grid}
           />
         </Show>
       </div>

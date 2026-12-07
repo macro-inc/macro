@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { anthropicUpstream, childEnvironment } from '../children.ts';
+import { shell } from '../index.ts';
+import { timedOut } from '../shell.ts';
 
 const parent = {
   PATH: '/run/current-system/sw/bin',
   HOME: '/home/macro/agent',
+  USER: 'macro',
   LANG: 'C.UTF-8',
   TZ: 'UTC',
   DISPLAY: ':1',
@@ -13,6 +16,7 @@ const parent = {
   GSETTINGS_SCHEMA_DIR: '/nix/store/x-agent-accessibility-settings',
   ACCESSIBILITY_ENABLED: '1',
   MUPPET_BROWSER_CDP_URL: 'http://127.0.0.1:9223',
+  MUPPET_BROWSER_BUSY_DIRECTORY: '/run/macro-agent/browser-busy',
   MACRO_API_KEY: 'mak_secret',
   CREDENTIALS_DIRECTORY: '/run/credentials/macro-agent.service',
   MUPPET_CREDENTIALS_FILE: '/run/credentials/macro-agent.service/agent.env',
@@ -24,6 +28,7 @@ describe('childEnvironment', () => {
     expect(childEnvironment(parent)).toEqual({
       PATH: '/run/current-system/sw/bin',
       HOME: '/home/macro/agent',
+      USER: 'macro',
       LANG: 'C.UTF-8',
       TZ: 'UTC',
       DISPLAY: ':1',
@@ -33,6 +38,7 @@ describe('childEnvironment', () => {
       GSETTINGS_SCHEMA_DIR: '/nix/store/x-agent-accessibility-settings',
       ACCESSIBILITY_ENABLED: '1',
       MUPPET_BROWSER_CDP_URL: 'http://127.0.0.1:9223',
+      MUPPET_BROWSER_BUSY_DIRECTORY: '/run/macro-agent/browser-busy',
     });
   });
 
@@ -57,5 +63,19 @@ describe('anthropicUpstream', () => {
     expect(() => anthropicUpstream({ MACRO_API_KEY: 'mak_secret' })).toThrow(
       'anthropic_gateway_missing'
     );
+  });
+});
+
+describe('shell.run', () => {
+  test('at its time limit, a process a wrapper started is asked to stop, so it can say so, and the run is 124', async () => {
+    // `sh` forks the child here, as bwrap does: a signal to `sh` alone
+    // would never reach it, and the child would hold the output open.
+    const child = `process.on('SIGTERM', () => { console.log('stopped cleanly'); process.exit(0); }); setInterval(() => undefined, 1000);`;
+    const ran = await shell.run(
+      ['sh', '-c', `${process.execPath} -e "${child}"; :`],
+      { timeoutMs: 3_000 }
+    );
+    expect(ran.code).toBe(timedOut);
+    expect(ran.stdout).toBe('stopped cleanly\n');
   });
 });

@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Fill $2/transpiler-cache, Bun's transpiled output of the large files the
+# runtime in $2 loads, with the agent's Bun ($1). Loading the start's whole
+# module graph fills it: without a workspace the start stops with the
+# configuration exit (78) once everything is loaded, and any other exit is
+# a broken runtime. TypeScript loads later, to check the agent's scripts, so
+# it is loaded on its own. `.#macro-agent-runtime` and `just run_local`'s
+# local release (`xtask_local`'s `teammate_runtime.rs`) both run this.
+set -euo pipefail
+bun=$1 runtime=$2
+cache=$runtime/transpiler-cache
+mkdir "$cache"
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+cd "$scratch"
+status=0
+env -i BUN_RUNTIME_TRANSPILER_CACHE_PATH="$cache" \
+  "$bun" "$runtime/node_modules/@macro-inc/teammate/cli.ts" run || status=$?
+if [[ $status != 78 ]]; then
+  echo "loading the runtime exited $status, not 78" >&2
+  exit 1
+fi
+env -i BUN_RUNTIME_TRANSPILER_CACHE_PATH="$cache" \
+  "$bun" -e "await import('$runtime/node_modules/typescript')"

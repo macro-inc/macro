@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { day, fakeContext } from '../../../../testing/index.ts';
 import { defaultLayout, layoutOf, MemoryConfig } from '../config.ts';
 import { parse, render, slug } from '../entry.ts';
 import {
@@ -12,49 +13,13 @@ import {
 } from '../index.ts';
 import { keywordRanker } from '../search.ts';
 
-const join = (...parts: readonly string[]) => parts.join('/');
-
 const fake = (start: string) => {
-  const files = new Map<string, string>();
-  const times = new Map<string, Temporal.Instant>();
-  let now = Temporal.Instant.from(start);
-  const touch = (path: string) => times.set(path, now);
+  const context = fakeContext({ start });
   return {
-    files,
-    seed: (path: string, text: string) => {
-      files.set(path, text);
-      touch(path);
-    },
-    advance: (days: number) => {
-      now = now.add({ hours: days * 24 });
-    },
-    join,
-    clock: { now: () => now },
-    config: { root: '/repo' },
-    state: {
-      memory: (owner: string) => `/repo/state/memory/${owner}`,
-      private: (owner: string) => `/repo/state/private/${owner}`,
-      run: (owner: string) => `/repo/state/run/${owner}`,
-    },
-    disk: {
-      read: async (path: string) => files.get(path),
-      write: async (path: string, text: string) => {
-        files.set(path, text);
-        touch(path);
-      },
-      remove: async (path: string) => {
-        files.delete(path);
-      },
-      exists: async (path: string) => files.has(path),
-      modified: async (path: string) =>
-        files.has(path) ? times.get(path) : undefined,
-      list: async (directory: string) =>
-        [...files.keys()]
-          .filter((path) => path.startsWith(`${directory}/`))
-          .map((path) => path.slice(directory.length + 1))
-          .filter((name) => !name.includes('/'))
-          .sort(),
-    },
+    ...context,
+    files: context.disk.files,
+    seed: context.disk.seed,
+    advance: (days: number) => context.clock.advance(days * day),
   };
 };
 
@@ -67,7 +32,7 @@ test('remember then recall returns the entry, and the same title replaces it', a
     tags: ['launch', 'beta', 'launch'],
   });
   expect(id).toBe('launch-plan');
-  expect(context.files.get('/repo/state/memory/projects/launch-plan.md')).toBe(
+  expect(context.files.get('/agent/state/memory/projects/launch-plan.md')).toBe(
     [
       '---',
       'id: launch-plan',
@@ -113,22 +78,22 @@ test('the default layout puts people in the private bucket and notes in shared m
     body: 'On the invoice.',
   });
   expect([...context.files.keys()].sort()).toEqual([
-    '/repo/state/memory/shared/waiting.md',
-    '/repo/state/private/people/ada.md',
+    '/agent/state/memory/shared/waiting.md',
+    '/agent/state/private/people/ada.md',
   ]);
 });
 
 test('config/memory.json moves an area, sets a limit, and a broken or overlapping one fails loudly', async () => {
   const context = fake('2026-12-01T10:00:00Z');
   context.files.set(
-    '/repo/config/memory.json',
+    '/agent/config/memory.json',
     JSON.stringify({
       version: 1,
       areas: { projects: { directory: 'work', maxEntryBytes: 200 } },
     })
   );
   await remember(context, { scope: 'projects', title: 'Plan', body: 'Short.' });
-  expect(context.files.has('/repo/state/memory/work/plan.md')).toBe(true);
+  expect(context.files.has('/agent/state/memory/work/plan.md')).toBe(true);
   await expect(
     remember(context, {
       scope: 'projects',
@@ -146,14 +111,14 @@ test('config/memory.json moves an area, sets a limit, and a broken or overlappin
       'notes and projects'
     )
   );
-  context.files.set('/repo/config/memory.json', '{"areas":{"mood":{}}}');
+  context.files.set('/agent/config/memory.json', '{"areas":{"mood":{}}}');
   await expect(recall(context, { scope: 'notes', id: 'x' })).rejects.toThrow();
 });
 
 test('a file the area had before is read but never replaced or forgotten', async () => {
   const context = fake('2026-12-01T10:00:00Z');
   context.seed(
-    '/repo/state/memory/shared/notes.md',
+    '/agent/state/memory/shared/notes.md',
     '# Notes\n\nWaiting on the invoice.\n'
   );
   const entry = await recall(context, { scope: 'notes', id: 'notes' });
@@ -258,31 +223,36 @@ test('the index is read again only for files that changed', async () => {
   await remember(context, { scope: 'notes', title: 'Two', body: 'beta' });
   await catalog(context, { scope: 'notes' });
   const reads: string[] = [];
-  const read = context.disk.read;
-  context.disk.read = async (path: string) => {
-    reads.push(path);
-    return read(path);
+  const watched = {
+    ...context,
+    disk: {
+      ...context.disk,
+      read: async (path: string) => {
+        reads.push(path);
+        return context.disk.read(path);
+      },
+    },
   };
-  await catalog(context, { scope: 'notes' });
+  await catalog(watched, { scope: 'notes' });
   expect(reads).toEqual([
-    '/repo/config/memory.json',
-    '/repo/state/run/memory/index.json',
+    '/agent/config/memory.json',
+    '/agent/state/run/memory/index.json',
   ]);
   context.advance(1);
   await remember(context, { scope: 'notes', title: 'Two', body: 'delta' });
   reads.length = 0;
-  await catalog(context, { scope: 'notes' });
-  expect(reads).toContain('/repo/state/memory/shared/two.md');
-  expect(reads).not.toContain('/repo/state/memory/shared/one.md');
+  await catalog(watched, { scope: 'notes' });
+  expect(reads).toContain('/agent/state/memory/shared/two.md');
+  expect(reads).not.toContain('/agent/state/memory/shared/one.md');
 });
 
 test('prune removes only remembered entries past their area retention', async () => {
   const context = fake('2026-12-01T10:00:00Z');
   context.files.set(
-    '/repo/config/memory.json',
+    '/agent/config/memory.json',
     JSON.stringify({ areas: { notes: { retentionDays: 30 } } })
   );
-  context.seed('/repo/state/memory/shared/notes.md', '# Notes\n\nold file\n');
+  context.seed('/agent/state/memory/shared/notes.md', '# Notes\n\nold file\n');
   await remember(context, { scope: 'notes', title: 'Old', body: 'x' });
   await remember(context, { scope: 'projects', title: 'Kept', body: 'y' });
   context.advance(20);

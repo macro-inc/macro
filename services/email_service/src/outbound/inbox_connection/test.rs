@@ -40,7 +40,7 @@ async fn held_inbox(db: &PgPool, owner: &str) -> Link {
     email_db_client::links::get::fetch_link_by_email(
         db,
         "team@example.com",
-        models_email::service::link::UserProvider::Gmail,
+        email_types::service::link::UserProvider::Gmail,
     )
     .await
     .unwrap()
@@ -51,7 +51,10 @@ async fn held_inbox(db: &PgPool, owner: &str) -> Link {
 async fn a_link_departs_when_its_removal_starts_or_its_owner_account_is_gone(db: PgPool) {
     let links = PgConnectionLinks {
         db: db.clone(),
-        lookup: email::outbound::EmailPgRepo::new(db.clone()),
+        lookup: email_outbound::EmailPgRepo::new(
+            db.clone(),
+            std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
+        ),
     };
     let owner = account(&db, "owner@example.com").await;
     let inbox = held_inbox(&db, &owner).await;
@@ -117,7 +120,7 @@ async fn promotion_refuses_a_departing_inbox_and_writes_nothing(db: PgPool) {
             matches!(
                 promoted,
                 Err(ConnectionError::MailboxInitialization(
-                    email::domain::mailbox::initialization::InitializationError::InboxBeingRemoved
+                    email_core::mailbox::initialization::InitializationError::InboxBeingRemoved
                 ))
             ),
             "{removal}"
@@ -162,7 +165,7 @@ fn is_busy<T>(result: &Result<T, ConnectionError>) -> bool {
     matches!(
         result,
         Err(ConnectionError::MailboxInitialization(
-            email::domain::mailbox::initialization::InitializationError::Contended
+            email_core::mailbox::initialization::InitializationError::Contended
         ))
     )
 }
@@ -228,4 +231,42 @@ async fn a_gmail_reconnect_behind_a_population_is_busy_then_reconnects(db: PgPoo
         .await
         .unwrap();
     assert_eq!(histories().await, 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn completed_google_consent_resumes_parked_work_after_clearing_reauth(db: PgPool) {
+    let owner = account(&db, "owner@example.com").await;
+    let inbox = held_inbox(&db, &owner).await;
+    sqlx::query!(
+        "UPDATE email_links SET needs_reauth=true WHERE id=$1",
+        inbox.id
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let event = macro_uuid::generate_uuid_v7();
+    sqlx::query!(
+        "INSERT INTO email_projection_outbox(id,link_id,generation,payload,parked_at) SELECT $1,id,sync_generation,'{\"kind\":\"link_changed\"}'::jsonb,now() FROM email_links WHERE id=$2",
+        event,inbox.id,
+    ).execute(&db).await.unwrap();
+    let grants = GoogleConnectionGrants {
+        db: db.clone(),
+        calendar: std::sync::Arc::new(calendar_events_core::service::CalendarService::new(
+            calendar_events_outbound::pg::PgCalendarRepository::new(db.clone()),
+        )),
+    };
+    grants.clear_reauth(inbox.id).await;
+    let state = sqlx::query!(
+        r#"SELECT l.needs_reauth,o.parked_at IS NULL AS "resumed!"
+        FROM email_links l JOIN email_projection_outbox o ON o.link_id=l.id WHERE o.id=$1"#,
+        event,
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(!state.needs_reauth);
+    assert!(
+        state.resumed,
+        "completed consent must resume parked work immediately"
+    );
 }

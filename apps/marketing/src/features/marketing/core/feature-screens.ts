@@ -1301,7 +1301,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: 'The Q4 launch plan email open on a phone, with Reply and Forward buttons and next, previous and done controls along the bottom.',
       title: 'The full thread',
-      text: 'Reply, forward, create a task, share it, or mark it done.',
+      text: 'Reply, share, or turn an email into a task.',
     },
     {
       src: mailPhoneNoise,
@@ -1310,7 +1310,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: 'The Mail inbox on a phone with the Noise filter selected: digests, notifications, receipts and newsletters from automated senders.',
       title: 'Noise for later',
-      text: 'Newsletters, receipts, and promos stay out of your way.',
+      text: 'Keep newsletters and receipts out of your way.',
     },
   ],
   tasks: [
@@ -1321,7 +1321,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: 'The mobile task list, All tasks, grouped Urgent / High / Medium / Low.',
       title: 'Every task by priority',
-      text: 'Tasks grouped by priority with status, tags, project, and assignee on each row.',
+      text: 'See tasks by priority and assignee.',
     },
     {
       src: tasksPDetail,
@@ -1339,7 +1339,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: 'The same task with its details sheet open: Owner, Created, Last updated.',
       title: 'Properties in one sheet',
-      text: 'Tags, status, priority, assignees, and due date sit in one details sheet.',
+      text: 'Edit tags, priority, and due dates in one sheet.',
     },
   ],
   channels: [
@@ -1350,7 +1350,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: 'Home on a phone, Signal tab with the Signal / Noise switch at the top.',
       title: 'Signal and Noise',
-      text: 'Channels with new messages sit beside your email with Signal and Noise one tap apart.',
+      text: 'See new chats alongside your email.',
     },
     {
       src: chatPhoneChannel,
@@ -1368,7 +1368,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: '#launch-team on a phone with the composer holding "Here\'s the plan @l" and the mention menu open: Julia, Peter, documents Launch FAQ and Launch week plan, task Record the launch video voiceover.',
       title: '@mention anything',
-      text: 'Type @ to drop a person, doc, or task right into the channel.',
+      text: 'Type @ to mention a person, doc, or task.',
     },
   ],
   documents: [
@@ -1379,7 +1379,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: 'The Northpeak pilot PRD in the mobile layout.',
       title: 'Docs on your phone',
-      text: 'Read and edit the same markdown doc with every @mention one tap away.',
+      text: 'Edit your doc and tap to open any @mention.',
     },
     {
       src: docsPhoneAgent,
@@ -1397,7 +1397,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: "The doc's details bottom sheet on a phone: owner, created and last updated dates, word and character counts, then Tags, Properties and Activity.",
       title: 'Details in one sheet',
-      text: 'Owner, dates, word count, and tags sit behind one tap.',
+      text: 'Tap for the owner, tags, dates, and word count.',
     },
   ],
   calls: [
@@ -1408,7 +1408,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: "The 'Launch standup' call on a phone: date and duration, four participants, the full Summary, and the top of the Recording.",
       title: 'Every call summarized',
-      text: 'Open any finished call to see who joined and what was decided.',
+      text: 'See who joined a call and what they decided.',
     },
     {
       src: callsPhoneTranscript,
@@ -1428,7 +1428,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: 'Customers on a phone: Companies / People / Q4 deals / Design partners pills, the Visible filter, companies grouped Lead, Demo, Customer, Churned with last-interaction dates.',
       title: 'Companies by stage',
-      text: 'Companies grouped by stage with last contact dates.',
+      text: 'See companies by stage and last contact date.',
     },
     {
       src: crmPhoneRecord,
@@ -1437,7 +1437,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: "The Northpeak record on a phone: breadcrumb, Overview section menu, summary with Show more, the Q4 deals entry and Julia's comment.",
       title: 'The whole record',
-      text: 'See the summary, deal stage, and discussion together.',
+      text: 'Read the deal summary and discussion together.',
     },
     {
       src: crmPhoneProperties,
@@ -1446,7 +1446,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: "The record's details bottom sheet on a phone over the blurred record: Name, Website, References, Properties, Email sharing.",
       title: 'Edit fields anywhere',
-      text: 'Change stage, owner, or custom fields from one sheet.',
+      text: 'Edit the deal stage and owner in one sheet.',
     },
   ],
   agents: [
@@ -1457,7 +1457,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: 'An agent conversation on a phone: the request to reply to Dana about the launch dates, the agent searching email, tasks and the CRM, its answer, and the sent reply.',
       title: 'Agents on your phone',
-      text: 'Ask an agent from anywhere and see every step it took.',
+      text: 'Ask an agent and follow its steps as it works.',
     },
     {
       src: mailAgPRoutines,
@@ -1466,7 +1466,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: 'The Routines list on a phone: templates such as Sort my inbox and Triage new tasks, then routines grouped by when they run, each with its on switch.',
       title: 'Always-on routines',
-      text: 'Agents keep running on triggers and schedules even when you close the app.',
+      text: 'Agents run on schedule even with the app closed.',
     },
     {
       src: mailAgPRoutine,
@@ -1475,7 +1475,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: 'The "Urgent support alerts" routine on a phone: enabled, triggered by a new email in the inbox when it is an urgent support request, followed by its AI step.',
       title: 'Triggered by your work',
-      text: 'A new email, task, or message can start an agent.',
+      text: 'Start an agent with a new email, task, or message.',
     },
   ],
   calendar: [
@@ -1495,7 +1495,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: 'Step 2 of the public booking page on a phone: the selected time, Name and Email address filled with a made-up guest, and Confirm booking.',
       title: 'Book without an account',
-      text: 'Guests only need a name and email to confirm their meeting.',
+      text: 'Guests confirm with their name and email.',
     },
   ],
   github: [
@@ -1506,7 +1506,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: "The pull request view at 390 px: 'chore: shorten the team invite step', Open, jacob-macro, macro-inc/macro#8398, +41 -77, the onboarding label, the Why text and julia-macro's comment under Discussion.",
       title: 'PR comments in Macro',
-      text: 'Open any pull request on your phone and read the comments inline.',
+      text: 'Read pull requests and their comments inline.',
     },
     {
       src: githubPgPPr,
@@ -1515,7 +1515,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: "The pull request view at 390 px: 'fix: keep all-day events on the right day', Open, teo-macro, macro-inc/macro#8412, +214 -38, the calendar label, Why / What, and the start of the Discussion.",
       title: 'Review and merge',
-      text: 'Read the description and discussion then merge without opening GitHub.',
+      text: 'Read the discussion and merge the pull request.',
     },
   ],
   drive: [
@@ -1526,7 +1526,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: 'Drive on a phone, My Files tab: the filter button and the Recent / My Files / Shared with me / Folders pills over the file list with times.',
       title: 'All your files',
-      text: 'Every file you own sorted newest first with tabs for recent, shared, and folders.',
+      text: 'Browse recent files, shared files, and folders.',
     },
     {
       src: drivePdPhoneFolder,
@@ -1535,7 +1535,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: 'Drive on a phone inside the Contracts folder: Contract review, Limitation of liability clause and five contracts.',
       title: 'Folders in your pocket',
-      text: 'Open any folder and its contracts, skills, and snippets are right there.',
+      text: 'Open a folder to find its contracts and snippets.',
     },
     {
       src: drivePdPhonePdf,
@@ -1544,7 +1544,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: 'A brand guidelines PDF open in Drive on a phone, with page, annotation and comment tools above it.',
       title: 'Open files anywhere',
-      text: 'PDFs open right inside Drive with comments and signatures one tap away.',
+      text: 'Open PDFs in Drive to comment or sign.',
     },
   ],
   spreadsheets: [
@@ -1555,7 +1555,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: "The Launch budget sheet with Claude's named orange selection on the Team/Spend table it wrote.",
       title: 'Agents in your sheet',
-      text: 'Claude adds up spend by team right inside your live budget.',
+      text: 'Claude totals team spend in your live budget.',
     },
     {
       src: spreadsheetsPhoneUpload,
@@ -1564,7 +1564,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: 'The uploaded Vendor quotes.xlsx preview with the Uploaded workbook notice and the Edit in Macro button; only columns A and B fit, so no numbers show.',
       title: 'Open an Excel file',
-      text: 'Preview uploaded workbooks then tap Edit in Macro.',
+      text: 'Preview a workbook and tap Edit in Macro.',
     },
   ],
   forms: [
@@ -1575,7 +1575,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: "The form's respond view on a phone: logo, title, description, section 1 of 2 with its progress bar and Next button in the form's accent color.",
       title: 'A branded form',
-      text: 'Guests see your logo and accent color while answering one section at a time.',
+      text: 'Show your logo as guests fill out each section.',
     },
     {
       src: databasesFormsPBuild,
@@ -1584,7 +1584,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: "The form builder on a phone: Build / Responses / Settings tabs, the form's title and database link, and the first section's questions.",
       title: 'Build it anywhere',
-      text: 'Edit sections, questions, and gates from your phone.',
+      text: 'Edit form questions and gates on your phone.',
     },
     {
       src: databasesFormsPResponses,
@@ -1604,7 +1604,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: "The Northpeak pilot PRD on a phone with ';repl' typed and the Snippets menu open: Refund reply, Bug report reply, Pilot kickoff reply.",
       title: 'Type ; to insert',
-      text: 'Type a semicolon and a few letters to insert any saved snippet.',
+      text: 'Type a semicolon and a few letters to insert text.',
     },
     {
       src: docsSnippetPhoneDoc,
@@ -1613,7 +1613,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: "The snippet 'Pilot kickoff reply' on a phone: title pill, Add tags / Add property, the greeting, 'Before we start' with its 0/3 checklist, and 'Timeline' with the Week / What happens / Owner table.",
       title: 'Checklists and tables',
-      text: 'Every snippet preserves its headings, checklists, and tables intact.',
+      text: 'Keep headings, lists, and tables in each snippet.',
     },
   ],
   'booking-links': [
@@ -1624,7 +1624,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: "The public booking page at phone width: Jacob's 30 minute meeting, the guest's time zone and the November 2026 calendar with the 5th chosen.",
       title: 'Book from any phone',
-      text: 'Guests open your link and pick a slot in their own time zone.',
+      text: 'Share a link so guests can pick a local time.',
     },
     {
       src: schedulingBlPDetails,
@@ -1633,7 +1633,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: 'The same page after a time is chosen, scrolled to step 2, Your details: name and email filled in above Confirm booking.',
       title: 'No account needed',
-      text: 'Guests only need a name and email to lock in a meeting time.',
+      text: 'Guests book with just their name and email.',
     },
   ],
   routines: [
@@ -1644,7 +1644,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: 'The Routines list on a phone: templates such as Sort my inbox and Triage new tasks, then routines grouped by when they run, each with its on switch.',
       title: 'All your routines',
-      text: 'See every routine, its trigger, and toggle it anytime.',
+      text: 'View routine triggers and toggle each routine.',
     },
     {
       src: mailAgPRoutine,
@@ -1653,7 +1653,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: 'The "Urgent support alerts" routine on a phone: enabled, triggered by a new email in the inbox when it is an urgent support request, followed by its AI step.',
       title: 'Trigger on new mail',
-      text: 'Start a routine whenever incoming mail matches a rule.',
+      text: 'Run a routine when an email matches a rule.',
     },
     {
       src: mailRtPRuns,
@@ -1673,7 +1673,7 @@ export const phoneScreens: Record<string, readonly PhoneScreen[]> = {
       height: 770,
       alt: "Drive's My Files on a phone: the skills Release notes, Code review checklist and Contract review, with the skill icon, listed among the PDFs, docs and design files.",
       title: 'Skills live in Drive',
-      text: 'Your markdown skills live right beside your team files.',
+      text: 'Keep markdown skills alongside your team files.',
     },
   ],
 };

@@ -307,9 +307,13 @@ export const I_TABLE_NODE: ElementTransformer = {
 
 // External Table Node
 
-const REG_EXP_TABLE_ROW = /^(?:\|)(.+)(?:\|)\s?$/;
+// Rows may be indented: a table written inside a list item imports as a
+// top-level table after that item, since Lexical runs element transformers
+// only on top-level lines. The table ends the list; the items after it start
+// a new list, which keeps an ordered list's numbering through its `start`.
+const REG_EXP_TABLE_ROW = /^[ \t]*\|(.+)\|\s?$/;
 // Each delimiter cell needs at least one dash, so an empty `| | |` row stays a row.
-const REG_EXP_TABLE_ROW_DIVIDER = /^\|(?:\s*:?-+:?\s*\|)+\s*$/;
+const REG_EXP_TABLE_ROW_DIVIDER = /^[ \t]*\|(?:\s*:?-+:?\s*\|)+\s*$/;
 
 // Chips export in the order EXTERNAL_TRANSFORMERS gives them, so a cell writes
 // each chip as a paragraph does.
@@ -557,11 +561,11 @@ export function isolatePipeTables(
       output.push(
         ...run.map((line) => {
           const cells = splitTableRow(line.match(REG_EXP_TABLE_ROW)?.[1] ?? '');
-          return `${line.trimEnd()}${' |'.repeat(Math.max(0, columns - cells.length))}`;
+          return `${line.trim()}${' |'.repeat(Math.max(0, columns - cells.length))}`;
         })
       );
     } else {
-      output.push(...run.map((line) => `\\${line}`));
+      output.push(...run.map((line) => line.replace(/^([ \t]*)\|/, '$1\\|')));
     }
     index = end;
   }

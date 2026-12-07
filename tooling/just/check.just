@@ -3,10 +3,11 @@
 # the output is exactly what is wrong with YOUR changes — legacy findings in
 # untouched files never appear. Findings print as file:line with the rule id;
 # ast-grep rule ids map to docs/development/style-guide.md (its `severity: error` rules fail
-# the run, warnings/hints only print). oxlint's only error rule is
-# typescript/no-floating-promises, so apps/web files are linted --type-aware.
+# the run, warnings/hints only print). oxlint enforces FE-12, FE-13
+# (typescript/no-floating-promises, --type-aware on apps/web), and FE-78
+# (vitest/* test rules on *.test.ts(x)).
 #
-#   just check        fast: rustfmt + cargo shear + biome + oxlint + ast-grep + PII   (~seconds)
+#   just check        fast: rustfmt + cargo shear + biome + oxlint + ast-grep + checks/ + PII   (~seconds)
 #   just check full   also runs tsc + clippy                      (~minutes)
 #
 # Override the diff base with CHECK_BASE=<ref> (useful in shallow clones,
@@ -22,16 +23,21 @@ check *ARGS:
       echo "note: no merge-base with origin/main (shallow clone?); checking uncommitted changes only."
       echo "      Set CHECK_BASE=<ref> to widen."
     fi
-    changed=$({ [ -n "$base" ] && git diff --name-only "$base"; \
-                git diff --name-only HEAD; \
-                git ls-files --others --exclude-standard; } | sort -u \
-              | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done)
-    if [ -z "$changed" ]; then echo "no changed files — nothing to check"; exit 0; fi
+    # A file moved without edits (R100) is not a change: renaming a directory
+    # must not surface the legacy findings of every file in it.
+    changed_since() { git diff -M --name-status "$1" | awk -F'\t' '$1 != "R100" { print $NF }'; }
+    touched=$({ [ -n "$base" ] && changed_since "$base"; \
+                changed_since HEAD; \
+                git ls-files --others --exclude-standard; } | sort -u)
+    # Deleted paths still count as a change (the repository rules can catch a
+    # stale reference), but the per-file tools only see files that exist.
+    if [ -z "$touched" ]; then echo "no changed files — nothing to check"; exit 0; fi
+    changed=$(while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done <<<"$touched")
 
     rs=$(grep -E '^(crates|services|tooling)/.*\.rs$' <<<"$changed" || true)
     manifests=$(grep -E '(^|/)Cargo\.toml$' <<<"$changed" || true)
     # Match the SDK and collaboration Biome configs: preserve generator output verbatim.
-    js=$(grep -E '^(apps/(web|marketing)|packages|services/(analytics-proxy|ai-editing-worker|lexical-service|websocket-service))/.*\.(ts|tsx)$' <<<"$changed" | grep -Ev '^packages/(sdk/generated|collaboration/src/sync-service/generated)/' || true)
+    js=$(grep -E '^(apps/(web|marketing)|packages|services/(analytics_proxy_service|ai_editing_service|lexical_service|websocket_service))/.*\.(ts|tsx)$' <<<"$changed" | grep -Ev '^packages/(sdk/generated|collaboration/src/sync-service/generated)/' || true)
     sg=$(grep -E '^(apps|crates|packages|services|tooling)/.*\.(rs|ts|tsx|plist)$' <<<"$changed" || true)
 
     fail=0
@@ -88,10 +94,10 @@ check *ARGS:
         fi
       done <<<"$js"
       # A generated-client-only web diff can be entirely ignored by oxlint.
-      echo "── oxlint (docs/development/style-guide.md FE-12, FE-13)"
+      echo "── oxlint (docs/development/style-guide.md FE-12, FE-13, FE-78)"
       if [ "${#ox_web_paths[@]}" -gt 0 ]; then
         (\cd apps/web && ../../node_modules/.bin/oxlint --type-aware --no-error-on-unmatched-pattern "${ox_web_paths[@]}") \
-          || { echo "   fix: await, return, or .catch the promise; void only if it cannot reject (FE-13)"; fail=1; }
+          || { echo "   fix: resolve reported oxlint errors (FE-13 floating promises or FE-78 vitest rules)"; fail=1; }
       fi
       if [ "${#ox_other_paths[@]}" -gt 0 ]; then
         (\cd apps/web && ../../node_modules/.bin/oxlint --no-error-on-unmatched-pattern "${ox_other_paths[@]}") || fail=1
@@ -105,6 +111,8 @@ check *ARGS:
       echo "── ast-grep code rules (rule ids map to docs/development/style-guide.md)"
       bunx --yes @ast-grep/cli@0.44.1 scan --report-style=short $sg || fail=1
     fi
+    echo "── repository rules (checks/, whole repo)"
+    python3 checks/run.py || fail=1
     echo "── PII scan (added lines vs merge-base)"
     python3 tooling/pii/scan.py --changed --skip-gitleaks || fail=1
     if grep -q '^tooling/pii/' <<<"$changed"; then

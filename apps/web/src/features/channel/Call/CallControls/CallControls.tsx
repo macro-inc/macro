@@ -11,6 +11,8 @@ export type CallControlsProps = {
   onSettingsOpenChange?: (open: boolean) => void;
   compact?: boolean;
   when?: boolean | Accessor<boolean>;
+  /** Controls ahead of the microphone. */
+  leading?: JSX.Element;
   children?: JSX.Element;
 };
 
@@ -27,6 +29,7 @@ export function CallControls(props: CallControlsProps) {
     <Show when={readWhen(props.when)}>
       <Show when={isPlatform('android') && nativeCall?.snapshot()}>
         <div class="flex gap-2">
+          {props.leading}
           <button
             type="button"
             onClick={() =>
@@ -52,6 +55,7 @@ export function CallControls(props: CallControlsProps) {
           compact={props.compact}
           onLeave={props.onLeave}
           onSettingsOpenChange={props.onSettingsOpenChange}
+          leading={props.leading}
         >
           {props.children}
         </CallControlsDefaultAndPanelRow>

@@ -24,13 +24,15 @@ describe('sanitizeNext', () => {
 
 describe('afterOnboardingTarget', () => {
   it('prefers the first valid deep link', () => {
-    expect(afterOnboardingTarget('/home', '/channel/x', '/md/y')).toBe(
-      '/channel/x'
-    );
+    expect(
+      afterOnboardingTarget(['/home', '/channel/x', '/md/y'], '/mail')
+    ).toBe('/channel/x');
   });
 
-  it('falls back to Home', () => {
-    expect(afterOnboardingTarget(undefined, '//evil.com')).toBe('/home');
+  it('falls back to the default page', () => {
+    expect(afterOnboardingTarget([undefined, '//evil.com'], '/mail')).toBe(
+      '/mail'
+    );
   });
 });
 
@@ -54,6 +56,9 @@ describe('onboarding entry links', () => {
       '/onboarding?step=work'
     );
     expect(onboardingRedirectPath('/home')).toBe('/onboarding');
+    expect(onboardingRedirectPath('/notifications?step=work')).toBe(
+      '/onboarding?step=work'
+    );
     expect(onboardingRedirectPath('/channel/abc')).toBe(
       '/onboarding?next=%2Fchannel%2Fabc'
     );

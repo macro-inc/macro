@@ -4,6 +4,7 @@
  * edit. Each lives in `skills/<name>/` with its guidance and replay tests.
  */
 import type { Skill } from '../behavior/capabilities/skills/skill.ts';
+import { developCharacter } from './develop-character/skill.ts';
 import { logIn } from './log-in/skill.ts';
 import { readCode } from './read-code/skill.ts';
 import { reflectWeek } from './reflect-week/skill.ts';
@@ -18,4 +19,5 @@ export const packageSkills: readonly Skill[] = [
   tuneSchedules,
   reflectWeek,
   tidyMemory,
+  developCharacter,
 ];

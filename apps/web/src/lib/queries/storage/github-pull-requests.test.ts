@@ -25,6 +25,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { createRoot } from 'solid-js';
 import {
   fetchDocumentGithubPullRequests,
+  type GithubPullRequestWithDetails,
   useRefreshGithubPullRequest,
 } from './github-pull-requests';
 import { githubPullRequestRefreshKeys } from './keys';
@@ -152,6 +153,56 @@ describe('fetchDocumentGithubPullRequests', () => {
     expect(response).toEqual({
       pullRequests: [storageMetadataPullRequest],
     });
+  });
+
+  it('preserves stored review and lifecycle data through shallow enrichment', async () => {
+    const stored: GithubPullRequestWithDetails = {
+      ...storageMetadataPullRequest,
+      status: 'merged',
+      draft: false,
+      requestedReviewerGithubUserIds: ['7'],
+      reviewDecision: 'approved',
+      reviews: [{ reviewerGithubUserId: '7', state: 'approved' }],
+      mergedBy: { githubUserId: '7', login: 'reviewer' },
+      closedBy: { githubUserId: '8', login: 'closer' },
+      mergedAt: '2026-11-01T12:00:00Z',
+      closedAt: '2026-11-01T12:00:00Z',
+    };
+    mocks.getDocumentGithubPullRequests.mockResolvedValue(
+      resultOk({ pullRequests: [stored] })
+    );
+    mocks.enrichGithubPullRequests.mockResolvedValue(
+      resultOk({ pullRequests: [createShallowAuthPullRequest(stored)] })
+    );
+
+    const response = await fetchDocumentGithubPullRequests('document-1');
+
+    expect(response.pullRequests).toEqual([stored]);
+  });
+
+  it('clears stored closing details when live enrichment confirms a reopen', async () => {
+    const stored: GithubPullRequestWithDetails = {
+      ...storageMetadataPullRequest,
+      status: 'closed',
+      closedBy: { githubUserId: '8', login: 'closer' },
+      closedAt: '2026-11-01T12:00:00Z',
+    };
+    mocks.getDocumentGithubPullRequests.mockResolvedValue(
+      resultOk({ pullRequests: [stored] })
+    );
+    mocks.enrichGithubPullRequests.mockResolvedValue(
+      resultOk({
+        pullRequests: [
+          { ...createShallowAuthPullRequest(stored), status: 'open' },
+        ],
+      })
+    );
+
+    const response = await fetchDocumentGithubPullRequests('document-1');
+
+    expect(response.pullRequests[0].status).toBe('open');
+    expect(response.pullRequests[0].closedBy).toBeUndefined();
+    expect(response.pullRequests[0].closedAt).toBeUndefined();
   });
 
   it('emits storage-enriched PRs before auth enrichment resolves', async () => {

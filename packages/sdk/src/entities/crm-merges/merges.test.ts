@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { MacroClient } from '../../utils/client';
 import { Company } from '../crm/company';
 import { Contact } from '../crm/contact';
-import { CrmMergeNamespace } from './merges';
+import { CrmMergeNamespace, type CrmMergePreview } from './merges';
 
 const SURVIVOR = '0192d1a0-0000-7000-8000-000000000001';
 const SOURCE = '0192d1a0-0000-7000-8000-000000000002';
@@ -101,6 +101,54 @@ describe('crm merges', () => {
       requestKey: '9f86d081-884c-7d65-9a2f-eaa0c55ad015',
       sharingRules: 'stop',
     });
+  });
+
+  test('merges the people a company review groups by shared address in the same merge', async () => {
+    const { bodies, client, merges } = recording();
+    const [kept, twin, other] = [
+      '0192d1a0-0000-7000-8000-0000000000a1',
+      '0192d1a0-0000-7000-8000-0000000000a2',
+      '0192d1a0-0000-7000-8000-0000000000a3',
+    ];
+    const companies = {
+      survivor: Company.byId(client, SURVIVOR),
+      sources: [Company.byId(client, SOURCE)],
+    };
+
+    await merges.previewCompanies(companies);
+    await merges.previewCompanies({
+      ...companies,
+      keepPeople: [Contact.byId(client, twin)],
+    });
+    const review = {
+      revision: REVISION,
+      peopleMerges: {
+        groups: [
+          {
+            keep: kept,
+            people: [
+              { contactId: kept },
+              { contactId: twin },
+              { contactId: other },
+            ],
+          },
+        ],
+      },
+    } as unknown as CrmMergePreview;
+    const people = merges.peopleMerges(review, 'stop');
+    await merges.mergeCompanies({ ...companies, revision: REVISION, people });
+    await merges.mergeCompanies({ ...companies, revision: REVISION });
+
+    expect(bodies[0]).not.toHaveProperty('keepPeople');
+    expect(bodies[1]?.keepPeople).toEqual([twin]);
+    expect(people.map((group) => group.survivor.id)).toEqual([kept]);
+    expect(bodies[2]?.people).toEqual([
+      { survivorId: kept, sourceIds: [twin, other], sharingRules: 'stop' },
+    ]);
+    expect(
+      bodies[3],
+      'a merge without people sends nothing an older server would refuse',
+    ).not.toHaveProperty('people');
   });
 
   test('a merge drops what the merged handles loaded, so they read the merged contact', async () => {

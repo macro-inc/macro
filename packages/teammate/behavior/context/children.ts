@@ -2,8 +2,9 @@ type Environment = Readonly<Record<string, string | undefined>>;
 
 /**
  * What every child process gets from the agent's own environment: enough to
- * find programs, a home, a locale and a screen (its browser's DevTools
- * included, and its desktop's session bus and accessibility settings, so an
+ * find programs, a home and who it runs as (Home Manager and other tools
+ * read USER), a locale and a screen (its browser's DevTools
+ * and busy marker included, and its desktop's session bus and accessibility settings, so an
  * app a child opens on the screen shows the desktop tools its AT-SPI tree),
  * and nothing else. The rest of
  * its environment (where its credentials are, anything a launcher left) stays
@@ -12,6 +13,7 @@ type Environment = Readonly<Record<string, string | undefined>>;
 export const baseline = [
   'PATH',
   'HOME',
+  'USER',
   'LANG',
   'TZ',
   'DISPLAY',
@@ -21,6 +23,8 @@ export const baseline = [
   'GSETTINGS_SCHEMA_DIR',
   'ACCESSIBILITY_ENABLED',
   'MUPPET_BROWSER_CDP_URL',
+  'MUPPET_BROWSER_BUSY_DIRECTORY',
+  'MUPPET_BROWSER_NETWORK_FILE',
 ] as const;
 
 /** A child's environment: the baseline of `own`, then `added`, where an undefined value unsets one. */

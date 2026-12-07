@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { noIdentity } from '../../../context/identity.ts';
 import type { WorkRequest } from '../../../contracts.ts';
+import { mention } from '../../later/task-text.ts';
 import {
   askContent,
   brainEnvironment,
@@ -13,13 +14,12 @@ import {
   systemAppend,
   type ToolStart,
   turnQueue,
-  workLabel,
 } from '../brain.ts';
 
 const owner = 'macro|owner@example.com';
 const persona = { name: 'Agent', owner };
 
-test("askContent: the card, the cut-off note, what was said since, then the line with the speaker's id", () => {
+test('askContent: the card, the cut-off note, what was said since, then the line with the speaker as a mention', () => {
   const content = askContent({
     who: owner,
     name: 'Ada',
@@ -32,7 +32,10 @@ test("askContent: the card, the cut-off note, what was said since, then the line
     content.startsWith('Ada is your owner.\n\n(Someone talked over you')
   ).toBe(true);
   expect(content).toContain('Said on the call since you last spoke:\nBo: hi');
-  expect(content.endsWith(`Ada [${owner}] says to you: What now?`)).toBe(true);
+  expect(
+    content.endsWith(`Ada (${mention(owner)}) says to you: What now?`)
+  ).toBe(true);
+  expect(content).not.toContain(`[${owner}]`);
   expect(
     askContent({
       who: 'a',
@@ -138,10 +141,14 @@ test('the briefing loads the shared notes and asks, and recent commits', async (
   const files: Readonly<Record<string, string>> = {
     '/assistant/state/memory/shared/notes.md': 'NOTES',
   };
+  const ran: string[][] = [];
   const ports = (git: number) => ({
     disk: { read: async (path: string) => files[path] },
     shell: {
-      run: async () => ({ code: git, stdout: 'abc123 a commit', stderr: '' }),
+      run: async (argv: readonly string[]) => {
+        ran.push([...argv]);
+        return { code: git, stdout: 'abc123 a commit', stderr: '' };
+      },
     },
     config: { root: '/assistant', charter: '/assistant/AGENT.md' },
     state: {
@@ -160,6 +167,8 @@ test('the briefing loads the shared notes and asks, and recent commits', async (
   expect(loaded).toContain(
     '<command cmd="git log --oneline -20">\nabc123 a commit\n</command>'
   );
+  // Run as all of the agent's git is: nothing the checkout's config names runs.
+  expect(ran[0]).toContain('core.fsmonitor=false');
   // A command that fails is left out.
   expect(await briefing(ports(1))).not.toContain('git log');
 });
@@ -179,23 +188,23 @@ test("hand_off hands the agent a task that outlives the call, reporting back in 
   expect(
     await handOff(ports, {
       task: "draft the notes (Ada asked: 'send them')",
+      title: 'Draft the notes for Ada',
       channelId: 'ch-1',
     })
   ).toBe('w1');
-  await handOff(ports, { task: 'build the thing' });
+  await handOff(ports, { task: 'build the thing', title: 'Build the thing' });
   expect(started).toEqual([
     {
       task: "draft the notes (Ada asked: 'send them')",
-      label: "draft the notes (Ada asked: 'send",
+      label: 'Draft the notes for Ada',
       channelId: 'ch-1',
     },
-    { task: 'build the thing', label: 'build the thing', channelId: undefined },
+    { task: 'build the thing', label: 'Build the thing', channelId: undefined },
   ]);
   expect(events.map(([type]) => type)).toEqual([
     'brain.hand_off',
     'brain.hand_off',
   ]);
-  expect(workLabel('  ')).toBe('from a call');
 });
 
 test('a hand-off that fails is logged and thrown, so the brain can say so', async () => {
@@ -205,7 +214,7 @@ test('a hand-off that fails is logged and thrown, so the brain can say so', asyn
       work: { start: () => Promise.reject(new Error('no runner')) },
       emit: (_type, data) => events.push(data),
     },
-    { task: 'deploy' }
+    { task: 'deploy', title: 'Deploy' }
   ).catch((error: unknown) => error);
   expect(String(failure)).toContain('no runner');
   expect(events).toEqual([{ task: 'deploy', error: 'Error: no runner' }]);
@@ -315,4 +324,32 @@ test('a turn yields each tool as it starts, between its words', async () => {
   turns.deliver(text('Found it.'));
   turns.deliver(end);
   expect(await turn).toEqual(['Checking.', { tool: 'Bash' }, 'Found it.']);
+});
+
+test("a call's hand-off is titled by the brain's imperative, not the task's first words, and names no raw id", async () => {
+  const started: WorkRequest[] = [];
+  const ports = {
+    work: {
+      start: async (request: WorkRequest) => {
+        started.push(request);
+        return { id: 'w1', ack: 'none' as const };
+      },
+    },
+    emit: () => {},
+  };
+  await handOff(ports, {
+    task: 'Ann Lee (macro|ann@example.test) asked me on the call whether I should leave calls when I am alone. Ask Bo and reply to Ann.',
+    title: 'Ask Bo about leaving calls when alone',
+    channelId: 'ch-1',
+  });
+  expect(started[0]?.label).toBe('Ask Bo about leaving calls when alone');
+  // A title that slipped an id in keeps only the name.
+  await handOff(ports, {
+    task: 'x',
+    title: 'Reply to Ann Lee (macro|ann@example.test) about calls',
+  });
+  expect(started[1]?.label).toBe('Reply to Ann Lee about calls');
+  await expect(handOff(ports, { task: 'x', title: '  ' })).rejects.toThrow(
+    'title'
+  );
 });

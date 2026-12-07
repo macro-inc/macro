@@ -106,16 +106,15 @@ const isText = (text: string): boolean =>
   !text.includes('\u0000') &&
   (text.match(/�/g)?.length ?? 0) <= text.length / 100;
 
-/** A capped download of a URL, given `timeoutMs` in all: its bytes, or how big it was. */
+/** A capped download, given `timeoutMs` in all: its bytes, or how big it was. `open` starts it, stopped when `signal` aborts. */
 export const download = async (
-  get: Get,
-  url: string,
+  open: (signal: AbortSignal) => Promise<Response>,
   what: string,
   timeoutMs = downloadTimeoutMs
 ): Promise<Uint8Array | { readonly tooLarge: number }> => {
   const signal = AbortSignal.timeout(timeoutMs);
   try {
-    const response = await get(url, signal);
+    const response = await open(signal);
     if (!response.ok)
       throw new Error(`the ${what} could not be fetched (${response.status})`);
     return await readCapped(response, downloadLimit, signal);
@@ -139,7 +138,8 @@ const documentFile = async (
     throw new Error(
       `the file could not be fetched (${response?.status ?? 'no response'})`
     );
-  return download(get, data.presigned_url, 'file');
+  // A signed URL carries its own authority: it is read as it is.
+  return download((signal) => get(data.presigned_url, signal), 'file');
 };
 
 /** The text Macro extracted from a document (Markdown, PDF, Word), or undefined when it has none. */
@@ -202,7 +202,13 @@ export const fetchAttachment = (
       })
     )
     .with('static/image', async (): Promise<Fetched> => {
-      const bytes = await download(get, macro.images.byId(id).url, 'image');
+      // Read as the agent: from a script, static files are behind the
+      // agent's relay, which refuses a request without its key.
+      const image = macro.images.byId(id);
+      const bytes = await download(
+        (signal) => macro.images.download(image, { signal }),
+        'image'
+      );
       return bytes instanceof Uint8Array
         ? { kind: 'image', bytes }
         : { kind: 'too_large', bytes: bytes.tooLarge };

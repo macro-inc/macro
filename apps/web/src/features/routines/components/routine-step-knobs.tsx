@@ -48,6 +48,11 @@ export function StepSentence(props: {
   class?: string;
   /** Picked items its owner can't use now; their knobs need a new pick. */
   unusable?: readonly UnusableItem[];
+  /**
+   * The field key of a knob, by name, that must be set before the routine
+   * can be created; undefined for the rest.
+   */
+  missing?: (name: string) => string | undefined;
 }) {
   const parts = () => sentenceParts(props.sentence, props.knobs);
   return (
@@ -71,6 +76,7 @@ export function StepSentence(props: {
                 onKnob={props.onKnob}
                 compact={props.size === 'sm' || props.size === 'xs'}
                 unusable={props.unusable}
+                missing={props.missing}
               />
             )}
           </For>
@@ -85,6 +91,7 @@ function SentencePiece(props: {
   onKnob: KnobChange;
   compact: boolean;
   unusable: readonly UnusableItem[] | undefined;
+  missing: ((name: string) => string | undefined) | undefined;
 }) {
   return (
     <Switch>
@@ -98,6 +105,7 @@ function SentencePiece(props: {
             compact={props.compact}
             inSentence
             unusable={props.unusable}
+            missing={props.missing?.(part().knob.name)}
             onChange={(value) => props.onKnob(part().knob.name, value)}
           />
         )}
@@ -112,6 +120,11 @@ export function KnobSettings(props: {
   onKnob: KnobChange;
   /** Picked items its owner can't use now; their knobs need a new pick. */
   unusable?: readonly UnusableItem[];
+  /**
+   * The field key of a knob, by name, that must be set before the routine
+   * can be created; undefined for the rest.
+   */
+  missing?: (name: string) => string | undefined;
 }) {
   return (
     // A long value takes at most 60% of the row, so its label keeps the rest;
@@ -130,6 +143,7 @@ export function KnobSettings(props: {
                 emptyText="Not set"
                 unusableText="Needs a new pick"
                 unusable={props.unusable}
+                missing={props.missing?.(knob.name)}
                 onChange={(value) => props.onKnob(knob.name, value)}
               />
             </dd>
@@ -154,6 +168,11 @@ function KnobControl(props: {
   emptyText?: string;
   unusableText?: string;
   unusable?: readonly UnusableItem[];
+  /**
+   * Its field key, when it must be set before the routine can be created:
+   * it shows red while empty.
+   */
+  missing?: string;
   onChange(value: Knob['value']): void;
 }) {
   return (
@@ -167,6 +186,7 @@ function KnobControl(props: {
           emptyText={props.emptyText}
           unusableText={props.unusableText}
           unusable={unusableReason(props.knob, props.unusable ?? [])}
+          missing={props.missing}
           onChange={props.onChange}
         />
       }
@@ -224,9 +244,12 @@ function KnobPopover(props: {
   unusable?: string;
   /** What it shows while it needs a new pick; its label by default. */
   unusableText?: string;
+  missing?: string;
   onChange(value: Knob['value']): void;
 }) {
   const empty = () => knobIsEmpty(props.knob);
+  // Still empty, and required before the routine can be created.
+  const missing = () => props.missing !== undefined && empty();
   const needsPick = () => !empty() && props.unusable !== undefined;
   const [open, setOpen] = createSignal(false);
   const [sheetOpen, setSheetOpen] = createSignal(false);
@@ -269,6 +292,7 @@ function KnobPopover(props: {
     >
       <Popover.Trigger
         ref={trigger}
+        data-missing-field={missing() ? props.missing : undefined}
         // Inline, so a long question wraps with the sentence; a button
         // would move it whole onto its own line.
         as="span"
@@ -290,7 +314,9 @@ function KnobPopover(props: {
           // Still to fill in: dashed, as a template reference that fills in.
           (empty() || needsPick()) && 'decoration-dashed',
           // Picked, but gone or out of reach: its steps fail until repicked.
-          needsPick() && 'text-failure hover:text-failure',
+          // A value a new routine still needs reads the same way.
+          (needsPick() || missing()) &&
+            'text-failure decoration-failure hover:text-failure',
           props.compact && 'px-px decoration-[1.5px] underline-offset-3'
         )}
         aria-label={

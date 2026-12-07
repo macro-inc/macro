@@ -5,7 +5,7 @@ import { toast } from '@core/component/Toast/Toast';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import MacroLogo from '@icon/macro-logo.svg';
 import { invoke } from '@tauri-apps/api/core';
-import { createSignal } from 'solid-js';
+import { type Accessor, createEffect, createSignal, onCleanup } from 'solid-js';
 import { deviceLooksOffline } from './connectivity';
 import { fireAndForget } from './fireAndForget';
 import { isEditableInput } from './isEditableInput';
@@ -38,19 +38,22 @@ const [pendingWebUpdate, setPendingWebUpdate] =
 /** The newer web build waiting for a reload, which the rail's update button offers. */
 export { pendingWebUpdate };
 
+/** Whether focus is in a text field that holds text a reload would lose. */
+export function isEditingText(): boolean {
+  const focused = document.activeElement;
+  if (!isEditableInput(focused)) return false;
+  const text =
+    focused instanceof HTMLInputElement ||
+    focused instanceof HTMLTextAreaElement
+      ? focused.value
+      : focused?.textContent;
+  return Boolean(text?.trim());
+}
+
 const browserPage: ReloadPage = {
   isHidden: () => document.visibilityState === 'hidden',
   isOffline: deviceLooksOffline,
-  isEditingText() {
-    const focused = document.activeElement;
-    if (!isEditableInput(focused)) return false;
-    const text =
-      focused instanceof HTMLInputElement ||
-      focused instanceof HTMLTextAreaElement
-        ? focused.value
-        : focused?.textContent;
-    return Boolean(text?.trim());
-  },
+  isEditingText,
   reload: reloadApp,
   onHiddenOrOnline(callback) {
     // Run a task later: a page being unloaded also turns hidden, and its
@@ -79,10 +82,15 @@ const browserPage: ReloadPage = {
 };
 
 const holds = new Set<symbol>();
+const releaseListeners = new Set<() => void>();
 let scheduled = false;
 let nativeHoldSyncing = false;
 
-/** Checks active calls/uploads/imports without executing unload side effects. */
+/**
+ * Whether work a reload would cut off or lose holds reloads (a call, a
+ * recording, an upload or import, unsaved edits), without running unload
+ * side effects.
+ */
 export function hasAutomaticReloadHolds(): boolean {
   return holds.size > 0;
 }
@@ -119,8 +127,41 @@ export function holdAutomaticReload(): () => void {
   holds.add(hold);
   fireAndForget(syncNativeReloadHold(), 'bundle-update');
   return () => {
-    holds.delete(hold);
+    if (!holds.delete(hold)) return;
     fireAndForget(syncNativeReloadHold(), 'bundle-update');
+    if (holds.size > 0) return;
+    // Later, outside whatever effect or cleanup released the hold, so the
+    // listener's work neither joins its tracking nor runs under its owner.
+    for (const listener of [...releaseListeners]) queueMicrotask(listener);
+  };
+}
+
+/**
+ * Holds automatic reloads while `active` is true, for as long as the calling
+ * owner lives: for unsaved work a reload would lose, such as a draft only this
+ * page has.
+ */
+export function createAutomaticReloadHold(active: Accessor<boolean>) {
+  let release: (() => void) | undefined;
+  const stop = () => {
+    release?.();
+    release = undefined;
+  };
+  createEffect(() => {
+    if (!active()) return stop();
+    release ??= holdAutomaticReload();
+  });
+  onCleanup(stop);
+}
+
+/**
+ * Runs `listener` each time the last automatic reload hold is released.
+ * Returns the unsubscribe.
+ */
+export function onAutomaticReloadHoldsReleased(listener: () => void) {
+  releaseListeners.add(listener);
+  return () => {
+    releaseListeners.delete(listener);
   };
 }
 

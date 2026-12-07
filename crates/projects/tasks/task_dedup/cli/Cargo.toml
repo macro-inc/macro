@@ -1,0 +1,41 @@
+[package]
+name = "task_dedup_cli"
+edition = "2024"
+version = "0.1.0"
+publish = false
+[[test]]
+name = "eval"
+path = "tests/eval/main.rs"
+
+[dependencies]
+agent_loop = {workspace = true}
+ai_usage_core = {workspace = true}
+anyhow = {workspace = true}
+aws-sdk-secretsmanager = {workspace = true, features = ["default-https-client", "rt-tokio"]}
+clap = {workspace = true, features = ["derive"]}
+embedding = {workspace = true}
+futures = {workspace = true}
+lexical_client = {workspace = true}
+service_urls = { workspace = true }
+macro_aws_config = {workspace = true}
+macro_env = {workspace = true}
+macro_env_var = {workspace = true}
+secretsmanager_client = {workspace = true}
+serde_json = {workspace = true}
+sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}
+task_dedup_core = {workspace = true}
+task_dedup_outbound = {workspace = true}
+tokio = {workspace = true, features = ["macros", "rt-multi-thread"]}
+tracing = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+
+[dev-dependencies]
+ai_usage_outbound = {workspace = true}
+async-trait = {workspace = true}
+automod = {workspace = true}
+macro_db_migrator = {workspace = true}
+uuid = {workspace = true, features = ["fast-rng", "serde", "v4", "v5", "v7"]}
+
+[package.metadata.cargo-shear]
+# The environment variable macros expand to tracing instrumentation.
+ignored = ["tracing"]

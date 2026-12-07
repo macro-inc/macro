@@ -55,8 +55,8 @@ export type ComposerFocusRequest = { channelId: string; id: number };
 
 export type SelectChannelOptions = {
   /**
-   * A click or Enter on a row: an already open conversation focuses its
-   * composer again. A newly shown one decides from how it arrived.
+   * Enter on a row: an already open conversation focuses its composer
+   * again. A newly shown one decides from how it arrived.
    */
   focusComposer?: boolean;
   /**

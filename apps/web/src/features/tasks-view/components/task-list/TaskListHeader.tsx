@@ -104,12 +104,14 @@ export function TaskListHeader(props: {
           narrowIcon={<ProjectIcon class="size-4" />}
         />
       </Show>
-      <SortableHeader
-        label="Assignees"
-        area="assignees"
-        class="@max-[840px]/u-list:justify-start @max-[840px]/u-list:pl-1"
-        narrowIcon={<UsersIcon class="size-4" />}
-      />
+      <Show when={props.columns.includes('assignees')}>
+        <SortableHeader
+          label="Assignees"
+          area="assignees"
+          class="@max-[840px]/u-list:justify-start @max-[840px]/u-list:pl-1"
+          narrowIcon={<UsersIcon class="size-4" />}
+        />
+      </Show>
       <SortableHeader
         label="Updated"
         area="timestamp"

@@ -1,13 +1,18 @@
 import { ENABLE_CALLS } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
-import { createConnectionWebsocketEffect } from '@service-connection/websocket';
+import { WebsocketEvent } from '@macro-inc/collaboration/websocket';
+import {
+  createConnectionWebsocketEffect,
+  ws,
+} from '@service-connection/websocket';
 import { parseWebsocketPayload } from '@service-connection/websocket-payload';
+import { onCleanup } from 'solid-js';
 import { match } from 'ts-pattern';
 
 /**
  * Single source of truth for the call events broadcast over the connection
  * gateway websocket. The wire payloads are hand-rolled `serde_json::json!`
- * literals in `crates/call/src/domain/service.rs` — there are no generated
+ * literals in `crates/comms/call/core/src/service.rs` — there are no generated
  * types for them — so the snake_case shapes below are mirrored by hand and kept
  * private to this module. Consumers only ever see the normalized camelCase
  * events.
@@ -31,6 +36,18 @@ type CallAnsweredWirePayload = {
 };
 
 type CallDeclinedWirePayload = CallAnsweredWirePayload;
+
+type CallRecordingStoppedWirePayload = {
+  channel_id?: string | null;
+  call_id?: string;
+  resume_failed?: boolean;
+};
+
+type CallRecordingResumedWirePayload = {
+  channel_id?: string | null;
+  call_id?: string;
+  consent_required?: boolean;
+};
 
 type CallShareWithTeamToggledWirePayload = {
   channel_id?: string;
@@ -81,23 +98,54 @@ export type CallShareWithTeamToggledEvent = {
   toggledBy: string | null;
 };
 
+/**
+ * The call's owner stopped its recording. Sent to the Macro participants in
+ * the call; guests learn it from the RTC room.
+ */
+export type CallRecordingStoppedEvent = {
+  channelId: string | null;
+  callId: string;
+  /** A resume's recorder or agent would not start, so it stopped again. */
+  resumeFailed: boolean;
+};
+
+/**
+ * The call's owner resumed its stopped recording. Sent to the Macro
+ * participants in the call; guests learn it from the RTC room.
+ * `consentRequired`: whoever never agreed to be recorded in this call must
+ * agree before anything of theirs is published again.
+ */
+export type CallRecordingResumedEvent = {
+  channelId: string | null;
+  callId: string;
+  consentRequired: boolean;
+};
+
 export type CallEvent =
   | ({ type: 'call_started' } & CallStartedEvent)
   | ({ type: 'call_ended' } & CallEndedEvent)
+  | { type: 'call_participant_joined'; callId: string }
+  | { type: 'call_participant_left'; callId: string }
   | ({ type: 'call_answered' } & CallAnsweredEvent)
   | ({ type: 'call_declined' } & CallDeclinedEvent)
   | ({
       type: 'call_share_with_team_toggled';
-    } & CallShareWithTeamToggledEvent);
+    } & CallShareWithTeamToggledEvent)
+  | ({ type: 'call_recording_stopped' } & CallRecordingStoppedEvent)
+  | ({ type: 'call_recording_resumed' } & CallRecordingResumedEvent);
 
 export type CallEventType = CallEvent['type'];
 
 const CALL_EVENT_TYPES = new Set<string>([
   'call_started',
   'call_ended',
+  'call_participant_joined',
+  'call_participant_left',
   'call_answered',
   'call_declined',
   'call_share_with_team_toggled',
+  'call_recording_stopped',
+  'call_recording_resumed',
 ]);
 
 export function isCallEventType(type: string): type is CallEventType {
@@ -138,6 +186,14 @@ export function parseCallEvent(
         payload as CallEndedWirePayload;
       if (!channelId || !callId) return null;
       return { type: eventType, channelId, callId };
+    })
+    .with('call_participant_joined', 'call_participant_left', (eventType) => {
+      if (!('call_id' in payload) || typeof payload.call_id !== 'string') {
+        return null;
+      }
+      return payload.call_id
+        ? { type: eventType, callId: payload.call_id }
+        : null;
     })
     .with('call_answered', (eventType) => {
       // `channel_id` is on the wire but no consumer needs it, so only the call
@@ -187,6 +243,35 @@ export function parseCallEvent(
         toggledBy: toggledBy ?? null,
       };
     })
+    .with('call_recording_stopped', (eventType) => {
+      const {
+        channel_id: channelId,
+        call_id: callId,
+        resume_failed: resumeFailed,
+      } = payload as CallRecordingStoppedWirePayload;
+      if (!callId) return null;
+      return {
+        type: eventType,
+        channelId: channelId ?? null,
+        callId,
+        resumeFailed: resumeFailed === true,
+      };
+    })
+    .with('call_recording_resumed', (eventType) => {
+      const {
+        channel_id: channelId,
+        call_id: callId,
+        consent_required: consentRequired,
+      } = payload as CallRecordingResumedWirePayload;
+      if (!callId) return null;
+      return {
+        type: eventType,
+        channelId: channelId ?? null,
+        callId,
+        // A payload that doesn't say asks again: the safe reading.
+        consentRequired: consentRequired !== false,
+      };
+    })
     .exhaustive();
 }
 
@@ -198,9 +283,13 @@ type CallEventHandlers = {
    */
   onCallStarted?: (event: CallStartedEvent & { isFromSelf: boolean }) => void;
   onCallEnded?: (event: CallEndedEvent) => void;
+  onParticipantsChanged?: (callId: string, traceparent?: string) => void;
+  onGatewayOpen?: () => void;
   onCallAnswered?: (event: CallAnsweredEvent) => void;
   onCallDeclined?: (event: CallDeclinedEvent) => void;
   onShareWithTeamToggled?: (event: CallShareWithTeamToggledEvent) => void;
+  onRecordingStopped?: (event: CallRecordingStoppedEvent) => void;
+  onRecordingResumed?: (event: CallRecordingResumedEvent) => void;
 };
 
 /**
@@ -212,6 +301,11 @@ type CallEventHandlers = {
  */
 export function createCallEventsEffect(handlers: CallEventHandlers) {
   const userId = useUserId();
+  const { onGatewayOpen } = handlers;
+  if (ENABLE_CALLS && onGatewayOpen) {
+    ws.addEventListener(WebsocketEvent.Open, onGatewayOpen);
+    onCleanup(() => ws.removeEventListener(WebsocketEvent.Open, onGatewayOpen));
+  }
 
   createConnectionWebsocketEffect((data) => {
     // Check the type before parsing so we don't JSON.parse every frame the app
@@ -237,6 +331,12 @@ export function createCallEventsEffect(handlers: CallEventHandlers) {
           callId: event.callId,
         });
       })
+      .with(
+        { type: 'call_participant_joined' },
+        { type: 'call_participant_left' },
+        ({ callId }) =>
+          handlers.onParticipantsChanged?.(callId, data.trace?.traceparent)
+      )
       .with({ type: 'call_answered' }, (event) => {
         // Sent only to the answering user's connections, but guard anyway.
         if (event.answeredBy && event.answeredBy !== userId()) return;
@@ -261,6 +361,20 @@ export function createCallEventsEffect(handlers: CallEventHandlers) {
           callId: event.callId,
           shareWithTeam: event.shareWithTeam,
           toggledBy: event.toggledBy,
+        });
+      })
+      .with({ type: 'call_recording_stopped' }, (event) => {
+        handlers.onRecordingStopped?.({
+          channelId: event.channelId,
+          callId: event.callId,
+          resumeFailed: event.resumeFailed,
+        });
+      })
+      .with({ type: 'call_recording_resumed' }, (event) => {
+        handlers.onRecordingResumed?.({
+          channelId: event.channelId,
+          callId: event.callId,
+          consentRequired: event.consentRequired,
         });
       })
       .exhaustive();

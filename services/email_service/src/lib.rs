@@ -23,9 +23,13 @@ pub mod outbound;
 pub mod outlook_flags;
 pub mod pubsub;
 mod server;
+pub mod shutdown;
 pub mod util;
 mod utils;
 
 /// The service's OpenAPI document, rendered by the `*_openapi` binary.
 pub use api::swagger::ApiDoc;
 pub use server::run;
+
+/// Provider-specific IMAP rollout scheduling.
+pub mod imap_runtime;

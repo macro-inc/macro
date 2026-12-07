@@ -8,4 +8,4 @@ This directory holds Cargo tool configuration shared across the Rust workspace.
 - **`nextest.toml`** — Configuration for `cargo nextest` profiles and test groups:
   - `default` — Standard workspace test run. Excludes the `email_e2e` package and `connectors_e2e` integration tests (keeping `connectors_e2e` unit tests), and serializes `opensearch_client`'s `content_search` binary via `test-groups.opensearch-content-search`.
   - `email-e2e` (`just email-e2e`) — End-to-end email suite with JUnit XML output (`junit.xml`), single retry, serial groups (`max-threads = 1`) for shared search and Focus scenarios, and `max-threads = 6` for the remaining `email-e2e` group.
-  - `connectors-e2e` (`just connectors-e2e`) — End-to-end connector scenarios (`crates/connectors_e2e/AGENTS.md`) run serially (`max-threads = 1`) with JUnit XML output.
+  - `connectors-e2e` (`just connectors-e2e`) — End-to-end connector scenarios (`crates/testing/connectors_e2e/AGENTS.md`) run serially (`max-threads = 1`) with JUnit XML output.

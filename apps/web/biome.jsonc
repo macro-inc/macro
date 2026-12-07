@@ -6,9 +6,8 @@
     "root": "../.."
   },
   "files": {
-    // orval's storage zod.ts passed 1 MiB with calendar schemas, 2 MiB with databases and Slack imports,
-    // and 4 MiB with the agent credential routes
-    "maxSize": 6291456,
+    // Orval storage schemas include calendar, database, Slack, credential, and PR metadata.
+    "maxSize": 8388608,
     "includes": [
       "**/*.{ts,tsx,js,jsx}",
       "**/openapi.json",

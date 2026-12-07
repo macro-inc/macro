@@ -1,4 +1,5 @@
 import { openAgentsPage } from '@app/features/agents-view/primitives/open-page';
+import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { HarnessIcon } from '@core/component/HarnessIcon';
 import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
@@ -9,7 +10,8 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowUpRightIcon from '@icon/system/regular/arrow-up-right.svg';
 import type { ConnectAppDecoratorProps } from '@macro-inc/lexical-core';
 import { useConnectors } from '@queries/connectors';
-import { useHarnessConnectionStatus } from '@queries/harnesses/connections';
+import { useHarnessConnection } from '@queries/harnesses/connections';
+import { Skeleton } from '@ui/components/Skeleton';
 import { cn } from '@ui/utils/classname';
 import { type Accessor, type JSX, Show, useContext } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -39,6 +41,7 @@ function ConnectCatalogApp(props: ConnectAppDecoratorProps) {
       connected={() =>
         connectors.ready() && connectors.connectedApps().has(props.appSlug)
       }
+      loading={() => !connectors.ready() && !connectors.error()}
       icon={<ConnectorIcon appSlug={props.appSlug} class="size-3.5" />}
       disabled={inChat?.disabled}
       onConnect={() => {
@@ -59,11 +62,12 @@ function ConnectCatalogApp(props: ConnectAppDecoratorProps) {
 
 function ConnectHarness(props: ConnectAppDecoratorProps) {
   const { openSettings } = useSettingsState();
-  const connected = useHarnessConnectionStatus(() => props.appSlug);
+  const connection = useHarnessConnection(() => props.appSlug);
   return (
     <ConnectChip
       {...props}
-      connected={connected}
+      connected={connection.connected}
+      loading={connection.loading}
       icon={<HarnessIcon harness={props.appSlug} class="size-3.5" />}
       onConnect={() => openSettings('Harness')}
     />
@@ -73,6 +77,8 @@ function ConnectHarness(props: ConnectAppDecoratorProps) {
 function ConnectChip(
   props: ConnectAppDecoratorProps & {
     connected: Accessor<boolean>;
+    /** Whether it is connected is not known yet: hold the chip's place. */
+    loading: Accessor<boolean>;
     icon: JSX.Element;
     onConnect: () => void;
     disabled?: Accessor<boolean>;
@@ -93,36 +99,51 @@ function ConnectChip(
   };
 
   return (
-    <button
-      type="button"
-      disabled={props.disabled?.()}
-      data-connect-app={props.appSlug}
-      data-connect-target={props.target}
-      aria-label={
-        props.connected() ? `${props.name} connected` : `Connect ${props.name}`
+    <Show
+      when={!props.loading()}
+      fallback={
+        <Skeleton.Root
+          label={t('common.loading')}
+          class="inline-flex items-center gap-1 rounded-md border border-edge-muted px-1.5 py-0.5 align-middle text-xs"
+        >
+          {props.icon}
+          <Skeleton.Line size="xs" class="w-[12ch]" />
+        </Skeleton.Root>
       }
-      class={cn(
-        'pointer-events-auto inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 align-middle text-xs font-medium',
-        'cursor-default outline-none transition-colors',
-        props.connected()
-          ? 'border-edge-muted text-ink-muted'
-          : 'border-accent/40 text-accent hover:bg-accent/10 focus-visible:bg-accent/10',
-        // An unavailable action must not look clickable.
-        !props.connected() && 'disabled:opacity-50',
-        isSelectedAsNode() && 'bg-active'
-      )}
-      // Keep the editor's selection where it was: this is an action, not a
-      // caret target.
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={handleClick}
     >
-      {props.icon}
-      <Show when={props.connected()} fallback={<>Connect {props.name}</>}>
-        {props.name} connected
-      </Show>
-      <Show when={!props.connected()}>
-        <ArrowUpRightIcon class="size-3 opacity-70" />
-      </Show>
-    </button>
+      <button
+        type="button"
+        disabled={props.disabled?.()}
+        data-connect-app={props.appSlug}
+        data-connect-target={props.target}
+        aria-label={
+          props.connected()
+            ? `${props.name} connected`
+            : `Connect ${props.name}`
+        }
+        class={cn(
+          'pointer-events-auto inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 align-middle text-xs font-medium',
+          'cursor-default outline-none transition-colors',
+          props.connected()
+            ? 'border-edge-muted text-ink-muted'
+            : 'border-accent/40 text-accent hover:bg-accent/10 focus-visible:bg-accent/10',
+          // An unavailable action must not look clickable.
+          !props.connected() && 'disabled:opacity-50',
+          isSelectedAsNode() && 'bg-active'
+        )}
+        // Keep the editor's selection where it was: this is an action, not a
+        // caret target.
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={handleClick}
+      >
+        {props.icon}
+        <Show when={props.connected()} fallback={<>Connect {props.name}</>}>
+          {props.name} connected
+        </Show>
+        <Show when={!props.connected()}>
+          <ArrowUpRightIcon class="size-3 opacity-70" />
+        </Show>
+      </button>
+    </Show>
   );
 }

@@ -1,5 +1,7 @@
 import { teamInviteLinkUrl } from '@app/features/settings/TeamInviteLinkSection';
+import { confirmJoiningTeam } from '@app/features/team-invitations/confirm-join-team';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
+import { defaultPage } from '@components/app/sidebar-next/default-page';
 import { toast } from '@core/component/Toast/Toast';
 import { SERVER_HOSTS } from '@core/constant/servers';
 import { deriveIsAuthenticated } from '@core/context/user';
@@ -20,7 +22,11 @@ import { useCompleteTutorialMutation } from '@queries/auth/tutorial';
 import { type UserInfoData, useUserInfoQuery } from '@queries/auth/user-info';
 import { queryClient } from '@queries/client';
 import { type Connector, useConnectors } from '@queries/connectors';
-import { invalidateEmailLinks, useEmailLinksQuery } from '@queries/email/link';
+import {
+  invalidateEmailLinks,
+  useEmailLinksQuery,
+  useInboxSuggestion,
+} from '@queries/email/link';
 import { queryReadyGate } from '@queries/gate';
 import { useGithubStarsQuery } from '@queries/github-stars';
 import { useGtmInviteOfferQuery } from '@queries/gtm-invite/links';
@@ -88,12 +94,12 @@ type UserInfoResult = {
   data: UserInfoData | undefined;
 };
 
-/** Copies `text`, confirming either way; rejects when nothing was copied. */
-async function copyLink(text: string, copied: string, failed: string) {
-  if (await writeClipboardData({ 'text/plain': text })) {
-    toast.success(copied);
-    return;
-  }
+/**
+ * Copies `text`; rejects, reporting why, when nothing was copied. The copy
+ * button confirms success in place.
+ */
+async function copyLink(text: string, failed: string) {
+  if (await writeClipboardData({ 'text/plain': text })) return;
   toast.failure(failed);
   throw new Error(failed);
 }
@@ -252,12 +258,23 @@ export function createAppOnboardingContext(): OnboardingContext {
       if (!provider) return startAddInbox();
       return match(provider)
         .with('google', () => startAddInbox({ provider: 'GMAIL' }))
+        .with('imap', () => startAddInbox({ provider: 'IMAP' }))
         .with('microsoft', () =>
           startAddInbox({ provider: 'OUTLOOK', scopes: 'gmail_and_calendar' })
         )
         .exhaustive();
     },
     createOutlookAvailability: createAppOutlookAvailability,
+    createImapSuggestion: () => {
+      const suggestion = useInboxSuggestion(() => true);
+      return () => {
+        if (!queryReadyGate(suggestion)) return;
+        return match(suggestion.data.offer)
+          .with('imap', () => suggestion.data.email)
+          .with('none', 'gmail', 'outlook', () => undefined)
+          .exhaustive(() => undefined);
+      };
+    },
 
     createToolCatalog: createOnboardingToolCatalog,
     createConnectedTools: ({ poll }) => {
@@ -322,8 +339,10 @@ export function createAppOnboardingContext(): OnboardingContext {
       await adopt({ name: team.name, ownerId: team.owner_id });
     },
     joinTeam: async (inviteId) => {
+      if (!(await confirmJoiningTeam())) return false;
       await joinTeam.mutateAsync({ teamInviteId: inviteId });
       await onboardingTeams().replace();
+      return true;
     },
     copyTeamInviteLink: async () => {
       const url = linkUrl(teamInviteLinkToken());
@@ -336,10 +355,7 @@ export function createAppOnboardingContext(): OnboardingContext {
           toast.failure("Couldn't get your team's invite link");
         throw error;
       }
-      if (await copied) {
-        toast.success('Invite link copied');
-        return;
-      }
+      if (await copied) return;
       toast.failure('Could not copy invite link');
       throw new Error('Could not copy invite link');
     },
@@ -357,7 +373,6 @@ export function createAppOnboardingContext(): OnboardingContext {
       }
       await copyLink(
         `${getWebOrigin()}/app/signup?referral_code=${code}`,
-        'Referral link copied',
         'Failed to copy link'
       );
     },
@@ -414,6 +429,7 @@ export function createAppOnboardingContext(): OnboardingContext {
       await completeTutorial.mutateAsync();
       return { t: 'completed' };
     },
+    defaultPage: () => defaultPage().href,
     routineSuggestionsEnabled,
     suggestionGenerationEnabled,
     startSuggestionGeneration: () =>

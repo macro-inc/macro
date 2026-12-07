@@ -11,8 +11,12 @@ import {
   onCleanup,
 } from 'solid-js';
 import type { EventEditorDisabledFields } from '../components/composer/event-form-model';
-import { eventDateValidationError } from '../components/composer/event-form-model';
+import {
+  eventDateValidationError,
+  eventRangeErrorField,
+} from '../components/composer/event-form-model';
 import { outOfOfficeNoticeFor } from '../components/composer/out-of-office';
+import { availableCalendarCalls } from '../core/calendar-call';
 import type { CalendarComposerOptions } from '../core/composer';
 import { DEFAULT_CALENDAR_SOURCE } from '../types';
 import { isTimedPointEvent } from '../utils/calendar-date';
@@ -31,6 +35,11 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     pastEventWarning: `calendar-composer-past-${id}`,
   };
   const isEdit = () => options.isEdit ?? false;
+  const calendarFirstSync = () => options.calendarFirstSync === true;
+  // A saved event can't move to another calendar: its calendar shows beside
+  // the title instead of as a choice.
+  const showsCalendarChoice = () =>
+    !isEdit() && !calendarFirstSync() && options.calendarChoiceHidden !== true;
   const formIsDisabled = () => options.pending || options.disabled === true;
   const fieldIsReadOnly = (field: keyof EventEditorDisabledFields) =>
     options.disabledFields?.[field] === true;
@@ -54,11 +63,23 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     return pastEventWarning() ? ids.pastEventWarning : undefined;
   };
   const capabilities = () => controller.selectedCalendarOption()?.capabilities;
+  const macroCallsEnabled = () => options.macroCallsEnabled ?? true;
   const conferenceLocked = () => {
     if (!isEdit() || capabilities()?.removeConference !== false) return false;
     const original = controller.initialConferenceChoice();
-    return original === 'microsoft_teams' || original === 'existing';
+    return original === 'microsoft_teams';
   };
+  /** The person can add, change or remove the event's call here. */
+  const conferenceEditable = () =>
+    !fieldIsReadOnly('conference') &&
+    (conferenceLocked() ||
+      availableCalendarCalls(
+        macroCallsEnabled(),
+        capabilities()?.conferenceProvider
+      ).length > 0);
+  // With nothing to add, the row shows only a call the event already has.
+  const showsConference = () =>
+    conferenceEditable() || state().conference !== 'none';
   // Outlook refuses to remove the meeting from an existing event, so once the
   // person turns it off only a replacement saves the draft.
   const conferenceRemovalPending = () =>
@@ -81,6 +102,13 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
   const timeZoneRangeInvalid = () =>
     controller.canSave() && !preparedSubmission();
   const canSave = () => controller.canSave() && !timeZoneRangeInvalid();
+  // A time a daylight-saving change skips names no single control.
+  const rangeErrorField = () =>
+    eventRangeErrorField(
+      state(),
+      controller.dateRangeIssue() !== undefined &&
+        controller.dateRangeIssue() !== 'skipped-zone-time'
+    );
   const metadataIsDisabled = () => {
     if (formIsDisabled() || detailsLocked()) return true;
     return fieldIsReadOnly('title');
@@ -165,6 +193,12 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
   };
   const guests = {
     options: controller.guestOptions,
+    get organizer() {
+      return options.organizer;
+    },
+    get attendees() {
+      return options.attendees;
+    },
     get selected() {
       return controller.selectedGuests();
     },
@@ -240,6 +274,7 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
   };
   const submitWithScope = (scope?: CalendarUpdateScope) => {
     if (formIsDisabled() || !canSave() || conferenceRemovalPending()) return;
+    if (calendarFirstSync()) return;
     if (options.showRecurringEditNotice) {
       if (!scope) {
         setSaveMenuOpen(true);
@@ -278,6 +313,7 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     isDirty,
     canSave,
     timeZoneRangeInvalid,
+    rangeErrorField,
     metadataIsDisabled,
     visibilityIsDisabled,
     timeZoneIsDisabled,
@@ -292,6 +328,8 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     setVisibility,
     resetDetails,
     isEdit,
+    calendarFirstSync,
+    showsCalendarChoice,
     formIsDisabled,
     fieldIsReadOnly,
     fieldIsDisabled,
@@ -300,10 +338,14 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     detailsLocked,
     pastEventWarning,
     capabilities,
+    macroCallsEnabled,
     calendarColor: () =>
       controller.selectedCalendarOption()?.color ??
       DEFAULT_CALENDAR_SOURCE.color,
     conferenceLocked,
+    conferenceEditable,
+    showsConference,
+    existingConference: () => options.existingConference,
     conferenceRemovalPending,
     undoConferenceRemoval,
     isOutOfOffice,

@@ -1,6 +1,10 @@
-import { For, type JSX, Show } from 'solid-js';
+import { t } from '@app/lib/i18n';
+import { Button } from '@ui';
+import { createSignal, createUniqueId, For, type JSX, Show } from 'solid-js';
 import type { RoutineTemplate } from '../core/routine-templates';
-import { StarterTemplateCard } from './routine-template-strip';
+import { CompactRoutineCard } from './compact-routine-card';
+
+const TEMPLATE_PREVIEW_COUNT = 4;
 
 /**
  * Where a new routine starts: describe it for AI to draft, or pick a
@@ -11,24 +15,77 @@ export function RoutineStart(props: {
   describe?: JSX.Element;
   templates: RoutineTemplate[];
   onTemplate(template: RoutineTemplate): void;
+  onBrowseDiscover?: () => void;
 }) {
+  const headingId = createUniqueId();
+  const gridId = createUniqueId();
+  const [expanded, setExpanded] = createSignal(false);
   return (
     <div class="grid min-w-0 gap-5 pb-4">
       {props.describe}
       <Show when={props.templates.length}>
-        <section aria-label="Templates" class="grid min-w-0 gap-2.5">
-          <h2 class="text-sm font-semibold text-ink">Templates</h2>
-          <div class="grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-2.5">
-            <For each={props.templates}>
+        <section aria-labelledby={headingId} class="grid min-w-0 gap-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 id={headingId} class="text-sm font-semibold text-ink">
+              {t('routineSuggestions.templates')}
+            </h2>
+            <Show
+              when={props.onBrowseDiscover}
+              fallback={
+                <Show when={props.templates.length > TEMPLATE_PREVIEW_COUNT}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-expanded={expanded()}
+                    aria-controls={gridId}
+                    onClick={() => setExpanded((current) => !current)}
+                  >
+                    {expanded()
+                      ? t('routineSuggestions.showFewerTemplates')
+                      : t('routineSuggestions.showAllTemplates')}
+                  </Button>
+                </Show>
+              }
+            >
+              {(browse) => (
+                <Button variant="ghost" size="sm" onClick={() => browse()()}>
+                  {t('routinesList.browseDiscover')}
+                </Button>
+              )}
+            </Show>
+          </div>
+          <ul
+            id={gridId}
+            class="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-2.5"
+          >
+            <For
+              each={
+                expanded()
+                  ? props.templates
+                  : props.templates.slice(0, TEMPLATE_PREVIEW_COUNT)
+              }
+            >
               {(template) => (
-                <StarterTemplateCard
-                  on="dialog"
-                  template={template}
-                  onUse={() => props.onTemplate(template)}
-                />
+                <CompactRoutineCard
+                  placement="dialog"
+                  title={template.title}
+                  surface={template.surfaces[0] ?? 'agents'}
+                  summary={template.description}
+                >
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    aria-label={t('routineSuggestions.useTemplateName', {
+                      name: template.title,
+                    })}
+                    onClick={() => props.onTemplate(template)}
+                  >
+                    {t('routineSuggestions.useTemplate')}
+                  </Button>
+                </CompactRoutineCard>
               )}
             </For>
-          </div>
+          </ul>
         </section>
       </Show>
     </div>

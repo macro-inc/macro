@@ -3,12 +3,17 @@ import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-
 import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { Spinner } from '@ui';
+import type { Accessor } from 'solid-js';
 import { type JSX, Show } from 'solid-js';
 import type { EventEditorInitialValues } from './components/composer/event-form-model';
 import { ComposerRoot } from './components/composer/parts/ComposerRoot';
 import type { CreatedCalendarEvent } from './core/composer';
+import type { ComposerInitialMetadata } from './core/composer-metadata';
+import type { CalendarComposerPreview } from './core/composer-preview';
+import type { ComposerRecovery } from './core/composer-session';
 import type { CalendarEvent } from './types';
 import { CalendarDesktopPlacement } from './views/composer/CalendarDesktopPlacement';
+import type { PlanTaskSlot } from './views/composer/ComposerTaskTab';
 import { createStandaloneComposerSetup } from './views/composer/create-standalone-composer-setup';
 import { PhoneSheetComposer } from './views/composer/mobile/PhoneSheetComposer';
 import {
@@ -19,6 +24,10 @@ import {
 export interface StandaloneComposerProps {
   event?: CalendarEvent;
   initialValues?: EventEditorInitialValues;
+  initialMetadata?: ComposerInitialMetadata;
+  initialError?: string;
+  onCreateFailed?: (recovery: ComposerRecovery) => void;
+  useConferencePreference?: boolean;
   suggestedValues?: Promise<Partial<EventEditorInitialValues>>;
   initialDrawerHeight?: number;
   pinned?: boolean;
@@ -26,9 +35,14 @@ export interface StandaloneComposerProps {
   onHeaderPointerDown?: JSX.EventHandler<HTMLDivElement, PointerEvent>;
   onCalendarChange?: (calendarId: string, color: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
+  onPreviewReady?: (
+    preview: Accessor<CalendarComposerPreview | undefined> | undefined
+  ) => void;
   onCreated?: (created: CreatedCalendarEvent) => void;
   onSaved?: () => void;
   onClose: () => void;
+  /** A new event's popover also offers a Task tab that plans the slot. */
+  planTask?: PlanTaskSlot;
 }
 
 /** One data owner beneath the readiness gate; layouts only compose its model. */
@@ -84,6 +98,11 @@ export function CalendarComposerEditor(props: StandaloneComposerProps) {
               saveError={setup.saveError()}
               resolveAppLink={resolveAppLink}
               footerLeading={footerLeading()}
+              planTask={props.event ? undefined : props.planTask}
+              onPlanned={() => {
+                props.onSaved?.();
+                props.onClose();
+              }}
             >
               {extras()}
             </CalendarDesktopPlacement>

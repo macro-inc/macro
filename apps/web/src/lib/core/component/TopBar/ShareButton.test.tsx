@@ -69,6 +69,7 @@ const mocks = vi.hoisted(() => ({
   sendToUsers: vi.fn(),
   graphqlShare: vi.fn(),
   mobile: false,
+  touch: false,
   hasTeam: false,
   getAgentPermissions: vi.fn(),
   updateAgentPermissions: vi.fn(),
@@ -174,6 +175,9 @@ vi.mock('@core/hotkey/hotkeys', () => ({
   useHotkeyDOMScope: () => [vi.fn(), 'share-scope'],
 }));
 vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => mocks.mobile }));
+vi.mock('@core/mobile/isTouchDevice', () => ({
+  isTouchDevice: () => mocks.touch,
+}));
 vi.mock('@core/util/channels', () => ({ useSendMessageToPeople: () => mocks }));
 vi.mock('@service-storage/client', () => ({
   dssFetch: mocks.dssFetch,
@@ -275,6 +279,10 @@ vi.mock('@service-cognition/client', () => ({
   },
 }));
 vi.mock('@queries/call/call', () => ({
+  isCallTeamShareable: (record: {
+    channelId?: string | null;
+    source?: unknown;
+  }) => record.channelId != null || record.source != null,
   fetchCallSharePermission: (...args: unknown[]) =>
     mocks.fetchCallSharePermission(...args),
   updateCallTeamShare: (...args: unknown[]) =>
@@ -348,16 +356,25 @@ vi.mock('@ui', async () => {
   const Button = (props: {
     children?: JSX.Element;
     disabled?: boolean;
-    tooltip?: string;
+    tooltip?: string | { content: JSX.Element };
     'aria-label'?: string;
     onClick?: () => void;
   }) => (
     <button
       disabled={props.disabled}
       onClick={props.onClick}
-      aria-label={props['aria-label'] ?? props.tooltip}
+      aria-label={
+        props['aria-label'] ??
+        (typeof props.tooltip === 'string' ? props.tooltip : undefined)
+      }
     >
       {props.children}
+      {/* Rich tooltip content, readable by tests but not part of the name. */}
+      {typeof props.tooltip === 'object' && (
+        <span hidden data-tooltip>
+          {props.tooltip.content}
+        </span>
+      )}
     </button>
   );
   return {
@@ -435,8 +452,19 @@ beforeEach(() => {
   );
   mocks.blockEditPermissionEnabled = true;
   mocks.mobile = false;
+  mocks.touch = false;
   mocks.hasTeam = false;
   mocks.graphqlShare.mockResolvedValue(ok(undefined));
+  mocks.fetchCallSharePermission.mockResolvedValue(
+    ok({
+      id: 'perm-call',
+      owner: ME,
+      linkShare: null,
+      linkShareAccessLevel: null,
+      teamShareAccessLevel: null,
+      channelSharePermissions: [],
+    })
+  );
   mocks.callRecordShared = true;
   mocks.callRecordChannelId = 'channel-1';
   mocks.callRecordQuerySuccess = true;
@@ -792,6 +820,24 @@ describe('agent session sharing', () => {
     );
   });
 
+  it('blocks sharing, copy, and permission warmup while disabled', () => {
+    mocks.inBlock = false;
+    const open = vi.fn();
+    render(() => (
+      <ShareTrigger onClick={open} id="disabled-item" blockType="md" disabled />
+    ));
+    const share = screen.getByRole('button', { name: 'Share' });
+    const copy = screen.getByRole('button', { name: 'Copy Share Link' });
+    expect(share).toHaveProperty('disabled', true);
+    expect(copy).toHaveProperty('disabled', true);
+    fireEvent.focusIn(share);
+    fireEvent.pointerEnter(share.parentElement!);
+    fireEvent.click(share);
+    fireEvent.click(copy);
+    expect(open).not.toHaveBeenCalled();
+    expect(mocks.copyLink).not.toHaveBeenCalled();
+    expect(mocks.getDocumentPermissions).not.toHaveBeenCalled();
+  });
   it('uses explicit identity outside a block', () => {
     mocks.inBlock = false;
     render(() => (
@@ -1118,7 +1164,7 @@ describe('call team sharing', () => {
     mocks.hasTeam = true;
     mountCallShare();
 
-    expect(screen.getByText('Team access')).toBeTruthy();
+    expect(await screen.findByText('Team access')).toBeTruthy();
     expect(
       screen.getByText("Share this call directly with the owner's team.")
     ).toBeTruthy();
@@ -1148,7 +1194,7 @@ describe('call team sharing', () => {
     mountCallShare();
 
     fireEvent.click(
-      screen.getByRole('button', { name: 'Set Team access level NONE' })
+      await screen.findByRole('button', { name: 'Set Team access level NONE' })
     );
 
     await vi.waitFor(() =>
@@ -1160,15 +1206,15 @@ describe('call team sharing', () => {
     );
   });
 
-  it('shows team access from the call record cache after the checkbox writes it', () => {
+  it('shows team access from the call record cache after the checkbox writes it', async () => {
     mocks.hasTeam = true;
     mocks.callRecordShared = false;
     mountCallShare();
 
     expect(
-      screen
-        .getByRole('group', { name: 'Team access level' })
-        .getAttribute('data-value')
+      (
+        await screen.findByRole('group', { name: 'Team access level' })
+      ).getAttribute('data-value')
     ).toBe('NONE');
   });
 
@@ -1193,7 +1239,7 @@ describe('call team sharing', () => {
         await screen.findByRole('group', { name: 'Team access level' })
       ).getAttribute('data-value')
     ).toBe('view');
-    expect(mocks.fetchCallSharePermission).not.toHaveBeenCalled();
+    expect(mocks.fetchCallSharePermission).toHaveBeenCalledWith('call-1');
   });
 });
 
@@ -1607,6 +1653,34 @@ describe('native project sharing', () => {
     expect(mocks.copyLink).toHaveBeenCalledWith(
       'https://macro.com/app/initiative/initiative-1'
     );
+  });
+
+  it('explains what sending the link does in the copy tooltip on desktop only', () => {
+    mocks.inBlock = false;
+    const tooltip = () =>
+      screen
+        .getByRole('button', { name: 'Copy Share Link' })
+        .querySelector('[data-tooltip]')?.textContent;
+    const view = render(() => (
+      <ShareTrigger onClick={vi.fn()} id="task-1" blockType="task" />
+    ));
+    expect(tooltip()).toContain(
+      'Sending this link in a Macro message will automatically update permissions'
+    );
+    view.unmount();
+
+    // A restricted item's link grants no access, so it makes no such promise.
+    const chat = render(() => (
+      <ShareTrigger onClick={vi.fn()} id="chat-1" blockType="external_chat" />
+    ));
+    expect(tooltip() ?? '').not.toContain('Sending this link');
+    chat.unmount();
+
+    mocks.touch = true;
+    render(() => (
+      <ShareTrigger onClick={vi.fn()} id="task-1" blockType="task" />
+    ));
+    expect(tooltip() ?? '').not.toContain('Sending this link');
   });
 });
 

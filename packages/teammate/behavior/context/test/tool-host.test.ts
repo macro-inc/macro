@@ -77,8 +77,7 @@ test('an aborted command is killed with everything it started', async () => {
     // A kill is delivered at once but takes effect when the kernel gets to
     // it: give the processes a moment to die.
     const deadline = Date.now() + 2_000;
-    while (started.some(alive) && Date.now() < deadline)
-      await Bun.sleep(20);
+    while (started.some(alive) && Date.now() < deadline) await Bun.sleep(20);
     expect(started.some(alive)).toBe(false);
   } finally {
     await host.close();

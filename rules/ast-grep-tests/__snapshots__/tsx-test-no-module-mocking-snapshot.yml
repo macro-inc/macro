@@ -1,0 +1,30 @@
+id: tsx-test-no-module-mocking
+snapshots:
+  ? |
+    jest.mock('./hook', () => ({ useHook: () => null }));
+  : labels:
+    - source: 'jest.mock(''./hook'', () => ({ useHook: () => null }))'
+      style: primary
+      start: 0
+      end: 52
+  ? |
+    jest.unstable_mockModule('./service', () => ({ run: () => null }));
+  : labels:
+    - source: 'jest.unstable_mockModule(''./service'', () => ({ run: () => null }))'
+      style: primary
+      start: 0
+      end: 66
+  ? |
+    vi.doMock('./child-view', () => ({ ChildView: () => null }));
+  : labels:
+    - source: 'vi.doMock(''./child-view'', () => ({ ChildView: () => null }))'
+      style: primary
+      start: 0
+      end: 60
+  ? |
+    vi.mock('@components/app/sidebar', () => ({ Sidebar: () => null }));
+  : labels:
+    - source: 'vi.mock(''@components/app/sidebar'', () => ({ Sidebar: () => null }))'
+      style: primary
+      start: 0
+      end: 67

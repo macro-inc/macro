@@ -19,6 +19,8 @@ export const settings = {
   /** The owner of the area's state: when each pending migration was raised and asked about. */
   owner: 'migrations',
   notes: 'pending.json',
+  /** What the owner is yet to be told, under the area's run state: answers the agent made itself (`tell.ts`). */
+  outbox: 'tell-owner.jsonl',
   /** The stream the area logs what went wrong to. */
   log: 'migrations',
   /** The standing schedule that looks for pending migrations once a day. */
@@ -31,6 +33,8 @@ export const limits = {
   runTimeout: 2 * 60_000,
   /** How long applying or declining waits for the git lock. */
   lockWait: 60_000,
+  /** How long after the last answer made outside a migrations wake its owner DM goes. */
+  tellAfter: 60_000,
 } as const;
 
 /** How long before the owner is asked about a pending migration again. */

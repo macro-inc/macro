@@ -72,7 +72,11 @@ it('proxies real HTTP and WebSocket requests through Vite without rewriting path
     });
     expect(response.headers.get('set-cookie')).toContain('proxy-test=ok');
     // Use Node HTTP: fetch does not reliably preserve an explicit Host header.
-    for (const host of ['wolf-macro-google', 'arbitrary-host.example']) {
+    for (const host of [
+      'wolf-macro-google',
+      'devbox.example-tailnet.ts.net',
+      'arbitrary-host.example',
+    ]) {
       const request = (path: string) =>
         new Promise<{ status: number | undefined; body: string }>(
           (resolve, reject) => {

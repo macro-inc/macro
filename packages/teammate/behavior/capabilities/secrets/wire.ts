@@ -110,8 +110,12 @@ export const AgentEditableMetadata = z.strictObject({
 });
 export type AgentEditableMetadata = z.infer<typeof AgentEditableMetadata>;
 
-/** The one purpose v1 has: the value goes to the clipboard. */
+/** Why a value is disclosed: to the clipboard, the usual one. */
 export const purpose = 'copy';
+
+/** The other purpose: one request header the agent's own process sends to an MCP server it added. */
+export const headerPurpose = 'request_header';
+export type Purpose = typeof purpose | typeof headerPurpose;
 
 // The vault's answers.
 
@@ -201,6 +205,32 @@ export const AccessRequestState = z.object({
 });
 export type AccessRequestState = z.infer<typeof AccessRequestState>;
 
+/** What a person is asked for in a request card. */
+export const CredentialNeed = z.enum(['login', 'card', 'code', 'api_key']);
+export type CredentialNeed = z.infer<typeof CredentialNeed>;
+
+/**
+ * A request card's state (`/credential-requests`): open, answered with an
+ * item (its handle only, never a value), waiting on the item's reviewers,
+ * declined or expired.
+ */
+export const CredentialRequestState = z.object({
+  requestId: z.string(),
+  status: z.enum(['open', 'answered', 'pending_review', 'declined', 'expired']),
+  item: z
+    .object({
+      teamId: z.string(),
+      itemId: z.string(),
+      kind: ItemKind,
+      version: z.number().int(),
+    })
+    .nullable()
+    // Left out while unanswered.
+    .default(null),
+  expiresAt: z.string(),
+});
+export type CredentialRequestState = z.infer<typeof CredentialRequestState>;
+
 /** Every code the vault refuses an agent with: exactly the SDK's, which the type checks both ways. */
 export const ErrorCode = z.enum({
   unauthorized: 'unauthorized',
@@ -219,6 +249,9 @@ export const ErrorCode = z.enum({
   vault_busy: 'vault_busy',
   vault_unavailable: 'vault_unavailable',
   vault_not_provisioned: 'vault_not_provisioned',
+  vault_setting_up: 'vault_setting_up',
+  vault_setup_failed: 'vault_setup_failed',
+  vault_needs_recovery: 'vault_needs_recovery',
 } as const satisfies { readonly [Code in VaultRefusalCode]: Code });
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

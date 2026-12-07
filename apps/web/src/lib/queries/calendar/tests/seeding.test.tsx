@@ -194,7 +194,7 @@ describe('a seeded viewport', () => {
     }
   });
 
-  it("seeds no failed write's restored answer over a newer one the other transport fetched", async () => {
+  it('keeps the answers both transports fetched while a failed write was out, and seeds the newer', async () => {
     vi.useFakeTimers();
     const ready = makeHost();
     cacheHost = () => ready.host;
@@ -246,14 +246,14 @@ describe('a seeded viewport', () => {
       });
       refused.resolve(err([{ code: 'HTTP_ERROR', message: 'refused' }]));
       await expect(removal).rejects.toThrow();
-      // The rollback puts the server key's older answer back.
-      expect(client.getQueryData(keys.queryKey)).toEqual(initialData);
+      // The rollback keeps what the server key fetched while it was out.
+      expect(client.getQueryData(keys.queryKey)).toEqual(updatedData);
 
       const query = renderHook(() =>
         useCalendarOccurrencesQuery(() => ({ userId: 'user-1', range }))
       );
       await vi.advanceTimersByTimeAsync(1);
-      expect(query.data?.items[0]?.event.title).toBe('Intermediate');
+      expect(query.data?.items[0]?.event.title).toBe('Updated');
     } finally {
       closeWriter?.();
       ready.finish();

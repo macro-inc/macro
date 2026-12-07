@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { doneSuggestion, replySuggestion } from '../tests/fixtures';
-import { draftOrigin, waitingFor } from './suggestion';
+import {
+  type DraftChangeEffect,
+  draftChangeEffect,
+  draftOrigin,
+  waitingFor,
+} from './suggestion';
 
 describe('waitingFor', () => {
   const now = new Date('2026-11-09T09:30:00Z');
@@ -41,6 +46,7 @@ describe('draftOrigin', () => {
 
   it('finds the suggestion that wrote a draft and leaves its thread out of the sources', () => {
     expect(draftOrigin(feed, 'draft-1')).toEqual({
+      suggestion: { id: 'suggestion-reply', status: 'done' },
       thread: { entityType: 'email_thread', entityId: 'thread-1' },
       sources: [{ entityType: 'document', entityId: 'document-9' }],
     });
@@ -48,5 +54,75 @@ describe('draftOrigin', () => {
 
   it('has nothing to say about a draft no suggestion wrote', () => {
     expect(draftOrigin(feed, 'draft-2')).toBeUndefined();
+  });
+});
+
+describe('draftChangeEffect', () => {
+  const drafted = {
+    ...replySuggestion,
+    draft: {
+      entityType: 'email_thread',
+      entityId: 'thread-1',
+      partId: 'draft-1',
+    },
+  };
+  const feed = {
+    suggestions: [doneSuggestion, drafted],
+    counts: { open: 1, running: 0, failed: 0, done: 1 },
+    topics: [],
+  };
+  const dropped = (
+    read: 'now' | 'not-yet' | 'until-answered'
+  ): DraftChangeEffect => ({
+    kind: 'drop',
+    feed: { ...feed, suggestions: [doneSuggestion, replySuggestion] },
+    read,
+    suggestionId: 'suggestion-reply',
+  });
+
+  it('drops a deleted draft from its card and reads the feed', () => {
+    expect(
+      draftChangeEffect(feed, { draftId: 'draft-1', deleted: true })
+    ).toEqual(dropped('now'));
+  });
+
+  it('drops a queued delete without a read, which would still find the draft', () => {
+    expect(
+      draftChangeEffect(feed, {
+        draftId: 'draft-1',
+        deleted: true,
+        queued: true,
+      })
+    ).toEqual(dropped('not-yet'));
+  });
+
+  it('drops a sent draft and follows its suggestion until it closes', () => {
+    expect(draftChangeEffect(feed, { draftId: 'draft-1', sent: true })).toEqual(
+      dropped('until-answered')
+    );
+  });
+
+  it('leaves a scheduled or unscheduled draft on its card', () => {
+    expect(draftChangeEffect(feed, { draftId: 'draft-1' })).toEqual({
+      kind: 'none',
+    });
+  });
+
+  it('ignores a draft no card links', () => {
+    for (const change of [
+      { draftId: 'draft-2', deleted: true },
+      { draftId: 'draft-2', sent: true },
+      { draftId: 'draft-2', restoration: { originalDraftId: 'draft-3' } },
+    ])
+      expect(draftChangeEffect(feed, change)).toEqual({ kind: 'none' });
+  });
+
+  it('reads the feed when an Undo of a send restores a draft a card links', () => {
+    expect(
+      draftChangeEffect(feed, {
+        draftId: 'draft-2',
+        restoration: { originalDraftId: 'draft-1' },
+      })
+    ).toEqual({ kind: 'read' });
   });
 });

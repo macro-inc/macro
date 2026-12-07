@@ -246,7 +246,7 @@ function computerOfferQueryOptions(enabled: boolean) {
 }
 
 /**
- * The computer the team can buy, with its price and availability. The
+ * The computer the team can get, with its specs and availability. The
  * Runtimes row and the Agents entry run it as soon as they show the offer,
  * so the purchase dialog opens with it already loaded.
  */
@@ -327,40 +327,12 @@ export function useSetComputerPowerMutation() {
   }));
 }
 
-export function useCancelComputerMutation() {
-  return useMutation(() => ({
-    gcTime: 0,
-    mutationFn: (computerId: string) =>
-      throwOnErr(() => computersClient.cancel(computerId)),
-    onSuccess: storeComputer,
-  }));
-}
-
-export function useUndoCancelComputerMutation() {
-  return useMutation(() => ({
-    gcTime: 0,
-    mutationFn: (computerId: string) =>
-      throwOnErr(() => computersClient.undoCancel(computerId)),
-    onSuccess: storeComputer,
-  }));
-}
-
-/** Sets a failed computer up again; billing is untouched. */
+/** Sets a failed computer up again. */
 export function useRetryComputerMutation() {
   return useMutation(() => ({
     gcTime: 0,
     mutationFn: (computerId: string) =>
       throwOnErr(() => computersClient.retry(computerId)),
-    onSuccess: storeComputer,
-  }));
-}
-
-/** Bills a released computer again while its disk is still retained. */
-export function useRestoreComputerMutation() {
-  return useMutation(() => ({
-    gcTime: 0,
-    mutationFn: (computerId: string) =>
-      throwOnErr(() => computersClient.restore(computerId)),
     onSuccess: storeComputer,
   }));
 }

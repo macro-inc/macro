@@ -6,6 +6,7 @@ import {
 import { type CategoryFilter, CommandState } from '@app/features/command';
 import {
   createMenuOpen,
+  openCreateMenuFromShortcut,
   setCreateMenuOpen,
   useCreateCommands,
 } from '@app/features/command/Launcher';
@@ -63,6 +64,7 @@ import {
 } from '@theme/utils/themeUtils';
 import { ResultAsync } from 'neverthrow';
 import { type Component, onCleanup, Show } from 'solid-js';
+import { defaultPageContent } from './sidebar-next/default-page';
 import { useSplitLayout } from './split-layout/layout';
 
 // `keyword` is the English name, kept as a search term in every language;
@@ -249,14 +251,17 @@ export default function GlobalShortcuts() {
     hotkey: 'c',
     scopeId: 'global',
     description: () => t('commands.create'),
-    keyDownHandler: () => {
+    keyDownHandler: (event) => {
       const willOpen = !createMenuOpen();
 
       if (willOpen) {
         analytics.track('create_menu_open', { from: 'global_hotkey' });
+        // Only a real key press starts a chord; the command menu passes none.
+        if (event) openCreateMenuFromShortcut();
+        else setCreateMenuOpen(true);
+      } else {
+        setCreateMenuOpen(false);
       }
-
-      setCreateMenuOpen((prev) => !prev);
       return true;
     },
     displayPriority: 10,
@@ -366,19 +371,16 @@ export default function GlobalShortcuts() {
 
   const { openWithSplit } = useSplitLayout();
 
-  /** Opens Home splitting the active split toward `side`. */
+  /** Opens the default page splitting the active split toward `side`. */
   const splitActive = (side: 'right' | 'below') => {
     const active = globalSplitManager()?.activeSplitId();
     analytics.track('split_created', { from: 'global_hotkey', side });
-    openWithSplit(
-      { type: 'component', id: 'home' },
-      {
-        referredFrom: 'hotkey',
-        allowDuplicate: true,
-        preferNewSplit: true,
-        beside: active && { split: active, side },
-      }
-    );
+    openWithSplit(defaultPageContent(), {
+      referredFrom: 'hotkey',
+      allowDuplicate: true,
+      preferNewSplit: true,
+      beside: active && { split: active, side },
+    });
     return true;
   };
   const createNewSplit = () => splitActive('right');
@@ -457,6 +459,7 @@ export default function GlobalShortcuts() {
     scopeId: 'global',
     description: () => t('commands.logout'),
     icon: LogoutIcon,
+    keywords: ['sign out', 'log out', 'sign off', 'log off'],
     keyDownHandler: () => {
       logout().catch((error) => {
         Telemetry.error(error, { surface: 'logout' });
@@ -633,7 +636,7 @@ export default function GlobalShortcuts() {
     description: () => t('commands.uploadFiles'),
     icon: () => <Upload class="size-4" />,
     keyDownHandler: () => {
-      openFilePicker({ multiple: true }, async (files) => {
+      openFilePicker({ multiple: true, nativeUpload: true }, async (files) => {
         await handleFileUpload(files, false);
       });
       return true;
