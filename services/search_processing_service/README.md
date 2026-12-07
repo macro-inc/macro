@@ -261,6 +261,12 @@ and job status through `search_processing_rpc`. Both methods require the
 UUIDs and returns a receipt for polling. HTTP operators share the same job
 registry and can use the broader filters and progress fields below.
 
+For each deployed environment, issue and sync the search processing and import
+worker leaves before deploying the listener. Once the running search processing
+image listens on 8446, enable `search-processing-service:register_rpc_targets`
+in the search processing stack. Verify healthy private targets and an
+authenticated call before deploying the import worker's gRPC client.
+
 ## Backfill HTTP Routes
 
 Every search-indexed entity has a POST endpoint on sps's internal surface. They return `202 Accepted` with `{"job_id": "..."}`, share internal-auth via the `x-internal-auth-key` header, and accept a per-entity JSON filter in the request body. Poll `GET /internal/backfill/{job_id}` for status and the `enqueued` progress count; a resumable backfill also reports its `cursor` and update counts. SQS can take a batch and refuse some of its entries; the backfill sends those again, twice at most (never an entry SQS blames on the request), and counts the ones it still refuses as `not_queued`, in messages, not source rows (one email message carries several threads). A job with any is `failed`, cancelled or not, so `completed` means every message reached the search event queue; the warning names up to 10 of the refused ids, so rerun them or the same scope.

@@ -52,7 +52,9 @@ const registerRpcTargets = config.getBoolean('register_rpc_targets') ?? false;
 const rpcCallerSecurityGroupId = registerRpcTargets
   ? cloudStorageStack.requireOutput('slackImportWorkerSgId').apply((id) => {
       if (typeof id !== 'string' || id.length === 0) {
-        throw new Error('Deploy the Slack import worker before registering RPC targets');
+        throw new Error(
+          'Deploy the Slack import worker before registering RPC targets'
+        );
       }
       return id;
     })
