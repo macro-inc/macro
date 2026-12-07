@@ -6,10 +6,6 @@ area: "agents"
 crates:
   - "web"
 paths:
-  - "apps/web/src/features/block-agent/browser-test/README.md"
-  - "apps/web/src/features/block-agent/browser-test/cursor-task.browser.e2e.ts"
-  - "apps/web/src/features/block-agent/browser-test/cursor-task.html"
-  - "apps/web/src/features/block-agent/browser-test/cursor-task.tsx"
   - "apps/web/src/features/block-agent/component/AgentMessage.tsx"
   - "apps/web/src/features/block-agent/state/notification-message.test.ts"
   - "apps/web/src/features/block-agent/state/notification-message.ts"
@@ -57,8 +53,6 @@ from a run Cursor started after a subagent finished.
 `state/notification-message.test.ts` covers the report, failed, stopped and
 other-kind tasks, tags quoted in a task's output, report-shaped prompts a
 person sent, and look-alikes that stay prompts.
-`browser-test/cursor-task.browser.e2e.ts` checks on desktop and phone widths
-that the report renders as one task row and no prompt bubble.
 
 ## Prior art
 

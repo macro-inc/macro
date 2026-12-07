@@ -25,10 +25,17 @@ match before acting on missing query parameters.
 - Forward calendar composer preview, failure recovery, and generated-default provenance
   through the split registry; never persist transient callbacks.
 
+## Swipe rows
+
+Give `SwipableRow`'s surface `min-height: 0` only from the start of a fold
+until the row has unfolded again. WebKit keeps a zero-minimum grid item at its
+old height when the row narrows, and the row then clips its rewrapped content.
+
 ## Checks
 
 From `apps/web`, run `bun run test src/components/app src/components/drag-drop`
-and `bun run type-check`.
+and `bun run type-check`. In the running app, rotate a phone viewport with
+swipe rows open to verify text reflows without clipping.
 
 ## Guides
 

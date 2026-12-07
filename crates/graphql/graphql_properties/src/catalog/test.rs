@@ -47,6 +47,16 @@ fn catalog_task_errors_preserve_completion_and_retryable_contention_codes() {
         extensions.get("retryable"),
         Some(&async_graphql::Value::from(true))
     );
+    let unsupported = catalog_error(PropertiesErr::DependencyOptionDeltaUnsupported);
+    assert_eq!(
+        unsupported
+            .extensions
+            .as_ref()
+            .and_then(|extensions| extensions.get("code")),
+        Some(&async_graphql::Value::from(
+            "DEPENDENCY_OPTION_DELTA_UNSUPPORTED"
+        ))
+    );
 }
 
 /// What the fake writer was asked to do, with requests as JSON.
