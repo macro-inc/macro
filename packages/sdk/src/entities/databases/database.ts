@@ -24,8 +24,8 @@ import type {
   TakenId,
   UpdateSharePermissionRequestV2,
 } from '../../../generated/storage/types.gen';
-import { MacroApiError, MacroError, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
+import { MacroApiError, MacroError, unwrap } from '../../utils/unwrap';
 import type { Channel } from '../channels/channel';
 import { shareWithChannel } from '../channels/share';
 import { MacroEntity } from '../entity';
@@ -984,6 +984,10 @@ export class Database extends MacroEntity<DatabaseDetail> {
   /**
    * Add a column to one of the database's tables, under an id minted here,
    * either creating a property definition for it or binding an existing one.
+   * Changes to one table's columns conflict when they run at the same time:
+   * add several in one {@link Database.applyOps} batch, or one after another,
+   * never with `Promise.all`, which fails with a 409 once the table moves
+   * under the others.
    *
    * @write
    */

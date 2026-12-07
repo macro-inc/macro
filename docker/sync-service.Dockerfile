@@ -38,10 +38,10 @@ WORKDIR /app
 COPY . .
 
 # Install the sync service's JavaScript build dependencies.
-RUN cd services/sync-service && npm ci
+RUN cd services/sync_service && npm ci
 
 # Copy bebop schema and generate typescript bindings
-RUN cd services/sync-service/bebop && npx bebopc build
+RUN cd services/sync_service/bebop && npx bebopc build
 
 # Build the actual application. The workspace context changes whenever a
 # dependent Rust crate changes; preserve Cargo's target cache across those
@@ -82,7 +82,7 @@ fetch "$tools/esbuild-$esbuild-0.28.0" bin/esbuild \
   "https://registry.npmjs.org/@esbuild/$esbuild/-/$esbuild-0.28.0.tgz"
 fetch "$tools/wasm-bindgen-$arch-unknown-linux-musl-$bindgen" wasm-bindgen \
   "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$bindgen/wasm-bindgen-$bindgen-$arch-unknown-linux-musl.tar.gz"
-cd services/sync-service
+cd services/sync_service
 worker-build --profile sync-service-release
 EOF
 
@@ -93,12 +93,12 @@ FROM node:22-bookworm-slim
 
 WORKDIR /app
 
-COPY services/sync-service/package.json services/sync-service/package-lock.json ./
+COPY services/sync_service/package.json services/sync_service/package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-COPY services/sync-service/wrangler.docker.toml ./
-COPY services/sync-service/database/ database/
-COPY --from=builder /app/services/sync-service/build build/
+COPY services/sync_service/wrangler.docker.toml ./
+COPY services/sync_service/database/ database/
+COPY --from=builder /app/services/sync_service/build build/
 
 EXPOSE 8787
 

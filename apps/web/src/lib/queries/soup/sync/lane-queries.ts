@@ -15,7 +15,7 @@ import {
   SoupMailBackfillDocument,
   SoupSyncIdsDocument,
 } from '@service-storage/graphql/generated/graphql';
-import { graphqlSoupTransportDocument } from '@service-storage/graphql-soup';
+import { graphqlSoupTransportDocument } from '@service-storage/graphql-soup-transport';
 import {
   type DocumentNode,
   Kind,

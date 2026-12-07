@@ -203,43 +203,64 @@ fn desktop_release_uses_larger_isolated_runners() {
     assert!(yaml.contains("nscloud-cache-tag-macro-desktop-macos"));
 }
 
-#[test]
-fn installers_publish_without_waiting_on_updater_signing() {
-    let yaml = rendered_yaml();
-    let installers = yaml
-        .find("  publish-installers:")
-        .expect("installer publish job");
-    let updates = yaml
-        .find("  publish-release:")
-        .expect("updater publish job");
+/// Each platform's installer job, the build it waits for, and its artifact.
+const INSTALLER_JOBS: [(&str, &str, &str); 4] = [
+    ("publish-linux", "build-appimage", "macro-appimage"),
+    ("publish-macos", "build-dmg", "macro-dmg"),
+    (
+        "publish-macos-x86_64",
+        "build-dmg-x86_64",
+        "macro-dmg-x86_64",
+    ),
+    ("publish-windows", "launch-windows", "macro-windows"),
+];
 
-    // Both builds gate the installer upload, and nothing else does: a Doppler,
-    // Apple, or update-feed failure must still leave a downloadable release.
-    let installer_job = &yaml[installers..updates];
+#[test]
+fn each_installer_publishes_as_soon_as_its_own_build_succeeds() {
+    let yaml = rendered_yaml();
+    for (job, build, artifact) in INSTALLER_JOBS {
+        let installer = job_yaml(&yaml, job);
+        assert!(installer.contains(&format!("- {build}\n")), "{installer}");
+        // No other platform's build, and no updater signing or QA: a Doppler,
+        // Apple, update-feed or other platform's failure must still leave
+        // this download on the release.
+        for (_, other, _) in INSTALLER_JOBS {
+            if other != build {
+                assert!(!installer.contains(&format!("- {other}\n")), "{installer}");
+            }
+        }
+        assert!(
+            !installer.contains("sign_desktop_updates")
+                && !installer.contains("DOPPLER_TOKEN")
+                && !installer.contains("qa-macos"),
+            "{installer}"
+        );
+        // Its own artifact by name: the release gets every file downloaded.
+        assert!(
+            installer.contains(&format!(
+                "pattern: {artifact}-${{{{ steps.metadata.outputs.safe_tag }}}}\n"
+            )),
+            "{installer}"
+        );
+        // The default success() skips it when its build failed or was skipped.
+        assert!(!installer.contains("cancelled()"), "{installer}");
+    }
+    let windows = job_yaml(&yaml, "publish-windows");
     assert!(
-        installer_job.contains("- build-appimage"),
-        "{installer_job}"
-    );
-    assert!(installer_job.contains("- build-dmg"), "{installer_job}");
-    assert!(
-        !installer_job.contains("sign_desktop_updates") && !installer_job.contains("DOPPLER_TOKEN"),
-        "installer publication must not depend on updater signing:\n{installer_job}"
+        windows.contains("if: needs.build-windows.outputs.publish == 'true'"),
+        "{windows}"
     );
 }
 
 #[test]
-fn updater_publish_follows_the_installers() {
+fn updater_publish_follows_every_installer() {
     let yaml = rendered_yaml();
-    let updates = yaml
-        .find("  publish-release:")
-        .expect("updater publish job");
-    // Serialized behind the installer upload so the two never race to attach
+    let updates = job_yaml(&yaml, "publish-release");
+    // Serialized behind the installer uploads so the two never race to attach
     // the same asset, which `gh release upload` rejects without --clobber.
-    assert!(
-        yaml[updates..].contains("- publish-installers"),
-        "{}",
-        &yaml[updates..]
-    );
+    for (job, _, _) in INSTALLER_JOBS {
+        assert!(updates.contains(&format!("- {job}\n")), "{updates}");
+    }
 }
 
 #[test]
@@ -337,9 +358,12 @@ fn promotion_waits_for_macos_release_qa() {
     let updates = job_yaml(&yaml, "publish-release");
     assert!(updates.contains("- qa-macos"), "{updates}");
 
-    // QA gates the update feed only: the versioned release still gets installers.
-    let installers = job_yaml(&yaml, "publish-installers");
-    assert!(!installers.contains("qa-macos"), "{installers}");
+    // QA gates the Mac apps in the update feed only: the versioned release
+    // still gets their installers, and the other platforms their updates.
+    for (job, _, _) in INSTALLER_JOBS {
+        let installer = job_yaml(&yaml, job);
+        assert!(!installer.contains("qa-macos"), "{installer}");
+    }
 }
 
 #[test]
@@ -373,12 +397,43 @@ fn macos_release_qa_tests_the_signed_dmg() {
 }
 
 #[test]
-fn publish_jobs_download_only_build_artifacts() {
+fn the_feed_takes_each_platform_that_published_and_mac_apps_only_after_qa() {
     let yaml = rendered_yaml();
-    for key in ["publish-installers", "publish-release"] {
-        let job = job_yaml(&yaml, key);
-        assert!(job.contains("pattern: macro-*"), "{job}");
+    let updates = job_yaml(&yaml, "publish-release");
+    assert!(!updates.contains("macro-*"), "{updates}");
+    for (step, condition) in [
+        ("macro-appimage", "needs.publish-linux.result == 'success'"),
+        (
+            "macro-dmg",
+            "needs.publish-macos.result == 'success' && needs.qa-macos.result == 'success'",
+        ),
+        (
+            "macro-dmg-x86_64",
+            "needs.publish-macos-x86_64.result == 'success' && needs.qa-macos.result == 'success'",
+        ),
+        ("macro-windows", "needs.publish-windows.result == 'success'"),
+    ] {
+        assert!(
+            updates.contains(&format!(
+                "- name: Download {step}\n        if: {condition}\n"
+            )) && updates.contains(&format!(
+                "name: {step}-${{{{ steps.metadata.outputs.safe_tag }}}}\n"
+            )),
+            "{step}:\n{updates}"
+        );
     }
+
+    // It runs when any one platform may join the feed, and never when none can.
+    let condition = updates
+        .lines()
+        .find(|line| line.trim_start().starts_with("if:"))
+        .unwrap_or_else(|| panic!("publish-release needs a condition:\n{updates}"));
+    assert!(
+        condition.contains(
+            "'!cancelled() && needs.resolve-ref.result == ''success'' && (needs.publish-linux.result == ''success'' || (needs.publish-macos.result == ''success'' && needs.qa-macos.result == ''success'') || (needs.publish-macos-x86_64.result == ''success'' && needs.qa-macos.result == ''success'') || needs.publish-windows.result == ''success'') && startsWith(needs.resolve-ref.outputs.ref, ''refs/tags/v'')'"
+        ),
+        "{condition}"
+    );
 }
 
 #[test]
@@ -428,38 +483,6 @@ fn intel_dmg_cross_compiles_beside_apple_silicon_on_its_own_cache() {
     );
     assert!(arm.contains("DESKTOP_MACH_O_ARCH: arm64"), "{arm}");
     assert!(!arm.contains("\n    if:"), "{arm}");
-}
-
-#[test]
-fn a_failed_or_skipped_intel_build_still_publishes_the_others() {
-    let yaml = rendered_yaml();
-    let installers = job_yaml(&yaml, "publish-installers");
-    assert!(installers.contains("- build-dmg-x86_64"), "{installers}");
-    let condition = installers
-        .lines()
-        .find(|line| line.trim_start().starts_with("if:"))
-        .unwrap_or_else(|| panic!("publish-installers needs a condition:\n{installers}"));
-    assert!(condition.contains("!cancelled()"), "{condition}");
-    for job in ["resolve-ref", "build-appimage", "build-dmg"] {
-        assert!(
-            condition.contains(&format!("needs.{job}.result == ''success''")),
-            "{condition}"
-        );
-    }
-    assert!(!condition.contains("build-dmg-x86_64"), "{condition}");
-
-    // With no condition of its own, the update feed job would be skipped
-    // whenever the Intel build is, since the default success() reads the chain.
-    let updates = job_yaml(&yaml, "publish-release");
-    assert!(
-        updates.contains("needs.publish-installers.result == ''success''"),
-        "{updates}"
-    );
-    // Its own condition must keep the QA gate the default success() gave it.
-    assert!(
-        updates.contains("needs.qa-macos.result == ''success''"),
-        "{updates}"
-    );
 }
 
 struct IntelDecision {
@@ -597,6 +620,8 @@ fn branch_builds_always_verify_intel_without_reading_the_manifest() {
 
 const FEED_WITHOUT_INTEL: &str = r#"{"version":"2026.1016.0","notes":"Macro v2026.10.16.0","platforms":{"darwin-aarch64":{"url":"a","signature":"sa"},"linux-x86_64":{"url":"l","signature":"sl"}}}"#;
 const FEED_WITH_INTEL: &str = r#"{"version":"2026.1016.0","notes":"Macro v2026.10.16.0","platforms":{"darwin-aarch64":{"url":"a","signature":"sa"},"darwin-x86_64":{"url":"x","signature":"sx"},"linux-x86_64":{"url":"l","signature":"sl"}}}"#;
+const FEED_LINUX_ONLY: &str = r#"{"version":"2026.1016.0","notes":"Macro v2026.10.16.0","platforms":{"linux-x86_64":{"url":"l","signature":"sl"}}}"#;
+const FEED_MAC_ONLY: &str = r#"{"version":"2026.1016.0","notes":"Macro v2026.10.16.0","platforms":{"darwin-aarch64":{"url":"a","signature":"sa"}}}"#;
 const FEED_WITH_CHANGED_ARM: &str = r#"{"version":"2026.1016.0","notes":"Macro v2026.10.16.0","platforms":{"darwin-aarch64":{"url":"a","signature":"other"},"darwin-x86_64":{"url":"x","signature":"sx"},"linux-x86_64":{"url":"l","signature":"sl"}}}"#;
 
 #[test]
@@ -613,24 +638,61 @@ fn a_rerun_intel_build_joins_the_feed_its_version_already_published() {
 }
 
 #[test]
-fn a_same_version_feed_may_only_add_platforms() {
-    for (candidate, current) in [
-        (FEED_WITH_CHANGED_ARM, FEED_WITHOUT_INTEL),
-        (FEED_WITHOUT_INTEL, FEED_WITH_INTEL),
-    ] {
-        let fixture = PublishFixture::new(RELEASE_VERSION).with_feeds(candidate, current);
-        let output = fixture.run();
-        assert!(!output.status.success(), "{output:?}");
-        assert!(
-            String::from_utf8_lossy(&output.stderr).contains("with different content"),
-            "{output:?}"
-        );
-        assert!(
-            !called(&fixture.gh_calls(), "release upload desktop-stable "),
-            "{}",
-            fixture.gh_calls()
-        );
-    }
+fn a_rerun_mac_qa_joins_the_feed_the_other_platforms_published() {
+    // The Mac QA failed, so the version went out for Linux alone; its rerun
+    // downloads the Mac app, and Linux stays as it was promoted.
+    let fixture = PublishFixture::new(RELEASE_VERSION).with_feeds(FEED_MAC_ONLY, FEED_LINUX_ONLY);
+    assert_publish_success(&fixture.run());
+    assert!(
+        called(&fixture.gh_calls(), "release upload desktop-stable "),
+        "{}",
+        fixture.gh_calls()
+    );
+    let uploaded: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(fixture.temp.path().join("release-artifacts/latest.json"))
+            .expect("promoted feed"),
+    )
+    .expect("feed JSON");
+    assert_eq!(
+        uploaded,
+        serde_json::from_str::<serde_json::Value>(FEED_WITHOUT_INTEL).expect("feed JSON")
+    );
+}
+
+#[test]
+fn a_rerun_without_a_listed_platform_keeps_the_promoted_feed() {
+    let fixture =
+        PublishFixture::new(RELEASE_VERSION).with_feeds(FEED_WITHOUT_INTEL, FEED_WITH_INTEL);
+    assert_publish_success(&fixture.run());
+    let calls = fixture.gh_calls();
+    assert!(!called(&calls, "release upload desktop-stable "), "{calls}");
+    assert!(
+        called(&calls, &format!("release edit {RELEASE_TAG} ")),
+        "{calls}"
+    );
+    // The download links step compares this file with the promoted one.
+    assert_eq!(
+        fs::read_to_string(fixture.temp.path().join("release-artifacts/latest.json"))
+            .expect("feed"),
+        format!("{FEED_WITH_INTEL}\n")
+    );
+}
+
+#[test]
+fn a_same_version_feed_may_not_change_a_listed_platform() {
+    let fixture =
+        PublishFixture::new(RELEASE_VERSION).with_feeds(FEED_WITH_CHANGED_ARM, FEED_WITHOUT_INTEL);
+    let output = fixture.run();
+    assert!(!output.status.success(), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("with different content"),
+        "{output:?}"
+    );
+    assert!(
+        !called(&fixture.gh_calls(), "release upload desktop-stable "),
+        "{}",
+        fixture.gh_calls()
+    );
 }
 
 const MAC_LINK: &str = "Macro-macos-arm64.dmg";
@@ -896,55 +958,33 @@ fn download_links_recover_from_a_swap_that_failed_after_the_delete() {
 }
 
 #[test]
-fn download_links_fail_without_the_installer() {
-    let fixture = LinksFixture::new(RELEASE_VERSION);
+fn download_links_leave_a_failed_platform_on_its_previous_installer() {
+    // The Mac app failed QA, so only Linux reached the feed.
+    let fixture = LinksFixture::new(RELEASE_VERSION)
+        .with_asset(1, MAC_LINK, "old dmg")
+        .with_asset(2, LINUX_LINK, "old appimage");
     fs::remove_file(fixture.temp.path().join(format!(
-        "release-artifacts/Macro-{RELEASE_VERSION}-x86_64-linux.AppImage"
+        "release-artifacts/Macro-{RELEASE_VERSION}-aarch64-darwin.dmg"
     )))
-    .expect("remove AppImage");
-    let output = fixture.run();
-    assert!(
-        !output.status.success(),
-        "a missing installer must fail the step"
+    .expect("remove DMG");
+    assert_publish_success(&fixture.run());
+    let assets = fixture.assets();
+    assert_eq!(
+        assets.get(MAC_LINK),
+        Some(&sha256_hex("old dmg")),
+        "{assets:?}"
     );
-    assert!(
-        fixture.assets().is_empty(),
-        "no link changes: {:?}",
-        fixture.assets()
+    assert_eq!(
+        assets.get(LINUX_LINK),
+        Some(&sha256_hex("new appimage")),
+        "{assets:?}"
     );
-}
-
-#[test]
-fn windows_failure_leaves_the_macos_and_linux_release_alone() {
-    let yaml = rendered_yaml();
-    let installers = job_yaml(&yaml, "publish-installers");
-    // It waits for Windows, so a published installer ships with the release,
-    // but only macOS and Linux must have succeeded.
-    assert!(installers.contains("- launch-windows"), "{installers}");
-    assert!(installers.contains("!cancelled()"), "{installers}");
-    assert!(
-        installers.contains("needs.build-appimage.result == ''success''")
-            && installers.contains("needs.build-dmg.result == ''success''")
-            && !installers.contains("needs.build-windows.result")
-            && !installers.contains("needs.launch-windows.result"),
-        "{installers}"
-    );
-    let updates = job_yaml(&yaml, "publish-release");
-    assert!(
-        updates.contains("!cancelled()")
-            && updates.contains("needs.publish-installers.result == ''success''")
-            && updates.contains("needs.qa-macos.result == ''success''"),
-        "{updates}"
-    );
+    assert_eq!(assets.len(), 2, "{assets:?}");
 }
 
 #[test]
 fn publish_jobs_take_only_release_artifacts() {
     let yaml = rendered_yaml();
-    for id in ["publish-installers", "publish-release"] {
-        let publish = job_yaml(&yaml, id);
-        assert!(publish.contains("pattern: macro-*"), "{publish}");
-    }
     let windows = job_yaml(&yaml, "build-windows");
     assert!(windows.contains("name: windows-installer-"), "{windows}");
     assert!(!windows.contains("name: macro-windows-"), "{windows}");

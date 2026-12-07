@@ -8,6 +8,16 @@ import { ProjectDiscussion } from './project-collaboration';
 const mocks = vi.hoisted(() => ({
   timeline: vi.fn(),
   link: vi.fn(),
+  scroll: vi.fn(
+    (_root: HTMLElement, _messageId: string, _options?: unknown) => () => {}
+  ),
+}));
+
+vi.mock('@core/messages/scroll-to-rendered-target', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@core/messages/scroll-to-rendered-target')
+  >()),
+  scrollToRenderedTarget: mocks.scroll,
 }));
 
 vi.mock('@channel/Input', () => ({
@@ -85,7 +95,10 @@ function message(id: string, content: string): MessageListItem {
   };
 }
 
-function setup(initialTargetId?: string) {
+function setup(
+  initialTargetId?: string,
+  children?: Parameters<typeof ProjectDiscussion>[0]['children']
+) {
   mocks.link.mockImplementation(
     (_parent: Accessor<MessageParent>, target: Accessor<string | null>) => ({
       messageId: target,
@@ -110,16 +123,20 @@ function setup(initialTargetId?: string) {
   const [canWrite, setCanWrite] = createSignal(true);
   const [targetId, setTargetId] = createSignal(initialTargetId);
   const [requestKey, setRequestKey] = createSignal(0);
+  const [scrollReady, setScrollReady] = createSignal(true);
   return {
     setCanWrite,
     setTargetId,
     setRequestKey,
+    setScrollReady,
     ...render(() => (
       <ProjectDiscussion
         projectId={projectId}
         canWrite={canWrite()}
         targetId={targetId()}
         targetRequestKey={requestKey()}
+        scrollReady={scrollReady()}
+        children={children}
       />
     )),
   };
@@ -215,5 +232,87 @@ describe('project discussion uses the task conversation', () => {
     view.setTargetId(undefined);
     view.setTargetId(oldId);
     expect(comment.dataset.target).toBe(oldId);
+  });
+
+  it('brings the linked comment into view once per link or re-aim', () => {
+    const view = setup(oldId);
+    const comment = view.getByText('Old comment').closest('article')!;
+    expect(mocks.scroll).toHaveBeenCalledOnce();
+    const [root, messageId] = mocks.scroll.mock.calls[0];
+    expect(messageId).toBe(oldId);
+    expect(root.contains(comment)).toBe(true);
+
+    // Dismissing the highlight or an unrelated host update does not scroll.
+    fireEvent.click(comment);
+    view.setCanWrite(false);
+    expect(mocks.scroll).toHaveBeenCalledOnce();
+
+    view.setRequestKey(1);
+    expect(mocks.scroll).toHaveBeenCalledTimes(2);
+    view.setTargetId(newId);
+    expect(mocks.scroll).toHaveBeenLastCalledWith(
+      expect.anything(),
+      newId,
+      expect.anything()
+    );
+    view.setTargetId(undefined);
+    expect(mocks.scroll).toHaveBeenCalledTimes(3);
+  });
+
+  it('leaves scrolling to a composed sheet and to an untargeted discussion', () => {
+    setup();
+    cleanup();
+    setup(oldId, () => <p>sheet</p>);
+    expect(mocks.scroll).not.toHaveBeenCalled();
+  });
+
+  it('waits for the description to lay out, unless the reader scrolls first', () => {
+    const view = setup();
+    view.setScrollReady(false);
+    view.setTargetId(oldId);
+    expect(mocks.scroll).not.toHaveBeenCalled();
+    view.setScrollReady(true);
+    expect(mocks.scroll).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      oldId,
+      expect.anything()
+    );
+
+    mocks.scroll.mockClear();
+    view.setScrollReady(false);
+    view.setRequestKey(1);
+    window.dispatchEvent(new WheelEvent('wheel'));
+    view.setScrollReady(true);
+    expect(mocks.scroll).not.toHaveBeenCalled();
+  });
+
+  it('does not repeat a scroll that arrived when the description lays out again', () => {
+    mocks.scroll.mockImplementationOnce((_root, _id, options) => {
+      (options as { onSettled?: () => void } | undefined)?.onSettled?.();
+      return () => {};
+    });
+    const view = setup(oldId);
+    expect(mocks.scroll).toHaveBeenCalledOnce();
+    view.setScrollReady(false);
+    view.setScrollReady(true);
+    expect(mocks.scroll).toHaveBeenCalledOnce();
+  });
+
+  it('still scrolls when the description lays out after ten seconds', () => {
+    vi.useFakeTimers();
+    try {
+      const view = setup();
+      view.setScrollReady(false);
+      view.setTargetId(oldId);
+      vi.advanceTimersByTime(30_000);
+      view.setScrollReady(true);
+      expect(mocks.scroll).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        oldId,
+        expect.anything()
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -90,7 +90,10 @@ impl MicrosoftIdentityProvider for MicrosoftOAuthProvider {
             .client
             .exchange_bound_microsoft_code(code, &attempt.redirect_uri, &attempt.verifier)
             .await
-            .map_err(|_| MicrosoftAuthError::InvalidAttempt)?;
+            // The attempt itself was claimed; a token endpoint that is down,
+            // refuses the code or answers without a refresh token is not an
+            // attempt that expired, and the person is told to try again.
+            .map_err(|_| MicrosoftAuthError::Unavailable)?;
         let id_token = Zeroizing::new(tokens.id_token);
         let access_token = Zeroizing::new(tokens.access_token);
         let refresh_token = MicrosoftRefreshToken::new(tokens.refresh_token);

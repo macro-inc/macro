@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import IconGoogleCalendar from '@icon/import/google-calendar.svg';
 import IconGoogleDrive from '@icon/import/google-drive.svg';
 import IconJira from '@icon/import/jira.svg';
@@ -50,6 +51,7 @@ type AccountCaseCopy = {
   headline: string;
   pitch: (emailAddress: string) => string;
   action: string;
+  dismissLabel: string;
 };
 
 export const CALENDAR_ACCOUNTS_PROMOTION = {
@@ -57,10 +59,18 @@ export const CALENDAR_ACCOUNTS_PROMOTION = {
   logos: [logo('Google Calendar', IconGoogleCalendar)],
   /** Joins the logos while the server offers this user Outlook connections. */
   outlookLogo: logo('Outlook', IconOutlook),
-  headline: 'Connect more calendars',
-  pitch:
-    'Add another account to see your work and personal calendars together.',
-  action: 'Connect a calendar',
+  get headline() {
+    return t('calendar.promotionHeadline');
+  },
+  get pitch() {
+    return t('calendar.promotionPitch');
+  },
+  get action() {
+    return t('calendar.promotionAction');
+  },
+  get dismissLabel() {
+    return t('calendar.promotionDismiss');
+  },
   /**
    * Shown instead while one of your accounts needs attention, in the words of
    * the calendar view's prompt and the app-wide toast.
@@ -69,10 +79,17 @@ export const CALENDAR_ACCOUNTS_PROMOTION = {
     /** Calendar access never granted, declined, or turned off. */
     enable: {
       id: CALENDAR_ACCOUNTS_ID,
-      headline: 'Enable calendar',
+      get headline() {
+        return t('calendarPrompt.enableTitle');
+      },
       pitch: (emailAddress: string) =>
-        `Grant calendar access for ${emailAddress} to turn it on.`,
-      action: 'Turn on calendar',
+        t('calendar.promotionEnablePitch', { email: emailAddress }),
+      get action() {
+        return t('calendar.promotionEnableAction');
+      },
+      get dismissLabel() {
+        return t('calendar.promotionEnableDismiss');
+      },
     },
     /**
      * A calendar that used to sync and lost its access. A new ask, like the
@@ -80,22 +97,37 @@ export const CALENDAR_ACCOUNTS_PROMOTION = {
      */
     stopped: {
       id: `${CALENDAR_ACCOUNTS_ID}:stopped`,
-      headline: 'Calendar stopped syncing',
+      get headline() {
+        return t('calendarPrompt.stoppedTitle');
+      },
       pitch: (emailAddress: string) =>
-        `Reconnect ${emailAddress} to show its events in Macro again.`,
-      action: 'Reconnect calendar',
+        t('calendarPrompt.stoppedContent', { email: emailAddress }),
+      get action() {
+        return t('calendar.promotionReconnect');
+      },
+      get dismissLabel() {
+        return t('calendar.promotionStoppedDismiss');
+      },
     },
     /** A calendar grant that has expired. */
     reconnect: {
       id: CALENDAR_ACCOUNTS_ID,
-      headline: 'Reconnect calendar',
+      get headline() {
+        return t('calendar.promotionReconnect');
+      },
       pitch: (emailAddress: string) =>
-        `Reconnect ${emailAddress} to resume calendar sync.`,
-      action: 'Reconnect calendar',
+        t('calendar.promotionReconnectPitch', { email: emailAddress }),
+      get action() {
+        return t('calendar.promotionReconnect');
+      },
+      get dismissLabel() {
+        return t('calendar.promotionReconnectDismiss');
+      },
     },
   },
 } satisfies PromotionCopy & {
   outlookLogo: PromotionLogo;
+  dismissLabel: string;
   accountCases: Record<'enable' | 'stopped' | 'reconnect', AccountCaseCopy>;
 };
 

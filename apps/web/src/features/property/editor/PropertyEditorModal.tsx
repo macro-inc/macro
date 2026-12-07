@@ -1,4 +1,3 @@
-import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -75,6 +74,8 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { PickerRowsSkeleton } from '../editors/picker-skeleton';
+import { outsideTeamEntity } from '../editors/selectors/outside-assignees';
 import { EntityPropertyEditor } from './entity-property-editor';
 import { createGuardedHighlight } from './guarded-highlight';
 import { useAllProperties } from './hooks/useAllProperties';
@@ -204,18 +205,9 @@ export function PropertyEditorModal() {
     const { selectedEntities, targetProperty } = propertyEditorState;
     if (!selectedEntities.length || !targetProperty) return;
 
-    // Snapshot before closing — closing resets selectedEntities.
-    const message = t('entityActions.toastPropertySet', {
-      property: targetProperty.displayName,
-      count: selectedEntities.length,
-    });
-
+    // The value shows on the items once the modal closes.
     fireAndForget(
-      saveProperties(selectedEntities, targetProperty, value).then(
-        (success) => {
-          if (success) toast.success(message);
-        }
-      ),
+      saveProperties(selectedEntities, targetProperty, value),
       'property-editor'
     );
   };
@@ -461,9 +453,11 @@ export function PropertyEditorDialog(props: {
                   setKeybindings={keybindings}
                   onCreateProperty={openCreateProperty}
                   properties={props.availableProperties}
-                  existingPropertyIds={props.properties?.map(
-                    (p) => p.propertyDefinitionId
-                  )}
+                  existingPropertyIds={[
+                    ...(props.properties?.map((p) => p.propertyDefinitionId) ??
+                      []),
+                    ...(props.state.hiddenDefinitionIds ?? []),
+                  ]}
                   forEntityType={selectedEntityType()}
                   onTagSelected={
                     !props.onPropertyAdded &&
@@ -522,6 +516,7 @@ export function PropertyEditorDialog(props: {
             onClose={closeCreateProperty}
             onPropertyCreated={handlePropertyCreated}
             onUseBuiltIn={selectBuiltInProperty}
+            hiddenBuiltInIds={props.state.hiddenDefinitionIds}
           />
         )}
       </Show>
@@ -682,13 +677,21 @@ function PropertyList(props: {
     return `property-editor-option-${index}`;
   };
 
+  const propertiesPending = () =>
+    !props.properties && allProperties.isPending();
+
   return (
     <Show
       when={rowCount() > 0}
       fallback={
-        <CommandMenuEmptyState>
-          No matching properties found
-        </CommandMenuEmptyState>
+        <Show
+          when={!propertiesPending()}
+          fallback={<PickerRowsSkeleton label="Loading properties" />}
+        >
+          <CommandMenuEmptyState>
+            No matching properties found
+          </CommandMenuEmptyState>
+        </Show>
       }
     >
       <CommandMenuList
@@ -733,6 +736,9 @@ function PropertyList(props: {
           </Switch>
         )}
       </CommandMenuList>
+      <Show when={propertiesPending()}>
+        <PickerRowsSkeleton label="Loading properties" count={3} />
+      </Show>
     </Show>
   );
 }
@@ -1254,7 +1260,7 @@ function TagAssignmentEditor(props: {
   return (
     <Show
       when={!tagsQuery.isLoading && !waitsForSavedTags()}
-      fallback={<CommandMenuEmptyState>Loading tags...</CommandMenuEmptyState>}
+      fallback={<PickerRowsSkeleton label="Loading tags" />}
     >
       <Show
         when={rowCount() > 0}
@@ -1456,6 +1462,14 @@ function PropertyValueEditor(props: {
       <Match when={propertyType() === 'ENTITY'}>
         <EntityPropertyEditor
           property={resolvedProperty()}
+          outsideTeamEntity={(() => {
+            const entity = singleEntity();
+            if (!entity) return undefined;
+            return outsideTeamEntity({
+              entityType: propertyEditorEntityType(entity),
+              blockId: entity.id,
+            });
+          })()}
           searchValue={props.searchValue}
           selectedIndex={props.selectedIndex}
           setSelectedIndex={props.setSelectedIndex}

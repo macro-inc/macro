@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO agent_captcha_recognitions (recognize_id, run_id, user_id, kind, created_at)\n               VALUES ($1, $2, $3, $4, clock_timestamp()) ON CONFLICT (recognize_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "39688ae8984c5c9931f01d5938c23323ac9ea7362068a3ac34bfa30857190708"
+}

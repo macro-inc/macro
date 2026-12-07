@@ -1,4 +1,5 @@
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { ResultAsync } from 'neverthrow';
 import { createSignal, Show } from 'solid-js';
@@ -7,6 +8,7 @@ import type { DateApiValue, DateProperty } from '../../types';
 import { isDateProperty } from '../../utils';
 import {
   type DateField,
+  hasTimeAt,
   type StartDue,
   startDueOf,
 } from '../../utils/start-due';
@@ -14,11 +16,6 @@ import { StartDueSelector } from '../selectors/StartDueSelector';
 import { EditorPopover } from './EditorPopover';
 
 const ENDS: DateField[] = ['start', 'due'];
-
-/** Whether `end` of `dates` holds a time of day. */
-function hasTimeAt(dates: StartDue, end: DateField): boolean {
-  return !!dates.timed && dates[end] != null && dates.wholeDay !== end;
-}
 
 /**
  * The ends of `from` (each taken from its own source) with the precision each
@@ -42,22 +39,24 @@ function endsFrom(from: Record<DateField, StartDue>): StartDue {
 }
 
 export type StartDueEditorProps = {
-  /** Which end the pill or row that opens the picker shows. */
+  /** The date the pill or row that opens the picker shows, and the picker sets. */
   field: DateField;
-  /** The other end, a placeholder while it is unset. */
-  other: () => DateProperty;
+  /**
+   * The other date, a placeholder while it is unset; missing where the entity
+   * has no such property, which then never moves.
+   */
+  other: () => DateProperty | undefined;
   /** Saves the other end, which the pill or row does not own. */
   saveOther: (property: DateProperty, value: DateApiValue) => Promise<unknown>;
 };
 
-/** The dates picker in a popover, opened from a Start Date or Due Date pill. */
+/** A Start Date or Due Date picker in a popover, opened from its pill or row. */
 export function StartDueEditor(props: StartDueEditorProps) {
   const ctx = useProperty();
   return (
     <Show when={ctx.editorOpen() && isDateProperty(ctx.property())}>
-      {/* The two fields and the footer need more room than a single date's
-          calendar. Capped at the room the popper has, so adding times near the
-          screen's edge scrolls the time list instead of pushing the footer off. */}
+      {/* Capped at the room the popper has, so a picker near the screen's edge
+          scrolls its list instead of pushing its last rows off. */}
       <EditorPopover class="max-h-[min(28rem,var(--kb-popper-content-available-height,28rem))] *:min-h-0">
         <StartDueEditorBody {...props} />
       </EditorPopover>
@@ -66,19 +65,35 @@ export function StartDueEditor(props: StartDueEditorProps) {
 }
 
 /**
- * The dates picker in a `PickerSheet` stacked over a touch sheet. A pick saves
- * at once, so Done only closes.
+ * A Start Date or Due Date picker in a `PickerSheet`, titled with the
+ * property's name, the sheet a date property uses on touch. A pick saves at
+ * once, so Done only closes.
  */
 export function StartDueSheetEditor(props: StartDueEditorProps) {
   const ctx = useProperty();
   return (
     <Show when={isDateProperty(ctx.property())}>
       <PickerSheet.Root open={ctx.editorOpen()} onCancel={ctx.closeEditor}>
-        <PickerSheet.Header title="Dates" onDone={ctx.closeEditor} />
+        <PickerSheet.Header
+          title={ctx.property().displayName}
+          onDone={ctx.closeEditor}
+        />
         <PickerSheet.Body>
           <StartDueEditorBody {...props} fillHeight />
         </PickerSheet.Body>
       </PickerSheet.Root>
+    </Show>
+  );
+}
+
+/**
+ * A Start Date or Due Date picker: a popover on desktop, and on touch the
+ * sheet titled with the property's name that date properties open there.
+ */
+export function StartDueDateEditor(props: StartDueEditorProps) {
+  return (
+    <Show when={isTouchDevice()} fallback={<StartDueEditor {...props} />}>
+      <StartDueSheetEditor {...props} />
     </Show>
   );
 }
@@ -104,7 +119,7 @@ function StartDueEditorBody(
       await ctx.onSave?.(own, value);
       return;
     }
-    await props.saveOther(other, value);
+    if (other) await props.saveOther(other, value);
   };
 
   // What the server holds, so a failed save shows the persisted ends again.
@@ -175,13 +190,9 @@ function StartDueEditorBody(
     <StartDueSelector
       dates={dates()}
       field={props.field}
-      names={{
-        start: end('start').displayName,
-        due: end('due').displayName,
-      }}
       onChange={(next, changed) => {
-        // The picks say which end is a whole day: a picked time gives an end
-        // one, and Change day keeps an end without a time a whole day.
+        // The picks say which end is a whole day: Add time and a picked time
+        // give a date one, and every other pick keeps what each date had.
         setDates(next);
         fireAndForget(enqueue(next, changed), 'property-editor');
       }}

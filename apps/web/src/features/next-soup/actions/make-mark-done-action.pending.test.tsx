@@ -34,6 +34,7 @@ const mocks = vi.hoisted(() => ({
     alert: vi.fn(() => 2),
     dismiss: vi.fn(),
     failure: vi.fn(),
+    isNewest: vi.fn(() => true),
   },
 }));
 
@@ -765,13 +766,16 @@ describe('pending delegated Done', () => {
     delegated.reverse.mockReturnValueOnce(reversal.promise);
     const { action, undo } = mount(delegated.delegate);
     const restoreFocus = vi.fn();
-    const done = action.execute([email()], restoreFocus);
+    const navigateBack = vi.fn();
+    const done = action.execute([email()], restoreFocus, { navigateBack });
     await vi.waitFor(() => expect(undo.canUndo()).toBe(true));
 
     const undone = undo.undo();
     expect(mocks.toast.dismiss).toHaveBeenCalledWith(1);
     expect(delegated.show).not.toHaveBeenCalled();
     expect(delegated.reverse).not.toHaveBeenCalled();
+    expect(restoreFocus).toHaveBeenCalledOnce();
+    expect(navigateBack).toHaveBeenCalledOnce();
 
     delegated.commit.resolve({ undo: delegated.reverse });
     await done;
@@ -784,6 +788,7 @@ describe('pending delegated Done', () => {
     await undone;
     expect(delegated.show).toHaveBeenCalledOnce();
     expect(restoreFocus).toHaveBeenCalledOnce();
+    expect(navigateBack).toHaveBeenCalledOnce();
 
     await undo.redo();
     expect(delegated.prepared.hide).toHaveBeenCalledTimes(2);
@@ -797,12 +802,17 @@ describe('pending delegated Done', () => {
     const reversal = Promise.withResolvers<void>();
     delegated.reverse.mockReturnValueOnce(reversal.promise);
     const { action, undo } = mount(delegated.delegate);
-    const done = action.execute([email()]);
+    const restoreFocus = vi.fn();
+    const done = action.execute([email()], restoreFocus);
     delegated.commit.resolve({ undo: delegated.reverse });
     await done;
 
     const undone = undo.undo();
     expect(delegated.show).toHaveBeenCalledOnce();
+    expect(restoreFocus).toHaveBeenCalledExactlyOnceWith(expect.any(Promise));
+    expect(delegated.show.mock.invocationCallOrder[0]).toBeLessThan(
+      restoreFocus.mock.invocationCallOrder[0]
+    );
     reversal.resolve();
     await undone;
     expect(delegated.reverse).toHaveBeenCalledOnce();
@@ -832,4 +842,127 @@ describe('pending delegated Done', () => {
       );
     }
   );
+
+  it('announces a redo as its rows hide; its Undo waits for the redo to land', async () => {
+    const delegated = delegatedDone();
+    const { action, undo } = mount(delegated.delegate);
+    const done = action.execute([email()]);
+    delegated.commit.resolve({ undo: delegated.reverse });
+    await done;
+    await undo.undo();
+    expect(delegated.show).toHaveBeenCalledOnce();
+
+    const recommit = Promise.withResolvers<{ undo: () => Promise<void> }>();
+    const reverseRedo = vi.fn(async () => {});
+    vi.mocked(delegated.prepared.commit).mockReturnValueOnce(recommit.promise);
+    const redone = undo.redo();
+    expect(delegated.prepared.hide).toHaveBeenCalledTimes(2);
+    expect(mocks.toast.success).toHaveBeenCalledTimes(2);
+    expect(undo.canUndo()).toBe(true);
+
+    const undone = undo.undo();
+    expect(mocks.toast.dismiss).toHaveBeenCalledTimes(2);
+    expect(delegated.show).toHaveBeenCalledOnce();
+    expect(reverseRedo).not.toHaveBeenCalled();
+
+    recommit.resolve({ undo: reverseRedo });
+    await redone;
+    await undone;
+    expect(reverseRedo).toHaveBeenCalledOnce();
+    expect(delegated.reverse).toHaveBeenCalledOnce();
+    expect(delegated.show).toHaveBeenCalledTimes(2);
+    expect(undo.canRedo()).toBe(true);
+  });
+
+  it('takes back the notice of a failed redo and keeps the redo to try again', async () => {
+    const delegated = delegatedDone();
+    const { action, undo } = mount(delegated.delegate);
+    const done = action.execute([email()]);
+    delegated.commit.resolve({ undo: delegated.reverse });
+    await done;
+    await undo.undo();
+
+    const recommit = Promise.withResolvers<{ undo: () => Promise<void> }>();
+    vi.mocked(delegated.prepared.commit).mockReturnValueOnce(recommit.promise);
+    const onError = vi.fn();
+    const redone = undo.redo({ onError });
+    expect(mocks.toast.success).toHaveBeenCalledTimes(2);
+
+    recommit.reject(new Error('rejected'));
+    await redone;
+    expect(onError).toHaveBeenCalledOnce();
+    expect(mocks.toast.dismiss).toHaveBeenCalledTimes(2);
+    expect(delegated.show).toHaveBeenCalledTimes(2);
+    expect(undo.canUndo()).toBe(false);
+    expect(undo.canRedo()).toBe(true);
+  });
+});
+
+describe('the Marked as done notice', () => {
+  it('keeps one notice through a run of dones, hidden on phones', async () => {
+    mocks.toast.success.mockReturnValueOnce(11).mockReturnValueOnce(12);
+    const { action } = mount();
+    await action.execute([email('first')]);
+    await action.execute([email('second')]);
+
+    expect(mocks.toast.success).toHaveBeenCalledTimes(2);
+    expect(mocks.toast.success).toHaveBeenLastCalledWith(
+      'Marked as done',
+      expect.objectContaining({ replace: 11 })
+    );
+    for (const [, options] of mocks.toast.success.mock.calls as unknown as [
+      string,
+      object,
+    ][]) {
+      expect(options).toHaveProperty('hideOnMobile', true);
+    }
+  });
+
+  it('leaves the latest done\u2019s notice up when an earlier done is undone', async () => {
+    const { action, undo } = mount();
+    const handles: UndoHandle[] = [];
+    const onUndoHandle = (handle: UndoHandle) => handles.push(handle);
+    await action.execute([email('first')], undefined, { onUndoHandle });
+    await action.execute([email('second')], undefined, { onUndoHandle });
+    mocks.toast.dismiss.mockClear();
+
+    await handles[0].undo();
+    expect(mocks.toast.dismiss).not.toHaveBeenCalled();
+    await undo.undo();
+    expect(mocks.toast.dismiss).toHaveBeenCalledExactlyOnceWith(1);
+  });
+});
+
+describe('redo of a GraphQL Done', () => {
+  it('announces as its rows hide; an Undo reverses at once and waits for the redo to land', async () => {
+    const { action, undo } = mount();
+    await action.execute([email()]);
+    await undo.undo();
+    const display = mocks.apply.mock.results[0].value;
+    expect(display.settle).toHaveBeenCalledTimes(2);
+    mocks.undone.mockClear();
+
+    const redoWrite = Promise.withResolvers<string[]>();
+    mocks.done.mockReturnValueOnce(redoWrite.promise);
+    const redone = undo.redo();
+    expect(display.reapply).toHaveBeenCalledOnce();
+    expect(mocks.toast.success).toHaveBeenCalledTimes(2);
+    expect(undo.canUndo()).toBe(true);
+
+    const undone = undo.undo();
+    expect(display.applyUndone).toHaveBeenCalledTimes(2);
+    expect(mocks.toast.dismiss).toHaveBeenCalledTimes(2);
+
+    redoWrite.resolve([]);
+    await redone;
+    await undone;
+    expect(mocks.undone).toHaveBeenCalledExactlyOnceWith({
+      emailIds: ['email-1'],
+      notificationIds: [],
+      onWriteSettled: expect.any(Function),
+    });
+    // The redo's late acknowledgement leaves the Undo's display intent alone.
+    expect(display.settle).toHaveBeenCalledTimes(3);
+    expect(undo.canRedo()).toBe(true);
+  });
 });

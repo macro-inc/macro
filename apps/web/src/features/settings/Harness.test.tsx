@@ -304,10 +304,9 @@ describe('Harness', () => {
         </QueryClientProvider>
       ));
       expect(screen.queryByText('Settings suspended')).toBeNull();
-      expect(screen.getByText('Loading models…')).toBeTruthy();
       expect(
-        (screen.getByLabelText('Default model') as HTMLButtonElement).disabled
-      ).toBe(true);
+        screen.getByRole('status', { name: 'Loading models' })
+      ).toBeTruthy();
 
       if (outcome === 'error') {
         rejectModels(new Error('Cursor is unavailable'));
@@ -414,14 +413,16 @@ describe('Harness', () => {
       expect(mocks.setDefaultModel).toHaveBeenCalledWith({
         modelId: 'another-model',
       });
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('Default model updated');
+      expect(mocks.toastSuccess).not.toHaveBeenCalled();
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
 
     await waitFor(() => {
       expect(mocks.disconnect).toHaveBeenCalledOnce();
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('Cursor disconnected');
+      expect(mocks.toastSuccess).not.toHaveBeenCalledWith(
+        'Cursor disconnected'
+      );
     });
   });
 
@@ -430,7 +431,9 @@ describe('Harness', () => {
 
     render(() => <Harness />);
 
-    expect(screen.getByText('Loading…')).toBeTruthy();
+    expect(
+      screen.getByRole('status', { name: 'Loading Cursor connection' })
+    ).toBeTruthy();
     expect(screen.queryByLabelText('API key')).toBeNull();
   });
 
@@ -601,7 +604,7 @@ describe('Harness', () => {
       expect(harnessMocks.deleteHarness).toHaveBeenCalledWith({
         harnessId: REGISTERED_HARNESS.id,
       });
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('Machine removed');
+      expect(mocks.toastSuccess).not.toHaveBeenCalled();
       expect(screen.queryByRole('dialog')).toBeNull();
     });
   });

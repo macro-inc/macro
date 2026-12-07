@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE email_mailbox_folders SET deleted_at = now()\n            WHERE link_id = $1 AND provider_id = ANY($2)\n            RETURNING provider_id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "provider_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3654cd78efb3304d882273390e3c394c5801cb0bac556973e1e77d403b18a2be"
+}

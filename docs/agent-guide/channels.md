@@ -2,10 +2,11 @@
 
 ## Deleting a channel
 
-The channel owner can permanently delete their channel. A team owner or admin
-can also delete a team channel belonging to their own team. Being a participant,
-administering another team, or sharing a team with the channel creator does not
-grant permission to delete it.
+The channel owner can permanently delete their channel, including a direct
+message. A team owner or admin can also delete a team channel of their own
+team, and a private or public channel they participate in whose active owner
+belongs to that team. Membership alone, or administering a different team, does
+not.
 
 Use Delete from the channel row or title menu, or the mobile long-press menu.
 Confirm the deletion in the existing delete dialog; it removes the channel for
@@ -52,13 +53,21 @@ calls keep their Join and Decline actions.
 
 Every way of opening a conversation follows one rule
 (`arrivalFocusesComposer` in `features/channel/composer-arrival-focus.ts`):
-a click, Enter or Cmd+K focuses its composer, whether it opens from the Chat
-sidebar, Home, the Notifications list, search, a link or mention, a
-notification, or in a new split. Arrow keys and `j` / `k` preview conversations
-and keep focus in the list. Back/Forward, switching to a view that restores its
-last conversation (the sidebar or a `g` shortcut), and taps leave focus where
-it is, so the on-screen keyboard stays down. A click or Enter on the
-conversation already open focuses its composer again.
+Enter or Cmd+K focuses its composer, whether it opens from the Chat sidebar,
+Home, the Notifications list, search, or in a new split. A click (a row, a link
+or mention, a search result) only shows the conversation and leaves the
+keyboard where it was, so the list's keys keep working: in Notifications `e`
+marks the row done, and Enter on the row then focuses the composer. An Enter
+counts only while the keyboard is the last input, so a click after an earlier
+Enter doesn't focus. Arrow keys and `j` / `k` preview conversations and keep
+focus in the list. Back/Forward, switching to a view that restores its last
+conversation (the sidebar or a `g` shortcut), and taps leave focus where it
+is, so the on-screen keyboard stays down. Enter on the conversation already
+open focuses its composer again. Each list asks for focus from its activation
+`reason` (`'keyboard'`, not `'pointer'`). Sending from New message or a new
+DM's first message opens the conversation as a creation (`referredFrom:
+'launcher'`), so its composer keeps the keyboard. The Agents view's teammate
+DMs are separate: opening one focuses its composer.
 
 Esc steps back out. In the composer, the first Esc moves focus to the message
 list; anything in the composer that answers Esc first still does (mention and
@@ -81,8 +90,9 @@ drafts behave the same way.
 
 To check this, arrow through several conversations (focus stays in the list),
 press Enter (the composer takes focus), press Esc twice (back on the same row),
-then click another conversation and type. Repeat from Home and from the
-Notifications list.
+then click another conversation (focus stays on its row) and press Enter (the
+composer takes focus). Repeat from Home and from the Notifications list, where
+`e` after a click marks the row done.
 
 ## Message links
 
@@ -90,6 +100,16 @@ A channel search namespace with `threadId` and no `messageId` targets the thread
 root. Home, Chat, and the full-screen touch conversation normalize this URL in
 the shared channel search schema; an explicit message continues to target its
 reply within that thread.
+
+Back and Forward to a channel return to the message being read when the
+reader left it, at the same height on screen, not to the message the history
+entry was first opened at, and without highlighting it. When the messages
+loaded no longer include it, they load around it again; a channel left at its
+latest message comes back at latest. This holds for a channel opened as a
+split and for a conversation in the Chat view (and Home and Notifications
+previews). Check it on desktop: open a channel from a message mention in
+another pane, or a conversation in Chat, scroll to another message, open a
+link in it in place, then press Back and Forward.
 
 Bare URLs, common bare domains, and email addresses are clickable in opened
 messages, including agent/API messages and older messages. Explicit Markdown
@@ -149,7 +169,68 @@ that leaving without sending creates nothing, that the other person's list gains
 the DM only after the send, and that reloading a `pending-dm-` URL opens the
 Chat list on desktop and closes the pane on touch. Agent teammates are the
 exception: they write first, so their DM is created when it opens (see Agent
-teammates in [settings.md](settings.md#agent-teammates)).
+teammates in [settings.md](settings.md#agent-teammates)). Their DMs live in
+the Agents view (see [ai-chat.md](ai-chat.md)), not in Chat's lists: with
+`enable-agent-teammates` on, **Direct messages** and the recent feed leave out
+a DM with one of the team's agent teammates, on desktop and phone, and a DM
+with a removed teammate (its account deactivated) is listed nowhere. Chat
+search still finds them. A removed teammate's DM is read only: a note
+("<name> was removed from the team. You can still read this conversation.")
+takes the composer's place.
+
+A 1:1 DM with an agent teammate (behind `enable-agent-teammates`) has the
+teammate's sidebar, toggled from the header's sidebar button, its own button
+to the right of Call (an island on touch). While the agent runs, its status
+line follows the Messages / Attachments / Calls tabs on desktop, giving up
+width with an ellipsis as the header narrows (its full text as the tooltip).
+The sidebar shows its face, role and status, then one pane at a time picked from
+**Tasks**, **Computer**, **Costs**, **Mail**, **People** (behind
+`enable-teammate-people`) and **Access**. For the team's
+owners and admins the head edits in place: the face (and the DM header's
+avatar) opens the creator's portrait editor, whose Save stores it as the
+teammate's picture; the name renames it (Enter or leaving the field saves,
+Escape puts it back); the role line turns into a field the same way. A ⋯ in
+the head's top corner holds **Remove agent**, with the Members confirmation;
+the sidebar goes and the DM stays, read only. Everyone else sees them read
+only, with no ⋯. On a wide desktop
+pane it docks at the right like the left sidebar, resized by dragging the
+divider; in a narrow pane it starts hidden, and the header's button opens it
+over the conversation without a scrim, a click beside it closing it; on touch
+it is a bottom sheet. Desktop remembers whether it is open in a wide pane,
+its width and which pane was last picked. Tasks lists the tasks assigned to the teammate and opens one
+in a split; it reads its list again whenever a task assigned to the teammate
+is created, changed, renamed or deleted (or the teammate is taken off one),
+which the server pushes to everyone viewing the DM; Computer shows its screen live with Take over and Hand back (the
+screen split's own controls) and says so when the computer was deleted; Mail
+shows its address on top (while its mailbox, made when it is added, is still
+being set up: "Setting up <name>'s mailbox…", or when a setup attempt failed "Couldn't set up <name>'s mailbox" with the reason and when it is tried again) and lists its mail read-only: a send queued past the send cap says
+"Queued, sends at <time>", one the provider refused "Not sent", and mail the
+provider rates a high prompt-injection risk "Possible prompt injection". An
+opened message that has left the mailbox (a queued send that went out is a new
+message) says "This message is no longer in the mailbox." An opened message with an HTML body
+renders through the email renderer (`packages/email-renderer`, in a shadow
+root) with remote and inline images blocked, its quoted reply and signature
+folded behind the "Show quoted text" button; one without HTML shows its plain
+text; Access lists the passwords it holds or asks for,
+with Approve, Deny and Revoke, its account manager row (see Account manager
+requests), and the channels it is in; Costs shows this
+month's actual model usage at API prices, per day, with the part counted
+against the AI allowance on a line under the total; People, shown only to
+the teammate's owner (its creator while they are on the team, else the team's
+owner; anyone else reads "Only <name>'s owner sees who it knows") and read
+only, lists who the teammate knows with a status (Close … On thin ice),
+sortable by closeness or recency, and a person opens on two tabs:
+**Opinion** (the teammate's own words and its like, trust and respect over 90
+days) and **Interactions** (the notable things the person did, newest first,
+each with what it moved; everyday messages aren't kept, and a private one
+shows its date and kind but not what was said). It reads the records on the
+teammate's computer through agent_harness_service
+(`GET /teammates/{agent}/people`); a sleeping computer is not woken and the
+pane says "<name>'s computer is asleep", an old computer says "<name> needs an
+update to show this", a teammate with no running computer (or a harness that
+doesn't serve the read yet) says who it knows "isn't available yet", and one
+that can't be reached (or a failed read) offers Try again. Its footer reads
+"Only you, as <name>'s owner, see this pane."
 
 A person's first top-level message in a new DM, group chat or named channel
 notifies its registered members as every later message does (an unread dot on
@@ -461,17 +542,50 @@ button that copies the whole section; a call that failed shows its plain row,
 with no failure label or fade. Rows for a call still running
 show whatever has arrived so far.
 
+## Entity cards in messages
+
+An agent posts an item into a channel or DM as an `<m-document-card>`; a sent
+message draws it by `blockName` (`features/agent-cards/core/message-card-route.ts`),
+always as a card, whatever `enable-static-document-cards` says:
+
+| `blockName` | Card |
+| --- | --- |
+| `calendar` | The event card: day tile, title, time and place; opens the viewer's copy. |
+| `routine` | The routine card: state, schedule, next run, Pause, Run now, Open. |
+| `agent` | The agent session card (Magic Chip) with its live status and response. |
+| `pr` | The pull request row (status, title, line counts, Merge when ready); the URL is `blockParams.url` or the id. |
+| `email` | An email thread: subject, people, last message time and a two-line excerpt, with Open. Without access it says only `Email thread`. |
+| `agent-mail` | An email from the DM teammate's own mailbox, read from the email service's `GET /email/agent-mailbox/snapshots/{blockParams.snapshotId}` (the server makes the snapshot; a non-participant gets the same 404 as a missing one): `<agent>'s mailbox`, sender and recipients, time, excerpt and attachment count. `Ask <agent> to reply` puts `Reply to "<subject>": ` in the DM's composer; team owners and admins also get `Open in Mail pane`. A snapshot that is gone, malformed or not the viewer's shows only `Email from <agent>'s mailbox`; a failed read offers `Try again`. |
+
+`task` and every other block keep today's rendering (a mention while static
+document cards are off). In a composer or a document every card stays the
+document card. Posting an email card never shares the thread with the channel,
+and links in messages still unfurl only on hover. On a phone the cards are
+full width with one main action and a `More actions` sheet for the rest.
+
+To exercise them without a backend: `bunx playwright test --config
+src/features/agent-cards/browser-test/playwright.config.ts` from `apps/web`.
+
 ## Inline image actions
 
 An image attached to a channel message renders inline. So does a document
 attachment whose file is an image (PNG, JPG, GIF, WebP, SVG), the way agents
 post the images they make; its file chip stays below it for opening, renaming
-and sharing the document. Hovering an inline image, or focusing
+and sharing the document. A message's image documents share one gallery, like
+uploaded images; they carry no size, so each tile is a square (400px alone,
+200px among others), the image contained in it. The tile appears with the
+document's chip, before its file's URL arrives, and the message does not grow
+as the images load. An image document mentioned in a message's text gets a
+card below it with a fixed 448×256 preview (narrower in a narrow pane), the
+image contained in it; when the mention names an image file type, as agents'
+mentions do, a placeholder of the card (`Preparing preview`, not clickable)
+is there from the first frame until the preview confirms an image, and only a
+mention that doesn't say what it points at waits for the document's preview. Hovering an inline image, or focusing
 it with the keyboard, reveals a small toolbar at its top right with
 `Copy image` and `Download image`, the same two actions the lightbox offers;
 it fades out when the pointer leaves and stays up while an action runs. Copy writes the full-resolution image to the
-clipboard (`Copied to clipboard`, or `Copied image URL to clipboard` when the
-browser refuses an image write) and Download saves it as
+clipboard (its image URL when the browser refuses an image write) and its icon
+turns into a check, with no toast; Download saves it as
 `image-<attachment id>.<ext>` (`Downloaded image`). Clicking the image itself
 still opens the lightbox. Touch layouts do not get this toolbar: tap the image
 and use the lightbox toolbar instead. Videos have their own toolbar; see
@@ -522,6 +636,55 @@ in the DM (`<m-account-manager-request>{"id":"<grant>"}</...>`).
   Settings → Account Managers.
 - Messages the manager sends with the token show the managed account as sender,
   with a `from <agent>` line (`triggered_by`).
+- In a DM with an agent teammate there is no button and no card: the teammate
+  sidebar's Access pane has one **Account manager** row instead, read from
+  `GET /account-managers/with/{agent}` (the newest grant between the two):
+  "Doesn't manage your account" with **Ask** (confirming the access it
+  gives), **Withdraw** on the person's own request, **Approve** (confirmed)
+  and **Decline** on the agent's, and **Revoke** (confirmed) once approved or
+  active.
+
+## Agent request cards
+
+An agent that needs a credential asks in a channel or DM with an
+`agent_requested` timeline activity, rendered as a fixed-height card in the
+timeline (`[data-agent-request="<request>"]`): the agent's face and name,
+"Needs a login / card / verification code / API key for `<host>`", the agent's
+reason as a quote (never followed as instructions), and one status line. The
+live state comes from `GET /passwords/teams/{team}/credential-requests/{request}`.
+
+- Who may answer (`canAnswer` from the server): the agent's owner, or a manager
+  of a fitting vault item. Everyone else sees the card read-only: "Waiting for
+  `<who the agent asked>`".
+- Desktop: **Choose from vault**, **Add new**, **Decline** on the card. Touch:
+  **Choose from vault** plus a more button (aria-label "More ways to answer")
+  whose sheet holds **Add new** and **Decline**; the picker and the form are
+  full-screen sheets.
+- **Choose from vault** lists the viewer's vault items of the needed kind
+  (the first 100, ranked by the host; **Search your vault** ranks by what is
+  typed and looks across every site), for a login or API key only those for the
+  host (and its subdomains) until **Show other sites**, which appears whenever
+  other sites' items are on the page or may be past it, and lists every site
+  by name. Each row shows the site,
+  "Added by `<who>`", and **Shares now** or **Needs review**. Picking answers
+  with the item id: shared at once if the viewer may grant it to the agent,
+  else "Sent to the item's reviewers for approval". A 403 shows a toast and
+  keeps the card.
+- **Add new** opens the vault's item form prefilled with the kind and site,
+  saves through the vault's create route, then answers with the new item.
+- Outcomes: "Shared `<item>` · by `<who>` · `<when>`", "Declined by `<who>`",
+  and after the expiry (24 hours) "Expired · ask again". No value ever appears
+  on the card, and card fields have no copy control.
+
+An agent about to do something risky asks for approval the same way
+(`kind: approval`): the card reads "Asks for your approval", with a red chip
+for the risk (Payment, Sends money, Deletes data, Can’t be undone, Shares a
+secret, Posts publicly, Accepts terms, Writes to someone outside the team), the question as a quote, and the
+agent's screenshot (`[data-approval-screenshot]`, a fixed-height frame) when
+it sent one. The people the agent asked see **Approve** and **Decline** (on
+touch, side by side); everyone else sees "Waiting for `<who>`". Outcomes:
+"Approved by `<who>` · `<when>`", "Declined by `<who>`", and after the expiry
+(1 hour) "Expired · ask again".
 
 ## Message composer
 
@@ -675,6 +838,11 @@ An `@` inside a word stays literal text. Check hardware-keyboard input too;
 it should open only one menu.
 The same software-keyboard check applies to `:` for emoji and `/` for formatting
 commands: type a search and tap a result without sending the draft.
+After picking a person, keep typing right after the chip and after a space,
+take a suggestion, Backspace into the chip and hold Backspace: no text is
+typed twice, the chip goes in one Backspace, and the caret stays put. Check
+with a keyboard that composes words (Gboard on a phone; on the emulator Gboard
+commits each key, so also try an AOSP keyboard).
 Type `/gif` or choose **GIF** from `+`. The rounded picker replaces any active
 formatting or link menu, opens above the composer on phones, and stays visible
 after you choose the action, including with the iOS keyboard open. Both the `/`
@@ -723,6 +891,16 @@ server's people instead and keeps them in place for that query.
 When the people read fails, the menu reads it again once by itself and shows
 "Couldn't load people" with Retry if that fails too, or if nothing has answered
 by the time the rows stop waiting. People never disappears without a message.
+
+In a channel or DM the `@` menu's People offers the conversation's
+participants only: nobody else can be mentioned there. Until they load,
+People waits with loading rows as above instead of listing no one, and a
+failed read shows "Couldn't load people" with Retry. A typed name no
+participant has shows "Only participants can be mentioned here" under
+People, rather than an empty People beside, say, that person's DM under
+Channels. To check, type the name of a teammate who is not in a channel you
+are in, on desktop and at phone width. The channels end-to-end suite covers
+this as CMP-17 (desktop), CMP-18 (phone) and CMP-19 (members still loading).
 
 The shared `@` menu also offers `Recent agent sessions` after Channels and
 before Companies (the latest 500 accessible sessions, searchable by title or
@@ -778,8 +956,9 @@ behind them share nothing. The bot never asks whether to share; it calls `ShareW
 share an existing item. Private and confidential calendar events stay unshared, and a
 calendar event can only be shared by someone who holds it on their own calendar.
 The bot's prompt carries the current date and time in the mentioning user's
-own time zone (their primary calendar's), so it resolves relative times ("tomorrow at 4",
-"EOD") without asking; when no calendar is connected the prompt falls back to UTC and the
+own time zone (the default time zone they set, else their primary
+calendar's; see `calendar_events`' `CalendarOccurrenceService::time_zone`), so it resolves relative times ("tomorrow at 4",
+"EOD") without asking; when neither names a zone the prompt falls back to UTC and the
 bot asks before scheduling a specific clock time. Within the rollout, `@Macro` — plus
 `@cursor` / `@codex` when available — opens
 an agent session; follow-up
@@ -897,7 +1076,13 @@ new GitHub PR with their session. Macro Internal MCP is hosted by the harness
 service at `/mcp/internal` on its egress listener, separately from workspace MCP.
 Cursor, sandbox, and macrod sessions receive session-scoped credentials; the
 model supplies only the URL. The tool records the link, not the GitHub PR itself,
-and returns the session's `/app/agent/<id>` URL.
+and returns the session's `/app/agent/<id>` URL. When the session has a task, the
+PR is linked to it. A minute later, if neither the session owner nor their teams
+have the PR's record by then, Macro fetches the PR through the GitHub App
+installation on its repository and stores the same record a webhook would, for
+each of that installation's sources that has none, when the session owner or one
+of their teams made that installation. The task's PR chip and its side panel then open the
+PR in Macro even when GitHub sends no webhook for it.
 Macro Internal MCP's server instructions ask coding agents to register PRs with
 it, to link the returned session URL in the PR description (the PR block reads
 that link as the PR's origin), to open them ready for review rather than as
@@ -966,7 +1151,8 @@ above the picture,
 inside the message's `[data-message-mentioned-images]` element. The chip stays;
 clicking the card opens the image document in a split. The same image mentioned
 twice unfurls once, mentions of other document types, channels, and chats never
-unfurl, and inaccessible images show nothing. This applies to every channel
+unfurl, and an inaccessible image shows no card (a mention that names an
+image file type holds its card until the preview says so, then drops it). This applies to every channel
 message, not only bot replies, so a person sharing an image document by `@`
 mention sees the same card. The preview shows `Preparing preview` until storage
 has the bytes. Document mentions and preview cards load
@@ -982,15 +1168,29 @@ thread past the chat's right edge.
 ## Find in a channel
 
 `Cmd+F` in a channel (its message list or composer) opens the find bar at the
-top right of the messages. Its field is the Search field's editor
+top right of the messages. **Find in channel** in the channel's menu opens it
+too: the title menu's `...` dropdown on desktop, the title sheet on touch
+(tap the name), and the channel block's file menu. From another tab it
+switches to Messages first (`useChannelFind`, `ChannelSurface`). On touch the
+menu is the only way in: touch attaches no hotkeys (`useHotKeyRoot`), even
+with a hardware keyboard. Its field is the Search field's editor
 (`ChannelFindField` over `SearchbarInput`, `variant="inline"`), read in a
-channel scope (`CHANNEL_FIND_SCOPE`): operators read as they do beside
-`type:channel` in the Search view, so `from:me` and `from:<address>` are drawn
-as operators, and the only rows offered are `from:`, `me` and people, and
-`From <person>` for a word of three letters or more that starts someone's
-name. Enter on an active row writes it; otherwise Enter submits, then steps to
+channel scope (`CHANNEL_FIND_SCOPE`): `from:` reads as it does in the
+Search view, so `from:me`, `from:<address>` and `from:<name>` are drawn as
+operators, and every other operator (`tag:`, `status:`, `type:doc`, `in:#`)
+is a word, drawn and searched as plain text, as Mail's operators are. The
+only rows offered are `from:`, `me` and the channel's other members (`people`
+on `SearchbarInput`, `channelMembersTyped`: a word of each name, or the
+address, starting with what is typed, at most eight), and `From <member>` for
+a word of three letters or more that starts a member's name. Enter on an active row writes it; otherwise Enter submits, then steps to
 the next match (Shift+Enter the previous one), the arrows step when no row is
-shown, and Escape hides the rows first and then closes the bar.
+shown, and Escape hides the rows first and then closes the bar. Closing it
+(Escape, its close button, `Cmd+F` again) gives the focus back to what had it
+when the bar opened, or to where the person was when they last went back into
+the field (`Cmd+F`, a click or a tap). An editor takes it back through its
+own focus, keeping its caret (`createFindBarController`). When nothing had it,
+as when the channel's menu opens the bar, or that element is gone or hidden,
+the message list takes it.
 
 The request (`readChannelFindQuery`) sends `from:` people as
 `/search/channel`'s `sender_ids` (`me` is the viewer) and the remaining words
@@ -998,10 +1198,13 @@ as its query, so only the words are highlighted; a sender alone (`from:me`,
 or a person picked from the rows) lists their messages in the channel, in the
 find bar's thread order (`ChannelSortTimestamp.thread`: newest thread first,
 a thread's matches together). `OR` joins two people; two `from:` naming
-different people match nothing. A bare name
-(`from:tod`) is a word, as in the Search view. Any other operator
-(`tag:`, `status:`, `type:doc`, `in:#`) matches nothing, with no request:
-one channel can't apply it. Mail's operators stay words.
+different people match nothing. A name (`from:tod`) names the people the
+Search view's rule names (`useNamedPeople`, the contacts named-by read, asked
+on Enter with no debounce) and the members a word of whose name starts with
+each typed word, since the read stops at its first 20 people; the channel
+search keeps their messages in this channel, former members' included. While
+the read answers, the bar shows it is searching and sends nothing; a name
+naming no one matches nothing.
 
 ## Message scrolling and navigation
 
@@ -1264,7 +1467,7 @@ in place until the result arrives.
 
 ## Chat navigation rail
 
-With no conversation open, the desktop **Select a conversation** pane shows the Chat `TutorialPill` (from `features/video-tutorials`) once that video is in its catalog; touch devices show no tutorials.
+With no conversation open, the desktop **Select a conversation** pane shows the Chat `TutorialPill` (from `features/video-tutorials`) once that video is in its catalog; touch devices show no tutorials. Enter on it plays or dismisses the tutorial instead of acting on the sidebar's highlighted row (a section heading toggles on Enter); any other button or link outside the sidebar's rows (the conversation header's **Call**, **Search conversations**, the create menu) also does what a click does, and the arrow keys bring the keyboard back into the sidebar (the list controller's `element` option).
 
 Following a channel mention or browser notification for the conversation already
 shown in Chat activates that workspace and jumps to the targeted message or reply.
@@ -1276,7 +1479,10 @@ back to Messages; changing unread notifications does not restart navigation.
 With the keyboard on the conversation (the message list, after Esc leaves the
 composer), Tab, Shift+Tab and the number keys move along those tabs; in the
 composer Tab stays the composer's, and in a split beside a list (Home, New
-Home) the list's own tabs keep its keys.
+Home) the list's own tabs keep its keys. In the Calls tab, Enter on a focused
+button beside the call rows (the channel's actions menu, **Ask Macro**,
+**Invite**, **Call**) or on **Load more** does what a click does instead of
+opening the highlighted call (the list controller's `element` option).
 
 On desktop, switching conversations selects and mounts the cached conversation
 immediately. Messages load alongside the notification refresh. Explicit message
@@ -1314,7 +1520,8 @@ independently of other workspaces. The rail starts at 256px on desktop and 403px
 on wide touch,
 docks above 720px, including in a new split. Narrow desktop panes show the
 rail at full width until a conversation opens, which then fills the pane with
-**Back** returning to the rail; Threads open the same way. Arrow keys and
+**Back** returning to the rail, as does pressing Chat on the app rail again;
+Threads open the same way. Arrow keys and
 `j`/`k` there only move along the rail; Enter opens the conversation. At 720px
 or narrower, touch shows the full-frame conversation list and
 full-screen navigation, with no sidebar, expand button, or reserved navigation
@@ -1471,9 +1678,41 @@ scrolls the sidebar, including while the pointer stays still. Resize drags
 compensate for that movement and retain pointer capture until release or cancellation.
 
 Section membership comes from the server's complete visible channel-ID lists.
-The sidebar shows available channel rows immediately. One shared by-ID query
-per batch supplies cached channel data and fetches only missing records using
-Soup's generic explicit-entity hydration. Channel batching and unread refreshes
+The sidebar shows available channel rows immediately, from the channel
+directory's records. Only the rows on screen in open sections (on a phone, the
+selected section tab), with a few beyond each end, are looked up by ID, at most
+200 at a time in at most 16 lookups: one shared by-ID query per batch of up to
+25 (a sparse list's neighbouring IDs sharing one) supplies cached channel data
+and fetches only missing records using Soup's generic explicit-entity
+hydration. When the cache has not answered after one second of visible time
+(an owner handoff, a slow start), the batch reads all of its records from the
+server instead. Those rows show, also through owner handoffs, until the cache
+answers; the cache's answer then replaces them whole, so the batch never shows
+a mix of the two. A channel that answer has no row for leaves the batch until
+the cache has read it from the server, and a row the server had newer shows the
+cache's copy until the cache hears of the change. A cache that fails or cannot
+be reached keeps the server's rows. A collapsed or scrolled-away section looks
+up nothing; its count
+comes from the 100 newest unread channels, so beyond 100 unread a count is a
+lower bound. Further unread pages load only while a section on screen lists
+every unread member (a collapsed section showing its unread rows, or a
+favorites or custom section filtered to Unread only); the pages read stay while
+a section on show lists them and are dropped once none does. While none is on
+screen, notifications refresh only the first page; once one is back on screen,
+each kept page that has missed updates for 30 s is read again, and a page that
+read did not reach before the section left is read on its next return. A newer
+unread channel pushes the last row of a page onto the next one; while a section
+is on screen, that next page is read again from where the page before it now
+ends, so the pushed row stays listed.
+Members no record holds are looked up 25 at a time as an open section's
+loading row comes on screen, ahead of the rows on screen, and after 100 that
+turn out unavailable the section shows **Load more** in place of further
+loading (the phone list too, under its rows or in place of its empty state);
+the members found stay listed while the section is open, until a lookup no
+longer returns them. Unread only sections look up no such members. With
+sidebar sections off, the original rail renders open favorites whole and looks
+them up within the same caps, and looks up the members of open labels only
+while a row of theirs is on screen in an open team section. Channel batching and unread refreshes
 stay in the channel query layer; the sidebar does not coordinate separate cache
 and network queries. Reading a channel notification retains already-resolved
 section members while their unread state refreshes. Only unresolved members show
@@ -1482,8 +1721,8 @@ Each expanded section appends skeleton rows while its remaining channels load,
 using the same row indentation and icon/text columns as loaded channels.
 A failed fetch keeps available rows and replaces that section's loading feedback
 with Retry. Loading sections must not briefly show an empty-state hint.
-Collapsing a section hides its loading feedback without changing membership or
-stopping shared channel hydration.
+Collapsing a section hides its loading feedback and stops looking up its
+members by ID, without changing membership.
 The header does not show a Loading sections/Retry strip during normal loading.
 Section reads use the shared bounded retry policy, retry on focus, and preserve
 cached sections during a refetch. A failed initial load retains a compact error
@@ -1788,7 +2027,7 @@ and full notification edge load before the split opens with the same top-level
 read policy. Selecting another channel while that request is pending must cancel
 the pending open; failed lookups must not open a split or mark anything seen.
 
-With unified notifications on, the app-shell Chat badge lights for an unseen
+The app-shell Chat badge lights for an unseen
 top-level message or a mention, thread mentions included: what can make a channel
 unread in the sidebar or show a mention count on its row. A thread reply, a
 reaction, a ping or an invite leaves it dark (see
@@ -1797,12 +2036,7 @@ thread you are part of: the badge stays dark and Notifications lists the reply a
 unread. Then have them mention you in that thread: the badge lights and the
 channel's row shows **1**, under **Unread only** too.
 
-With unified notifications off, the badge uses `ChannelUnreadPresence`: only
-channel IDs and at most one unread top-level message/mention ID/state per channel, with a
-500-channel candidate bound and no history, message previews, or metadata. It
-excludes replies, thread mentions, and reactions, matching the channel-row badges.
-It shares the channel lists' refreshes after notification patches, mark-read, and
-reconnect. Merely rendering that badge, subscribing to realtime notifications,
+Merely rendering that badge, subscribing to realtime notifications,
 or applying local read/done overrides must not start the full `SoupNotifications`
 feed. Check this with document-mention notifications disabled too (the production
 default): mention cleanup must wait until a real data/status reader activates the
@@ -2179,10 +2413,18 @@ continue to show the other person's user picture.
 Opening the slash menu with `/` lists Normal Text, headings, and the other
 Markdown options before Query and Database. Typing `/query` filters to the Query
 action; `/database` creates a new database and inserts its editable card.
+Typing `/prompt` inserts a prompt block; sent messages show it as a card with
+an agent picker and **Run**. See [Prompt blocks](documents.md#prompt-blocks).
 
 When Databases is enabled, type `/query` in a channel message or thread reply and choose **Query** to insert a live question. Ask with Enter or the Ask button, then accept the answer before sending the message. Enter in the question box belongs to the question and must not send the channel draft. Recipients can read the live answer subject to their database access. Database @ mentions in message composers remain compact; **Expand** turns one into an editable database card.
 
 ## Downloading channel videos
+
+A message video holds one box from its first frame: its stored shape, at most
+480px on its longer side but never under 160×80 (room for its controls), or
+480×270 (16:9) when the attachment carries no size, the video contained in it.
+The message does not change size as the video's metadata loads or when it
+plays inline.
 
 Video messages show **Download** over the player on hover or keyboard focus;
 the control stays visible on touch devices. There is no footer below the video.
@@ -2210,21 +2452,3 @@ For tab performance QA, switch Attachments → Calls → Participants → Messag
 in both the routed channel and a block split. Each actual selection should
 produce one `channel.tab` interaction with its `channel.*.view` child; repeat
 the current selection and confirm it does not create a new interaction.
-
-## Work in a DM with an agent account
-
-Behind `enable-agent-work`, a 1:1 DM shows the other account's registered work
-when that account is an agent (`isAgentAccount`) and has work you can open. The
-rule lives in `features/agent-work/core/work-visibility.ts`. DMs with people,
-group DMs, and channels show nothing.
-
-The side panel toggle appears in the top bar only while there's work, using the
-floating `SidePanel` the agent session uses. When the agent goes from no work to
-some, a "<name> started working" label appears beside the toggle for six
-seconds without opening the panel; clicking it opens the panel. Clicking a row
-opens the session in a new split. Rows keep their order as state changes.
-
-To exercise it, register a session as the agent account through the SDK
-(`session.registerAsWork()`), share it with the viewer, and watch the DM update
-live. `session.unregisterAsWork()` removes it. A registered session the viewer
-can't open stays hidden.

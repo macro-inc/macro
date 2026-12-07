@@ -20,6 +20,9 @@ import {
   untrack,
 } from 'solid-js';
 
+/** Rows rendered past each edge of the viewport. */
+export const CHANNEL_RAIL_OVERSCAN = 6;
+
 export type ChannelRailVirtualizerHandle = ListScrollHandle & {
   visibleRange: () => { startIndex: number; endIndex: number } | undefined;
   scrollMetrics: () => { size: number; offset: number; viewport: number };
@@ -123,7 +126,7 @@ function VirtualRows<K extends string>(
       return scrollPadding();
     },
     get overscan() {
-      return props.overscan ?? 6;
+      return props.overscan ?? CHANNEL_RAIL_OVERSCAN;
     },
     get rangeExtractor() {
       const retained = props.keepMounted ?? [];
@@ -260,8 +263,18 @@ export function ChannelRailVirtualizer<K extends string>(
     )
   );
 
+  // Until there is a root to scroll, hold the height the rows will take, so a
+  // list that measures this one meanwhile places what follows where it stays.
   return (
-    <Show when={connectedRoot()} keyed>
+    <Show
+      when={connectedRoot()}
+      keyed
+      fallback={
+        <div
+          style={{ height: `${props.keys.length * props.estimateSize}px` }}
+        />
+      }
+    >
       {(root) => <VirtualRows {...props} scrollRoot={root} />}
     </Show>
   );

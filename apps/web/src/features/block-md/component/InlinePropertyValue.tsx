@@ -1,12 +1,20 @@
 import { t } from '@app/lib/i18n';
+import {
+  resolveTaskStatusId,
+  TaskStatusIcon,
+} from '@core/component/TaskStatusIcon';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import LinkBreakIcon from '@icon/system/regular/link-break.svg';
 import PushPinSlashIcon from '@icon/system/regular/push-pin-slash.svg';
 import { PropertyValuePill } from '@property/component/PropertyValuePill';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { usePropertiesContext } from '@property/context/PropertiesContext';
+import { isOpenStatus } from '@property/core/task-dependencies';
 import { openPropertyEditor } from '@property/editor/state/propertyEditor';
+import { createTaskDependencyQuery } from '@property/queries/task-dependencies';
 import type { Property as PropertyT } from '@property/types';
-import { hasValue, toPropertyApiValue } from '@property/utils';
+import { getSelectValues, hasValue, toPropertyApiValue } from '@property/utils';
+import { TaskDependencyHoverCard } from '@property/views/task-dependency-hover-card';
 import { Button } from '@ui';
 import {
   type Component,
@@ -28,13 +36,9 @@ type InlinePropertyValueProps = {
   canManage?: boolean;
   /** The editor the pill opens; see `PropertyValuePill`. */
   editor?: ComponentProps<typeof PropertyValuePill>['editor'];
-  /** Text shown in place of the value; see `PropertyValuePill`. */
+  /** A muted word before the value; see `PropertyValuePill`. */
+  prefix?: string;
   valueText?: string;
-  /**
-   * Unlink for a pill that shows more than `property`, such as the dates pill:
-   * when it is offered and what it clears, in place of clearing `property`.
-   */
-  unlink?: { available: () => boolean; clear: () => Promise<unknown> };
 };
 
 /**
@@ -47,13 +51,35 @@ export const InlinePropertyValue: Component<InlinePropertyValueProps> = (
   props
 ) => {
   const ctx = usePropertiesContext();
+  const isTaskStatus = () =>
+    ctx.entityType === 'TASK' &&
+    props.property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS;
+  const dependency = createTaskDependencyQuery(() =>
+    isTaskStatus() ? (props.entityId ?? '') : ''
+  );
+  const statusId = () => getSelectValues(props.property)[0];
+  const blocked = () => dependency.data?.taskDependencies?.isBlocked;
+  const statusIcon = () => (
+    <TaskDependencyHoverCard
+      taskId={props.entityId ?? ''}
+      disabled={!blocked() || !isOpenStatus(resolveTaskStatusId(statusId()))}
+      class="size-3 shrink-0 touch:size-4"
+    >
+      <TaskStatusIcon
+        statusId={statusId()}
+        blocked={blocked()}
+        badgeSize={isTouchDevice() ? 'md' : 'sm'}
+        size="fill"
+        decorative
+      />
+    </TaskDependencyHoverCard>
+  );
   const usesInlineEditor = () =>
     ['STRING', 'NUMBER', 'BOOLEAN', 'LINK'].includes(props.property.valueType);
   const canManage = () =>
     props.canManage && ctx.canEdit && !props.property.isMetadata;
   const canUnlink = () => {
     if (!canManage()) return false;
-    if (props.unlink) return props.unlink.available();
     return (
       !props.property.isRequired &&
       !props.property.propertyId.startsWith('pending:') &&
@@ -62,7 +88,6 @@ export const InlinePropertyValue: Component<InlinePropertyValueProps> = (
   };
   const [unlinking, setUnlinking] = createSignal(false);
   const clear = () => {
-    if (props.unlink) return props.unlink.clear;
     const cleared = toPropertyApiValue(props.property, null);
     if (!cleared) return;
     return () => ctx.saveHandler.saveProperty(props.property, cleared);
@@ -120,6 +145,7 @@ export const InlinePropertyValue: Component<InlinePropertyValueProps> = (
       }
       class={props.class}
       iconClass={props.iconClass ?? 'size-3 touch:size-4 shrink-0'}
+      valueIcon={isTaskStatus() ? statusIcon() : undefined}
       emptyLabel={props.emptyLabel}
       opensProject={
         props.entityId !== undefined &&
@@ -161,7 +187,9 @@ export const InlinePropertyValue: Component<InlinePropertyValueProps> = (
       }
       entitySelfFilter={{ entityType: ctx.entityType, blockId: props.entityId }}
       editor={props.editor}
+      taskId={isTaskStatus() ? props.entityId : undefined}
       valueText={props.valueText}
+      prefix={props.prefix}
     />
   );
 };

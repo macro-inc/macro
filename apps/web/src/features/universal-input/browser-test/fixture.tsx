@@ -29,9 +29,13 @@ import { CommandState } from '../../command/state';
 import type { CommandMenuItem } from '../../command/useCommandItems';
 import { CommandResults } from '../../command/views/command-results';
 import { ComposeSubjectField } from '../../email-compose/components/compose-subject-field';
-import { SearchbarInput } from '../../next-soup/soup-view/filters-bar/soup-view-search-bar';
+import {
+  CLEAR_SEARCH_HOTKEY,
+  SearchbarInput,
+} from '../../next-soup/soup-view/filters-bar/soup-view-search-bar';
 import { parsePropertyDraft } from '../../property/utils/parse-property-draft';
 import type { InputLayoutParts } from '../context/capabilities';
+import { InputInferenceError } from '../core/failure';
 import { searchDraftText, searchNeedsWord } from '../core/search';
 import { SearchDraft } from '../views/search-draft';
 import { globalSearchRequests } from './global-search-service-fixture';
@@ -55,6 +59,7 @@ import { QuickAccessContextProvider } from '@core/context/quickAccess/context';
 import { createPersonList } from '@core/context/quickAccess/person-list';
 import type { QuickAccessContextValue } from '@core/context/quickAccess/types';
 import { UserContextProvider } from '@core/context/user';
+import { matchesTokenSubsequences } from '@core/util/string';
 import { staticChannelDirectory } from '@queries/channel/directory';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal, Show } from 'solid-js';
@@ -68,6 +73,8 @@ import {
   type Submission,
 } from '../core/input';
 import { type Recipient, resolveRecipients } from '../core/recipients';
+import { draftEventProblem } from '../event-schedule';
+import { followDraftEdits } from '../primitives/follow-draft-edits';
 import { createUniversalInput } from '../primitives/universal-input';
 import { UniversalComposer } from '../views/universal-composer';
 import {
@@ -85,6 +92,7 @@ const FIXTURE_VIEWER = 'macro|viewer@example.com';
 const [commandSubmissions, setCommandSubmissions] = createSignal<Submission[]>(
   []
 );
+const [commandInferences, setCommandInferences] = createSignal(0);
 
 function FixtureLayout(parts: InputLayoutParts) {
   return (
@@ -102,38 +110,51 @@ function FixtureLayout(parts: InputLayoutParts) {
 
 /**
  * The Search field with operators inside a header that clips what overflows
- * it, as a split header does, over a result its suggestion rows must cover.
+ * it, as a split header does, listing its suggestion rows above the results
+ * as the Search view does. `short` holds them in a box that clips what
+ * overflows it without scrolling, as a short split does.
  */
-function OperatorSearchbarFixture() {
+function OperatorSearchbarFixture(props: { short?: boolean }) {
   const [query, setQuery] = createSignal('');
-  const [opened, setOpened] = createSignal(0);
+  const [opened, setOpened] = createSignal<string[]>([]);
+  const [host, setHost] = createSignal<HTMLElement>();
+  const result = (name: string) => (
+    <button
+      type="button"
+      class="block h-8 w-full text-left"
+      onClick={() => setOpened((names) => [...names, name])}
+    >
+      {name}
+    </button>
+  );
   return (
-    <div>
+    <div
+      data-testid="operator-split"
+      class={props.short ? 'h-60 overflow-hidden' : undefined}
+    >
       <div class="relative isolate h-12 overflow-clip border-b border-edge">
         <div class="flex h-full items-center px-2">
           <SearchbarInput
             operators
-            floatingSuggestions
+            suggestionsHost={host}
             label="Operator search"
             value={query()}
             onChange={setQuery}
           />
         </div>
       </div>
-      <button
-        type="button"
-        class="block h-60 w-full text-left"
-        onClick={() => setOpened((count) => count + 1)}
-      >
-        First result
-      </button>
+      <div ref={setHost} />
+      {result('First result')}
+      {result('Second result')}
+      <div class="h-60" />
       <output data-testid="operator-query">{query()}</output>
-      <output data-testid="opened-results">{opened()}</output>
+      <output data-testid="opened-results">{opened().length}</output>
+      <output data-testid="opened-names">{opened().join(',')}</output>
     </div>
   );
 }
 
-function SearchbarFixture() {
+function SearchbarFixture(props: { clearKey?: boolean }) {
   const [query, setQuery] = createSignal('');
   const [changes, setChanges] = createSignal(0);
   let controls: EditorControls | undefined;
@@ -141,6 +162,9 @@ function SearchbarFixture() {
     <div>
       <SearchbarInput
         label="Standalone search"
+        clearCommand={
+          props.clearKey ? { hotkey: CLEAR_SEARCH_HOTKEY } : undefined
+        }
         value={query()}
         onChange={(value) => {
           setChanges((count) => count + 1);
@@ -377,6 +401,33 @@ export function UniversalInputFixture(
       channelType: 'direct_message',
     },
   });
+  // `cache-search` lists rows as the cache's search does: every typed token's
+  // letters in order, however far apart, which keeps a long chat title for
+  // nearly any short query.
+  const cacheSearch = new URLSearchParams(window.location.search).has(
+    'cache-search'
+  );
+  // `stalled-cache` stands for a cache that is starting or changing owner: a
+  // typed search stays pending and lists nothing.
+  const stalledCache = new URLSearchParams(window.location.search).has(
+    'stalled-cache'
+  );
+  if (cacheSearch)
+    records.push({
+      id: 'long-chat',
+      kind: 'entity',
+      bucket: 'chat',
+      searchText:
+        'Help me plan the design sprint, summarize the meeting notes and list the tasks for next week',
+      sortTimestamp: 3,
+      timestamps: {},
+      data: {
+        type: 'chat',
+        id: 'long-chat',
+        name: 'Help me plan the design sprint, summarize the meeting notes and list the tasks for next week',
+        ownerId: 'fixture',
+      },
+    });
   function useList(): QuickAccessList;
   function useList<B extends Bucket>(
     bucket: B
@@ -414,13 +465,20 @@ export function UniversalInputFixture(
       conversation: () => undefined,
       excluded: () => false,
     });
+    const stalled = () =>
+      stalledCache && Boolean(options?.searchTerm?.().trim());
     const items = () =>
-      enabled()
+      enabled() && !stalled()
         ? [
             ...records.filter(
               (record) =>
                 record.kind !== 'user' &&
-                (!buckets.length || buckets.includes(record.bucket))
+                (!buckets.length || buckets.includes(record.bucket)) &&
+                (!cacheSearch ||
+                  matchesTokenSubsequences(
+                    record.searchText,
+                    options?.searchTerm?.() ?? ''
+                  ))
             ),
             ...people.items(),
           ]
@@ -430,6 +488,7 @@ export function UniversalInputFixture(
       totalCount: () => items().length,
       hasMore: people.hasMore,
       isLoading: people.isLoading,
+      isSearching: () => enabled() && stalled(),
       isLoadingMore: people.isLoadingMore,
       error: people.error,
       loadMore: people.loadMore,
@@ -438,7 +497,7 @@ export function UniversalInputFixture(
   const quickAccess: QuickAccessContextValue = {
     useList,
     usesRecordSelection: () => false,
-    usesSearchProjection: () => false,
+    usesSearchProjection: () => cacheSearch,
     isLoading: () => false,
     refresh: () => {},
     getById: () => undefined,
@@ -497,6 +556,8 @@ export function UniversalInputFixture(
   );
   const [classifications, setClassifications] = createSignal(0);
   const [extractions, setExtractions] = createSignal(0);
+  const countCommandInference = () =>
+    props.command && setCommandInferences((count) => count + 1);
   let focus: (() => void) | undefined;
   const [sent, setSent] = createSignal<Submission[]>([]);
   const [personTargets, setPersonTargets] = createSignal<Recipient[]>([]);
@@ -570,6 +631,9 @@ export function UniversalInputFixture(
         : [],
     selectedCalendar: () =>
       googleConnected() ? { id: 'calendar' } : undefined,
+    // `zone` stands in for an account whose calendar zone isn't the device's.
+    eventTimeZone: () =>
+      params.get('zone') ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
     inboxes: () =>
       googleConnected()
         ? [{ id: 'inbox', email_address: 'you@example.com' }]
@@ -596,6 +660,7 @@ export function UniversalInputFixture(
   const state = createUniversalInput({
     async classify(text, revision) {
       setClassifications((count) => count + 1);
+      countCommandInference();
       await new Promise((r) => setTimeout(r, classifyDelay));
       const intent: Intent =
         intents.find((intent) => intent === params.get('classification')) ??
@@ -630,7 +695,10 @@ export function UniversalInputFixture(
     async extract(text, intent, revision) {
       const delay = extractions() ? laterExtractDelay : extractDelay;
       setExtractions((count) => count + 1);
+      countCommandInference();
       await new Promise((r) => setTimeout(r, delay));
+      // `extract-fail` stands in for a model that times out or errors.
+      if (params.has('extract-fail')) throw new InputInferenceError('timeout');
       return {
         revision,
         intent,
@@ -717,6 +785,13 @@ export function UniversalInputFixture(
         return 'Choose an unambiguous person';
     },
     validate: (input) => {
+      if (input.intent === 'calendar') {
+        const problem = draftEventProblem(
+          input.fields,
+          actions.eventTimeZone()
+        );
+        if (problem) return problem;
+      }
       if (input.intent === 'task' && params.has('task-references')) {
         const result = taskValues()?.(input.fields);
         if (!result || result.unresolved.length)
@@ -752,8 +827,12 @@ export function UniversalInputFixture(
     },
     onSubmitted: () => (props.command ? props.command.onComplete() : focus?.()),
     initialDraft: props.command
-      ? { ...emptyDraft(), text: props.command.text }
+      ? (props.command.draft ?? { ...emptyDraft(), text: props.command.text })
       : undefined,
+  });
+  const onDraftEdit = followDraftEdits(state, {
+    restored: props.command?.draft !== undefined,
+    onTextChange: (text, edit) => props.command?.onTextChange(text, edit),
   });
   createEffect(
     on(
@@ -766,6 +845,7 @@ export function UniversalInputFixture(
   );
   createEffect(() => props.command?.onSendingChange?.(state.sending()));
   onCleanup(() => props.command?.onSendingChange?.(false));
+  createEffect(() => props.command?.onDraftChange?.(state.draft()));
   return (
     <QueryClientProvider client={queryClient}>
       <UserContextProvider>
@@ -829,12 +909,12 @@ export function UniversalInputFixture(
                   </Show>
                 </Show>
                 <Show when={!props.embedded && params.has('searchbar')}>
-                  <SearchbarFixture />
+                  <SearchbarFixture clearKey={params.has('clear-key')} />
                 </Show>
                 <Show
                   when={!props.embedded && params.has('operator-searchbar')}
                 >
-                  <OperatorSearchbarFixture />
+                  <OperatorSearchbarFixture short={params.has('short')} />
                 </Show>
                 <Show when={!props.embedded && params.has('pagination')}>
                   <PaginationFixture short={params.has('short')} />
@@ -850,6 +930,9 @@ export function UniversalInputFixture(
                   </output>
                   <output data-testid="last-command-submission">
                     {JSON.stringify(commandSubmissions().at(-1))}
+                  </output>
+                  <output data-testid="command-inference-count">
+                    {commandInferences()}
                   </output>
                 </Show>
                 <Show when={!params.has('mobile-search') || props.embedded}>
@@ -868,15 +951,16 @@ export function UniversalInputFixture(
                           <DraftEditor
                             config={buildConfig('chat')
                               .withHistory()
+                              .withLinks({
+                                floatingMenu: true,
+                                autoLinkMatchMode: 'common-tlds',
+                              })
                               .withFloatingFormatMenu()}
                             text={state.draft().text}
                             disabled={state.sending()}
                             initialSelection={props.command?.selection}
-                            onChange={(text) => {
-                              if (state.sending()) return;
-                              state.setText(text);
-                              props.command?.onTextChange(text);
-                            }}
+                            registerEscape={props.command?.registerEscape}
+                            onChange={onDraftEdit}
                             onSubmit={() =>
                               fireAndForget(state.submit(), 'universal-input')
                             }

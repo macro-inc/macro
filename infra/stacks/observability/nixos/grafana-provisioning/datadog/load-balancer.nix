@@ -1,5 +1,5 @@
 # infra/stacks/monitoring/monitors/load-balancer.ts
-{ q, ... }:
+{ lib, q, ... }:
 let
   # Datadog's `level:prod OR environment:prod*` load balancers, by region:
   # the ones it evaluated when this was written.
@@ -19,6 +19,12 @@ let
     ];
     us-east-2 = [ "app/observability-a77ca6f/fbcdce04c386aea2" ];
   };
+  # The legacy compare and convert load balancers: their rare slow requests,
+  # averaged over a quiet hour, crossed 3s with nothing failing.
+  legacyDocumentAlbs = [
+    "app/macro-compare-service-lb/1403c0c4572b1193"
+    "app/macro-convert-service-lb/6ea37176f7f205ca"
+  ];
   count = region: metricName: id: {
     inherit id;
     reducer = "sum";
@@ -80,6 +86,7 @@ let
   };
   responseTime = region: {
     monitor = "alb-high-response-time";
+    duplicateDelivery = true;
     noData = "KeepLast";
     part = region;
     datadogId = 16891718;
@@ -87,15 +94,18 @@ let
     name = "High average response time for alb {{loadbalancer.name}}";
     environment = "prod";
     service = "alb";
-    tagLabels.loadbalancer = "Series";
+    tagLabels.loadbalancer = "LoadBalancer";
     interval = "5m";
     inputs = [
       {
         id = "seconds";
         reducer = "mean";
-        query = q.metricsInsights {
+        query = q.cloudwatch {
           inherit region;
-          sql = ''SELECT AVG(TargetResponseTime) FROM SCHEMA("AWS/ApplicationELB", AvailabilityZone, LoadBalancer, TargetGroup) GROUP BY LoadBalancer'';
+          namespace = "AWS/ApplicationELB";
+          metricName = "TargetResponseTime";
+          dimensions.LoadBalancer = lib.subtractLists legacyDocumentAlbs prod.${region};
+          statistic = "Average";
         };
       }
     ];
@@ -103,7 +113,7 @@ let
     delay = 900;
     comparator = ">";
     critical = 3;
-    translation = "Target response time per load balancer, over its target groups and zones, averaged over the hour; every load balancer in the region, dev too, as Datadog's `{*}` less two it excludes by name, neither of which exists any more. A rule per region. Metrics Insights' AVG weighs each zone and target group by its requests; Datadog averages their averages, so a slow, quiet target group counts for less here.";
+    translation = "Target response time per load balancer, averaged over the hour: Datadog's prod set when this was written less the two legacy document load balancers it excludes, a rule per region. CloudWatch's load balancer series weighs each zone and target group by its requests; Datadog averages their averages, so a slow, quiet target group counts for less here.";
   };
 in
 {

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE entity_properties\n            SET values = $2, updated_at = NOW()\n            WHERE entity_id = $1\n            AND property_definition_id = $3\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Jsonb",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f0e87140259d264b218ab46e0f15cbcecbb16451f6a891190454e952b923e3ca"
+}

@@ -1,3 +1,5 @@
+import { TemplateDatePair } from '@app/features/templates/components/template-date-pair';
+import { TemplateDatePill } from '@app/features/templates/components/template-date-pill';
 import { t } from '@app/lib/i18n';
 import { EditorSystemMessage } from '@block-md/component/EditorSystemMessage';
 import { InlinePropertyValue } from '@block-md/component/InlinePropertyValue';
@@ -6,9 +8,7 @@ import { TaskComposerPropertyEditor } from '@block-md/component/TaskComposerProp
 import { SimilarTasksSection } from '@block-md/component/TaskDuplicateList';
 import { MarkdownShell } from '@core/component/LexicalMarkdown/builder/MarkdownShell';
 import { fireAndForget } from '@core/util/fireAndForget';
-import ArrowsOutIcon from '@icon/system/regular/arrows-out.svg';
 import PaperclipIcon from '@icon/system/regular/paperclip.svg';
-import XIcon from '@icon/system/regular/x.svg';
 import { Property } from '@property';
 import { Modals } from '@property/component/modal';
 import { PropertiesProvider } from '@property/context/PropertiesContext';
@@ -21,7 +21,11 @@ import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { InlineTagsPill } from '@property/tags';
 import type { Property as PropertyType } from '@property/types';
 import { isDateProperty } from '@property/utils';
-import { formatStartDue, startDueOf } from '@property/utils/start-due';
+import {
+  type DateField,
+  dateFieldOf,
+  withStartDateBeforeDue,
+} from '@property/utils/start-due';
 import { Key } from '@solid-primitives/keyed';
 import { Button, EntityComposer, Scroll, ToggleSwitch, Tooltip } from '@ui';
 import {
@@ -71,7 +75,7 @@ function Root(props: {
   tagsPill?: typeof InlineTagsPill;
   /** The editor property pills open; `Property.SheetEditor` inside a touch sheet. */
   propertyEditor?: typeof Property.PopoverEditor;
-  /** The start and due dates picker; `StartDueSheetEditor` inside a touch sheet. */
+  /** The Start Date and Due Date picker; `StartDueSheetEditor` inside a touch sheet. */
   datesEditor?: Component<StartDueEditorProps>;
   children: JSX.Element;
 }) {
@@ -101,16 +105,10 @@ function ContinueInSplit() {
   const composer = useTaskComposer();
   return (
     <Show when={composer.isPopover() && !composer.isTemplateMode()}>
-      <Button
+      <EntityComposer.Expand
         onMouseDown={composer.continueInSplit}
         disabled={composer.isCreating()}
-        tabIndex={-1}
-        tooltip="Continue editing in split"
-        variant="ghost"
-        size="icon-md"
-      >
-        <ArrowsOutIcon class="size-4 shrink-0 pointer-events-none" />
-      </Button>
+      />
     </Show>
   );
 }
@@ -154,16 +152,10 @@ function Close() {
   const composer = useTaskComposer();
   return (
     <Show when={composer.isPopover()}>
-      <Button
+      <EntityComposer.Close
         onMouseDown={composer.close}
         disabled={composer.isSavingTemplate()}
-        tabIndex={-1}
-        tooltip="Close"
-        variant="ghost"
-        size="icon-md"
-      >
-        <XIcon class="size-4 shrink-0 pointer-events-none" />
-      </Button>
+      />
     </Show>
   );
 }
@@ -237,6 +229,7 @@ function Title() {
             portalScope={composer.portalScope()}
             ref={composer.setTitleEditorRoot}
             autofocus={mode === 'task' && composer.autofocusTitle}
+            releaseEscape={composer.isPopover() || mode === 'template'}
           />
         )}
       </Show>
@@ -246,18 +239,19 @@ function Title() {
 
 function Body() {
   const composer = useTaskComposer();
+  const initialState =
+    composer.bodyEditor()?.getEditorState().toJSON() ??
+    composer.initialState.editorState;
+  const initialValue = composer.content();
+  const editorConfig = composer.createEditorConfig();
   return (
     <EntityComposer.Body class="mb-0">
       <Scroll>
         <MarkdownShell
-          config={composer.editorConfig}
+          config={editorConfig}
           onConnect={composer.onBodyReady}
-          initialState={composer.initialState.editorState}
-          initialValue={
-            composer.initialState.editorState
-              ? undefined
-              : composer.initialState.content || undefined
-          }
+          initialState={initialState}
+          initialValue={initialState ? undefined : initialValue || undefined}
           placeholder={composer.props.placeholder ?? 'Add description...'}
           portalScope={composer.portalScope()}
         />
@@ -304,36 +298,66 @@ function Attach() {
 function Properties(props: { class?: string }) {
   const composer = useTaskComposer();
   const pickers = useContext(TaskComposerPickersContext);
-  // The due date pill reads as the range and sets the start too.
-  const startDateEnabled = composer.startDatesEnabled;
+  // With start dates, a Start Date pill sits right before the Due Date pill,
+  // as in the task's header, and each opens its own date's picker.
+  const startDateEnabled = () =>
+    composer.startDatesEnabled() ||
+    composer.isTemplateMode() ||
+    Boolean(composer.dateDefaults.dates());
   const draftDate = (definitionId: string) => {
     const property = composer.draftProperty(definitionId);
     return property && isDateProperty(property) ? property : undefined;
   };
-  const dueDatesText = (property: PropertyType) => {
+  const pills = () => {
+    const shown = composer.properties();
+    const start = draftDate(SYSTEM_PROPERTY_IDS.START_DATE);
+    if (!startDateEnabled() || !start) return shown;
+    return withStartDateBeforeDue(shown, start);
+  };
+  const shownPills = () => {
+    const values = pills();
     if (
-      !startDateEnabled() ||
-      property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.DUE_DATE
-    ) {
-      return undefined;
-    }
-    return formatStartDue(
-      startDueOf(draftDate(SYSTEM_PROPERTY_IDS.START_DATE), property)
+      !composer.isTemplateMode() ||
+      !draftDate(SYSTEM_PROPERTY_IDS.START_DATE)
+    )
+      return values;
+    return values.filter(
+      (property) =>
+        property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.DUE_DATE
     );
   };
-  const dueDatesEditor = startDueEditorFor({
-    field: 'due',
-    enabled: startDateEnabled,
-    other: () => draftDate(SYSTEM_PROPERTY_IDS.START_DATE),
-    saveOther: (property, value) =>
-      composer.saveHandler.saveProperty(property, value),
-    get editor() {
-      return pickers.datesEditor;
-    },
-    get fallback() {
-      return pickers.propertyEditor;
-    },
-  });
+  const datesEditor = (field: DateField) =>
+    startDueEditorFor({
+      field,
+      enabled: startDateEnabled,
+      other: () =>
+        draftDate(
+          field === 'start'
+            ? SYSTEM_PROPERTY_IDS.DUE_DATE
+            : SYSTEM_PROPERTY_IDS.START_DATE
+        ),
+      saveOther: (property, value) =>
+        composer.saveHandler.saveProperty(property, value),
+      get editor() {
+        return pickers.datesEditor;
+      },
+      get fallback() {
+        return pickers.propertyEditor;
+      },
+    });
+  const editors = { start: datesEditor('start'), due: datesEditor('due') };
+  const editorFor = (property: PropertyType) => {
+    const field = dateFieldOf(property.propertyDefinitionId);
+    // Relative due rules own cross-field updates; the picker edits only the chosen date.
+    if (field && composer.dateDefaults.dates()) return pickers.propertyEditor;
+    return field ? editors[field] : pickers.propertyEditor;
+  };
+  const datePrefix = (property: PropertyType) => {
+    if (!startDateEnabled()) return undefined;
+    const field = dateFieldOf(property.propertyDefinitionId);
+    if (!field) return undefined;
+    return field === 'start' ? t('taskDates.start') : t('taskDates.due');
+  };
   return (
     <Suspense fallback={<div class="h-7" />}>
       <PropertiesProvider
@@ -362,20 +386,53 @@ function Properties(props: { class?: string }) {
           }}
         >
           {/* Keyed by definition: a pill whose value changes keeps its open editor. */}
-          <Key each={composer.properties()} by="propertyDefinitionId">
-            {(property) => (
-              <InlinePropertyValue
-                property={property()}
-                emptyLabel={property().displayName}
-                editor={
-                  property().propertyDefinitionId ===
-                  SYSTEM_PROPERTY_IDS.DUE_DATE
-                    ? dueDatesEditor
-                    : pickers.propertyEditor
-                }
-                valueText={dueDatesText(property())}
-              />
-            )}
+          <Key each={shownPills()} by="propertyDefinitionId">
+            {(property) => {
+              const templateDate = () => {
+                const value = property();
+                const field = dateFieldOf(value.propertyDefinitionId);
+                return composer.isTemplateMode() &&
+                  isDateProperty(value) &&
+                  field
+                  ? { property: value, field }
+                  : undefined;
+              };
+              return (
+                <Show
+                  when={templateDate()}
+                  fallback={
+                    <InlinePropertyValue
+                      property={property()}
+                      emptyLabel={property().displayName}
+                      showLabel={datePrefix(property()) ? false : undefined}
+                      editor={editorFor(property())}
+                      prefix={datePrefix(property())}
+                    />
+                  }
+                >
+                  {(date) => (
+                    <Show
+                      when={date().field === 'start'}
+                      fallback={
+                        <TemplateDatePill
+                          property={date().property}
+                          field={date().field}
+                          defaults={composer.dateDefaults}
+                          disabled={composer.isSavingTemplate()}
+                        />
+                      }
+                    >
+                      <TemplateDatePair
+                        start={date().property}
+                        due={draftDate(SYSTEM_PROPERTY_IDS.DUE_DATE)}
+                        defaults={composer.dateDefaults}
+                        disabled={composer.isSavingTemplate()}
+                      />
+                    </Show>
+                  )}
+                </Show>
+              );
+            }}
           </Key>
           <CustomerContactPill
             values={composer.propertyValues}
@@ -423,16 +480,16 @@ function ShareToggle() {
   return (
     <Show when={composer.team()}>
       {(team) => (
-        <Tooltip label={composer.sharingHint()}>
+        <Tooltip class="min-w-0 max-w-full" label={composer.sharingHint()}>
           <ToggleSwitch
-            class="shrink-0 ml-0.5"
+            class="min-w-0 max-w-full"
             checked={composer.shareWithTeam()}
             onChange={composer.setShareWithTeam}
             disabled={composer.isCreating()}
             label={t('create.taskTemplateShareWithTeam', {
               name: team().name,
             })}
-            labelClass="text-xs text-ink-muted font-normal whitespace-nowrap"
+            labelClass="min-w-0 truncate text-xs text-ink-muted font-normal"
           />
         </Tooltip>
       )}

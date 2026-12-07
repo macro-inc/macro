@@ -4,12 +4,14 @@ import {
   channelPlace,
 } from '@notifications/channel-place';
 import {
+  channelMessagePreview,
   getNotificationAction,
   getNotificationContent,
   getNotificationTargetName,
   pingedBy,
   pingPlace,
   reactionText,
+  withoutReplyQuotes,
 } from '@notifications/notification-metadata';
 import {
   getNotificationSenderFallbackName,
@@ -165,7 +167,7 @@ function describeNotification(
         ? join(actor, 'started a conversation')
         : join(actor, 'invited you to', metadata.content.channelName),
       subject:
-        metadata.content.messageContent ||
+        withoutReplyQuotes(metadata.content.messageContent ?? '').trim() ||
         metadata.content.channelName ||
         entityName,
     }))
@@ -208,6 +210,10 @@ function describeNotification(
     .with({ tag: 'password_access_requested' }, (metadata) => ({
       action: join(actor, 'requested access to'),
       subject: metadata.content.itemName,
+    }))
+    .with({ tag: 'crm_email_sharing_changed' }, () => ({
+      action: 'Your CRM email sharing changed',
+      subject: content ?? '',
     }))
     .with({ tag: 'ai_response' }, () => ({
       action: 'Macro responded',
@@ -328,7 +334,7 @@ const rootMessage = (row: NotificationInboxRow) => {
         },
         ({ content }) =>
           content.messageId === row.threadId
-            ? content.messageContent
+            ? channelMessagePreview(content)
             : undefined
       )
       .otherwise(() => undefined);
@@ -343,7 +349,8 @@ const spokenText = (notification: UnifiedNotification) =>
     .with({ tag: 'new_email' }, ({ content }) => content.snippet)
     .with(
       { tag: 'channel_invite' },
-      ({ content }) => content.messageContent ?? undefined
+      ({ content }) =>
+        withoutReplyQuotes(content.messageContent ?? '').trim() || undefined
     )
     .otherwise(() => getNotificationContent(notification));
 
@@ -524,7 +531,10 @@ export function describeInboxCard(
       'access_removed',
       () => ({ who: single.action, what: single.subject })
     )
-    .with('other', () => ({ who: single.action, body: single.subject }))
+    .with('email_sharing_changed', 'other', () => ({
+      who: single.action,
+      body: single.subject,
+    }))
     .exhaustive();
 
   return withoutRepeats(card, entityName);
@@ -559,6 +569,7 @@ export function inboxCardKind(row: NotificationInboxRow): InboxCardKind {
     .with('discussion_thread', () => 'reply')
     .with('discussion_messages', () => 'comment')
     .with('email', () => (metadata?.tag === 'reminder' ? 'reminder' : 'email'))
+    .with('email_sharing_changed', () => 'email')
     .with('agent', () => 'agent')
     .with('task', () => 'task')
     .with('pull_request', () => 'pull_request')
@@ -588,6 +599,11 @@ export function describeStackItem(
       .with('ping', () => pingedBy(sender))
       // Its text already says "Reacted 👍 to: …".
       .with('channel_message_reaction', () => sender ?? UNKNOWN_SENDER_NAME)
+      // From no one: it says what changed, as its row does.
+      .with(
+        'crm_email_sharing_changed',
+        () => describeNotification(row, notification, sender).action
+      )
       .otherwise(() => join(sender, stackVerb(notification))),
     text: describeNotification(row, notification, sender).subject,
     at: new Date(notification.created_at),

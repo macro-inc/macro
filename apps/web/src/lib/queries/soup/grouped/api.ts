@@ -1,15 +1,10 @@
 import { TASK_PRIORITY_OPTIONS } from '@entity/utils/task-properties';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type { SoupProperty } from '@service-storage/generated/schemas';
-import type { ApiGroupByField as ApiGroupedSoupField } from '@service-storage/generated/schemas/apiGroupByField';
-import type { ApiGroupMeta } from '@service-storage/generated/schemas/apiGroupMeta';
-import type { Params } from '@service-storage/generated/schemas/params';
-import type { SoupApiItem } from '@service-storage/generated/schemas/soupApiItem';
 import { match } from 'ts-pattern';
-import { propertyDateGroupKey } from './date-ranges';
 import { type GroupByField, type GroupMeta, NOT_SET_GROUP_KEY } from './types';
 
-export const DATE_GROUP_BUCKETS = [
+const DATE_GROUP_BUCKETS = [
   ['today', 'Today'],
   ['yesterday', 'Yesterday'],
   ['this_week', 'This Week'],
@@ -18,84 +13,6 @@ export const DATE_GROUP_BUCKETS = [
   ['last_month', 'Last Month'],
   ['older', 'Older'],
 ] as const;
-
-/** Sort methods the grouped soup endpoints accept. */
-export type GroupedSortMethod = Exclude<
-  NonNullable<Params['sort_method']>,
-  'frecency' | 'touched_by_me' | 'notified_at'
->;
-
-/**
- * Maps a flat-feed sort method onto what the grouped endpoints support.
- * Frecency, touched-by-me and notified-at pages are built from their own
- * data sources (relevance scores / the activity log / notifications) that
- * the grouped queries cannot reproduce, so grouping such a view falls back
- * to update recency within each group.
- */
-export function groupedSortMethod(
-  sort: Params['sort_method']
-): GroupedSortMethod | undefined {
-  if (sort == null) return undefined;
-  if (sort === 'frecency' || sort === 'touched_by_me' || sort === 'notified_at')
-    return 'updated_at';
-  return sort;
-}
-
-function hasProperties<T extends SoupApiItem>(
-  item: T
-): item is T & {
-  data: T['data'] & {
-    properties?: SoupProperty[];
-  };
-} {
-  if (
-    item.tag === 'channel' ||
-    item.tag === 'call' ||
-    item.tag === 'crmCompany' ||
-    item.tag === 'foreignEntity'
-  )
-    return false;
-
-  return true;
-}
-
-export function serializeGroupByField(
-  field: GroupByField
-): ApiGroupedSoupField {
-  switch (field.type) {
-    case 'date':
-      return 'date';
-    case 'entity_type':
-      return 'entity_type';
-    case 'project':
-      return 'project';
-    case 'property':
-      return {
-        property: {
-          property_definition_id: field.propertyDefinitionId,
-          ...(field.entityType && { entity_type: field.entityType }),
-          ...(field.bucketing && {
-            bucketing: {
-              type: field.bucketing.type,
-              ranges: field.bucketing.ranges,
-              missing_value_bucket_key: field.bucketing.missingValueBucketKey,
-            },
-          }),
-        },
-      };
-  }
-}
-
-export function parseGroupMeta(raw: ApiGroupMeta): GroupMeta {
-  return {
-    key: raw.key,
-    label: raw.label,
-    displayOrder: raw.display_order ?? null,
-    totalCount: raw.total_count,
-    itemIds: raw.item_ids,
-    nextCursor: raw.next_cursor ?? null,
-  };
-}
 
 const ENTITY_TYPE_META: Record<
   string,
@@ -117,7 +34,8 @@ export type ResolvedGroupMeta = Pick<
 export function resolveGroupMetaForKey(
   groupBy: GroupByField | undefined,
   key: string,
-  item?: SoupApiItem
+  /** The first row's properties, for a property group (`graphqlSoupRecordProperties`). */
+  properties?: readonly SoupProperty[]
 ): ResolvedGroupMeta | undefined {
   if (!groupBy) return;
 
@@ -153,10 +71,10 @@ export function resolveGroupMetaForKey(
         return { key, label: 'Not Set', displayOrder: Number.MAX_SAFE_INTEGER };
       }
 
-      const propertyValueType = getGroupedPropertyValueType(
-        item,
-        propertyGroupBy
-      );
+      const propertyValueType = properties?.find(
+        (property) =>
+          property.definition?.id === propertyGroupBy.propertyDefinitionId
+      )?.value?.type;
 
       if (propertyValueType === 'SelectOption') {
         return {
@@ -176,25 +94,6 @@ export function resolveGroupMetaForKey(
       return { key, label: DATE_GROUP_BUCKETS[displayOrder][1], displayOrder };
     })
     .exhaustive(() => undefined);
-}
-
-function getGroupedPropertyValueType(
-  item: SoupApiItem | undefined,
-  groupBy: GroupByField
-): string | undefined {
-  if (!item || groupBy.type !== 'property') return;
-
-  if (!hasProperties(item)) return;
-
-  const properties = item.data.properties;
-
-  const prop = properties?.find(
-    (p) => p.definition?.id === groupBy.propertyDefinitionId
-  );
-
-  const value = prop?.value;
-
-  return value?.type;
 }
 
 const PRIORITY_GROUP_ORDER: readonly string[] = TASK_PRIORITY_OPTIONS.map(
@@ -260,69 +159,4 @@ function notSetLastByLabel(a: GroupMeta, b: GroupMeta): number {
   if (aNotSet) return 1;
   if (bNotSet) return -1;
   return a.label.localeCompare(b.label);
-}
-
-/**
- * Compute the group keys an item belongs to under the given grouping.
- * Returns `undefined` when membership cannot be reproduced from loaded values.
- */
-export function computeGroupKeysForItem(
-  item: SoupApiItem,
-  groupBy: GroupByField | undefined
-): string[] | undefined {
-  if (!groupBy) return;
-
-  return match(groupBy)
-    .with({ type: 'entity_type' }, () => [item.tag])
-    .with({ type: 'project' }, () =>
-      computeGroupKeysForItem(item, {
-        type: 'property',
-        propertyDefinitionId: SYSTEM_PROPERTY_IDS.PROJECT,
-      })
-    )
-    .with({ type: 'property' }, (propertyGroupBy) => {
-      if (!hasProperties(item)) return;
-
-      const properties = item.data.properties;
-      if (propertyGroupBy.bucketing) {
-        if (!properties) return;
-        const property = properties.find(
-          (property) =>
-            property.definition.id === propertyGroupBy.propertyDefinitionId
-        );
-        const value = property?.value;
-        return [
-          propertyDateGroupKey(
-            value?.type === 'Date' ? value.value : undefined,
-            propertyGroupBy.bucketing
-          ),
-        ];
-      }
-
-      if (!properties) return [NOT_SET_GROUP_KEY];
-
-      const prop = properties.find(
-        (p) => p.definition?.id === propertyGroupBy.propertyDefinitionId
-      );
-
-      if (!prop) return [NOT_SET_GROUP_KEY];
-
-      const value = prop.value;
-
-      if (value == null) return [NOT_SET_GROUP_KEY];
-
-      if (value.type === 'SelectOption' && Array.isArray(value.value)) {
-        return value.value.length > 0 ? value.value : [NOT_SET_GROUP_KEY];
-      }
-
-      if (value.type === 'EntityReference' && Array.isArray(value.value)) {
-        return value.value.length > 0
-          ? value.value.map((r) => r.entity_id)
-          : [NOT_SET_GROUP_KEY];
-      }
-
-      return;
-    })
-    .with({ type: 'date' }, () => undefined)
-    .exhaustive(() => undefined);
 }

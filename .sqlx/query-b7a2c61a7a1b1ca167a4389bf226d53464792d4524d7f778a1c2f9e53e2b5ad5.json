@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT o.id FROM email_projection_outbox o\n            WHERE o.parked_at IS NULL\n                AND COALESCE(o.payload->>'is_import' = 'true', false) IN (false,true)\n                AND GREATEST(o.available_at, COALESCE(o.blocked_until, '-infinity'::timestamptz)) <= now()\n            ORDER BY COALESCE(o.payload->>'is_import' = 'true', false),\n                GREATEST(o.available_at, COALESCE(o.blocked_until, '-infinity'::timestamptz)),o.id\n            LIMIT 64 FOR UPDATE OF o SKIP LOCKED\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b7a2c61a7a1b1ca167a4389bf226d53464792d4524d7f778a1c2f9e53e2b5ad5"
+}

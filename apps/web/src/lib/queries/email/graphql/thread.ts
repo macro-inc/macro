@@ -33,8 +33,8 @@ import {
   onCleanup,
   untrack,
 } from 'solid-js';
-import { registerActiveGraphqlSoupQuery } from '../../soup/graphql/active-queries';
 import { mapGraphqlEmailThreadPage } from './mapper';
+import { emailThreadPageVariables } from './thread-page-variables';
 
 /** REST-compatible pages exposed to the email query facade. */
 export type GraphqlEmailThreadPages = {
@@ -198,11 +198,7 @@ export async function fetchGraphqlEmailThread(
       },
     ]);
   }
-  const variables: EmailThreadPageQueryVariables = {
-    threadId: identity.canonical,
-    offset,
-    limit: DEFAULT_THREAD_MESSAGES_LIMIT,
-  };
+  const variables = emailThreadPageVariables(identity.canonical, offset);
   const result = await client
     .query<EmailThreadPageQuery, EmailThreadPageQueryVariables>(
       EmailThreadPageDocument,
@@ -357,11 +353,7 @@ export function createGraphqlEmailThreadQuery<TData = GraphqlEmailThreadPages>(
     query: EmailThreadPageDocument,
     client: getGraphqlSoupClient(),
     initialPageParam: 0,
-    variables: (offset) => ({
-      threadId: queryThreadId(),
-      offset,
-      limit: DEFAULT_THREAD_MESSAGES_LIMIT,
-    }),
+    variables: (offset) => emailThreadPageVariables(queryThreadId(), offset),
     getNextPageParam: (lastPage, _pages, lastPageParam) => {
       const thread = lastPage.user.emailThread;
       if (!thread || thread.messages.length < DEFAULT_THREAD_MESSAGES_LIMIT) {
@@ -405,24 +397,9 @@ export function createGraphqlEmailThreadQuery<TData = GraphqlEmailThreadPages>(
       return options().select?.(mapped) ?? (mapped as TData);
     },
   }));
-  // Cached threads observe the shared email record. Fetch-only readers instead
-  // opt into their own archive/unarchive completion, never generic Soup or
-  // read/unread refreshes (which can disrupt a successfully opened thread).
-  onCleanup(
-    registerActiveGraphqlSoupQuery({
-      isEnabled: () =>
-        query.isEnabled &&
-        !graphqlCacheEnabled() &&
-        identity()?.kind !== 'local',
-      target: () => ({ kind: 'email-archive', threadId: resolvedThreadId() }),
-      refresh: async () => {
-        await query.refetch({
-          requestPolicy: 'network-only',
-          throwOnError: true,
-        });
-      },
-    })
-  );
+  // Cached threads observe the shared email record. Without the cache, the
+  // client's revalidation exchange reads this mounted query again after each
+  // committed mutation; generic Soup list refreshes never reach it.
   return {
     query,
     resolvedThreadId,

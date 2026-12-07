@@ -1,6 +1,8 @@
 import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
+import { connectFailureMessage } from '@core/connectors/connect-failure';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { appConnectorKey } from '@queries/connectors';
 import { ResultAsync } from 'neverthrow';
 import { createSignal } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -19,6 +21,10 @@ const SOURCE_NAMES: Record<WorkspaceSource, string> = {
   linear: 'Linear',
   jira: 'Jira',
   hubspot: 'HubSpot',
+  attio: 'Attio',
+  asana: 'Asana',
+  clickup: 'ClickUp',
+  google_drive: 'Google Drive',
 };
 
 /** The tray over the provided import sources, opening jobs through the host. */
@@ -43,7 +49,12 @@ export function ImportJobsTrayView() {
       () => ({ kind: 'connect-failed' as const })
     );
     if (outcome.isErr()) {
-      toast.failure(t('importJobs.reconnectFailed', { source: name }));
+      toast.failure(
+        connectFailureMessage(
+          appConnectorKey(job.source),
+          t('importJobs.reconnectFailed', { source: name })
+        )
+      );
       return;
     }
     match(outcome.value)

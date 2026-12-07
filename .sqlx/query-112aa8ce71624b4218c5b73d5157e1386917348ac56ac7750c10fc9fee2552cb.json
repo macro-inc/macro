@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT restored_id AS \"id!\", restored_at AS \"restored_at!: DateTime<Utc>\",\n                reason AS \"reason!: RestoreReason\", remaining_minor\n            FROM teammate_credit_pause\n            WHERE agent_user_id = $1\n                AND restored_id IS NOT NULL\n                AND ($2::uuid IS NULL OR restored_id > $2)\n            ORDER BY restored_id\n            LIMIT $3\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "restored_at!: DateTime<Utc>",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 2,
+        "name": "reason!: RestoreReason",
+        "type_info": {
+          "Custom": {
+            "name": "usage_restore_reason",
+            "kind": {
+              "Enum": [
+                "credits_added",
+                "allowance_reset",
+                "month_rolled_over"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "remaining_minor",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "112aa8ce71624b4218c5b73d5157e1386917348ac56ac7750c10fc9fee2552cb"
+}

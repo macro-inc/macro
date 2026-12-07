@@ -18,17 +18,24 @@ it('previews task projects through Soup when the live preview has no record', as
   fetchGraphqlSoupEntities.mockResolvedValueOnce({
     items: [
       {
-        tag: 'initiative',
-        data: {
-          id: 'initiative-1',
-          name: 'Roadmap',
+        __typename: 'GraphqlSoupInitiative',
+        id: 'initiative-1',
+        entityType: 'INITIATIVE',
+        displayName: 'Roadmap',
+        appearance: null,
+        metadata: {
           ownerId: 'owner',
           createdAt: '2026-10-01T00:00:00Z',
           updatedAt: '2026-10-02T00:00:00Z',
-          properties: [],
+          viewedAt: null,
         },
+        cacheProjection: null,
+        frecencyScore: null,
+        isFavorited: false,
+        properties: [],
       },
     ],
+    nextCursor: null,
   });
   const batch = await fetchRestPreviewBatch([
     { type: 'initiative', id: 'initiative-1' },
@@ -45,6 +52,9 @@ it('previews task projects through Soup when the live preview has no record', as
     type: 'initiative',
     access: 'access',
     name: 'Roadmap',
+    rawName: 'Roadmap',
+    owner: 'owner',
+    updatedAt: '2026-10-02T00:00:00Z',
   });
   // The loader reports ids Soup does not return as no access.
   expect(batch.previews.has('hidden')).toBe(false);

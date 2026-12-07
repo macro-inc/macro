@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import {
   Macro,
   NotTimeEntryAuthorError,
+  PlannedSession,
   TimeEntry,
   Timer,
   TimerOverLimitError,
@@ -15,6 +16,8 @@ const otherTaskId = '01a1fa5b-0000-7000-8000-000000000002';
 const entryId = '01a1fa5b-0000-7000-8000-0000000000e1';
 const olderEntryId = '01a1fa5b-0000-7000-8000-0000000000e0';
 const timerId = '01a1fa5b-0000-7000-8000-0000000000f1';
+const sessionId = '01a1fa5b-0000-7000-8000-0000000000a1';
+const laterSessionId = '01a1fa5b-0000-7000-8000-0000000000a2';
 const userId = 'macro|logger@example.com';
 
 afterEach(() => {
@@ -668,5 +671,259 @@ describe('time summaries', () => {
     ])
       await expect(call()).rejects.toBeInstanceOf(MacroError);
     expect(requests).toEqual([]);
+  });
+});
+
+function plannedSession(overrides: Record<string, unknown> = {}) {
+  return {
+    id: sessionId,
+    taskId,
+    userId,
+    startsAt: '2026-12-04T19:00:00Z',
+    endsAt: '2026-12-04T21:00:00Z',
+    minutes: 120,
+    createdAt: '2026-12-03T10:00:00Z',
+    updatedAt: '2026-12-03T10:00:00Z',
+    ...overrides,
+  };
+}
+
+describe('planned sessions', () => {
+  test('task.planTime plans the span as instants under the key and returns the session', async () => {
+    const requests = serve(() => Response.json(plannedSession()));
+
+    const planned = await macro()
+      .tasks.byId(taskId)
+      .planTime({
+        start: new Date('2026-12-04T14:00:00-05:00'),
+        end: new Date('2026-12-04T16:00:00-05:00'),
+        idempotencyKey: sessionId,
+      });
+
+    expect(requests).toEqual([
+      {
+        method: 'POST',
+        path: `/time/tasks/${taskId}/planned`,
+        query: {},
+        body: {
+          id: sessionId,
+          startsAt: '2026-12-04T19:00:00.000Z',
+          endsAt: '2026-12-04T21:00:00.000Z',
+        },
+      },
+    ]);
+    expect(planned).toBeInstanceOf(PlannedSession);
+    expect(planned.id).toBe(sessionId);
+    expect(await planned.minutes()).toBe(120);
+    expect((await planned.task()).id).toBe(taskId);
+  });
+
+  test('planning, moving or reading a span refuses what is not a span before any request', async () => {
+    const requests = serve(() => Response.json(plannedSession()));
+    const task = macro().tasks.byId(taskId);
+    const start = new Date('2026-12-04T19:00:00Z');
+    const end = new Date('2026-12-04T21:00:00Z');
+    const session = PlannedSession.from(macro()._client, plannedSession());
+
+    for (const call of [
+      () => task.planTime({ start: '2026-12-04T19:00:00Z' as never, end }),
+      () => task.planTime({ start: end, end: start }),
+      () => task.planTime({ start, end: start }),
+      () => task.planTime({ start: new Date('not a time'), end }),
+      () =>
+        task.planTime({ start, end, note: 'Draft' } as Parameters<
+          typeof task.planTime
+        >[0]),
+      () => session.move({ start: end, end: start }),
+      () => session.log({ minutes: 30 } as Parameters<typeof session.log>[0]),
+      () =>
+        session.startTimer({ note: 'Draft' } as Parameters<
+          typeof session.startTimer
+        >[0]),
+      () => macro().time.plannedSessions({ from: end, to: start }),
+    ])
+      await expect(call()).rejects.toBeInstanceOf(MacroError);
+    expect(requests).toEqual([]);
+  });
+
+  test('task.plannedSessions follows the cursor and stops at maxItems', async () => {
+    const requests = serve(({ query }) =>
+      query.cursorId
+        ? Response.json({
+            sessions: [
+              plannedSession({
+                id: laterSessionId,
+                startsAt: '2026-12-05T19:00:00Z',
+                endsAt: '2026-12-05T20:00:00Z',
+                minutes: 60,
+              }),
+            ],
+            nextCursor: null,
+          })
+        : Response.json({
+            sessions: [plannedSession()],
+            nextCursor: { startsAt: '2026-12-04T19:00:00Z', id: sessionId },
+          }),
+    );
+    const task = macro().tasks.byId(taskId);
+
+    const ids: string[] = [];
+    for await (const found of task.plannedSessions({ pageSize: 1 }))
+      ids.push(found.id);
+    const capped: PlannedSession[] = [];
+    for await (const found of task.plannedSessions({ maxItems: 1 }))
+      capped.push(found);
+
+    expect(ids).toEqual([sessionId, laterSessionId]);
+    expect(capped.map((found) => found.id)).toEqual([sessionId]);
+    expect(requests.map((request) => request.query)).toEqual([
+      { limit: '1' },
+      {
+        limit: '1',
+        cursorStartsAt: '2026-12-04T19:00:00Z',
+        cursorId: sessionId,
+      },
+      {},
+    ]);
+  });
+
+  test('macro.time.plannedSessions reads a span of your sessions and says whether it is complete', async () => {
+    const requests = serve(() =>
+      Response.json({ sessions: [plannedSession()], complete: false }),
+    );
+
+    const { sessions, complete } = await macro().time.plannedSessions({
+      from: new Date('2026-11-30T05:00:00Z'),
+      to: new Date('2026-12-07T05:00:00Z'),
+    });
+
+    expect(requests).toEqual([
+      {
+        method: 'GET',
+        path: '/time/planned',
+        query: {
+          from: '2026-11-30T05:00:00.000Z',
+          to: '2026-12-07T05:00:00.000Z',
+        },
+        body: undefined,
+      },
+    ]);
+    expect(sessions.map((found) => found.id)).toEqual([sessionId]);
+    expect(await sessions[0]?.endsAt()).toBe('2026-12-04T21:00:00Z');
+    expect(complete).toBe(false);
+  });
+
+  test('move sends both ends and keeps the session as stored', async () => {
+    const moved = plannedSession({
+      startsAt: '2026-12-04T20:00:00Z',
+      endsAt: '2026-12-04T20:30:00Z',
+      minutes: 30,
+    });
+    const requests = serve(({ method }) =>
+      Response.json(method === 'PATCH' ? moved : plannedSession()),
+    );
+    const session = PlannedSession.from(macro()._client, plannedSession());
+
+    await session.move({
+      start: new Date('2026-12-04T20:00:00Z'),
+      end: new Date('2026-12-04T20:30:00Z'),
+    });
+
+    expect(await session.minutes()).toBe(30);
+    expect(requests).toEqual([
+      {
+        method: 'PATCH',
+        path: `/time/planned/${sessionId}`,
+        query: {},
+        body: {
+          startsAt: '2026-12-04T20:00:00.000Z',
+          endsAt: '2026-12-04T20:30:00.000Z',
+        },
+      },
+    ]);
+  });
+
+  test('log returns the entry that replaced the session; remove deletes it', async () => {
+    const requests = serve(({ path }) =>
+      path.endsWith('/log')
+        ? Response.json({
+            entry: entry({
+              id: sessionId,
+              date: '2026-12-04',
+              minutes: 120,
+              startedAt: '2026-12-04T19:00:00Z',
+              endedAt: '2026-12-04T21:00:00Z',
+            }),
+            totalMinutes: 210,
+          })
+        : new Response(null, { status: 204 }),
+    );
+    const client = macro()._client;
+
+    const logged = await PlannedSession.from(client, plannedSession()).log({
+      timeZone: 'America/New_York',
+      note: 'Draft',
+    });
+    await PlannedSession.from(
+      client,
+      plannedSession({ id: laterSessionId }),
+    ).remove();
+
+    expect(requests).toEqual([
+      {
+        method: 'POST',
+        path: `/time/planned/${sessionId}/log`,
+        query: {},
+        body: { timeZone: 'America/New_York', note: 'Draft' },
+      },
+      {
+        method: 'DELETE',
+        path: `/time/planned/${laterSessionId}`,
+        query: {},
+        body: undefined,
+      },
+    ]);
+    expect(logged).toBeInstanceOf(TimeEntry);
+    expect(logged.id).toBe(sessionId);
+    expect(await logged.minutes()).toBe(120);
+  });
+
+  test('startTimer works from the session on its task, and the timer names the session', async () => {
+    const requests = serve(() =>
+      Response.json({
+        timer: { ...runningTimer(), plannedSessionId: sessionId },
+      }),
+    );
+    const session = PlannedSession.from(macro()._client, plannedSession());
+
+    const { timer } = await session.startTimer({ timeZone: 'Europe/Paris' });
+
+    expect(requests).toEqual([
+      {
+        method: 'POST',
+        path: '/time/timer/start',
+        query: {},
+        body: {
+          taskId,
+          timeZone: 'Europe/Paris',
+          plannedSessionId: sessionId,
+        },
+      },
+    ]);
+    expect((await timer.plannedSession())?.id).toBe(sessionId);
+    expect(
+      await Timer.from(macro()._client, runningTimer()).plannedSession(),
+    ).toBeUndefined();
+  });
+
+  test('a session handle by id reads its fields from the server', async () => {
+    const requests = serve(() => Response.json(plannedSession()));
+
+    const session = PlannedSession.byId(macro()._client, sessionId);
+
+    expect(await session.startsAt()).toBe('2026-12-04T19:00:00Z');
+    expect(requests.map((request) => request.path)).toEqual([
+      `/time/planned/${sessionId}`,
+    ]);
   });
 });

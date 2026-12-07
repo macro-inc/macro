@@ -10,6 +10,8 @@ import type { MergeGithubPullRequestRequestMergeMethod } from './mergeGithubPull
  * A request to merge one pull request on the user's behalf.
  */
 export interface MergeGithubPullRequestRequest {
+  /** Explicit consent to merge this PR and all eligible open downstack PRs. */
+  includeStack?: boolean;
   mergeMethod?: MergeGithubPullRequestRequestMergeMethod;
   /**
    * The GitHub pull request number.

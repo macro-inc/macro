@@ -175,6 +175,26 @@ describe('Suggestion drafts', () => {
     ).toBeUndefined();
   });
 
+  test('a draft the feed says was deleted or sent is none; a review keeps it', () => {
+    const client = {} as MacroClient;
+    const withDraft = (unsent?: boolean) =>
+      Suggestion.from(client, {
+        ...REPLY_SUGGESTION,
+        draft: {
+          entityType: 'email_thread',
+          entityId: 'thread',
+          partId: 'draft',
+          preview: 'See you Friday',
+          ...(unsent === undefined ? {} : { unsent }),
+        },
+      });
+    expect(withDraft(false).draft).toBeUndefined();
+    expect(withDraft(false).draftPreview).toBeUndefined();
+    expect(withDraft(true).draft?.id).toBe('draft');
+    expect(withDraft().draft?.id).toBe('draft');
+    expect(withDraft().draftPreview).toBe('See you Friday');
+  });
+
   test("a thread's drafts are its unsent drafts", async () => {
     const message = (id: string, isDraft: boolean, isSent: boolean) => ({
       db_id: id,

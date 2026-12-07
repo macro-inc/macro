@@ -1,0 +1,94 @@
+{
+  "data": [
+    {
+      "id": {
+        "workspace_id": "14beef7a-99f7-4534-a87e-70b564330a4c",
+        "object_id": "97052eb9-e65e-443f-a297-f2d9a4a7f795",
+        "attribute_id": "41252299-f8c7-4b5e-99c9-4ff8321d2f04"
+      },
+      "title": "Name",
+      "description": null,
+      "api_slug": "name",
+      "type": "personal-name",
+      "is_system_attribute": true,
+      "is_writable": true,
+      "is_required": false,
+      "is_unique": false,
+      "is_multiselect": false,
+      "is_default_value_enabled": false,
+      "is_archived": false,
+      "default_value": null,
+      "relationship": null,
+      "created_at": "2021-11-21T13:22:49.061Z",
+      "config": {
+        "currency": {
+          "default_currency_code": null,
+          "display_type": null
+        },
+        "record_reference": {
+          "allowed_object_ids": null
+        }
+      }
+    },
+    {
+      "id": {
+        "workspace_id": "14beef7a-99f7-4534-a87e-70b564330a4c",
+        "object_id": "97052eb9-e65e-443f-a297-f2d9a4a7f795",
+        "attribute_id": "41252299-f8c7-4b5e-99c9-4ff8321d2f05"
+      },
+      "title": "Email addresses",
+      "description": null,
+      "api_slug": "email_addresses",
+      "type": "email-address",
+      "is_system_attribute": true,
+      "is_writable": true,
+      "is_required": false,
+      "is_unique": false,
+      "is_multiselect": true,
+      "is_default_value_enabled": false,
+      "is_archived": false,
+      "default_value": null,
+      "relationship": null,
+      "created_at": "2021-11-21T13:22:49.061Z",
+      "config": {
+        "currency": {
+          "default_currency_code": null,
+          "display_type": null
+        },
+        "record_reference": {
+          "allowed_object_ids": null
+        }
+      }
+    },
+    {
+      "id": {
+        "workspace_id": "14beef7a-99f7-4534-a87e-70b564330a4c",
+        "object_id": "97052eb9-e65e-443f-a297-f2d9a4a7f795",
+        "attribute_id": "41252299-f8c7-4b5e-99c9-4ff8321d2f06"
+      },
+      "title": "Company",
+      "description": null,
+      "api_slug": "company",
+      "type": "record-reference",
+      "is_system_attribute": true,
+      "is_writable": true,
+      "is_required": false,
+      "is_unique": false,
+      "is_multiselect": false,
+      "is_default_value_enabled": false,
+      "is_archived": false,
+      "default_value": null,
+      "relationship": null,
+      "created_at": "2021-11-21T13:22:49.061Z",
+      "config": {
+        "currency": {
+          "default_currency_code": null,
+          "display_type": null
+        },
+        "record_reference": {
+          "allowed_object_ids": null
+        }
+      }
+    }
+  ]
+}

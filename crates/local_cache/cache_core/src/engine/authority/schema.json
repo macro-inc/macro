@@ -1,0 +1,268 @@
+{
+  "schemas": {
+    "AuthorityTransition": {
+      "$defs": {
+        "CacheAuthority": {
+          "additionalProperties": false,
+          "description": "The permission scope attached to cached response content, independently of\nstorage lifetime and the durable mutation queue.",
+          "properties": {
+            "account": {
+              "description": "Account witness bound inside that profile when this generation began.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "generation": {
+              "description": "Capture before acquiring source data; never relabel an older response.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "identity": {
+              "description": "Anonymous physical cache profile, independent of the signed-in account.",
+              "type": "string"
+            },
+            "policy": {
+              "description": "Server-defined policy value; absent before the first permission proof.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ready": {
+              "description": "False until the first proof for this account. Earlier builds also\nwrote it false, with the new policy, while a cleanup ran.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "identity",
+            "generation",
+            "ready"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Shared browser/native transport for a completed permission transition.",
+      "properties": {
+        "affectedOps": {
+          "description": "Host operation names whose previous results must be discarded.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "authority": {
+          "$ref": "#/$defs/CacheAuthority",
+          "description": "Current durable permission scope."
+        },
+        "changed": {
+          "description": "Whether the authority changed or incomplete retirement resumed.",
+          "type": "boolean"
+        },
+        "revision": {
+          "description": "Effective cache revision after retirement.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "authority",
+        "revision",
+        "affectedOps",
+        "changed"
+      ],
+      "title": "AuthorityTransitionWire",
+      "type": "object"
+    },
+    "CacheAuthority": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "The permission scope attached to cached response content, independently of\nstorage lifetime and the durable mutation queue.",
+      "properties": {
+        "account": {
+          "description": "Account witness bound inside that profile when this generation began.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "generation": {
+          "description": "Capture before acquiring source data; never relabel an older response.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "identity": {
+          "description": "Anonymous physical cache profile, independent of the signed-in account.",
+          "type": "string"
+        },
+        "policy": {
+          "description": "Server-defined policy value; absent before the first permission proof.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ready": {
+          "description": "False until the first proof for this account. Earlier builds also\nwrote it false, with the new policy, while a cleanup ran.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "identity",
+        "generation",
+        "ready"
+      ],
+      "title": "CacheAuthority",
+      "type": "object"
+    },
+    "TaskDependencyRecipe": {
+      "$defs": {
+        "TaskDependencyChange": {
+          "description": "Only dependency and completion assignments affect the reciprocal graph.",
+          "oneOf": [
+            {
+              "description": "Replace the edited task's prerequisites.",
+              "properties": {
+                "kind": {
+                  "const": "dependsOn",
+                  "type": "string"
+                },
+                "targetIds": {
+                  "description": "Complete authored prerequisite set.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "kind",
+                "targetIds"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Replace the edited task's dependents.",
+              "properties": {
+                "kind": {
+                  "const": "blocking",
+                  "type": "string"
+                },
+                "targetIds": {
+                  "description": "Complete authored dependent set.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "kind",
+                "targetIds"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Add and remove prerequisites without replacing concurrent relationships.",
+              "properties": {
+                "addIds": {
+                  "description": "Explicitly selected task IDs.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "dependsOnDelta",
+                  "type": "string"
+                },
+                "removeIds": {
+                  "description": "Explicitly deselected task IDs.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "kind",
+                "addIds",
+                "removeIds"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Add and remove dependents without replacing concurrent relationships.",
+              "properties": {
+                "addIds": {
+                  "description": "Explicitly selected task IDs.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "blockingDelta",
+                  "type": "string"
+                },
+                "removeIds": {
+                  "description": "Explicitly deselected task IDs.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "kind",
+                "addIds",
+                "removeIds"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Replace the edited task's status options.",
+              "properties": {
+                "kind": {
+                  "const": "status",
+                  "type": "string"
+                },
+                "optionIds": {
+                  "description": "Complete authored option set.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "kind",
+                "optionIds"
+              ],
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "One task property assignment, without copied neighborhood records.",
+      "properties": {
+        "change": {
+          "$ref": "#/$defs/TaskDependencyChange",
+          "description": "Authored property assignment."
+        },
+        "taskId": {
+          "description": "Edited task's stable ID.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "taskId",
+        "change"
+      ],
+      "title": "TaskDependencyRecipe",
+      "type": "object"
+    }
+  }
+}

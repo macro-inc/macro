@@ -5,15 +5,17 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use macro_authorization::{AccountHolderOrInternal, MacroAuthorizationExtractor};
+use feature_flags_core::FeatureFlags;
+use macro_authorization_inbound::{AccountHolderOrInternal, MacroAuthorizationExtractor};
 use macro_middleware::tracking::ClientIp;
 use macro_user_id::user_id::MacroUserIdStr;
-use model::response::ErrorResponse;
 use serde_utils::urlencode::UrlEncoded;
+use shared_types::response::ErrorResponse;
 use url::Url;
 
 use crate::api::{
     context::{ApiContext, AuthorizationService},
+    link::pending_links::{TooManyPendingLinksResponse, too_many_pending_links},
     oauth2::format_redirect_uri,
 };
 
@@ -38,7 +40,9 @@ pub enum InitOutlookLinkError {
     InvalidReturnUrl,
     /// Too many account-link attempts are already in progress.
     #[error("too many in progress links")]
-    TooManyInProgressLinks,
+    TooManyInProgressLinks {
+        retry_at: chrono::DateTime<chrono::Utc>,
+    },
     /// The Microsoft identity provider does not exist in FusionAuth.
     #[error("identity provider not found")]
     IdentityProviderNotFound,
@@ -52,7 +56,9 @@ impl IntoResponse for InitOutlookLinkError {
         let status_code = match &self {
             Self::PaymentRequired => StatusCode::PAYMENT_REQUIRED,
             Self::InvalidReturnUrl => StatusCode::BAD_REQUEST,
-            Self::TooManyInProgressLinks => StatusCode::TOO_MANY_REQUESTS,
+            Self::TooManyInProgressLinks { retry_at } => {
+                return too_many_pending_links(self.to_string(), *retry_at);
+            }
             Self::IdentityProviderNotFound => StatusCode::NOT_FOUND,
             Self::InternalError(error) => {
                 tracing::error!(error=?error, "failed to initiate Outlook link");
@@ -103,7 +109,7 @@ pub(crate) enum OutlookConsentScopes {
         (status = 401, body = ErrorResponse),
         (status = 402, body = ErrorResponse),
         (status = 404, body = ErrorResponse),
-        (status = 429, body = ErrorResponse),
+        (status = 429, body = TooManyPendingLinksResponse),
         (status = 500, body = ErrorResponse),
     )
 )]
@@ -177,7 +183,9 @@ fn map_domain_error(error: MicrosoftAuthError) -> InitOutlookLinkError {
     match error {
         MicrosoftAuthError::PaymentRequired => InitOutlookLinkError::PaymentRequired,
         MicrosoftAuthError::NotConfigured => InitOutlookLinkError::IdentityProviderNotFound,
-        MicrosoftAuthError::TooManyAttempts => InitOutlookLinkError::TooManyInProgressLinks,
+        MicrosoftAuthError::TooManyAttempts { retry_at } => {
+            InitOutlookLinkError::TooManyInProgressLinks { retry_at }
+        }
         error => InitOutlookLinkError::InternalError(error.into()),
     }
 }
@@ -186,6 +194,8 @@ fn map_domain_error(error: MicrosoftAuthError) -> InitOutlookLinkError {
 #[derive(serde::Serialize, utoipa::ToSchema)]
 pub struct EmailConnectionProviders {
     pub gmail: bool,
+    /// Whether the user may connect a mailbox with IMAP and SMTP.
+    pub imap: bool,
     /// Whether this user may start a new Outlook connection: the deployment
     /// switch and their `enable-outlook` flag.
     pub outlook: bool,
@@ -234,6 +244,7 @@ pub async fn email_connection_providers(
             &authorization.authorization.user.macro_user_id,
             original_url,
             ctx.calendar_scope_enabled,
+            ctx.email_connection_flags.as_ref(),
         )
         .await,
     ))
@@ -244,6 +255,7 @@ async fn connection_providers(
     user: &MacroUserIdStr<'_>,
     original_url: Option<Url>,
     calendar_scope_enabled: bool,
+    flags: Option<&impl FeatureFlags>,
 ) -> EmailConnectionProviders {
     // The consent URL is an optional extra; a failure to sign it must not hide
     // which providers are available. It stays independent of the flag: an
@@ -261,13 +273,30 @@ async fn connection_providers(
             .ok(),
         _ => None,
     };
-    let outlook = match microsoft_auth {
-        Some(service) => service.new_connections_enabled(user).await,
-        None => false,
-    };
+    let (outlook, imap) = tokio::join!(
+        async {
+            match microsoft_auth {
+                Some(service) => service.new_connections_enabled(user).await,
+                None => false,
+            }
+        },
+        async {
+            match flags {
+                Some(flags) => flags
+                    .load(user)
+                    .await
+                    .inspect_err(|_| tracing::warn!("IMAP connection rollout unavailable"))
+                    .is_ok_and(|snapshot| {
+                        snapshot.is_enabled(email_types::service::link::IMAP_CONNECTIONS_FLAG)
+                    }),
+                None => false,
+            }
+        }
+    );
     EmailConnectionProviders {
         gmail: true,
         outlook,
+        imap,
         outlook_admin_consent_url,
     }
 }

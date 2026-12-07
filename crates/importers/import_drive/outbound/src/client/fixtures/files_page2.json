@@ -1,0 +1,7 @@
+{"incompleteSearch":false,"files":[
+{"id":"1Folder2025000001","name":"2025","mimeType":"application/vnd.google-apps.folder","parents":["1FolderArchive00001"],"capabilities":{"canDownload":true}},
+{"id":"1ImageCover000001","name":"Couverture été.png","mimeType":"image/png","parents":["1Folder2025000001"],"size":"512","capabilities":{"canDownload":false}},
+{"id":"1SlidesDeck000001","name":"All hands","mimeType":"application/vnd.google-apps.presentation","parents":["0AFakeRootFolder01Uk9PVA"],"capabilities":{"canDownload":true}},
+{"id":"1VideoLarge000001","name":"Recording.mp4","mimeType":"video/mp4","parents":["1Folder2025000001"],"size":"62914560","capabilities":{"canDownload":true}},
+{"id":"1OrphanNoParent01","name":"Shared file with no parent","mimeType":"application/pdf","size":"10","capabilities":{"canDownload":true}}
+]}

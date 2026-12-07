@@ -23,6 +23,51 @@ describe('individual settings search', () => {
     expect(search('working hours')).toEqual([]);
     expect(search('reschedule')).toEqual([]);
   });
+  it('finds and targets every Calendar setting by its English words', () => {
+    const calendarHit = (query: string, title: string) =>
+      search(query).find(
+        (result) => result.tab === 'Calendar' && result.title === title
+      )?.target;
+
+    expect(calendarHit('time zone', 'Your time zone')).toBe('your-time-zone');
+    expect(
+      calendarHit('time zone', 'Ask when this device is in another time zone')
+    ).toBe('ask-when-this-device-is-in-another-time-zone');
+    expect(calendarHit('share', 'Team sharing')).toBe('team-sharing');
+    expect(calendarHit('sharing', 'Team sharing')).toBe('team-sharing');
+    expect(calendarHit('share with teammates', 'Team sharing')).toBe(
+      'team-sharing'
+    );
+    expect(calendarHit('busy', 'Busy calendars')).toBe('connected-calendars');
+    expect(calendarHit('turn off calendar', 'Calendar accounts')).toBe(
+      'calendar-accounts'
+    );
+    expect(calendarHit('countdown', 'Next meeting countdown')).toBe(
+      'next-meeting-countdown'
+    );
+  });
+  it('lists the calendar time zone and team sharing only while their flags are on', () => {
+    const calendarTitles = (
+      query: string,
+      options: { calendarTimeZone?: boolean; calendarTeamSharing?: boolean }
+    ) =>
+      searchSettings(SETTINGS_TAB_GROUPS, query, options)
+        .filter((result) => result.tab === 'Calendar')
+        .map((result) => result.title);
+
+    expect(calendarTitles('time zone', { calendarTimeZone: true })).toContain(
+      'Your time zone'
+    );
+    expect(calendarTitles('time zone', { calendarTimeZone: false })).toEqual(
+      []
+    );
+    expect(
+      calendarTitles('teammates', { calendarTeamSharing: true })
+    ).toContain('Team sharing');
+    expect(calendarTitles('teammates', { calendarTeamSharing: false })).toEqual(
+      []
+    );
+  });
   it('finds and targets a signature without knowing its page', () => {
     expect(search('signatre')[0]).toMatchObject({
       tab: 'Email',
@@ -99,6 +144,17 @@ describe('individual settings search', () => {
         agentNotifications: false,
       })[0]
     ).toMatchObject({ tab: 'Notifications' });
+  });
+  it('lists WhatsApp on mobile only while linked WhatsApp is on', () => {
+    const whatsappOnMobile = (whatsappLinked?: boolean) =>
+      searchSettings(SETTINGS_TAB_GROUPS, 'whatsapp mobile', {
+        whatsappLinked,
+      }).filter((result) => result.title === 'WhatsApp on mobile');
+
+    expect(whatsappOnMobile(true)).toMatchObject([
+      { tab: 'Notifications', target: 'whatsapp-on-mobile' },
+    ]);
+    expect(whatsappOnMobile(false)).toEqual([]);
   });
   it('finds the team members page for inviting people', () => {
     for (const query of ['invite', 'members', 'team members', 'teammates']) {

@@ -1,4 +1,4 @@
-import type { PasswordKind } from './types';
+import type { PasswordKind, PasswordValues } from './types';
 
 /**
  * Where a kind's field lives in the stored values. Until typed item secrets
@@ -130,4 +130,23 @@ export function isSecretField(
   return !KIND_LAYOUTS[kind].template.some(
     (entry) => !entry.secret && labelOf(entry.field) === label
   );
+}
+
+/**
+ * A new item's empty values: its kind's template fields, labeled by
+ * `labelOf`, with nothing filled in.
+ */
+export function emptyValues(
+  kind: PasswordKind,
+  labelOf: (field: PasswordTemplateField) => string
+): PasswordValues {
+  return {
+    username: '',
+    password: '',
+    notes: '',
+    fields: KIND_LAYOUTS[kind].template.map((entry) => ({
+      label: labelOf(entry.field),
+      value: '',
+    })),
+  };
 }

@@ -3,11 +3,14 @@ use crate::model::response::documents::get::GetDocumentUserAccessLevelResponse;
 use axum::Json;
 use axum::extract::State;
 use axum::{extract::Path, http::StatusCode, response::IntoResponse};
-use entity_access::domain::ports::EntityAccessService;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::{GenericErrorResponse, GenericResponse};
-use model_entity::EntityType;
-use models_permissions::share_permission::access_level::AccessLevel;
+use entity_access_core::ports::EntityAccessService;
+use entity_kind::EntityType;
+use permissions_types::share_permission::access_level::AccessLevel;
+use shared_types::response::{GenericErrorResponse, GenericResponse};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[derive(serde::Deserialize)]
 pub struct Params {

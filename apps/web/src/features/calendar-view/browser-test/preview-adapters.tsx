@@ -1,10 +1,6 @@
 import type { IUser } from '@core/user/types';
 import { Avatar } from '@ui';
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import {
-  FORWARD_INVITATION_INSTEAD,
-  GUEST_INVITES_RESTRICTED,
-} from '../../calendar/utils/event-guest-editing';
 
 export { sanitizeCalendarDescription } from '../../calendar/utils/calendar-description-sanitizer';
 export const parseMacroAppLink = () => undefined;
@@ -62,12 +58,15 @@ declare global {
     calendarPreview: {
       deliverJoinRequests: () => void;
       deliverContacts: () => void;
+      /** What each Delete asked to delete, in order. */
+      deleted: { eventId: string; scope: string }[];
     };
   }
 }
 window.calendarPreview = {
   deliverJoinRequests: () => setJoinRequests([sampleRequest]),
   deliverContacts: () => setContacts(sampleContacts),
+  deleted: [],
 };
 
 function announce(message: string) {
@@ -119,7 +118,13 @@ export const isGuestInviteRefused = () => false;
 export const useVisibleCalendarsQuery = () => ({ isSuccess: true, data: [] });
 export const useDeleteCalendarEventMutation = () => ({
   isPending: false,
-  mutate: () => announce('Delete event · Preview only'),
+  mutate: (input: { eventId: string; scope: string }) => {
+    window.calendarPreview.deleted.push({
+      eventId: input.eventId,
+      scope: input.scope,
+    });
+    announce('Delete event · Preview only');
+  },
 });
 export const useSplitLayout = () => ({ openWithSplit: () => {} });
 export const useOpenEventComposer = () => () =>
@@ -140,10 +145,6 @@ export function createGuestInviteController() {
     setForwardEditorOpen,
     canInvite: () => guestAction === 'add',
     canForward: () => guestAction === 'forward',
-    restrictedReason: () =>
-      guestAction === 'forward'
-        ? `${GUEST_INVITES_RESTRICTED} ${FORWARD_INVITATION_INSTEAD}`
-        : undefined,
     send: (invitation: { guests: { email: string }[] }) => {
       setEditorOpen(false);
       announce(

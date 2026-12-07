@@ -99,11 +99,11 @@ export const inputGroupVariants = createVariants(
     variant: {
       outline: cn(
         'border-edge-frame bg-control not-touch:elevated',
-        'has-[[data-slot=input-group-control]:focus-visible]:ring-2 has-[[data-slot=input-group-control]:focus-visible]:ring-edge-muted'
+        'keyboard:has-[[data-slot=input-group-control]:focus-visible]:ring-2 keyboard:has-[[data-slot=input-group-control]:focus-visible]:ring-edge-muted'
       ),
       bare: 'border-transparent bg-transparent',
       value:
-        'border-transparent bg-control has-[[data-slot=input-group-control]:focus-visible]:ring-[1.5px] has-[[data-slot=input-group-control]:focus-visible]:ring-accent',
+        'border-transparent bg-control keyboard:has-[[data-slot=input-group-control]:focus-visible]:ring-[1.5px] keyboard:has-[[data-slot=input-group-control]:focus-visible]:ring-accent',
     },
     size: INPUT_GROUP_SIZE_VARIANTS,
   },
@@ -158,7 +158,6 @@ function InputGroupRoot(props: InputGroupProps) {
   );
   const inheritedSize = (): InputSize | undefined => {
     const size = buttonGroup?.size;
-    if (size === 'select') return 'md';
     return size && !size.startsWith('icon-') ? (size as InputSize) : undefined;
   };
   const size = (): InputSize => local.size ?? inheritedSize() ?? 'md';

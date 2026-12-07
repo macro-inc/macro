@@ -325,6 +325,26 @@ sup > .md-superscript {
   padding-top: 3rem;
 }
 
+/* A prompt block reads as a raised card (`Card variant="raised"`): prose, no
+   line gutter. On desktop the accessory adds the composer's glass rim, which
+   drops this border. */
+.md-code-box.md-prompt-box {
+  padding: 2.75rem 0.75rem 0.75rem;
+  border: 1px solid var(--color-edge-muted);
+  border-radius: 0.75rem;
+  background-color: var(--color-composer);
+  color: var(--color-composer-ink);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.md-code-box.md-prompt-box::before {
+  display: none;
+}
+
 .md-code-box.preview-mode {
   height: 400px;
   overflow: hidden;

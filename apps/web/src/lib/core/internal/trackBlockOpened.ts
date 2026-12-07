@@ -1,46 +1,13 @@
 import { fireAndForget } from '@core/util/fireAndForget';
-import { Telemetry } from '@macro-inc/observability';
 import { recordHistoryView } from '@queries/history/history';
-import {
-  hasSoupEntity,
-  optimisticUpdateSoupItemViewedAt,
-  refetchSoupEntity,
-  type SoupEntityTag,
-} from '@queries/soup/cache';
+import { optimisticUpdateSoupItemViewedAt } from '@queries/soup/cache';
 import {
   blockNameToItemType,
   type HistoryItemType,
   type ItemType,
   isCloudStorageItem,
 } from '@service-storage/client';
-import { match } from 'ts-pattern';
 import type { BlockName } from '../block';
-
-function isSoupEntityTag(
-  itemType: ItemType
-): itemType is ItemType & SoupEntityTag {
-  return match(itemType)
-    .with(
-      'email',
-      'channel_message',
-      'channel_thread',
-      'routine',
-      'agent_session',
-      'database',
-      'form',
-      'calendar_event',
-      'foreign',
-      'crm_company',
-      'crm_contact',
-      'crm_pipeline',
-      'initiative',
-      'harness',
-      'team',
-      () => false
-    )
-    .with('document', 'chat', 'project', 'channel', 'call', () => true)
-    .exhaustive();
-}
 
 // Item types we want recorded in UserHistory on open. CRM types aren't
 // CloudStorageItemType (they're not stored in document_storage), but the
@@ -65,17 +32,6 @@ function shouldTrackInUserHistory(
   );
 }
 
-async function fetchOpenedSoupEntity(
-  itemId: string,
-  itemType: ItemType & SoupEntityTag
-) {
-  try {
-    await refetchSoupEntity(itemId, itemType);
-  } catch (error) {
-    Telemetry.error(error, { surface: 'track-block-opened', itemType });
-  }
-}
-
 /**
  * Tracks opening of a block and updates history accordingly.
  * We have this in a separate file to prevent cyclic dependencies.
@@ -90,13 +46,6 @@ export function track({
   const itemType = blockNameToItemType(blockName);
 
   optimisticUpdateSoupItemViewedAt(itemId);
-  const inSoup = hasSoupEntity(itemId);
-  if (!inSoup && isSoupEntityTag(itemType)) {
-    fireAndForget(
-      fetchOpenedSoupEntity(itemId, itemType),
-      'track-block-opened'
-    );
-  }
 
   if (!shouldTrackInUserHistory(itemType)) return;
 

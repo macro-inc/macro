@@ -1,6 +1,10 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
-import type { AiPlanTier, PaidPlan } from '@service-auth/ai-billing-types';
+import type {
+  AiPlanTier,
+  AiUsageSnapshot,
+  PaidPlan,
+} from '@service-auth/ai-billing-types';
 import { authServiceClient } from '@service-auth/client';
 import { useMutation, useQuery } from '@tanstack/solid-query';
 import { queryClient } from '../client';
@@ -78,10 +82,31 @@ export function useIncludedAiCentsByTier(): () => Partial<
     );
 }
 
+/** The signed-in user's billing summary, from the cache when fresh. Rejects
+ * when it can't be read. */
+export function fetchAiBillingSummary() {
+  return queryClient.fetchQuery(aiBillingSummaryQueryOptions(true));
+}
+
 export function invalidateAiBillingSummary() {
   return queryClient.invalidateQueries({
     queryKey: authKeys.aiBillingSummary.queryKey,
   });
+}
+
+/**
+ * Replace the summary with one the server pushed (`aiUsageUpdates`), with no
+ * read. A read still in flight started before the change the push carries,
+ * so it is cancelled rather than let land over it.
+ */
+export async function setAiBillingSummary(snapshot: AiUsageSnapshot) {
+  await queryClient.cancelQueries({
+    queryKey: authKeys.aiBillingSummary.queryKey,
+  });
+  queryClient.setQueryData<AiUsageSnapshot>(
+    authKeys.aiBillingSummary.queryKey,
+    snapshot
+  );
 }
 
 /** Renewal and scheduled downgrade, read only while Billing settings needs it. */

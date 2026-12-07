@@ -58,6 +58,13 @@ const rewrite = (fn) => {
 rewrite((t) => t.replaceAll('/home/user/macro/', `${MACRO}/`));
 
 const scenes = await import(path.resolve(scenesFile));
+// A mistyped shot name would otherwise be skipped and the run would still pass.
+const requested = only ? only.split(',') : [];
+const unknown = requested.filter((name) => !scenes.shots.some((shot) => shot.name === name));
+if (unknown.length) {
+  console.error(`Unknown shot${unknown.length > 1 ? 's' : ''} in ${scenesFile}: ${unknown.join(', ')}`);
+  process.exit(1);
+}
 const edit = (rel, fn) => {
   const p = path.join(dest, rel);
   if (fs.existsSync(p)) fs.writeFileSync(p, fn(fs.readFileSync(p, 'utf8')));
@@ -103,6 +110,13 @@ const vite = spawn(process.execPath, [`${MACRO}/node_modules/vite/bin/vite.js`, 
 });
 // Never leave Vite running: a later run on this port would talk to it.
 process.on('exit', () => vite.kill());
+// A signal skips the 'exit' listener, so stop Vite here too.
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => {
+    vite.kill();
+    process.exit(1);
+  });
+}
 // With --strictPort Vite exits if the port is taken; never capture from whatever holds it.
 let viteExited = false;
 vite.on('exit', () => {
@@ -141,7 +155,7 @@ const theme = async (page, id) => {
 
 const failed = [];
 for (const shot of scenes.shots) {
-  if (only && !only.split(',').includes(shot.name)) continue;
+  if (requested.length && !requested.includes(shot.name)) continue;
   try {
     await take(shot);
   } catch (e) {

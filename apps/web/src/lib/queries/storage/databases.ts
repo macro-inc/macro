@@ -4,6 +4,7 @@ import type { DatabaseOp } from '@core/database-sql/generated/types';
 import { traceDatabaseOps } from '@core/database-sql/trace';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { catchToResult, type ResultError, throwOnErr } from '@core/util/result';
+import { refreshCatalogSoupLists } from '@queries/soup/graphql/catalog-refresh';
 import { storageServiceClient } from '@service-storage/client';
 import type {
   DatabaseOpsError,
@@ -18,6 +19,7 @@ import { useQueries, useQuery } from '@tanstack/solid-query';
 import { ResultAsync } from 'neverthrow';
 import { type Accessor, createEffect, on } from 'solid-js';
 import { match, P } from 'ts-pattern';
+import { queryAccountSession } from '../auth/account-scope';
 import { queryClient } from '../client';
 import { databasesKeys } from './keys';
 
@@ -392,6 +394,7 @@ export function createDatabase(params: {
       queryClient.invalidateQueries({
         queryKey: databasesKeys.list.queryKey,
       });
+      refreshCatalogSoupLists('database-create');
       return id;
     });
 }
@@ -401,12 +404,16 @@ export function duplicateDatabase(params: {
   id: string;
   name: string;
 }): ResultAsync<string, ResultError<DatabaseSchemaErrorCode>[]> {
+  const session = queryAccountSession();
   return storageServiceClient.databases
     .duplicate({ id: params.id, name: params.name })
     .map(({ id }) => {
-      queryClient.invalidateQueries({
-        queryKey: databasesKeys.list.queryKey,
-      });
+      if (session === queryAccountSession()) {
+        queryClient.invalidateQueries({
+          queryKey: databasesKeys.list.queryKey,
+        });
+        refreshCatalogSoupLists('database-duplicate');
+      }
       return id;
     });
 }

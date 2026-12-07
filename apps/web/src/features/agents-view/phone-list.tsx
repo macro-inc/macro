@@ -7,10 +7,17 @@ import { t } from '@app/lib/i18n';
 import { unreadFilterFn } from '@entity/utils/filter';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import StarIcon from '@icon/system/regular/star.svg';
-import { useFavoritesData } from '@queries/favorites/favorites';
 import { isSessionArchived } from '@service-agent-harness/session-archive';
 import { Button, EmptyStatePanel } from '@ui';
-import { createMemo, For, Show } from 'solid-js';
+import {
+  children,
+  createEffect,
+  createMemo,
+  For,
+  type JSX,
+  on,
+  Show,
+} from 'solid-js';
 import { AgentBubble } from './components/agent-bubble/agent-bubble';
 import { ConversationSkeleton } from './components/conversation-skeleton/conversation-skeleton';
 import { PhoneListSection } from './components/phone-list-section';
@@ -29,6 +36,7 @@ import {
 import type { AgentConversationEntity } from './core/recent-conversations';
 import type { RosterAgent } from './core/roster';
 import { createConversationList } from './primitives/conversation-list';
+import { useFavoriteConversationIdentities } from './primitives/favorite-conversations';
 import { PhoneListHeader } from './views/mobile/phone-list-header';
 import { ConversationContextMenu } from './views/shared/conversation-context-menu/conversation-context-menu';
 import { PhoneConversationRow } from './views/shared/phone-conversation-row/phone-conversation-row';
@@ -72,19 +80,28 @@ export function PhoneAgentsList(props: {
   onRetry: () => void;
   onOpenConversation: (row: AgentConversationEntity, event: MouseEvent) => void;
   onSelectAgent: (agent: RosterAgent) => void;
-  onCreateAgent: () => void;
+  /** Absent where agents are invited from the teammates section instead. */
+  onCreateAgent?: () => void;
   actions: ConversationActions;
   onFocusComposer: () => void;
+  scrollTop?: number;
+  onScrollTopChange?: (top: number) => void;
+  /** The team's agent teammates, above the conversations. */
+  teammates?: JSX.Element;
 }) {
-  const favorites = useFavoritesData({ entityType: ['chat', 'agent_session'] });
-  const identities = createMemo(
-    () =>
-      new Set(
-        favorites()?.favorites.map(
-          (favorite) => `${favorite.entityType}:${favorite.entityId}`
-        ) ?? []
-      )
+  const teammates = children(() => props.teammates);
+  let scroller: HTMLDivElement | undefined;
+  // The workspace owns offsets because management pages unmount this collection.
+  createEffect(
+    on(
+      () => [props.archived, props.loading] as const,
+      () => {
+        if (scroller && !props.loading)
+          scroller.scrollTop = props.scrollTop ?? 0;
+      }
+    )
   );
+  const identities = useFavoriteConversationIdentities();
   const facts = (row: AgentConversationEntity) =>
     conversationFacts(row, props.modeForConversation(row), unreadFilterFn(row));
   const listState = createConversationList({
@@ -182,13 +199,23 @@ export function PhoneAgentsList(props: {
         <MaybeSoupEntityActionDrawerManager>
           {/* Reserve the floating islands once; section headings scroll with their rows. */}
           <div
+            ref={scroller}
             data-agents-list-scroll
             class="min-h-0 flex-1 overflow-y-auto pt-(--mobile-content-inset-top)"
-            onScroll={(event) => listState.loadMoreNearEnd(event.currentTarget)}
+            onScroll={(event) => {
+              props.onScrollTopChange?.(event.currentTarget.scrollTop);
+              listState.loadMoreNearEnd(event.currentTarget);
+            }}
           >
             <div class="flex min-h-full flex-col gap-5">
               <Show
-                when={!props.archived && !props.rosterLoading && !props.search}
+                when={
+                  !props.archived &&
+                  !props.rosterLoading &&
+                  !props.search &&
+                  (props.onCreateAgent ||
+                    startableCustomAgents(props.roster).length > 0)
+                }
               >
                 <div
                   role="group"
@@ -203,10 +230,13 @@ export function PhoneAgentsList(props: {
                       />
                     )}
                   </For>
-                  <AgentBubble onSelect={props.onCreateAgent} />
+                  <Show when={props.onCreateAgent}>
+                    {(create) => <AgentBubble onSelect={create()} />}
+                  </Show>
                 </div>
               </Show>
               <div class="flex min-h-0 flex-1 flex-col gap-3 px-3">
+                <Show when={!props.archived}>{teammates()}</Show>
                 <Show
                   when={
                     !props.archived &&

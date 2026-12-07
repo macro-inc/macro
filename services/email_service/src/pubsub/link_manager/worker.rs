@@ -6,8 +6,8 @@ use crate::pubsub::worker_lifecycle::run_until_cancelled;
 use crate::util::redis::RedisClient;
 use authentication_service_client::AuthServiceClient;
 use connection_gateway_client::client::ConnectionGatewayClient;
+use email_types::email::service::pubsub::{LinkManagerLane, LinkManagerMessage};
 use futures::StreamExt;
-use models_email::email::service::pubsub::{LinkManagerLane, LinkManagerMessage};
 use sqlx::PgPool;
 use sqs_client::SQS;
 use std::convert::Infallible;
@@ -22,19 +22,19 @@ use tracing::Instrument;
 mod test;
 
 /// Production composition; concrete adapters stay at the worker boundary.
-pub(crate) type LinkManager = email::domain::mailbox::link_manager::LinkManagerService<
+pub(crate) type LinkManager = email_core::mailbox::link_manager::LinkManagerService<
     crate::outbound::message_labels::gmail_ops::PgGmailOps,
     Arc<crate::composition::InboxHealth>,
     Arc<crate::composition::InboxLifecycle>,
     crate::outbound::link_manager::ReauthNotifier,
     PubSubEventBroker,
-    email::domain::mailbox::link_manager::deletion::LinkDeletionService<
+    email_core::mailbox::link_manager::deletion::LinkDeletionService<
         crate::outbound::link_manager::PgLinkDeletion,
         crate::outbound::link_manager::DeletionGmail,
         crate::outbound::link_manager::DeletionAuth,
         CrmServiceType,
-        email::domain::mailbox::link_manager::purge::LinkPurgeService<
-            email::outbound::mailbox_pg::PgMailboxSync,
+        email_core::mailbox::link_manager::purge::LinkPurgeService<
+            email_outbound::mailbox_pg::PgMailboxSync,
         >,
         crate::outbound::link_manager::DeletionRefresh,
         PubSubEventBroker,
@@ -56,6 +56,7 @@ pub(crate) async fn context(
     worker: sqs_worker::SQSWorker,
     db: PgPool,
     email_api: GmailApi,
+    imap_gateway: crate::outbound::email_api::imap::ImapMailboxGateway,
     auth_service_client: AuthServiceClient,
     redis_client: RedisClient,
     sqs_client: SQS,
@@ -72,12 +73,14 @@ pub(crate) async fn context(
                 .inner
                 .get_multiplexed_async_connection()
                 .await?;
-            Ok::<_, anyhow::Error>(email_api_client::OutlookApiClientRepository::with_gate(
-                Arc::new(crate::outbound::email_api::RedisMicrosoftRequestGate::new(
-                    connection,
-                    email_api_client::outbound::microsoft_gate::RequestBudget::Live,
-                )),
-            )?)
+            Ok::<_, anyhow::Error>(
+                email_api_client_outbound::OutlookApiClientRepository::with_gate(Arc::new(
+                    crate::outbound::email_api::RedisMicrosoftRequestGate::new(
+                        connection,
+                        email_api_client_outbound::microsoft_gate::RequestBudget::Live,
+                    ),
+                ))?,
+            )
         }
         .await;
         match result {
@@ -102,6 +105,7 @@ pub(crate) async fn context(
         }
     };
     let inbox_lifecycle = Arc::new(crate::composition::inbox_lifecycle(
+        imap_gateway.engine.clone(),
         outlook,
         db.clone(),
         auth_service_client.clone(),
@@ -109,17 +113,20 @@ pub(crate) async fn context(
         connection_gateway_client.clone(),
     ));
     let inbox_health = Arc::new(crate::composition::inbox_health(
-        db.clone(),
+        crate::outbound::inbox_health::PgInboxHealth {
+            db: db.clone(),
+            redis: redis_client.clone(),
+            queue: sqs_client.clone(),
+        },
+        imap_gateway.clone(),
         email_api.clone(),
         auth_service_client.clone(),
-        redis_client.clone(),
-        sqs_client.clone(),
         macro_event_broker.clone(),
         contacts_ingress.clone(),
     ));
     let ctx = LinkManagerContext {
         sqs_worker: worker.clone(),
-        service: Arc::new(email::domain::mailbox::link_manager::LinkManagerService {
+        service: Arc::new(email_core::mailbox::link_manager::LinkManagerService {
             repository: crate::outbound::message_labels::gmail_ops::PgGmailOps(db.clone()),
             health: inbox_health,
             lifecycle: inbox_lifecycle,
@@ -127,9 +134,12 @@ pub(crate) async fn context(
                 notification_ingress_service,
             ),
             broker: macro_event_broker.clone(),
-            deletion: email::domain::mailbox::link_manager::deletion::LinkDeletionService {
-                purge: email::domain::mailbox::link_manager::purge::LinkPurgeService {
-                    repository: email::outbound::mailbox_pg::PgMailboxSync::new(db.clone()),
+            deletion: email_core::mailbox::link_manager::deletion::LinkDeletionService {
+                purge: email_core::mailbox::link_manager::purge::LinkPurgeService {
+                    repository: email_outbound::mailbox_pg::PgMailboxSync::new(
+                        db.clone(),
+                        email_core::models::UserProvider::Outlook,
+                    ),
                 },
                 repository: crate::outbound::link_manager::PgLinkDeletion(db),
                 gmail: crate::outbound::link_manager::DeletionGmail {
@@ -161,6 +171,7 @@ pub async fn run_worker_with_cancellation(
     worker: sqs_worker::SQSWorker,
     db: PgPool,
     email_api: GmailApi,
+    imap_gateway: crate::outbound::email_api::imap::ImapMailboxGateway,
     auth_service_client: AuthServiceClient,
     redis_client: RedisClient,
     sqs_client: SQS,
@@ -175,6 +186,7 @@ pub async fn run_worker_with_cancellation(
         worker.clone(),
         db,
         email_api,
+        imap_gateway,
         auth_service_client,
         redis_client,
         sqs_client,

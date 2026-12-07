@@ -3,14 +3,14 @@ import { analytics } from '@app/lib/analytics';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import { queryClient } from '@queries/client';
+import { connectorKeys } from '@queries/connectors/keys';
 import { type MutationCallbacks, withCallbacks } from '@queries/utils';
 import { scheduledActionClient } from '@service-scheduled-action/client';
-import type {
-  ActionConfiguration,
-  ActionConfigurationUpdate,
-  InProgressExecution,
-  ScheduledAction,
-} from '@service-scheduled-action/generated/schemas';
+import type { ActionConfiguration } from '@service-scheduled-action/generated/schemas/actionConfiguration';
+import type { ActionConfigurationUpdate } from '@service-scheduled-action/generated/schemas/actionConfigurationUpdate';
+import type { InProgressExecution } from '@service-scheduled-action/generated/schemas/inProgressExecution';
+import { RoutineAppsCode } from '@service-scheduled-action/generated/schemas/routineAppsCode';
+import type { ScheduledAction } from '@service-scheduled-action/generated/schemas/scheduledAction';
 import {
   keepPreviousData,
   queryOptions,
@@ -21,6 +21,7 @@ import { ResultAsync } from 'neverthrow';
 import type { Accessor } from 'solid-js';
 import { scheduledActionKeys } from './keys';
 import { routineTargetKind } from './routine-draft';
+import { routineAppsRefusal } from './run-refusal';
 
 const QUERY_REFETCH_BEHAVIOR = {
   refetchOnMount: 'always' as const,
@@ -455,7 +456,11 @@ export function useRunScheduleNowMutation(
   // websocket sync (features/routines/queries/sync.ts). Invalidating on
   // HTTP success would race the synthetic pending row from the `started`
   // event and wipe it before the server persists the real record — so the
-  // success path is intentionally a no-op here.
+  // success path is intentionally a no-op here. A run refused over its apps
+  // sends no `started` or `stopped` event but leaves a failed row in history,
+  // so that refusal refetches it. Other failures leave history to the sync:
+  // a 409 means another run is going, and a refetch would drop its pending
+  // row.
   return useMutation(() => ({
     mutationFn: async ({ scheduleId }: { scheduleId: string }) =>
       throwOnErr(
@@ -480,6 +485,23 @@ export function useRunScheduleNowMutation(
             trigger: 'manual',
             targetKind: schedule && routineTargetKind(schedule),
           });
+        },
+        onError: (error, { scheduleId }) => {
+          const refusal = routineAppsRefusal(error);
+          if (!refusal) return;
+          queryClient.invalidateQueries({
+            queryKey: scheduledActionKeys.history({ scheduleId }).queryKey,
+          });
+          queryClient.invalidateQueries({
+            queryKey: scheduledActionKeys.detail({ scheduleId }).queryKey,
+          });
+          // The refusal points at Connections, whose statuses come from the
+          // connectors list: it may predate a disconnect on another device.
+          if (refusal.reason === RoutineAppsCode.apps_not_connected) {
+            queryClient.invalidateQueries({
+              queryKey: connectorKeys.list.queryKey,
+            });
+          }
         },
       },
       callbacks

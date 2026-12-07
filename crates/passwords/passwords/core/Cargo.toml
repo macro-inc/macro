@@ -1,0 +1,36 @@
+[package]
+name = "passwords_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+test-utils = []
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+agent_wake = { workspace = true }
+async-trait = { workspace = true }
+base64 = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+futures = { workspace = true }
+lazy-regex = { workspace = true }
+macro_user_id = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+password_import = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time"] }
+tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true, features = ["serde", "v7"] }
+zeroize = { workspace = true, features = ["derive"] }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+tracing-subscriber = { workspace = true }

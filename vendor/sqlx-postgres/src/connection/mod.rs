@@ -165,9 +165,16 @@ impl Connection for PgConnection {
         })
     }
 
-    fn close_hard(mut self) -> BoxFuture<'static, Result<(), Error>> {
+    fn close_hard(self) -> BoxFuture<'static, Result<(), Error>> {
+        // Macro: a hard close only closes the socket. Shutting the stream down
+        // flushes it first, and over rustls a flush with nothing left to write
+        // waits for the server to send something (launchbadge/sqlx#4449, fixed
+        // in 0.9.1 by #4450). The pool closes a connection hard when its ping on
+        // release fails, as it does after a cancelled statement's error, and an
+        // idle server never speaks again: the close never ended, and the
+        // connection kept its pool slot until the process exited.
         Box::pin(async move {
-            self.inner.stream.shutdown().await?;
+            drop(self);
 
             Ok(())
         })

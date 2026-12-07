@@ -40,12 +40,14 @@ const OBSERVED_WORKFLOWS: &[&str] = &[
     "Deploy Production Release",
     "Deploy Service (Generic)",
     "Deploy Sync Service",
+    "Deploy Transcription Agent",
     "Deploy Web App",
     "Deploy Website",
     "Deploy analytics proxy dev",
     "Deploy on Push",
     "Ensure Daytona Snapshot",
     "Export Datadog observability definitions",
+    "Main Tests",
     "Migrate Macro Database",
     "Native Check Label",
     "PR CI",
@@ -60,6 +62,7 @@ const OBSERVED_WORKFLOWS: &[&str] = &[
     "SDK Check",
     "Test macrod update",
     "Web App Pr Checks",
+    "Web Preview",
     "cargo deny advisories",
     "cargo deny check",
     "cargo workspace dependency check",
@@ -74,6 +77,7 @@ const OBSERVED_WORKFLOWS: &[&str] = &[
     "iOS Preview",
     "iOS Release Drift",
     "infra code check",
+    "repository checks",
 ];
 // PR bookkeeping that runs on most PR events: labels, statuses, comments and text
 // checks that take seconds, and preview cleanup when a PR closes. Exporting all of it

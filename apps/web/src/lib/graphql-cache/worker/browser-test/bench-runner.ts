@@ -9,6 +9,7 @@
  *   node src/lib/graphql-cache/worker/browser-test/bench-runner.ts \
  *     --data <dir with seed.ndjson, foreground.ndjson, meta.json> \
  *     [--profile <browser profile dir>] [--reseed] [--runs 5] [--out results.json]
+ *     [--burst <writes>]
  *
  * The dataset comes from `cargo run -p cache-bench -- generate`. A browser
  * profile keeps the seeded OPFS database between invocations, so cold-open
@@ -38,6 +39,10 @@ const { values: args } = parseArgs({
     port: { type: 'string', default: '4189' },
     headed: { type: 'boolean', default: false },
     'skip-contended': { type: 'boolean', default: false },
+    channels: { type: 'boolean', default: false },
+    // Typed searches and visible reads while this many network writes of
+    // seed pages are queued (a boot's refetches); 0 leaves the pass out.
+    burst: { type: 'string', default: '0' },
   },
 });
 if (!args.data) throw new Error('--data is required');
@@ -69,6 +74,16 @@ function lines(path: string): Buffer[] {
 }
 
 const seedOps = lines(`${dataDir}/seed.ndjson`);
+// `--channels`: the inputs `native_channel_batches_bench` dumps with
+// `CACHE_BENCH_CHANNEL_DUMP=<data>/channels`.
+const channelDir = `${dataDir}/channels`;
+const channelSets: Record<string, Buffer[]> = args.channels
+  ? {
+      'channels-by-ids': lines(`${channelDir}/by-ids.ndjson`),
+      'channels-writes': lines(`${channelDir}/writes.ndjson`),
+      'channels-requests': [readFileSync(`${channelDir}/requests.json`)],
+    }
+  : {};
 const foregroundOps = lines(`${dataDir}/foreground.ndjson`);
 const meta = JSON.parse(readFileSync(`${dataDir}/meta.json`, 'utf8')) as {
   tier: string;
@@ -242,6 +257,14 @@ async function main() {
     context = await chromium.launchPersistentContext(profileDir, {
       headless: !args.headed,
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+      // The page needs nothing but this runner's server: no other host is
+      // reachable.
+      args: [
+        '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1, EXCLUDE [::1]',
+        '--proxy-server=http://127.0.0.1:1',
+        '--proxy-bypass-list=localhost;127.0.0.1;[::1]',
+        '--disable-quic',
+      ],
     });
     await runBench(context, fresh);
   } finally {
@@ -260,7 +283,12 @@ async function runBench(
   await context.route(`${origin}/bench-data/**`, async (route) => {
     const url = new URL(route.request().url());
     const [, , set, index] = url.pathname.split('/');
-    const source = set === 'seed' ? seedOps : foregroundOps;
+    const source =
+      set === 'seed'
+        ? seedOps
+        : set === 'foreground'
+          ? foregroundOps
+          : (channelSets[set ?? ''] ?? []);
     const body = source[Number(index)];
     if (!body) return route.fulfill({ status: 404 });
     return route.fulfill({
@@ -318,9 +346,16 @@ async function runBench(
   const writes: Record<string, number[]> = {};
   const contended: Record<string, number[]> = {};
   const background: number[] = [];
+  const burstReads: Record<string, number[]> = {};
+  const burstWrites: unknown[] = [];
+  const burstCount = Number(args.burst);
   const lifecycle: unknown[] = [];
   const telemetry: unknown[] = [];
   let counts: unknown;
+  if (args.channels) {
+    await runChannels(context, result);
+    return;
+  }
   for (let run = 0; run < runs; run++) {
     const { page, loadMs } = await openPage(context);
     const opened = await call<{
@@ -373,6 +408,26 @@ async function runBench(
       collect(contended, contendedResult.steps);
       background.push(...contendedResult.background);
     }
+    if (burstCount > 0) {
+      // Seed pages from the end, so each run writes pages the cache holds.
+      const candidates = Array.from(
+        { length: seedOps.length },
+        (_, index) =>
+          (((seedOps.length - 1 - index - run) % seedOps.length) +
+            seedOps.length) %
+          seedOps.length
+      );
+      const burstResult = await call<{
+        steps: Step[];
+        readsDoneMs: number;
+        writesMs: number;
+        slowWrites: unknown[];
+      }>(page, 'burst', threads, '/bench-data/seed', candidates, burstCount);
+      collect(burstReads, burstResult.steps);
+      append(burstReads, 'burst.reads.done', burstResult.readsDoneMs);
+      append(burstReads, 'burst.writes.done', burstResult.writesMs);
+      burstWrites.push(burstResult.slowWrites);
+    }
     telemetry.push(await call(page, 'telemetry'));
     await call(page, 'close');
     await page.close();
@@ -383,6 +438,10 @@ async function runBench(
   result.writes = summarize(writes);
   result.contended = summarize(contended);
   result.backgroundHydrate = summarize({ hydrate: background });
+  if (burstCount > 0) {
+    result.burst = summarize(burstReads);
+    result.burstSlowWrites = burstWrites;
+  }
   result.counts = counts;
   result.lifecycle = lifecycle;
   result.telemetry = telemetry;
@@ -391,8 +450,41 @@ async function runBench(
   log('writes', result.writes);
   log('contended', result.contended);
   log('backgroundHydrate', result.backgroundHydrate);
+  if (burstCount > 0) log('burst', result.burst);
   log('counts', counts);
   const out = args.out ?? `${dataDir}/results-${Date.now()}.json`;
+  writeFileSync(out, JSON.stringify(result, null, 2));
+  process.stderr.write(`wrote ${out}\n`);
+}
+
+/** `--channels`: each run opens a page and replays the channel pass. */
+async function runChannels(
+  context: Awaited<ReturnType<typeof chromium.launchPersistentContext>>,
+  result: Record<string, unknown>
+) {
+  const steps: Record<string, number[]> = {};
+  const counts: Record<string, number[]> = {};
+  const views = channelSets['channels-by-ids']?.length ?? 0;
+  const writes = channelSets['channels-writes']?.length ?? 0;
+  for (let run = 0; run < runs; run++) {
+    const { page } = await openPage(context);
+    await call(page, 'open', SCOPE);
+    const pass = await call<{
+      steps: Step[];
+      counts: Record<string, number[]>;
+    }>(page, 'channelPass', views, writes);
+    collect(steps, pass.steps);
+    for (const [name, values] of Object.entries(pass.counts))
+      for (const value of values) append(counts, name, value);
+    await call(page, 'close');
+    await page.close();
+    process.stderr.write(`channel run ${run + 1}/${runs} done\n`);
+  }
+  result.channels = summarize(steps);
+  result.channelCounts = counts;
+  log('channels', result.channels);
+  log('channelCounts', counts);
+  const out = args.out ?? `${dataDir}/channels-${Date.now()}.json`;
   writeFileSync(out, JSON.stringify(result, null, 2));
   process.stderr.write(`wrote ${out}\n`);
 }

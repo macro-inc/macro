@@ -69,6 +69,7 @@ export function createComposeContext(): EmailComposeContext & {
         success: vi.fn(),
         failure: vi.fn(),
         alert: vi.fn(),
+        loading: vi.fn(),
         dismiss: vi.fn(),
       },
       blockingNotice: vi.fn(async () => {}),

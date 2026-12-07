@@ -3,7 +3,7 @@ import { addMonths, format } from 'date-fns';
 import { createMemo, For, Show } from 'solid-js';
 import {
   buildRecurrenceLines,
-  formatRecurrenceDescription,
+  formatRecurrenceDescriptionInEnglish,
   type RecurrenceConfig,
   type RecurrenceFrequency,
   WEEKDAY_CODES,
@@ -44,7 +44,7 @@ export function RecurrenceBuilder(props: RecurrenceBuilderProps) {
   const fallbackEndDate = () => format(addMonths(props.start, 3), DATE_VALUE);
   const recurrenceDescription = createMemo(
     () =>
-      formatRecurrenceDescription(
+      formatRecurrenceDescriptionInEnglish(
         buildRecurrenceLines(props.value, props.allDay)
       ) ?? 'Recurring event'
   );

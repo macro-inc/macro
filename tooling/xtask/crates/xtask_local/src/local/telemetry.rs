@@ -55,6 +55,7 @@ pub(super) const MAIN_LANE: &str = "main";
 pub(super) const FRONTEND_LANE: &str = "frontend";
 pub(super) const FUSIONAUTH_LANE: &str = "fusionauth";
 pub(super) const LOCALSTACK_LANE: &str = "localstack";
+pub(super) const COMPUTERS_LANE: &str = "computers";
 /// The lane of each container's wait to turn healthy.
 const CONTAINERS_LANE: &str = "containers";
 /// The lane of a build's compilation units, which cargo runs in parallel.

@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                l.id,\n                l.macro_id,\n                l.email_address,\n                l.provider::text AS provider,\n                l.sync_generation,\n                l.grant_generation,\n                l.disconnect_requested_at,\n                l.deleting_at\n            FROM\n                email_links l\n            WHERE\n                l.id = $1\n                AND (l.macro_id = $2\n                    OR EXISTS (\n                        SELECT\n                            1\n                        FROM\n                            macro_user_links u\n                        WHERE\n                            u.link_id = l.id\n                            AND u.primary_macro_id = $2))\n            FOR UPDATE OF l\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "macro_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "email_address",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 3,
+        "name": "provider",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "sync_generation",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "grant_generation",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "disconnect_requested_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "deleting_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "d38703b6c0d7718bcf566d8cc30a5bc2bea85439bda85d73447753163d2fc034"
+}

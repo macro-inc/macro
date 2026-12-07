@@ -589,7 +589,12 @@ const runRemainingPasses = Effect.fn('runRemainingPasses')(function* (
     session.passes[pass] = progress;
     if (progress.complete) continue;
     const trace = traceSyncPass(session.id, pass, session.resumed);
-    recordSyncDebug({ type: 'pass_start', session: session.id, pass });
+    recordSyncDebug({
+      type: 'pass_start',
+      session: session.id,
+      pass,
+      startedAt: progress.startedAt,
+    });
     const run = runPass(host, session, progress, trace);
     yield* (pass === 'first' ? touchingChannels(session, run) : run).pipe(
       Effect.onExit((exit) =>

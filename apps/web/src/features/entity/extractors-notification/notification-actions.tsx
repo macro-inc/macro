@@ -1,10 +1,11 @@
+import { createMarkedDoneNotice } from '@app/features/next-soup/actions/marked-done-notice';
 import { useMaybeSoup } from '@app/features/next-soup/soup-context';
 import { restoreSoupFocus } from '@app/features/next-soup/utils';
+import { t } from '@app/lib/i18n';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
-import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg?component-solid';
 import { Telemetry } from '@macro-inc/observability';
 import type { NotificationStack, UnifiedNotification } from '@notifications';
 import {
@@ -31,24 +32,31 @@ interface SingleNotificationActionsProps {
 
 type MarkStackDoneVariables = { notificationIds: string[] };
 
-type MarkStackDoneContext = {
-  /** Settles once the done lands (true) or fails (false). */
+type PendingStackWrite = {
+  /** Settles once the latest done or redo lands (true) or fails (false). */
   written: Promise<boolean>;
   finish: (written: boolean) => void;
+};
+
+type MarkStackDoneContext = PendingStackWrite & {
   /** Shows the stack again when the done fails. */
   rollback: () => void;
   handle?: UndoHandle;
 };
 
-function createMarkStackDoneContext(
-  notificationIds: string[]
-): MarkStackDoneContext {
+function createPendingStackWrite(): PendingStackWrite {
   let finish!: (written: boolean) => void;
   const written = new Promise<boolean>((resolve) => {
     finish = resolve;
   });
+  return { written, finish };
+}
+
+function createMarkStackDoneContext(
+  notificationIds: string[]
+): MarkStackDoneContext {
   const rollback = setDoneOverride(notificationIds, true);
-  return { written, finish, rollback };
+  return { ...createPendingStackWrite(), rollback };
 }
 
 export const reportNotificationActionError = (error: unknown) =>
@@ -67,11 +75,16 @@ export function useNotificationStackActions(props: NotificationActionsProps) {
     context: MarkStackDoneContext
   ) => {
     const ids = variables.notificationIds;
-    let toastId: number | undefined;
     let disposed = false;
-    const dismiss = () => {
-      if (toastId !== undefined) toast.dismiss(toastId);
-    };
+    const notice = createMarkedDoneNotice(() => {
+      fireAndForget(
+        handle.undo({
+          onError: () => toast.failure(t('entityActions.toastUndoFailed')),
+        }),
+        'notifications'
+      );
+    });
+    const dismiss = notice.dismiss;
 
     const restoreFocus = () => {
       if (props.entityId) soup?.focus.set(props.entityId);
@@ -80,27 +93,7 @@ export function useNotificationStackActions(props: NotificationActionsProps) {
 
     const showToast = () => {
       if (disposed) return;
-      toastId = toast.success('Marked as done', {
-        dismissStyle: 'icon',
-        actionLayout: 'inline',
-        actions: [
-          {
-            label: 'Undo',
-            icon: ArrowCounterClockwise,
-            onClick: () => {
-              fireAndForget(
-                handle.undo({
-                  onError: () => toast.failure('Failed to undo'),
-                }),
-                'notifications'
-              );
-            },
-          },
-        ],
-        duration: 10_000,
-        stack: true,
-        hideOnMobile: true,
-      });
+      notice.show(t('entityActions.toastMarkedDone'));
     };
 
     const stackHandle = pushUndo({
@@ -118,7 +111,19 @@ export function useNotificationStackActions(props: NotificationActionsProps) {
         }
         await undone;
       },
-      redo: () => executeMarkNotificationsDone(ids),
+      redo: async () => {
+        const write = createPendingStackWrite();
+        context.written = write.written;
+        try {
+          await executeMarkNotificationsDone(ids);
+        } catch (err) {
+          dismiss();
+          write.finish(false);
+          throw err;
+        }
+        write.finish(true);
+      },
+      redoAppliesAtOnce: true,
       onRedone: showToast,
     });
     const handle: UndoHandle = {
@@ -151,7 +156,7 @@ export function useNotificationStackActions(props: NotificationActionsProps) {
       context?.handle?.dispose();
       context?.rollback();
       context?.finish(false);
-      toast.failure('Failed to mark as done');
+      toast.failure(t('entityActions.toastMarkDoneFailed'));
     },
   }));
 

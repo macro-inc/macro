@@ -1,7 +1,9 @@
-//! The Postgres store of solver runs (`agent_captcha_runs`) and CAPTCHA
-//! solves (`agent_captcha_solves`). Starting a run and claiming a solve hold
-//! a per-agent transaction-scoped advisory lock, so two replicas can't both
-//! pass a cap; a model call is taken by one conditional `UPDATE`.
+//! The Postgres store of solver runs (`agent_captcha_runs`), CAPTCHA solves
+//! (`agent_captcha_solves`) and image recognitions
+//! (`agent_captcha_recognitions`). Starting a run and claiming a solve or a
+//! recognition hold a per-agent transaction-scoped advisory lock, so two
+//! replicas can't both pass a cap; a model call is taken by one conditional
+//! `UPDATE`.
 
 use async_trait::async_trait;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -9,10 +11,11 @@ use sqlx::{PgPool, Postgres, Transaction, types::Json};
 use uuid::Uuid;
 
 use super::{
-    BudgetLimit, Claimed, LedgerError, RunLimits, RunRefusal, RunStart, SolveClaim, SolveLedger,
-    SolverRunId, SolverRuns,
+    BudgetLimit, Claimed, LedgerError, Observed, RecognitionClaim, RecognitionClaimed,
+    RecognitionLedger, RunLimits, RunRefusal, RunStart, SolveClaim, SolveLedger, SolverRunId,
+    SolverRuns,
 };
-use crate::captcha_gateway::{KeptOutcome, SolveOutcome, VendorErrorKind};
+use crate::captcha_gateway::{KeptOutcome, RecognizeOutcome, SolveOutcome, VendorErrorKind};
 
 pub(crate) struct PgSolverRuns {
     pool: PgPool,
@@ -43,6 +46,13 @@ async fn lock_agent(
     Ok(())
 }
 
+/// What a run has spent.
+struct RunCounts {
+    model_calls_used: i32,
+    solves_used: i32,
+    recognitions_used: i32,
+}
+
 /// Why `run` can't be spent, read after the conditional update refused it.
 /// A run past its expiry is expired; one that ended early is used up when
 /// `used_up` says its counts ran out, and ended otherwise.
@@ -50,11 +60,11 @@ async fn refusal(
     executor: impl sqlx::PgExecutor<'_>,
     run: SolverRunId,
     agent: &MacroUserIdStr<'static>,
-    used_up: impl FnOnce(i32, i32, i32) -> RunRefusal,
+    used_up: impl FnOnce(RunCounts) -> RunRefusal,
 ) -> Result<RunRefusal, LedgerError> {
     let row = sqlx::query!(
         r#"SELECT user_id, expires_at <= now() AS "expired!", ended_at IS NOT NULL AS "ended!",
-                  model_calls_used, model_calls_in_flight, solves_used
+                  model_calls_used, solves_used, recognitions_used
            FROM agent_captcha_runs WHERE id = $1"#,
         run.0
     )
@@ -65,11 +75,11 @@ async fn refusal(
             if row.expired {
                 RunRefusal::Expired
             } else {
-                let refused = used_up(
-                    row.model_calls_used,
-                    row.model_calls_in_flight,
-                    row.solves_used,
-                );
+                let refused = used_up(RunCounts {
+                    model_calls_used: row.model_calls_used,
+                    solves_used: row.solves_used,
+                    recognitions_used: row.recognitions_used,
+                });
                 if row.ended && refused != RunRefusal::Exhausted {
                     RunRefusal::Ended
                 } else {
@@ -147,8 +157,8 @@ impl SolverRuns for PgSolverRuns {
             return Ok(Ok(()));
         }
         let model_calls = i32::from(self.limits.model_calls);
-        refusal(&self.pool, run, agent, |used, _, _| {
-            if used >= model_calls {
+        refusal(&self.pool, run, agent, |counts| {
+            if counts.model_calls_used >= model_calls {
                 RunRefusal::Exhausted
             } else {
                 RunRefusal::Busy
@@ -162,12 +172,24 @@ impl SolverRuns for PgSolverRuns {
         &self,
         run: SolverRunId,
         agent: &MacroUserIdStr<'static>,
+        observed: Option<&Observed>,
     ) -> Result<(), LedgerError> {
+        let outcome = observed.map(Observed::outcome);
+        let evidence = observed.and_then(Observed::evidence);
+        // The run's last solve may have ended it already: the outcome is
+        // still kept, once. A repeated end changes nothing.
         sqlx::query!(
-            r#"UPDATE agent_captcha_runs SET ended_at = now()
-               WHERE id = $1 AND user_id = $2 AND ended_at IS NULL"#,
+            r#"UPDATE agent_captcha_runs
+               SET ended_at = coalesce(ended_at, now()),
+                   observed_outcome = coalesce(observed_outcome, $3),
+                   observed_evidence = CASE WHEN observed_outcome IS NULL THEN $4
+                                            ELSE observed_evidence END
+               WHERE id = $1 AND user_id = $2
+                 AND (ended_at IS NULL OR (observed_outcome IS NULL AND $3::text IS NOT NULL))"#,
             run.0,
             agent.as_ref(),
+            outcome,
+            evidence,
         )
         .execute(&self.pool)
         .await?;
@@ -232,9 +254,9 @@ impl SolveLedger for PgSolverRuns {
         .await?;
         if taken.is_none() {
             let solves = i32::from(self.limits.solves);
-            let refused = refusal(&mut *tx, claim.run, &claim.agent, |_, _, used| {
+            let refused = refusal(&mut *tx, claim.run, &claim.agent, |counts| {
                 // A live run that refused a claim has used its solves up.
-                if used >= solves {
+                if counts.solves_used >= solves {
                     RunRefusal::Exhausted
                 } else {
                     RunRefusal::Ended
@@ -322,6 +344,126 @@ impl SolveLedger for PgSolverRuns {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl RecognitionLedger for PgSolverRuns {
+    async fn claim_recognition(
+        &self,
+        claim: &RecognitionClaim,
+    ) -> Result<RecognitionClaimed, LedgerError> {
+        let agent = claim.agent.as_ref();
+        let abandoned_after = seconds(claim.abandoned_after);
+        let mut tx = self.pool.begin().await?;
+        lock_agent(&mut tx, &claim.agent).await?;
+
+        let known = sqlx::query!(
+            r#"SELECT user_id, run_id, outcome AS "outcome: Json<RecognizeOutcome>",
+                      created_at < now() - make_interval(secs => $2) AS "abandoned!"
+               FROM agent_captcha_recognitions WHERE recognize_id = $1"#,
+            claim.recognize_id,
+            abandoned_after,
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(known) = known {
+            return Ok(match known {
+                // A recognition is bound to its run: an id from another one
+                // replays nothing.
+                known if known.user_id != agent || known.run_id != claim.run.0 => {
+                    RecognitionClaimed::OtherAgent
+                }
+                known => match known.outcome {
+                    Some(Json(outcome)) => RecognitionClaimed::Finished(outcome),
+                    None if known.abandoned => {
+                        RecognitionClaimed::Finished(RecognizeOutcome::VendorError {
+                            kind: VendorErrorKind::Unavailable,
+                        })
+                    }
+                    None => RecognitionClaimed::InProgress,
+                },
+            });
+        }
+        if claim.key_blocked {
+            return Ok(RecognitionClaimed::KeyBlocked);
+        }
+
+        let taken = sqlx::query_scalar!(
+            r#"UPDATE agent_captcha_runs SET recognitions_used = recognitions_used + 1
+               WHERE id = $1 AND user_id = $2 AND expires_at > now() AND ended_at IS NULL
+                 AND recognitions_used < $3
+               RETURNING id"#,
+            claim.run.0,
+            agent,
+            i32::from(self.limits.recognitions),
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        if taken.is_none() {
+            let recognitions = i32::from(self.limits.recognitions);
+            let refused = refusal(&mut *tx, claim.run, &claim.agent, |counts| {
+                if counts.recognitions_used >= recognitions {
+                    RunRefusal::Exhausted
+                } else {
+                    RunRefusal::Ended
+                }
+            })
+            .await?;
+            return Ok(RecognitionClaimed::Refused(refused));
+        }
+
+        let running = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "running!" FROM agent_captcha_recognitions
+               WHERE user_id = $1 AND finished_at IS NULL
+                 AND created_at >= now() - make_interval(secs => $2)"#,
+            agent,
+            abandoned_after,
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        // Dropping the transaction gives the run its recognition back.
+        if running >= i64::from(claim.concurrent) {
+            return Ok(RecognitionClaimed::BudgetExceeded(BudgetLimit::Concurrent));
+        }
+
+        // Another agent may hold this id: its claim locks a different agent.
+        // Its age starts now, not at the transaction's start before the lock.
+        let inserted = sqlx::query!(
+            r#"INSERT INTO agent_captcha_recognitions (recognize_id, run_id, user_id, kind, created_at)
+               VALUES ($1, $2, $3, $4, clock_timestamp()) ON CONFLICT (recognize_id) DO NOTHING"#,
+            claim.recognize_id,
+            claim.run.0,
+            agent,
+            <&'static str>::from(claim.kind),
+        )
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if inserted == 0 {
+            return Ok(RecognitionClaimed::OtherAgent);
+        }
+        tx.commit().await?;
+        Ok(RecognitionClaimed::New)
+    }
+
+    async fn finish_recognition(
+        &self,
+        recognize_id: Uuid,
+        outcome: &RecognizeOutcome,
+        task_id: Option<&str>,
+    ) -> Result<(), LedgerError> {
+        sqlx::query!(
+            r#"UPDATE agent_captcha_recognitions
+               SET finished_at = now(), outcome = $2, task_id = $3
+               WHERE recognize_id = $1"#,
+            recognize_id,
+            Json(outcome) as _,
+            task_id,
+        )
+        .execute(&self.pool)
+        .await?;
         Ok(())
     }
 }

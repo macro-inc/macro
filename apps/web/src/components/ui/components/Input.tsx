@@ -2,16 +2,13 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { ComponentProps } from 'solid-js';
 import { splitProps } from 'solid-js';
 import { cn } from '../utils/classname';
+import type { LabeledControlSize } from '../utils/control-sizes';
 import { createVariants, type VariantProps } from '../utils/variants';
-import type { ButtonSize } from './Button';
 
 type NativeInputSize = number;
 
-/** Text-bearing Button sizes that also make sense for an input. */
-export type InputSize = Exclude<
-  ButtonSize,
-  `icon-${string}` | 'sheet' | 'sheet-row' | 'select'
->;
+/** Shared labelled control heights, plus the form-field role; button-only roles stay excluded. */
+export type InputSize = LabeledControlSize | 'field';
 
 // Single-line inputs are pills like Buttons on desktop, so their text sits further in.
 const INPUT_SIZE_VARIANTS: Record<InputSize, string> = {
@@ -35,7 +32,7 @@ const TOUCH_INPUT_SHAPE: Record<InputSize, string> = {
 
 /** Shared focus treatment for outlined text-entry controls. */
 export const inputOutlineFocusClasses =
-  'focus-visible:ring-2 focus-visible:ring-edge-muted';
+  'keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted';
 
 /** Canonical visual variants for standalone inputs. */
 export const inputVariants = createVariants(
@@ -54,7 +51,7 @@ export const inputVariants = createVariants(
       ),
       bare: 'border-transparent bg-transparent',
       value:
-        'border-transparent bg-control focus-visible:ring-[1.5px] focus-visible:ring-accent',
+        'border-transparent bg-control keyboard:focus-visible:ring-[1.5px] keyboard:focus-visible:ring-accent',
     },
     size: INPUT_SIZE_VARIANTS,
   },

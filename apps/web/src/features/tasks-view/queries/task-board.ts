@@ -7,12 +7,14 @@ import {
   getTaskReferencedEntityIds,
   getTaskStatusOptionId,
   isTaskClosed,
+  isTaskCompleted,
   TASK_PRIORITY_OPTIONS,
   TASK_STATUS_OPTIONS,
 } from '@entity/utils/task-properties';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { PropertyApiValues } from '@property/types';
 import type { DateField } from '@property/utils/start-due';
+import { readStoredDate } from '@property/utils/whole-day';
 import {
   moveTaskAssignees,
   type TaskBoardColumn,
@@ -54,10 +56,11 @@ export function toBoardTask(
   return {
     id: task.id,
     name: task.name,
+    isBlocked: task.isBlocked,
     dueDate: getTaskDueDate(task),
     closed: isTaskClosed(task),
-    subtypeCompleted:
-      task.subType?.type === 'task' && task.subType.is_completed,
+    subtypeCompleted: task.subType?.is_completed === true,
+    completed: isTaskCompleted(task),
     deadline: calendar
       ? taskDueDateBucket(getTaskDueDate(task), calendar)
       : undefined,
@@ -250,7 +253,10 @@ function taskDateValue(entity: TaskEntityWithProperties, definitionId: string) {
     (property) => property.definition.id === definitionId
   )?.value;
   return value?.type === 'Date' && value.value
-    ? { at: Date.parse(value.value), hasTime: value.has_time === true }
+    ? {
+        at: readStoredDate(value.value, value.has_time).getTime(),
+        hasTime: value.has_time === true,
+      }
     : undefined;
 }
 

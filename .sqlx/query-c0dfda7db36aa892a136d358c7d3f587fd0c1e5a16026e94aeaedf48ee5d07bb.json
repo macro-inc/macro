@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE agent_captcha_runs\n               SET ended_at = coalesce(ended_at, now()),\n                   observed_outcome = coalesce(observed_outcome, $3),\n                   observed_evidence = CASE WHEN observed_outcome IS NULL THEN $4\n                                            ELSE observed_evidence END\n               WHERE id = $1 AND user_id = $2\n                 AND (ended_at IS NULL OR (observed_outcome IS NULL AND $3::text IS NOT NULL))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c0dfda7db36aa892a136d358c7d3f587fd0c1e5a16026e94aeaedf48ee5d07bb"
+}

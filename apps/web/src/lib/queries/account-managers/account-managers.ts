@@ -10,9 +10,14 @@ import { accountManagerKeys } from './keys';
 
 function storeGrant(grant: AccountManagerGrant) {
   queryClient.setQueryData(accountManagerKeys.grant(grant.id).queryKey, grant);
-  return queryClient.invalidateQueries({
-    queryKey: accountManagerKeys.list.queryKey,
-  });
+  return Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: accountManagerKeys.list.queryKey,
+    }),
+    queryClient.invalidateQueries({
+      queryKey: accountManagerKeys.pair._def,
+    }),
+  ]);
 }
 
 function accountManagersOptions() {
@@ -40,6 +45,23 @@ function accountManagerGrantOptions(id: string) {
 
 export function useAccountManagerGrantQuery(id: Accessor<string>) {
   return useQuery(() => accountManagerGrantOptions(id()));
+}
+
+function accountManagerPairOptions(counterpartyId: string) {
+  return {
+    queryKey: accountManagerKeys.pair(counterpartyId).queryKey,
+    queryFn: () =>
+      throwOnErr(() =>
+        storageServiceClient.getAccountManagerPair({ counterpartyId })
+      ),
+    // The other account changes the pair's grant.
+    staleTime: 0,
+  };
+}
+
+/** `{ grant }`: the newest grant between the viewer and `counterpartyId`, or `null`. */
+export function useAccountManagerPairQuery(counterpartyId: Accessor<string>) {
+  return useQuery(() => accountManagerPairOptions(counterpartyId()));
 }
 
 export function useRequestAccountManagerMutation() {

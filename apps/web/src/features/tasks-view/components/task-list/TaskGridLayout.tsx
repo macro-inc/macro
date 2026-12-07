@@ -29,6 +29,7 @@ import {
   PropertiesProvider,
   type PropertySaveHandler,
 } from '@property/context/PropertiesContext';
+import type { TaskDependencyLoad } from '@property/context/task-dependency-load';
 import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
 import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
@@ -91,9 +92,12 @@ type TaskGridLayoutProps = Omit<LayoutProps, 'entity'> & {
   entity: TaskEntityWithProperties;
   onFilterByTag?: (optionId: string) => void;
   onFilterByAssignee?: (userId: string) => void;
+  onFilterByProject?: (projectId: string) => void;
   compact?: boolean;
   calendar: Accessor<DateBucketBoundaries>;
   referencePropertyIds?: readonly string[];
+  dependencyLoad?: TaskDependencyLoad;
+  showAssignees?: boolean;
 };
 
 export function TaskGridLayout(props: TaskGridLayoutProps) {
@@ -118,7 +122,8 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
     TASK_LIST_COLUMNS.filter(
       (column) =>
         (column !== 'indicator' || !props.hideCheckbox) &&
-        (column !== 'initiative' || props.showProject === true)
+        (column !== 'initiative' || props.showProject === true) &&
+        (column !== 'assignees' || props.showAssignees !== false)
     );
   const propertyColumns = () =>
     columns().flatMap((id) =>
@@ -126,6 +131,11 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
         (column) => column.id === id
       )
     );
+
+  const propertyFilter = (id: TaskGridColumn['id']) => {
+    if (id === 'assignees') return props.onFilterByAssignee;
+    if (id === 'initiative') return props.onFilterByProject;
+  };
 
   const saveMutation = useBulkSaveEntityPropertiesMutation();
 
@@ -147,7 +157,8 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
       saveOne(property, { valueType: 'DATE', value: date }),
   };
 
-  // With start dates the due date cell reads as the range and edits both ends.
+  // With start dates the due date cell reads as the range and opens the Due
+  // date's own picker.
   const startDateEnabled = useStartDateEnabled();
   const startProperty = () => {
     const property =
@@ -308,6 +319,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                     <EntityReferenceProperties
                       entity={props.entity}
                       propertyIds={ids()}
+                      dependencyLoad={props.dependencyLoad}
                       compact={false}
                     />
                   )}
@@ -339,11 +351,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                     property={
                       propertyMap().get(col.defId) ?? buildStubProperty(col)
                     }
-                    onFilterByUser={
-                      col.id === 'assignees'
-                        ? props.onFilterByAssignee
-                        : undefined
-                    }
+                    onFilterByEntity={propertyFilter(col.id)}
                   />
                 </Entity.Slot>
               )}
@@ -372,7 +380,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
           </Entity.Layout>
         </Match>
       </Switch>
-      <Suspense>
+      <Suspense fallback={null}>
         <Modals />
       </Suspense>
     </PropertiesProvider>

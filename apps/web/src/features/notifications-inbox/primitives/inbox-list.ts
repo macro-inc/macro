@@ -49,6 +49,12 @@ export type InboxDoneNotices = {
   announceFailure: (message: string) => void;
 };
 
+type OfferUndoOptions = {
+  announce?: InboxDoneNotices['announceDone'];
+  label?: string;
+  onUndo?: () => void;
+};
+
 /**
  * The inbox list's state and actions over one feed, showing the rows
  * `include` admits. Loaded rows stay on screen through a failed refresh,
@@ -80,22 +86,26 @@ export function createInboxList(
 
   /**
    * Put a done on the undo stack and announce it as its rows leave, before
-   * the server answers. Its Undo takes the notice down at once and waits for
-   * the done to land; a failed done leaves nothing to reverse. Returns a
-   * function that takes both back.
+   * the server answers. Its Undo takes the notice down at once, calls
+   * `onUndo`, and waits for the done to land; a failed done leaves nothing to
+   * reverse. Returns a function that takes both back.
    */
   const offerUndo = (
     rows: readonly NotificationInboxRow[],
     count: number,
     result: Promise<InboxDoneResult>,
-    announce: InboxDoneNotices['announceDone'] = notices.announceDone,
-    label = t('notificationsInbox.markDone')
+    {
+      announce = notices.announceDone,
+      label = t('notificationsInbox.markDone'),
+      onUndo,
+    }: OfferUndoOptions = {}
   ) => {
     let dismiss = () => {};
     const handle = notices.pushUndo({
       label,
       undo: async () => {
         dismiss();
+        onUndo?.();
         let done: InboxDoneResult;
         try {
           done = await result;
@@ -160,8 +170,11 @@ export function createInboxList(
     }
   };
 
-  /** Clear the whole inbox of what `clear` takes. */
-  const clear = async (request: InboxClear) => {
+  /**
+   * Clear the whole inbox of what `clear` takes; `onUndo` runs as the clear's
+   * undo starts, from its notice or the undo stack.
+   */
+  const clear = async (request: InboxClear, onUndo?: () => void) => {
     let result: Awaited<ReturnType<InboxFeedSource['clear']>>;
     try {
       result = await traceInboxClear(request, () => feed.clear(request));
@@ -173,11 +186,8 @@ export function createInboxList(
       notices.announceCleared(0, result.undo);
       return;
     }
-    offerUndo(
-      [],
-      result.count,
-      Promise.resolve(result),
-      (count, undo) => {
+    offerUndo([], result.count, Promise.resolve(result), {
+      announce: (count, undo) => {
         let dismiss = notices.announceCleared(count, undo, result.complete);
         // A clear still at work on the server is announced again when it
         // ends, with its final count.
@@ -192,8 +202,9 @@ export function createInboxList(
         }
         return () => dismiss();
       },
-      t('notificationsInbox.clear')
-    );
+      label: t('notificationsInbox.clear'),
+      onUndo,
+    });
   };
 
   return {

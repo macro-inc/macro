@@ -6,14 +6,27 @@ import type {
   EntityFilters,
 } from '@service-search/generated/models';
 import type { DriveSelection } from '../context/drive-source';
-import { driveSearchFileTypes } from '../filters/drive-facets';
+import { resolveCreatorOptionIds } from '../core/drive-filters';
+import {
+  type DriveFacetContext,
+  driveSearchFileTypes,
+} from '../filters/drive-facets';
 
 export type BuildDriveSearchRequestOptions = {
   selection: DriveSelection;
   userId: string | undefined;
-  facetContext: TagFacetContext;
+  facetContext: DriveFacetContext;
   query: string;
   matchType: SoupSearchMatchType;
+  /** The redesign's creator filter on My files reaches other owners' items. */
+  allowCrossOwnerCreatorFilter?: boolean;
+};
+
+type SearchScope = {
+  selection: DriveSelection;
+  userId: string | undefined;
+  facetContext: DriveFacetContext;
+  allowCrossOwnerCreatorFilter: boolean;
 };
 
 function excludedEntityFilters(): EntityFilters {
@@ -39,25 +52,34 @@ function attachmentFilter(selection: DriveSelection): boolean | undefined {
   return undefined;
 }
 
-function selectedCreators(selection: DriveSelection): string[] | undefined {
-  const creators = [...new Set(selection.facets['created-by'] ?? [])];
+/**
+ * The owners a creator filter names, presets (me, my agents, team agents)
+ * expanded; one that names nobody matches nothing.
+ */
+function selectedCreators(scope: SearchScope): string[] | undefined {
+  const selected = scope.selection.facets['created-by'] ?? [];
 
-  if (creators.length === 0) return undefined;
+  if (selected.length === 0) return undefined;
 
-  return creators;
+  const creators = [
+    ...new Set(
+      selected.flatMap((id) => resolveCreatorOptionIds(id, scope.facetContext))
+    ),
+  ];
+
+  return creators.length > 0 ? creators : [NIL_UUID];
 }
 
-function documentOwners(
-  selection: DriveSelection,
-  userId: string | undefined
-): string[] | undefined {
-  const creators = selectedCreators(selection);
+function documentOwners(scope: SearchScope): string[] | undefined {
+  const { selection, userId } = scope;
+  const creators = selectedCreators(scope);
 
   const location = selection.location;
 
   if (location.kind !== 'tab') return creators;
 
   if (location.tab === 'owned' && selection.scope === 'default') {
+    if (creators && scope.allowCrossOwnerCreatorFilter) return creators;
     if (!userId) return [NIL_UUID];
     if (creators && !creators.includes(userId)) return [NIL_UUID];
 
@@ -77,10 +99,8 @@ function documentOwners(
   return creators;
 }
 
-function documentFilters(
-  selection: DriveSelection,
-  userId: string | undefined
-): DocumentFilters {
+function documentFilters(scope: SearchScope): DocumentFilters {
+  const { selection } = scope;
   const filters: DocumentFilters = {};
 
   const attachment = attachmentFilter(selection);
@@ -89,7 +109,7 @@ function documentFilters(
     filters.is_email_attachment = attachment;
   }
 
-  const owners = documentOwners(selection, userId);
+  const owners = documentOwners(scope);
 
   if (owners) filters.owners = owners;
 
@@ -116,25 +136,22 @@ function applyTags(
   filters.tag_filter_mode = 'any';
 }
 
-function filtersForSelection(
-  selection: DriveSelection,
-  userId: string | undefined,
-  facetContext: TagFacetContext
-): EntityFilters {
+function filtersForSelection(scope: SearchScope): EntityFilters {
+  const { selection, facetContext } = scope;
   const filters = excludedEntityFilters();
 
   const location = selection.location;
 
-  const creators = selectedCreators(selection);
+  const creators = selectedCreators(scope);
 
   if (location.kind === 'tab') {
-    filters.document_filters = documentFilters(selection, userId);
+    filters.document_filters = documentFilters(scope);
   } else if (location.id === null) {
     filters.project_filters = {};
 
     if (creators) filters.project_filters.owners = creators;
   } else {
-    const documents = documentFilters(selection, userId);
+    const documents = documentFilters(scope);
 
     documents.project_ids = [location.id];
     filters.document_filters = documents;
@@ -170,11 +187,14 @@ export function buildDriveSearchRequest(
       query: options.query,
       match_type: options.matchType,
       search_on: 'name_content',
-      filters: filtersForSelection(
-        options.selection,
-        options.userId,
-        options.facetContext
-      ),
+      filters: filtersForSelection({
+        selection: options.selection,
+        userId: options.userId,
+        facetContext: options.facetContext,
+        allowCrossOwnerCreatorFilter: Boolean(
+          options.allowCrossOwnerCreatorFilter
+        ),
+      }),
     },
   };
 }

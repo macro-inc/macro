@@ -1,10 +1,8 @@
 import { debouncedDependent } from '@core/util/debounce';
 import type { EntityData } from '@entity';
 import { queryReadyGate } from '@queries/gate';
-import {
-  type SoupAstItemsQueryArgs,
-  useSoupAstItemsQuery,
-} from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { type Accessor, createMemo } from 'solid-js';
 
 const SCOPED_SEARCH_DEBOUNCE_MS = 300;
@@ -25,7 +23,7 @@ export function scopedTaskSearchText(text: string): string {
  */
 export function createScopedTaskSearch(options: {
   text: Accessor<string>;
-  args: (nameContains: string) => SoupAstItemsQueryArgs;
+  input: (nameContains: string) => SoupInitialInput;
   enabled: Accessor<boolean>;
 }) {
   const text = createMemo(() => scopedTaskSearchText(options.text()));
@@ -35,11 +33,8 @@ export function createScopedTaskSearch(options: {
   const queryEnabled = () =>
     options.enabled() && isSearching() && debouncedText().length > 0;
 
-  const query = useSoupAstItemsQuery(
-    () => {
-      const { groupBy: _flat, ...args } = options.args(debouncedText());
-      return args;
-    },
+  const query = useSoupItemsQuery(
+    () => options.input(debouncedText()),
     () => ({ enabled: queryEnabled() })
   );
 

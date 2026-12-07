@@ -75,6 +75,7 @@ function fakeHost() {
     start: vi.fn(),
     stop: vi.fn(async () => {}),
     fence: vi.fn(async () => {}),
+    lanes: vi.fn(async () => []),
   };
 }
 

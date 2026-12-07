@@ -1,3 +1,4 @@
+import { createUserScopedStorage } from '@core/util/userScopedStorage';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConnectCalendarsPromotion } from './ConnectCalendarsPromotion';
@@ -6,6 +7,7 @@ const host = vi.hoisted(() => ({
   accounts: [] as
     | {
         linkId: string;
+        provider: 'GMAIL' | 'OUTLOOK';
         emailAddress: string;
         action: 'enable' | 'reconnect' | 'turnOff';
         stoppedSyncing: boolean;
@@ -52,9 +54,11 @@ vi.mock('@queries/auth/outlook-link', () => ({
 const account = (
   emailAddress: string,
   action: 'enable' | 'reconnect' | 'turnOff',
-  stoppedSyncing = false
+  stoppedSyncing = false,
+  provider: 'GMAIL' | 'OUTLOOK' = 'GMAIL'
 ) => ({
-  linkId: emailAddress,
+  linkId: `link:${emailAddress}`,
+  provider,
   emailAddress,
   action,
   stoppedSyncing,
@@ -78,6 +82,7 @@ describe('ConnectCalendarsPromotion', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Connect a calendar' }));
     expect(host.startAddInbox).toHaveBeenCalledWith({
       scopes: 'gmail_and_calendar',
+      purpose: 'calendar',
     });
   });
 
@@ -110,7 +115,10 @@ describe('ConnectCalendarsPromotion', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Turn on calendar' }));
     expect(host.startAddInbox).toHaveBeenCalledWith({
       scopes: 'calendar',
+      provider: 'GMAIL',
+      reconnectLinkId: 'link:me@example.com',
       emailAddress: 'me@example.com',
+      purpose: 'calendar',
     });
   });
 
@@ -149,7 +157,7 @@ describe('ConnectCalendarsPromotion', () => {
     host.dismissed = ['calendar-accounts'];
     host.accounts = [
       account('me@example.com', 'turnOff'),
-      account('work@example.com', 'reconnect', true),
+      account('work@example.com', 'reconnect', true, 'OUTLOOK'),
     ];
     render(() => <ConnectCalendarsPromotion />);
     expect(
@@ -163,7 +171,10 @@ describe('ConnectCalendarsPromotion', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reconnect calendar' }));
     expect(host.startAddInbox).toHaveBeenCalledWith({
       scopes: 'calendar',
+      provider: 'OUTLOOK',
+      reconnectLinkId: 'link:work@example.com',
       emailAddress: 'work@example.com',
+      purpose: 'calendar',
     });
     expect(
       screen.getByRole('button', { name: 'Dismiss calendar stopped syncing' })
@@ -216,7 +227,41 @@ describe('ConnectCalendarsPromotion', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Turn on calendar' }));
     expect(host.startAddInbox).toHaveBeenCalledWith({
       scopes: 'calendar',
+      provider: 'GMAIL',
+      reconnectLinkId: 'link:me@example.com',
       emailAddress: 'me@example.com',
+      purpose: 'calendar',
+    });
+  });
+
+  it('waits for the accounts rather than a remembered card without its inbox', () => {
+    createUserScopedStorage(
+      'sidebar-promotion:last-known:v1:calendar-accounts'
+    ).write(
+      'user',
+      JSON.stringify({
+        satisfied: false,
+        fix: {
+          kind: 'enable',
+          emailAddress: 'me@example.com',
+          scopes: 'calendar',
+        },
+      })
+    );
+    host.accounts = undefined;
+    render(() => <ConnectCalendarsPromotion />);
+    expect(
+      screen.queryByRole('button', { name: 'Turn on calendar' })
+    ).toBeNull();
+    host.accounts = [account('me@example.com', 'enable')];
+    host.bump();
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on calendar' }));
+    expect(host.startAddInbox).toHaveBeenCalledWith({
+      scopes: 'calendar',
+      provider: 'GMAIL',
+      reconnectLinkId: 'link:me@example.com',
+      emailAddress: 'me@example.com',
+      purpose: 'calendar',
     });
   });
 

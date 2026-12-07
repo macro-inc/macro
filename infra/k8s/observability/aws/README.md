@@ -22,6 +22,7 @@ approval, with the steps under [First apply](#first-apply).
 | `modules/edge.nix` | IP target groups `obs-k8s-grafana`, `obs-k8s-otlp` and `obs-k8s-argocd` and the security group rules ALB → pods on port 8080. At the switch (`settings.switched`), listener rules for `grafana.`, `otlp.` and `argo.macro-internal.com` (priorities 10, 11 and 12). `argo.` is new, not the stack's (`own`), so this layer also makes its alias record and a DNS-validated certificate added to the stack's listener by SNI. |
 | `modules/alarms.nix` | At the switch (`settings.switched`), per target group: no healthy target, and target 5xx, to the stack's alarm topic. |
 | `modules/firehose.nix` | In us-east-1 (production's region, provider `aws.production`): the Amazon Data Firehose stream `observability-cloudwatch-logs`, which posts CloudWatch Logs subscription data to `https://otlp.macro-internal.com/awsfirehose/api/v1/push` (gzip, at least every 60 s, retried 5 minutes), its access key secret `observability/firehose-access-key` (value set by hand, "Secrets"), the failed-records bucket `macro-observability-k8s-firehose-failed` (14 days) and its error log group; the delivery role, and the role CloudWatch Logs passes in a subscription filter (`observability-k8s-cloudwatch-logs`). |
+| `modules/ecs-events.nix` | In us-east-1 (provider `aws.production`): an EventBridge rule for every ECS task that stops (`ECS Task State Change`, `lastStatus` `STOPPED`), the log group `/aws/events/ecs-task-stopped` (14 days) it writes to with the resource policy that lets it, and that group's subscription filter to the Firehose stream, so stop codes, stopped reasons and container exit codes reach Loki (`service_name="aws-events-ecs-task-stopped"`). |
 | `modules/outputs.nix` | Names and ARNs the cluster layer needs; `nix run .#tofu -- main output`. |
 
 `settings.nix` holds every value; change it there, not in the modules.
@@ -51,7 +52,7 @@ removed first.
 
 ## Contract with the cluster layer
 
-- Pod Identity service accounts: `observability/{loki,tempo,mimir,grafana}`,
+- Pod Identity service accounts: `observability/{loki,tempo,mimir,grafana,cloudwatch-metrics}`,
   `external-secrets/external-secrets`, `kube-system/aws-load-balancer-controller`,
   `kube-system/ebs-csi-controller-sa` (bound by the EBS CSI add-on). Each role
   trusts only its own namespace and service account in this cluster.
@@ -59,6 +60,8 @@ removed first.
   CloudWatch Logs Insights queries (read-only) on the log groups in
   `settings.grafanaLogGroups` (us-east-1), and publish to the alarm topic. A
   rule on another log group adds it there first.
+- cloudwatch-metrics (an Alloy copying CloudWatch metrics into Mimir) may read
+  CloudWatch metrics and resource tags in us-east-1, nothing else.
 - External Secrets may read `observability/prod`, the RDS-managed Grafana
   database secret (`grafana_db_secret_arn` output) and any secret under
   `observability/k8s/` (for cluster-only secrets such as Argo CD's deploy key).

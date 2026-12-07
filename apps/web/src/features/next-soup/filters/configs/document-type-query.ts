@@ -18,7 +18,7 @@ const DOCUMENT_TYPE_FILTER_IDS = [
   'file-other',
 ] as const satisfies readonly FilterID[];
 
-type DocumentTypeFilterId = (typeof DOCUMENT_TYPE_FILTER_IDS)[number];
+export type DocumentTypeFilterId = (typeof DOCUMENT_TYPE_FILTER_IDS)[number];
 
 export const documentTypeFilterIds = new Set<string>(DOCUMENT_TYPE_FILTER_IDS);
 
@@ -70,7 +70,7 @@ export const getActiveDocumentTypeFilterIds = (
 
 export const buildDocumentTypeQuery = (
   ids: readonly string[]
-): Query | undefined => {
+): (Query & { documentWhere: DocumentFilterExpression }) | undefined => {
   const clauses = ids
     .filter(isDocumentTypeFilterId)
     .map((id) => documentTypeExpressions[id]);

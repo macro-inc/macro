@@ -1,0 +1,1 @@
+DROP TABLE scheduling_profile_calendarless_removal;

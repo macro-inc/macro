@@ -45,8 +45,8 @@ export function ListHeader(props: {
  *
  * The field hands the keyboard to the results instead of trapping it:
  * ArrowDown or Enter moves to the first result, and Escape leaves the field
- * with the query and its results intact. Escape pressed again, in the list,
- * clears the search.
+ * with the query and its results intact. Escape never clears a typed search;
+ * the field's clear button does.
  */
 export function ListHeaderSearch(props: {
   label: string;
@@ -65,7 +65,7 @@ export function ListHeaderSearch(props: {
   wide?: boolean;
   /**
    * Set by a view that keeps the field's open state, to close it itself. An
-   * open field is then a search, which Escape in the list closes.
+   * open field is then a search.
    */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -105,7 +105,6 @@ export function ListHeaderSearch(props: {
   };
   const keys = useListSearchKeys({
     value: () => props.value,
-    open: () => props.open ?? false,
     clear,
     focusResults: () => props.focusResults,
     input: () => input,
@@ -136,6 +135,18 @@ export function ListHeaderSearch(props: {
       expanded,
       (open) => {
         if (!open) props.onFocusChange?.(false);
+      },
+      { defer: true }
+    )
+  );
+  // A query the view sets from outside the field opens it, as a view restored
+  // with a search starts with its field open, so a search is never on with
+  // its query out of sight.
+  createEffect(
+    on(
+      () => props.value,
+      (value) => {
+        if (value.trim()) setExpanded(true);
       },
       { defer: true }
     )
@@ -171,8 +182,8 @@ export function ListHeaderSearch(props: {
             tooltip={props.label}
             ref={trigger}
             variant={isTouchDevice() ? 'ghost' : 'secondary'}
-            size={isTouchDevice() ? 'icon-lg' : 'icon-md'}
-            class="touch:island"
+            size="icon-md"
+            finish={isTouchDevice() ? 'island' : undefined}
             aria-expanded="false"
             onClick={focus}
           >

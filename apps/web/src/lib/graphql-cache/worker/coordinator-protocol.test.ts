@@ -24,6 +24,47 @@ import {
   validateTabToCoordinatorEnvelope,
 } from './coordinator-protocol';
 
+describe('authored task recipe protocol', () => {
+  const request = {
+    id: 1,
+    kind: 'enqueue-optimistic-mutation',
+    uuid: '00000000-0000-4000-8000-000000000001',
+    query: 'mutation SetTaskProperty { setTaskProperty { property { id } } }',
+    data: {},
+    createdAtMs: 0,
+    owner: 'runner',
+    nowMs: 0,
+    leaseExpiresAtMs: 100,
+  };
+
+  it.each([
+    undefined,
+    { taskId: 'task', change: { kind: 'dependsOn', targetIds: ['blocker'] } },
+    { taskId: 'task', change: { kind: 'blocking', targetIds: ['dependent'] } },
+    { taskId: 'task', change: { kind: 'status', optionIds: [] } },
+    {
+      taskId: 'task',
+      change: { kind: 'status', optionIds: [], futureField: [] },
+    },
+  ])(
+    'routes optional authored task recipes without changing the enqueue contract',
+    (taskDependencyRecipe) => {
+      expect(isCacheRequest({ ...request, taskDependencyRecipe })).toBe(true);
+    }
+  );
+
+  it.each([
+    null,
+    { taskId: 'task', change: { kind: 'dependsOn', targetIds: [1] } },
+    { taskId: 'task', change: { kind: 'unknown', targetIds: [] } },
+  ])(
+    'rejects malformed task recipes at the coordinator boundary',
+    (taskDependencyRecipe) => {
+      expect(isCacheRequest({ ...request, taskDependencyRecipe })).toBe(false);
+    }
+  );
+});
+
 it('validates guarded hydration without stripping or weakening its scope', () => {
   const request = {
     id: 1,
@@ -327,6 +368,64 @@ describe('coordinator runtime protocol', () => {
     );
   });
 
+  it("ranks only a filter read that registers nothing with a typed search's rows", () => {
+    const request = {
+      filters: {},
+      sortMethod: 'UPDATED_AT',
+      sortDirection: 'DESC',
+      limit: 20,
+    };
+    const valid = (value: unknown, priority: unknown) =>
+      isCacheRequest({
+        id: 1,
+        kind: 'entity-filter',
+        request: value,
+        priority,
+      });
+    expect(valid(request, undefined)).toBe(true);
+    expect(valid(request, 'typed-search')).toBe(true);
+    expect(valid(request, 'user-visible')).toBe(false);
+    expect(
+      valid(
+        {
+          ...request,
+          baseline: [],
+          liveQuery: {
+            id: 'view',
+            document: 'fragment Item on GraphqlSoupDocument { id }',
+            fragmentName: 'Item',
+          },
+        },
+        'typed-search'
+      )
+    ).toBe(false);
+  });
+
+  it('accepts only the row shapes the engine knows', () => {
+    const request = {
+      filters: {},
+      sortMethod: 'UPDATED_AT',
+      sortDirection: 'DESC',
+      limit: 20,
+      baseline: [],
+      liveQuery: {
+        id: 'view',
+        document: 'fragment Item on GraphqlSoupChannel { id }',
+        fragmentName: 'Item',
+      },
+    };
+    const valid = (row: unknown) =>
+      isCacheRequest({
+        id: 1,
+        kind: 'entity-filter',
+        request: { ...request, liveQuery: { ...request.liveQuery, row } },
+      });
+    expect(valid('channel-list')).toBe(true);
+    expect(valid(undefined)).toBe(true);
+    expect(valid('document-list')).toBe(false);
+    expect(valid(1)).toBe(false);
+  });
+
   it('validates Mail pages and reads through a position', () => {
     const request = {
       filters: {},
@@ -396,6 +495,10 @@ describe('coordinator runtime protocol', () => {
     expect(isCacheRequest({ id: 1, kind: 'sync-stop', run: 4 })).toBe(true);
     expect(isCacheRequest({ id: 1, kind: 'sync-stop', run: 0 })).toBe(false);
     expect(isCacheRequest({ id: 1, kind: 'sync-state' })).toBe(false);
+    expect(isCacheRequest({ id: 1, kind: 'sync-lanes' })).toBe(true);
+    expect(isCacheRequest({ id: 1, kind: 'sync-lanes', pass: 'first' })).toBe(
+      false
+    );
     for (const invalid of [
       { ...args, url: 5 },
       { ...args, headers: { bad: 1 } },
@@ -1088,7 +1191,7 @@ describe('coordinator runtime protocol', () => {
     };
     const unversioned =
       /pub const UNVERSIONED_STORAGE_VERSIONS: \(u32, u32, u32\) = \((\d+), (\d+), (\d+)\);/.exec(
-        rustSource('crates/client/cache-core/src/codec.rs')
+        rustSource('crates/local_cache/cache_core/src/codec.rs')
       );
     if (!unversioned) throw new Error('UNVERSIONED_STORAGE_VERSIONS not found');
     expect(UNVERSIONED_STORAGE_VERSION).toEqual({
@@ -1098,15 +1201,15 @@ describe('coordinator runtime protocol', () => {
     });
     expect(CACHE_STORAGE_VERSION).toEqual({
       schemaCompatibilityEpoch: rustConstant(
-        'crates/client/cache-schema/src/lib.rs',
+        'crates/local_cache/cache_schema/src/lib.rs',
         'CACHE_SCHEMA_COMPATIBILITY_EPOCH'
       ),
       formatVersion: rustConstant(
-        'crates/client/cache-core/src/codec.rs',
+        'crates/local_cache/cache_core/src/codec.rs',
         'CACHE_FORMAT_VERSION'
       ),
       storageSchemaVersion: rustConstant(
-        'crates/client/cache-turso/src/storage.rs',
+        'crates/local_cache/cache_turso/src/storage.rs',
         'STORAGE_SCHEMA_VERSION'
       ),
     });

@@ -1,25 +1,21 @@
 import type { EntityData } from '@entity';
 import { keyArray } from '@solid-primitives/keyed';
 import { type Accessor, createMemo } from 'solid-js';
-import { createKeyedProjection } from '../../create-keyed-projection';
+import { arrayEquals } from '../../../../core/util/compareUtils';
 import type { GroupedSoupPaging } from '../../graphql/create-grouped-soup-live-query';
 import { soupEntityKey } from '../../graphql/entity-input';
 import {
   usePendingGraphqlSoupDeleteKeys,
   withoutPendingSoupEntities,
 } from '../../graphql/optimistic-deletions';
-import type { SoupApiItemFilter, SoupAstItemsGroupedPage } from '../../items';
-import {
-  isDisplayableSoupItem,
-  mapApiSoupItemToEntity,
-} from '../../transform-utils';
+import type { SoupEntityFilter, SoupItemsData } from '../../items';
 import type { GroupMeta } from '../types';
 
 export type GroupQueryData = { entities: EntityData[] };
 
 type GraphqlGroupedInitialPage = {
   cachedMail?: boolean;
-  items: SoupAstItemsGroupedPage['items'];
+  entitiesById?: SoupItemsData['entitiesById'];
   groups: GroupMeta[];
 };
 
@@ -27,29 +23,46 @@ type CreateGraphqlGroupedSoupQueriesArgs = {
   initialPage: Accessor<GraphqlGroupedInitialPage | undefined>;
   groupedPaging?: Accessor<GroupedSoupPaging | undefined>;
   enabled: Accessor<boolean>;
-  itemFilter: Accessor<SoupApiItemFilter | undefined>;
+  entityFilter: Accessor<SoupEntityFilter | undefined>;
 };
 
-/** Group readers project the parent's combined pages; they never own a second cursor chain. */
+const NO_ENTITIES: Record<string, EntityData> = {};
+
+/**
+ * Group readers project the parent's combined pages; they never own a second
+ * cursor chain, and never map a row: the parent projection already mapped each
+ * record to its entity, and the readers only test those against the view.
+ */
 export function createGraphqlGroupedSoupQueries(
   args: CreateGraphqlGroupedSoupQueriesArgs
 ) {
   const pendingDeleteKeys = usePendingGraphqlSoupDeleteKeys();
-  const rows = createKeyedProjection(
-    () => Object.entries(args.initialPage()?.items ?? {}),
-    ([id]) => id,
-    ([id, item]) => {
-      const filter = args.itemFilter();
-      const entity =
-        isDisplayableSoupItem(item) && (!filter || filter(item))
-          ? mapApiSoupItemToEntity(item)
-          : undefined;
-      return { id, entity };
+  const entitiesById = createMemo(
+    () => args.initialPage()?.entitiesById ?? NO_ENTITIES
+  );
+  const ids = createMemo(() => Object.keys(entitiesById()), undefined, {
+    equals: arrayEquals,
+  });
+  const filter = createMemo(() => args.entityFilter());
+  // One admission per row. Entities are keyed stores, so a patched row
+  // re-tests only that row, and a new result re-tests only the rows it
+  // replaced; a filter change re-tests every row.
+  const admissions = keyArray(
+    ids,
+    (id) => id,
+    (id) => {
+      const entity = createMemo(() => entitiesById()[id()]);
+      return createMemo(() => {
+        const row = entity();
+        const test = filter();
+        return row && (!test || test(row)) ? row : undefined;
+      });
     }
   );
-  const byId = createMemo(
-    () => new Map(rows().map((row) => [row.id, row.entity]))
-  );
+  const admitted = createMemo(() => {
+    const rows = admissions();
+    return new Map(ids().map((id, index) => [id, rows[index]]));
+  });
   const paging = () =>
     args.initialPage()?.cachedMail ? undefined : args.groupedPaging?.();
   const list = keyArray(
@@ -61,13 +74,18 @@ export function createGraphqlGroupedSoupQueries(
         (): GroupQueryData => ({
           entities: withoutPendingSoupEntities(
             group().itemIds.flatMap((id) => {
-              const entity = byId().get(id);
+              const entity = admitted().get(id)?.();
               return entity ? [entity] : [];
             }),
             pendingDeleteKeys(),
             soupEntityKey
           ),
-        })
+        }),
+        undefined,
+        {
+          equals: (previous, next) =>
+            arrayEquals(previous.entities, next.entities),
+        }
       ),
       hasNextPage: () => paging()?.hasNextPage(group().key) ?? false,
       isFetchingNextPage: () =>

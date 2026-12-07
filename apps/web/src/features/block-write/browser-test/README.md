@@ -4,7 +4,7 @@ These tests run the production `DocxEditorView` in real Chromium against the
 real sync service. They do not use the app shell. The compiled Rust sync
 Worker runs in Miniflare (`sync-server.ts`), so they need no dev login,
 backend or Docker. Pages are drawn by the native DOCX engine (Rust compiled
-to wasm, `crates/docx_engine`) in a worker; build it first.
+to wasm, `crates/engines/docx/docx_engine`) in a worker; build it first.
 
 - `fixture.tsx` mounts one editor per tab with `createDocxSession`. Its
   comment threads are stored in a Loro map in place of the message service,
@@ -40,7 +40,7 @@ to wasm, `crates/docx_engine`) in a worker; build it first.
   DOCX without reopening. It does not need the sync Worker build.
 
 ```sh
-(\cd services/sync-service && just worker-build)   # once, builds build/worker/shim.mjs
+(\cd services/sync_service && just worker-build)   # once, builds build/worker/shim.mjs
 \cd apps/web
 just ensure-docx-engine-wasm                       # builds the engine's wasm when sources changed
 bunx playwright test -c src/features/block-write/browser-test/playwright.config.ts

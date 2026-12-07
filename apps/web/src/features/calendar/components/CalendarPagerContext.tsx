@@ -28,6 +28,7 @@ import {
 import type { CalendarOccurrenceData } from '../hooks/use-calendar-occurrence-data';
 import type { CalendarEvent, CalendarGridPeriodView } from '../types';
 import { timeGridScroller } from '../utils/time-grid-scroller';
+import type { CalendarGridProps } from './CalendarGrid';
 
 export type CalendarPageId = number;
 
@@ -39,6 +40,11 @@ interface PageMovement {
   position: number;
   direction: number;
 }
+
+export type CalendarPageBindings = Omit<
+  CalendarGridProps,
+  'initialDate' | 'children'
+>;
 
 interface CalendarPageHandle {
   id: CalendarPageId;
@@ -86,6 +92,16 @@ function createCalendarPagerContext(props: CalendarPagerContextProps) {
     equals: false,
   });
   const handles = new Map<CalendarPageId, CalendarPageHandle>();
+  let selectionVersion = 0;
+  let disposed = false;
+  const claimGridSelection = (clear: () => void) => {
+    const owner = ++selectionVersion;
+    return () => {
+      if (disposed || owner !== selectionVersion) return;
+      selectionVersion++;
+      clear();
+    };
+  };
   const periodView = () => props.initialView;
   const [now, setNow] = createSignal(new Date());
   onMount(() => {
@@ -94,23 +110,14 @@ function createCalendarPagerContext(props: CalendarPagerContextProps) {
   });
   let sharedScrollTop = props.initialScrollTop;
   let scrollViewportSize: { width: number; height: number } | undefined;
-  let pendingDate: Date | undefined;
   let todayTarget: Date | undefined;
   let todayFrame: number | undefined;
 
   const pager = createSnapPager({
     onSettle() {
-      if (pendingDate) {
-        const date = pendingDate;
-        const scrollToNow = todayTarget === date;
-        pendingDate = undefined;
-        gotoDate(date);
-        if (scrollToNow) todayTarget = date;
-      }
       if (todayTarget) scrollToToday();
     },
     onNavigationCancel() {
-      pendingDate = undefined;
       todayTarget = undefined;
     },
   });
@@ -228,12 +235,6 @@ function createCalendarPagerContext(props: CalendarPagerContextProps) {
 
   function gotoDate(date: Date) {
     if (pager.locked()) return;
-    // A far jump may re-anchor the virtual dates only after native ownership
-    // ends. Ordinary scrolling never changes the anchor or scrollLeft.
-    if (pager.nativeScrolling()) {
-      pendingDate = date;
-      return;
-    }
     const interaction = beginInteraction('calendar.page');
     try {
       props.onNavigate();
@@ -272,7 +273,6 @@ function createCalendarPagerContext(props: CalendarPagerContextProps) {
     if (!pager.canStep()) return;
     const interaction = beginInteraction('calendar.page');
     try {
-      pendingDate = undefined;
       todayTarget = undefined;
       props.onNavigate();
       if (direction === 'previous') pager.previous();
@@ -307,7 +307,6 @@ function createCalendarPagerContext(props: CalendarPagerContextProps) {
       gotoDate(date);
       return;
     }
-    pendingDate = undefined;
     todayTarget = undefined;
     props.onNavigate();
     batch(() => {
@@ -318,7 +317,6 @@ function createCalendarPagerContext(props: CalendarPagerContextProps) {
   const changeView = (view: CalendarGridPeriodView) => {
     if (periodView() === view) return;
     const date = navigationDate();
-    pendingDate = undefined;
     todayTarget = undefined;
     batch(() => {
       setAnchor({ date, position: 0 });
@@ -332,6 +330,8 @@ function createCalendarPagerContext(props: CalendarPagerContextProps) {
     if (todayTarget && pager.phase() === 'idle') scrollToToday();
   });
   onCleanup(() => {
+    disposed = true;
+    selectionVersion++;
     if (todayFrame !== undefined) cancelAnimationFrame(todayFrame);
   });
 
@@ -342,6 +342,7 @@ function createCalendarPagerContext(props: CalendarPagerContextProps) {
     activePageId,
     activePage,
     activeData,
+    claimGridSelection,
     activeDateInfo,
     activeDate,
     navigationDate,

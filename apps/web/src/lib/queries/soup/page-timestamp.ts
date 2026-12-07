@@ -1,17 +1,19 @@
 import type { EntityData } from '@entity/types/entity';
-import type { Params } from '@service-storage/generated/schemas/params';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { match } from 'ts-pattern';
+
+type SoupSortMethod = SoupInitialInput['sortMethod'];
 
 /** Undefined means absent/unsupported; NaN retains an invalid timestamp as evidence. */
 export function soupEntityTimestamp(
   entity: EntityData,
-  sort: Params['sort_method']
+  sort: SoupSortMethod
 ): number | undefined {
   const timestamp = match(sort)
-    .with('notified_at', () => entity.notifiedAt)
-    .with('touched_by_me', () => entity.touchedAt)
+    .with('NOTIFIED_AT', () => entity.notifiedAt)
+    .with('TOUCHED_BY_ME', () => entity.touchedAt)
     .with(
-      'updated_at',
+      'UPDATED_AT',
       () => entity.sortTs ?? entity.updatedAt ?? entity.createdAt
     )
     .otherwise(() => undefined);
@@ -22,7 +24,7 @@ export function soupEntityTimestamp(
  * or view filters change its membership. Unsupported sorts have no time bound. */
 export function soupPageTimestamp(
   entities: EntityData[],
-  sort: Params['sort_method']
+  sort: SoupSortMethod
 ): number | undefined {
   let oldest = Infinity;
   for (const entity of entities) {

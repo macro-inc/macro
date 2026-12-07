@@ -30,6 +30,8 @@ vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => mocks.client,
   hasGraphqlCacheHost: mocks.cacheHost,
   subscribeGraphqlSoupReconnected: () => () => {},
+}));
+vi.mock('@queries/notification/graphql/map-notification', () => ({
   mapGraphqlNotification: (row: Row) => ({
     id: row.id,
     entity_id: row.entityId,

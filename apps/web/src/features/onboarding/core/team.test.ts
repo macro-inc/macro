@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  joinedTeamName,
   PREFILL_CAP,
   prefillableTeammates,
   removeInviteSlot,
@@ -82,5 +83,26 @@ describe('validInviteEmails', () => {
         'me@macro.com'
       )
     ).toEqual(['ada@macro.com']);
+  });
+});
+
+describe('joinedTeamName', () => {
+  it('names a team someone else owns', () => {
+    expect(
+      joinedTeamName(
+        [{ name: 'Northwind', ownerId: 'macro|owner@example.com' }],
+        'macro|me@example.com'
+      )
+    ).toBe('Northwind');
+  });
+
+  it('names nothing for a team the viewer owns, or no team', () => {
+    expect(
+      joinedTeamName(
+        [{ name: 'Mine', ownerId: 'macro|me@example.com' }],
+        'macro|me@example.com'
+      )
+    ).toBeUndefined();
+    expect(joinedTeamName([], 'macro|me@example.com')).toBeUndefined();
   });
 });

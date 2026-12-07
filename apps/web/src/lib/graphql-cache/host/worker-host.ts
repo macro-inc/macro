@@ -58,9 +58,15 @@ import {
   type SearchCachePage,
   validateCacheSearchArgs,
   validateRecordSelectionKeys,
+  WRITE_NOT_ADMITTED_ERROR_CODE,
   type WriteResult,
+  withLiveRowShape,
 } from '../protocol';
-import type { SyncRunOutcome, SyncStartArgs } from '../sync-protocol';
+import type {
+  SyncLaneState,
+  SyncRunOutcome,
+  SyncStartArgs,
+} from '../sync-protocol';
 import {
   type CacheRolloutCohort,
   type CacheTelemetryRecorderLike,
@@ -105,6 +111,8 @@ import {
   CacheReadAvailability,
   cacheRequestStamp,
   isReadOnlyCacheRequest,
+  isRefusableWrite,
+  QUEUED_WRITE_TIMEOUT_MS,
 } from './read-availability';
 import type {
   AffectedOperationsListener,
@@ -116,6 +124,7 @@ import type {
   CacheReadArgs,
   CacheWriteArgs,
   EnqueueOptimisticMutationArgs,
+  EntityFilterOptions,
   InitialMutationClaimArgs,
   InspectQueryArgs,
   InspectQueryVariantsArgs,
@@ -223,7 +232,7 @@ export interface WorkerHostOptions {
   clearInterval?: typeof globalThis.clearInterval;
 }
 
-const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
+export const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 /** How long a coordinator may take to answer whether it is still there. */
 export const PING_TIMEOUT_MS = 5_000;
 /** How often a ready owner may leave an authority read unanswered before the
@@ -745,6 +754,8 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     }
     removeEventListener('pagehide', onPagehide);
     removeEventListener('pageshow', onPageshow);
+    removeEventListener('freeze', onFreeze, { capture: true });
+    removeEventListener('resume', onResume, { capture: true });
     pagehideRegistered = false;
   }
 
@@ -753,6 +764,9 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     pagehideRegistered = true;
     addEventListener('pagehide', onPagehide);
     addEventListener('pageshow', onPageshow);
+    // Chromium's page lifecycle events reach the document; capture sees them.
+    addEventListener('freeze', onFreeze, { capture: true });
+    addEventListener('resume', onResume, { capture: true });
   }
 
   function getAdapter(): CacheCoordinatorPageAdapter {
@@ -1396,6 +1410,27 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     fireAndForget(resumeTransport(), 'graphql-cache-host');
   }
 
+  /** A frozen page that runs the engine keeps the database's lock from every
+   * other tab, so it lets go first, as for the back-forward cache; the
+   * database is kept. Other pages hold nothing and just pause. A graceful
+   * retirement, which waits on its writes without a limit, leaves at once as
+   * for `pagehide`. */
+  function onFreeze(): void {
+    if (!adapter?.hostsEngine) return;
+    if (state === 'disposing') {
+      disposeForNavigation();
+      return;
+    }
+    if (state === 'failed' || state === 'disposed' || state === 'suspended')
+      return;
+    suspendTransport(new CacheNavigationError());
+  }
+
+  function onResume(): void {
+    if (state !== 'suspended') return;
+    fireAndForget(resumeTransport(), 'graphql-cache-host');
+  }
+
   function navigationError(): CacheNavigationError | undefined {
     if (state === 'suspended' || disposalMode === 'navigation') {
       return new CacheNavigationError();
@@ -1783,12 +1818,11 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     const ready =
       state === 'ready'
         ? ensureInitialized()
-        : readAvailability.waitUntilReady(ensureInitialized, admission, {
-            timeoutMs: requestTimeoutMs,
-            error: () => new CacheRequestTimeoutError(msg.kind),
-            signal,
-            superseded: supersededError,
-          });
+        : readAvailability.waitUntilReady(
+            ensureInitialized,
+            admission,
+            startupWaitBound(msg.kind, signal)
+          );
     // Every other caller keeps its exact place in line: no extra hop.
     if (signal) await untilAborted(ready, signal);
     else await ready;
@@ -1797,6 +1831,37 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
       throw transportInterruption ?? new CacheNavigationError();
     beforeSend?.();
     return await request(msg, opKey, signal);
+  }
+
+  /**
+   * How long a request waits for the handshake before it is sent. A read
+   * waits as long as for an owner's answer. A write its caller can be told
+   * was never made waits as long as the coordinator keeps one no engine took,
+   * and is refused the same way: unsent, so nothing of it is stored or sent
+   * again. Any other request waits for the handshake to end, as it must.
+   */
+  function startupWaitBound(kind: CacheRequest['kind'], signal?: AbortSignal) {
+    const expires = (timeoutMs: number, error: () => Error) => ({
+      timeoutMs,
+      error,
+      signal,
+      superseded: supersededError,
+    });
+    if (isReadOnlyCacheRequest(kind))
+      return expires(
+        requestTimeoutMs,
+        () => new CacheRequestTimeoutError(kind)
+      );
+    if (isRefusableWrite(kind))
+      return expires(
+        QUEUED_WRITE_TIMEOUT_MS,
+        () =>
+          new CacheResponseError(
+            'cache write timeout: the handshake did not end',
+            WRITE_NOT_ADMITTED_ERROR_CODE
+          )
+      );
+    return undefined;
   }
 
   async function askAuthority(): Promise<CacheAuthority> {
@@ -1903,6 +1968,12 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
       },
     },
     liveQueries: true,
+    // No capability request: the coordinator SharedWorker is loaded from this
+    // page's own build (its URL and name carry the build), and a newer build
+    // takes the database over (`coordinator-takeover.ts`), so this page only
+    // ever talks to its own engine. Serving the worker from another build
+    // would need a capability round-trip here.
+    liveQueryRows: true,
     people: createPeopleCache({
       snapshot: (request, traceparent) =>
         initializedRequest({ kind: 'contact-snapshot', request, traceparent }),
@@ -2001,12 +2072,23 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     },
 
     async entityFilter(
-      args: EntityFilterCacheArgs
+      args: EntityFilterCacheArgs,
+      options?: EntityFilterOptions
     ): Promise<EntityFilterCacheResult> {
-      return (await initializedRequest({
-        kind: 'entity-filter',
-        request: args,
-      })) as EntityFilterCacheResult;
+      return withLiveRowShape(
+        (await initializedRequest(
+          {
+            kind: 'entity-filter',
+            request: args,
+            ...(options?.priority && !args.liveQuery
+              ? { priority: options.priority }
+              : {}),
+          },
+          undefined,
+          options?.signal
+        )) as EntityFilterCacheResult,
+        args.liveQuery?.row
+      );
     },
 
     async calendarRange(
@@ -2082,6 +2164,7 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
         variables: args.variables,
         data: args.data,
         linkPatches: args.linkPatches,
+        taskDependencyRecipe: args.taskDependencyRecipe,
         revalidations: args.revalidations,
         identityBindings: args.identityBindings,
         clientMetadata: args.clientMetadata,
@@ -2246,6 +2329,12 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
         } catch {
           // No reachable engine means no run to fence.
         }
+      },
+
+      async lanes(): Promise<SyncLaneState[]> {
+        return (await initializedRequest({
+          kind: 'sync-lanes',
+        })) as SyncLaneState[];
       },
     },
 

@@ -5,7 +5,9 @@ mod authority;
 mod background_writes;
 mod bench;
 mod calendar;
+mod channels;
 mod contention;
+mod fuzz_views;
 mod people;
 mod soup;
 mod watch;
@@ -44,17 +46,6 @@ fn soup_data(has_next_page: bool) -> serde_json::Value {
 }
 
 impl EngineHandle {
-    /// Saved state of every streamed sync lane, for sync tests.
-    pub(crate) async fn sync_lane_states(&self) -> Vec<cache_core::sync::SyncLaneState> {
-        self.inner
-            .lock()
-            .await
-            .engine
-            .sync_lane_states()
-            .await
-            .unwrap()
-    }
-
     /// Holds the engine as a long command does: `held` fires once it has
     /// it, and it gives it back when `release` fires.
     pub(crate) async fn hold(
@@ -674,6 +665,7 @@ fn optimistic_layer_commits_durably() {
         1_000,
         Some(serde_json::json!({"draftRevision": 10})),
         vec![],
+        None,
     ))
     .unwrap();
     assert_eq!(optimistic.result.affected_ops, vec!["client:1".to_string()]);
@@ -758,6 +750,7 @@ fn rollback_drops_optimistic_contribution() {
         1_000,
         None,
         vec![],
+        None,
     ))
     .unwrap();
     let InitialMutationClaimWire::Claimed { mutation: claimed } = optimistic.initial_claim else {

@@ -1,6 +1,7 @@
 import CheckIcon from '@icon/system/regular/check.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { For, Show } from 'solid-js';
 import type { TeamInvite } from '../context/onboarding-context';
 import { ContinueButton, SecondaryButton, SkipButton } from './controls';
@@ -12,6 +13,8 @@ export function OnTeamPanel(props: {
   invited?: number;
   finishing: boolean;
   copyingLink: boolean;
+  /** The link was just copied: the copy button shows a check. */
+  copiedLink?: boolean;
   onCopyLink: () => void;
   onContinue: () => void;
 }) {
@@ -48,6 +51,7 @@ export function OnTeamPanel(props: {
           <SecondaryButton
             label="Copy invite link"
             icon={<LinkIcon class="size-5 shrink-0" aria-hidden="true" />}
+            copied={props.copiedLink ?? false}
             disabled={props.copyingLink || props.finishing}
             onClick={props.onCopyLink}
           />
@@ -89,11 +93,20 @@ export function InvitesPanel(props: {
   );
 }
 
+/** The team panel while it loads; `message` names the wait for assistive tech. */
 export function TeamStatus(props: { message: string }) {
   return (
-    <p role="status" class="text-center text-sm text-ink-muted">
-      {props.message}
-    </p>
+    <Skeleton.Root
+      label={props.message}
+      class="flex flex-col items-center gap-3"
+    >
+      <Skeleton.Line size="lg" width={200} />
+      <span class="flex w-full flex-col gap-2">
+        <Skeleton.Box radius="full" class="h-10 w-full" />
+        <Skeleton.Box radius="full" class="h-10 w-full" />
+        <Skeleton.Box radius="full" class="h-10 w-full" />
+      </span>
+    </Skeleton.Root>
   );
 }
 

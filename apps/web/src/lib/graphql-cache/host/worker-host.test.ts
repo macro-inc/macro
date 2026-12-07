@@ -10,6 +10,7 @@ import type {
 import {
   INITIAL_CACHE_REVISION,
   isOwnerHandoffBlockedError,
+  isWriteNotAdmittedError,
 } from '../protocol';
 import type { CacheUnavailableReason } from '../telemetry';
 import type {
@@ -121,6 +122,7 @@ class FakePageAdapter {
   readonly dispose = vi.fn(
     async (_options: PageAdapterDisposeOptions = {}): Promise<void> => {}
   );
+  hostsEngine = false;
 
   constructor(readonly options: CacheCoordinatorPageAdapterOptions) {}
 
@@ -587,6 +589,41 @@ describe('createWorkerCacheHost', () => {
     host.dispose();
   });
 
+  it('forwards task dependency recipes to the worker', async () => {
+    const host = createWorkerCacheHost({ scope: 'task-recipes' });
+    await host.enqueueOptimisticMutation(
+      {
+        generation: TEST_AUTHORITY_GENERATION,
+        uuid: '00000000-0000-4000-8000-000000000005',
+        query:
+          'mutation SetTaskProperty { setTaskProperty { property { id } } }',
+        data: { setTaskProperty: { property: { id: 'assignment' } } },
+        taskDependencyRecipe: {
+          taskId: '00000000-0000-0000-0000-000000000001',
+          change: {
+            kind: 'dependsOn',
+            targetIds: ['00000000-0000-0000-0000-000000000002'],
+          },
+        },
+      },
+      { owner: 'runner', nowMs: 100, leaseExpiresAtMs: 1100 }
+    );
+    expect(
+      requireAdapter().requests.find(
+        (request) => request.kind === 'enqueue-optimistic-mutation'
+      )
+    ).toMatchObject({
+      taskDependencyRecipe: {
+        taskId: '00000000-0000-0000-0000-000000000001',
+        change: {
+          kind: 'dependsOn',
+          targetIds: ['00000000-0000-0000-0000-000000000002'],
+        },
+      },
+    });
+    host.dispose();
+  });
+
   it('preserves the complete CacheHost RPC surface, request ids, and call order', async () => {
     const host = createWorkerCacheHost({ scope: 'scope-1', hotCapacity: 42 });
     const claim = { owner: 'runner', generation: 'generation-1' };
@@ -988,7 +1025,7 @@ describe('createWorkerCacheHost', () => {
       const adapter = requireAdapter();
       adapter.options.onCacheReadAvailabilityChanged?.('blocked');
       await rejected;
-      await vi.advanceTimersByTimeAsync(60_001);
+      await vi.advanceTimersByTimeAsync(29_999);
       expect(adapter.requests.map(({ kind }) => kind)).toEqual(['init']);
       expect(onInitializationError).not.toHaveBeenCalled();
       expect(localStorage.getItem('graphql-cache:scope')).toBe('scope-1');
@@ -1006,6 +1043,76 @@ describe('createWorkerCacheHost', () => {
       host.dispose();
     }
   );
+
+  it('refuses a write unsent once it waited thirty visible seconds for a handshake an owner change holds up', async () => {
+    vi.useFakeTimers();
+    const visibility = vi
+      .spyOn(document, 'visibilityState', 'get')
+      .mockReturnValue('visible');
+    configureAdapter = (fake) => fake.ignoredKinds.add('init');
+    const host = createWorkerCacheHost({ scope: 'scope-1' });
+    const outcomes: Record<string, unknown> = {};
+    const settle = async (name: string, call: Promise<unknown>) => {
+      try {
+        await call;
+        outcomes[name] = 'done';
+      } catch (error) {
+        outcomes[name] = error;
+      }
+    };
+    const enqueue = settle(
+      'enqueue',
+      host.enqueueOptimisticMutation(
+        {
+          generation: TEST_AUTHORITY_GENERATION,
+          uuid: '00000000-0000-4000-8000-000000000100',
+          query: 'mutation Update { update }',
+          data: { update: true },
+        },
+        { owner: 'runner', nowMs: 1, leaseExpiresAtMs: 101 }
+      )
+    );
+    const commit = settle(
+      'calendar-commit',
+      host.calendarCommit(
+        { coverage: [], watermark: { kind: 'merge', links: [] } },
+        TEST_AUTHORITY_GENERATION
+      )
+    );
+    // A removal is never refused: dropping it would keep what it removes.
+    const deletion = settle(
+      'delete-records',
+      host.deleteRecords(['User:1'], TEST_AUTHORITY_GENERATION)
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    const adapter = requireAdapter();
+    adapter.options.onCacheReadAvailabilityChanged?.('blocked');
+    await vi.advanceTimersByTimeAsync(20_000);
+    // Hidden time does not count: the cache may be parked on purpose.
+    visibility.mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(600_000);
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(outcomes).toEqual({});
+    await vi.advanceTimersByTimeAsync(1);
+    await Promise.all([enqueue, commit]);
+    for (const name of ['enqueue', 'calendar-commit']) {
+      expect(isWriteNotAdmittedError(outcomes[name])).toBe(true);
+    }
+    expect(outcomes['delete-records']).toBeUndefined();
+    // Neither was sent, so nothing of them is stored or sent again.
+    adapter.options.onCacheReadAvailabilityChanged?.('ready');
+    adapter.respond(1, null);
+    await deletion;
+    expect(outcomes['delete-records']).toBe('done');
+    expect(adapter.requests.map(({ kind }) => kind)).toEqual([
+      'init',
+      'delete-records',
+    ]);
+    host.dispose();
+  });
 
   it('reports its owner ready again after a start, a refused handoff and a replaced engine', async () => {
     vi.useFakeTimers();
@@ -1192,6 +1299,56 @@ describe('createWorkerCacheHost', () => {
       )
     ).rejects.toThrow('superseded');
     expect(vi.getTimerCount()).toBe(1);
+    host.dispose();
+  });
+
+  it("ranks a filter read over a typed search's rows, never as a live query, and never sends one superseded while it waited", async () => {
+    configureAdapter = (fake) => fake.ignoredKinds.add('init');
+    const host = createWorkerCacheHost({ scope: 'scope-1' });
+    const args = {
+      filters: {},
+      sortMethod: 'UPDATED_AT',
+      sortDirection: 'DESC',
+      limit: 1,
+    } as const;
+    const superseded = new AbortController();
+    const held = host.entityFilter(args, {
+      priority: 'typed-search',
+      signal: superseded.signal,
+    });
+    const dropped = expect(held).rejects.toThrow('superseded');
+    const adapter = requireAdapter();
+    const init = await vi.waitFor(() => {
+      const request = adapter.requests.find(({ kind }) => kind === 'init');
+      expect(request).toBeDefined();
+      return request;
+    });
+    superseded.abort();
+    await dropped;
+
+    adapter.ignoredKinds.clear();
+    adapter.respond(init?.id ?? -1, null);
+    await Promise.all([
+      host.entityFilter(args, { priority: 'typed-search' }),
+      host.entityFilter(
+        {
+          ...args,
+          baseline: [],
+          liveQuery: {
+            id: 'view',
+            document: 'fragment Item on GraphqlSoupDocument { id }',
+            fragmentName: 'Item',
+          },
+        },
+        { priority: 'typed-search' }
+      ),
+      host.entityFilter(args),
+    ]);
+    expect(
+      adapter.requests
+        .filter((request) => request.kind === 'entity-filter')
+        .map((request) => ('priority' in request ? request.priority : 'none'))
+    ).toEqual(['typed-search', 'none', 'none']);
     host.dispose();
   });
 
@@ -2974,6 +3131,99 @@ describe('createWorkerCacheHost', () => {
       CacheNavigationError
     );
     expect(adapterFactory).toHaveBeenCalledOnce();
+  });
+
+  it('lets go of the engine before its page is frozen, and comes back after', async () => {
+    const host = createWorkerCacheHost({ scope: 'scope-1' });
+    await host.currentRevision();
+    const old = requireAdapter();
+    old.hostsEngine = true;
+    document.dispatchEvent(new Event('freeze'));
+    expect(old.dispose).toHaveBeenCalledWith({
+      graceful: false,
+      preserveDatabase: true,
+    });
+    await expect(host.currentRevision()).rejects.toBeInstanceOf(
+      CacheNavigationError
+    );
+    document.dispatchEvent(new Event('resume'));
+    await host.currentRevision();
+    expect(requireAdapter()).not.toBe(old);
+    host.dispose();
+  });
+
+  it('lets go of the engine when its page is frozen while a retirement waits on a write', async () => {
+    configureAdapter = (fake) => {
+      fake.ignoredKinds.add('enqueue-optimistic-mutation');
+    };
+    const host = createWorkerCacheHost({ scope: 'scope-1' });
+    await host.clear();
+    const adapter = requireAdapter();
+    adapter.hostsEngine = true;
+    const mutation = host.enqueueOptimisticMutation(
+      {
+        generation: TEST_AUTHORITY_GENERATION,
+        uuid: '00000000-0000-4000-8000-000000000101',
+        query: 'mutation Update { update }',
+        data: { update: true },
+      },
+      { owner: 'runner', nowMs: 1, leaseExpiresAtMs: 101 }
+    );
+    const settled = mutation.then(
+      () => 'committed',
+      () => 'rejected'
+    );
+    await vi.waitFor(() =>
+      expect(adapter.requests.map(({ kind }) => kind)).toContain(
+        'enqueue-optimistic-mutation'
+      )
+    );
+
+    host.dispose();
+    expect(adapter.dispose).not.toHaveBeenCalled();
+    document.dispatchEvent(new Event('freeze'));
+
+    expect(adapter.dispose).toHaveBeenCalledExactlyOnceWith({
+      graceful: false,
+      preserveDatabase: true,
+    });
+    // Its outcome is unknown to this page: its entry may have been stored.
+    expect(await settled).toBe('rejected');
+  });
+
+  it('lets go of the engine when its page is frozen during a graceful retirement', async () => {
+    const host = createWorkerCacheHost({ scope: 'scope-1' });
+    await host.clear();
+    const adapter = requireAdapter();
+    adapter.hostsEngine = true;
+    let finishRetirement!: () => void;
+    const retirement = new Promise<void>((resolve) => {
+      finishRetirement = resolve;
+    });
+    adapter.dispose.mockImplementationOnce(async () => await retirement);
+
+    host.dispose();
+    expect(adapter.dispose).toHaveBeenCalledWith({ graceful: true });
+    document.dispatchEvent(new Event('freeze'));
+
+    expect(adapter.dispose).toHaveBeenNthCalledWith(2, {
+      graceful: false,
+      preserveDatabase: true,
+    });
+    finishRetirement();
+    await retirement;
+  });
+
+  it('keeps the connection of a frozen page that runs no engine', async () => {
+    const host = createWorkerCacheHost({ scope: 'scope-1' });
+    await host.currentRevision();
+    const adapter = requireAdapter();
+    document.dispatchEvent(new Event('freeze'));
+    document.dispatchEvent(new Event('resume'));
+    expect(adapter.dispose).not.toHaveBeenCalled();
+    await host.currentRevision();
+    expect(requireAdapter()).toBe(adapter);
+    host.dispose();
   });
 
   it('reconnects the same host repeatedly and retains subscriptions and active query dependencies', async () => {

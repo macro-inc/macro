@@ -1,8 +1,7 @@
 import type { ListDataSource } from '@app/components/list';
 import {
-  compileToAst,
   defineQueryFilters,
-  queryStateFrom,
+  soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
 import { useFlow, usePending } from '@app/observability/flow';
 import { useUserId } from '@core/context/user';
@@ -20,21 +19,11 @@ import {
   useChannelsByIdsQuery,
 } from '@queries/channel/by-ids';
 import type { DirectoryChannel } from '@queries/channel/directory-core';
-
-export {
-  channelsByIdsQueryArgs,
-  useChannelsByIdsQuery,
-} from '@queries/channel/by-ids';
-
-import { queryReadyGate } from '@queries/gate';
-import {
-  type SoupAstItemsQueryArgs,
-  type SoupAstParams,
-  useSoupAstItemsQuery,
-} from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { type Accessor, createEffect, createMemo, on, untrack } from 'solid-js';
 import { sortChannels } from './core/channel-sort';
-import { channelThreadsQueryArgs } from './core/channel-threads-query';
+import { channelThreadsSoupInput } from './core/channel-threads-query';
 import { channelTypesShownBy } from './core/channel-types';
 import type {
   ChannelListSort,
@@ -53,12 +42,20 @@ const THREAD_CHANNELS_PAGE_SIZE = 100;
  */
 const THREAD_CHANNELS_AUTO_PAGES = 5;
 
-const CHANNELS_QUERY_PARAMS = {
-  limit: 100,
-} satisfies SoupAstParams;
+/** Channels per page of a channel list. */
+const CHANNELS_PAGE_SIZE = 100;
+
+const CHANNEL_SORT_METHODS = {
+  viewed_at: 'VIEWED_AT',
+  updated_at: 'UPDATED_AT',
+  created_at: 'CREATED_AT',
+} as const satisfies Record<
+  ChannelListSort,
+  NonNullable<SoupInitialInput['sortMethod']>
+>;
 
 type ChannelsQueryDefinition = {
-  params: SoupAstParams;
+  sort: ChannelListSort;
   filters: ReturnType<typeof defineQueryFilters>;
   matches: (channel: ChannelEntity) => boolean;
 };
@@ -79,7 +76,7 @@ export type ChannelsSources = Record<ChannelsSourceScope, ChannelsDataSource>;
 
 export const CHANNELS_QUERY_DEFINITIONS = {
   recents: {
-    params: { ...CHANNELS_QUERY_PARAMS, sort_method: 'updated_at' },
+    sort: 'updated_at',
     filters: defineQueryFilters({
       include: {
         channelImportance: true,
@@ -89,14 +86,14 @@ export const CHANNELS_QUERY_DEFINITIONS = {
     matches: channelHasMessages,
   },
   team_channels: {
-    params: { ...CHANNELS_QUERY_PARAMS, sort_method: 'created_at' },
+    sort: 'created_at',
     filters: defineQueryFilters({
       include: { channelType: ['team'], channelIsParticipant: [true] },
     }),
     matches: isTeamChannel,
   },
   channels: {
-    params: { ...CHANNELS_QUERY_PARAMS, sort_method: 'created_at' },
+    sort: 'created_at',
     filters: defineQueryFilters({
       include: { channelIsParticipant: [true] },
       exclude: { channelType: ['direct_message', 'team'] },
@@ -104,7 +101,7 @@ export const CHANNELS_QUERY_DEFINITIONS = {
     matches: (channel) => !isDirectMessage(channel) && !isTeamChannel(channel),
   },
   direct_messages: {
-    params: { ...CHANNELS_QUERY_PARAMS, sort_method: 'updated_at' },
+    sort: 'updated_at',
     filters: defineQueryFilters({
       include: {
         channelType: ['direct_message'],
@@ -114,7 +111,7 @@ export const CHANNELS_QUERY_DEFINITIONS = {
     matches: isDirectMessage,
   },
   search: {
-    params: { ...CHANNELS_QUERY_PARAMS, sort_method: 'updated_at' },
+    sort: 'updated_at',
     filters: defineQueryFilters({
       include: { channelIsParticipant: [true] },
     }),
@@ -122,19 +119,16 @@ export const CHANNELS_QUERY_DEFINITIONS = {
   },
 } satisfies Record<ChannelsListScope, ChannelsQueryDefinition>;
 
-export function channelsQueryArgs(
+export function channelsSoupInput(
   scope: ChannelsListScope,
   sortMethod?: ChannelListSort
-): SoupAstItemsQueryArgs {
+): SoupInitialInput {
   const definition = CHANNELS_QUERY_DEFINITIONS[scope];
 
-  return {
-    params: {
-      ...definition.params,
-      sort_method: sortMethod ?? definition.params.sort_method,
-    },
-    body: compileToAst(queryStateFrom(definition.filters)),
-  };
+  return soupInputFromQuery(definition.filters, {
+    limit: CHANNELS_PAGE_SIZE,
+    sort: { method: CHANNEL_SORT_METHODS[sortMethod ?? definition.sort] },
+  }).initial;
 }
 
 export function filterChannelsForScope(
@@ -174,29 +168,6 @@ export function channelGroupIds(
   });
 
   return [...new Set(members.map((channel) => channel.id))];
-}
-
-/**
- * The channels a by-id lookup has resolved.
- *
- * A settled lookup answers for every id it asked about — its data covers the
- * pages fetched so far — so it replaces the previous answer and a channel it
- * stops returning reads as unresolved. A pending or failed lookup keeps the
- * last answer instead, so a failed page does not empty the rows built from it.
- */
-export function resolveReferencedChannels(
-  previous: ChannelEntity[],
-  lookup: {
-    isEnabled: boolean;
-    isPending: boolean;
-    error: unknown;
-    data: { entities: readonly EntityData[] } | undefined;
-  }
-): ChannelEntity[] {
-  if (!lookup.isEnabled || lookup.error || !queryReadyGate(lookup))
-    return previous;
-
-  return lookup.data.entities.filter(isChannelEntity);
 }
 
 export function deduplicateChannels(
@@ -241,15 +212,14 @@ function useThreadChannelsDataSource(
   sortMethod: Accessor<ChannelListSort>
 ): ChannelsDataSource {
   const userId = useUserId();
-  const threadsQuery = useSoupAstItemsQuery(
+  const threadsQuery = useSoupItemsQuery(
     () => {
-      const args = channelThreadsQueryArgs(userId() ?? '', undefined);
-      return {
-        ...args,
-        params: { ...args.params, limit: THREAD_CHANNELS_PAGE_SIZE },
-      };
+      const user = userId();
+      return user
+        ? channelThreadsSoupInput(user, undefined, THREAD_CHANNELS_PAGE_SIZE)
+        : undefined;
     },
-    () => ({ enabled: enabled() && Boolean(userId()), staleTime: 30_000 })
+    () => ({ enabled: enabled(), staleTime: 30_000 })
   );
   // Drive the paginated query on its own until the cap, like
   // `useChannelsByIdsQuery`, so later-page conversations appear without scroll.
@@ -330,8 +300,8 @@ function useChannelsDataSource(
 ): ChannelsDataSource {
   const account = useQueryAccount();
   const sourceEnabled = () => enabled() && account() !== undefined;
-  const query = useSoupAstItemsQuery(
-    () => channelsQueryArgs(scope, sortMethod()),
+  const query = useSoupItemsQuery(
+    () => channelsSoupInput(scope, sortMethod()),
     () => ({
       enabled: sourceEnabled(),
       staleTime: 30_000,
@@ -347,8 +317,8 @@ function useChannelsDataSource(
     );
     return sortChannels(
       filterChannelsForScope(scope, channels),
-      sortMethod() ?? CHANNELS_QUERY_DEFINITIONS[scope].params.sort_method
-    ).slice(0, CHANNELS_QUERY_PARAMS.limit);
+      sortMethod() ?? CHANNELS_QUERY_DEFINITIONS[scope].sort
+    ).slice(0, CHANNELS_PAGE_SIZE);
   });
   registerChannelListNotificationRefresh(
     query,
@@ -386,8 +356,7 @@ function useChannelsDataSource(
           ? channels
           : sortChannels(
               channels,
-              sortMethod() ??
-                CHANNELS_QUERY_DEFINITIONS[scope].params.sort_method
+              sortMethod() ?? CHANNELS_QUERY_DEFINITIONS[scope].sort
             );
       let source: ChannelListSnapshot['source'] = 'soup';
       if (cached.length) source = 'shared-list';
@@ -395,7 +364,7 @@ function useChannelsDataSource(
       return {
         account: owner,
         source,
-        items: seeded ? sorted.slice(0, CHANNELS_QUERY_PARAMS.limit) : sorted,
+        items: seeded ? sorted.slice(0, CHANNELS_PAGE_SIZE) : sorted,
       };
     },
     { account: undefined, items: [], source: 'none' }

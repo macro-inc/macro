@@ -1,0 +1,6 @@
+{
+  "status_code": 429,
+  "type": "rate_limit_error",
+  "code": "rate_limit_exceeded",
+  "message": "Rate limit exceeded, please try again later"
+}

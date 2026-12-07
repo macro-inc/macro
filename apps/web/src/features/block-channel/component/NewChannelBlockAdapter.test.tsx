@@ -1,17 +1,20 @@
 import type { ChannelTargetRequest } from '@channel/Channel/ChannelSurface';
 import { cleanup, render } from '@solidjs/testing-library';
+import type { JSX } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { NewChannelBlockAdapter } from './NewChannelBlockAdapter';
+import {
+  type BlockChannelProps,
+  NewChannelBlockAdapter,
+} from './NewChannelBlockAdapter';
 
 const state = vi.hoisted(() => ({
   search: {} as { messageId: string; threadId: string; seek: string },
   navigate: (_params: Record<string, unknown>) => {},
   latest: () => {},
+  entryState: undefined as Record<string, unknown> | undefined,
+  navigationCause: 'fresh',
   snapshot: (): { activeTab?: string; prejoinCallId?: string } => ({}),
-  persisted: undefined as
-    | { activeTab?: string; prejoinCallId?: string }
-    | undefined,
 }));
 vi.mock('@app/lib/split-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@app/lib/split-router')>()),
@@ -54,7 +57,8 @@ vi.mock('@components/app/split-layout/layoutUtils', () => ({
   useSplitPanelOrThrow: () => ({
     splitHotkeyScope: 'split',
     handle: {
-      currentEntryState: () => ({ 'channel.state': state.persisted }),
+      currentEntryState: () => state.entryState,
+      lastNavigationCause: () => state.navigationCause,
       registerEntryStateCaptor: (
         _key: string,
         capture: typeof state.snapshot
@@ -95,6 +99,16 @@ vi.mock('@core/context/channels', () => ({
   useChannelCanCall: () => () => true,
 }));
 vi.mock('@core/context/user', () => ({}));
+// None of these channels is a DM with an agent teammate.
+vi.mock('@app/features/teammate-sidebar/context/teammate-sidebar', () => ({
+  useTeammateSidebar: () => undefined,
+}));
+vi.mock('@app/features/teammate-sidebar/views/teammate-sidebar', () => ({
+  TeammateSidebarProvider: (props: { children: JSX.Element }) => props.children,
+  TeammateSidebarFrame: (props: { children: JSX.Element }) => props.children,
+  TeammateSidebarToggle: () => null,
+  useDmTeammate: () => () => undefined,
+}));
 vi.mock('@queries/call/call', () => ({}));
 vi.mock('@queries/channel/channel-participants', () => ({}));
 vi.mock('@entity', () => ({}));
@@ -107,30 +121,56 @@ vi.mock('@channel/Channel/use-channel-tab-items', () => ({
 vi.mock('./Top', () => ({}));
 // Observe the real adapter's requests without mounting the timeline/chrome.
 vi.mock('@channel/Channel/ChannelSurface', () => ({
-  ChannelSurface: (props: { targetRequest?: ChannelTargetRequest }) => (
-    <output>{JSON.stringify(props.targetRequest)}</output>
+  ChannelSurface: (props: {
+    targetRequest?: ChannelTargetRequest;
+    initialMessagesState?: unknown;
+  }) => (
+    <>
+      <output>{JSON.stringify(props.targetRequest)}</output>
+      <pre>{JSON.stringify(props.initialMessagesState)}</pre>
+    </>
   ),
   ChannelMessages: () => null,
 }));
 beforeEach(() => {
-  state.persisted = undefined;
+  state.entryState = undefined;
+  state.navigationCause = 'fresh';
 });
 afterEach(cleanup);
 
-function setup(messageId = 'route-message') {
+function setup(
+  props: BlockChannelProps = {},
+  routeMessageId = 'route-message'
+) {
   const [search, setSearch] = createStore({
-    messageId,
+    messageId: routeMessageId,
     threadId: '',
-    seek: 'first',
+    seek: routeMessageId ? 'first' : '',
   });
   state.search = search;
-  const view = render(() => <NewChannelBlockAdapter />);
-  const target = () => {
-    const text = view.container.querySelector('output')!.textContent;
+  const view = render(() => <NewChannelBlockAdapter {...props} />);
+  const read = (selector: string) => {
+    const text = view.container.querySelector(selector)!.textContent;
     return text ? JSON.parse(text) : undefined;
   };
-  return { setSearch, target };
+  return {
+    setSearch,
+    target: () => read('output'),
+    restoredMessages: () => read('pre'),
+  };
 }
+
+/** Opened from a message mention in another pane, with no route target. */
+const openedAtMessage = () =>
+  setup({ channel_message_id: 'opened-at-message' }, '');
+
+const CAPTURED_MESSAGES = {
+  scroll: {
+    scrollOffset: 1200,
+    isNearBottom: false,
+    anchor: { key: 'read-message', offset: 40 },
+  },
+};
 
 it('clears a route-owned channel target and accepts the next request', () => {
   const { setSearch, target } = setup();
@@ -168,6 +208,71 @@ it.each(['message', 'latest'] as const)(
   }
 );
 
+it.each(['history-back', 'history-forward'] as const)(
+  'returns to the captured position on %s instead of the entry target',
+  (cause) => {
+    state.navigationCause = cause;
+    state.entryState = { 'channel.state': { messages: CAPTURED_MESSAGES } };
+    const { target, restoredMessages } = openedAtMessage();
+    expect(target()).toBeUndefined();
+    expect(restoredMessages()).toEqual(CAPTURED_MESSAGES);
+  }
+);
+
+it('returns to the captured position over a route target on history-back', () => {
+  state.navigationCause = 'history-back';
+  state.entryState = { 'channel.state': { messages: CAPTURED_MESSAGES } };
+  const { target, restoredMessages } = setup();
+  expect(target()).toBeUndefined();
+  expect(restoredMessages()).toEqual(CAPTURED_MESSAGES);
+});
+
+it('jumps to the target of a fresh open even with captured state', () => {
+  state.navigationCause = 'fresh';
+  state.entryState = { 'channel.state': { messages: CAPTURED_MESSAGES } };
+  const { target, restoredMessages } = openedAtMessage();
+  expect(target()).toEqual({ kind: 'message', messageId: 'opened-at-message' });
+  expect(restoredMessages()).toBeUndefined();
+});
+
+it('keeps the entry target on history-back when no position was captured', () => {
+  state.navigationCause = 'history-back';
+  const { target, restoredMessages } = openedAtMessage();
+  expect(target()).toEqual({ kind: 'message', messageId: 'opened-at-message' });
+  expect(restoredMessages()).toBeUndefined();
+});
+
+it('keeps the reader in place on Back between two entries of the channel', () => {
+  const { setSearch, target } = setup();
+  expect(target()).toEqual({ kind: 'message', messageId: 'route-message' });
+
+  // The same split key, so no remount: only the route changes, to an entry
+  // the reader left at that same target.
+  state.navigationCause = 'history-back';
+  state.entryState = {
+    'channel.state': { routeTarget: 'earlier-entry::second' },
+  };
+  setSearch({ messageId: 'earlier-entry', seek: 'second' });
+  expect(target()).toEqual({ kind: 'message', messageId: 'route-message' });
+});
+
+it('follows a search carried into the pane after a Back', () => {
+  const { setSearch, target } = setup();
+  // A carried search keeps the pane's history cause but lands on a new
+  // entry (or a new seek), which no captured state matches.
+  state.navigationCause = 'history-back';
+  state.entryState = undefined;
+  setSearch({ messageId: 'search-hit', seek: 'new-request' });
+  expect(target()).toEqual({ kind: 'message', messageId: 'search-hit' });
+
+  // A search replacing an entry the reader had left still navigates.
+  state.entryState = {
+    'channel.state': { routeTarget: 'search-hit::new-request' },
+  };
+  setSearch({ messageId: 'next-hit', seek: 'next-request' });
+  expect(target()).toEqual({ kind: 'message', messageId: 'next-hit' });
+});
+
 it('keeps the selected waiting-room session in channel navigation state', () => {
   setup();
   const callId = '01991b2a-f4e0-7000-a000-111111111111';
@@ -179,8 +284,8 @@ it('keeps the selected waiting-room session in channel navigation state', () => 
 
   const snapshot = state.snapshot();
   cleanup();
-  state.persisted = snapshot;
-  setup('');
+  state.entryState = { 'channel.state': snapshot };
+  setup({}, '');
   expect(state.snapshot()).toMatchObject({
     activeTab: 'call',
     prejoinCallId: callId,

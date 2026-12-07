@@ -17,6 +17,8 @@ type SoupEntityActionsDropdownProps = {
   viewContext: EntityActionViewContext;
   /** Host-specific items appended after the entity actions. */
   extraItems?: JSX.Element;
+  /** Runs as the menu closes; preventDefault keeps focus off the trigger. */
+  onCloseAutoFocus?: (event: Event) => void;
   placement?: ComponentProps<typeof Dropdown>['placement'];
   triggerProps?: ComponentProps<typeof Dropdown.Trigger>;
   contentClass?: string;
@@ -67,6 +69,7 @@ export function SoupEntityActionsDropdown(
           class={
             props.contentClass ?? 'min-w-64 max-w-[min(22rem,calc(100vw-1rem))]'
           }
+          onCloseAutoFocus={props.onCloseAutoFocus}
         >
           <Dropdown.Group>
             <SoupEntityActionsMenu

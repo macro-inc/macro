@@ -17,6 +17,7 @@ import { useCalendarNavigation } from '../context/calendar-navigation-context';
 import { CALENDAR_PERIODS } from '../core/periods';
 import type { CalendarPeriodView } from '../types';
 import { calendarPeriodLabel } from '../utils/calendar-label';
+import { closeMenuWithoutCreatingEvent } from '../utils/open-event-outside-press';
 import { useCalendarView } from './CalendarViewContext';
 
 const VIEW_HOTKEYS: Partial<Record<CalendarPeriodView, HotkeyToken>> = {
@@ -143,7 +144,10 @@ export function PeriodSelector(props: {
           ?.label ?? t('calendar.viewWeek')}
         <CaretDownIcon class="size-4 text-ink-muted" />
       </Dropdown.Trigger>
-      <Dropdown.Content class="min-w-36">
+      <Dropdown.Content
+        class="min-w-36"
+        onPointerDownOutside={closeMenuWithoutCreatingEvent}
+      >
         <Dropdown.Group>
           <Dropdown.RadioGroup
             value={controls.activeView()}

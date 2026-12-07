@@ -1,3 +1,4 @@
+import { TaskDependencyRecipeSchema } from '../authority.generated';
 import {
   isPeopleContextUpdate,
   isPeopleReferenceRequest,
@@ -13,6 +14,7 @@ import {
   type CachePush,
   type CacheRequest,
   type CacheResponse,
+  CHANNEL_LIST_ROW_NAME,
   isCachePush,
   isCacheResponse,
   isCacheRevision,
@@ -683,11 +685,15 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
           'identityBindings',
           'uncertainCalendarEventKeys',
           'clientMetadata',
+          'taskDependencyRecipe',
           'createdAtMs',
           'owner',
           'nowMs',
           'leaseExpiresAtMs',
         ]) &&
+        (value.taskDependencyRecipe === undefined ||
+          TaskDependencyRecipeSchema.safeParse(value.taskDependencyRecipe)
+            .success) &&
         (value.uncertainCalendarEventKeys === undefined ||
           (Array.isArray(value.uncertainCalendarEventKeys) &&
             value.uncertainCalendarEventKeys.length <= 256 &&
@@ -878,8 +884,12 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
           ? request.mail.through
           : undefined;
       return (
-        hasOnlyKeys(value, ['id', 'kind', 'request']) &&
+        hasOnlyKeys(value, ['id', 'kind', 'request', 'priority']) &&
         isRecord(request) &&
+        // A live query registers a view, so it never runs ahead of the fences.
+        (value.priority === undefined ||
+          (value.priority === 'typed-search' &&
+            request.liveQuery === undefined)) &&
         hasOnlyKeys(request, [
           'filters',
           'sortMethod',
@@ -907,6 +917,7 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
               'fragmentName',
               'since',
               'release',
+              'row',
             ]) &&
             typeof request.liveQuery.id === 'string' &&
             request.liveQuery.id.length > 0 &&
@@ -919,6 +930,8 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
               isCacheRevision(request.liveQuery.since)) &&
             (request.liveQuery.release === undefined ||
               typeof request.liveQuery.release === 'boolean') &&
+            (request.liveQuery.row === undefined ||
+              request.liveQuery.row === CHANNEL_LIST_ROW_NAME) &&
             request.mail === undefined &&
             request.baseline !== undefined)) &&
         (request.mail === undefined ||
@@ -993,6 +1006,7 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
         hasOnlyKeys(value, ['id', 'kind', 'keys']) && isStringArray(value.keys)
       );
     case 'clear':
+    case 'sync-lanes':
       return hasOnlyKeys(value, ['id', 'kind']);
     case 'sync-stop':
       return (

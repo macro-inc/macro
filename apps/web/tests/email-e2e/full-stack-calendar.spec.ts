@@ -452,9 +452,9 @@ for (const provider of PROVIDERS) {
       const details = page.getByRole('dialog', { name: TITLE });
       await expect(details.getByText('Bring the agenda.')).toBeVisible();
       // The day in this machine's zone, which is the browser's too: the
-      // event is at 17:00 UTC.
+      // event is at 17:00 UTC. The details write the month short.
       const day = new Date('2027-01-14T17:00:00Z').toLocaleDateString('en-US', {
-        month: 'long',
+        month: 'short',
         day: 'numeric',
       });
       await expect(details.getByText(day)).toBeVisible();
@@ -637,9 +637,7 @@ test.describe('first calendar sync from email', { tag: '@full-stack' }, () => {
       await expect(
         composer.getByRole('status').filter({ hasText: syncing })
       ).toBeVisible();
-      await expect(
-        composer.getByRole('button', { name: 'Calendar', exact: true })
-      ).toHaveCount(0);
+      await expect(composer.getByText('Choose calendar')).toHaveCount(0);
       await expect(
         composer.getByRole('button', { name: 'Create event' })
       ).toHaveCount(0);

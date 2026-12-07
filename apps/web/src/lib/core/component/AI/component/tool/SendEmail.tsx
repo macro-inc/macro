@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { ItemPreview } from '@core/component/ItemPreview';
@@ -6,6 +7,7 @@ import PaperPlaneTilt from '@icon/system/regular/paper-plane-tilt.svg';
 import type { NamedTool } from '@service-cognition/generated/tools/tool';
 import type { SendEmail } from '@service-cognition/generated/tools/types';
 import { cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Match, Show, Suspense, Switch } from 'solid-js';
 import { BaseTool } from './BaseTool';
 import { ComposeTool } from './email/ChatCompose';
@@ -155,7 +157,11 @@ export function SentEmailResponse(props: {
               <Show when={getAttachmentsLabel(props.args)}>
                 {(label) => <span>with {label()}</span>}
               </Show>
-              <Suspense>
+              <Suspense
+                fallback={
+                  <Skeleton.Chip label={t('documentLoading.preview')} />
+                }
+              >
                 <ItemPreview class="ring-0" id={props.threadId} type="email" />
               </Suspense>
             </div>
