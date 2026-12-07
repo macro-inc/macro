@@ -665,6 +665,16 @@ refused plan toasts. Writes trace as `time.session.plan` / `.remove` / `.log`
 with `time.surface` (`calendar.keyboard` for B, `calendar.popover`, `task.time`).
 With the flag off nothing about plans shows and no planned-session query runs.
 
+The calendar's Tasks section includes your open tasks with a due date or planned
+time, plus ones you add with its **+** (the Tasks header on a phone opens the
+picker sheet). The picker starts with a search field and shows results after typing.
+Search and pick adds a task without setting any time or date;
+its membership survives reloads per user on this browser. Five rows show initially,
+then **Show more**. Hover or focus an added undated row to remove it from the list;
+on touch the remove control stays visible. This never deletes or edits the task.
+Saved membership is retained while a task is dated or completed: it appears once
+among dated rows, disappears while completed, and returns if reopened.
+
 On desktop, dragging a task from the calendar's Tasks section onto a time opens
 the slot popover with **Plan time** selected each time. Enter plans an hour;
 left/right arrows choose **Due date** instead, which saves that date and time

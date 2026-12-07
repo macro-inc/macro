@@ -170,3 +170,105 @@ for (const words of [
     });
   });
 }
+
+test.describe('dated and added calendar sidebar tasks', () => {
+  test('lists dated and planned tasks, and expands past five rows', async ({
+    page,
+  }) => {
+    await openList(page, '?sidebar');
+    await expect(page.locator('[data-calendar-task]')).toHaveCount(5);
+    await expect(page.getByText('Open task 8', { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: /Show.*more|More tasks/ }).click();
+    await expect(page.locator('[data-calendar-task]')).toHaveCount(8);
+    await expect(
+      page.locator('[data-calendar-task="task-8"] [data-calendar-task-planned]')
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Show less', exact: true }).click();
+    await expect(page.locator('[data-calendar-task]')).toHaveCount(5);
+  });
+
+  test('searches beyond the first page, adds without time, persists, and removes', async ({
+    page,
+  }) => {
+    await openList(page, '?sidebar');
+    const add = page.getByRole('button', { name: 'Add a task', exact: true });
+    await add.click();
+    const search = page.getByRole('combobox', { name: 'Search tasks' });
+    await expect(search).toBeFocused();
+    await expect(page.getByRole('option')).toHaveCount(0);
+    await search.fill('Open task 28');
+    await page
+      .getByRole('option', { name: 'Open task 28', exact: true })
+      .click();
+    const row = page.locator('[data-calendar-task="task-27"]');
+    await expect(row).toBeVisible();
+    await expect(row).not.toContainText(/Jan|planned/i);
+    await expect(row.locator('[data-calendar-task-planned]')).toHaveCount(0);
+    await expect(add).toBeFocused();
+    await page.reload();
+    await expect(page.locator('[data-calendar-task]')).toHaveCount(5);
+    await page.getByRole('button', { name: /Show.*more|More tasks/ }).click();
+    await expect(row).toBeVisible();
+    await row.hover();
+    await row
+      .getByRole('button', { name: 'Remove Open task 28 from list' })
+      .click();
+    await expect(row).toHaveCount(0);
+    await add.click();
+    await search.fill('Open task 28');
+    await expect(
+      page.getByRole('option', { name: 'Open task 28', exact: true })
+    ).toBeVisible();
+  });
+
+  test('supports arrows, Enter and Escape and hides completed additions', async ({
+    page,
+  }) => {
+    await openList(page, '?sidebar');
+    const add = page.getByRole('button', { name: 'Add a task', exact: true });
+    await add.focus();
+    await page.keyboard.press('Enter');
+    const search = page.getByRole('combobox', { name: 'Search tasks' });
+    await expect(search).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Escape');
+    await expect(search).toHaveCount(0);
+    await expect(add).toBeFocused();
+    await add.click();
+    await search.fill('Open task 28');
+    await expect(
+      page.getByRole('option', { name: 'Open task 28', exact: true })
+    ).toBeVisible();
+    await page.keyboard.press('Enter');
+    const row = page.locator('[data-calendar-task="task-27"]');
+    await expect(row).toBeVisible();
+    await check(page, 'Open task 28').click();
+    await expect(row).toHaveCount(0);
+  });
+
+  test('opens the same searchable picker as a phone sheet', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+      reducedMotion: 'reduce',
+    });
+    const page = await context.newPage();
+    await openList(page, '?sidebar&phone');
+    await page.getByRole('button', { name: /Tasks Assigned to me/ }).tap();
+    const search = page.getByRole('combobox', { name: 'Search tasks' });
+    await expect(search).toBeVisible();
+    await search.fill('Open task 28');
+    await page.getByRole('option', { name: 'Open task 28', exact: true }).tap();
+    const row = page.locator('[data-calendar-task="task-27"]');
+    await expect(row).toBeVisible();
+    await row
+      .getByRole('button', { name: 'Remove Open task 28 from list' })
+      .tap();
+    await expect(row).toHaveCount(0);
+    await context.close();
+  });
+});

@@ -14,6 +14,7 @@ import {
 } from '@queries/calendar/occurrences';
 import { queryClient } from '@queries/client';
 import { QueryClientProvider } from '@tanstack/solid-query';
+import { Button } from '@ui';
 import { differenceInMinutes, startOfDay } from 'date-fns';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
@@ -27,6 +28,7 @@ import {
   type CalendarGridTaskSessions,
 } from '../components/CalendarGrid';
 import { SessionDetails } from '../components/sessions/SessionDetails';
+import { SidebarTaskPicker } from '../components/tasks/SidebarTaskPicker';
 import { TaskSidebarRow } from '../components/tasks/TaskSidebarRow';
 import {
   blockSpans,
@@ -38,6 +40,7 @@ import {
 import type { CalendarTask } from '../core/calendar-task';
 import { useCalendarOccurrenceData } from '../hooks/use-calendar-occurrence-data';
 import type { CalendarGridPeriodView } from '../types';
+import { calendarTaskOf } from '../utils/calendar-task-entity';
 import { formatEventScheduleInEnglish } from '../utils/event-schedule';
 
 const params = new URLSearchParams(location.search);
@@ -244,6 +247,18 @@ function Fixture() {
   const data = useCalendarOccurrenceData({ range });
   const planned = createMemo(() => plannedTaskIds(state.planned, now()));
   const [list, setList] = createSignal<HTMLDivElement>();
+  const [added, setAdded] = createSignal(!params.has('addTask'));
+  const [adding, setAdding] = createSignal(false);
+  const [search, setSearch] = createSignal('');
+  const taskToAdd = calendarTaskOf({
+    id: 'task-offsite',
+    name: 'Plan the offsite',
+    ownerId: 'viewer',
+    type: 'document',
+    fileType: 'md',
+    subType: { type: 'task', is_completed: false },
+    properties: [],
+  });
   const close = () =>
     setSelected((current) => current && { ...current, blockId: undefined });
 
@@ -251,8 +266,44 @@ function Fixture() {
     <main class="flex h-dvh gap-4 bg-page p-4 text-ink">
       <Show when={!isTouchDevice()}>
         <aside class="w-60 shrink-0">
+          <Show when={params.has('addTask')}>
+            <Button variant="ghost" onClick={() => setAdding(true)}>
+              Add a task
+            </Button>
+            <Show when={adding()}>
+              <SidebarTaskPicker
+                source={{
+                  tasks: () =>
+                    search().trim().length > 0 &&
+                    !added() &&
+                    taskToAdd.title
+                      .toLowerCase()
+                      .includes(search().toLowerCase())
+                      ? [taskToAdd]
+                      : [],
+                  loading: () => false,
+                  error: () => undefined,
+                  hasMore: () => false,
+                  loadingMore: () => false,
+                  loadMore: async () => {},
+                  refetch: async () => {},
+                }}
+                query={search()}
+                onQueryChange={setSearch}
+                onPick={() => {
+                  setAdded(true);
+                  setAdding(false);
+                }}
+                onClose={() => setAdding(false)}
+              />
+            </Show>
+          </Show>
           <div ref={setList} class="flex flex-col" data-testid="tasks">
-            <For each={TASKS}>
+            <For
+              each={TASKS.filter(
+                (task) => task.id !== 'task-offsite' || added()
+              )}
+            >
               {(task) => (
                 <TaskSidebarRow
                   task={state.tasks[task.id]}

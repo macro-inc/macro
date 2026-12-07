@@ -5,29 +5,28 @@ import { Key } from '@solid-primitives/keyed';
 import { Button } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { cn } from '@ui/utils/classname';
-import { createSignal, For, Match, onCleanup, Show, Switch } from 'solid-js';
+import {
+  createEffect,
+  createSignal,
+  For,
+  Match,
+  on,
+  onCleanup,
+  Show,
+  Switch,
+} from 'solid-js';
 import { taskDueLabel } from '../../core/calendar-task';
 import type { CalendarTaskActions } from '../../hooks/use-calendar-task-actions';
-import {
-  type CalendarTaskItem,
-  calendarTaskUrgency,
-} from '../../utils/calendar-task-entity';
+import { calendarTaskUrgency } from '../../utils/calendar-task-entity';
 import { TaskSidebarRow } from './TaskSidebarRow';
 
 const INLINE_LIMIT = 5;
 const ROW = '[data-calendar-task]';
 const CHECK = '[data-calendar-task-check]';
 
-/** The tasks the side panel lists, as the open-task query keeps them. */
-export interface TaskSidebarListSource {
-  tasks: () => readonly CalendarTaskItem[];
-  loading: () => boolean;
-  error: () => unknown;
-  hasMore: () => boolean;
-  loadingMore: () => boolean;
-  loadMore: () => Promise<unknown>;
-  refetch: () => Promise<unknown>;
-}
+export type { SidebarTaskSource as TaskSidebarListSource } from '../../primitives/create-sidebar-tasks';
+
+import type { SidebarTaskSource as TaskSidebarListSource } from '../../primitives/create-sidebar-tasks';
 
 /**
  * When the row that holds the keyboard leaves the list, the keyboard goes to
@@ -66,12 +65,31 @@ export function TaskSidebarList(props: {
   heading: () => HTMLElement | undefined;
   /** Whether a task has time planned, for the row's mark. */
   planned?: (taskId: string) => boolean;
+  removable?: (taskId: string) => boolean;
+  onRemove?: (taskId: string) => void;
+  revealTask?: string;
+  emptyLabel?: string;
   ref?: (element: HTMLDivElement) => void;
 }) {
   let list!: HTMLDivElement;
   const calendar = createDateBucketBoundariesSignal();
   // The choice outlives count changes, as the team out-of-office list's does.
   const [expanded, setExpanded] = createSignal(false);
+  createEffect(
+    on(
+      () => props.revealTask,
+      (id) => {
+        if (!id) return;
+        setExpanded(true);
+        queueMicrotask(() => {
+          const row = Array.from(list.querySelectorAll<HTMLElement>(ROW)).find(
+            (element) => element.dataset.calendarTask === id
+          );
+          row?.scrollIntoView({ block: 'nearest' });
+        });
+      }
+    )
+  );
   const tasks = () => props.source.tasks();
   const hiddenCount = () => tasks().length - INLINE_LIMIT;
   const shown = () => (expanded() ? tasks() : tasks().slice(0, INLINE_LIMIT));
@@ -83,11 +101,13 @@ export function TaskSidebarList(props: {
     due ? taskDueLabel(due, today(), formatLocale()) : undefined;
   const toggleLabel = () => {
     if (expanded()) return t('common.showLess');
-    if (props.source.hasMore()) return t('calendar.moreTasks');
-    return t('calendar.moreEvents', { count: hiddenCount() });
+    return t('common.showMore');
   };
   const toggle = (button: HTMLElement) => {
-    setExpanded((value) => !value);
+    const opening = !expanded();
+    setExpanded(opening);
+    if (opening && props.source.hasMore())
+      fireAndForget(props.source.loadMore(), 'calendar.tasks');
     button.scrollIntoView({ block: 'nearest' });
   };
   const heading = () => props.heading();
@@ -132,7 +152,7 @@ export function TaskSidebarList(props: {
         </Match>
         <Match when={tasks().length === 0}>
           <span class="px-(--sidebar-item-inset) py-1 text-xs text-ink-muted">
-            {t('calendar.taskListNoOpenTasks')}
+            {props.emptyLabel ?? t('calendar.taskListNoOpenTasks')}
           </span>
         </Match>
         <Match when={tasks().length > 0}>
@@ -173,6 +193,11 @@ export function TaskSidebarList(props: {
                       );
                     }}
                     onOpen={() => props.actions.open(task(), 'sidebar')}
+                    onRemove={
+                      props.removable?.(task().id)
+                        ? () => props.onRemove?.(task().id)
+                        : undefined
+                    }
                   />
                 );
               }}
@@ -212,6 +237,24 @@ export function TaskSidebarList(props: {
           </Show>
         </Match>
       </Switch>
+      <Show
+        when={
+          tasks().length === 0 &&
+          props.source.hasMore() &&
+          !props.source.loading()
+        }
+      >
+        <Button
+          variant="ghost"
+          size="xs"
+          disabled={props.source.loadingMore()}
+          onClick={() =>
+            fireAndForget(props.source.loadMore(), 'calendar.tasks')
+          }
+        >
+          {t('common.showMore')}
+        </Button>
+      </Show>
     </div>
   );
 }
