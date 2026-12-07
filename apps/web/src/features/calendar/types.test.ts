@@ -15,6 +15,7 @@ import {
   calendarEventTimeLock,
   calendarEventTimeLockMessage,
   canEditCalendarEventTime,
+  GOOGLE_GROUP_CALENDAR_DOMAIN,
   LOCKED_DRAG_LIMIT_PX,
   lockedDragOffset,
 } from './utils/event-interaction';
@@ -450,7 +451,27 @@ describe('calendarEventTimeLock', () => {
     // What the server gives the viewer on their own event.
     source.event.viewerCan = organizer;
     change(source);
-    return mapCalendarOccurrence(source, { sourceById });
+    return mapCalendarOccurrence(source, { sourceById: inboxSources });
+  };
+  const inboxSources = new Map([
+    [PRIMARY.id, { ...PRIMARY, emailAddress: 'teo@example.com' }],
+  ]);
+  const attendee = (email: string, isOrganizer = false) => ({
+    email,
+    isOptional: false,
+    isOrganizer,
+    isSelf: false,
+    responseStatus: 'needs_action' as const,
+  });
+  // Someone else's meeting the calendar's inbox reached through a group: no
+  // row of its own, so the server gives the viewer nothing.
+  const throughGroup = (source: CalendarOccurrenceItem) => {
+    source.event.organizerEmail = 'alex@example.com';
+    source.event.attendees = [
+      attendee('alex@example.com', true),
+      attendee('team@example.com'),
+    ];
+    source.event.viewerCan = NO_VIEWER_CAPABILITIES;
   };
   const organizer = {
     editDetails: true,
@@ -503,12 +524,7 @@ describe('calendarEventTimeLock', () => {
         }),
         'organizer-only',
       ],
-      [
-        event((source) => {
-          source.event.viewerCan = NO_VIEWER_CAPABILITIES;
-        }),
-        'organizer-only',
-      ],
+      [event(throughGroup), 'organizer-only'],
       [
         event((source) => {
           source.event.recurrenceLines = ['RRULE:FREQ=WEEKLY'];
@@ -564,17 +580,63 @@ describe('calendarEventTimeLock', () => {
         }),
         'organizer-only',
       ],
-      [
-        repeating((source) => {
-          source.event.viewerCan = NO_VIEWER_CAPABILITIES;
-        }),
-        'organizer-only',
-      ],
+      [repeating(throughGroup), 'organizer-only'],
       [repeating(() => {}), 'repeating'],
     ];
     for (const [occurrences, lock] of cases)
       for (const occurrence of occurrences)
         expect(calendarEventTimeLock(occurrence)).toBe(lock);
+  });
+
+  it('leaves an inbox reached through a delegation to its calendar access', () => {
+    // The server gives such an inbox no capability, yet lets the viewer
+    // change its events by their calendar access.
+    const delegated = (change: (source: CalendarOccurrenceItem) => void) =>
+      event((source) => {
+        source.event.viewerCan = NO_VIEWER_CAPABILITIES;
+        change(source);
+      });
+    const movable = [
+      // Its own event, with no guests.
+      delegated(() => {}),
+      // A meeting the inbox organizes.
+      delegated((source) => {
+        source.event.organizerEmail = 'teo@example.com';
+        source.event.attendees = [
+          attendee('teo@example.com', true),
+          attendee('alex@example.com'),
+        ];
+      }),
+      // A meeting it is invited to under its own address.
+      delegated((source) => {
+        source.event.organizerEmail = 'alex@example.com';
+        source.event.attendees = [
+          attendee('alex@example.com', true),
+          attendee('Teo@Example.com'),
+        ];
+      }),
+      // A meeting made on one of its secondary calendars.
+      delegated((source) => {
+        source.event.organizerEmail = `c_0123abcd${GOOGLE_GROUP_CALENDAR_DOMAIN}`;
+        source.event.attendees = [attendee('alex@example.com')];
+      }),
+    ];
+    for (const occurrence of movable) {
+      expect(calendarEventTimeLock(occurrence)).toBeUndefined();
+      expect(mapCalendarEventToFullCalendar(occurrence).startEditable).toBe(
+        true
+      );
+    }
+    // A calendar whose inbox is unknown can't tell, so it stays movable too.
+    const unknownInbox = mapCalendarOccurrence(
+      (() => {
+        const source = item([copy('primary')]);
+        throughGroup(source);
+        return source;
+      })(),
+      { sourceById }
+    );
+    expect(calendarEventTimeLock(unknownInbox)).toBeUndefined();
   });
 
   it('says a cancelled occurrence is cancelled, whatever else holds it', () => {

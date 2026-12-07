@@ -74,6 +74,41 @@ export type CalendarEventTimeLock =
   | 'repeating'
   | 'open-event';
 
+/** Google names a secondary calendar an event was made on as its organizer. */
+export const GOOGLE_GROUP_CALENDAR_DOMAIN = '@group.calendar.google.com';
+
+const sameAddress = (first: string, second: string) =>
+  first.trim().toLowerCase() === second.trim().toLowerCase();
+
+/**
+ * Whether the occurrence is someone else's meeting that reached the calendar
+ * under another address (a group, an alias), so it lists no row of the
+ * calendar's inbox: the viewer can't even answer it, which the guest check
+ * keys on, and can't change it either.
+ *
+ * The server gives no capability to an inbox the viewer reaches through a
+ * delegation or a linked account either, yet lets them change its events by
+ * their calendar access. So no capability alone doesn't lock an event: only
+ * an organizer who isn't the calendar's inbox (nor a calendar of its own)
+ * and a guest list without that inbox do.
+ */
+function reachedUnderAnotherAddress(event: CalendarEvent) {
+  if (event.viewerCan.editDetails || event.viewerCan.rsvp) return false;
+  const inbox = event.calendar.emailAddress;
+  const organizer =
+    event.organizerEmail ??
+    event.attendees.find((attendee) => attendee.isOrganizer)?.email;
+  if (!inbox || !organizer || event.attendees.length === 0) return false;
+  if (
+    sameAddress(organizer, inbox) ||
+    organizer.toLowerCase().endsWith(GOOGLE_GROUP_CALENDAR_DOMAIN)
+  )
+    return false;
+  return !event.attendees.some((attendee) =>
+    sameAddress(attendee.email, inbox)
+  );
+}
+
 /**
  * The reason the calendar won't move or resize an occurrence, if it won't. A
  * missing permission comes first, after a cancellation, so a repeating event
@@ -85,10 +120,7 @@ export function calendarEventTimeLock(
   if (event.isCancelled) return 'cancelled';
   if (guestEditsRestricted(event)) return 'organizer-only';
   if (!canEditCalendarEvent(event)) return 'read-only';
-  // Someone else's meeting that reached the viewer under another address (a
-  // group, an alias) lists no row of theirs: they can't even answer it, so
-  // the guest check above misses it, but they can't change it either.
-  if (!event.viewerCan.editDetails) return 'organizer-only';
+  if (reachedUnderAnotherAddress(event)) return 'organizer-only';
   if (event.recurrenceLines.length > 0 || event.recurrenceId !== undefined)
     return 'repeating';
   if (
