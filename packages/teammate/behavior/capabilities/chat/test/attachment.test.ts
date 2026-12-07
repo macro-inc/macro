@@ -439,37 +439,43 @@ test('a download whose request never starts (its auth headers hang) is stopped a
   ).rejects.toThrow('the image took over 0.05s to download');
 });
 
-/** A static image that fails to download, then whose record says what it is, then that downloads or not. */
+/**
+ * Macro's file store for one static image, served for real: its first
+ * download fails, its record says whether it was uploaded, and a second
+ * download succeeds or fails as asked. Says which ways were taken.
+ */
 const flakyImage = (record: {
   readonly uploaded: boolean;
   readonly secondTry: 'ok' | 'fails';
 }) => {
   const ways: string[] = [];
   let downloads = 0;
-  const macro = {
-    images: {
-      byId: (id: string) => ({ id }),
-      download: async () => {
-        downloads += 1;
-        ways.push(`download ${downloads}`);
-        return downloads === 1 || record.secondTry === 'fails'
-          ? new Response('no', { status: 503 })
-          : new Response(new Uint8Array([4, 2]));
-      },
+  const files = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    fetch: (request) => {
+      const { pathname } = new URL(request.url);
+      if (pathname === '/api/file/metadata/i1') {
+        ways.push('record');
+        return Response.json({
+          content_type: 'image/png',
+          file_id: 'i1',
+          file_name: 'shot.png',
+          is_uploaded: record.uploaded,
+        });
+      }
+      downloads += 1;
+      ways.push(`download ${downloads}`);
+      return downloads === 1 || record.secondTry === 'fails'
+        ? new Response('no', { status: 503 })
+        : new Response(new Uint8Array([4, 2]));
     },
-    _client: {
-      staticFiles: {
-        handleGetMetadata: async () => {
-          ways.push('record');
-          return {
-            data: { content_type: 'image/png', is_uploaded: record.uploaded },
-            response: new Response(),
-          };
-        },
-      },
-    },
-  } as unknown as Macro;
-  return { macro, ways };
+  });
+  const macro = new Macro({
+    auth: { type: 'user', apiKey: 'agent-key' },
+    hosts: { 'static-files': `http://127.0.0.1:${files.port}` },
+  });
+  return { macro, ways, stop: () => files.stop(true) };
 };
 
 test("an image that fails once is downloaded again once its record says it is there, and one never uploaded is said so", async () => {
@@ -482,6 +488,7 @@ test("an image that fails once is downloaded again once its record says it is th
     )
   ).toEqual({ kind: 'image', bytes: new Uint8Array([4, 2]) });
   expect(recovers.ways).toEqual(['download 1', 'record', 'download 2']);
+  recovers.stop();
 
   const stays = flakyImage({ uploaded: true, secondTry: 'fails' });
   expect(
@@ -495,6 +502,7 @@ test("an image that fails once is downloaded again once its record says it is th
       'downloaded it again: the image could not be fetched (503)',
     ],
   });
+  stays.stop();
 
   const never = flakyImage({ uploaded: false, secondTry: 'ok' });
   expect(
@@ -509,6 +517,7 @@ test("an image that fails once is downloaded again once its record says it is th
   });
   // Nothing to download: no second try.
   expect(never.ways).toEqual(['download 1', 'record']);
+  never.stop();
 });
 
 test('what could not be fetched is shown as not viewable, with why and what was tried', async () => {
