@@ -225,7 +225,12 @@ An open thread shows them as one pill after its tags (`3 Labels`, or a sole
 label's name) listing their whole names, and in a Labels section of the side
 panel, which the phone's Info sheet shares. Someone a thread is shared with sees
 none of the owner's labels: the server leaves out labels of inboxes the reader
-doesn't own or manage. Nothing here writes labels back to Gmail or Outlook.
+doesn't own or manage. In an owned or managed thread, **More → Labels** opens
+the inbox's user labels, including hidden ones. Check or uncheck a label to
+apply or remove it for the thread. The same dialog creates and deletes labels;
+Gmail labels also have Rename. Deleting a label asks for confirmation and keeps
+the emails. A failed write keeps the entered name for retry; an accepted change
+still syncing says so. Outlook category names cannot be renamed through its API.
 
 Mail lists can be filtered by a Gmail label or Outlook category of the
 viewer's own or managed inboxes (the `Label` condition). A label in an inbox
@@ -250,7 +255,9 @@ By default the desktop sidebar continues with `Favorites`, `Drafts`, `Sent`,
 people made in the inboxes the account picker shows, a row per inbox when it
 shows several, nested Gmail labels as a tree; each inbox shows eight, then
 `N more`, which also holds the labels Gmail hides from its own list. It shows no
-counts and is missing while there are no labels. A label opens `All mail`
+counts. The **Manage labels** button beside the heading opens label management,
+including when a connected inbox has no labels. Its inbox picker scopes every
+change to the selected account. A label opens `All mail`
 filtered to it alone, and the header names it; choosing the open label again
 shows `All mail` without it. On phone the section comes last in the sheet. Drag
 the Library, Labels or Saved views heading before or after the unnamed

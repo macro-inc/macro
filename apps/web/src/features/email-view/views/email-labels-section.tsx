@@ -4,13 +4,14 @@ import {
   EMAIL_LABELS_SECTION_ID,
   EmailSidebarLabels,
 } from '../components/EmailSidebarLabels';
+import { useEmailLabelsDialog } from '../email-labels';
 import { useEmailView } from '../email-view-context';
 
 /**
  * The Labels section of the Mail sidebar: the labels people made in the inboxes
  * the account picker shows, each inbox's as a tree, grouped by inbox when it
- * shows several. A label opens All mail filtered to it. Hidden while there are
- * none.
+ * shows several. A label opens All mail filtered to it; Manage labels stays
+ * available for connected inboxes with an empty catalog.
  */
 export function EmailLabelsSection(props: { onNavigate?: () => void }) {
   const {
@@ -22,6 +23,7 @@ export function EmailLabelsSection(props: { onNavigate?: () => void }) {
   } = useEmailView();
   const labels = useEmailInboxLabels();
   const { links } = useEmailLinksContext();
+  const manager = useEmailLabelsDialog();
   return (
     <EmailSidebarLabels
       labels={labels().filter(
@@ -37,6 +39,11 @@ export function EmailLabelsSection(props: { onNavigate?: () => void }) {
       open={isSidebarSectionOpen(EMAIL_LABELS_SECTION_ID)}
       onOpenChange={(open) =>
         setSidebarSectionOpen(EMAIL_LABELS_SECTION_ID, open)
+      }
+      onManage={
+        links().length > 0
+          ? () => manager.open({ linkId: state.inboxIds?.[0] })
+          : undefined
       }
     />
   );

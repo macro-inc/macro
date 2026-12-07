@@ -5,7 +5,12 @@ const SIZES = [
   { name: 'phone', width: 390, height: 1500, touch: true },
 ];
 
-async function open(page: Page) {
+// Fixture handlers and local assets override this; never reach a real backend.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/*', (route) => route.abort());
+});
+
+async function open(page: Page, coldCatalog = false) {
   await page.routeWebSocket('**', (socket) => socket.close());
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
@@ -14,12 +19,14 @@ async function open(page: Page) {
       url.hostname !== 'localhost' ||
       url.pathname.startsWith('/__macro_dev/')
     ) {
-      await route.abort();
+      await route.fallback();
       return;
     }
-    await route.fulfill({ response: await route.fetch() });
+    await route.continue();
   });
-  await page.goto('/src/features/email-view/browser-test/sidebar-labels.html');
+  await page.goto(
+    `/src/features/email-view/browser-test/sidebar-labels.html${coldCatalog ? '?cold-catalog' : ''}`
+  );
   await expect(
     page.getByTestId('one-inbox').getByText('Customers', { exact: true })
   ).toBeVisible({ timeout: 180_000 });
@@ -103,3 +110,234 @@ for (const size of SIZES) {
     });
   });
 }
+
+for (const size of SIZES) {
+  test.describe(`manage labels ${size.name}`, () => {
+    test.use({
+      viewport: { width: size.width, height: size.height },
+      hasTouch: size.touch,
+      isMobile: size.touch,
+    });
+    test('creates, renames and deletes only in the selected inbox; failed saves keep the form', async ({
+      page,
+    }) => {
+      const writes: {
+        method: string;
+        inbox: string | undefined;
+        body: unknown;
+      }[] = [];
+      let labels: Record<string, unknown>[] = [];
+      let fail = true;
+      await page.route('**/*', async (route) => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (!url.pathname.includes('/email/labels')) return route.abort();
+        const method = request.method();
+        if (method === 'GET') return route.fulfill({ json: { labels } });
+        const body = request.postDataJSON();
+        writes.push({
+          method,
+          inbox: request.headers()['x-email-link-id'],
+          body,
+        });
+        if (fail)
+          return route.fulfill({
+            status: 400,
+            json: { error: 'Name already exists' },
+          });
+        if (method === 'POST')
+          labels = [
+            {
+              id: 'new-label',
+              linkId: 'work',
+              providerLabelId: 'new-label',
+              name: body.label_name,
+              type: 'User',
+            },
+          ];
+        if (method === 'PATCH')
+          labels = labels.map((label) => ({ ...label, name: body.label_name }));
+        if (method === 'DELETE') labels = [];
+        return route.fulfill({
+          json:
+            method === 'PATCH'
+              ? { synchronized: true }
+              : method === 'POST'
+                ? { label: labels[0] }
+                : {},
+        });
+      });
+      await open(page);
+      await page
+        .getByTestId('one-inbox')
+        .getByRole('button', { name: 'Manage labels' })
+        .click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByText('Archive', { exact: true })).toBeVisible();
+      await expect(dialog.getByText('Board', { exact: true })).toHaveCount(0);
+      await dialog
+        .getByRole('textbox', { name: 'New label name' })
+        .fill('Planning');
+      await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+      await expect(
+        dialog.getByRole('textbox', { name: 'New label name' })
+      ).toHaveValue('Planning');
+      fail = false;
+      await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+      await expect(dialog.getByText('Planning', { exact: true })).toBeVisible();
+      await expect(
+        dialog.getByRole('textbox', { name: 'New label name' })
+      ).toHaveValue('');
+      await dialog
+        .getByRole('button', { name: 'Rename label Planning' })
+        .click();
+      await dialog
+        .getByRole('textbox', { name: 'Label name', exact: true })
+        .fill('Roadmap');
+      await dialog.getByRole('button', { name: 'Rename', exact: true }).click();
+      await expect(dialog.getByText('Roadmap', { exact: true })).toBeVisible();
+      await dialog
+        .getByRole('button', { name: 'Delete label Roadmap' })
+        .click();
+      await expect(dialog.getByText(/Your emails/)).toBeVisible();
+      await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+      await expect(dialog.getByText('Roadmap', { exact: true })).toHaveCount(0);
+      expect(writes.map((write) => write.method)).toEqual([
+        'POST',
+        'POST',
+        'PATCH',
+        'DELETE',
+      ]);
+      expect(writes.every((write) => write.inbox === 'work')).toBe(true);
+      await shoot(page, `label-manager-${size.name}`);
+    });
+  });
+}
+
+test('thread labels load without a warm cache, apply and remove, and expose retry after failure', async ({
+  page,
+}) => {
+  let assigned = false;
+  let fail = false;
+  const writes: unknown[] = [];
+  const label = {
+    __typename: 'GraphqlEmailLabel',
+    id: 'customers',
+    linkId: 'work',
+    name: 'Customers',
+    type: 'user',
+    messageListVisibility: 'show',
+  };
+  const thread = () => ({
+    __typename: 'GraphqlSoupEmailThread',
+    id: 'thread-1',
+    labels: assigned ? [label] : [],
+  });
+  await page.route('**/*', async (route) => {
+    if (!route.request().url().includes('/items/soup/graphql'))
+      return route.abort();
+    const body = route.request().postDataJSON();
+    if (body.query.includes('mutation UpdateEmailThreadLabel')) {
+      writes.push(body.variables.input);
+      if (fail)
+        return route.fulfill({
+          json: {
+            errors: [
+              { message: 'Write rejected', extensions: { code: 'FORBIDDEN' } },
+            ],
+          },
+        });
+      assigned = body.variables.input.value;
+      return route.fulfill({
+        json: { data: { updateEmailThreadLabel: thread() } },
+      });
+    }
+    return route.fulfill({
+      json: {
+        data: {
+          user: { __typename: 'User', id: 'viewer', emailThread: thread() },
+        },
+      },
+    });
+  });
+  await open(page);
+  await page.getByRole('button', { name: 'Labels on email' }).click();
+  const dialog = page.getByRole('dialog');
+  const checkbox = dialog.getByRole('checkbox', {
+    name: 'Customers',
+    exact: true,
+  });
+  await expect(checkbox).toBeEnabled();
+  await expect(dialog.getByText('Board', { exact: true })).toHaveCount(0);
+  await dialog.getByText('Customers', { exact: true }).click();
+  await expect(checkbox).toBeChecked();
+  fail = true;
+  await dialog.getByText('Customers', { exact: true }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(checkbox).toBeChecked();
+  fail = false;
+  await dialog.getByText('Customers', { exact: true }).click();
+  await expect(checkbox).not.toBeChecked();
+  expect(writes).toEqual([
+    { threadId: 'thread-1', labelId: 'customers', value: true },
+    { threadId: 'thread-1', labelId: 'customers', value: false },
+    { threadId: 'thread-1', labelId: 'customers', value: false },
+  ]);
+});
+
+test('switching inboxes resets editing and Outlook offers no rename', async ({
+  page,
+}) => {
+  await open(page);
+  await page
+    .getByTestId('all-inboxes')
+    .getByRole('button', { name: 'Manage labels' })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await dialog
+    .getByRole('textbox', { name: 'New label name' })
+    .fill('Unfinished');
+  await dialog.getByRole('button', { name: 'sam@acme.test' }).click();
+  await page.getByRole('menuitem', { name: 'rivera@northwind.test' }).click();
+  await expect(dialog.getByText('Board', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('Customers', { exact: true })).toHaveCount(0);
+  await expect(
+    dialog.getByRole('textbox', { name: 'New label name' })
+  ).toHaveValue('');
+  await expect(
+    dialog.getByRole('button', { name: /^Rename label/ })
+  ).toHaveCount(0);
+});
+
+test('sidebar Retry recovers the catalog without requesting a thread', async ({
+  page,
+}) => {
+  let fail = true;
+  const threadRequests: string[] = [];
+  await page.route('**/*', async (route) => {
+    const url = route.request().url();
+    if (url.includes('/items/soup/graphql')) {
+      threadRequests.push(url);
+      return route.abort();
+    }
+    if (!url.includes('/email/labels')) return route.abort();
+    return route.fulfill(
+      fail
+        ? { status: 400, json: { error: 'Catalog unavailable' } }
+        : { json: { labels: [] } }
+    );
+  });
+  await open(page, true);
+  await page
+    .getByTestId('one-inbox')
+    .getByRole('button', { name: 'Manage labels' })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('alert')).toBeVisible({ timeout: 20_000 });
+  fail = false;
+  await dialog.getByRole('button', { name: 'Retry' }).click();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await expect(dialog.getByText('No labels found')).toBeVisible();
+  expect(threadRequests).toEqual([]);
+});

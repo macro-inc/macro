@@ -4,7 +4,6 @@ Mail's list view: desktop sidebar and header, mobile pills and filter drawer,
 the Soup-backed thread list, mail search, and `kind: "email"` saved views.
 
 ## Start here
-
 - `email-view-context.tsx`: view state, navigation, and saved-view selection.
 - `queries/email-query.ts` + `use-email-query.ts`: Soup filters, list reads,
   read admission, and local draft merge.
@@ -15,6 +14,8 @@ the Soup-backed thread list, mail search, and `kind: "email"` saved views.
   codec and the shared desktop/mobile filter model.
 
 ## Gotchas
+- Scope `email-labels.tsx` writes to one inbox and assignments to its GraphQL thread.
+  Rename is Gmail-only; shared readers have no controls.
 
 - Write filters through `setFilters`/`clearFilters`, never by emptying facets.
   Never query while a selected view is loading or unavailable: that lists all
@@ -41,7 +42,6 @@ the Soup-backed thread list, mail search, and `kind: "email"` saved views.
   header; `/` stays global Search.
 
 ## Checks
-
 From `apps/web`:
 
 - `bun run test src/features/email-view src/features/saved-views`

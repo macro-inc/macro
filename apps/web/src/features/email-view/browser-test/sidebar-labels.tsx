@@ -8,12 +8,15 @@ import { UserContextProvider } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { authKeys } from '@queries/auth/keys';
 import { queryClient } from '@queries/client';
+import { emailKeys } from '@queries/email/keys';
 import { inboxLabelsOf } from '@queries/email/label-names';
 import type { ApiLabel } from '@service-email/generated/schemas';
 import { QueryClientProvider } from '@tanstack/solid-query';
+import { Button, ImperativeDialogHost } from '@ui';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { EmailSidebarLabels } from '../components/EmailSidebarLabels';
+import { useEmailLabelsDialog } from '../email-labels';
 
 queryClient.setQueryData(authKeys.userInfo.queryKey, {
   id: 'macro|sidebar-labels@example.test',
@@ -55,30 +58,42 @@ const label = (
 
 // Nine Gmail labels Gmail lists, one it hides, a nested pair, and Gmail's own,
 // filtered as `useEmailInboxLabels` filters `GET /email/labels`.
+const RAW_LABELS = [
+  label('customers', 'work', 'Customers'),
+  label('larkspur', 'work', 'Customers/Larkspur'),
+  label('escalations', 'work', 'Escalations'),
+  label('hiring', 'work', 'Hiring'),
+  label('invoices', 'work', 'Invoices'),
+  label('legal', 'work', 'Legal'),
+  label('partners', 'work', 'Partners'),
+  label('q3', 'work', 'Q3 planning'),
+  label('receipts', 'work', 'Receipts'),
+  label('travel', 'work', 'Travel'),
+  label('archive', 'work', 'Archive', { labelListVisibility: 'LabelHide' }),
+  label('inbox', 'work', 'INBOX', { type: 'System' }),
+  label('board', 'home', 'Board'),
+  label('follow-up', 'home', 'Follow up'),
+];
 const LABELS = inboxLabelsOf(
-  [
-    label('customers', 'work', 'Customers'),
-    label('larkspur', 'work', 'Customers/Larkspur'),
-    label('escalations', 'work', 'Escalations'),
-    label('hiring', 'work', 'Hiring'),
-    label('invoices', 'work', 'Invoices'),
-    label('legal', 'work', 'Legal'),
-    label('partners', 'work', 'Partners'),
-    label('q3', 'work', 'Q3 planning'),
-    label('receipts', 'work', 'Receipts'),
-    label('travel', 'work', 'Travel'),
-    label('archive', 'work', 'Archive', { labelListVisibility: 'LabelHide' }),
-    label('inbox', 'work', 'INBOX', { type: 'System' }),
-    label('board', 'home', 'Board'),
-    label('follow-up', 'home', 'Follow up'),
-  ].filter((entry) => entry.type === 'User'),
+  RAW_LABELS.filter((entry) => entry.type === 'User'),
   LINKS
 );
+queryClient.setQueryData(
+  emailKeys.links('macro|sidebar-labels@example.test').queryKey,
+  { links: LINKS }
+);
+if (!new URLSearchParams(location.search).has('cold-catalog')) {
+  queryClient.setQueryData(
+    emailKeys.userLabels('macro|sidebar-labels@example.test').queryKey,
+    { labels: RAW_LABELS }
+  );
+}
 
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
 applyTheme('Macro Dark');
 
 function Sidebar(props: { testId: string; picked?: string[] }) {
+  const manageLabels = useEmailLabelsDialog();
   const [active, setActive] = createSignal<readonly string[]>([]);
   const [open, setOpen] = createSignal(true);
   return (
@@ -95,6 +110,7 @@ function Sidebar(props: { testId: string; picked?: string[] }) {
             onSelect={(id) =>
               setActive((current) => (current.includes(id) ? [] : [id]))
             }
+            onManage={() => manageLabels.open({ linkId: props.picked?.[0] })}
             open={open()}
             onOpenChange={setOpen}
           />
@@ -105,10 +121,16 @@ function Sidebar(props: { testId: string; picked?: string[] }) {
 }
 
 function Fixture() {
+  const manager = useEmailLabelsDialog();
   return (
     <div class="flex flex-wrap gap-6 bg-page p-6">
       <Sidebar testId="all-inboxes" />
       <Sidebar testId="one-inbox" picked={['work']} />
+      <Button
+        onClick={() => manager.open({ linkId: 'work', threadId: 'thread-1' })}
+      >
+        Labels on email
+      </Button>
     </div>
   );
 }
@@ -121,6 +143,7 @@ render(
       <UserContextProvider>
         <EmailLinksContextProvider>
           <Fixture />
+          <ImperativeDialogHost />
         </EmailLinksContextProvider>
       </UserContextProvider>
     </QueryClientProvider>

@@ -1,9 +1,10 @@
 import { CollapsibleSection, ViewSidebar } from '@app/components/view-shell';
 import { t } from '@app/lib/i18n';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
+import DotsIcon from '@icon/system/regular/dots-three.svg';
 import { LabelIcon } from '@property/tags/LabelPill';
 import type { InboxLabelEntry } from '@queries/email/label-names';
-import { cn } from '@ui';
+import { Button, cn } from '@ui';
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import {
   type LabelTreeNode,
@@ -140,6 +141,7 @@ export function EmailSidebarLabels(props: {
   onSelect: (id: string) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onManage?: () => void;
 }) {
   const inboxes = createMemo(() => sidebarLabels(props.labels));
 
@@ -159,7 +161,7 @@ export function EmailSidebarLabels(props: {
   };
 
   return (
-    <Show when={inboxes().length > 0}>
+    <Show when={inboxes().length > 0 || props.onManage}>
       <CollapsibleSection.Root
         sectionId={EMAIL_LABELS_SECTION_ID}
         sectionLabel={t('emailViews.labels')}
@@ -171,12 +173,27 @@ export function EmailSidebarLabels(props: {
             <span class="min-w-0 truncate">{t('emailViews.labels')}</span>
             <CollapsibleSection.Indicator />
           </CollapsibleSection.Trigger>
+          <Show when={props.onManage}>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={t('emailViews.manageLabels')}
+              tooltip={t('emailViews.manageLabels')}
+              onClick={props.onManage}
+            >
+              <DotsIcon class="size-4" />
+            </Button>
+          </Show>
         </CollapsibleSection.Header>
         <CollapsibleSection.Content>
           <ViewSidebar.Nav aria-label={t('emailViews.labels')}>
             <Show
               when={props.grouped}
-              fallback={<InboxLabels inbox={inboxes()[0]} rows={rows} />}
+              fallback={
+                <Show when={inboxes()[0]}>
+                  {(inbox) => <InboxLabels inbox={inbox()} rows={rows} />}
+                </Show>
+              }
             >
               <ul class="flex min-w-0 flex-col gap-(--sidebar-row-gap)">
                 <For each={inboxes()}>
