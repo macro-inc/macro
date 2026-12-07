@@ -1,5 +1,11 @@
-//! A provider as data: the file format for the definitions. One file per app;
-//! unknown fields are refused, so a typo can't silently change behaviour.
+//! A provider as data: the file format for the definitions, modelled on
+//! Nango's providers.yaml. One file per app; unknown fields are refused, so a
+//! typo can't silently change behaviour.
+//!
+//! As in Nango: one base URL per provider; an MCP server is its own provider;
+//! `alias` reuses another provider's definition (its OAuth app) and overrides
+//! only what it names, e.g. `google-calendar` and `google-calendar-mcp` on
+//! Google's OAuth client.
 
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -11,13 +17,20 @@ use crate::model::{ProviderId, Scope};
 pub struct ProviderDef {
     pub id: ProviderId,
     pub name: String,
+    /// Inherit every section this file leaves out from that provider.
+    #[serde(default)]
+    pub alias: Option<ProviderId>,
     #[serde(default)]
     pub icon_url: Option<String>,
     #[serde(default)]
     pub scope_descriptions: BTreeMap<String, String>,
-    pub connect: ConnectDef,
-    pub api: ApiDef,
-    pub identify: IdentifyDef,
+    /// Required unless inherited through `alias`.
+    #[serde(default)]
+    pub connect: Option<ConnectDef>,
+    #[serde(default)]
+    pub api: Option<ApiDef>,
+    #[serde(default)]
+    pub identify: Option<IdentifyDef>,
     /// part name → hook name, e.g. `classify: slack_ok_false`.
     #[serde(default)]
     pub hooks: BTreeMap<String, String>,
@@ -56,8 +69,9 @@ pub enum ConnectDef {
         installations_url: Option<String>,
     },
     Form { fields: Vec<FieldDef>, credential: FormCredential },
-    /// A fixed MCP server in the catalog (a vendor's own MCP endpoint).
-    McpOauth { server_url: String },
+    /// MCP authorization (discovery, CIMD or dynamic registration) against the
+    /// server at `api.base_url` + `api.mcp_endpoint`.
+    McpOauth,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -86,11 +100,17 @@ pub enum FormCredential {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ApiDef {
-    /// Allowed hosts, first is the default for path-only requests. `{name}`
-    /// fills one whole DNS label from config.
-    pub hosts: Vec<String>,
+    /// Every request goes under this, e.g. `https://api.notion.com`,
+    /// `https://{shop}.myshopify.com/admin/api/2025-10`. `{name}` fills one
+    /// whole DNS label or path segment from the connection's config.
+    pub base_url: String,
+    /// Extra hosts a request may name as a base-URL override (Google's other
+    /// API hosts). Empty means no override.
     #[serde(default)]
-    pub base_path: String,
+    pub allowed_hosts: Vec<String>,
+    /// For MCP providers: the MCP endpoint's path under `base_url`, e.g. `/mcp`.
+    #[serde(default)]
+    pub mcp_endpoint: Option<String>,
     pub auth: AuthDef,
     #[serde(default)]
     pub headers: BTreeMap<String, String>,

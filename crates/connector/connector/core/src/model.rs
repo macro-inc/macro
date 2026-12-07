@@ -332,8 +332,19 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub struct Provider {
     pub id: ProviderId,
     pub name: String,
+    /// Whether callers talk to it as a REST API or as an MCP server.
+    pub kind: ProviderKind,
     pub icon_url: Option<Url>,
     pub scopes: Vec<ScopeInfo>,
+}
+
+/// As in Nango: an MCP server is its own provider (`notion` and `notion-mcp`),
+/// with its own grant and connection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderKind {
+    Api,
+    Mcp,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

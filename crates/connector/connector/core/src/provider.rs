@@ -57,7 +57,8 @@ pub trait Identify: Send + Sync {
 
 /// Where a connection's requests may go: the host lock.
 pub trait Endpoints: Send + Sync {
-    /// The URL for `uri` (a path, or an absolute URL on an allowed host), or `Invalid`.
+    /// The URL for `uri`: a path under the base URL, or an absolute URL whose
+    /// host is in `allowed_hosts` (the base-URL override). Otherwise `Invalid`.
     fn resolve(&self, config: &ConnectionConfig, uri: &http::Uri) -> Result<Url>;
 }
 

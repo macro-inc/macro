@@ -32,9 +32,11 @@ pub trait Connections: Send + Sync {
 
 /// Calling a connected app.
 ///
-/// `req`'s URI is either a path and query ("/v1/search?q=x", sent to the
-/// provider's main host) or an absolute `https` URL on one of the provider's
-/// allowed hosts (Google's per-API hosts). Anything else is `Invalid`. Any
+/// Works like Nango's proxy. `req`'s URI is normally a path and query
+/// ("/v1/search?q=x"), sent under the provider's base URL. An absolute `https`
+/// URL acts as a base-URL override and is accepted only for a host in the
+/// provider's `allowed_hosts`; anything else is `Invalid`. For an MCP provider,
+/// path "/" is its MCP endpoint (base URL plus `mcp_endpoint`). Any
 /// `Authorization` header is replaced. Returns once the provider's response
 /// head is in and checked; the body then streams. Every `Err` is decided
 /// before the response is returned.
