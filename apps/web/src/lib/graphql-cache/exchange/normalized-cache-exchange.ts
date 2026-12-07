@@ -1323,24 +1323,25 @@ export function normalizedCacheExchange(
         return undefined;
       }
 
+      /** The queue did not take `op`: straight out, unless it may not go. */
+      function passQueue(
+        op: Operation,
+        cause?: unknown
+      ): OperationResult | undefined {
+        if (isOnlyQueued(op))
+          return unsentEnqueueResult(op, new MutationNotQueuedError({ cause }));
+        enqueueForward(op);
+        return undefined;
+      }
+
       /** Durably queues optimism before allowing the ordered runner to send. */
       async function prepareMutation(
         op: Operation
       ): Promise<OperationResult | undefined> {
         const epoch = mutationQueue.epoch();
-        /** The queue did not take it: straight out, unless it may not go. */
-        const passQueue = (cause?: unknown): OperationResult | undefined => {
-          if (isOnlyQueued(op))
-            return unsentEnqueueResult(
-              op,
-              new MutationNotQueuedError({ cause })
-            );
-          enqueueForward(op);
-          return undefined;
-        };
         if (host.disabled) {
           if (!isOnlyQueued(op)) notifyOptimisticMutationEnqueued(op);
-          return passQueue();
+          return passQueue(op);
         }
         // Reconstructed startup retries already have a durable transaction.
         if (queueAttemptOf(op)) {
@@ -1435,7 +1436,7 @@ export function normalizedCacheExchange(
           // an engine. Send it as a disabled cache would.
           if (isOwnerLockUnavailableError(error)) {
             enqueueTelemetry.failed('owner-lock');
-            return passQueue(error);
+            return passQueue(op, error);
           }
           // A cached bin/page may disappear between inspect and enqueue. Do
           // not expose a partial relation move: retain entity optimism and
@@ -1443,7 +1444,7 @@ export function normalizedCacheExchange(
           if (args.linkPatches.length === 0) {
             enqueueTelemetry.failed('rejected');
             options.onCacheError?.(error, op);
-            return passQueue(error);
+            return passQueue(op, error);
           }
           linkPatchesDegraded = true;
           // Deliberately loud: this fallback is durable but invisible until
@@ -1503,7 +1504,7 @@ export function normalizedCacheExchange(
               return unsentEnqueueResult(op, fallbackError);
             }
             enqueueTelemetry.failed('rejected');
-            return passQueue(fallbackError);
+            return passQueue(op, fallbackError);
           }
         }
         if (!mutationQueue.isCurrent(epoch)) {
