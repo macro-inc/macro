@@ -1,8 +1,7 @@
 # agent_session
 
-The agent session entity every harness consumer talks to: lifecycle, control,
-sharing, the session log and queue, naming, archiving. Runtimes live in
-`agent_harness`/`agent_inmem`, the log fold in `crates/ai/folds/agent_fold`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md), [`cli`](cli/AGENTS.md).
+Agent sessions: lifecycle, controls, sharing, log/queue, naming, archiving.
+Runtimes: `agent_harness`/`agent_inmem`; log fold: `crates/ai/folds/agent_fold`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md), [`cli`](cli/AGENTS.md).
 
 ## Gotchas
 
@@ -41,7 +40,7 @@ sharing, the session log and queue, naming, archiving. Runtimes live in
 - Persist `AcpReady` through the fenced log before opening or restoring on an
   already-initialized shared runtime.
 - Session activity hides whole property events without current definition access.
-- A merged CRM record's old-id rows check as its survivor (`visible_crm_history`).
+- Check merged CRM old-id rows as the survivor (`visible_crm_history`).
 - Activity summaries read only reader-visible labels;
   `disable-agent-activity-summary` is the kill switch.
 
