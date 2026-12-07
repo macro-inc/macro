@@ -8,7 +8,7 @@ use rustls::client::verify_server_cert_signed_by_trust_anchor;
 use rustls::pki_types::pem::PemObject as _;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, UnixTime};
 use rustls::server::{ParsedCertificate, WebPkiClientVerifier};
-use rustls::{RootCertStore, crypto::CertifiedKey};
+use rustls::{RootCertStore, sign::CertifiedKey};
 use x509_parser::extensions::GeneralName;
 
 use crate::ServicesConfig;
