@@ -1,5 +1,6 @@
 import { SearchBar } from '@app/components/view-shell';
 import { toast } from '@core/component/Toast/Toast';
+import { connectFailureMessage } from '@core/connectors/connect-failure';
 import {
   clearPendingConnectApp,
   pendingConnectApp,
@@ -136,7 +137,12 @@ function ConnectionsContent(props: IntegrationsViewProps) {
       }
       await connectConnector({ key });
     } catch {
-      toast.failure(`Failed to connect ${appSlug}`);
+      toast.failure(
+        connectFailureMessage(
+          appConnectorKey(appSlug),
+          `Failed to connect ${appSlug}`
+        )
+      );
     }
   }
   const slackConnected = () =>

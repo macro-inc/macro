@@ -23,7 +23,8 @@ pub(super) async fn create_project<B: BotFacts>(
             "parentId" AS parent_id,
             "createdAt"::timestamptz AS created_at,
             "updatedAt"::timestamptz AS updated_at,
-            "deletedAt"::timestamptz AS deleted_at
+            "deletedAt"::timestamptz AS deleted_at,
+            initiative_id
         "#,
         args.name,
         args.owner.principal_id(),
@@ -40,6 +41,7 @@ pub(super) async fn create_project<B: BotFacts>(
         row.created_at,
         row.updated_at,
         row.deleted_at,
+        row.initiative_id,
     )?;
 
     share::create_project_share_permission(transaction, &project.id, &args.share_permission)

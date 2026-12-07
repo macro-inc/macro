@@ -409,7 +409,7 @@ export function createPaneNavigation(options: {
     const forgetRemoved = (result: NavigationResult) => {
       if (!isCommitted(result)) return false;
 
-      url.forget(removedIds);
+      url.forget(removedIds, predicate);
 
       return true;
     };

@@ -33,6 +33,8 @@ bookkeeping (no seat counts, no subscription backfill, no paying check). */
   name: string;
   /** The team owner. */
   owner_id: string;
+  /** Whether tasks owned by this team cannot complete while blocked. */
+  prevent_completing_blocked_tasks: boolean;
   /** The team slug. */
   slug: string;
 }

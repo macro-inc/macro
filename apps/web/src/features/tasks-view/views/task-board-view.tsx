@@ -65,6 +65,7 @@ export function TaskBoardView(props: {
     setState,
     calendar,
     filterByAssignee,
+    filterByProject,
   } = useTasksView();
   const grouping = () => toTaskBoardGrouping(state.groupBy);
   const scope = () =>
@@ -176,14 +177,16 @@ export function TaskBoardView(props: {
               <TaskBoardProperty
                 property={property()}
                 taskId={task().id}
+                blocked={id === SYSTEM_PROPERTY_IDS.STATUS && task().isBlocked}
                 canEdit={
                   !readOnly() && props.data.canEditProperty(task().id, id)
                 }
                 iconOnly={iconOnly}
-                onFilterByUser={
-                  id === SYSTEM_PROPERTY_IDS.ASSIGNEES
-                    ? filterByAssignee
-                    : undefined
+                onFilterByEntity={
+                  {
+                    [SYSTEM_PROPERTY_IDS.ASSIGNEES]: filterByAssignee,
+                    [SYSTEM_PROPERTY_IDS.PROJECT]: filterByProject,
+                  }[id]
                 }
                 dueDateUrgency={
                   id === SYSTEM_PROPERTY_IDS.DUE_DATE
@@ -225,9 +228,6 @@ export function TaskBoardView(props: {
   ) => (
     <>
       <TaskBoard.CardHeader>
-        <div data-kanban-no-drag class="flex shrink-0 items-center">
-          {renderProperty(task, readOnly, SYSTEM_PROPERTY_IDS.STATUS, true)}
-        </div>
         <button
           type="button"
           class="min-w-0 break-words text-left text-sm font-medium leading-6 text-ink hover:underline"
@@ -242,11 +242,11 @@ export function TaskBoardView(props: {
           {task().name || 'Untitled task'}
         </button>
         <TaskTimerCount taskId={task().id} />
-        <div data-kanban-no-drag class="flex shrink-0 items-center">
-          {renderProperty(task, readOnly, SYSTEM_PROPERTY_IDS.ASSIGNEES, true)}
-        </div>
       </TaskBoard.CardHeader>
       <TaskBoard.CardFields>
+        <div data-kanban-no-drag class="flex shrink-0 items-center">
+          {renderProperty(task, readOnly, SYSTEM_PROPERTY_IDS.STATUS, true)}
+        </div>
         <div data-kanban-no-drag class="contents">
           <For each={cardPropertyIds()}>
             {(id) => {
@@ -256,6 +256,9 @@ export function TaskBoardView(props: {
               return renderProperty(task, readOnly, id, iconOnly, includeEmpty);
             }}
           </For>
+        </div>
+        <div data-kanban-no-drag class="ms-auto flex shrink-0 items-center">
+          {renderProperty(task, readOnly, SYSTEM_PROPERTY_IDS.ASSIGNEES, true)}
         </div>
       </TaskBoard.CardFields>
     </>

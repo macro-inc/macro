@@ -7,6 +7,7 @@ import { parse } from 'graphql';
 import { err, ok } from 'neverthrow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { make, pipe, toPromise } from 'wonka';
+import type { ChannelListNotificationFieldsFragment } from './graphql/generated/graphql';
 
 const mocks = vi.hoisted(() => {
   let enabled = true;
@@ -122,6 +123,7 @@ const mocks = vi.hoisted(() => {
     },
     queueDepth: () => queuedMutationCount,
     recordSubscriptionDisposal: () => cleanupOrder.push('subscriptions'),
+    recordSubscriptionsOptions: vi.fn((_options: unknown) => ({})),
     cleanupOrder: () => [...cleanupOrder],
     failInitialization: (
       error = new Error('injected initialization failure')
@@ -368,7 +370,8 @@ vi.mock('./graphql-soup-websocket', () => ({
     pong: vi.fn(),
     closed: vi.fn(),
   }),
-  createGraphqlSoupSubscriptionsLifecycle: () => ({
+  createGraphqlSoupSubscriptionsLifecycle: (options: unknown) => ({
+    ...mocks.recordSubscriptionsOptions(options),
     replace: mocks.replaceSubscriptions,
     connected: mocks.subscriptionsConnected,
     socketConnected: mocks.socketConnected,
@@ -425,6 +428,175 @@ vi.mock('@urql/core', async (importOriginal) => ({
     };
   },
 }));
+
+describe('channel list notifications', () => {
+  const notification = (
+    metadata: ChannelListNotificationFieldsFragment['metadata']
+  ): ChannelListNotificationFieldsFragment => ({
+    __typename: 'GraphqlNotification',
+    id: 'notification',
+    eventType: 'channel_message_send',
+    entityId: 'channel',
+    entityType: 'CHANNEL',
+    targetEntityType: 'CHANNEL',
+    state: 'UNSEEN',
+    sent: true,
+    senderId: 'sender',
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+    viewedAt: null,
+    metadata,
+  });
+
+  it('maps unread sends without inventing missing presentation content', async () => {
+    const { mapGraphqlNotification } = await import(
+      '@queries/notification/graphql/map-notification'
+    );
+    const mapped = mapGraphqlNotification(
+      notification({
+        __typename: 'GraphqlChannelMessageSendMetadata',
+        channelMessageSendSender: 'sender',
+        channelMessageSendMessageId: 'message',
+        channelMessageSendChannelType: 'PRIVATE',
+      })
+    );
+    expect(mapped).toMatchObject({
+      id: 'notification',
+      entity_id: 'channel',
+      entity_type: 'channel',
+      state: 'unseen',
+      sender_id: 'sender',
+      notification_metadata: {
+        tag: 'channel_message_send',
+        content: {
+          messageId: 'message',
+          channelType: 'private',
+          sender: 'sender',
+        },
+      },
+    });
+    expect(mapped.notification_metadata.content).not.toHaveProperty(
+      'messageContent',
+      ''
+    );
+    expect(mapped.notification_metadata.content).toHaveProperty(
+      'messageContent',
+      undefined
+    );
+    expect(
+      mapGraphqlNotification({
+        ...notification({
+          __typename: 'GraphqlChannelMessageSendMetadata',
+          channelMessageSendSender: 'sender',
+          channelMessageSendMessageId: 'message',
+          channelMessageSendChannelType: 'PRIVATE',
+        }),
+        state: 'SEEN',
+        viewedAt: '2026-01-02T00:00:00Z',
+      })
+    ).toMatchObject({ state: 'seen', viewed_at: '2026-01-02T00:00:00Z' });
+  });
+
+  it('spells a direct message the way notification checks read it', async () => {
+    const { mapGraphqlNotification } = await import(
+      '@queries/notification/graphql/map-notification'
+    );
+    const mapped = mapGraphqlNotification(
+      notification({
+        __typename: 'GraphqlChannelMessageReactionMetadata',
+        channelMessageReactionMessageId: 'message',
+        channelMessageReactionThreadId: null,
+        channelMessageReactionMessageContent: 'Ship it',
+        channelMessageReactionEmoji: '❤️',
+        channelMessageReactionChannelType: 'DIRECT_MESSAGE',
+        channelMessageReactionChannelName: 'Ada',
+        channelMessageReactionSenderProfilePictureUrl: null,
+      })
+    );
+    expect(mapped.notification_metadata).toMatchObject({
+      tag: 'channel_message_reaction',
+      content: { channelType: 'directMessage' },
+    });
+  });
+
+  it('reads a channel kind it does not know as a named channel', async () => {
+    const { mapGraphqlNotification } = await import(
+      '@queries/notification/graphql/map-notification'
+    );
+    const mapped = mapGraphqlNotification(
+      notification({
+        __typename: 'GraphqlChannelMessageSendMetadata',
+        channelMessageSendSender: 'sender',
+        channelMessageSendMessageId: 'message',
+        channelMessageSendChannelType: 'FUTURE_KIND' as never,
+      })
+    );
+    expect(mapped.notification_metadata).toMatchObject({
+      tag: 'channel_message_send',
+      content: { channelType: 'public' },
+    });
+  });
+
+  it('preserves mention and reply thread membership and message targets', async () => {
+    const { mapGraphqlNotification } = await import(
+      '@queries/notification/graphql/map-notification'
+    );
+    const { scopeChannelNotificationsForEntity } = await import(
+      '../../../features/soup/entity-notifications'
+    );
+    const mapped = [
+      notification({
+        __typename: 'GraphqlChannelMessageSendMetadata',
+        channelMessageSendSender: 'sender',
+        channelMessageSendMessageId: 'top-level',
+        channelMessageSendChannelType: 'PRIVATE',
+      }),
+      {
+        ...notification({
+          __typename: 'GraphqlChannelMentionMetadata',
+          channelMentionMessageId: 'mention',
+          channelMentionThreadId: 'thread',
+          channelMentionMessageContent: 'Mention',
+          channelMentionChannelType: 'PRIVATE',
+        }),
+        id: 'mention-notification',
+        eventType: 'channel_mention',
+      },
+      {
+        ...notification({
+          __typename: 'GraphqlChannelReplyMetadata',
+          channelReplyMessageId: 'reply',
+          channelReplyThreadId: 'thread',
+          channelReplyMessageContent: 'Reply',
+          channelReplyChannelType: 'PRIVATE',
+          channelReplyUserId: 'sender',
+          channelReplyThreadParentSenderId: 'parent-sender',
+        }),
+        id: 'reply-notification',
+        eventType: 'channel_message_reply',
+      },
+    ].map(mapGraphqlNotification);
+    expect(
+      scopeChannelNotificationsForEntity({ type: 'channel' }, mapped).map(
+        (n) => n.id
+      )
+    ).toEqual(['notification']);
+    expect(
+      scopeChannelNotificationsForEntity(
+        { type: 'channel_thread', messageId: 'thread' },
+        mapped
+      ).map((n) => n.id)
+    ).toEqual(['mention-notification', 'reply-notification']);
+    expect(mapped[1].notification_metadata).toMatchObject({
+      tag: 'channel_mention',
+      content: { messageId: 'mention', threadId: 'thread' },
+    });
+    expect(mapped[2].notification_metadata).toMatchObject({
+      tag: 'channel_message_reply',
+      content: { messageId: 'reply', threadId: 'thread' },
+    });
+  });
+});
 
 describe('GraphQL Soup browser cache session gate', () => {
   beforeEach(() => {
@@ -686,6 +858,113 @@ describe('GraphQL Soup browser cache session gate', () => {
       expect(recover?.(error)).toBeUndefined();
     expect(mocks.createWorkerCacheHost).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    [false, 'Unknown field "setTaskProperty" on type "MutationRoot".', 200],
+    [true, 'Cannot query field "setTaskProperty" on type "MutationRoot".', 400],
+  ] as const)(
+    'replays legacy Status at the shared transport boundary (native=%s)',
+    async (native, message, status) => {
+      mocks.tauri = native;
+      mocks.platformFetch
+        .mockResolvedValueOnce(
+          Response.json({ errors: [{ message }] }, { status })
+        )
+        .mockResolvedValueOnce(
+          Response.json({
+            data: { setEntityProperty: { id: 'status-assignment' } },
+          })
+        );
+      const soup = await import('./graphql-soup');
+      const input = {
+        entityType: 'DOCUMENT',
+        entityId: 'task',
+        propertyDefinitionId: '00000001-0000-0000-0000-000000000002',
+        value: { selectOption: 'completed' },
+      };
+      const response = await soup.dssGraphqlFetch('http://dss.test/graphql', {
+        method: 'POST',
+        body: JSON.stringify({
+          operationName: 'SetTaskProperty',
+          query:
+            'mutation SetTaskProperty($input: SetEntityPropertyInput!) { setTaskProperty(input: $input) { property { id } effectsComplete } }',
+          variables: { input },
+        }),
+      });
+      expect(await response.json()).toEqual({
+        data: {
+          setTaskProperty: {
+            property: { id: 'status-assignment' },
+            tasks: [],
+            effectsComplete: false,
+          },
+        },
+      });
+      expect(mocks.platformFetch).toHaveBeenCalledTimes(2);
+      const body = mocks.platformFetch.mock.calls[1]?.[1]?.body;
+      if (typeof body !== 'string') throw new Error('missing legacy request');
+      expect(JSON.parse(body)).toMatchObject({
+        operationName: 'SetEntityProperty',
+        variables: { input },
+      });
+    }
+  );
+
+  it.each([
+    [
+      'dependency',
+      '00000001-0000-0000-0000-000000000007',
+      200,
+      { message: 'Unknown field "setTaskProperty" on type "MutationRoot".' },
+    ],
+    [
+      'runtime',
+      '00000001-0000-0000-0000-000000000002',
+      200,
+      {
+        message: 'Unknown field "setTaskProperty" on type "MutationRoot".',
+        path: ['setTaskProperty'],
+      },
+    ],
+    [
+      'policy',
+      '00000001-0000-0000-0000-000000000002',
+      200,
+      { message: 'Task is blocked', extensions: { code: 'TASK_BLOCKED' } },
+    ],
+    [
+      'server',
+      '00000001-0000-0000-0000-000000000002',
+      500,
+      { message: 'Unknown field "setTaskProperty" on type "MutationRoot".' },
+    ],
+  ] as const)(
+    'does not replay a %s failure through legacy Status',
+    async (_kind, propertyDefinitionId, status, error) => {
+      mocks.platformFetch.mockResolvedValueOnce(
+        Response.json({ errors: [error] }, { status })
+      );
+      const soup = await import('./graphql-soup');
+      const response = await soup.dssGraphqlFetch('http://dss.test/graphql', {
+        method: 'POST',
+        body: JSON.stringify({
+          operationName: 'SetTaskProperty',
+          query:
+            'mutation SetTaskProperty($input: SetEntityPropertyInput!) { setTaskProperty(input: $input) { property { id } } }',
+          variables: {
+            input: {
+              entityType: 'DOCUMENT',
+              entityId: 'task',
+              propertyDefinitionId,
+              value: { selectOption: 'completed' },
+            },
+          },
+        }),
+      });
+      expect(await response.json()).toEqual({ errors: [error] });
+      expect(mocks.platformFetch).toHaveBeenCalledOnce();
+    }
+  );
 
   it('passes caller cancellation through auth refresh and retries a live session', async () => {
     const controller = new AbortController();
@@ -1984,6 +2263,20 @@ describe('GraphQL Soup browser cache session gate', () => {
       expect(refetch).toHaveBeenCalledTimes(2);
       window.dispatchEvent(new Event('online'));
       expect(refetch).toHaveBeenCalledTimes(2);
+
+      // A socket break the subscriptions caught up on reads the same way.
+      const lifecycleOptions = mocks.recordSubscriptionsOptions.mock.calls.at(
+        -1
+      )?.[0] as { onUpdatesMissed?: () => void } | undefined;
+      lifecycleOptions?.onUpdatesMissed?.();
+      expect(refetch).toHaveBeenCalledTimes(3);
+      // Offline it reads nothing, then or later: the next reconnect asks.
+      const offline = vi.spyOn(navigator, 'onLine', 'get');
+      offline.mockReturnValue(false);
+      lifecycleOptions?.onUpdatesMissed?.();
+      offline.mockRestore();
+      window.dispatchEvent(new Event('online'));
+      expect(refetch).toHaveBeenCalledTimes(3);
       unbind?.();
     } finally {
       pause(false);

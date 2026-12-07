@@ -74,7 +74,7 @@ dev and production have dropped that value and their `COMPUTERS_INCUS_*` keys
    - Stop/start, hibernate/wake, delete; data on `/home`, nix profile and
      docker images survive stop/start and hibernate/wake.
    - Two purchases get distinct identities and each claims only its own
-     pairing.
+     credential (a person's pairing, an agent's guest claim).
    - The host's spans and metrics reach Datadog under the host's name (see
      **Monitoring**).
 5. **Turn on the agents worker**: set `COMPUTERS_AGENT_EFFECTS=true` in

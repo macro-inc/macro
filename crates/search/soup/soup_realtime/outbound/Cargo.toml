@@ -8,6 +8,8 @@ version = "0.1.0"
 macro_user_id = { workspace = true }
 entity_kind = { workspace = true }
 rootcause = { workspace = true }
+properties_core = { workspace = true, default-features = false }
+uuid = { workspace = true }
 soup_realtime_core = { workspace = true }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
