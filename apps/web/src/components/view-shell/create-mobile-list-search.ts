@@ -1,13 +1,13 @@
 import { type Accessor, createEffect, createSignal, on } from 'solid-js';
 
 /**
- * Whether Email's phone search page is open. Closing it ends its search, so
+ * Whether the mobile list search is open. Closing it ends its search, so
  * no query stays applied to the list without a field to clear it. Back and
  * Escape close it too, but keep what was typed for the next opening, which
  * shows it again selected.
  */
-export function createEmailMobileSearch(options: {
-  /** The flag is on and the current tab can be searched. */
+export function createMobileListSearch(options: {
+  /** The current view supports search. */
   available: Accessor<boolean>;
   search: Accessor<string>;
   setSearch: (search: string) => void;

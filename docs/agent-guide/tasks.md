@@ -41,8 +41,8 @@ Shift/Only selects just one option and stays open. Escape dismisses the menu.
 Assignee uses the team/agent roster, then the outsiders you assigned on this
 device, and retains selected outsiders. Created by
 loads bounded personal windows only while its submenu or mobile accordion is
-open; search starts a new list and scrolling loads further pages, without losing selections. Me
-is a semantic viewer choice, distinct from the named fixed self option.
+open; search starts a new list and scrolling loads further pages, without losing selections. Assignee shows one Me row for the viewer and recognizes existing fixed-self selections
+without rewriting them; Created by retains separate semantic and fixed-self options.
 Unavailable selected IDs remain selected, and Only changes its own group without
 clearing other restrictions.
 With Projects enabled, Project offers accessible task projects (not Drive folders),
@@ -792,7 +792,7 @@ With `enableEntityAppearance` enabled, owners can choose **Change icon** in a sa
 
 - Desktop **Save view** and draft **Cancel** are separate standalone buttons with a gap, not segments of a button group.
 - When filters, due date, layout, grouping, or sort differ from the built-in tab defaults, the filled **Save view** button appears immediately left of Filters on desktop and in an edge-to-edge mobile banner above the filter drawer footer. The borderless banner overlays content on a drawer-colored backing and has a leading bookmark icon on its button. Base settings and search alone do not show the banner. It captures current filters, relative due-date presets or custom calendar bounds, layout, grouping, and ordered sort directions, but excludes text search and scroll state. My Tasks adds **Me** to Assignee; Created by me adds it to Created by. Additional people in the same filter use OR matching.
-- Saved views use the normal Assignee and Created by filters, not a separate Scope control. **Me** stays relative; its tooltip says “Matches whoever opens this saved view.” A named person stays fixed. Removing Me removes that restriction.
+- Saved views use the normal Assignee and Created by filters, not a separate Scope control. **Me** is relative for new selections; its tooltip says “Matches whoever opens this saved view.” An existing fixed-self Assignee filter also appears as the single **Me** row, without the relative tooltip, and keeps its stored identity. Other named people stay fixed. Removing Me clears both self aliases.
 - Temporary filter, due-date, layout, grouping, or sort edits show a filled **Save changes** button and **Reset**. Opening or resetting a saved view restores all five, including due-date grouping and property sorts. Older definitions without a due-date filter remain unrestricted. Mobile still displays a list without replacing the stored desktop layout. On desktop, right-click a sidebar view or use its hover/focus **…** button for **Edit**, **Duplicate**, **Copy link**, and confirmed **Delete**. On touch, long-press the saved-view row to open these options in a sheet without selecting the view. On desktop, the selected view's topbar shows its saved icon and color before its name and an unframed ghost overflow button immediately after it. On touch, the sidebar sheet's rows carry those menus; creation and draft cancellation appear in the filter drawer's overlay banner above the footer; Save changes and Reset sit on the footer's right, opposite Clear all, not below the tabs. Non-owners cannot rename, share, overwrite, or delete a shared view.
 - **Edit** opens the shared create/edit dialog with the saved name and team-sharing checkbox prefilled, without saving temporary filter, layout, grouping, or sort changes. Edit and delete dialog titles identify the saved view by name and wrap long names. Both create and edit modes use a 600px-wide dialog that stays within narrow viewports. **Duplicate** opens a private copy with a prefilled “(copy)” name and the original icon and color; duplicating the selected view includes its temporary settings. If the original has unsupported or invalid settings, the dialog warns that the copy omits them and leaves the original unchanged. Edit and Delete leave the current selection unchanged; Duplicate immediately selects its new draft.
 - The optional **Share with team** checkbox shares only the view definition. Its adjacent info icon shows the explanation on hover; click, tap, or keyboard activation opens it without changing the checkbox. Each teammate still sees only permitted items. Both the owner and viewer must currently belong to that team; leaving disables access and rejoining restores it.
@@ -1941,8 +1941,8 @@ keeping each surface's existing search placeholder, styling, and selected-first
 ordering when opening the picker. You are listed once, also without a team, so
 an account with no team can assign itself (and see the item under **My tasks**
 or **My projects**). Unsearched, it lists you, then team members, then people
-outside the team, then agents with Macro first; the Tasks filter keeps the saved-view **Me** above you, and the
-other Assignee filters put **Unassigned** right after you. A search ranks names
+outside the team, then agents with Macro first. The Tasks Assignee filter shows
+one **Me** row; other Assignee filters put **Unassigned** right after you. A search ranks names
 as the @ menu does, lists an agent only when its name or handle holds the typed
 words (not just their letters scattered), and never above a person whose name
 matches as well. Team-member limits on the list never hide agents. The rule lives
