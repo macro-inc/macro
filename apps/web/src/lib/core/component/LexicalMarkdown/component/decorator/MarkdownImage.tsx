@@ -654,8 +654,9 @@ export function MarkdownImage(props: ImageDecoratorProps) {
         class={cn(
           'relative max-w-full my-4 in-[li]:mt-2 in-[li]:mb-1',
           // Room for the toolbar above the picture, so it doesn't cover the
-          // text before it. A list item keeps its image close to its text.
-          inDocumentEditor() && 'mt-12',
+          // text before it. A list item keeps its image close to its text,
+          // and a table cell keeps its row height.
+          inDocumentEditor() && 'mt-12 in-[td]:mt-4 in-[th]:mt-4',
           match(placement())
             .with('left', () => 'mr-auto')
             .with('center', () => 'mx-auto')
