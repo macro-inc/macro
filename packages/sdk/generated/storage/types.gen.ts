@@ -21228,8 +21228,9 @@ export type PresentationEditRequest = {
     /**
      * The version the operations were planned on (a structured read's
      * `version`). Given, the edit applies only while it is the latest
-     * version (409 otherwise, nothing saved); omitted, an edit raced by
-     * another save is applied again to the newer version.
+     * version: an older one answers 409 and a version that does not exist
+     * yet 400, nothing saved. Omitted, an edit raced by another save is
+     * applied again to the newer version.
      */
     expectedVersion?: number | null;
     /**
@@ -28556,6 +28557,20 @@ export type ThemeColor = {
 };
 
 /**
+ * One theme color.
+ */
+export type ThemeColorStructure = {
+    /**
+     * Slot name (`accent1`).
+     */
+    name: string;
+    /**
+     * `#RRGGBB`.
+     */
+    value: string;
+};
+
+/**
  * A theme's colors and fonts.
  */
 export type ThemeStructure = {
@@ -28566,7 +28581,7 @@ export type ThemeStructure = {
     /**
      * Color slots (`dk1`, `lt1`, `accent1`...) and their `#RRGGBB` values.
      */
-    colors: Array<ThemeColor>;
+    colors: Array<ThemeColorStructure>;
     /**
      * Heading typeface.
      */
@@ -38851,7 +38866,7 @@ export type ReadPresentationData = {
         /**
          * 1-based slide numbers to read; omit for the whole deck.
          */
-        slide?: Array<number>;
+        slide?: Array<SlideNumber>;
     };
     url: '/documents/{document_id}/presentation';
 };
@@ -38942,7 +38957,7 @@ export type EditPresentationData = {
 
 export type EditPresentationErrors = {
     /**
-     * Not a PowerPoint presentation, a batch outside 1 to 100 operations, or an operation the deck rejected; nothing was saved
+     * Not a PowerPoint presentation, a batch outside 1 to 100 operations, an operation the deck rejected, or an `expectedVersion` that does not exist yet; nothing was saved
      */
     400: ErrorResponse;
     /**
@@ -39124,7 +39139,7 @@ export type ReadPresentationStructureData = {
         /**
          * 1-based slide numbers to read; omit for the whole deck.
          */
-        slide?: Array<number>;
+        slide?: Array<SlideNumber>;
     };
     url: '/documents/{document_id}/presentation/structure';
 };

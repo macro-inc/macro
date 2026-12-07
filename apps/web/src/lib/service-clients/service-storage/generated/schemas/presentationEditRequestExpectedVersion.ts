@@ -8,7 +8,8 @@
 /**
  * The version the operations were planned on (a structured read's
 `version`). Given, the edit applies only while it is the latest
-version (409 otherwise, nothing saved); omitted, an edit raced by
-another save is applied again to the newer version.
+version: an older one answers 409 and a version that does not exist
+yet 400, nothing saved. Omitted, an edit raced by another save is
+applied again to the newer version.
  */
 export type PresentationEditRequestExpectedVersion = number | null;

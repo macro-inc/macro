@@ -18962,9 +18962,7 @@
             "schema": {
               "type": "array",
               "items": {
-                "type": "integer",
-                "format": "int32",
-                "minimum": 0
+                "$ref": "#/components/schemas/SlideNumber"
               }
             },
             "style": "form",
@@ -19131,7 +19129,7 @@
             }
           },
           "400": {
-            "description": "Not a PowerPoint presentation, a batch outside 1 to 100 operations, or an operation the deck rejected; nothing was saved",
+            "description": "Not a PowerPoint presentation, a batch outside 1 to 100 operations, an operation the deck rejected, or an `expectedVersion` that does not exist yet; nothing was saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -19416,9 +19414,7 @@
             "schema": {
               "type": "array",
               "items": {
-                "type": "integer",
-                "format": "int32",
-                "minimum": 0
+                "$ref": "#/components/schemas/SlideNumber"
               }
             },
             "style": "form",
@@ -69636,7 +69632,7 @@
           "expectedVersion": {
             "type": ["integer", "null"],
             "format": "int64",
-            "description": "The version the operations were planned on (a structured read's\n`version`). Given, the edit applies only while it is the latest\nversion (409 otherwise, nothing saved); omitted, an edit raced by\nanother save is applied again to the newer version."
+            "description": "The version the operations were planned on (a structured read's\n`version`). Given, the edit applies only while it is the latest\nversion: an older one answers 409 and a version that does not exist\nyet 400, nothing saved. Omitted, an edit raced by another save is\napplied again to the newer version."
           },
           "operations": {
             "type": "array",
@@ -80964,6 +80960,21 @@
         },
         "additionalProperties": false
       },
+      "ThemeColorStructure": {
+        "type": "object",
+        "description": "One theme color.",
+        "required": ["name", "value"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Slot name (`accent1`)."
+          },
+          "value": {
+            "type": "string",
+            "description": "`#RRGGBB`."
+          }
+        }
+      },
       "ThemeStructure": {
         "type": "object",
         "description": "A theme's colors and fonts.",
@@ -80976,7 +80987,7 @@
           "colors": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ThemeColor"
+              "$ref": "#/components/schemas/ThemeColorStructure"
             },
             "description": "Color slots (`dk1`, `lt1`, `accent1`...) and their `#RRGGBB` values."
           },
