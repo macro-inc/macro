@@ -6,28 +6,48 @@ import {
   type TextNode,
 } from 'lexical';
 
-let activeExport: {
-  selection: BaseSelection;
+type MarkdownExportScope = {
+  external: boolean;
+  selection: BaseSelection | null;
   selectedKeys?: Set<string>;
-} | null = null;
+};
+
+let activeExport: MarkdownExportScope | null = null;
+
+export function getMarkdownExportScope(): MarkdownExportScope | null {
+  return activeExport;
+}
+
+export function withMarkdownExportScope<T>(
+  selection: BaseSelection | null,
+  run: () => T,
+  external = false
+): T {
+  const previous = activeExport;
+  activeExport = { external, selection };
+  try {
+    return run();
+  } finally {
+    activeExport = previous;
+  }
+}
 
 /** Supplies the selection to text exporters, whose callbacks only receive the node. */
 export function withExportSelection(
   transformers: Transformer[],
-  preserve: Transformer
+  preserve: Transformer,
+  external = false
 ): Transformer[] {
   function withSelection<T>(
     selection: BaseSelection | null | undefined,
     run: () => T
   ) {
-    if ((activeExport?.selection ?? null) === (selection ?? null)) return run();
-    const previous = activeExport;
-    activeExport = selection ? { selection } : null;
-    try {
+    if (
+      activeExport?.selection === (selection ?? null) &&
+      activeExport.external === external
+    )
       return run();
-    } finally {
-      activeExport = previous;
-    }
+    return withMarkdownExportScope(selection ?? null, run, external);
   }
 
   const fallback: ElementTransformer = {
@@ -69,7 +89,7 @@ export function withExportSelection(
 
 export function $readExportText(node: TextNode): string {
   const text = node.getTextContent();
-  if (!activeExport) return text;
+  if (!activeExport?.selection) return text;
   const { selection } = activeExport;
   activeExport.selectedKeys ??= new Set(
     selection.getNodes().map((selected) => selected.getKey())

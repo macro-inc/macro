@@ -183,7 +183,8 @@ const externalTransformers: Transformer[] = [
 ];
 export const EXTERNAL_TRANSFORMERS = withExportSelection(
   externalTransformers,
-  PRESERVE_LINES
+  PRESERVE_LINES,
+  true
 );
 
 /**

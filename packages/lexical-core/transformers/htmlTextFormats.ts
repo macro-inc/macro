@@ -21,8 +21,10 @@ import {
   textColorStyleValue,
 } from '../textStyle';
 import {
+  $dropsCodeStyle,
   $isInlineCode,
-  $isStyledInlineCode,
+  $isolateStyledTextAtCodeBoundary,
+  codeFormatView,
   isEscaped,
   maskInlineCode,
 } from './inlineCode';
@@ -42,6 +44,34 @@ const HTML_TEXT_FORMATS: HtmlTextFormat[] = [
   { closeTag: '</sup>', format: 'superscript', openTag: '<sup>' },
   { closeTag: '</sub>', format: 'subscript', openTag: '<sub>' },
 ];
+
+const HTML_EMPHASIS: HtmlTextFormat[] = [
+  { closeTag: '</strong>', format: 'bold', openTag: '<strong>' },
+  { closeTag: '</em>', format: 'italic', openTag: '<em>' },
+  { closeTag: '</s>', format: 'strikethrough', openTag: '<s>' },
+];
+
+const ALTERNATE_EMPHASIS: HtmlTextFormat[] = [
+  { closeTag: '__', format: 'bold', openTag: '__' },
+  { closeTag: '_', format: 'italic', openTag: '_' },
+  { closeTag: '~~', format: 'strikethrough', openTag: '~~' },
+];
+
+function readWrappedEmphasis(node: TextNode, content: string): string {
+  const highlighted = content.startsWith('==') && content.endsWith('==');
+  let inner = highlighted ? content.slice(2, -2) : content;
+  let found = false;
+  for (const { format, openTag, closeTag } of HTML_EMPHASIS) {
+    if (!inner.startsWith(openTag) || !inner.endsWith(closeTag)) continue;
+    if (!node.hasFormat(format)) node.toggleFormat(format);
+    inner = inner.slice(openTag.length, -closeTag.length);
+    found = true;
+  }
+  if (!found) return content;
+  if (highlighted && !node.hasFormat('highlight'))
+    node.toggleFormat('highlight');
+  return inner;
+}
 
 const MARKDOWN_TEXT_TAGS = [
   ...new Set(
@@ -122,7 +152,11 @@ function createHtmlTextFormatImporter(
     importRegExp: regExp,
     regExp,
     replace: (textNode: TextNode, match: RegExpMatchArray) => {
-      textNode.setTextContent(match[1]);
+      textNode.setTextContent(
+        match[0].toLowerCase().startsWith('<mark data-highlight="true">')
+          ? readWrappedEmphasis(textNode, match[1])
+          : match[1]
+      );
       if (!textNode.hasFormat(format)) {
         textNode.toggleFormat(format);
       }
@@ -164,7 +198,7 @@ const COLOR_SPAN_IMPORTER: TextMatchTransformer = {
   importRegExp: COLOR_SPAN,
   regExp: COLOR_SPAN,
   replace: (node, [, attributes, content]) => {
-    node.setTextContent(content);
+    node.setTextContent(readWrappedEmphasis(node, content));
     applyStoredColors(node, attributes);
     return node;
   },
@@ -291,7 +325,13 @@ function getHtmlTags(node: TextNode, external: boolean) {
 function $hasStyledCodeOnLine(node: LexicalNode, previous: boolean): boolean {
   let sibling = previous ? node.getPreviousSibling() : node.getNextSibling();
   while (sibling && !$isLineBreakNode(sibling)) {
-    if ($isStyledInlineCode(sibling)) return true;
+    if (
+      $isTextNode(sibling) &&
+      $isInlineCode(sibling) &&
+      $dropsCodeStyle(sibling)
+    ) {
+      return true;
+    }
     sibling = previous
       ? sibling.getPreviousSibling()
       : sibling.getNextSibling();
@@ -304,7 +344,7 @@ function $hasStyledCodeAtBoundary(
   previous: boolean
 ): boolean {
   while (node && $isInlineCode(node)) {
-    if ($isStyledInlineCode(node)) return true;
+    if ($isTextNode(node) && $dropsCodeStyle(node)) return true;
     node = previous ? node.getPreviousSibling() : node.getNextSibling();
   }
   return false;
@@ -332,18 +372,77 @@ function textExportView(
   node: TextNode,
   content: string,
   previousIsCode: boolean,
-  nextIsCode: boolean
+  nextIsCode: boolean,
+  wrapHighlight: boolean,
+  isolate: boolean
 ): TextNode {
   return new Proxy(node, {
     get(target, key, receiver) {
-      if (key === 'getPreviousSibling' && previousIsCode) return () => null;
-      if (key === 'getNextSibling' && nextIsCode) return () => null;
+      if (key === 'hasFormat' && (wrapHighlight || isolate)) {
+        return (format: TextFormatType) =>
+          format !== 'highlight' &&
+          (!isolate || !HTML_EMPHASIS.some((tag) => tag.format === format)) &&
+          node.hasFormat(format);
+      }
+      if (key === 'getPreviousSibling') {
+        const previous = node.getPreviousSibling();
+        if (isolate || $isolateStyledTextAtCodeBoundary(previous))
+          return () => null;
+        if (previousIsCode) return () => codeFormatView(previous);
+      }
+      if (key === 'getNextSibling') {
+        const next = node.getNextSibling();
+        if (isolate || $isolateStyledTextAtCodeBoundary(next))
+          return () => null;
+        if (nextIsCode) return () => codeFormatView(next);
+      }
       // The selected text has already been sliced, before encoding entities.
       if (key === 'isSelected') return () => false;
       if (key === 'getTextContent') return () => content;
       return Reflect.get(target, key, receiver);
     },
   });
+}
+
+function protectTextPayload(
+  raw: string,
+  node: TextNode,
+  tags: HtmlTagPair[],
+  {
+    colored,
+    external,
+    highlighted,
+    styledCodeBoundary,
+  }: {
+    colored: boolean;
+    external: boolean;
+    highlighted: boolean;
+    styledCodeBoundary: boolean;
+  }
+): string {
+  let content = raw;
+  if (colored || highlighted || styledCodeBoundary) {
+    content = content.replace(ENTITY_AMPERSAND, '&#38;');
+  }
+  if (colored) {
+    // Protect literal tag names before adding the wrapper itself.
+    content = content.replace(
+      /<\/?(?:span|mark|strong|em|s)\b/gi,
+      (tag) => `&#60;${tag.slice(1)}`
+    );
+  }
+  if (colored || highlighted) {
+    content = content.replaceAll('==', '&#61;&#61;');
+    if (highlighted && !external && !colored && styledCodeBoundary) {
+      // An equals sign at the edge is indistinguishable from a == delimiter.
+      content = content.replace(/^=|=$/g, '&#61;');
+    }
+  }
+  if (styledCodeBoundary) {
+    content = protectCodeBoundary(content, node, tags);
+  }
+
+  return content;
 }
 
 function exportNativeText(
@@ -359,39 +458,62 @@ function exportNativeText(
   const previousIsCode = $isInlineCode(previous);
   const nextIsCode = $isInlineCode(next);
   const touchesCode = previousIsCode || nextIsCode;
-  if (tags.length === 0 && !highlighted && !touchesCode) return null;
+  const isolate = $isolateStyledTextAtCodeBoundary(node);
+  if (
+    tags.length === 0 &&
+    !highlighted &&
+    !touchesCode &&
+    !isolate &&
+    !$isolateStyledTextAtCodeBoundary(previous) &&
+    !$isolateStyledTextAtCodeBoundary(next)
+  )
+    return null;
 
   const styledCodeBoundary =
     $hasStyledCodeAtBoundary(previous, true) ||
-    $hasStyledCodeAtBoundary(next, false);
-  let content = $readExportText(node);
-  if (!content) return '';
-  if (colored || highlighted || styledCodeBoundary) {
-    content = content.replace(ENTITY_AMPERSAND, '&#38;');
-  }
-  if (colored) {
-    // Protect literal tag names before adding the wrapper itself.
-    content = content.replace(
-      /<\/?(?:span|mark)\b/gi,
-      (tag) => `&#60;${tag.slice(1)}`
+    $hasStyledCodeAtBoundary(next, false) ||
+    (touchesCode && (colored || highlighted)) ||
+    isolate;
+  const raw = $readExportText(node);
+  if (!raw) return '';
+  // When a highlight's payload is wrapped or starts with a character
+  // reference, split bold/italic delimiters can flank it differently than text.
+  // Keep native emphasis together and place the highlight inside it.
+  const wrapHighlight =
+    !external &&
+    touchesCode &&
+    highlighted &&
+    node.hasFormat('bold') &&
+    node.hasFormat('italic') &&
+    (colored || /^\s|\s$/.test(raw));
+  const content = protectTextPayload(raw, node, tags, {
+    colored,
+    external,
+    highlighted,
+    styledCodeBoundary,
+  });
+
+  const view = textExportView(
+    node,
+    content,
+    previousIsCode,
+    nextIsCode,
+    wrapHighlight || isolate,
+    isolate
+  );
+  const markdown = exportFormat(view, content);
+  if (isolate) {
+    const formats = colored ? HTML_EMPHASIS : ALTERNATE_EMPHASIS;
+    const emphasis = formats.filter(({ format }) => node.hasFormat(format));
+    const wrapped = wrapWithHtmlTags(markdown, emphasis);
+    return wrapWithHtmlTags(
+      !external && highlighted ? `==${wrapped}==` : wrapped,
+      tags
     );
   }
-  if (colored || highlighted) {
-    content = content.replaceAll('==', '&#61;&#61;');
-    if (highlighted && !external && !colored && styledCodeBoundary) {
-      // An equals sign at the edge is indistinguishable from a == delimiter.
-      content = content.replace(/^=|=$/g, '&#61;');
-    }
-  }
-  if (styledCodeBoundary) {
-    content = protectCodeBoundary(content, node, tags);
-  }
-
-  const view = textExportView(node, content, previousIsCode, nextIsCode);
-  const markdown = exportFormat(view, content);
   return wrapInsideMarkdownTags(
     markdown,
-    tags,
+    wrapHighlight ? [{ openTag: '==', closeTag: '==' }, ...tags] : tags,
     colored || highlighted || styledCodeBoundary
   );
 }

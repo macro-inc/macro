@@ -98,11 +98,15 @@ function readTextSpecs(editor: ReturnType<typeof createHeadlessEditor>) {
 function markdownSpecs(specs: TextSpec[], external = false): TextSpec[] {
   return specs.map((spec) =>
     spec.formats.includes('code')
-      ? { ...spec, formats: ['code'], style: '' }
+      ? { ...spec, formats: spec.formats.filter(isNativeCodeFormat), style: '' }
       : external
         ? { ...spec, style: '' }
         : spec
   );
+}
+
+function isNativeCodeFormat(format: TextFormatType): boolean {
+  return ['code', 'bold', 'italic', 'strikethrough'].includes(format);
 }
 
 function expectStyledRoundTrip(specs: TextSpec[]) {
@@ -450,7 +454,7 @@ describe('text color and highlight Markdown', () => {
     [['bold', 'italic'], ['bold', 'italic'], true],
     [['italic'], ['italic', 'strikethrough'], true],
   ] satisfies [TextFormatType[], TextFormatType[], boolean][])(
-    'drops %j on code while retaining the surrounding emphasis',
+    'preserves %j on code and the surrounding text',
     (emphasis, tailFormats, shared) => {
       expect.hasAssertions();
       const leading: TextSpec[] = shared
@@ -676,7 +680,7 @@ describe('text color and highlight Markdown', () => {
         for (const importer of [transformers, ALL_TRANSFORMERS]) {
           const restored = importMarkdown(markdown, importer);
           expect(readTextSpecs(restored), markdown).toEqual([
-            { formats: ['code'], text: 'code' },
+            { formats: ['bold', 'code'], text: 'code' },
             { formats: ['italic'], text: 'a*' },
             { formats: ['code'], text: payload },
             { formats: ['italic'], text: 'after' },
@@ -772,8 +776,10 @@ describe('text color and highlight Markdown', () => {
                             'italic',
                             'strikethrough',
                           ] as const
-                        ).filter((format) =>
-                          code ? format === 'code' : node.hasFormat(format)
+                        ).filter(
+                          (format) =>
+                            node.hasFormat(format) &&
+                            (!code || isNativeCodeFormat(format))
                         ),
                   style: code || external ? '' : node.getStyle(),
                   url: $isLinkNode(parent) ? parent.getURL() : undefined,
@@ -861,6 +867,154 @@ describe('text color and highlight Markdown', () => {
     }
     expectStyledRoundTrip(specs);
   });
+
+  it.each([
+    ['bold', '**'],
+    ['italic', '*'],
+    ['strikethrough', '~~'],
+  ] as const)(
+    'keeps the native %s delimiter across an inline-code boundary',
+    (format, tag) => {
+      for (const codeFirst of [false, true]) {
+        const plain: TextSpec = { formats: [format], text: 'plain' };
+        const code: TextSpec = { formats: ['code', format], text: 'code' };
+        const specs = codeFirst ? [code, plain] : [plain, code];
+        const markdown =
+          tag + (codeFirst ? '`code`plain' : 'plain`code`') + tag;
+        for (const transformers of [
+          INTERNAL_TRANSFORMERS,
+          EXTERNAL_TRANSFORMERS,
+          ALL_TRANSFORMERS,
+        ]) {
+          expect(
+            exportMarkdown(createEditorFromText(specs), transformers)
+          ).toBe(markdown);
+        }
+        expectStyledRoundTrip(specs);
+      }
+    }
+  );
+
+  it('drops code color, highlight and HTML-backed marks while preserving native emphasis', () => {
+    const specs: TextSpec[] = [
+      {
+        formats: ['bold', 'code', 'highlight', 'underline', 'subscript'],
+        style:
+          'color: var(--md-text-red);background-color: var(--md-highlight-blue);',
+        text: 'first',
+      },
+      { formats: [], text: ' and ' },
+      { formats: ['code', 'italic', 'superscript'], text: 'second' },
+    ];
+    const editor = createEditorFromText(specs);
+    for (const transformers of [
+      INTERNAL_TRANSFORMERS,
+      EXTERNAL_TRANSFORMERS,
+      ALL_TRANSFORMERS,
+    ]) {
+      expect(exportMarkdown(editor, transformers)).toBe(
+        '**`first`** and *`second`*'
+      );
+    }
+    expectStyledRoundTrip(specs);
+  });
+
+  it.each(['plain', ' plain', 'plain*', 'plain\\\\'])(
+    'keeps bold and italic on a colored highlight beside code (%j)',
+    (text) => {
+      const plain: TextSpec = {
+        formats: ['bold', 'italic', 'highlight'],
+        style:
+          'color: var(--md-text-red);background-color: var(--md-highlight-blue);',
+        text,
+      };
+      const code: TextSpec = { formats: ['bold', 'code'], text: 'code' };
+      expectStyledRoundTrip([plain, code]);
+      expectStyledRoundTrip([code, plain]);
+    }
+  );
+
+  it('keeps adjacent differently emphasized highlights separate from code', () => {
+    const specs: TextSpec[] = [
+      {
+        formats: ['bold', 'highlight'],
+        style: 'background-color: var(--md-highlight-blue);',
+        text: 'first',
+      },
+      {
+        formats: ['bold', 'italic', 'highlight'],
+        style: 'color: var(--md-text-red);',
+        text: ' second*',
+      },
+      { formats: ['bold', 'code'], text: '**' },
+    ];
+    expectStyledRoundTrip(specs);
+    expectStyledRoundTrip(specs.toReversed());
+    for (const order of [specs, specs.toReversed()]) {
+      const markdown = exportMarkdown(
+        createEditorFromText(order),
+        INTERNAL_TRANSFORMERS
+      );
+      expect(markdown).not.toContain('====');
+      expect(markdown).not.toContain('data-highlight="yellow"');
+    }
+  });
+
+  it.each([' plain', 'a&#61;b'])(
+    'round-trips a yellow highlight beside literal emphasis in code (%j)',
+    (text) => {
+      expectStyledRoundTrip([
+        { formats: ['code', 'italic'], text: '**' },
+        { formats: ['bold', 'highlight'], text },
+      ]);
+    }
+  );
+
+  it('preserves literal HTML emphasis tags inside color and highlight wrappers', () => {
+    const specs: TextSpec[] = [
+      {
+        formats: ['highlight'],
+        style:
+          'color: var(--md-text-red);background-color: var(--md-highlight-blue);',
+        text: '<strong><em><s>typed</s></em></strong>',
+      },
+    ];
+    expect(
+      exportMarkdown(createEditorFromText(specs), INTERNAL_TRANSFORMERS)
+    ).toContain('&#60;strong>');
+    expectStyledRoundTrip(specs);
+  });
+
+  it('keeps the native boundary between italic code and bold struck text', () => {
+    const specs: TextSpec[] = [
+      { formats: ['code', 'italic'], text: '**' },
+      { formats: ['bold', 'strikethrough'], text: 'plain' },
+    ];
+    expect(
+      exportMarkdown(createEditorFromText(specs), INTERNAL_TRANSFORMERS)
+    ).toBe('*`**`***~~plain~~**');
+    expectStyledRoundTrip(specs);
+  });
+
+  it.each([
+    ['bold', '**'],
+    ['italic', '*'],
+    ['strikethrough', '~~'],
+  ] as const)(
+    'ignores literal %s punctuation in code within a shared emphasis run',
+    (format, text) => {
+      const ordinary = (text: string): TextSpec => ({
+        formats: [format, 'highlight'],
+        style: 'background-color: var(--md-highlight-blue);',
+        text,
+      });
+      expectStyledRoundTrip([
+        ordinary('before'),
+        { formats: ['code', format, 'highlight'], text },
+        ordinary('after'),
+      ]);
+    }
+  );
 
   it.each(['x\\\\', 'x  '])(
     'keeps literal trailing characters before a line break (%j)',
@@ -950,7 +1104,7 @@ describe('text color and highlight Markdown', () => {
       const large = createEditorFromText(withLastNode(4000));
       exportMarkdown(small, INTERNAL_TRANSFORMERS);
       const exported = exportMarkdown(large, INTERNAL_TRANSFORMERS);
-      expect(exported.endsWith('`end`')).toBe(code);
+      expect(exported.endsWith('**`end`**')).toBe(code);
       expect(exported.replace(/<[^>]*>/g, '').match(/x/g)).toHaveLength(4000);
       const measure = (editor: ReturnType<typeof createHeadlessEditor>) => {
         return Math.min(

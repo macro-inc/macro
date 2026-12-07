@@ -40,6 +40,7 @@ import {
   E_INLINE_EQUATION_NODE,
   I_EQUATION_NODE,
 } from './katex';
+import { withMarkdownExportScope } from './markdownExportSelection';
 import {
   E_AGENT_SESSION_MENTION,
   E_BOOKING_LINK_MENTION,
@@ -230,9 +231,8 @@ export const I_TABLE_NODE: ElementTransformer = {
               header: HEADER_ATTR_BY_STATE[cell.__headerState],
               align: cell.getFormatType() || undefined,
             })}>`;
-            output += $convertToMarkdownString(
-              internalTransformersWithinTables,
-              cell
+            output += withMarkdownExportScope(null, () =>
+              $convertToMarkdownString(internalTransformersWithinTables, cell)
             ).replace(/\n/g, '\\n');
             output += `</${TAG_TABLE_CELL}>`;
           }
@@ -645,9 +645,14 @@ export const E_TABLE_NODE: ElementTransformer = {
         }
 
         if (mapCell.startRow === row && mapCell.startColumn === column) {
-          const cellContent = $convertToMarkdownString(
-            externalTransformersWithinTables,
-            mapCell.cell
+          const cellContent = withMarkdownExportScope(
+            null,
+            () =>
+              $convertToMarkdownString(
+                externalTransformersWithinTables,
+                mapCell.cell
+              ),
+            true
           )
             .replace(/\n/g, '\\n')
             .trim();

@@ -62,11 +62,15 @@ and drops colors. Every importer reads the attributed tag as a highlight.
 External import also recognizes bare `<mark>` as a highlight. Internal and
 combined import reserve the bare tag for comment marks.
 
-Inline code uses Markdown backtick delimiters. Export keeps the code text
-and drops text color, highlight (including yellow), bold, italic, strikethrough,
-underline, superscript, subscript, and other text styles on inline code.
-These formats remain in Lexical editor state. Bare HTML code tags remain
-document text in all importers.
+Inline code uses Markdown backtick delimiters and retains native bold, italic,
+and strikethrough. Export drops text color, yellow and named highlights,
+underline, superscript, subscript, and other styles without a native Markdown
+mark on code. These formats remain in Lexical editor state. Bare HTML code
+tags remain document text in all importers.
+
+When a color or highlight wrapper needs its own emphasis boundary beside
+inline code, the wrapper contains the ordinary text's emphasis. For example,
+an emphasized blue highlight can use `<span data-highlight="blue">==<em>text</em>==</span>`.
 
 Center and right alignment are stored on the first line of a paragraph or
 heading, as in `## Title <!-- md-align: right -->`. Alignment is read from the
