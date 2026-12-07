@@ -1,5 +1,11 @@
 import { $isClassedBlockNode } from '@macro-inc/lexical-core';
-import { $getRoot, type LexicalEditor } from 'lexical';
+import {
+  $createParagraphNode,
+  $createTextNode,
+  $getRoot,
+  type LexicalEditor,
+  type ParagraphNode,
+} from 'lexical';
 import { type Accessor, createEffect, createSignal, onCleanup } from 'solid-js';
 
 /** The text the user wrote, above the quoted thread a reply carries. */
@@ -29,4 +35,32 @@ export function createWrittenText(
     );
   });
   return text;
+}
+
+/** Replace the person's words while keeping the quoted thread intact. */
+export function replaceWrittenText(editor: LexicalEditor, text: string) {
+  editor.update(
+    () => {
+      const root = $getRoot();
+      const quote = root
+        .getChildren()
+        .find(
+          (node) =>
+            $isClassedBlockNode(node) && node.__classes.includes('macro_quote')
+        );
+      for (const node of root.getChildren()) {
+        if (node === quote) break;
+        node.remove();
+      }
+      let lastParagraph: ParagraphNode | undefined;
+      for (const line of text.split('\n')) {
+        const paragraph = $createParagraphNode().append($createTextNode(line));
+        if (quote) quote.insertBefore(paragraph);
+        else root.append(paragraph);
+        lastParagraph = paragraph;
+      }
+      lastParagraph?.selectEnd();
+    },
+    { discrete: true }
+  );
 }

@@ -12,7 +12,10 @@ metering; the email service reads the thread and saves the draft
 
 - `POST /email_reply/draft` (internal only, acting user = the inbox's owner)
   takes the thread's newest messages, oldest first, and the model the person
-  chose for this kind of draft (`model`, absent for the free model).
+  chose for this kind of draft (`model`, absent for the free model). Optional
+  `instruction` guides the reply; `current_draft` rewrites the composer’s latest
+  text. The email service returns rewrites without persisting them; the mounted
+  web composer applies and saves them in place. Older writers ignore these fields.
 - `ReplyWriterService::choose`: the chosen model while it is in the host's
   catalog and the person is on a paid plan, billed (`AiFeature::EmailDraftReply`,
   admitted before the call, 402 on a used-up allowance); otherwise the free

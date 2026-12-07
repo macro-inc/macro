@@ -1,7 +1,6 @@
 import '@app/index.css';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
-import { publishSessionTurn } from '@core/agent-session/session-turn';
 import { ChannelDirectoryProvider } from '@core/context/channels';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
 import { QuickAccessProvider } from '@core/context/quickAccess/QuickAccessProvider';
@@ -13,11 +12,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal, onMount, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { message } from '../../email-message/tests/messages';
+import { DraftReplyButton } from '../../email-thread/components/draft-reply-button';
 import { EmailThreadStateProvider } from '../../email-thread/context/email-thread-state-context';
+import type {
+  DraftReplyState,
+  EmailThreadDraftReply,
+} from '../../email-thread/context/email-thread-view-context';
 import { EmailThreadViewProvider } from '../../email-thread/context/email-thread-view-context';
 import { createEmailThreadState } from '../../email-thread/primitives/email-thread-state';
 import { createThreadContext, thread } from '../../email-thread/tests/fixtures';
 import { ThreadReplyInput } from '../../email-thread/views/thread-reply-input';
+import { DraftOriginBar } from '../../suggestions/components/draft-origin-bar';
 import type {
   EmailComposeContext,
   SaveEmailDraft,
@@ -65,6 +70,46 @@ const readServer = () =>
       resolve();
     }, 50)
   );
+
+const [ask, setAsk] = createSignal<DraftReplyState>({ phase: 'closed' });
+const [writing, setWriting] = createSignal(false);
+const [instruction, setInstruction] = createSignal('');
+const [currentText, setCurrentText] = createSignal('');
+let complete: (text: string | undefined) => void = () => {};
+const draftReply: EmailThreadDraftReply = {
+  available: () => true,
+  writing,
+  offline: () => false,
+  state: ask,
+  saved: () => [],
+  draft: () => setAsk({ phase: 'editing', instruction: '' }),
+  cancel: () => setAsk({ phase: 'closed' }),
+  submit: (text) => {
+    setInstruction(text);
+    setAsk({ phase: 'writing', instruction: text });
+    setWriting(true);
+    complete = (answer) => {
+      setWriting(false);
+      setAsk(
+        answer === undefined
+          ? { phase: 'error', instruction: text }
+          : { phase: 'closed' }
+      );
+    };
+  },
+  rewrite: (instruction, text) => {
+    setInstruction(instruction);
+    setCurrentText(text);
+    setWriting(true);
+    return new Promise((resolve) => {
+      complete = (answer) => {
+        setWriting(false);
+        resolve(answer);
+      };
+    });
+  },
+};
+const mobile = new URLSearchParams(location.search).has('mobile');
 
 const context: EmailComposeContext = {
   createRecipientSource: undefined,
@@ -130,8 +175,8 @@ const context: EmailComposeContext = {
     viewerLoading: () => false,
     onUpgrade: () => {},
     prepareSignatureLinks: () => {},
-    isTouch: () => false,
-    isMobile: () => false,
+    isTouch: () => mobile,
+    isMobile: () => mobile,
     scheduleEnabled: false,
   },
   editorFiles: {
@@ -164,9 +209,10 @@ function Thread() {
       value={{
         thread: threadContext,
         compose: context,
+        draftReply,
         rendering: {
           renderDraftOrigin: (_draftId, actions) => (
-            <button onClick={actions.onRewrite}>Rewrite</button>
+            <DraftOriginBar onRewrite={actions.onRewrite} />
           ),
         },
       }}
@@ -185,6 +231,11 @@ function Thread() {
           }}
         >
           <ThreadReplyInput
+            mobileCompose={
+              mobile
+                ? { onClose: () => {}, registerClose: () => {} }
+                : undefined
+            }
             replyingTo={() => parent}
             draft={state.drafts.getDraftForMessage(parent.db_id)}
           />
@@ -218,14 +269,20 @@ function Fixture() {
                       <button onClick={() => setServer(rewritten)}>
                         Rewrite on the server
                       </button>
-                      <button
-                        onClick={() => {
-                          publishSessionTurn('rewrite-session', 'running');
-                          publishSessionTurn('rewrite-session', 'idle');
-                        }}
-                      >
-                        Finish agent turn
+                      <button onClick={() => complete('Rewritten reply')}>
+                        Complete writing
                       </button>
+                      <button onClick={() => complete(undefined)}>
+                        Fail writing
+                      </button>
+                      <output data-testid="instruction">{instruction()}</output>
+                      <output data-testid="current-text">
+                        {currentText()}
+                      </output>
+                      <output data-testid="saved-id">
+                        {saved().at(-1)?.clientHandles?.draftId}
+                      </output>
+                      <DraftReplyButton draftReply={draftReply} />
                       <output data-testid="save-count">{saved().length}</output>
                       <output data-testid="saved-body">
                         {decodeBase64Utf8(
