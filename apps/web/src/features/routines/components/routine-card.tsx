@@ -173,7 +173,7 @@ export function RoutineCard(props: {
 }) {
   return (
     // Discover's card surface, so the two pages' cards match.
-    <RoutineSurface class="group/routine-card flex h-16 items-center gap-3 px-3.5">
+    <RoutineSurface class="group/routine-card flex h-20 items-center gap-3 px-3.5">
       <RoutineTile
         appearance={props.row.appearance}
         trigger={props.row.whenKind}
@@ -186,7 +186,7 @@ export function RoutineCard(props: {
         <button
           type="button"
           class={cn(
-            'min-w-0 truncate text-left text-sm font-medium leading-5 outline-none after:absolute after:inset-0 after:rounded-xl after:content-[""] not-touch:group-hover/routine-card:after:bg-hover group-data-expanded/routine-menu:after:bg-hover focus-visible:static focus-visible:after:ring-2 focus-visible:after:ring-edge-focus',
+            'line-clamp-2 min-w-0 wrap-break-word text-left text-sm font-medium leading-5 outline-none after:absolute after:inset-0 after:rounded-xl after:content-[""] not-touch:group-hover/routine-card:after:bg-hover group-data-expanded/routine-menu:after:bg-hover focus-visible:static focus-visible:after:ring-2 focus-visible:after:ring-edge-focus',
             props.row.enabled ? 'text-ink' : 'text-ink-muted'
           )}
           onClick={() => props.onOpen(props.row.id)}

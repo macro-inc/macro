@@ -17,6 +17,9 @@ type PropertyValuePillProps = Pick<
   showLabel?: boolean;
   class?: string;
   iconClass?: string;
+  valueIcon?: JSX.Element;
+  valueText?: string;
+  taskId?: string;
   variant?: ComponentProps<typeof Property.Pill>['variant'];
   size?: ComponentProps<typeof Property.Pill>['size'];
   hoverActions?: JSX.Element;
@@ -74,48 +77,75 @@ export function PropertyValuePill(props: PropertyValuePillProps) {
                 {property().displayName}:
               </span>
             </Show>
-            <span class="inline-flex min-w-0 items-center gap-1">
-              <Show when={hasValue(property())}>
-                <Switch
-                  fallback={
-                    <Property.Icon
-                      property={property()}
-                      class={cn('shrink-0', props.iconClass)}
-                    />
-                  }
-                >
-                  <Match when={isMultiUserEntity()}>
-                    <Property.UserStack property={property()} maxUsers={2} />
-                  </Match>
-                  <Match when={isUserEntity()}>
-                    <Property.Icon property={property()} />
-                  </Match>
-                </Switch>
-                <Show when={props.prefix}>
-                  {(prefix) => (
-                    <span class="shrink-0 text-ink-muted">{prefix()}</span>
-                  )}
-                </Show>
-              </Show>
-              <Property.Text
-                property={property()}
-                hideIcon={property().specificEntityType === 'INITIATIVE'}
-                resolveSingleEntity={
-                  props.showLabel ||
-                  property().specificEntityType === 'INITIATIVE'
-                }
-                class="min-w-0 max-w-60"
-                fallback={
-                  <Property.Empty
-                    propertyDefinitionId={property().propertyDefinitionId}
-                    label={
-                      props.prefix ?? props.emptyLabel ?? property().displayName
+            <Show
+              when={props.valueText}
+              fallback={
+                <span class="inline-flex min-w-0 items-center gap-1">
+                  <Show when={hasValue(property())}>
+                    <Switch
+                      fallback={
+                        <Show
+                          when={props.valueIcon}
+                          fallback={
+                            <Property.Icon
+                              property={property()}
+                              class={cn('shrink-0', props.iconClass)}
+                            />
+                          }
+                        >
+                          {(icon) => icon()}
+                        </Show>
+                      }
+                    >
+                      <Match when={isMultiUserEntity()}>
+                        <Property.UserStack
+                          property={property()}
+                          maxUsers={2}
+                        />
+                      </Match>
+                      <Match when={isUserEntity()}>
+                        <Property.Icon property={property()} />
+                      </Match>
+                    </Switch>
+                    <Show when={props.prefix}>
+                      {(prefix) => (
+                        <span class="shrink-0 text-ink-muted">{prefix()}</span>
+                      )}
+                    </Show>
+                  </Show>
+                  <Property.Text
+                    property={property()}
+                    hideIcon={property().specificEntityType === 'INITIATIVE'}
+                    resolveSingleEntity={
+                      props.showLabel ||
+                      property().specificEntityType === 'INITIATIVE'
                     }
-                    iconClass={props.iconClass}
+                    class="min-w-0 max-w-60"
+                    fallback={
+                      <Property.Empty
+                        propertyDefinitionId={property().propertyDefinitionId}
+                        label={
+                          props.prefix ??
+                          props.emptyLabel ??
+                          property().displayName
+                        }
+                        iconClass={props.iconClass}
+                      />
+                    }
                   />
-                }
-              />
-            </span>
+                </span>
+              }
+            >
+              {(text) => (
+                <span class="inline-flex min-w-0 items-center gap-1">
+                  <Property.Icon
+                    property={property()}
+                    class={cn('shrink-0', props.iconClass)}
+                  />
+                  <span class="min-w-0 max-w-60 truncate">{text()}</span>
+                </span>
+              )}
+            </Show>
             <Property.Caret />
           </Property.Pill>
         );
@@ -126,6 +156,7 @@ export function PropertyValuePill(props: PropertyValuePillProps) {
               property={property()}
               actions={props.hoverActions}
               trailingAction={props.hoverTrailingAction}
+              valueText={props.valueText}
             >
               <Switch fallback={pill()}>
                 <Match
@@ -169,6 +200,7 @@ export function PropertyValuePill(props: PropertyValuePillProps) {
             <Dynamic
               component={props.editor ?? Property.PopoverEditor}
               entitySelfFilter={props.entitySelfFilter}
+              taskId={props.taskId}
             />
           </>
         );

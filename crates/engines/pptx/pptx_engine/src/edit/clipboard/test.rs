@@ -308,7 +308,7 @@ fn placeholders_paste_as_shapes_that_look_the_same() {
         let index = to.slides().iter().position(|e| e.id == SLIDE).unwrap();
         let layout = to.text_layout(index, *new, None, fonts()).unwrap().unwrap();
         for (a, b) in layout.styles.iter().zip(&old_layout.styles) {
-            assert_eq!((a.bullet, a.level, a.align), (b.bullet, b.level, b.align));
+            assert_eq!((a.bullet, a.level, &a.align), (b.bullet, b.level, &b.align));
             assert!(
                 close(a.end.size, b.end.size),
                 "{} vs {}",

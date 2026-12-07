@@ -14,12 +14,16 @@
 - Register controlled/uncontrolled MobileDrawer open accessors with the float-region registry, never document-wide mutation observers.
 - Use PickerSheet.Search for phone picker bodies; preserve desktop popover search styling.
 - Keep phone fields composed from existing sheet/row/wheel parts; selection, permissions and active-field state belong to the consuming view.
+- Use SheetFooter's sheetActionClasses and SheetRow's sheetRowButtonClasses over generic Button sizes; keep sheet geometry out of Button.
 - Auto-close touch sheets/dialogs on navigation with createCloseOnNavigation.
 
 ## Navigation
 
 Split routes mount before Solid Router updates location; wait for a location
 match before acting on missing query parameters.
+
+- Forward calendar composer preview, failure recovery, and generated-default provenance
+  through the split registry; never persist transient callbacks.
 
 ## Checks
 

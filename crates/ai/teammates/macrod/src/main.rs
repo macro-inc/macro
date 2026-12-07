@@ -17,10 +17,6 @@
 //! `agent_trigger.existing` deliveries forward follow-up messages.
 
 mod acp_line;
-// Agent teammates run only on Linux Macro computers; elsewhere `harness::apply_agent`
-// refuses the hand-off.
-#[cfg(unix)]
-mod agent_env;
 mod codex_policy;
 mod computer;
 mod config;

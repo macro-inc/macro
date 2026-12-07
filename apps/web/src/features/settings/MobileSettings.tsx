@@ -1,3 +1,7 @@
+import {
+  useCalendarTeamSharingFlag,
+  useCalendarTimeZoneSettingFlag,
+} from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useLogout } from '@core/auth/logout';
@@ -23,6 +27,8 @@ export function MobileSettings() {
   const macroComputers = useMacroComputersRollout();
   const agentNotifications = useFeatureFlag(enableAgentNotifications);
   const whatsappLinked = useFeatureFlag(enableWhatsappLinked);
+  const calendarTimeZone = useCalendarTimeZoneSettingFlag();
+  const calendarTeamSharing = useCalendarTeamSharingFlag();
   // Always mounted on phones; read the providers only once settings open.
   const outlook = useOutlookAvailable(settings.open);
   const { groups, searchGroups } = useSettingsTabs();
@@ -51,6 +57,8 @@ export function MobileSettings() {
       macroComputers={macroComputers().enabled}
       agentNotifications={agentNotifications().enabled}
       whatsappLinked={whatsappLinked().enabled}
+      calendarTimeZone={calendarTimeZone()}
+      calendarTeamSharing={calendarTeamSharing()}
       name={displayName()}
       email={email() ?? ''}
       avatar={

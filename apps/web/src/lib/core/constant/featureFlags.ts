@@ -975,8 +975,8 @@ export const enableCodexAgents = defineFlag({
 });
 
 // Macro's built-in routine templates (Sort my inbox, Morning brief, ...): the
-// strip above the routines list and New routine's Templates section. Not
-// shared templates, which follow enable-routine-sharing.
+// desktop preview, Discover library, and New routine's Templates section.
+// Shared templates follow enable-routine-sharing.
 export const enableRoutineStarterTemplates = defineFlag({
   key: 'enable-routine-starter-templates',
   env: 'ENABLE_ROUTINE_STARTER_TEMPLATES',
