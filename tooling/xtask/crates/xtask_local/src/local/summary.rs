@@ -176,6 +176,21 @@ pub fn print(
     if let Some(url) = shared_app_url {
         row("shared app", url.to_string());
     }
+    // The connector service: where the browser meets its hosted pages, and
+    // its private API on the host (a connector token on every route but
+    // `/health`).
+    if mode == Mode::Local {
+        if let Some(url) = env.merged.get("OVERRIDE_CONNECTOR_HOSTED_URL") {
+            row("connector pages", format!("{url}/connect/{{session}}"));
+        }
+        row(
+            "connector api",
+            format!("http://localhost:{}", instance.port(Port::ConnectorService)),
+        );
+        if let Some(forward) = env.merged.get("CONNECTOR_CALLBACK_FORWARD") {
+            row("connector fwd", forward.clone());
+        }
+    }
     // The frontend and mailpit rows come from the caller (they differ by
     // flow); the rest of the endpoint list is shared with `status-local`.
     for (label, url, _port) in endpoint_rows(instance) {

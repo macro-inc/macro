@@ -23,6 +23,7 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 
 use super::computers::Computers;
+use super::connector::{self, ConnectorArgs};
 use super::instance::Instance;
 use super::local_env::Tunnels;
 use super::{Mode, local_env};
@@ -36,6 +37,8 @@ pub struct ResolvedEnv {
     pub doppler_used: bool,
     pub env_file: Option<PathBuf>,
     pub generated_path: PathBuf,
+    /// Where the connector service's secrets come from.
+    pub connector: connector::Secrets,
 }
 
 /// Options controlling environment layers and local runtime wiring.
@@ -46,6 +49,8 @@ pub struct ResolveOptions<'a> {
     pub tunnels: Tunnels<'a>,
     pub wire_otel: bool,
     pub computers: &'a Computers,
+    /// `--connector-forward` and `--connector-secrets`.
+    pub connector: &'a ConnectorArgs,
 }
 
 /// Resolve and materialize the environment for `mode`/`instance`.
@@ -64,6 +69,7 @@ pub fn resolve(
         tunnels,
         wire_otel,
         computers,
+        connector: connector_args,
     } = options;
 
     // Base = Doppler (`lcl_personal`/`dev_personal`); it supplies the
@@ -77,6 +83,13 @@ pub fn resolve(
         .overlay_local_env
         .then(|| local_env::LocalEnv::for_instance(mode, instance, static_frontend, tunnels))
         .transpose()?;
+    // The connector's secrets file, checked before anything is written; a
+    // stack without local infra (dev) runs no connector.
+    let connector_secrets = if local.is_some() {
+        connector_args.secrets()?
+    } else {
+        connector::Secrets::example()
+    };
     let mut env = BTreeMap::new();
     // Boot stubs go in FIRST so Doppler overrides them: they only exist to keep
     // a `--no-doppler` stack's config loaders satisfied, never to replace a
@@ -94,6 +107,7 @@ pub fn resolve(
             env.insert(k, v);
         }
         computers.write_env(&mut env)?;
+        connector::write_env(instance, connector_args, &connector_secrets, &mut env)?;
         // Persistent per-instance SSH host identity; never reuse a production key in local stacks.
         let key_path = instance.ensure_artifact_dir()?.join("preview_ssh_host_key");
         if !key_path.exists() {
@@ -266,6 +280,7 @@ pub fn resolve(
         doppler_used,
         env_file: env_file.map(Path::to_path_buf),
         generated_path,
+        connector: connector_secrets,
     })
 }
 

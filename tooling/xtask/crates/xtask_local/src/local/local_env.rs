@@ -387,6 +387,17 @@ impl InfraEnv {
             "OVERRIDE_AUTH_SERVICE_URL".into(),
             "http://authentication-service:8080".into(),
         );
+        // `ConnectorServiceUrl`'s Local default is the connector's own run
+        // on the host; in the stack it is a container on the services
+        // network (`connector.rs`).
+        env.insert(
+            "OVERRIDE_CONNECTOR_SERVICE_URL".into(),
+            format!(
+                "http://{}:{}",
+                super::connector::NETWORK_ALIAS,
+                super::connector::PRIVATE_PORT
+            ),
+        );
         // `AgentGitServiceUrl`'s Local default is the harness's host port,
         // which inside a container is the caller itself. The harness builds
         // clone URLs from it, so they resolve for Docker computers on the

@@ -361,6 +361,32 @@ services:
           - agent-harness-service
 
   # ============================================================================
+  # connector_service
+  # The connector service (services/connector_service): its own `connector`
+  # database on this Postgres and its vault key in LocalStack. No base host
+  # port: the generated override publishes both of its ports per instance,
+  # mounts its secrets file and sets PORT/PUBLIC_PORT; the browser reaches its
+  # public pages through the proxy (xtask_local's `connector.rs`).
+  # ============================================================================
+  connector_service:
+    <<: [*common-env, *rust-services-image]
+    command: ["/app/out/connector_service"]
+    restart: on-failure
+    depends_on:
+      - postgres
+    networks:
+      databases:
+      services:
+        aliases:
+          - connector
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ============================================================================
   # whatsapp_session_service
   # Personal WhatsApp linked devices: one outbound websocket per account,
   # leased through Postgres advisory locks on a DATABASE_URL connection

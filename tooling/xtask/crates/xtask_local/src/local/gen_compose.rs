@@ -27,8 +27,8 @@ use super::computers::{Computers, Fleet};
 use super::instance::{Instance, Port};
 use super::inventory::{OPENBAO_IMAGE, RustService, services_for_mode};
 use super::{
-    Mode, agent_mailbox_fake_vendor, capsolver_emulator, google_emulator, microsoft_emulator,
-    model_emulator, repo_root,
+    Mode, agent_mailbox_fake_vendor, capsolver_emulator, connector, google_emulator,
+    microsoft_emulator, model_emulator, repo_root,
 };
 
 #[cfg(test)]
@@ -119,6 +119,8 @@ impl Sidecars {
 /// Build the override (typed model), apply the merge tags, and write it.
 /// `static_frontend` mounts the staged app bundle into the proxy (headless
 /// stacks serve the frontend from Caddy instead of a dev server).
+/// `connector_secrets` is where the connector service's secrets come from
+/// (`connector::customize`).
 pub fn generate(
     mode: Mode,
     instance: &Instance,
@@ -126,6 +128,7 @@ pub fn generate(
     static_frontend: bool,
     sidecars: Sidecars,
     computers: &Computers,
+    connector_secrets: &connector::Secrets,
 ) -> Result<PathBuf> {
     super::tls::issue(instance)?;
     let mut services: IndexMap<String, Option<dct::Service>> = IndexMap::new();
@@ -186,6 +189,9 @@ pub fn generate(
             environment: kv(&environment),
             ..Default::default()
         };
+        if svc.compose_name == connector::SERVICE {
+            connector::customize(&mut s, connector_secrets);
+        }
         let ports = published_ports(mode, instance, svc);
         if !ports.is_empty() {
             s.ports = dct::Ports::Short(ports);
@@ -366,6 +372,10 @@ fn published_ports(mode: Mode, instance: &Instance, service: &RustService) -> Ve
     let mut ports = Vec::new();
     if !mode.spec().runs_local_infra {
         return ports;
+    }
+    // No base binding, like the harness: both of its ports on every instance.
+    if service.compose_name == connector::SERVICE {
+        return connector::published_ports(instance);
     }
     // Named instances replace inherited bindings. The harness has no base
     // binding, so the default instance must publish its API port too.

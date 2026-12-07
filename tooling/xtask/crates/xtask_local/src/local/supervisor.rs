@@ -585,7 +585,19 @@ pub fn start_detached(args: &RunLocalFlags, run: &RunArgs) -> Result<()> {
 
     let job_running = job_alive(&instance);
     let phase = stack::current_phase(&instance)?;
-    match decide_start(phase, job_running, args.fresh) {
+    let mut decision = decide_start(phase, job_running, args.fresh);
+    // The connector options only take effect on a bring-up, so a healthy
+    // stack recorded with others starts again over its data.
+    if decision == StartDecision::AlreadyRunning
+        && stack::recorded_connector(&instance).is_some_and(|recorded| recorded != run.connector)
+    {
+        println!(
+            "instance {} runs with other connector options; starting it again over its data",
+            instance.name()
+        );
+        decision = StartDecision::Spawn;
+    }
+    match decision {
         StartDecision::AttachToJob => {
             println!(
                 "instance {} already has a job running; waiting for it",

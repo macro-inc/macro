@@ -590,3 +590,54 @@ fn real_caddy_applies_the_generated_cookie_rules() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The connector's public pages sit at the origin's root, so no other route
+/// of the stack (a service prefix, a special route, the app's `/app`) may
+/// overlap them.
+#[test]
+fn connector_pages_are_root_routes_no_other_route_overlaps() {
+    let local = caddyfile(&test_instance(), Mode::Local, true);
+    assert!(local.contains(&format!(
+        "@connector_public path /connect /connect/* /v1/oauth /v1/oauth/* /installed /installed/*\n    handle @connector_public {{\n        reverse_proxy {}:{}",
+        connector::NETWORK_ALIAS,
+        connector::PUBLIC_PORT
+    )));
+    assert!(local.contains(&format!(
+        "handle_path {}/* {{\n        reverse_proxy {}:{}",
+        connector::PROXY_PREFIX,
+        connector::NETWORK_ALIAS,
+        connector::PUBLIC_PORT
+    )));
+    assert!(!caddyfile(&test_instance(), Mode::Dev, false).contains("@connector_public"));
+
+    let overlaps = |a: &str, b: &str| {
+        a == b || a.starts_with(&format!("{b}/")) || b.starts_with(&format!("{a}/"))
+    };
+    let mut others: Vec<&str> = frontend_path_prefixes();
+    others.extend(["/app", "/mailpit", "/static-file", "/local-storage"]);
+    for route in connector::PUBLIC_ROUTES
+        .iter()
+        .chain([&connector::PROXY_PREFIX])
+    {
+        for other in &others {
+            assert!(!overlaps(route, other), "{route} overlaps {other}");
+        }
+    }
+    // Every other root route the Caddyfile declares, by its matcher or block.
+    for line in local.lines().map(str::trim) {
+        let paths = line
+            .strip_prefix("handle_path ")
+            .or_else(|| line.strip_prefix("handle "))
+            .or_else(|| line.split_once(" path ").map(|(_, paths)| paths));
+        let Some(paths) = paths else { continue };
+        if line.contains("@connector_public") || line.contains(connector::PROXY_PREFIX) {
+            continue;
+        }
+        for path in paths.split_whitespace().filter(|p| p.starts_with('/')) {
+            let path = path.trim_end_matches("/*").trim_end_matches('{').trim();
+            for route in connector::PUBLIC_ROUTES {
+                assert!(!overlaps(route, path), "{route} overlaps the route {path}");
+            }
+        }
+    }
+}

@@ -68,6 +68,7 @@ fn local_compose_flavor(
             tunnels: Tunnels::default(),
             wire_otel: true,
             computers,
+            connector: &super::connector::ConnectorArgs::default(),
         },
     )?;
     let sidecars = gen_compose::Sidecars::from_env(mode, &resolved.merged);
@@ -78,6 +79,7 @@ fn local_compose_flavor(
         static_frontend,
         sidecars,
         computers,
+        &resolved.connector,
     )?;
 
     let files = gen_compose::compose_files(instance);
@@ -367,6 +369,7 @@ fn local_env_flavor(
             wire_otel: true,
             // run_local's default fleet, which needs no host state to resolve.
             computers: &Computers::new(mode, Fleet::Docker, instance),
+            connector: &super::connector::ConnectorArgs::default(),
         },
     )?;
     let env = &resolved.merged;

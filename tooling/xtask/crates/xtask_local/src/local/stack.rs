@@ -126,6 +126,10 @@ struct StackState {
     /// computers existed, which ran none.
     #[serde(default)]
     computers: Option<Fleet>,
+    /// The connector options (`--connector-forward`, `--connector-secrets`),
+    /// so regenerating the env keeps them.
+    #[serde(default)]
+    connector: super::connector::ConnectorArgs,
 }
 
 fn traces_on() -> bool {
@@ -192,8 +196,14 @@ pub(super) fn record(
             preview_ssh_host,
             traces_enabled: args.traces.enabled(),
             computers: Some(plan.computers),
+            connector: args.connector.clone(),
         },
     )
+}
+
+/// The connector options the recorded stack runs with.
+pub(super) fn recorded_connector(instance: &Instance) -> Option<super::connector::ConnectorArgs> {
+    read_state(instance).map(|state| state.connector)
 }
 
 pub(super) fn is_recorded(instance: &Instance) -> bool {
@@ -344,6 +354,7 @@ fn bootstrap_from_update(args: &UpdateArgs) -> Result<()> {
             traces: super::cli::TracesBackend::default(),
             with_chrome: false,
             with_cf_tunnel: false,
+            connector: Default::default(),
         },
         infra_only: false,
         json: args.json,
@@ -374,6 +385,7 @@ fn update_running(stage: &Stage, args: &UpdateArgs) -> Result<Vec<String>> {
             },
             wire_otel: state.traces_enabled,
             computers: &state.computers(mode, &instance),
+            connector: &state.connector,
         },
     )?;
     let only = if args.services.is_empty() {
@@ -515,6 +527,7 @@ fn remount(
         state.serves_bundle(),
         sidecars,
         &state.computers(mode, instance),
+        &env.connector,
     )?;
     let mut up = super::compose_cmd(instance, env);
     up.args([
@@ -559,6 +572,7 @@ fn remount(
             preview_ssh_host: state.preview_ssh_host.clone(),
             traces_enabled: state.traces_enabled,
             computers: state.computers,
+            connector: state.connector.clone(),
         },
     )?;
     super::build::BinariesDir::release_previous_gc_root(&instance.artifact_dir());

@@ -132,6 +132,12 @@ pub enum Port {
     /// The CapSolver emulator's control API, where a test scripts CAPTCHA
     /// outcomes.
     CapsolverEmulator = 8484,
+    /// `connector_service`'s private API (`ConnectorServiceUrl`'s local port).
+    ConnectorService = 18081,
+    /// `connector_service`'s public pages (hosted connect page, OAuth
+    /// callback, CIMD), published for a `--connector-forward localhost` run;
+    /// the browser otherwise reaches them through the proxy.
+    ConnectorPublic = 18080,
 }
 
 impl Port {

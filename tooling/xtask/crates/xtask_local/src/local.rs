@@ -22,6 +22,7 @@ pub mod capsolver_emulator;
 pub mod cf_tunnel;
 pub mod cli;
 pub mod computers;
+pub mod connector;
 pub mod content_key;
 pub mod db;
 pub mod docker;
@@ -542,6 +543,12 @@ pub(crate) fn bring_up(
     // Containers on a fresh start are new, so they start on the binaries built
     // above. (Reloading binaries into a running stack is `reload_services`' job.)
     bring_up_app(stage, mode, instance, &env)?;
+    if mode == Mode::Local
+        && args.connector.connector_forward == Some(connector::Forward::Bigpickle)
+        && !stage.is_dry_run()
+    {
+        connector::ensure_tailnet(stage, instance)?;
+    }
     // The new containers hold today's images now, so older tags can go.
     gen_compose::prune_content_tagged_images();
     // A resumed stack's containers can predate the binaries this run just built.
@@ -1001,6 +1008,7 @@ fn prepare(
             tunnels,
             wire_otel: args.traces.enabled(),
             computers,
+            connector: &args.connector,
         },
     )?;
     stage.note(&format!("env: {}", env_layer::summarize(&env.merged)));
@@ -1033,6 +1041,7 @@ fn prepare(
         static_frontend,
         sidecars,
         computers,
+        &env.connector,
     )?;
     proxy::write_caddyfile(instance, mode, static_frontend)?;
     if mode == Mode::Local {
@@ -1279,6 +1288,11 @@ fn bring_up_infra(
     if spec.migrates_db && init == InfraInit::Full {
         // Postgres is ready (`--wait`); create + migrate the freshly-wiped DB.
         db::migrate(stage, instance)?;
+    }
+    if spec.runs_local_infra {
+        // Every start, restored snapshots included: one taken before the
+        // connector joined the stack has no connector database.
+        connector::ensure_database(stage, instance, &env.connector)?;
     }
     if spec.runs_local_infra {
         // Kafka is healthy (`--wait` gates on its broker healthcheck); create
@@ -1946,6 +1960,7 @@ pub fn gen_compose_only(args: &cli::ComposeArgs) -> Result<()> {
         false,
         sidecars,
         &computers,
+        &connector::Secrets::example(),
     )?;
     println!("{}", path.display());
     Ok(())
@@ -1980,6 +1995,9 @@ pub fn destroy(args: &cli::InstanceArgs) -> Result<()> {
     // Containers + all volumes (incl. FusionAuth's external ones, which `down -v`
     // leaves behind — the same teardown run_local does for its clean slate).
     teardown(&stage, &instance)?;
+    if !stage.is_dry_run() {
+        connector::remove_tailnet(&instance);
+    }
     stack::clear_state(&instance)?;
     supervisor::clear_job(&instance);
     if !stage.is_dry_run() {

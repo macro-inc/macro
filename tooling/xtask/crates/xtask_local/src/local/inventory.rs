@@ -334,6 +334,20 @@ pub const RUST_SERVICES: &[RustService] = &[
         opt_in: false,
     },
     RustService {
+        compose_name: super::connector::SERVICE,
+        cargo_bin: "connector_service",
+        package: "connector_service",
+        // The private API. Its public pages are bespoke root routes in
+        // `proxy` (`connector::PUBLIC_ROUTES`), not a prefix: the service
+        // links its hosted page at the origin's root.
+        host_port: Some(Port::ConnectorService),
+        path_prefix: None,
+        is_websocket: false,
+        // Local-only: its own database and vault key live in the stack.
+        modes: &[Mode::Local],
+        opt_in: false,
+    },
+    RustService {
         compose_name: "whatsapp_session_service",
         cargo_bin: "whatsapp_session_service",
         package: "whatsapp_session_service",

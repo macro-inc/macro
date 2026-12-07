@@ -136,6 +136,7 @@ pub fn run(args: &LocalE2eArgs) -> Result<()> {
             verbose: false,
             no_snapshot: false,
             with_cf_tunnel: false,
+            connector: Default::default(),
         },
         ..stack::UpArgs::default()
     };

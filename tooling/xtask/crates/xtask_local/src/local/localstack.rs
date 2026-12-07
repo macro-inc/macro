@@ -104,6 +104,10 @@ async fn create_kms_keys(kms: &aws_sdk_kms::Client) -> Result<()> {
             resources::WHATSAPP_SESSION_KMS_ALIAS,
             "WhatsApp session data key encryption key (local)",
         ),
+        (
+            resources::CONNECTOR_KMS_ALIAS,
+            "Connector service vault key (local)",
+        ),
     ] {
         if existing
             .aliases()

@@ -169,6 +169,8 @@ pub struct RunArgs {
     /// background process alive to hold them.
     #[arg(long)]
     pub with_cf_tunnel: bool,
+    #[command(flatten)]
+    pub connector: super::connector::ConnectorArgs,
 }
 
 /// Which OTLP trace collector `--traces` should bring up.

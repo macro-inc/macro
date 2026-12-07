@@ -68,6 +68,10 @@ pub const MICROSOFT_TOKEN_KMS_ALIAS: &str = "alias/macro-local-microsoft-token";
 /// computes this name from `ENVIRONMENT` (`SessionKmsKey` in its `config.rs`).
 pub const WHATSAPP_SESSION_KMS_ALIAS: &str = "alias/whatsapp-session-service-local";
 
+/// The connector service's vault key (`CONNECTOR_KMS_KEY_ID`), the alias its
+/// own local run makes (`services/connector_service/local`).
+pub const CONNECTOR_KMS_ALIAS: &str = "alias/connector-local";
+
 /// The full LocalStack URL for `queue` (docker-network host — services run in
 /// containers and reach LocalStack by its compose alias).
 pub fn queue_url(queue: &str) -> String {

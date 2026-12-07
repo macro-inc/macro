@@ -23,7 +23,7 @@ use anyhow::{Context, Result};
 
 use super::gen_compose::{caddyfile_path, tls_certs_dir};
 use super::instance::{Instance, Port};
-use super::{Mode, inventory};
+use super::{Mode, connector, inventory};
 
 /// The host-facing proxy origin. The local reverse proxy speaks HTTPS using
 /// a machine certificate signed by the checked-in development CA.
@@ -274,7 +274,26 @@ fn service_routes(mode: Mode) -> String {
             out.push_str(&dev_gateway_route_block(prefix, false));
         }
     }
+    if mode == Mode::Local {
+        out.push_str(&connector_routes());
+    }
     out
+}
+
+/// The connector service's public pages at the root of the stack's origin,
+/// where it links them (see [`connector`]), and its public listener under
+/// `/connector` for a health check through the proxy.
+fn connector_routes() -> String {
+    let upstream = format!("{}:{}", connector::NETWORK_ALIAS, connector::PUBLIC_PORT);
+    let paths: Vec<String> = connector::PUBLIC_ROUTES
+        .iter()
+        .flat_map(|route| [route.to_string(), format!("{route}/*")])
+        .collect();
+    format!(
+        "    @connector_public path {paths}\n    handle @connector_public {{\n        reverse_proxy {upstream}\n    }}\n    handle_path {prefix}/* {{\n        reverse_proxy {upstream}\n    }}\n",
+        paths = paths.join(" "),
+        prefix = connector::PROXY_PREFIX,
+    )
 }
 
 /// One Caddy route to a local service container (always on `:8080`). HTTP uses
