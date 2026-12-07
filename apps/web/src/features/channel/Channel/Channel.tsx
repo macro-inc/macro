@@ -1379,6 +1379,7 @@ export function Channel(props: ChannelProps) {
                                 <ScrollToBottomOverlay
                                   scrollState={threadListScrollState}
                                   onScrollToBottom={goToLatest}
+                                  bottomInset={threadListScrollInsets().end}
                                 />
                               </Show>
                             </Show>

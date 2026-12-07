@@ -442,12 +442,10 @@ test('the latest message and Jump to latest stay clear of a phone prompt', async
   ).toBe(true);
 
   // Scrolled back, Jump to latest sits above the prompt and takes a tap.
-  await latest.evaluate((row) => {
-    let scroller = row.parentElement;
-    while (scroller && scroller.scrollHeight <= scroller.clientHeight)
-      scroller = scroller.parentElement;
-    scroller?.scrollTo({ top: 0 });
-  });
+  await page
+    .getByTestId('messages-tab')
+    .locator('[data-channel-scroll]')
+    .evaluate((scroller) => scroller.scrollTo({ top: 0 }));
   const jump = page.getByRole('button', { name: 'Jump to latest' });
   await expect(jump).toBeVisible();
   const promptTop = (await prompt.boundingBox())!.y;

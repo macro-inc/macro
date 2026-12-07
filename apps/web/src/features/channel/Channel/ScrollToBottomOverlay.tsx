@@ -1,7 +1,6 @@
 import { FloatRegions } from '@components/app/mobile/float-regions/float-region-state';
 import { MobileDockButton } from '@components/app/mobile/MobileDockButton';
 import { MobileDockIsland } from '@components/app/mobile/MobileDockIsland';
-import { mobilePromptReach } from '@core/component/Toast/mobile-prompt-reach';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import ArrowDown from '@icon/system/regular/arrow-down.svg?component-solid';
 import { Layer } from '@ui';
@@ -22,9 +21,19 @@ export function shouldShowScrollToBottomButton(
 type ScrollToBottomOverlayProps = {
   scrollState: Accessor<ThreadListScrollState | undefined>;
   onScrollToBottom: (behavior?: ScrollBehavior) => void;
+  /**
+   * The list's end inset on touch: the button sits 16px above it, level with
+   * the unread pill. Without one it sits 12px above the dock.
+   */
+  bottomInset?: number;
 };
 
 export function ScrollToBottomOverlay(props: ScrollToBottomOverlayProps) {
+  const bottom = () =>
+    props.bottomInset === undefined
+      ? FloatRegions.hostHeight() + 12
+      : props.bottomInset + 16;
+
   return (
     <Show
       when={shouldShowScrollToBottomButton(
@@ -50,9 +59,7 @@ export function ScrollToBottomOverlay(props: ScrollToBottomOverlayProps) {
           <div
             data-scroll-to-bottom
             class="absolute z-10 right-(--mobile-chrome-gutter)"
-            style={{
-              bottom: `${FloatRegions.hostHeight() + mobilePromptReach() + 12}px`,
-            }}
+            style={{ bottom: `${bottom()}px` }}
           >
             <MobileDockIsland>
               <MobileDockButton
