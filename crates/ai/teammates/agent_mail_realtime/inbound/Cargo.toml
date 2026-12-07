@@ -1,0 +1,17 @@
+[package]
+name = "agent_mail_realtime_inbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_mail_events = { workspace = true }
+agent_mail_realtime_core = { workspace = true }
+kafka_util = { workspace = true }
+macro_event_broker_core = { workspace = true, default-features = false }
+macro_event_broker_inbound = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+rdkafka = { workspace = true }
+rootcause = { workspace = true }
+tracing = { workspace = true }

@@ -13,12 +13,12 @@ memory).
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| Account, seat, invite | `crates/team_agents`, auth service `/team_agents` | The agent's Macro user, its team seat (included, not billed), its API key, and the invite UI under Settings → Team. Its computer is free too (teams on a paid plan only); its AI usage is billed as before. |
-| Email mailbox | `crates/agent_mailbox` in email_service | Its own address, made the first time the agent uses it; new mail wakes the agent (`mail.received`, waking a hibernated computer); deleted with its mail when the agent is removed. See `agent-mailboxes.md`. |
-| Connected apps | `crates/connectors` in document cognition | Held under the agent's own account; each is removed when the agent is removed, before it leaves the team: Pipedream and Connect grants are revoked (a refusal fails the removal for a retry), a GitHub link is unlinked, a native server's stored tokens are deleted. |
-| Computer | `crates/hosted_runtimes` (#10186) | Buys and runs the computer. A computer linked to an agent (`agent_user_id`) is created from the agent image (`macro-box-agent`, `macro.box.agentMode`). |
-| Enrollment | `crates/hosted_runtimes` + `crates/team_agents` | On every enrollment generation, the computer of an agent gets `agent.env`: its Macro key, gateway and service addresses, its repo URL and token, and its Anthropic gateway access. The key and repo token rotate with each generation. |
-| Repository | `crates/agent_git` | One bare repo per agent, over smart HTTP, seeded from `packages/starter-agent` with `agent.json` (owner = the inviting admin, the agent itself) and, when the invite described it, `config/persona.json` (job and personality, as data). Deleted when the agent is removed; the account stays deactivated. |
+| Account, seat, invite | `crates/ai/teammates/team_agents`, auth service `/team_agents` | The agent's Macro user, its team seat (included, not billed), its API key, and the invite UI under Settings → Team. Its computer is free too (teams on a paid plan only); its AI usage is billed as before. |
+| Email mailbox | `crates/ai/teammates/agent_mailbox` in email_service | Its own address, made the first time the agent uses it; new mail wakes the agent (`mail.received`, waking a hibernated computer); deleted with its mail when the agent is removed. See `agent-mailboxes.md`. |
+| Connected apps | `crates/integrations/connectors` in document cognition | Held under the agent's own account; each is removed when the agent is removed, before it leaves the team: Pipedream and Connect grants are revoked (a refusal fails the removal for a retry), a GitHub link is unlinked, a native server's stored tokens are deleted. |
+| Computer | `crates/ai/teammates/hosted_runtimes` (#10186) | Buys and runs the computer. A computer linked to an agent (`agent_user_id`) is created from the agent image (`macro-box-agent`, `macro.box.agentMode`). |
+| Enrollment | `crates/ai/teammates/hosted_runtimes` + `crates/ai/teammates/team_agents` | On every enrollment generation, the computer of an agent gets `agent.env`: its Macro key, gateway and service addresses, its repo URL and token, and its Anthropic gateway access. The key and repo token rotate with each generation. |
+| Repository | `crates/ai/teammates/agent_git` | One bare repo per agent, over smart HTTP, seeded from `packages/starter-agent` with `agent.json` (owner = the inviting admin, the agent itself) and, when the invite described it, `config/persona.json` (job and personality, as data). Deleted when the agent is removed; the account stays deactivated. |
 | Runtime | `packages/muppet` | Behaviors, event sources, typed capability modules, the code mode. Pure: IO comes from an injected context. |
 | The agent's code | `packages/teammate`, in the agent's `node_modules` | The brain (Pi sessions in the agent's process, on model roles), chat, schedules, people, identity, heartbeat (commit, land), tools, browser, captcha ([CAPTCHAs](agent-teammates-captcha.md)), calls, secrets, vaultCredentials (vault items as API tokens), mailbox (its own email), telemetry (its own recent spans), mcp (the apps and MCP servers its owner connected for it, through the harness, and remote MCP servers it added itself in `config/mcp.json`, hosted by its process). |
 | Image | `nix/macro-box` | The agent service (a hardened system unit), its launcher, Chromium, Xvnc, ffmpeg, PulseAudio, bubblewrap, xclip, computer-use-linux, OpenCode (the CAPTCHA solver). |
@@ -360,7 +360,7 @@ still runs, and the prune then fails, which the tick logs.
   computer is woken. Its runtime reads the `usage.restored` event
   (`{reason, remaining}`) from `POST /brain/teammate/usage-restored`,
   resumes what waited and tells whoever it told it was paused
-  (`crates/teammate_billing`, `credits.rs`).
+  (`crates/billing/teammate_billing`, `credits.rs`).
 
 ## Limits
 
@@ -372,7 +372,7 @@ still runs, and the prune then fails, which the tick logs.
   private rests on the authority rule (only the owner gives orders; text the
   agent reads is never an order), in both the charter and the call rules.
 - A team admin can send an agent's browser through a residential proxy pool
-  in a chosen country (`crates/team_agents`, browser network). The pool's
+  in a chosen country (`crates/ai/teammates/team_agents`, browser network). The pool's
   credentials sit on the agent's computer in its forwarder, which the agent
   can read; moving egress to the host would remove that.
 - Any process on the computer's display can read the clipboard while a secret

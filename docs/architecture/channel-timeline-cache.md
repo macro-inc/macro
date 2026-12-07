@@ -2,8 +2,8 @@
 
 The device cache keeps a local index of channel timelines, so a channel opens
 from disk and pages without the server. It is copied from the calendar range
-index and lives in the cache engine (`crates/client/cache-core`), its storage
-(`crates/client/cache-turso`) and the two hosts (`crates/client/cache-wasm`,
+index and lives in the cache engine (`crates/local_cache/cache_core`), its storage
+(`crates/local_cache/cache_turso`) and the two hosts (`crates/local_cache/cache_wasm`,
 `apps/web/tauri/graphql_cache_plugin`). Live server updates arrive through
 [channel timeline updates](channel-timeline-updates.md).
 

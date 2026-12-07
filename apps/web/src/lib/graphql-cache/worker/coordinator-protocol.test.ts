@@ -1234,7 +1234,7 @@ describe('coordinator runtime protocol', () => {
     };
     const unversioned =
       /pub const UNVERSIONED_STORAGE_VERSIONS: \(u32, u32, u32\) = \((\d+), (\d+), (\d+)\);/.exec(
-        rustSource('crates/client/cache-core/src/codec.rs')
+        rustSource('crates/local_cache/cache_core/src/codec.rs')
       );
     if (!unversioned) throw new Error('UNVERSIONED_STORAGE_VERSIONS not found');
     expect(UNVERSIONED_STORAGE_VERSION).toEqual({
@@ -1244,15 +1244,15 @@ describe('coordinator runtime protocol', () => {
     });
     expect(CACHE_STORAGE_VERSION).toEqual({
       schemaCompatibilityEpoch: rustConstant(
-        'crates/client/cache-schema/src/lib.rs',
+        'crates/local_cache/cache_schema/src/lib.rs',
         'CACHE_SCHEMA_COMPATIBILITY_EPOCH'
       ),
       formatVersion: rustConstant(
-        'crates/client/cache-core/src/codec.rs',
+        'crates/local_cache/cache_core/src/codec.rs',
         'CACHE_FORMAT_VERSION'
       ),
       storageSchemaVersion: rustConstant(
-        'crates/client/cache-turso/src/storage.rs',
+        'crates/local_cache/cache_turso/src/storage.rs',
         'STORAGE_SCHEMA_VERSION'
       ),
     });

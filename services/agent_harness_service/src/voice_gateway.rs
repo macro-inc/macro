@@ -10,15 +10,23 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use entity_access::{
-    domain::{models::MemberTeamRole, ports::EntityAccessService},
-    inbound::axum_extractors::MacroUserTeamExtractorV2,
-};
-use feature_flags::FeatureFlags;
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use entity_access_core::models::MemberTeamRole;
+use feature_flags_core::FeatureFlags;
 use model_error_response::ErrorResponse;
-use team_agents::domain::models::{TeamAgentError, VoiceModel};
-use team_agents::domain::voice::{Voice, VoiceProvider, Voices};
+use team_agents_inbound::axum_router::TeamAgentApiError;
+use {
+    entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
+use {team_agents_core::models::TeamAgentError, team_agents_core::models::VoiceModel};
+use {
+    team_agents_core::voice::Voice, team_agents_core::voice::VoiceProvider,
+    team_agents_core::voice::Voices,
+};
 
 /// How long a browser may reuse a sample; a voice's sample never changes.
 const SAMPLE_CACHE_CONTROL: &str = "private, max-age=86400";
@@ -100,7 +108,7 @@ where
 pub(crate) async fn catalog<Provider, Flags, Creators, Access, Auth>(
     access: MacroUserTeamExtractorV2<MemberTeamRole, Access, Auth>,
     State(state): State<VoiceState<Provider, Flags, Creators, Access, Auth>>,
-) -> Result<Json<Vec<Voice>>, TeamAgentError>
+) -> Result<Json<Vec<Voice>>, TeamAgentApiError>
 where
     Provider: VoiceProvider,
     Flags: FeatureFlags + 'static,
@@ -135,7 +143,7 @@ pub(crate) async fn sample<Provider, Flags, Creators, Access, Auth>(
     access: MacroUserTeamExtractorV2<MemberTeamRole, Access, Auth>,
     State(state): State<VoiceState<Provider, Flags, Creators, Access, Auth>>,
     Path(model): Path<String>,
-) -> Result<Response, TeamAgentError>
+) -> Result<Response, TeamAgentApiError>
 where
     Provider: VoiceProvider,
     Flags: FeatureFlags + 'static,
