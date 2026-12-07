@@ -1,0 +1,25 @@
+crates/integrations/connector_fake/AGENTS.md
+  s_98b772f9317e89::t_323e3e369cb310 1-29
+crates/integrations/AGENTS.md
+  s_98b772f9317e89::t_323e3e369cb310 8
+crates/integrations/README.md
+  s_98b772f9317e89::t_323e3e369cb310 14
+crates/integrations/connector_fake/CLAUDE.md
+  s_98b772f9317e89::t_cb92ead4ed6d13 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "251d93a927306313c9e4594bd88383e165b6e69f",
+  "prompts": {},
+  "sessions": {
+    "s_98b772f9317e89": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9ca8146-674c-472a-b9d6-6361e4c0197f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
