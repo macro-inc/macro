@@ -44,6 +44,7 @@ export function pointerDownStartsCalendarDateSelection(
  */
 function pressStartsCalendarDateSelection(event: Event): boolean {
   return (
+    typeof PointerEvent !== 'undefined' &&
     event instanceof PointerEvent &&
     event.button === 0 &&
     event.pointerType !== 'touch' &&

@@ -2,6 +2,7 @@ import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_CALLS } from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { ThrownResultError, throwOnErr } from '@core/util/result';
+import { Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
 import { type CallRecord, callServiceClient } from '@service-call/client';
 import type { ActiveCallSummary } from '@service-storage/generated/schemas/activeCallSummary';
@@ -240,10 +241,86 @@ export function useCallRecordQuery(callId: Accessor<string>) {
 function liveCallRecordQueryOptions(callId: string) {
   return queryOptions({
     ...callRecordQueryOptions(callId),
-    // Participants join and leave without an event; poll like the active call.
     staleTime: 0,
-    refetchInterval: 15_000,
+    refetchOnWindowFocus: true,
   });
+}
+
+// A token write and its RTC webhook can produce back-to-back frames. Group
+// them before fetching the record, which includes the transcript.
+const RECORD_REFRESH_WINDOW_MS = 500;
+const recordRefreshes = new WeakMap<
+  object,
+  { dirty: boolean; traceparent?: string; promise: Promise<void> }
+>();
+
+/** Refresh the addressed record once any older read has finished. */
+export async function refreshLiveCallRecord(
+  callId: string,
+  traceparent?: string
+) {
+  const filters = { queryKey: callKeys.record(callId).queryKey, exact: true };
+  const cache = queryClient.getQueryCache();
+  const query = cache.find(filters);
+  if (!query) return;
+
+  const pending = recordRefreshes.get(query);
+  if (pending) {
+    pending.dirty = true;
+    pending.traceparent = traceparent ?? pending.traceparent;
+    return pending.promise;
+  }
+
+  const refresh = { dirty: true, traceparent, promise: Promise.resolve() };
+  recordRefreshes.set(query, refresh);
+  refresh.promise = (async () => {
+    try {
+      while (refresh.dirty) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, RECORD_REFRESH_WINDOW_MS)
+        );
+        // Imperative readers use the result to decide whether to stop ringing.
+        // Let them finish even if no record observer is mounted.
+        await query.promise?.catch(() => undefined);
+        if (cache.find(filters) !== query) return;
+
+        const parent = refresh.traceparent;
+        refresh.dirty = false;
+        refresh.traceparent = undefined;
+        const invalidate = () =>
+          queryClient.invalidateQueries(filters, { cancelRefetch: false });
+        if (parent) {
+          await Telemetry.remoteContext(parent).run(() =>
+            Telemetry.span('call.record.refresh', invalidate)
+          );
+        } else {
+          await invalidate();
+        }
+      }
+    } finally {
+      recordRefreshes.delete(query);
+    }
+  })();
+  return refresh.promise;
+}
+
+/** Rebaseline mounted live records when the gateway opens a new socket. */
+export async function refreshObservedLiveCallRecords() {
+  const queries = queryClient.getQueryCache().findAll({
+    queryKey: callKeys.record._def,
+    type: 'active',
+  });
+  await Promise.all(
+    queries.map((query) => {
+      const callId = query.queryKey[2];
+      if (
+        typeof callId === 'string' &&
+        queryClient.getQueryData<CallRecord>(query.queryKey)?.isActive !== false
+      ) {
+        return refreshLiveCallRecord(callId);
+      }
+    })
+  );
 }
 
 /** The call record with current participants, for presence in a live call. */

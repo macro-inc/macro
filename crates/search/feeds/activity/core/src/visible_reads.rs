@@ -238,13 +238,32 @@ impl<R: ActivityReads + Send + Sync, A: ActivityAudienceExpander> ActivityReads
         keys: &[(EntityType, String)],
         per_entity_limit: u32,
     ) -> Result<EntityActivityMap, Self::Err> {
-        // Entity edges already authorize the parent, but that does not grant
-        // access to another user's private property changes on that entity.
+        let crm_keys: Vec<_> = keys
+            .iter()
+            .filter(|(kind, _)| matches!(kind, EntityType::CrmCompany | EntityType::CrmContact))
+            .cloned()
+            .collect();
+        let mut sources = if crm_keys.is_empty() {
+            Default::default()
+        } else {
+            self.access
+                .crm_history_sources(viewer, &crm_keys)
+                .await
+                .map_err(|error| VisibleActivityError::Access(Box::new(error)))?
+        };
+        sources.extend(
+            keys.iter()
+                .filter(|(kind, _)| {
+                    !matches!(kind, EntityType::CrmCompany | EntityType::CrmContact)
+                })
+                .map(|key| (key.clone(), key.clone())),
+        );
         let mut result = self
             .reads
-            .entity_activity(viewer, keys, per_entity_limit)
+            .entity_activity_from_sources(viewer, &sources, per_entity_limit)
             .await
             .map_err(|error| VisibleActivityError::Read(Box::new(error)))?;
+        // Entity access does not grant another user's private property history.
         let ids = property_ids(result.values().flatten());
         let visible = if ids.is_empty() {
             HashSet::new()

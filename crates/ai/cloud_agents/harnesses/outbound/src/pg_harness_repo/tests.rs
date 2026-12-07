@@ -953,6 +953,44 @@ async fn hosted_pairing_is_born_approved_rotates_on_retry_and_claims_once(pool: 
     );
 }
 
+/// An agent's computer gets its team harness and no pairing; a retry finds
+/// the same harness.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_agent_computer_harness_is_born_without_a_pairing(pool: PgPool) {
+    let repo = PgHarnessRepo::new(pool.clone());
+    let team_id = team_of(&pool, &[OWNER_ID]).await;
+    let computer_id = ComputerId::new_from_uuid(Uuid::new_v4());
+    let harness = hosted_harness(team_id, computer_id);
+    let harness_id = harness.id;
+
+    assert_eq!(
+        repo.upsert_hosted_harness(harness).await.unwrap(),
+        harness_id
+    );
+    assert_eq!(
+        repo.upsert_hosted_harness(hosted_harness(team_id, computer_id))
+            .await
+            .unwrap(),
+        harness_id
+    );
+
+    assert_eq!(
+        repo.computer_harness(computer_id).await.unwrap(),
+        Some(harness_id)
+    );
+    let harness_count = sqlx::query_scalar!(r#"SELECT count(*) AS "count!" FROM harnesses"#)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(harness_count, 1);
+    let pairing_count =
+        sqlx::query_scalar!(r#"SELECT count(*) AS "count!" FROM harness_pairing_requests"#)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(pairing_count, 0);
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn connected_state_follows_the_presence_timestamps(pool: PgPool) {
     let repo = PgHarnessRepo::new(pool.clone());

@@ -16,6 +16,8 @@ const run = (start: number, end: number, extra: Partial<RunStyle> = {}) => ({
   strike: false,
   size: 18,
   font: 'Calibri',
+  baseline: 0,
+  spacing: 0,
   ...extra,
 });
 

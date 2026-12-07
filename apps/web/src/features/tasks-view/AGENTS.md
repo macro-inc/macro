@@ -8,7 +8,7 @@ shared app GraphQL provider.
 
 - `tasks-view.tsx` + `tasks-view-context.tsx`: composition, filters, saved-view
   selection, and routing (`s0.tasks.savedView`).
-- `queries/use-tasks-query.ts`: the list, board, Gantt, and search query.
+- `queries/use-tasks-query.ts`: list, board, Gantt, and search ([query guide](queries/README.md)).
 - `filters/task-saved-view.ts`: strict capture and permissive decoding over
   `features/saved-views/`.
 - `core/task-due-date.ts`: date buckets and midnight or time zone restarts.
@@ -21,7 +21,7 @@ shared app GraphQL provider.
 - `views`, `projects`, and `time` (`enable-time-tracking`) are separate sidebar
   sections with independent route restoration keys.
 - Filter Assignee uses `features/soup/assignee-picker.tsx`: roster and agents,
-  selected outsiders kept, `Me` as `@viewer`, and `Unassigned`.
+  selected outsiders kept and one `Me` row; preserve stored fixed-self identities.
 
 ## Gotchas
 
@@ -46,5 +46,3 @@ shared app GraphQL provider.
 From `apps/web`:
 
 - `bun run test src/features/tasks-view`
-- `bunx playwright test --config src/lib/core/internal/browser-test/playwright.config.ts task-filters.browser.e2e.ts`
-- `bunx playwright test --config src/features/tasks-view/browser-test/playwright.config.ts project-grouping.browser.e2e.ts`

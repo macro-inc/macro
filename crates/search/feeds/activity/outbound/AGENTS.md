@@ -14,6 +14,9 @@ Postgres and broker transports implement the activity ports. Current-access
 audience checks use entity_access_core contracts with the host's primary-backed
 service. Preserve query bytes, SQL aliases, session indexes and fixture paths.
 
+CRM history source selection delegates to entity access; keep alias resolution
+out of activity SQL. Each source uses the bounded entity-history index scan.
+
 ## Checks
 
 - `cargo test -p activity_outbound --all-features` (SQLX_OFFLINE unset, isolated local database).
