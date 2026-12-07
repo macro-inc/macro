@@ -74,9 +74,9 @@ does instead. Decisions marked *(manager)* came from `connector-build`.
 - **Own-client MCP servers** (`oauth2_code` + `api.mcp_endpoint`, Nango's
   shape for `hubspot-mcp`, `meta-mcp`): `google-*-mcp` (10), `github-mcp`,
   `hubspot-mcp`, `dropbox-mcp`, `pipedrive-mcp`, `meta-mcp`. Each sends
-  Connect's `resource` in `params` and PKCE, as rmcp did. The fake vendor
-  doesn't play this shape yet (connector-core), so their journeys and
-  goldens stay red. Identify is MCP `serverInfo`, so the account is the
+  Connect's `resource` in `params` and PKCE, as rmcp did; the catalog adds
+  no `resource` of its own. Identify is MCP `serverInfo` (the catalog uses
+  MCP's identify for any provider with an `mcp_endpoint`), so the account is the
   server: one connection per user per server, and no per-user label for a
   Google account.
 - **REST hosts on own-client MCP grants**: those tokens were issued with

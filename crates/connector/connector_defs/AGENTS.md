@@ -32,8 +32,9 @@ vendors hold. Group guide: [`connector`](../AGENTS.md).
   connector-mcp); a new one is agreed there first.
 - New identify endpoints and API bases need a vendor-docs source in a
   comment.
-- The catalog and pipeline tests are red until `connector_core` lands them
-  (`todo!()`); the parse, map and `fixture_check_*` tests stay green.
+- Every definition passes its journey and goldens except the ones MCP
+  authorization still owes (connector-mcp); the parse, map and
+  `fixture_check_*` tests stay green.
 
 ## Checks
 
