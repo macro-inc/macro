@@ -270,4 +270,27 @@ async fn a_change_the_session_made_on_a_person_since_merged_stays_on_its_card() 
             "as {who}, the page's old ids resolve in one lookup"
         );
     }
+
+    access.lookups.store(0, Ordering::SeqCst);
+    let internal = EntityAccessReceipt::dangerously_assert_internal_user(
+        &session().entity_id,
+        session().entity_type,
+    );
+    let page = read(
+        &reads,
+        &access,
+        &NoActivityPropertyVisibility,
+        &internal,
+        None,
+        None,
+        limit,
+    )
+    .await
+    .unwrap();
+    assert_eq!(page.activities.len(), 4, "an internal read keeps every row");
+    assert_eq!(
+        access.lookups.load(Ordering::SeqCst),
+        0,
+        "an internal read checks no record, so it resolves no old id"
+    );
 }

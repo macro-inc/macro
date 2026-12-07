@@ -67,12 +67,14 @@ pub async fn read<R: AgentActivityReads, A: entity_access_core::ports::EntityAcc
             .await
             .map_err(|error| AgentSessionError::Unknown(error.into()))?;
         (Some(visible), Default::default())
-    } else {
+    } else if checks_crm_ids(access) {
         let merged = permissions
             .merged_crm_entity_ids(&keys)
             .await
             .map_err(|error| AgentSessionError::Unknown(error.into()))?;
         (None, merged)
+    } else {
+        (None, Default::default())
     };
     let mut checked = std::collections::HashMap::new();
     let mut activities = Vec::new();
@@ -134,6 +136,12 @@ fn is_crm(kind: activity_core::EntityType) -> bool {
             | activity_core::EntityType::CrmContact
             | activity_core::EntityType::CrmPipeline
     )
+}
+
+/// Whether `crm_record_visible` checks a credential without a user against the record's id.
+fn checks_crm_ids(receipt: &EntityAccessReceipt<ViewAccessLevel>) -> bool {
+    use entity_access_core::models::{BotReceiptScope, EntityAccessAuth};
+    matches!(receipt.auth(), EntityAccessAuth::Bot(bot) if matches!(bot.scope(), BotReceiptScope::Team { .. }))
 }
 
 async fn crm_record_visible<A: entity_access_core::ports::EntityAccessService>(
