@@ -706,7 +706,7 @@ export function SuggestionRow(props: SuggestionRowProps) {
     opensDialog() ? () => setDialogOpen(true) : settledPress(props);
   // The row presses as its title does. Its own controls, its pills and the
   // line they scroll in, and anything portaled from it (its menu, its dialog)
-  // keep their clicks, and a drag that selected its text is not a press.
+  // keep their clicks.
   const pressRow = (event: MouseEvent) => {
     const target = event.target;
     if (!(target instanceof Element) || !row?.contains(target)) return;
@@ -717,7 +717,6 @@ export function SuggestionRow(props: SuggestionRowProps) {
     ) {
       return;
     }
-    if (window.getSelection()?.isCollapsed === false) return;
     press()?.();
   };
   // A failed action or a rewrite says so on a line of the row.
