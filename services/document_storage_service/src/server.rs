@@ -417,6 +417,9 @@ async fn run_server() -> anyhow::Result<()> {
         macro_event_broker_outbound::spawner::TrackedSpawner::new(event_broker_tracker.clone()),
     );
     let bots_repo = PgBotsRepo::new(db.clone());
+    // This process's one client of the authentication service's internal
+    // API: the connectors' GitHub link and Gmail send-as lookups share it.
+    let auth_rpc = config.auth_rpc_client()?;
     // This process's one connectors composition: the agent API and the
     // Macro agent's tools read connections only through it. `None` where the
     // MCP credentials key is not configured.
@@ -426,13 +429,7 @@ async fn run_server() -> anyhow::Result<()> {
                 connectors_config,
                 db.clone(),
                 Arc::new(redis_client.clone()),
-                authentication_service_client::AuthServiceClient::new(
-                    config
-                        .authentication_service_secret_key
-                        .as_ref()
-                        .to_string(),
-                    service_urls::AuthServiceUrl::new()?.to_string(),
-                ),
+                auth_rpc.clone(),
             )
             .map_err(|report| anyhow::anyhow!("failed to compose connectors: {report:?}"))?,
         ),
@@ -537,13 +534,7 @@ async fn run_server() -> anyhow::Result<()> {
         ));
 
     // Gmail send-as lookups for the composer and the Macro agent's email tools.
-    let send_as_auth_client = Arc::new(authentication_service_client::AuthServiceClient::new(
-        config
-            .authentication_service_secret_key
-            .as_ref()
-            .to_string(),
-        service_urls::AuthServiceUrl::new()?.to_string(),
-    ));
+    let send_as_auth_client = Arc::new(auth_rpc);
     let email_service = EmailServiceImpl::new(
         EmailPgRepo::new(
             db.clone(),

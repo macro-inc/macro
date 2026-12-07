@@ -1,6 +1,7 @@
 //! Storage and authentication adapters for the email domain's setup policy.
 
-use authentication_service_client::{AuthServiceClient, error::AuthServiceClientError};
+use authentication_service_rpc::client::AuthRpcClient;
+use authentication_service_rpc::{AccountLinks, ErrorCode};
 use email_core::mailbox::initialization::*;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::{PgConnection, PgPool};
@@ -10,7 +11,7 @@ use uuid::Uuid;
 mod test;
 
 #[derive(Clone)]
-pub struct MicrosoftGrantSource(pub AuthServiceClient);
+pub struct MicrosoftGrantSource(pub AuthRpcClient);
 
 impl CompletedMailboxGrantSource for MicrosoftGrantSource {
     async fn completed_grant(
@@ -22,8 +23,8 @@ impl CompletedMailboxGrantSource for MicrosoftGrantSource {
             .0
             .completed_microsoft_grant(attempt, owner)
             .await
-            .map_err(|error| match error {
-                AuthServiceClientError::Forbidden | AuthServiceClientError::Unauthorized => {
+            .map_err(|error| match error.code() {
+                Some(ErrorCode::Forbidden | ErrorCode::ReauthorizationRequired) => {
                     InitializationError::InvalidAttempt
                 }
                 _ => InitializationError::Unavailable,

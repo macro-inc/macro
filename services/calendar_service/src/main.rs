@@ -16,7 +16,7 @@ use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use macro_entrypoint::MacroEntrypoint;
 use macro_env::Environment;
 use service_urls::{
-    AppServiceUrl, AuthServiceUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl,
+    AppServiceUrl, AuthServiceRpcUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl,
 };
 use sqlx::postgres::PgPoolOptions;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -52,18 +52,13 @@ mod scheduling_recovery;
 #[tracing::instrument(err)]
 async fn main() -> anyhow::Result<()> {
     MacroEntrypoint::default().init();
-    let env = Environment::new_or_prod();
 
     let aws_config = macro_aws_config::get_macro_aws_config().await;
     let secretsmanager_client = secretsmanager_client::SecretsManager::new(
         aws_sdk_secretsmanager::Client::new(&aws_config),
     );
 
-    let config = Config::from_env()
-        .context("expected to be able to generate config")?
-        .resolve_remote_secrets(env, &secretsmanager_client)
-        .await
-        .context("expected to be able to resolve config secrets")?;
+    let config = Config::from_env().context("expected to be able to generate config")?;
 
     let (min_connections, max_connections): (u32, u32) = match config.environment {
         Environment::Production => (3, 20),
@@ -97,13 +92,11 @@ async fn main() -> anyhow::Result<()> {
         .await
         .context("failed to get multiplexed redis connection for token sources")?;
 
-    let auth_service_client = authentication_service_client::AuthServiceClient::new(
-        config
-            .authentication_service_secret_key
-            .as_ref()
-            .to_string(),
-        AuthServiceUrl::new()?.to_string(),
-    );
+    let auth_service_client = authentication_service_rpc::client::AuthRpcClient::connect(
+        &AuthServiceRpcUrl::new()?,
+        &config.internal_rpc_credentials(),
+    )
+    .context("failed to build the authentication service client")?;
 
     let connection_gateway_client = connection_gateway_client::client::ConnectionGatewayClient::new(
         config.internal_api_key.to_string(),

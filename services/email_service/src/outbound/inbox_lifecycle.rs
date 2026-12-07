@@ -1,3 +1,5 @@
+use authentication_service_rpc::api::{MicrosoftGrantBinding, ReleasedMicrosoftGrant};
+use authentication_service_rpc::{AccountLinks, ErrorCode, ProviderTokens};
 use email_types::{
     api::refresh::RefreshEmailEvent,
     service::{
@@ -16,7 +18,7 @@ use email_api_client_core::ports::{MailboxWatchClient, ScopedMailboxRepository};
 pub struct InboxLifecycleClients {
     pub imap: std::sync::Arc<dyn imap_engine_core::inbound_ports::ImapAccounts>,
     pub outlook: email_api_client_outbound::OutlookApiClientRepository,
-    pub auth: authentication_service_client::AuthServiceClient,
+    pub auth: authentication_service_rpc::client::AuthRpcClient,
     pub queue: sqs_client::SQS,
     pub gateway: connection_gateway_client::client::ConnectionGatewayClient,
 }
@@ -84,15 +86,26 @@ impl InboxLifecycleEffects for InboxLifecycleClients {
             } => {
                 let token = match self
                     .auth
-                    .get_microsoft_disconnect_token(link, *grant_generation, *sync_generation)
+                    .microsoft_disconnect_token(MicrosoftGrantBinding {
+                        link_id: link,
+                        generation: *grant_generation,
+                        sync_generation: *sync_generation,
+                    })
                     .await
                 {
                     Ok(token) => AccessToken::new(token.access_token),
-                    Err(
-                        authentication_service_client::error::AuthServiceClientError::Unauthorized
-                        | authentication_service_client::error::AuthServiceClientError::Forbidden
-                        | authentication_service_client::error::AuthServiceClientError::NotFound,
-                    ) => return Ok(()),
+                    Err(error)
+                        if matches!(
+                            error.code(),
+                            Some(
+                                ErrorCode::ReauthorizationRequired
+                                    | ErrorCode::Forbidden
+                                    | ErrorCode::NotFound
+                            )
+                        ) =>
+                    {
+                        return Ok(());
+                    }
                     Err(_) => return Err(MailboxError::Persistence),
                 };
                 let provider = self.outlook.for_mailbox(MailboxAccess {
@@ -146,7 +159,11 @@ impl InboxLifecycleEffects for InboxLifecycleClients {
                 owner,
             } => self
                 .auth
-                .revoke_microsoft_grant(*grant_id, *generation, owner)
+                .revoke_microsoft_grant(ReleasedMicrosoftGrant {
+                    grant_id: *grant_id,
+                    generation: *generation,
+                    owner: owner.clone(),
+                })
                 .await
                 .map_err(|_| MailboxError::Persistence),
             InboxLifecycleEffect::DeleteMailbox { reason } => self

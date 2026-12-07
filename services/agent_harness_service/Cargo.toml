@@ -31,6 +31,7 @@ path = "src/brain_bench_main.rs"
 required-features = ["brain-bench"]
 
 [dependencies]
+authentication_service_rpc = { workspace = true }
 agent_wake = { workspace = true }
 clap = { workspace = true }
 computer_id = { workspace = true }

@@ -31,8 +31,14 @@ env_vars! {
     pub struct BulkUploadRequestsTable;
     pub struct UploadStagingBucket;
     pub struct SyncServiceAuthKey;
-    /// Existing authentication-service internal credential, also used by email-service.
-    pub struct AuthenticationServiceSecretKey;
+    /// This service's PEM certificate for internal gRPC; its spiffe SAN
+    /// names the service to the services it calls.
+    pub struct InternalRpcCertificate;
+    /// The PEM private key of [`InternalRpcCertificate`].
+    pub struct InternalRpcPrivateKey;
+    /// The PEM certificate (bundle) the services this one calls over
+    /// internal gRPC are checked against.
+    pub struct InternalRpcCaBundle;
     pub struct OpensearchUrl;
     pub struct OpensearchUsername;
     pub struct OpensearchPassword;
@@ -140,8 +146,13 @@ pub struct Config {
     pub bulk_upload_requests_table: BulkUploadRequestsTable,
     pub upload_staging_bucket: UploadStagingBucket,
     pub sync_service_auth_key: LocalOrRemoteSecret<SyncServiceAuthKey>,
-    /// Credential for resolving the selected inbox's Google grant.
-    pub authentication_service_secret_key: LocalOrRemoteSecret<AuthenticationServiceSecretKey>,
+    /// This service's internal gRPC certificate, for the authentication
+    /// service's internal API (send-as Google grants, the GitHub link).
+    pub internal_rpc_certificate: InternalRpcCertificate,
+    /// Its private key.
+    pub internal_rpc_private_key: InternalRpcPrivateKey,
+    /// What the services it calls over internal gRPC are checked against.
+    pub internal_rpc_ca_bundle: InternalRpcCaBundle,
     /// Match email-service's undo-send window for GraphQL delivery.
     #[macro_config_default(10)]
     pub sent_undo_delay_secs: u32,
@@ -256,6 +267,24 @@ pub struct Config {
 }
 
 impl Config {
+    /// The authentication service's internal API, presenting this service's
+    /// internal gRPC identity. Makes no request; build one per process and
+    /// share it.
+    pub fn auth_rpc_client(
+        &self,
+    ) -> anyhow::Result<authentication_service_rpc::client::AuthRpcClient> {
+        let credentials = authentication_service_rpc::client::InternalRpcCredentials {
+            certificate_pem: self.internal_rpc_certificate.as_ref().to_owned(),
+            private_key_pem: self.internal_rpc_private_key.as_ref().to_owned().into(),
+            trust_pem: self.internal_rpc_ca_bundle.as_ref().to_owned(),
+        };
+        authentication_service_rpc::client::AuthRpcClient::connect(
+            &service_urls::AuthServiceRpcUrl::new()?,
+            &credentials,
+        )
+        .context("failed to build the authentication service gRPC client")
+    }
+
     /// The AI pricing every billing component is composed with. Every value
     /// is validated when the configuration loads.
     pub fn ai_pricing(&self) -> ai_billing_core::AiPricing {

@@ -29,10 +29,13 @@
 //! `OutlookApiClientRepository::for_graph_url`, and a running service
 //! through the `OVERRIDE_MICROSOFT_GRAPH_URL` service URL override. Sign-in
 //! and Outlook linking reach it through `OVERRIDE_MICROSOFT_LOGIN_URL` and
-//! `OVERRIDE_MICROSOFT_LOGIN_PAGE_URL`. Nothing here talks to Microsoft.
+//! `OVERRIDE_MICROSOFT_LOGIN_PAGE_URL`. [`authentication`] stands in for
+//! the authentication service's internal gRPC API, for
+//! `OVERRIDE_AUTH_SERVICE_RPC_URL`. Nothing here talks to Microsoft.
 
 #![deny(missing_docs)]
 
+pub mod authentication;
 mod calendar;
 mod control;
 mod error;
@@ -370,13 +373,6 @@ impl OutlookEmulator {
             .signing_key
             .get_or_try_init(|| async { tokio::task::spawn_blocking(SigningKey::generate).await? })
             .await
-    }
-
-    /// A stand-in for Macro's authentication service, for
-    /// `OVERRIDE_AUTH_SERVICE_URL`: it answers the internal Microsoft access
-    /// token route for the links bound with [`Self::link_mailbox`].
-    pub fn authentication_service_url(&self) -> String {
-        format!("{}/_emulator/authentication-service", self.inner.public_url)
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {

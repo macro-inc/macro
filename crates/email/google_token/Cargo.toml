@@ -5,6 +5,7 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
+authentication_service_rpc = { workspace = true }
 anyhow = { workspace = true }
 authentication_service_client = { workspace = true }
 email_utils = { workspace = true }

@@ -96,6 +96,7 @@ sfs_map = []
 sfs_delete = []
 
 [dependencies]
+authentication_service_rpc = { workspace = true }
 teammate_events_outbound = { workspace = true }
 hosted_runtimes_outbound = { workspace = true, features = ["fleet"] }
 agent_credentials = { workspace = true, features = ["postgres"] }

@@ -340,6 +340,10 @@ pub async fn run() -> anyhow::Result<()> {
         .context("failed to resolve agent harness service secrets")?;
     // Both CAPTCHA keys are required and non-blank: solving is never off.
     config.validate_captcha_keys()?;
+    // This process's one client of the authentication service's internal
+    // API: AI billing settlement, the connectors' GitHub link and the email
+    // tools' send-as lookups share its connection.
+    let auth_rpc = config.auth_rpc_client()?;
     let computer_fleet = config.computer_fleet()?;
     let non_user_owners = config.non_user_owners()?;
     let bot_id = BotId::new_from_uuid(config.harness_bot_id);
@@ -442,7 +446,7 @@ pub async fn run() -> anyhow::Result<()> {
         teams_outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
         config.enable_ai_usage_enforcement,
         config.ai_pricing(),
-        config.settlement_route()?,
+        config.settlement_route(auth_rpc.clone()),
     );
     let input_service = Arc::new(universal_input_core::UniversalInputService::new(
         config
@@ -605,7 +609,7 @@ pub async fn run() -> anyhow::Result<()> {
             redis::Client::open(cognition_config.redis_host.as_ref())
                 .context("failed to create the connectors Redis client")?,
         ),
-        config.auth_service_client()?,
+        auth_rpc.clone(),
     )
     .map_err(|report| anyhow::anyhow!("failed to compose connectors: {report:?}"))?;
 
@@ -711,10 +715,7 @@ pub async fn run() -> anyhow::Result<()> {
         // Lets agent sessions' `SendEmail` name a verified send-as alias in `from`.
         email_outbound::GmailSenderProvider::new(
             gmail_client::GmailClient::without_watch(),
-            email_outbound::GmailTokenProviderImpl::lazy(
-                redis.clone(),
-                Arc::new(config.auth_service_client()?),
-            ),
+            email_outbound::GmailTokenProviderImpl::lazy(redis.clone(), Arc::new(auth_rpc.clone())),
         ),
     )
     .await
@@ -725,6 +726,7 @@ pub async fn run() -> anyhow::Result<()> {
         event_broker_tracker.clone(),
         import_jobs.clone(),
         &connectors,
+        auth_rpc.clone(),
     )
     .await
     .context("failed to compose cognition APIs")?;
@@ -841,10 +843,7 @@ pub async fn run() -> anyhow::Result<()> {
     let service_shutdown = tokio_util::sync::CancellationToken::new();
     let (http_listening, http_ready) = tokio::sync::watch::channel(false);
     let scheduling_runtime = scheduling::build(
-        scheduling::config::Config::from_env()?
-            .resolve_remote_secrets(Environment::new_or_prod(), &secrets)
-            .await
-            .context("failed to resolve scheduling secrets")?,
+        scheduling::config::Config::from_env()?,
         pool.clone(),
         std::net::SocketAddr::from(([127, 0, 0, 1], config.port)),
         routine_code,
@@ -856,6 +855,7 @@ pub async fn run() -> anyhow::Result<()> {
         ),
         Arc::clone(&connectors_service),
         owner_zones,
+        auth_rpc,
     )
     .await?;
     let scheduling_router = scheduling_runtime.router.clone();

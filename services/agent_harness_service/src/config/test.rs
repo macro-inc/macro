@@ -57,8 +57,24 @@ impl secretsmanager_client::SecretManager for TestSecretManager {
     }
 }
 
+/// The local development certificate, as an internal gRPC identity for
+/// tests (not a secret: see `infra/local/certs/README.md`).
+pub(crate) const INTERNAL_RPC_TEST_CERTIFICATE: &str =
+    include_str!("../../../../infra/local/certs/localhost.pem");
+/// The private key of [`INTERNAL_RPC_TEST_CERTIFICATE`].
+pub(crate) const INTERNAL_RPC_TEST_PRIVATE_KEY: &str =
+    include_str!("../../../../infra/local/certs/localhost-key.pem");
+
+/// A client of the authentication service's internal API that never
+/// reaches it: nothing listens at its address in tests. Call it inside a
+/// tokio runtime.
+pub(crate) fn auth_rpc_client() -> authentication_service_rpc::client::AuthRpcClient {
+    let config: Config = serde_json::from_value(config_values()).unwrap();
+    config.auth_rpc_client().unwrap()
+}
+
 pub(crate) fn config_values() -> serde_json::Value {
-    serde_json::json!({
+    let mut values = serde_json::json!({
         "ENVIRONMENT": "dev",
         "FUSIONAUTH_BASE_URL": "https://example.com",
         "FUSIONAUTH_CLIENT_ID": "client-id",
@@ -98,7 +114,11 @@ pub(crate) fn config_values() -> serde_json::Value {
         "FIREWORK_API_KEY": "firework-key",
         "CAPSOLVER_API_KEY": "capsolver-key",
         "TEAMMATES_OPERATOR_KEY": "operator-key"
-    })
+    });
+    values["INTERNAL_RPC_CERTIFICATE"] = INTERNAL_RPC_TEST_CERTIFICATE.into();
+    values["INTERNAL_RPC_PRIVATE_KEY"] = INTERNAL_RPC_TEST_PRIVATE_KEY.into();
+    values["INTERNAL_RPC_CA_BUNDLE"] = INTERNAL_RPC_TEST_CERTIFICATE.into();
+    values
 }
 
 #[test]
@@ -124,8 +144,45 @@ fn authentication_key_is_required_with_billing_disabled_or_enabled() {
     }
 }
 
+// The client's lazy channel spawns its worker, so it needs a runtime.
 #[tokio::test]
-async fn authentication_key_resolves_before_the_auth_client_is_built() {
+async fn the_internal_rpc_identity_is_required_and_builds_the_auth_client() {
+    auth_rpc_client();
+    for key in [
+        "INTERNAL_RPC_CERTIFICATE",
+        "INTERNAL_RPC_PRIVATE_KEY",
+        "INTERNAL_RPC_CA_BUNDLE",
+    ] {
+        let mut values = config_values();
+        values.as_object_mut().unwrap().remove(key);
+        let error = serde_json::from_value::<Config>(values).err().unwrap();
+        assert!(error.to_string().contains(key), "{key} must be required");
+    }
+
+    let mut values = config_values();
+    values["INTERNAL_RPC_PRIVATE_KEY"] = serde_json::json!("not a key");
+    let config: Config = serde_json::from_value(values).unwrap();
+    assert!(config.auth_rpc_client().is_err());
+}
+
+#[test]
+fn settlement_requests_require_billing_enabled() {
+    use ai_billing_outbound::composition::SettlementRoute;
+
+    let config: Config = serde_json::from_value(config_values()).unwrap();
+    assert!(matches!(config.settlement_route(()), SettlementRoute::Off));
+
+    let mut values = config_values();
+    values["ENABLE_AI_USAGE_BILLING"] = serde_json::json!(true);
+    let config: Config = serde_json::from_value(values).unwrap();
+    assert!(matches!(
+        config.settlement_route(()),
+        SettlementRoute::AuthService(())
+    ));
+}
+
+#[tokio::test]
+async fn authentication_key_resolves_from_secrets_manager() {
     let config: Config = serde_json::from_value(config_values()).unwrap();
     let config = config
         .resolve_remote_secrets(Environment::Develop, &TestSecretManager)
@@ -135,7 +192,6 @@ async fn authentication_key_resolves_before_the_auth_client_is_built() {
         config.authentication_service_secret_key.as_ref(),
         "resolved-auth-key"
     );
-    config.auth_service_client().unwrap();
 }
 
 #[test]
@@ -215,6 +271,9 @@ fn values() -> serde_json::Value {
         "GITHUB_SYNC_APP_CLIENT_ID",
         "GITHUB_SYNC_APP_PEM_SECRET_KEY",
         "AUTHENTICATION_SERVICE_SECRET_KEY",
+        "INTERNAL_RPC_CERTIFICATE",
+        "INTERNAL_RPC_PRIVATE_KEY",
+        "INTERNAL_RPC_CA_BUNDLE",
     ] {
         values[key] = serde_json::json!("local");
     }

@@ -19,6 +19,7 @@ sqs = ["dep:sqs_client"]
 s3 = ["dep:aws-sdk-s3"]
 
 [dependencies]
+authentication_service_rpc = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true }
 authentication_service_client = { workspace = true, optional = true }

@@ -35,9 +35,8 @@ use notification_outbound::websocket::ConnectionGatewayClient;
 use readonly_pool::ReadOnlyPool;
 use search_service_client::SearchServiceClient;
 use service_urls::{
-    AppServiceUrl, AuthServiceUrl, CalendarServiceUrl, ConnectionGatewayUrl,
-    DocumentStorageServiceUrl, EmailServiceUrl, LexicalServiceUrl, StaticFileServiceUrl,
-    SyncServiceUrl,
+    AppServiceUrl, CalendarServiceUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl,
+    EmailServiceUrl, LexicalServiceUrl, StaticFileServiceUrl, SyncServiceUrl,
 };
 use {call_core::service::CallRecordQueryServiceImpl, call_core::service::CallServiceImpl};
 use {
@@ -108,13 +107,15 @@ impl CognitionRuntime {
 /// and the stalled-import sweeper run on them, and the harness hands them
 /// over on shutdown. `composed` is the process's one connectors composition:
 /// chat, imports, Granola's sync and onboarding read connections through it
-/// and the `/connectors` routes serve it.
+/// and the `/connectors` routes serve it. `auth_rpc` is the process's client
+/// of the authentication service's internal API.
 pub async fn build(
     config: Config,
     db: sqlx::PgPool,
     event_broker_tracker: TaskTracker,
     import_jobs: agent_tools::ImportJobs,
     composed: &connectors_outbound::composition::Composed,
+    auth_rpc: authentication_service_rpc::client::AuthRpcClient,
 ) -> anyhow::Result<CognitionRuntime> {
     let public_url = service_urls::CognitionPublicUrl::new()?;
     let aws_config = macro_aws_config::get_macro_aws_config().await;
@@ -493,14 +494,7 @@ pub async fn build(
     tracing::info!("initialized properties tool context");
 
     // The AI billing gate below and the email tools' send-as lookup both
-    // reach the authentication service.
-    let auth_service_client = Arc::new(authentication_service_client::AuthServiceClient::new(
-        config
-            .authentication_service_secret_key
-            .as_ref()
-            .to_string(),
-        AuthServiceUrl::new()?.to_string(),
-    ));
+    // reach the authentication service, through `auth_rpc`.
     let user_email_service = Arc::new(
         EmailServiceImpl::new(
             EmailPgRepo::new(
@@ -523,7 +517,7 @@ pub async fn build(
             gmail_client::GmailClient::without_watch(),
             email_outbound::GmailTokenProviderImpl::lazy(
                 (*redis_client).clone(),
-                auth_service_client.clone(),
+                Arc::new(auth_rpc.clone()),
             ),
         ))
         .with_macro_event_broker(macro_event_broker.clone()),
@@ -606,7 +600,7 @@ pub async fn build(
             ),
             ai_billing_outbound::PgUsageReader::new(db.clone()),
             ai_billing_outbound::PgBillingRepo::new(db.clone(), ai_pricing),
-            ai_billing_outbound::HttpPaymentGateway::new(auth_service_client.clone()),
+            ai_billing_outbound::RpcPaymentGateway::new(&auth_rpc),
             ai_pricing,
         )
         .with_enforcement(config.enable_ai_usage_enforcement),
@@ -625,7 +619,7 @@ pub async fn build(
                 .with_enforcement(config.enable_ai_usage_enforcement),
             ),
             ai_billing.clone(),
-            ai_billing_outbound::HttpSettlementTrigger::new(auth_service_client.clone()),
+            ai_billing_outbound::RpcSettlementTrigger::new(auth_rpc),
             config.enable_ai_usage_billing,
         ));
 

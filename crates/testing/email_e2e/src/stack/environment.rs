@@ -139,10 +139,6 @@ pub(crate) fn service_env(addresses: &Addresses<'_>) -> BTreeMap<String, String>
             "GMAIL_GCP_QUEUE",
             "projects/email-e2e/topics/gmail".to_owned(),
         ),
-        (
-            "AUTHENTICATION_SERVICE_SECRET_KEY",
-            INTERNAL_API_KEY.to_owned(),
-        ),
         ("INTERNAL_API_KEY", INTERNAL_API_KEY.to_owned()),
         // Both services run the IMAP engine in process and need its key at
         // boot; only IMAP scenarios give them a KMS that holds it.
@@ -201,7 +197,10 @@ pub(crate) fn service_env(addresses: &Addresses<'_>) -> BTreeMap<String, String>
             addresses.outlook.login_url(),
         ),
         // The other Macro services.
-        ("OVERRIDE_AUTH_SERVICE_URL", services.authentication_url()),
+        (
+            "OVERRIDE_AUTH_SERVICE_RPC_URL",
+            services.authentication_rpc_url(),
+        ),
         (
             "OVERRIDE_STATIC_FILE_SERVICE_URL",
             services.url(STATIC_FILES),
@@ -222,6 +221,9 @@ pub(crate) fn service_env(addresses: &Addresses<'_>) -> BTreeMap<String, String>
     .map(|(name, value)| (name.to_owned(), value))
     .collect();
 
+    for (name, value) in crate::macro_services::authentication_rpc_credentials() {
+        env.insert(name.to_owned(), value.to_owned());
+    }
     for queue in addresses.queues.all() {
         env.insert(queue.override_env.to_owned(), queue.url.clone());
     }

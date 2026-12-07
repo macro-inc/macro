@@ -2,6 +2,12 @@
 //! Pipedream and Connect unconfigured and the account link unreachable.
 
 use super::*;
+use authentication_service_rpc::api::{
+    CompletedMicrosoftGrant, FusionAuthUserId, GithubLink, GoogleAccessToken, IdentityProviderName,
+    InboxGrantRelocation, LinkedEmail, MicrosoftAccessToken, MicrosoftGrantBinding,
+    ReleasedMicrosoftGrant,
+};
+use authentication_service_rpc::{ErrorCode, ErrorResponse};
 use connectors_core::models::{AddedBy, ConnectorKey, ServerUrl, Status};
 use connectors_core::service::{ConnectionManagementService, McpConnectionsService};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -9,7 +15,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 
 const OWNER: &str = "macro|owner@example.com";
 const WIKI: &str = "https://wiki.example.com/mcp";
-/// Nothing listens here: the account link and Redis are unreachable.
+/// Nothing listens here: Redis is unreachable.
 const NOWHERE: &str = "http://127.0.0.1:9";
 
 fn connectors(pool: PgPool) -> Connectors {
@@ -17,7 +23,7 @@ fn connectors(pool: PgPool) -> Connectors {
     build(config, pool, redis, auth_service).unwrap()
 }
 
-fn setup() -> (ConnectorsConfig, Arc<redis::Client>, AuthServiceClient) {
+fn setup() -> (ConnectorsConfig, Arc<redis::Client>, UnreachableAuthService) {
     let config = ConnectorsConfig {
         environment: Environment::Local,
         app_origin: Url::parse("http://localhost:3000").unwrap(),
@@ -33,9 +39,86 @@ fn setup() -> (ConnectorsConfig, Arc<redis::Client>, AuthServiceClient) {
         feature_flags: None,
     };
     let redis = Arc::new(redis::Client::open("redis://127.0.0.1:9").unwrap());
-    let auth_service = AuthServiceClient::new("internal-key".to_owned(), NOWHERE.to_owned());
 
-    (config, redis, auth_service)
+    (config, redis, UnreachableAuthService)
+}
+
+/// The authentication service, unreachable: every call fails.
+struct UnreachableAuthService;
+
+fn unreachable() -> ErrorResponse {
+    ErrorResponse::new(ErrorCode::Unavailable, "unreachable")
+}
+
+impl ProviderTokens for UnreachableAuthService {
+    type Error = ErrorResponse;
+
+    async fn google_access_token(
+        &self,
+        _: FusionAuthUserId,
+        _: LinkedEmail,
+    ) -> Result<GoogleAccessToken, ErrorResponse> {
+        Err(unreachable())
+    }
+
+    async fn microsoft_access_token(
+        &self,
+        _: MicrosoftGrantBinding,
+        _: bool,
+    ) -> Result<MicrosoftAccessToken, ErrorResponse> {
+        Err(unreachable())
+    }
+
+    async fn microsoft_disconnect_token(
+        &self,
+        _: MicrosoftGrantBinding,
+    ) -> Result<MicrosoftAccessToken, ErrorResponse> {
+        Err(unreachable())
+    }
+
+    async fn github_link(&self, _: MacroUserIdStr<'static>) -> Result<GithubLink, ErrorResponse> {
+        Err(unreachable())
+    }
+}
+
+impl AccountLinks for UnreachableAuthService {
+    type Error = ErrorResponse;
+
+    async fn remove_link(
+        &self,
+        _: FusionAuthUserId,
+        _: LinkedEmail,
+        _: IdentityProviderName,
+    ) -> Result<(), ErrorResponse> {
+        Err(unreachable())
+    }
+
+    async fn delete_github_link(&self, _: MacroUserIdStr<'static>) -> Result<(), ErrorResponse> {
+        Err(unreachable())
+    }
+
+    async fn completed_microsoft_grant(
+        &self,
+        _: sqlx::types::Uuid,
+        _: sqlx::types::Uuid,
+    ) -> Result<CompletedMicrosoftGrant, ErrorResponse> {
+        Err(unreachable())
+    }
+
+    async fn revoke_microsoft_grant(&self, _: ReleasedMicrosoftGrant) -> Result<(), ErrorResponse> {
+        Err(unreachable())
+    }
+
+    async fn relocate_inbox_grant(
+        &self,
+        _: InboxGrantRelocation,
+    ) -> Result<FusionAuthUserId, ErrorResponse> {
+        Err(unreachable())
+    }
+
+    async fn delete_inbox_grant_user(&self, _: FusionAuthUserId) -> Result<(), ErrorResponse> {
+        Err(unreachable())
+    }
 }
 
 #[sqlx::test(

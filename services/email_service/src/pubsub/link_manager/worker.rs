@@ -4,7 +4,7 @@ use crate::pubsub::link_manager::context::LinkManagerContext;
 use crate::pubsub::link_manager::process;
 use crate::pubsub::worker_lifecycle::run_until_cancelled;
 use crate::util::redis::RedisClient;
-use authentication_service_client::AuthServiceClient;
+use authentication_service_rpc::client::AuthRpcClient;
 use connection_gateway_client::client::ConnectionGatewayClient;
 use email_types::email::service::pubsub::{LinkManagerLane, LinkManagerMessage};
 use futures::StreamExt;
@@ -57,7 +57,7 @@ pub(crate) async fn context(
     db: PgPool,
     email_api: GmailApi,
     imap_gateway: crate::outbound::email_api::imap::ImapMailboxGateway,
-    auth_service_client: AuthServiceClient,
+    auth_service_client: AuthRpcClient,
     redis_client: RedisClient,
     sqs_client: SQS,
     crm_service: CrmServiceType,
@@ -172,7 +172,7 @@ pub async fn run_worker_with_cancellation(
     db: PgPool,
     email_api: GmailApi,
     imap_gateway: crate::outbound::email_api::imap::ImapMailboxGateway,
-    auth_service_client: AuthServiceClient,
+    auth_service_client: AuthRpcClient,
     redis_client: RedisClient,
     sqs_client: SQS,
     crm_service: CrmServiceType,

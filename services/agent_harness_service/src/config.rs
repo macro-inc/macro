@@ -34,9 +34,15 @@ macro_env_var::env_vars!(
     /// Dedicated KMS key the public MCP OAuth broker encrypts the upstream
     /// tokens behind its authorization codes with.
     pub struct McpOauthKmsKeyId;
-    /// The authentication service's internal key for billing settlement and
-    /// linked GitHub token lookups.
+    /// The authentication service's internal key for its remaining HTTP
+    /// internal routes (agent invites, removals and enrollment).
     pub struct AuthenticationServiceSecretKey;
+    /// This service's PEM certificate for internal gRPC; its spiffe SAN
+    /// names the service to the services it calls.
+    pub struct InternalRpcCertificate;
+    /// The PEM certificate (bundle) the services this one calls over
+    /// internal gRPC are checked against.
+    pub struct InternalRpcCaBundle;
     /// LiveKit project key the speech gateway signs inference-only tokens
     /// with.
     pub struct LivekitApiKey;
@@ -82,6 +88,22 @@ macro_env_var::maybe_env_vars!(
     /// Dedicated Developer API credential for the Gemini 4 catalog.
     pub struct GoogleGeminiFrontierApiKey;
 );
+
+/// The PEM private key of [`InternalRpcCertificate`]. Secret: zeroized on
+/// drop and never printed.
+pub struct InternalRpcPrivateKey(zeroize::Zeroizing<String>);
+
+impl<'de> serde::Deserialize<'de> for InternalRpcPrivateKey {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        String::deserialize(deserializer).map(|key| Self(zeroize::Zeroizing::new(key)))
+    }
+}
+
+impl std::fmt::Debug for InternalRpcPrivateKey {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("[REDACTED]")
+    }
+}
 
 impl std::fmt::Debug for MacrodTelemetrySigningKey {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -156,6 +178,12 @@ pub struct Config {
     pub enable_ai_usage_billing: ai_billing_core::AiUsageBilling,
     /// Required authentication service key or deployed Secrets Manager name.
     pub authentication_service_secret_key: LocalOrRemoteSecret<AuthenticationServiceSecretKey>,
+    /// This service's internal gRPC certificate (see [`InternalRpcCertificate`]).
+    pub internal_rpc_certificate: InternalRpcCertificate,
+    /// Its private key.
+    pub internal_rpc_private_key: InternalRpcPrivateKey,
+    /// What the services it calls over internal gRPC are checked against.
+    pub internal_rpc_ca_bundle: InternalRpcCaBundle,
     /// The free plan's hard monthly AI cap, in cents at provider cost.
     /// Mandatory; set in Doppler.
     pub ai_usage_free_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
@@ -395,27 +423,34 @@ impl Config {
             .context("ENABLE_NON_USER_OWNERS must be `true` or `false`")
     }
 
-    /// Where this host's settlement requests go: the authentication service
-    /// while `ENABLE_AI_USAGE_BILLING` is true; nowhere otherwise.
-    pub fn settlement_route(
+    /// Where this host's settlement requests go: `client` while
+    /// `ENABLE_AI_USAGE_BILLING` is true; nowhere otherwise.
+    pub fn settlement_route<Billing>(
         &self,
-    ) -> anyhow::Result<ai_billing_outbound::composition::SettlementRoute> {
-        Ok(
-            ai_billing_outbound::composition::SettlementRoute::from_policy(
-                self.enable_ai_usage_billing,
-                Some(std::sync::Arc::new(self.auth_service_client()?)),
-            )?,
+        client: Billing,
+    ) -> ai_billing_outbound::composition::SettlementRoute<Billing> {
+        ai_billing_outbound::composition::SettlementRoute::from_policy(
+            self.enable_ai_usage_billing,
+            client,
         )
     }
 
-    /// The authentication service client, using the required resolved key.
-    pub fn auth_service_client(
+    /// The authentication service's internal API, presenting this service's
+    /// internal gRPC identity. Makes no request; build one per process and
+    /// share it.
+    pub fn auth_rpc_client(
         &self,
-    ) -> anyhow::Result<authentication_service_client::AuthServiceClient> {
-        Ok(authentication_service_client::AuthServiceClient::new(
-            self.authentication_service_secret_key.as_ref().to_owned(),
-            service_urls::AuthServiceUrl::new()?.to_string(),
-        ))
+    ) -> anyhow::Result<authentication_service_rpc::client::AuthRpcClient> {
+        let credentials = authentication_service_rpc::client::InternalRpcCredentials {
+            certificate_pem: self.internal_rpc_certificate.as_ref().to_owned(),
+            private_key_pem: self.internal_rpc_private_key.0.clone(),
+            trust_pem: self.internal_rpc_ca_bundle.as_ref().to_owned(),
+        };
+        authentication_service_rpc::client::AuthRpcClient::connect(
+            &service_urls::AuthServiceRpcUrl::new()?,
+            &credentials,
+        )
+        .context("failed to build the authentication service gRPC client")
     }
 
     /// Load the configuration from the environment.

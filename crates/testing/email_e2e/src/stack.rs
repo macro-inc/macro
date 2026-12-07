@@ -621,7 +621,7 @@ impl Stack {
         .await?;
         let macro_services = MacroServices::start(
             &gmail.base_url(),
-            &outlook.base_url(),
+            outlook,
             &format!("{}/{}", aws.url(), environment::UPLOADS_BUCKET),
             options.imap,
         )

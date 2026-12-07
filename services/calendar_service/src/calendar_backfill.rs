@@ -8,7 +8,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use authentication_service_client::{AuthServiceClient, error::AuthServiceClientError};
+use authentication_service_rpc::client::AuthRpcClient;
+use authentication_service_rpc::{AuthRpcError, ErrorCode};
 use chrono::Utc;
 use email_types::email::service::link::Link;
 use redis::aio::MultiplexedConnection;
@@ -69,7 +70,7 @@ pub struct CalendarBackfillContext {
     db: PgPool,
     sqs_worker: sqs_worker::SQSWorker,
     redis_conn: MultiplexedConnection,
-    auth_service_client: AuthServiceClient,
+    auth_service_client: AuthRpcClient,
     calendar_refresh: GatewayCalendarRefresh,
     coordinator: Arc<GoogleCalendarBackfillService>,
     failure: Arc<GoogleCalendarBackfillFailureHandler>,
@@ -85,7 +86,7 @@ impl CalendarBackfillContext {
         sqs_worker: sqs_worker::SQSWorker,
         rate_limiter: CalendarRateLimiter,
         redis_conn: MultiplexedConnection,
-        auth_service_client: AuthServiceClient,
+        auth_service_client: AuthRpcClient,
         calendar_refresh: GatewayCalendarRefresh,
         macro_event_broker: CalendarEventBroker,
         reauth_notifier: LinkManagerReauthNotifier,
@@ -419,14 +420,12 @@ async fn fail_unclaimed(
 
 fn is_reauth_required_error(error: &anyhow::Error) -> bool {
     error.chain().any(|cause| {
-        cause
-            .downcast_ref::<AuthServiceClientError>()
-            .is_some_and(|cause| {
-                matches!(
-                    cause,
-                    AuthServiceClientError::Forbidden | AuthServiceClientError::NotFound
-                )
-            })
+        cause.downcast_ref::<AuthRpcError>().is_some_and(|cause| {
+            matches!(
+                cause.code(),
+                Some(ErrorCode::Forbidden | ErrorCode::NotFound)
+            )
+        })
     })
 }
 

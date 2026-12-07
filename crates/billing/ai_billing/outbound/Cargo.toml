@@ -8,6 +8,7 @@ version = "0.1.0"
 pg-admission = []
 
 [dependencies]
+authentication_service_rpc = { workspace = true }
 async-trait = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 ai_billing_core = { workspace = true, default-features = false }

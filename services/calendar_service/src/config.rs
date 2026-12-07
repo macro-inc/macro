@@ -3,7 +3,6 @@ use calendar_events_core::models::GoogleWatchConfig;
 use macro_auth::InternalApiKey;
 pub use macro_env::Environment;
 use macro_env_var::env_vars;
-use secretsmanager_client::LocalOrRemoteSecret;
 
 #[cfg(test)]
 mod test;
@@ -28,7 +27,13 @@ env_vars! {
     pub struct KafkaBrokers;
     pub struct MacroDbUrl;
     pub struct RedisUri;
-    pub struct AuthenticationServiceSecretKey;
+    /// This service's internal-RPC certificate (PEM); its spiffe SAN names
+    /// the service to the services it calls.
+    pub struct InternalRpcCertificate;
+    /// The private key (PEM) of [`InternalRpcCertificate`].
+    pub struct InternalRpcPrivateKey;
+    /// What the services this one calls over internal RPC are trusted by (PEM).
+    pub struct InternalRpcCaBundle;
 }
 
 #[derive(macro_config::MacroConfig)]
@@ -70,8 +75,14 @@ pub struct Config {
     #[macro_config_default(false)]
     pub calendar_team_sharing_enabled: bool,
 
-    /// Auth service secret key, used for internal access
-    pub authentication_service_secret_key: LocalOrRemoteSecret<AuthenticationServiceSecretKey>,
+    /// Internal-RPC certificate (see [`InternalRpcCertificate`]).
+    pub internal_rpc_certificate: InternalRpcCertificate,
+
+    /// Internal-RPC private key (see [`InternalRpcPrivateKey`]).
+    pub internal_rpc_private_key: InternalRpcPrivateKey,
+
+    /// Internal-RPC trust (see [`InternalRpcCaBundle`]).
+    pub internal_rpc_ca_bundle: InternalRpcCaBundle,
 
     /// The internal api key
     pub internal_api_key: InternalApiKey,
@@ -100,6 +111,17 @@ pub struct Config {
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
         macro_config::ConfigLoader::load::<Config>().context("failed to load config")
+    }
+
+    /// This service's identity and trust for internal RPC calls.
+    pub fn internal_rpc_credentials(
+        &self,
+    ) -> authentication_service_rpc::client::InternalRpcCredentials {
+        authentication_service_rpc::client::InternalRpcCredentials {
+            certificate_pem: self.internal_rpc_certificate.as_ref().to_owned(),
+            private_key_pem: self.internal_rpc_private_key.as_ref().to_owned().into(),
+            trust_pem: self.internal_rpc_ca_bundle.as_ref().to_owned(),
+        }
     }
 
     /// The Outlook background loops this task runs.

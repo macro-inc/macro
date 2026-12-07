@@ -23,8 +23,8 @@ use tokio_util::task::TaskTracker;
 pub(crate) const AUTHORITY: &str = include_str!("../../../../infra/local/certs/ca.pem");
 /// A certificate of that authority for `localhost`. Not a secret: see
 /// `infra/local/certs/README.md`.
-const CERTIFICATE: &str = include_str!("../../../../infra/local/certs/localhost.pem");
-const KEY: &str = include_str!("../../../../infra/local/certs/localhost-key.pem");
+pub(crate) const CERTIFICATE: &str = include_str!("../../../../infra/local/certs/localhost.pem");
+pub(crate) const KEY: &str = include_str!("../../../../infra/local/certs/localhost-key.pem");
 
 /// The running listener.
 pub(crate) struct TlsFront {

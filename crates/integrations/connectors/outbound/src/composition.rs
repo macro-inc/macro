@@ -22,7 +22,7 @@ use crate::native::source::NativeSource;
 use crate::overlays::PgOverlayCatalog;
 use crate::pipedream::api::PipedreamClient;
 use crate::pipedream::source::PipedreamSource;
-use authentication_service_client::AuthServiceClient;
+use authentication_service_rpc::{AccountLinks, ProviderTokens};
 use connectors_core::catalog::Overlays;
 use connectors_core::discovery::{AppDirectory, Catalog};
 use connectors_core::ports::{OverlayCatalog, ServerDirectory, Source};
@@ -127,11 +127,11 @@ pub struct Composed {
 ///
 /// Native servers and the GitHub link are always on; Pipedream and Macro
 /// Connect only with their credentials.
-pub fn build(
+pub fn build<Auth: ProviderTokens + AccountLinks>(
     config: ConnectorsConfig,
     pool: PgPool,
     redis: Arc<redis::Client>,
-    auth_service: AuthServiceClient,
+    auth_service: Auth,
 ) -> Result<Connectors, Report> {
     compose(config, pool, redis, auth_service).map(|composed| composed.connectors)
 }
@@ -140,11 +140,11 @@ pub fn build(
 ///
 /// The catalog is Pipedream's directory, whatever source a user connects an
 /// app through; without Pipedream it is empty.
-pub fn compose(
+pub fn compose<Auth: ProviderTokens + AccountLinks>(
     config: ConnectorsConfig,
     pool: PgPool,
     redis: Arc<redis::Client>,
-    auth_service: AuthServiceClient,
+    auth_service: Auth,
 ) -> Result<Composed, Report> {
     let http =
         McpHttp::new(AddressPolicy::for_environment(config.environment)).map_err(Report::new)?;

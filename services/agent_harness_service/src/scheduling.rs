@@ -633,6 +633,7 @@ pub async fn build<Ingress, S>(
     search: search_service_client::SearchServiceClient,
     connectors: Arc<S>,
     owner_zones: Arc<dyn crate::routine_code::OwnerTimeZones>,
+    auth_rpc: authentication_service_rpc::client::AuthRpcClient,
 ) -> Result<SchedulingRuntime>
 where
     Ingress: notification_core::service::NotificationIngress,
@@ -715,7 +716,7 @@ where
                     teams_outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
                     config.enable_ai_usage_enforcement,
                     config.ai_pricing(),
-                    config.settlement_route()?,
+                    config.settlement_route(auth_rpc.clone()),
                 ),
             )))
         })
@@ -1013,7 +1014,7 @@ where
                     teams_outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
                     config.enable_ai_usage_enforcement,
                     config.ai_pricing(),
-                    config.settlement_route()?,
+                    config.settlement_route(auth_rpc.clone()),
                 ),
             }),
             names: Arc::new(routine_drafting::SearchNames::new(search)),
@@ -1095,7 +1096,7 @@ where
                 teams_outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
                 config.enable_ai_usage_enforcement,
                 config.ai_pricing(),
-                config.settlement_route()?,
+                config.settlement_route(auth_rpc.clone()),
             ),
         })),
     );

@@ -1,4 +1,4 @@
-use authentication_service_client::error::AuthServiceClientError;
+use authentication_service_rpc::{AuthRpcError, ErrorCode};
 use email_api_client_core::models::{TokenError, TokenFreshness};
 use email_api_client_core::ports::ProviderTokenSource;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -101,14 +101,14 @@ fn token_health_actions_cover_success_reauth_and_transient_outcomes() {
     // A revoked or missing grant marks the link for reauthorization.
     assert_eq!(
         token_health_action(
-            &Err(anyhow::Error::new(AuthServiceClientError::Forbidden)),
+            &Err(anyhow::Error::new(service_error(ErrorCode::Forbidden))),
             true,
         ),
         TokenHealthAction::MarkReauth
     );
     assert_eq!(
         token_health_action(
-            &Err(anyhow::Error::new(AuthServiceClientError::NotFound)),
+            &Err(anyhow::Error::new(service_error(ErrorCode::NotFound))),
             false,
         ),
         TokenHealthAction::MarkReauth
@@ -122,7 +122,7 @@ fn token_health_actions_cover_success_reauth_and_transient_outcomes() {
 
 #[test]
 fn forbidden_auth_service_response_requires_reauthorization() {
-    let error = anyhow::Error::new(AuthServiceClientError::Forbidden)
+    let error = anyhow::Error::new(service_error(ErrorCode::Forbidden))
         .context("failed to acquire provider token");
 
     assert_eq!(
@@ -133,7 +133,7 @@ fn forbidden_auth_service_response_requires_reauthorization() {
 
 #[test]
 fn missing_auth_service_grant_requires_reauthorization() {
-    let error = anyhow::Error::new(AuthServiceClientError::NotFound)
+    let error = anyhow::Error::new(service_error(ErrorCode::NotFound))
         .context("failed to acquire provider token");
 
     assert_eq!(
@@ -165,5 +165,12 @@ async fn static_source_returns_token_for_both_freshness_modes() {
             .await
             .expect("static token should be available");
         assert_eq!(token.expose_secret(), "access-token");
+    }
+}
+
+fn service_error(code: ErrorCode) -> AuthRpcError {
+    AuthRpcError::Service {
+        code,
+        message: "refused".to_owned(),
     }
 }

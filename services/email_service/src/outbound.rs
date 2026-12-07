@@ -75,3 +75,6 @@ pub mod user_deletion;
 
 /// Link-maintenance persistence, notifications, and temporary physical deletion.
 pub(crate) mod link_manager;
+
+/// Why a call to the authentication service's internal API failed.
+pub(crate) mod auth_call;

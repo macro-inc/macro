@@ -72,7 +72,6 @@ async fn main() -> Result<(), RunError> {
         graph_url = %emulator.graph_url(),
         login_url = %emulator.login_url(),
         login_page_url = %emulator.login_page_url(),
-        authentication_service_url = %emulator.authentication_service_url(),
         control_url = %format!("{}/_emulator", emulator.base_url()),
         mailboxes = emulator.mailboxes().len(),
         "outlook emulator listening"

@@ -14,9 +14,9 @@ accounts. Gmail is `crates/testing/gmail_emulator`. Design:
 ## Gotchas
 
 - Point services at it with `OVERRIDE_MICROSOFT_GRAPH_URL`,
-  `OVERRIDE_MICROSOFT_LOGIN_URL`, `OVERRIDE_MICROSOFT_LOGIN_PAGE_URL` and
-  `OVERRIDE_AUTH_SERVICE_URL`; pass `--public-url` and `--browser-url` when
-  services and the browser reach it at different addresses.
+  `OVERRIDE_MICROSOFT_LOGIN_URL` and `OVERRIDE_MICROSOFT_LOGIN_PAGE_URL`; pass
+  `--public-url` and `--browser-url` when services and the browser reach it
+  at different addresses.
 - A new Graph endpoint: a `Route` in `src/fault.rs`, an arm in `src/graph.rs`
   calling `ctx.enter(route)` first, a handler in `src/graph/`, and a test in
   `src/test/` with the real client.
@@ -34,7 +34,11 @@ accounts. Gmail is `crates/testing/gmail_emulator`. Design:
 - ID tokens name Microsoft's issuer (FusionAuth accepts only that) and use the
   real clock; everything else follows the emulator's clock. The signing key is
   generated per emulator; never commit one.
-- The authentication-service stand-in answers like the real internal routes
-  (404 unknown link, 401 revoked grant).
+- The authentication-service stand-in (`src/authentication.rs`) implements
+  `authentication_service_rpc`'s traits and answers like the real service
+  (`NotFound` unknown link, `ReauthorizationRequired` revoked grant);
+  `authentication_rpc_server` builds its gRPC server, which the caller serves
+  with its own TLS (`email_e2e` does) at `OVERRIDE_AUTH_SERVICE_RPC_URL`. The
+  standalone binary does not serve it.
 - Listen only where told (`127.0.0.1` default); never give it real mail or
   tokens. Wait with `wait_for_notifications`, never sleep loops.

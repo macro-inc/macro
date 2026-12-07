@@ -8,7 +8,7 @@ use document_storage_service_client::DocumentStorageServiceClient;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use macro_env::Environment;
 use service_urls::{
-    AuthServiceUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl, StaticFileServiceUrl,
+    AuthServiceRpcUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl, StaticFileServiceUrl,
 };
 use sqlx::postgres::PgPoolOptions;
 use static_file_service_client::StaticFileServiceClient;
@@ -76,13 +76,11 @@ async fn run_server() -> anyhow::Result<()> {
         .email_link_manager_queue(&link_manager_queue)
         .email_link_maintenance_queue(&link_maintenance_queue);
 
-    let auth_service_client = authentication_service_client::AuthServiceClient::new(
-        config
-            .authentication_service_secret_key
-            .as_ref()
-            .to_string(),
-        AuthServiceUrl::new()?.to_string(),
-    );
+    let auth_service_client = authentication_service_rpc::client::AuthRpcClient::connect(
+        &AuthServiceRpcUrl::new()?,
+        &config.internal_rpc_credentials(),
+    )
+    .context("failed to build the authentication service client")?;
 
     let gmail_client = gmail_client::GmailClient::new(config.gmail_gcp_queue.as_ref().to_string());
     let redis_inner_client = redis::Client::open(config.redis_uri.as_ref())

@@ -24,6 +24,8 @@ pub mod outlook_flags;
 pub mod pubsub;
 mod server;
 pub mod shutdown;
+#[cfg(test)]
+mod test_support;
 pub mod util;
 mod utils;
 

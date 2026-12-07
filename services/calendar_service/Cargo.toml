@@ -22,6 +22,7 @@ name = "calendar_service_doppler_config"
 path = "src/doppler_config.rs"
 
 [dependencies]
+authentication_service_rpc = { workspace = true }
 doppler-config = { workspace = true }
 email_api_client_core = { workspace = true  }
 email_api_client_outbound = { workspace = true, features = ["outbound-outlook", "microsoft-gate"] }

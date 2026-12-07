@@ -3,15 +3,15 @@
 //! authentication service to settle, and operator credit grants.
 
 use crate::{
-    HttpPaymentGateway, HttpSettlementTrigger, NoOpPaymentGateway, PgBillingRepo, PgUsageReader,
-    RolesTeamsEntitlementSource, SettlingUsageRecorder,
+    NoOpPaymentGateway, PgBillingRepo, PgUsageReader, RolesTeamsEntitlementSource,
+    RpcPaymentGateway, RpcSettlementTrigger, SettlingUsageRecorder,
 };
 use ai_billing_core::TeamSeats;
 use ai_billing_core::{
     AiAdmissionService, AiPricing, AiUsageBilling, BillingAdmissionService, BillingServiceImpl,
     ports::NoOpSettlementTrigger,
 };
-use authentication_service_client::AuthServiceClient;
+use authentication_service_rpc::client::AuthRpcClient;
 use roles_and_permissions_core::port::UserRolesAndPermissionsService;
 use sqlx::PgPool;
 use std::sync::Arc;
@@ -31,36 +31,20 @@ mod test;
 /// sweep settles anyone whose request was lost; a host's route only decides
 /// whether it asks at all.
 #[derive(Clone)]
-pub enum SettlementRoute {
+pub enum SettlementRoute<Billing = AuthRpcClient> {
     /// Never ask. Usage is still recorded and counted.
     Off,
     /// Ask the authentication service through its internal API.
-    AuthService(Arc<AuthServiceClient>),
+    AuthService(Billing),
 }
 
-/// A host enabled `ENABLE_AI_USAGE_BILLING` without the authentication
-/// service key its settlement requests must present.
-#[derive(Debug, thiserror::Error)]
-#[error(
-    "ENABLE_AI_USAGE_BILLING is true but no authentication service client is configured; set AUTHENTICATION_SERVICE_SECRET_KEY or disable billing"
-)]
-pub struct MissingSettlementClient;
-
-impl SettlementRoute {
-    /// Resolve the route from the host's `ENABLE_AI_USAGE_BILLING` policy and
-    /// the authentication service client its configuration could build.
-    ///
-    /// Billing enabled without a client is a misconfiguration worth failing
-    /// startup over: the host would record chargeable usage that only the
-    /// sweep ever settles. A client without billing is fine and goes unused.
-    pub fn from_policy(
-        billing: AiUsageBilling,
-        auth_client: Option<Arc<AuthServiceClient>>,
-    ) -> Result<Self, MissingSettlementClient> {
-        match (billing, auth_client) {
-            (AiUsageBilling::Disabled, _) => Ok(Self::Off),
-            (AiUsageBilling::Enabled, Some(client)) => Ok(Self::AuthService(client)),
-            (AiUsageBilling::Enabled, None) => Err(MissingSettlementClient),
+impl<Billing> SettlementRoute<Billing> {
+    /// Resolve the route from the host's `ENABLE_AI_USAGE_BILLING` policy:
+    /// `client` while billing is enabled, which then goes unused otherwise.
+    pub fn from_policy(billing: AiUsageBilling, client: Billing) -> Self {
+        match billing {
+            AiUsageBilling::Disabled => Self::Off,
+            AiUsageBilling::Enabled => Self::AuthService(client),
         }
     }
 }
@@ -262,12 +246,12 @@ where
                     entitlements,
                     PgUsageReader::new(pool.clone()),
                     PgBillingRepo::new(pool.clone(), pricing),
-                    HttpPaymentGateway::new(client.clone()),
+                    RpcPaymentGateway::new(&client),
                     pricing,
                 )
                 .with_enforcement(enforcement),
             ),
-            HttpSettlementTrigger::new(client),
+            RpcSettlementTrigger::new(client),
             AiUsageBilling::Enabled,
         )),
     };

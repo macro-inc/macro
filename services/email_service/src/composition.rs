@@ -76,7 +76,7 @@ pub fn inbox_lifecycle(
     imap: std::sync::Arc<dyn imap_engine_core::inbound_ports::ImapAccounts>,
     outlook: email_api_client_outbound::OutlookApiClientRepository,
     db: sqlx::PgPool,
-    auth: authentication_service_client::AuthServiceClient,
+    auth: authentication_service_rpc::client::AuthRpcClient,
     queue: sqs_client::SQS,
     gateway: connection_gateway_client::client::ConnectionGatewayClient,
 ) -> InboxLifecycle {
@@ -109,7 +109,7 @@ pub fn inbox_health(
     repository: PgInboxHealth,
     imap: crate::outbound::email_api::imap::ImapMailboxGateway,
     gmail: GmailApi,
-    auth: authentication_service_client::AuthServiceClient,
+    auth: authentication_service_rpc::client::AuthRpcClient,
     broker: MacroEventBrokerService<
         KafkaEventPublisher,
         macro_event_broker_outbound::spawner::TrackedSpawner,

@@ -761,24 +761,22 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
             ),
         ),
         ai_admission: admission,
-        ai_billing: Arc::new(
-            ai_billing_core::BillingServiceImpl::new(
-                ai_billing_outbound::RolesTeamsEntitlementSource::new(
-                    (*user_permissions_service).clone(),
-                    teams_outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
-                ),
-                ai_billing_outbound::PgUsageReader::new(pool.clone()),
-                ai_billing_outbound::PgBillingRepo::new(pool.clone(), pricing),
-                ai_billing_outbound::HttpPaymentGateway::new(Arc::new(
-                    authentication_service_client::AuthServiceClient::new(
-                        "testing".to_string(),
-                        "http://127.0.0.1:9".to_string(),
+        ai_billing:
+            Arc::new(
+                ai_billing_core::BillingServiceImpl::new(
+                    ai_billing_outbound::RolesTeamsEntitlementSource::new(
+                        (*user_permissions_service).clone(),
+                        teams_outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
                     ),
-                )),
-                pricing,
-            )
-            .with_enforcement(enforcement),
-        ),
+                    ai_billing_outbound::PgUsageReader::new(pool.clone()),
+                    ai_billing_outbound::PgBillingRepo::new(pool.clone(), pricing),
+                    ai_billing_outbound::RpcPaymentGateway::new(
+                        &crate::config::test::auth_rpc_client(),
+                    ),
+                    pricing,
+                )
+                .with_enforcement(enforcement),
+            ),
         user_permissions_service,
         non_user_owners: NonUserOwners::Disabled,
         config: Arc::new(config),
@@ -885,10 +883,7 @@ fn test_connectors(pool: sqlx::PgPool) -> connectors_outbound::composition::Comp
         },
         pool,
         Arc::new(redis::Client::open("redis://127.0.0.1:6379/").expect("valid redis url")),
-        authentication_service_client::AuthServiceClient::new(
-            "test-key".to_string(),
-            "http://localhost:0".to_string(),
-        ),
+        crate::config::test::auth_rpc_client(),
     )
     .expect("the test connectors compose")
 }
