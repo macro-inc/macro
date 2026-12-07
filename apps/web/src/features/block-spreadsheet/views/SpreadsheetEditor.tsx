@@ -544,7 +544,7 @@ export function SpreadsheetEditor(props: {
       editor?.focus({ preventScroll: true });
     } else if (grid.editing() === 'formula') {
       const editor = editorElement.querySelector<HTMLElement>(
-        '[aria-label="Formula bar"]'
+        'textarea[aria-label="Formula bar"]'
       );
       editor?.focus({ preventScroll: true });
       if (editor instanceof HTMLTextAreaElement)

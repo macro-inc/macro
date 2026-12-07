@@ -1167,9 +1167,9 @@ Layout and test hooks:
   `pptx-theme-fonts-<pair name>`, such as `Georgia`). Transitions: `pptx-transition-<kind>`, Effect options, duration
   (`pptx-transition-duration`), automatic advance, and Apply to all
   (`pptx-transition-all`). Color menus are PowerPoint's theme grid with tints,
-  standard colors, Recent colors (`pptx-recent-colors`, custom colors picked
-  lately), More colors… (`pptx-more-colors`), and Eyedropper
-  (`pptx-eyedropper`, in browsers with a screen color picker).
+  standard colors, Recent colors (`color-picker-recent`, custom colors picked
+  lately), More colors… (`color-picker-more`), and Eyedropper
+  (`color-picker-eyedropper`, in browsers with a screen color picker).
 - **Header & Footer** (Insert ▸ Header & Footer `pptx-insert-header-footer`,
   Date & Time `pptx-insert-date-time`, or Slide Number
   `pptx-insert-slide-number`) opens `pptx-header-footer`, starting from what

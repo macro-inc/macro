@@ -840,6 +840,7 @@ function insertTab(props: SpreadsheetToolbarProps): RibbonTab {
                 label="Select charts and images"
                 tooltip="Select charts and images (Ctrl Alt 5)"
                 icon={<Selection />}
+                disabled={props.readonly}
                 onClick={() => select()()}
               />
             )}
@@ -1025,9 +1026,18 @@ export function spreadsheetRibbonTabs(
 }
 
 export function SpreadsheetRibbon(props: SpreadsheetToolbarProps) {
+  // The ribbon keeps focus where it was, so a command that ends a cell edit
+  // would leave the keyboard nowhere: give it back to the grid, except after
+  // a command that opens something to type in.
+  const ribbonProps = mergeProps(props, {
+    onCommand: (command: SpreadsheetCommand) => {
+      props.onCommand(command);
+      if (!SHEET_CLOSING_COMMANDS.has(command)) props.onRestoreFocus?.();
+    },
+  });
   return (
     <OfficeRibbon
-      tabs={spreadsheetRibbonTabs(props)}
+      tabs={spreadsheetRibbonTabs(ribbonProps)}
       testIdPrefix="spreadsheet"
       tabsOnlyStorage={useRibbonTabsOnlyStorage('spreadsheet')}
       keepFocus
@@ -1067,6 +1077,7 @@ export function SpreadsheetRibbon(props: SpreadsheetToolbarProps) {
 /** Commands that open something to type or answer in: a dialog, the find
  * bar, the cell editor with a function. */
 const SHEET_CLOSING_COMMANDS = new Set<SpreadsheetCommand>([
+  'table',
   'dropdown',
   'goal-seek',
   'find',

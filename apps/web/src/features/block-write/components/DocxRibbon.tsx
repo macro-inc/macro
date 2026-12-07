@@ -677,6 +677,7 @@ function reviewTab(props: DocxRibbonProps): RibbonTab {
                   : 'Show tracked changes'
               }
               aria-pressed={props.showMarkup}
+              disabled={ro()}
               onClick={() => props.onToggleMarkup()}
             >
               <Show when={props.showMarkup} fallback={<EyeSlash />}>
