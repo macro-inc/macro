@@ -194,16 +194,19 @@ describe('leaving a deleted task', () => {
     expect(await app.traverse('forward')).toEqual(['view-tasks']);
   });
 
-  it('closes the split a task opened in from the Tasks list, leaving the list beside it', async () => {
-    const app = openApp('/tasks', '/tasks');
-    const beside = await app.openBeside(`/tasks/${deleted}`);
+  it.each(['/drive/task', '/tasks'])(
+    'closes a task split opened at %s, leaving the Tasks list beside it',
+    async (path) => {
+      const app = openApp('/tasks', '/tasks');
+      const beside = await app.openBeside(`${path}/${deleted}`);
 
-    await app.leave(deleted, beside);
+      await app.leave(deleted, beside);
 
-    expect(app.shown()).toEqual(['view-tasks']);
-    expect(await app.traverse('back')).toEqual(['view-tasks']);
-    expect(await app.traverse('forward')).toEqual(['view-tasks']);
-  });
+      expect(app.shown()).toEqual(['view-tasks']);
+      expect(await app.traverse('back')).toEqual(['view-tasks']);
+      expect(await app.traverse('forward')).toEqual(['view-tasks']);
+    }
+  );
 
   it('opens the Tasks list in a lone split nothing came before', async () => {
     const app = openApp(`/task/${deleted}`, '/tasks');
