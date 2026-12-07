@@ -79,11 +79,7 @@ impl<T: WorkspaceImporter> AsyncTool<ImportToolContext<T>> for ImportFromAttio {
             ImportError::SourceUnavailable(source) => {
                 tool_error(super::not_available_message(source), error)
             }
-            ImportError::Attio(import_attio_core::AttioError::NotConnected) => tool_error(
-                "Attio is not connected. Ask the user to connect Attio, then plan again."
-                    .into(),
-                error,
-            ),
+            ImportError::Attio(import_attio_core::AttioError::NotConnected) => tool_error(super::not_connected_message(ImportSource::Attio), error),
             ImportError::Attio(import_attio_core::AttioError::NeedsReauth) => tool_error(
                 "The Attio connection must be signed in to again. Ask the user to reconnect Attio, then plan again."
                     .into(),

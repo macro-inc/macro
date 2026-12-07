@@ -34,8 +34,8 @@ use connector_core::model::{
 use connector_core::ports::inbound::{Connect, Connections, Proxy};
 use connectors_core::catalog;
 use connectors_core::models::{
-    ApiBytesResponse, ApiRequest, ApiResponse, ConnectCompletion, ConnectStep, ConnectingFor,
-    ConnectorId, ConnectorKey, Revocation, Surfaces, Upstream,
+    ApiBytesResponse, ApiRequest, ApiResponse, ConnectCompletion, ConnectStep, ConnectSurface,
+    ConnectingFor, ConnectorId, ConnectorKey, Revocation, Surfaces, Upstream,
 };
 use connectors_core::ports::{
     ApiConnection, GrantState, McpConnection, Source, SourceConnection, SourceKind, SourceRefusal,
@@ -481,10 +481,11 @@ impl Source<McpServer> for ConnectorServiceSource {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
         connecting: ConnectingFor,
+        surface: Option<ConnectSurface>,
     ) -> Result<ConnectStep, Report> {
         let app = app_of(key)?;
         let providers = self.catalog.providers().await?;
-        let provider = apps::connect_provider(app, &providers)
+        let provider = apps::connect_provider(app, &providers, surface)
             .ok_or_else(|| refusal(SourceRefusal::Unsupported(key.clone())))?;
         tracing::Span::current().record("provider", provider.0.as_str());
 

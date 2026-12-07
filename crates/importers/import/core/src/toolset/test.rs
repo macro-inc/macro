@@ -254,3 +254,18 @@ async fn delete_reports_non_discardable_status() {
         .expect_err("non-staged rows cannot be declined");
     assert!(err.description.contains("only staged items"), "{err:?}");
 }
+
+/// An importer that finds its source not connected hands the agent a
+/// button that connects it for the import (the surface its importer reads).
+#[test]
+fn not_connected_hands_the_agent_an_import_connect_button() {
+    let message = not_connected_message(ImportSource::Notion);
+    assert!(
+        message.contains(
+            r#"<m-connect-app>{"appSlug":"notion","name":"Notion","surface":"import"}</m-connect-app>"#
+        ),
+        "{message}"
+    );
+    let jira = not_connected_message(ImportSource::Jira);
+    assert!(jira.contains(r#""appSlug":"jira""#), "{jira}");
+}

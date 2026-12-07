@@ -230,6 +230,7 @@ async fn connect(world: &World, connectors: &Connectors, account: &str) {
             &user(),
             &ConnectorKey::App(granola()),
             ConnectingFor::Themselves,
+            None,
         )
         .await
         .unwrap();

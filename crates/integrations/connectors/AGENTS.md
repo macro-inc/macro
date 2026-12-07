@@ -25,7 +25,8 @@ or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inboun
   `CallContext`: egress's token names the session's agent and session.
   Provider ids map to app slugs in `outbound/src/connector_service/apps.rs`;
   an app's MCP and REST providers answer as one connection, and a REST token
-  serving its vendor's MCP server (Linear) is listed there.
+  serving its vendor's MCP server (Linear) is listed there. A connect goes
+  through the MCP one unless it asks for `ConnectSurface::Api` (imports do).
 - Every call to a user's server goes through `McpHttp`
   (`outbound/guarded_http.rs`), which refuses non-public addresses on the
   address actually connected to; the egress proxy shares it. The one

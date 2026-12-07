@@ -5,6 +5,7 @@
 use super::*;
 use connector_testkit::world::{InProcess, Inbound, PROD_ORIGIN, WEB_ORIGIN};
 use connector_testkit::{Consent, World, modes};
+use connectors_core::models::ConnectSurface;
 
 /// The testkit's inbound ports as the one object the source takes.
 struct Ports(Inbound);
@@ -115,6 +116,7 @@ async fn connect_and_call_through_the_real_core(pool: PgPool) {
             &owner(),
             &ConnectorKey::App(app.clone()),
             ConnectingFor::Themselves,
+            None,
         )
         .await
         .unwrap();
@@ -220,6 +222,7 @@ async fn connect_granola(
                 &owner(),
                 &ConnectorKey::App(granola.clone()),
                 ConnectingFor::Themselves,
+                None,
             )
             .await
             .unwrap(),
@@ -354,4 +357,157 @@ async fn the_granola_account_connected_last_is_the_one_called(pool: PgPool) {
             Some(alice_id.as_str())
         );
     }
+}
+
+/// Notion's two shipped definitions played in one world: its MCP server
+/// (`notion-mcp`) and its REST API (`notion`), with the connectors services
+/// over it as the process composes them, and each mode's vendor.
+async fn notion_world(
+    pool: &PgPool,
+) -> (
+    World,
+    connectors_core::service::Connectors<crate::mcp_runtime::RmcpRuntime>,
+    String,
+    String,
+) {
+    let all = connector_defs::definitions().unwrap();
+    let def = |id: &str| all.iter().find(|d| d.id.0 == id).unwrap().clone();
+    let rest = modes::of_def("notion", def("notion"), &all).unwrap();
+    let mcp = modes::of_def("notion-mcp", def("notion-mcp"), &all).unwrap();
+    let (rest_vendor, mcp_vendor) = (rest.profile.name.clone(), mcp.profile.name.clone());
+    let world = World::new(&InProcess, 13, PROD_ORIGIN, vec![mcp, rest]).await;
+    let ports = Ports(Inbound {
+        connect: world.service.connect.clone(),
+        connections: world.service.connections.clone(),
+        proxy: world.service.proxy.clone(),
+        hosted: world.service.hosted.clone(),
+        housekeeping: world.service.housekeeping.clone(),
+        metadata: world.service.metadata.clone(),
+    });
+    let connectors = crate::fake::over_connector_service(
+        Arc::new(ports),
+        pool.clone(),
+        Url::parse(WEB_ORIGIN).unwrap(),
+    );
+    (world, connectors, mcp_vendor, rest_vendor)
+}
+
+/// The user connects Notion in Macro, for `surface` (`None` from Settings
+/// and agents, the API from an import): the hosted page the service began,
+/// consented at `vendor` (which fails unless the flow began at that
+/// vendor's provider), confirmed by the web app.
+async fn connect_notion(
+    world: &World,
+    connectors: &connectors_core::service::Connectors<crate::mcp_runtime::RmcpRuntime>,
+    vendor: &str,
+    surface: Option<ConnectSurface>,
+) -> connectors_core::models::Connector {
+    use connectors_core::service::ConnectionManagementService as _;
+    let notion = app("notion");
+    let session = begun(
+        connectors
+            .start_connect(
+                &owner(),
+                &ConnectorKey::App(notion.clone()),
+                ConnectingFor::Themselves,
+                surface,
+            )
+            .await
+            .unwrap(),
+    );
+    let landing = world
+        .browser()
+        .connect(&session, vendor, &Consent::approve("alice"))
+        .await
+        .unwrap();
+    let confirm = world.confirm_code(&landing).unwrap();
+    connectors
+        .complete_connect(
+            &owner(),
+            &notion,
+            Some(ConnectCompletion {
+                session: session.id.0.clone(),
+                confirm,
+            }),
+        )
+        .await
+        .unwrap()
+}
+
+/// The providers of the user's stored Notion rows, sorted.
+async fn notion_providers(pool: &PgPool) -> Vec<String> {
+    let mut providers: Vec<String> = ConnectorConnectionsRepo::new(pool.clone())
+        .list(&owner())
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| row.provider_id)
+        .collect();
+    providers.sort();
+    providers
+}
+
+/// An import's connect (`surface: api`) goes through Notion's REST
+/// provider: the connection then provides the API the importer reads.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn an_import_connect_goes_through_notions_rest_provider(pool: PgPool) {
+    use connectors_core::service::ApiConnectionsService as _;
+    let (world, connectors, _, rest_vendor) = notion_world(&pool).await;
+    let notion = app("notion");
+
+    let connected =
+        connect_notion(&world, &connectors, &rest_vendor, Some(ConnectSurface::Api)).await;
+
+    assert_eq!(notion_providers(&pool).await, ["notion"]);
+    assert!(connected.surfaces().api());
+    assert!(!connected.api_by_connecting());
+    assert!(connectors.provides_api(&owner(), &notion).await.unwrap());
+    let api = connectors.connection(&owner(), &notion).await.unwrap();
+    assert!(api.is_some(), "the importer gets the REST API");
+}
+
+/// Settings' and agents' connect (no surface) goes through Notion's MCP
+/// provider and gives no API, but says connecting for the API would add
+/// one; that connect then answers with the MCP connection as one Notion
+/// connection with both surfaces.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn the_default_connect_is_mcp_and_an_import_connect_adds_the_api(pool: PgPool) {
+    use connectors_core::service::{ApiConnectionsService as _, ConnectionManagementService as _};
+    let (world, connectors, mcp_vendor, rest_vendor) = notion_world(&pool).await;
+    let notion = app("notion");
+
+    let connected = connect_notion(&world, &connectors, &mcp_vendor, None).await;
+    assert_eq!(notion_providers(&pool).await, ["notion-mcp"]);
+    assert!(connected.surfaces().mcp());
+    assert!(!connected.surfaces().api());
+    assert!(connected.api_by_connecting());
+    assert!(
+        connectors
+            .connection(&owner(), &notion)
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    connect_notion(&world, &connectors, &rest_vendor, Some(ConnectSurface::Api)).await;
+
+    assert_eq!(notion_providers(&pool).await, ["notion", "notion-mcp"]);
+    let listed = connectors.list(&owner()).await.unwrap();
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    assert_eq!(listed[0].key(), &ConnectorKey::App(notion.clone()));
+    assert!(listed[0].surfaces().mcp() && listed[0].surfaces().api());
+    assert!(!listed[0].api_by_connecting());
+    assert!(
+        connectors
+            .connection(&owner(), &notion)
+            .await
+            .unwrap()
+            .is_some()
+    );
 }

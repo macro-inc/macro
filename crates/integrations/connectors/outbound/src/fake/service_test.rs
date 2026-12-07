@@ -207,8 +207,11 @@ impl Source<McpServer> for Down {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
         connecting: ConnectingFor,
+        surface: Option<ConnectSurface>,
     ) -> Result<ConnectStep, rootcause::Report> {
-        self.source.start_connect(user, key, connecting).await
+        self.source
+            .start_connect(user, key, connecting, surface)
+            .await
     }
 
     async fn complete_connect(
@@ -775,13 +778,13 @@ async fn connecting_goes_through_the_source_that_counts() {
     };
 
     let flagged = connectors
-        .start_connect(&user(), &app_key("linear"), ConnectingFor::Themselves)
+        .start_connect(&user(), &app_key("linear"), ConnectingFor::Themselves, None)
         .await
         .unwrap();
     assert_eq!(opened(flagged), "source=ConnectorService&key=linear");
 
     let overlaid = connectors
-        .start_connect(&user(), &app_key("stripe"), ConnectingFor::Themselves)
+        .start_connect(&user(), &app_key("stripe"), ConnectingFor::Themselves, None)
         .await
         .unwrap();
     assert_eq!(
@@ -792,7 +795,7 @@ async fn connecting_goes_through_the_source_that_counts() {
     // With the rollout off, an app only the service serves is not available.
     for (who, slug) in [(other_user(), "linear"), (user(), "not-an-app")] {
         let refused = connectors
-            .start_connect(&who, &app_key(slug), ConnectingFor::Themselves)
+            .start_connect(&who, &app_key(slug), ConnectingFor::Themselves, None)
             .await
             .unwrap_err();
         assert!(matches!(refused, ConnectorsError::UnknownApp(_)));

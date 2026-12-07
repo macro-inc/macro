@@ -4,7 +4,8 @@
 use connectors_core::catalog::Overlays;
 use connectors_core::models::{
     AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectCompletion, ConnectStep,
-    ConnectingFor, ConnectorId, ConnectorKey, Revocation, ServerUrl, Surfaces, Upstream,
+    ConnectSurface, ConnectingFor, ConnectorId, ConnectorKey, Revocation, ServerUrl, Surfaces,
+    Upstream,
 };
 use connectors_core::ports::{
     ApiConnection, GrantState, McpConnection, ServerDirectory, Source, SourceConnection,
@@ -252,6 +253,7 @@ impl Source<McpServer> for FakeSource {
         _user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
         _connecting: ConnectingFor,
+        surface: Option<ConnectSurface>,
     ) -> Result<ConnectStep, rootcause::Report> {
         // The account link opens the app's link page, as the real source
         // does; every other source a consent page of its own.
@@ -265,6 +267,10 @@ impl Source<McpServer> for FakeSource {
         url.query_pairs_mut()
             .append_pair("source", &format!("{:?}", self.kind))
             .append_pair("key", &key.to_string());
+        if let Some(surface) = surface {
+            url.query_pairs_mut()
+                .append_pair("surface", &format!("{surface:?}").to_lowercase());
+        }
 
         Ok(ConnectStep::OpenUrl(url))
     }

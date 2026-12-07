@@ -9,7 +9,8 @@
 use crate::catalog::Overlays;
 use crate::models::{
     AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectCompletion, ConnectStep,
-    ConnectingFor, ConnectorId, ConnectorKey, Revocation, ServerUrl, Surfaces, Upstream,
+    ConnectSurface, ConnectingFor, ConnectorId, ConnectorKey, Revocation, ServerUrl, Surfaces,
+    Upstream,
 };
 use crate::tokens::CallContext;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -175,12 +176,15 @@ pub trait Source<Server: Send + Sync + 'static>: Send + Sync {
     /// Begin connecting `key` for the user: an app, or signing in to a
     /// server added by URL. `connecting` says whether the user is the
     /// signed-in account or one it manages, which a hosted flow's way back
-    /// to the web app names.
+    /// to the web app names. `surface` asks for the provider serving one of
+    /// the app's surfaces where two serve it; `None` connects the app's
+    /// default.
     async fn start_connect(
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
         connecting: ConnectingFor,
+        surface: Option<ConnectSurface>,
     ) -> Result<ConnectStep, rootcause::Report>;
 
     /// Record the connection the user just finished making to `app`.

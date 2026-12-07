@@ -141,6 +141,25 @@ fn not_available_message(source: ImportSource) -> String {
     )
 }
 
+/// What an import tool tells the agent when the user has not connected the
+/// source, or not in a way its import reads: a button that connects it for
+/// the import, which the agent includes verbatim.
+fn not_connected_message(source: ImportSource) -> String {
+    let label = source.label();
+    let button = source.connector().map_or_else(
+        |_| String::new(),
+        |app| {
+            format!(
+                " Include this button verbatim so they can connect it for the import: {}",
+                connectors_core::tools::connect_markup(app.as_str(), label, true)
+            )
+        },
+    );
+    format!(
+        "{label} is not connected for importing. Ask the user to connect {label}, then plan again.{button}"
+    )
+}
+
 fn import_error(context: &str, e: ImportError) -> ToolCallError {
     ToolCallError {
         description: format!("{context}: {e}"),

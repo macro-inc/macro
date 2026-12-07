@@ -218,6 +218,18 @@ pub enum ConnectingFor {
     ManagedAccount,
 }
 
+/// Which of an app's surfaces a connect is for, when one app is served by
+/// two providers (an MCP server and a REST API): the import surfaces ask for
+/// the API, which their importer reads. A source with one way to connect an
+/// app ignores it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConnectSurface {
+    /// The app's MCP tools.
+    Mcp,
+    /// The app's REST API.
+    Api,
+}
+
 /// How the browser says a hosted connect flow ended: the connector
 /// service's session, and the one-time code that confirms it in the
 /// browser of the user who started it. `Debug` never prints the code.
@@ -258,6 +270,7 @@ pub struct Connector {
     connectable: bool,
     surfaces: Surfaces,
     account_label: Option<String>,
+    api_by_connecting: bool,
 }
 
 impl Connector {
@@ -276,7 +289,23 @@ impl Connector {
             connectable,
             surfaces,
             account_label: None,
+            api_by_connecting: false,
         }
+    }
+
+    /// The same connector, its connection lacking an API that connecting
+    /// the app for its API ([`ConnectSurface::Api`]) would add when `adds`.
+    #[must_use]
+    pub fn with_api_by_connecting(mut self, adds: bool) -> Self {
+        self.api_by_connecting = adds && !self.surfaces.api();
+        self
+    }
+
+    /// Whether connecting the app for its API ([`ConnectSurface::Api`])
+    /// would add an API its connection lacks: an app connected through its
+    /// MCP provider whose REST provider an import reads.
+    pub fn api_by_connecting(&self) -> bool {
+        self.api_by_connecting
     }
 
     /// The same connector, signed in to the vendor account `label` names.

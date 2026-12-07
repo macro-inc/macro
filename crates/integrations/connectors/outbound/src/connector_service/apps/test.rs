@@ -61,7 +61,8 @@ fn connect_provider_prefers_the_apps_mcp_server() {
         provider("google-sheet-mcp", ProviderKind::Mcp),
     ];
     let chosen = |slug: &str| {
-        connect_provider(&ConnectorId::parse(slug).unwrap(), &catalog).map(|provider| provider.0)
+        connect_provider(&ConnectorId::parse(slug).unwrap(), &catalog, None)
+            .map(|provider| provider.0)
     };
     assert_eq!(chosen("datadog").as_deref(), Some("datadog-mcp"));
     assert_eq!(chosen("notion").as_deref(), Some("notion-mcp"));
@@ -69,6 +70,51 @@ fn connect_provider_prefers_the_apps_mcp_server() {
     assert_eq!(chosen("linear").as_deref(), Some("linear"));
     assert_eq!(chosen("google_sheets").as_deref(), Some("google-sheet-mcp"));
     assert_eq!(chosen("asana"), None);
+}
+
+/// A connect for one surface starts at the app's provider of that kind
+/// (an import asks for the REST API), and falls back to the default when
+/// the app has none.
+#[test]
+fn connect_provider_for_a_surface_picks_that_kind() {
+    let catalog = vec![
+        provider("notion", ProviderKind::Api),
+        provider("notion-mcp", ProviderKind::Mcp),
+        provider("jira", ProviderKind::Api),
+        provider("jira-mcp", ProviderKind::Mcp),
+        provider("granola", ProviderKind::Api),
+        provider("granola-mcp", ProviderKind::Mcp),
+        provider("asana-mcp", ProviderKind::Mcp),
+        provider("linear", ProviderKind::Api),
+    ];
+    let chosen = |slug: &str, surface| {
+        connect_provider(&ConnectorId::parse(slug).unwrap(), &catalog, Some(surface))
+            .map(|provider| provider.0)
+    };
+    assert_eq!(
+        chosen("notion", ConnectSurface::Api).as_deref(),
+        Some("notion")
+    );
+    assert_eq!(chosen("jira", ConnectSurface::Api).as_deref(), Some("jira"));
+    assert_eq!(
+        chosen("notion", ConnectSurface::Mcp).as_deref(),
+        Some("notion-mcp")
+    );
+    // Asked for MCP, Granola's configured REST default gives way.
+    assert_eq!(
+        chosen("granola", ConnectSurface::Mcp).as_deref(),
+        Some("granola-mcp")
+    );
+    // No provider of the asked kind: the default.
+    assert_eq!(
+        chosen("asana", ConnectSurface::Api).as_deref(),
+        Some("asana-mcp")
+    );
+    assert_eq!(
+        chosen("linear", ConnectSurface::Mcp).as_deref(),
+        Some("linear")
+    );
+    assert_eq!(chosen("trello", ConnectSurface::Api), None);
 }
 
 /// A provider the catalog no longer lists is read from its id.

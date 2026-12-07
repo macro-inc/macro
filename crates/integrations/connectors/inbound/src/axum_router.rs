@@ -7,7 +7,8 @@
 
 use crate::dto::{
     AddServerRequest, CatalogPageResponse, CatalogParams, ConnectStepResponse, ConnectorPath,
-    ConnectorResponse, Importable, InvalidKey, RemovedConnectorResponse, UpdateConnectorRequest,
+    ConnectorResponse, Importable, InvalidKey, RemovedConnectorResponse, StartConnectRequest,
+    UpdateConnectorRequest,
 };
 use crate::managed::ManagedAccounts;
 use crate::{ConnectorHook, fire};
@@ -453,6 +454,10 @@ where
     tag = "connectors",
     operation_id = "start_connector_connect",
     params(ConnectorPath),
+    request_body(
+        content = Option<StartConnectRequest>,
+        description = "`{surface: \"import\"}` connects an app for its import (the surface its importer reads); omit it to connect the app's default."
+    ),
     responses(
         (status = 200, body = ConnectStepResponse),
         (status = 400, body = ErrorResponse),
@@ -463,12 +468,14 @@ where
     )
 )]
 /// Begin connecting an app, or signing in to a server added by URL. Answers
-/// the step the user takes next.
+/// the step the user takes next. The body's `surface` asks for the provider
+/// serving one of the app's surfaces (`import` from an import entry point).
 #[tracing::instrument(skip_all, err)]
 pub async fn start_connect<S, C, Auth>(
     State(state): State<ConnectorsRouterState<S, C, Auth>>,
     authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     Path(path): Path<ConnectorPath>,
+    body: axum::body::Bytes,
 ) -> Result<Json<ConnectStepResponse>, ConnectorsHttpError>
 where
     S: ConnectionManagementService,
@@ -477,7 +484,20 @@ where
 {
     let user = &authorization.authorization.user.macro_user_id;
     refuse_managed(&state, user).await?;
-    start_connect_for(&state, user, &path, ConnectingFor::Themselves).await
+    start_connect_for(
+        &state,
+        user,
+        &path,
+        ConnectingFor::Themselves,
+        start_request(&body)?,
+    )
+    .await
+}
+
+/// A connect's body: empty, or `{surface}`.
+pub(crate) fn start_request(body: &[u8]) -> Result<StartConnectRequest, ConnectorsHttpError> {
+    StartConnectRequest::from_body(body)
+        .map_err(|error| ConnectorsHttpError::InvalidRequest(error.to_string()))
 }
 
 /// [`start_connect`] for `user`.
@@ -486,14 +506,19 @@ pub(crate) async fn start_connect_for<S, C, Auth>(
     user: &MacroUserIdStr<'static>,
     path: &ConnectorPath,
     connecting: ConnectingFor,
+    request: StartConnectRequest,
 ) -> Result<Json<ConnectStepResponse>, ConnectorsHttpError>
 where
     S: ConnectionManagementService,
 {
     let key = path.key()?;
+    let surface = match request.surface {
+        Some(surface) => surface.resolve(&key, &state.importable_for(user).await),
+        None => None,
+    };
     let step = state
         .connectors
-        .start_connect(user, &key, connecting)
+        .start_connect(user, &key, connecting, surface)
         .await?;
 
     Ok(Json(step.into()))

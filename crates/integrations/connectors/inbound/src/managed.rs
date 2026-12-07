@@ -9,11 +9,11 @@
 
 use crate::axum_router::{
     ConnectorsHttpError, ConnectorsRouterState, add_server_for, complete_connect_for, list_for,
-    remove_for, start_connect_for, update_for,
+    remove_for, start_connect_for, start_request, update_for,
 };
 use crate::dto::{
     AddServerRequest, ConnectStepResponse, ConnectorResponse, ManagedConnectorPath,
-    RemovedConnectorResponse, UpdateConnectorRequest,
+    RemovedConnectorResponse, StartConnectRequest, UpdateConnectorRequest,
 };
 use axum::{
     Json, Router,
@@ -220,6 +220,10 @@ where
     tag = "connectors",
     operation_id = "start_managed_connector_connect",
     params(ManagedConnectorPath),
+    request_body(
+        content = Option<StartConnectRequest>,
+        description = "`{surface: \"import\"}` connects an app for its import (the surface its importer reads); omit it to connect the app's default."
+    ),
     responses(
         (status = 200, body = ConnectStepResponse),
         (status = 400, body = ErrorResponse),
@@ -236,6 +240,7 @@ pub async fn start_managed_connect<S, C, Auth>(
     authorization: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     headers: HeaderMap,
     Path(path): Path<ManagedConnectorPath>,
+    body: axum::body::Bytes,
 ) -> Result<Json<ConnectStepResponse>, ConnectorsHttpError>
 where
     S: ConnectionManagementService,
@@ -249,6 +254,7 @@ where
         &account,
         &path.connector(),
         ConnectingFor::ManagedAccount,
+        start_request(&body)?,
     )
     .await
 }

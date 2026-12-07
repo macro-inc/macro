@@ -122,6 +122,19 @@ impl From<AppDetails> for DiscoveryResult {
     }
 }
 
+/// The `<m-connect-app>` markup an agent copies into its reply to give the
+/// user a button that connects the app. `for_import` (from an importer that
+/// found the app not connected) connects the surface its importer reads,
+/// which some apps connect apart from their tools (Notion's REST API).
+pub fn connect_markup(app_slug: &str, name: &str, for_import: bool) -> String {
+    let payload = if for_import {
+        serde_json::json!({"appSlug": app_slug, "name": name, "surface": "import"})
+    } else {
+        serde_json::json!({"appSlug": app_slug, "name": name})
+    };
+    format!("<m-connect-app>{payload}</m-connect-app>")
+}
+
 /// Discovery metadata and optional markup for a user-controlled auth flow.
 #[derive(Debug, Serialize, JsonSchema, utoipa::ToSchema)]
 pub struct DiscoverConnectorsResponse {
@@ -141,10 +154,7 @@ impl From<DiscoveryResult> for DiscoverConnectorsResponse {
                 connected: false,
                 tools,
                 ..
-            } if !tools.is_empty() => {
-                let payload = serde_json::json!({"appSlug": app.app_slug, "name": app.name});
-                Some(format!("<m-connect-app>{payload}</m-connect-app>"))
-            }
+            } if !tools.is_empty() => Some(connect_markup(&app.app_slug, &app.name, false)),
             _ => None,
         };
 

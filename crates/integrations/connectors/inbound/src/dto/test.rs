@@ -1,5 +1,6 @@
 use super::*;
 use connectors_core::models::{Status, Surfaces};
+use serde_json::Value;
 use serde_json::json;
 
 fn path(kind: ConnectorKind, id: &str) -> ConnectorPath {
@@ -94,6 +95,7 @@ fn a_connector_serializes_without_any_source() {
             "mcp": true,
             "api": true,
             "importAvailable": true,
+            "importConnectable": false,
             "accountLabel": null,
         })
     );
@@ -131,6 +133,91 @@ fn import_needs_the_surface_the_import_reads() {
     assert!(importable.available(&connector(app("slack"), mcp_only)));
     assert!(!importable.available(&connector(app("linear"), Surfaces::new(true, true))));
     assert!(!importable.available(&connector(server("https://mcp.notion.com/mcp"), mcp_only)));
+}
+
+/// An app connected through its MCP provider whose import reads the REST
+/// API can be connected again for the import; one whose import reads MCP,
+/// or whose source has no API to add, cannot.
+#[test]
+fn import_connectable_when_connecting_adds_the_api_the_import_reads() {
+    let importable = Importable::new()
+        .with(ConnectorId::parse("notion").unwrap(), ImportSurface::Api)
+        .with(ConnectorId::parse("slack").unwrap(), ImportSurface::Mcp);
+    let mcp_only = |slug, adds| {
+        Connector::new(
+            app(slug),
+            "x".to_owned(),
+            Status::Connected,
+            true,
+            Surfaces::new(true, false),
+        )
+        .with_api_by_connecting(adds)
+    };
+    let body = |connector: &Connector| {
+        serde_json::to_value(ConnectorResponse::new(connector, &importable)).unwrap()
+    };
+
+    let notion = body(&mcp_only("notion", true));
+    assert_eq!(notion["importAvailable"], false);
+    assert_eq!(notion["importConnectable"], true);
+    assert_eq!(body(&mcp_only("notion", false))["importConnectable"], false);
+    assert_eq!(body(&mcp_only("slack", true))["importConnectable"], false);
+    // A connection that already has the API has nothing to add.
+    let both = Connector::new(
+        app("notion"),
+        "x".to_owned(),
+        Status::Connected,
+        true,
+        Surfaces::new(true, true),
+    )
+    .with_api_by_connecting(true);
+    assert_eq!(body(&both)["importConnectable"], false);
+}
+
+/// A connect's body names what it is for; every field is optional. An
+/// import's connect asks for the surface the app's importer reads.
+#[test]
+fn a_start_connect_request_reads_its_surface() {
+    let importable = Importable::new()
+        .with(ConnectorId::parse("notion").unwrap(), ImportSurface::Api)
+        .with(ConnectorId::parse("slack").unwrap(), ImportSurface::Mcp)
+        .with(
+            ConnectorId::parse("google_drive").unwrap(),
+            ImportSurface::DownloadApi,
+        );
+    let read = |body: Value, key: &ConnectorKey| {
+        serde_json::from_value::<StartConnectRequest>(body)
+            .map(|request| request.surface.and_then(|s| s.resolve(key, &importable)))
+    };
+    let notion = app("notion");
+
+    assert_eq!(
+        read(json!({"surface": "api"}), &app("slack")).unwrap(),
+        Some(ConnectSurface::Api)
+    );
+    assert_eq!(
+        read(json!({"surface": "mcp"}), &notion).unwrap(),
+        Some(ConnectSurface::Mcp)
+    );
+    assert_eq!(read(json!({}), &notion).unwrap(), None);
+    assert!(read(json!({"surface": "Api"}), &notion).is_err());
+
+    let import = || json!({"surface": "import"});
+    assert_eq!(read(import(), &notion).unwrap(), Some(ConnectSurface::Api));
+    assert_eq!(
+        read(import(), &app("google_drive")).unwrap(),
+        Some(ConnectSurface::Api)
+    );
+    assert_eq!(
+        read(import(), &app("slack")).unwrap(),
+        Some(ConnectSurface::Mcp)
+    );
+    // No importer, or a server: the app's default.
+    assert_eq!(read(import(), &app("asana")).unwrap(), None);
+    assert_eq!(
+        read(import(), &server("https://mcp.example.com/mcp")).unwrap(),
+        None
+    );
 }
 
 #[test]

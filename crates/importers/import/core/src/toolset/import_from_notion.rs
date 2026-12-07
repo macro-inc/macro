@@ -126,11 +126,9 @@ impl<T: NotionWorkspaceImporter> AsyncTool<ImportToolContext<T>> for ImportFromN
             ImportError::SourceUnavailable(source) => {
                 tool_error(super::not_available_message(source), error)
             }
-            ImportError::NotionNotConnected => tool_error(
-                "Notion is not connected. Ask the user to connect Notion, then plan again."
-                    .to_string(),
-                error,
-            ),
+            ImportError::NotionNotConnected => {
+                tool_error(super::not_connected_message(ImportSource::Notion), error)
+            }
             other => import_error("Notion import failed", other),
         })?;
         let message = message(self.action, &report);

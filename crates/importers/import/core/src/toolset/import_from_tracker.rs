@@ -1,7 +1,7 @@
 //! Workspace import tools for the issue trackers.
 use super::{
     FAILED_NEXT, ImportToolContext, NotionImportAction, failure_reason, import_error,
-    not_available_message, not_rolled_out_message, tool_error,
+    not_available_message, not_connected_message, not_rolled_out_message, tool_error,
 };
 use crate::{
     models::{ImportSource, NotionImportReport, NotionSharing, RunStatus},
@@ -196,6 +196,7 @@ async fn call<T: WorkspaceImporter>(
         ImportError::LedgerBusy if matches!(action, NotionImportAction::Cancel) => tool_error(crate::models::CANCEL_BUSY.into(), error),
         ImportError::NotRolledOut(source) => tool_error(not_rolled_out_message(source), error),
         ImportError::SourceUnavailable(source) => tool_error(not_available_message(source), error),
+        ImportError::Tracker(import_tracker_core::model::TrackerError::NotConnected) => tool_error(not_connected_message(source), error),
         ImportError::NotionSharingRequired => tool_error("The user is on a team. Ask whether to share with their team, keep everything personal, or let AI choose per group, then plan with their answer.".into(), error),
         other => import_error(&format!("{} import failed", source.label()), other),
     })?;

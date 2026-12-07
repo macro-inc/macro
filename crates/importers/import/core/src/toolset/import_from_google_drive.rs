@@ -105,11 +105,7 @@ fn respond(
         report => report,
     }
     .map_err(|error| match error {
-            ImportError::Drive(import_drive_core::DriveError::NotConnected) => tool_error(
-                "Google Drive is not connected. Ask the user to connect Google Drive, then plan again."
-                    .into(),
-                error,
-            ),
+            ImportError::Drive(import_drive_core::DriveError::NotConnected) => tool_error(super::not_connected_message(ImportSource::GoogleDrive), error),
             ImportError::Drive(
                 import_drive_core::DriveError::MissingScope
                 | import_drive_core::DriveError::AccessLost,

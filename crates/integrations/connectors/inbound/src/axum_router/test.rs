@@ -94,11 +94,12 @@ fn server_key(url: &str) -> String {
 }
 
 /// Every field of a listed connector: no source, no provider.
-const CONNECTOR_FIELDS: [&str; 9] = [
+const CONNECTOR_FIELDS: [&str; 10] = [
     "accountLabel",
     "api",
     "connectable",
     "importAvailable",
+    "importConnectable",
     "key",
     "mcp",
     "name",
@@ -199,6 +200,98 @@ async fn connecting_answers_the_step_to_take() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["type"], "openUrl");
     assert!(body["url"].as_str().unwrap().starts_with("https://"));
+}
+
+/// An import's connect names the surface it is for, which reaches the
+/// source; Settings' connect sends no body and names none.
+#[tokio::test]
+async fn connecting_for_a_surface_passes_it_to_the_source() {
+    let fake = FakeConnectors::new().with_service_app("notion", true);
+    let harness = harness(&fake);
+    let url_of = |body: &Value| url::Url::parse(body["url"].as_str().unwrap()).unwrap();
+    let surface_of = |url: &url::Url| {
+        url.query_pairs()
+            .find(|(name, _)| name == "surface")
+            .map(|(_, value)| value.into_owned())
+    };
+
+    let (status, body) = harness
+        .send(
+            "POST",
+            "/connectors/app/notion/connect",
+            "owner",
+            Some(json!({"surface": "api"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(surface_of(&url_of(&body)).as_deref(), Some("api"));
+
+    let (status, body) = harness
+        .send("POST", "/connectors/app/notion/connect", "owner", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(surface_of(&url_of(&body)), None);
+
+    let (status, body) = harness
+        .send(
+            "POST",
+            "/connectors/app/notion/connect",
+            "owner",
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(surface_of(&url_of(&body)), None);
+
+    let (status, _) = harness
+        .send(
+            "POST",
+            "/connectors/app/notion/connect",
+            "owner",
+            Some(json!({"surface": "everything"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // An import entry point asks for what the app's importer reads: Linear's
+    // reads the API here; Notion has no importer here, so its default.
+    let fake = FakeConnectors::new()
+        .with_service_app("notion", true)
+        .with_service_app("linear", true);
+    let importing = self::harness(&fake);
+    let (status, body) = importing
+        .send(
+            "POST",
+            "/connectors/app/linear/connect",
+            "owner",
+            Some(json!({"surface": "import"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(surface_of(&url_of(&body)).as_deref(), Some("api"));
+    let (_, body) = importing
+        .send(
+            "POST",
+            "/connectors/app/notion/connect",
+            "owner",
+            Some(json!({"surface": "import"})),
+        )
+        .await;
+    assert_eq!(surface_of(&url_of(&body)), None);
+
+    // The web's fetch marks every POST as JSON, a bodiless one too.
+    let bodiless = harness
+        .router
+        .clone()
+        .oneshot(
+            Request::post("/connectors/app/notion/connect")
+                .header("authorization", "Bearer owner")
+                .header("content-type", "application/json")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bodiless.status(), StatusCode::OK);
 }
 
 /// GitHub is no special case: the answer is a page to open, the app's own

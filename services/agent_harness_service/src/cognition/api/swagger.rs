@@ -27,6 +27,7 @@ use {
     connectors_inbound::dto::ConnectorKind, connectors_inbound::dto::ConnectorResponse,
     connectors_inbound::dto::ConnectorStatus, connectors_inbound::dto::ConnectorTarget,
     connectors_inbound::dto::RemovedConnectorResponse, connectors_inbound::dto::RevocationResponse,
+    connectors_inbound::dto::StartConnectRequest, connectors_inbound::dto::StartConnectSurface,
     connectors_inbound::dto::UpdateConnectorRequest,
 };
 use {import_inbound::axum_router as import_api, import_inbound::axum_router::RunImportRequest};
@@ -323,6 +324,8 @@ use utoipa::OpenApi;
                 RemovedConnectorResponse,
                 RevocationResponse,
                 AddServerRequest,
+                StartConnectRequest,
+                StartConnectSurface,
                 UpdateConnectorRequest,
                 CatalogPageResponse,
                 CatalogAppResponse,

@@ -6,9 +6,9 @@
 use crate::catalog::{Overlays, ServiceSupport};
 use crate::models::{
     AddedBy, AgentAccount, ApiBytesResponse, ApiHandle, ApiRequest, ApiResponse, ClosedConnections,
-    ConnectCompletion, ConnectStep, ConnectingFor, Connector, ConnectorId, ConnectorKey,
-    ConnectorsError, McpConnections, McpHandle, Permitted, Result, Revocation, ServerUrl, Sought,
-    Status, Surfaces, Upstream,
+    ConnectCompletion, ConnectStep, ConnectSurface, ConnectingFor, Connector, ConnectorId,
+    ConnectorKey, ConnectorsError, McpConnections, McpHandle, Permitted, Result, Revocation,
+    ServerUrl, Sought, Status, Surfaces, Upstream,
 };
 use crate::ports::{
     ConnectorServiceFlagReader, DialedServer, McpRuntime, OverlayCatalog, ServerDirectory, Source,
@@ -125,11 +125,14 @@ pub trait ConnectionManagementService: Send + Sync + 'static {
     fn connectable(&self, app: &ConnectorId) -> impl Future<Output = Result<bool>> + Send;
 
     /// Begin connecting an app, or signing in to a server added by URL.
+    /// `surface` asks for the provider serving that surface where an app has
+    /// two (an import asks for the API); `None` connects the app's default.
     fn start_connect(
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
         connecting: ConnectingFor,
+        surface: Option<ConnectSurface>,
     ) -> impl Future<Output = Result<ConnectStep>> + Send;
 
     /// Record the connection the user just finished making to an app.
@@ -552,6 +555,15 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         let resolution = snapshot.resolve(user);
         let mut listed: BTreeMap<ConnectorKey, Connector> = BTreeMap::new();
         for resolved in resolution.mcp.resolved() {
+            let api_by_connecting = match &resolved.key {
+                ConnectorKey::App(app) => resolve::provides_api(
+                    app,
+                    snapshot.service_flag,
+                    &snapshot.overlays,
+                    &snapshot.service,
+                ),
+                ConnectorKey::Server(_) => false,
+            };
             listed.insert(
                 resolved.key.clone(),
                 Connector::new(
@@ -561,7 +573,8 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
                     true,
                     resolved.surfaces,
                 )
-                .with_account_label(resolved.account_label.clone()),
+                .with_account_label(resolved.account_label.clone())
+                .with_api_by_connecting(api_by_connecting),
             );
         }
 
@@ -856,6 +869,7 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
         connecting: ConnectingFor,
+        surface: Option<ConnectSurface>,
     ) -> Result<ConnectStep> {
         let (source, key) = match key {
             ConnectorKey::Server(_) => {
@@ -871,7 +885,7 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
         }
 
         source
-            .start_connect(user, &key, connecting)
+            .start_connect(user, &key, connecting, surface)
             .await
             .map_err(refusal_error)
     }

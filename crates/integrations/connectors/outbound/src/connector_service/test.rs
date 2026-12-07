@@ -346,6 +346,7 @@ async fn start_connect_begins_at_the_apps_provider(pool: PgPool) {
             &owner(),
             &ConnectorKey::App(app("notion")),
             ConnectingFor::Themselves,
+            None,
         )
         .await
         .unwrap();
@@ -356,6 +357,7 @@ async fn start_connect_begins_at_the_apps_provider(pool: PgPool) {
             &owner(),
             &ConnectorKey::App(app("granola")),
             ConnectingFor::ManagedAccount,
+            None,
         )
         .await
         .unwrap();
@@ -383,6 +385,7 @@ async fn start_connect_begins_at_the_apps_provider(pool: PgPool) {
             &owner(),
             &ConnectorKey::App(app("asana")),
             ConnectingFor::Themselves,
+            None,
         )
         .await
         .unwrap_err();

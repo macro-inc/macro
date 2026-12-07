@@ -194,7 +194,7 @@ pub(crate) fn entries(providers: &[Provider]) -> Vec<CatalogApp> {
         if by_app.contains_key(&app) {
             continue;
         }
-        let Some(connect) = apps::connect_provider(&app, providers) else {
+        let Some(connect) = apps::connect_provider(&app, providers, None) else {
             continue;
         };
         let Some(shown) = providers.iter().find(|listed| listed.id == connect) else {

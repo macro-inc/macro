@@ -19,8 +19,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use connectors_core::discovery::CatalogApp;
 use connectors_core::models::{
-    ConnectStep, Connector, ConnectorId, ConnectorKey, InvalidConnectorId, InvalidServerUrl,
-    Revocation, ServerUrl,
+    ConnectStep, ConnectSurface, Connector, ConnectorId, ConnectorKey, InvalidConnectorId,
+    InvalidServerUrl, Revocation, ServerUrl,
 };
 pub use connectors_core::tools::ConnectorStatus;
 use serde::{Deserialize, Serialize};
@@ -241,6 +241,26 @@ impl Importable {
             None => false,
         }
     }
+
+    /// The surface `app`'s import reads, if Macro imports from it.
+    pub(crate) fn reads(&self, app: &ConnectorId) -> Option<ConnectSurface> {
+        match self.apps.get(app)? {
+            ImportSurface::Mcp => Some(ConnectSurface::Mcp),
+            ImportSurface::Api | ImportSurface::AccountApi | ImportSurface::DownloadApi => {
+                Some(ConnectSurface::Api)
+            }
+        }
+    }
+
+    /// Whether connecting the app for its API (`surface: api`) would let
+    /// Macro import from it: its import reads the REST API, and its
+    /// connection (through the MCP provider) lacks one that connecting adds.
+    fn connectable(&self, connector: &Connector) -> bool {
+        let ConnectorKey::App(app) = connector.key() else {
+            return false;
+        };
+        self.reads(app) == Some(ConnectSurface::Api) && connector.api_by_connecting()
+    }
 }
 
 /// One app or server and where the user stands with it. It never says
@@ -265,6 +285,10 @@ pub struct ConnectorResponse {
     pub api: bool,
     /// Whether Macro can import from it through its connection.
     pub import_available: bool,
+    /// Whether connecting it again for its import (`surface: import` on
+    /// connect) would let Macro import from it: its connection lacks the
+    /// REST API the import reads.
+    pub import_connectable: bool,
     /// The vendor account its connection is signed in to (an email or
     /// workspace), when known: which account, never which provider.
     pub account_label: Option<String>,
@@ -282,6 +306,7 @@ impl ConnectorResponse {
             mcp: connector.surfaces().mcp(),
             api: connector.surfaces().api(),
             import_available: importable.available(connector),
+            import_connectable: importable.connectable(connector),
             account_label: connector.account_label().map(str::to_owned),
         }
     }
@@ -355,6 +380,59 @@ pub struct AddServerRequest {
     pub url: String,
     /// Its display name; its tools are listed under it.
     pub name: String,
+}
+
+/// Beginning a connect. Every field is optional, and so is the body.
+#[derive(Clone, Debug, Default, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct StartConnectRequest {
+    /// What the connection is for, where an app has two ways to connect
+    /// (its MCP tools and its REST API). Without it, the app's default.
+    #[serde(default)]
+    pub surface: Option<StartConnectSurface>,
+}
+
+impl StartConnectRequest {
+    /// The request a connect's body carries. An empty body is the default:
+    /// the web marks every POST as JSON, a bodiless one too.
+    pub(crate) fn from_body(body: &[u8]) -> Result<Self, serde_json::Error> {
+        if body.iter().all(u8::is_ascii_whitespace) {
+            return Ok(Self::default());
+        }
+        serde_json::from_slice(body)
+    }
+}
+
+/// What a connect is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = ConnectSurface)]
+pub enum StartConnectSurface {
+    /// The app's MCP tools.
+    Mcp,
+    /// The app's REST API.
+    Api,
+    /// The app's import: whichever surface Macro's importer for the app
+    /// reads (the API for Notion), else the app's default.
+    Import,
+}
+
+impl StartConnectSurface {
+    /// The surface to connect, for a user who can import from `importable`.
+    pub(crate) fn resolve(
+        self,
+        key: &ConnectorKey,
+        importable: &Importable,
+    ) -> Option<ConnectSurface> {
+        match self {
+            Self::Mcp => Some(ConnectSurface::Mcp),
+            Self::Api => Some(ConnectSurface::Api),
+            Self::Import => match key {
+                ConnectorKey::App(app) => importable.reads(app),
+                ConnectorKey::Server(_) => None,
+            },
+        }
+    }
 }
 
 /// Changing a connection. Each field present is applied.

@@ -19,8 +19,8 @@ use crate::native::models::{
 use crate::native::ports::McpServerStore;
 use crate::native::source::is_github;
 use connectors_core::models::{
-    ConnectCompletion, ConnectStep, ConnectingFor, ConnectorId, ConnectorKey, Revocation,
-    ServerUrl, Surfaces, Upstream,
+    ConnectCompletion, ConnectStep, ConnectSurface, ConnectingFor, ConnectorId, ConnectorKey,
+    Revocation, ServerUrl, Surfaces, Upstream,
 };
 use connectors_core::ports::{
     GrantState, McpConnection, Source, SourceConnection, SourceKind, SourceRefusal,
@@ -243,6 +243,7 @@ where
         _user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
         _connecting: ConnectingFor,
+        _surface: Option<ConnectSurface>,
     ) -> Result<ConnectStep, Report> {
         Self::github_key(key)?;
         Ok(ConnectStep::OpenUrl(self.link_page.clone()))
