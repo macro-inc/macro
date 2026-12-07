@@ -80,7 +80,7 @@ export function Homepage(props: { embedded?: boolean } = {}) {
                 rel="noopener noreferrer"
                 onClick={() => handleDemoClick('hero_book_demo')}
               >
-                Book a demo
+                Request demo
               </a>
             </div>
           </header>
