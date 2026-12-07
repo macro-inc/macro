@@ -1,0 +1,66 @@
+---
+pr: 0
+title: "fix(macro-box): never start the agent's browser ahead of Openbox"
+date: 2026-12-07
+area: "macro-box"
+crates:
+  - "macro-box"
+paths:
+  - "nix/macro-box/_agent.nix"
+  - "nix/macro-box/_vm-test.nix"
+  - "nix/macro-box/files/agent-browser-switch"
+  - "postmortems/2026/2026-12-07-pr0-never-start-the-agent-s-browser-ahead-of-openbox.md"
+severity: user-facing
+source: written
+---
+
+# fix(macro-box): never start the agent's browser ahead of Openbox
+
+[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+
+## Symptom
+
+On a dev agent computer, the Agent Screen showed Chromium in the left half
+of the 1920x1080 display, with the right half black.
+
+## Root cause
+
+`macro-agent-browser-restart.service` ran `systemctl restart
+macro-agent-browser.service` whenever the switcher asked for a browser
+network change. Since the guest daemon applies the browser lease seconds
+after boot (#14323), that request came while the agent's desktop was still
+deferred (#12678). The restart started Chromium on its own: the browser
+bound to the display (which pulled it in) but listed Openbox only in
+`after`, not `wants`. Without a window manager `--start-maximized` does
+nothing, and Openbox, started 20 s later, adopted the existing window at
+its half-width size.
+
+## Fix
+
+The restart is `systemctl try-restart`, so it only restarts a browser that
+runs; one that hasn't started snapshots the published network when the
+desktop starts it. The browser wants Openbox, so nothing starts it without
+its window manager. Openbox's `ExecStartPost` waits for
+`_NET_SUPPORTING_WM_CHECK` on the root window, so the browser (ordered
+after it) maps its window only once Openbox manages the display.
+
+## How it was found
+
+The computer's journal: `macro-agent-browser.service` started at 19:17:51,
+`macro-agent-openbox.service` at 19:18:11, right after the browser
+switcher's restart request.
+
+## Prevention
+
+A `macro-box` VM subtest stops the desktop, sends the switcher's request,
+and asserts the browser, Openbox and the display stay down; then starts
+the desktop and asserts the Chromium window is maximized at 1920 px wide,
+and that a request while the browser runs still restarts it.
+
+## Prior art
+
+- #12678 deferred the agent's desktop until the agent starts; the
+  path-triggered browser restart wasn't made to wait for it.
+- #14323 had the guest daemon apply the lease (and publish the browser
+  network) early, which made the switch fire before the desktop.
+- #14212 last changed the Openbox unit; its default `rc.xml` is kept.
