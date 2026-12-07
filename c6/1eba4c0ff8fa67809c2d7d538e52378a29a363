@@ -1,0 +1,30 @@
+infra/stacks/monitoring/dashboards/connector-service.ts
+  s_5893ac547d6b48::t_925657bd8a3ea6 66-77,225-226,228-229,231,234
+infra/stacks/monitoring/monitors/connector-service.ts
+  s_f2840e18cf3cd5::t_3bb34be2e73efe 20-21,39
+  s_5893ac547d6b48::t_6a353161f9f0e3 40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c61eba4c0ff8fa67809c2d7d538e52378a29a363",
+  "prompts": {},
+  "sessions": {
+    "s_5893ac547d6b48": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fef2223f-f1eb-4437-bb10-6a668809d100",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f2840e18cf3cd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ab48ca1-2fb8-49ef-9d62-9db02dd396d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
