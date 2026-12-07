@@ -128,3 +128,41 @@ test('an upload keeps its captured generation after Send and Undo restore a newe
   ).toBe(true);
   expect(upload.attachment.toJSON().draftGeneration).toBe(2);
 });
+
+for (const synchronized of [true, false]) {
+  test(`label rename uses its own inbox and reports synchronized=${synchronized}`, async () => {
+    const requests: Request[] = [];
+    let name = 'Before';
+    spyOn(globalThis, 'fetch').mockImplementation(
+      Object.assign(
+        async (input: RequestInfo | URL) => {
+          const request = input instanceof Request ? input : new Request(input);
+          requests.push(request);
+          if (request.method === 'GET')
+            return Response.json({
+              labels: [{ id: 'label', linkId: 'secondary', name }],
+            });
+          expect(request.headers.get('X-Email-Link-Id')).toBe('secondary');
+          expect(await request.json()).toEqual({ label_name: 'After' });
+          name = synchronized ? 'After' : 'Before';
+          return Response.json({ synchronized });
+        },
+        { preconnect: globalThis.fetch.preconnect },
+      ),
+    );
+    const macro = new Macro({
+      auth: { type: 'user', apiKey: 'mak_test' },
+      hosts: { email: 'https://email.example.test' },
+    });
+    const label = macro.email.label('label');
+    expect(await label.name()).toBe('Before');
+    expect(await label.rename('After')).toEqual({ synchronized });
+    expect(await label.name()).toBe(name);
+    expect(requests.map((request) => request.method)).toEqual([
+      'GET',
+      'PATCH',
+      'GET',
+    ]);
+    expect(new URL(requests[1].url).pathname).toBe('/email/labels/label');
+  });
+}

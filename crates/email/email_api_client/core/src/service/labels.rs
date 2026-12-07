@@ -53,5 +53,28 @@ where
     }
 }
 
+impl<R, T, L> EmailApiClientServiceImpl<R, T, L>
+where
+    R: crate::ports::MailboxLabelRenameClient,
+    T: ProviderTokenSource,
+    L: ProviderRequestGate,
+{
+    /// Renames a provider label under the mailbox's write quota.
+    #[tracing::instrument(skip_all, fields(%link_id), err)]
+    pub async fn rename_label(
+        &self,
+        link_id: Uuid,
+        provider_label_id: &str,
+        name: &str,
+    ) -> Result<(), EmailApiError> {
+        self.call_with_token(link_id, ApiOperationKind::RenameLabel, |token| async move {
+            self.repository
+                .rename_label(&token, provider_label_id, name)
+                .await
+        })
+        .await
+    }
+}
+
 #[cfg(test)]
 mod test;

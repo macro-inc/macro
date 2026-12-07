@@ -45,6 +45,25 @@ export class Label extends MacroEntity<ApiLabel> {
   }
 
   /**
+   * Rename a Gmail user label, preserving its assignments and visibility.
+   * Returns whether Macro's catalog has caught up with the accepted change.
+   * Outlook and IMAP do not support renaming labels.
+   * @write
+   * @openworld
+   * @idempotent
+   */
+  async rename(name: string): Promise<{ synchronized: boolean }> {
+    const inbox = await this.linkId();
+    return this.mutate((client) =>
+      client.email.renameLabel({
+        path: { id: this.id },
+        headers: { 'X-Email-Link-Id': inbox },
+        body: { label_name: name },
+      }),
+    );
+  }
+
+  /**
    * Delete this label.
    *
    * @destructive

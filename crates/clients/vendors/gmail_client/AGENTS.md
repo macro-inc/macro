@@ -8,6 +8,7 @@ with one `wiremock` server each.
 
 ## Gotchas
 
+- Label rename PATCHes only `name` and ignores the returned catalog snapshot.
 - Every error body goes through `sanitize_error_body` (redacts emails, caps
   length) before it can reach logs; new error paths too.
 - Decode JSON with `decode_json_response` (`src/error.rs`): a failure names the

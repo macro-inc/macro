@@ -142,5 +142,33 @@ pub async fn delete_gmail_label(
     Ok(())
 }
 
+/// Renames a Gmail label without changing its color or visibility.
+#[tracing::instrument(skip_all, err)]
+pub async fn rename_label(
+    client: &GmailClient,
+    access_token: &str,
+    label_id: &str,
+    name: &str,
+) -> Result<(), GmailApiHttpError> {
+    let mut url = reqwest::Url::parse(&format!("{}/users/me/labels/", client.base_url))
+        .map_err(|_| GmailApiHttpError::InvalidResponse("Invalid Gmail base URL".into()))?;
+    url.path_segments_mut()
+        .map_err(|_| GmailApiHttpError::InvalidResponse("Invalid Gmail URL path".into()))?
+        .pop_if_empty()
+        .push(label_id);
+    let response = client
+        .inner
+        .patch(url)
+        .bearer_auth(access_token)
+        .json(&serde_json::json!({ "name": name }))
+        .send()
+        .await
+        .map_err(GmailApiHttpError::transport)?;
+    if !response.status().is_success() {
+        return Err(unsuccessful_response(response).await);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod test;

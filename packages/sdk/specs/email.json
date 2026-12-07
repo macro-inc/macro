@@ -2972,6 +2972,104 @@
             }
           }
         }
+      },
+      "patch": {
+        "tags": ["Labels"],
+        "operationId": "rename_label",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Local label ID.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameLabelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenameLabelResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/email/links": {
@@ -9625,6 +9723,26 @@
           }
         ],
         "description": "Payload for the `refresh_email` connection gateway event: identifies the\ninbox that changed and the kind of change."
+      },
+      "RenameLabelRequest": {
+        "type": "object",
+        "description": "A new display name for an existing provider label.",
+        "required": ["label_name"],
+        "properties": {
+          "label_name": {
+            "type": "string"
+          }
+        }
+      },
+      "RenameLabelResponse": {
+        "type": "object",
+        "description": "Provider acceptance and whether catalog reconciliation has caught up.",
+        "required": ["synchronized"],
+        "properties": {
+          "synchronized": {
+            "type": "boolean"
+          }
+        }
       },
       "ReplyAgentMessageRequest": {
         "type": "object",

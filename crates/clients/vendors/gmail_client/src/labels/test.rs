@@ -156,3 +156,34 @@ async fn batch_modify_surfaces_rate_limits() {
     .unwrap_err();
     assert_eq!(error.status(), Some(StatusCode::TOO_MANY_REQUESTS));
 }
+
+#[tokio::test]
+async fn rename_patches_only_the_name_and_ignores_the_response_snapshot() {
+    let server = MockServer::start().await;
+    Mock::given(method("PATCH"))
+        .and(path("/users/me/labels/label-1"))
+        .and(body_json(json!({"name": "New name"})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": "label-1", "name": "Older name", "color": {"textColor": "#ffffff"}
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    rename_label(&client(&server), "token", "label-1", "New name")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn rename_surfaces_provider_refusal() {
+    let server = MockServer::start().await;
+    Mock::given(method("PATCH"))
+        .and(path("/users/me/labels/label-1"))
+        .respond_with(ResponseTemplate::new(409).set_body_string("Duplicate label"))
+        .mount(&server)
+        .await;
+    let error = rename_label(&client(&server), "token", "label-1", "Duplicate")
+        .await
+        .unwrap_err();
+    assert_eq!(error.status(), Some(StatusCode::CONFLICT));
+}

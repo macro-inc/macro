@@ -14,6 +14,9 @@ attachments, CRM). Policy lives in `crates/email`; see the
 
 ## Gotchas
 
+- `PATCH /email/labels/{id}` detaches accepted rename work from request
+  cancellation; `synchronized: false` means the provider accepted it and the
+  catalog needs a later refresh.
 - Every Gmail and Graph call takes a request-gate permit. Gates fail closed;
   consumers requeue a refused message, never drop it.
 - Inbox sync and link-manager maintenance use `RateBudget::Sync`: the live

@@ -395,6 +395,17 @@ impl GmailClient {
         labels::create_label(self, access_token, request).await
     }
 
+    /// Renames a label, retaining its immutable ID and other settings.
+    #[tracing::instrument(skip_all, err)]
+    pub async fn rename_label(
+        &self,
+        access_token: &str,
+        label_id: &str,
+        name: &str,
+    ) -> Result<(), GmailApiHttpError> {
+        labels::rename_label(self, access_token, label_id, name).await
+    }
+
     /// Deletes a Gmail label by its ID.
     #[tracing::instrument(skip(self, access_token), err)]
     pub async fn delete_label(

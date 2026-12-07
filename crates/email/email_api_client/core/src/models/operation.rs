@@ -9,6 +9,8 @@ pub enum ApiOperationKind {
     ListLabels,
     /// Create a mailbox label.
     CreateLabel,
+    /// Rename a label while preserving its identity.
+    RenameLabel,
     /// Delete a mailbox label.
     DeleteLabel,
     /// Fetch one message.

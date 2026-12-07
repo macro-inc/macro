@@ -445,6 +445,20 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
             sqs_client.as_ref().clone(),
             connection_gateway_client.clone(),
         )),
+        label_rename: Arc::new(email_core::mailbox::label_rename::LabelRenameService {
+            access: crate::outbound::label_rename::PgLabelRenameAccess {
+                db: db.clone(),
+                mailbox: email_outbound::mailbox_pg::PgMailboxSync::new(
+                    db.clone(),
+                    email_core::models::UserProvider::Gmail,
+                ),
+            },
+            repository: crate::outbound::inbox_lifecycle::inbox_sync::PgInboxSync(db.clone()),
+            gateway: crate::outbound::label_rename::GmailLabelRename(email_api.clone()),
+            queue: crate::outbound::inbox_lifecycle::inbox_sync::InboxSyncSqs(
+                sqs_client.as_ref().clone(),
+            ),
+        }),
         mailbox_settings: Arc::new(email_core::mailbox::settings::MailboxSettingsService::new(
             email_outbound::mailbox_pg::PgMailboxSync::new(
                 db.clone(),

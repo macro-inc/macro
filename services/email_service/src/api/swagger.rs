@@ -144,6 +144,7 @@ use {
         email::links::resync::resync_link_handler,
         email::labels::create::handler,
         email::labels::delete::handler,
+        email::labels::rename::handler,
         inbound::axum::list_labels_router::list_labels_handler,
         inbound::axum::email_filter_router::upsert_email_filter_handler,
         inbound::axum::email_filter_router::delete_email_filter_handler,

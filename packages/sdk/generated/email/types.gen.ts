@@ -2386,6 +2386,20 @@ export type RefreshEmailEvent = {
 };
 
 /**
+ * A new display name for an existing provider label.
+ */
+export type RenameLabelRequest = {
+    label_name: string;
+};
+
+/**
+ * Provider acceptance and whether catalog reconciliation has caught up.
+ */
+export type RenameLabelResponse = {
+    synchronized: boolean;
+};
+
+/**
  * A reply from the agent's mailbox.
  */
 export type ReplyAgentMessageRequest = {
@@ -4218,6 +4232,35 @@ export type DeleteLabelResponses = {
 };
 
 export type DeleteLabelResponse = DeleteLabelResponses[keyof DeleteLabelResponses];
+
+export type RenameLabelData = {
+    body: RenameLabelRequest;
+    path: {
+        /**
+         * Local label ID.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/email/labels/{id}';
+};
+
+export type RenameLabelErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    429: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RenameLabelError = RenameLabelErrors[keyof RenameLabelErrors];
+
+export type RenameLabelResponses = {
+    200: RenameLabelResponse;
+};
+
+export type RenameLabelResponse2 = RenameLabelResponses[keyof RenameLabelResponses];
 
 export type ListLinksData = {
     body?: never;

@@ -25,6 +25,9 @@ rebuild repositories per call. Layers: core, inbound, outbound.
   TRASH paired with INBOX, never alone, decided by `GmailFolderMove::label_writes` and
   staged together by `EmailRepo::stage_gmail_folder_move` under the thread's label-write
   lock. If one can't be queued, the later ones go back (`revert_staged_label_change`).
+- `mailbox/label_rename` authorizes Gmail user-label renames and reconciles a
+  fresh provider catalog; never publish the PATCH response as catalog state.
+  After provider acceptance, a failed refresh reports pending synchronization.
 - A write that changes stored labels requests a search reindex; one that adds labels
   reports `labels_gained`, or routines miss it.
 - Gmail push sync reads the stored label catalog (`inbox_sync/stored_catalog.rs`), never

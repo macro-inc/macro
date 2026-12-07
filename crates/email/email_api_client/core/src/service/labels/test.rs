@@ -130,3 +130,49 @@ async fn delete_label_uses_delete_quota_and_forwards_provider_id() {
         ]
     );
 }
+
+impl crate::ports::MailboxLabelRenameClient for LabelClient {
+    async fn rename_label(
+        &self,
+        _: &AccessToken,
+        provider_label_id: &str,
+        name: &str,
+    ) -> Result<(), EmailApiError> {
+        *self.deleted_label_id.lock().unwrap() = Some(provider_label_id.into());
+        *self.created_label_name.lock().unwrap() = Some(name.into());
+        Err(expected_error())
+    }
+}
+
+#[tokio::test]
+async fn rename_label_uses_rename_quota_and_preserves_provider_errors() {
+    let calls = call_log();
+    let repository = LabelClient::default();
+    let arguments = repository.clone();
+    let link_id = Uuid::new_v4();
+    let service = EmailApiClientServiceImpl::new(
+        repository,
+        FakeTokenSource::new(calls.clone(), Ok(AccessToken::new("token"))),
+        FakeGate::new(calls.clone(), Ok(())),
+    );
+    assert_eq!(
+        service.rename_label(link_id, "label", "New").await,
+        Err(expected_error())
+    );
+    assert_eq!(
+        *arguments.deleted_label_id.lock().unwrap(),
+        Some("label".into())
+    );
+    assert_eq!(
+        *arguments.created_label_name.lock().unwrap(),
+        Some("New".into())
+    );
+    assert_eq!(
+        *calls.lock().unwrap(),
+        vec![
+            Call::Acquire(link_id, ApiOperationKind::RenameLabel),
+            Call::Token(link_id, TokenFreshness::Cached),
+            Call::Finish(link_id, Some(expected_error())),
+        ]
+    );
+}

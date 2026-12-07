@@ -304,6 +304,13 @@ These rules came from the email crate's agent guide; the guide now links here.
 | Contact-photo upload | [mailbox/contacts/sfs_upload](../../crates/email/email/core/src/mailbox/contacts/sfs_upload.rs): mapping reuse, best-effort writes and refresh | [sfs_upload](../../services/email_service/src/outbound/sfs_upload.rs) |
 | Stored-file deletion | [attachment_cleanup/sfs_deletion](../../crates/email/email/core/src/attachment_cleanup/sfs_deletion.rs): file/row deletion order and already-missing files | [sfs_deletion](../../services/email_service/src/outbound/sfs_deletion.rs) |
 
+Gmail label renames enter `mailbox/label_rename`: the domain verifies inbox
+management and a stored user label, changes the provider name, and reconciles
+a fresh catalog through `inbox_sync::sync_labels`. Reconciliation preserves
+label IDs and queues affected thread reindexing before storing new names.
+Provider acceptance survives a failed refresh; the API reports whether local
+publication is synchronized. Outlook category display names are immutable.
+
 Backfill and inbox sync share the domain's catalog, contact and pending-label
 rules; inbox sync and link manager share notification-recipient selection.
 Backfill's durable publication is a separate

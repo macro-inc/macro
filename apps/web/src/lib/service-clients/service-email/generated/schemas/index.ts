@@ -462,6 +462,8 @@ export * from './refreshEmailEventOneOfThree';
 export * from './refreshEmailEventOneOfThreeEvent';
 export * from './removeDraftAttachmentParams';
 export * from './removeForwardedAttachmentParams';
+export * from './renameLabelRequest';
+export * from './renameLabelResponse';
 export * from './replyAgentMessageRequest';
 export * from './resolveMessageOperationRequest';
 export * from './resolveMessageOperationRequestRemoteVersion';

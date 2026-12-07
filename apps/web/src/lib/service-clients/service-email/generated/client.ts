@@ -87,6 +87,8 @@ import type {
   PreviewsInboxCursorParams,
   RemoveDraftAttachmentParams,
   RemoveForwardedAttachmentParams,
+  RenameLabelRequest,
+  RenameLabelResponse,
   ReplyAgentMessageRequest,
   ResolveMessageOperationRequest,
   ResyncResponse,
@@ -3375,6 +3377,85 @@ export const deleteLabel = async (
     status: res.status,
     headers: res.headers,
   } as deleteLabelResponse;
+};
+
+export type renameLabelResponse200 = {
+  data: RenameLabelResponse;
+  status: 200;
+};
+
+export type renameLabelResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type renameLabelResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type renameLabelResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type renameLabelResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type renameLabelResponse429 = {
+  data: ErrorResponse;
+  status: 429;
+};
+
+export type renameLabelResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type renameLabelResponseSuccess = renameLabelResponse200 & {
+  headers: Headers;
+};
+export type renameLabelResponseError = (
+  | renameLabelResponse400
+  | renameLabelResponse401
+  | renameLabelResponse403
+  | renameLabelResponse404
+  | renameLabelResponse429
+  | renameLabelResponse500
+) & {
+  headers: Headers;
+};
+
+export type renameLabelResponse =
+  | renameLabelResponseSuccess
+  | renameLabelResponseError;
+
+export const getRenameLabelUrl = (id: string) => {
+  return `/email/labels/${id}`;
+};
+
+export const renameLabel = async (
+  id: string,
+  renameLabelRequest: RenameLabelRequest,
+  options?: RequestInit
+): Promise<renameLabelResponse> => {
+  const res = await fetch(getRenameLabelUrl(id), {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(renameLabelRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: renameLabelResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as renameLabelResponse;
 };
 
 /**

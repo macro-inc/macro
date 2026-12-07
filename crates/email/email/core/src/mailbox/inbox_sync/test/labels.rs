@@ -745,3 +745,167 @@ async fn without_the_remembered_ids_gmails_catalog_is_read() {
     ));
     assert!(import_names(&fake.calls()).contains(&"provider_catalog"));
 }
+
+// Rename uses the same reconciliation protocol as provider catalog sync.
+use super::fakes::Fake;
+use crate::mailbox::{
+    MailboxError, MailboxKey,
+    label_rename::{LabelRenameAccess, LabelRenameGateway, LabelRenameInbox, LabelRenameService},
+    settings::SettingsMailbox,
+};
+
+impl LabelRenameAccess for Fake {
+    async fn inbox(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        link_id: Uuid,
+    ) -> Result<LabelRenameInbox, MailboxError> {
+        self.step(
+            "rename_access",
+            Call::Import("rename_access", serde_json::json!(link_id)),
+        )
+        .map_err(|_| MailboxError::Stale)?;
+        let link = self
+            .0
+            .lock()
+            .unwrap()
+            .link
+            .clone()
+            .ok_or(MailboxError::Stale)?;
+        Ok(LabelRenameInbox {
+            mailbox: SettingsMailbox {
+                key: MailboxKey {
+                    link_id,
+                    sync_generation: 1,
+                    grant_generation: 1,
+                },
+                provider: link.provider,
+            },
+            owner: link.macro_id,
+        })
+    }
+}
+impl LabelRenameGateway for Fake {
+    async fn rename(&self, _: Uuid, id: &str, name: &str) -> Result<(), EmailApiError> {
+        self.step(
+            "rename",
+            Call::Import("rename", serde_json::json!([id, name])),
+        )
+        .map_err(|_| EmailApiError::Forbidden)
+    }
+    async fn catalog(
+        &self,
+        _: Uuid,
+    ) -> Result<Vec<email_types::service::label::Label>, EmailApiError> {
+        self.0.lock().unwrap().import.provider_catalog.clone()
+    }
+}
+fn rename_service() -> (LabelRenameService<Fake, Fake, Fake, Fake>, Fake) {
+    let fake = Fake::new();
+    let label = email_types::service::label::Label {
+        id: Some(Uuid::from_u128(99)),
+        created_at: Default::default(),
+        link_id: LINK,
+        provider_label_id: "provider-99".into(),
+        name: Some("Before".into()),
+        type_: Some(email_types::service::label::LabelType::User),
+        message_list_visibility: None,
+        label_list_visibility: None,
+    };
+    fake.0.lock().unwrap().import.catalog = vec![label.clone()];
+    fake.0.lock().unwrap().import.provider_catalog = Ok(vec![email_types::service::label::Label {
+        name: Some("After".into()),
+        ..label
+    }]);
+    (
+        LabelRenameService {
+            access: fake.clone(),
+            repository: fake.clone(),
+            gateway: fake.clone(),
+            queue: fake.clone(),
+        },
+        fake,
+    )
+}
+
+#[tokio::test]
+async fn rename_refuses_invalid_names_foreign_labels_and_unsupported_providers_before_writing() {
+    for case in ["blank", "control", "foreign", "outlook", "revoked"] {
+        let (service, fake) = rename_service();
+        if case == "outlook" {
+            fake.0.lock().unwrap().link.as_mut().unwrap().provider = UserProvider::Outlook;
+        }
+        if case == "revoked" {
+            fake.0.lock().unwrap().link = None;
+        }
+        let id = if case == "foreign" {
+            Uuid::from_u128(100)
+        } else {
+            Uuid::from_u128(99)
+        };
+        let name = match case {
+            "blank" => "  ",
+            "control" => "bad\nname",
+            _ => "After",
+        };
+        assert!(
+            service
+                .rename(&super::fakes::link().macro_id, LINK, id, name)
+                .await
+                .is_err(),
+            "{case}"
+        );
+        assert!(
+            !fake
+                .calls()
+                .iter()
+                .any(|call| matches!(call, Call::Import("rename", _))),
+            "{case}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn rename_does_not_resurrect_a_label_missing_from_the_fresh_provider_catalog() {
+    let (service, fake) = rename_service();
+    fake.0.lock().unwrap().import.provider_catalog = Ok(vec![]);
+    assert!(
+        !service
+            .rename(
+                &super::fakes::link().macro_id,
+                LINK,
+                Uuid::from_u128(99),
+                "After"
+            )
+            .await
+            .unwrap()
+    );
+    assert!(fake.calls().iter().any(|call| matches!(call, Call::Import("delete_catalog", ids) if ids == &serde_json::json!(["provider-99"]))));
+    assert!(!fake.calls().iter().any(|call| matches!(call, Call::Import("upsert_catalog", labels) if !labels.as_array().unwrap().is_empty())));
+}
+
+#[tokio::test]
+async fn rename_preserves_acceptance_when_refresh_or_confirmation_fails() {
+    for case in ["provider", "access", "confirmation"] {
+        let (service, fake) = rename_service();
+        match case {
+            "provider" => {
+                fake.0.lock().unwrap().import.provider_catalog = Err(EmailApiError::Forbidden)
+            }
+            "access" => fake.0.lock().unwrap().failures.push(("rename_access", 2)),
+            _ => fake.0.lock().unwrap().failures.push(("catalog", 3)),
+        }
+        assert!(
+            !service
+                .rename(
+                    &super::fakes::link().macro_id,
+                    LINK,
+                    Uuid::from_u128(99),
+                    "After"
+                )
+                .await
+                .unwrap(),
+            "{case}"
+        );
+    }
+}
