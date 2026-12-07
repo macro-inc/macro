@@ -82,10 +82,10 @@ impl World {
             self.canaries
                 .assert_absent(&format!("the sealed credential of {id:?}"), &sealed);
             let raw = &row.sealed.0;
-            for canary in self.canaries.all() {
+            for needle in self.canaries.needles() {
                 assert!(
-                    !raw.windows(canary.len()).any(|w| w == canary.as_bytes()),
-                    "the sealed credential of {id:?} holds {canary} in plaintext"
+                    !raw.windows(needle.len()).any(|w| w == needle.as_bytes()),
+                    "the sealed credential of {id:?} holds {needle} in plaintext"
                 );
             }
             self.canaries.assert_absent(
