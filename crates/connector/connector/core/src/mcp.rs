@@ -20,7 +20,7 @@
 //! - `connect`: the connect method.
 //! - `parts`: identify, endpoints, signer, classify, refresher, revoker.
 
-mod challenge;
+pub(crate) mod challenge;
 mod client;
 mod connect;
 mod discovery;
