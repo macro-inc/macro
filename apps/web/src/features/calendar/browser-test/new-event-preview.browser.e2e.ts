@@ -16,7 +16,9 @@ async function slot(page: Page, time: string) {
     .locator(`.fc-timegrid-slot-lane[data-time="${time}"]`)
     .boundingBox();
   if (!day || !lane) throw new Error('grid not on screen');
-  return { x: day.x + day.width / 2, y: lane.y + lane.height / 2 };
+  // A lane is half an hour and the grid snaps to quarter hours: aim at the
+  // middle of the lane's first quarter hour.
+  return { x: day.x + day.width / 2, y: lane.y + lane.height / 4 };
 }
 
 for (const { locale, label } of WORDINGS) {

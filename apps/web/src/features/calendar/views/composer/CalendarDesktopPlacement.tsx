@@ -9,7 +9,6 @@ import {
 } from 'solid-js';
 import { ComposerClose } from '../../components/composer/actions/ComposerClose';
 import { ComposerPin } from '../../components/composer/actions/ComposerPin';
-import { ComposerHeaderKind } from '../../components/composer/desktop/ComposerHeaderKind';
 import { DesktopComposerFields } from '../../components/composer/desktop/DesktopComposerFields';
 import { DesktopComposerFooter } from '../../components/composer/desktop/DesktopComposerFooter';
 import { ComposerHeader } from '../../components/composer/parts/ComposerHeader';
@@ -86,17 +85,13 @@ export function CalendarDesktopPlacement(props: CalendarDesktopPlacementProps) {
     <ComposerTaskTabContext.Provider value={taskTab}>
       <div
         ref={root}
-        class="flex min-h-0 flex-1 flex-col gap-4"
+        class="flex min-h-0 flex-1 flex-col"
         // The basis, not the height: the popover sizes to its content, and a
         // flex item there takes its basis and ignores its height.
         style={heldHeight() ? { 'flex-basis': `${heldHeight()}px` } : undefined}
         data-composer-placement={props.pinned ? 'pinned' : 'anchored'}
       >
         <ComposerHeader f3 onPointerDown={props.onHeaderPointerDown}>
-          <Show when={model.isEdit()}>
-            <ComposerHeaderKind />
-          </Show>
-          <div class="flex-1" />
           <Show when={props.onTogglePin}>
             {(toggle) => (
               <ComposerPin
@@ -106,6 +101,7 @@ export function CalendarDesktopPlacement(props: CalendarDesktopPlacementProps) {
               />
             )}
           </Show>
+          <div class="flex-1" />
           <ComposerClose f3 onClose={props.onClose} />
         </ComposerHeader>
         <Switch

@@ -71,6 +71,14 @@ const description =
     ? 'Read the agenda at https://example.com/agenda before we meet.'
     : 'Walk through the roadmap and agree on owners.';
 const calendar = { id: 'calendar-1', name: 'Calendar', color: '#609fe2' };
+// `?call=meet` gives the event a Google Meet call.
+const callFields: Partial<CalendarEvent> =
+  params.get('call') === 'meet'
+    ? {
+        conferenceProvider: 'google_meet',
+        conferenceUrl: 'https://meet.google.com/abc-defg-hij',
+      }
+    : {};
 const sampleEvent: CalendarEvent = {
   id: 'planning-review',
   eventId: 'event-1',
@@ -125,6 +133,7 @@ const sampleEvent: CalendarEvent = {
   calendarId: calendar.id,
   calendar,
   visibleCalendars: [calendar],
+  ...callFields,
 };
 
 // `?series` shows a weekly series held on Thursdays at 9 pm in New York,

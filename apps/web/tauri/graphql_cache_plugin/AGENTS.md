@@ -33,6 +33,8 @@ side is `src/lib/graphql-cache/host/tauri-host.ts`.
   no response generation.
 - Keep `apps/web/tauri/Cargo.lock` in sync when shared client crates change,
   and run `cargo fmt` against the Tauri workspace manifest.
+- Register the Soup task replay adapter when constructing the shared engine.
+  Keep native and browser dependency-delta and cancellation policy identical.
 - `graphql_cache_channel_timeline*` and `graphql-cache://channels-changed` serve the channel timeline; a binary without them makes the web host answer `unsupported`. A `channelCommit` write never runs in the background ([channel timeline cache](../../../../docs/architecture/channel-timeline-cache.md)).
 
 ## Checks
