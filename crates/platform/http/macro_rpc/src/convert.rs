@@ -3,6 +3,11 @@
 //! a [`ConversionError`] naming the proto field, which a server answers as
 //! its invalid-argument code and a client reports as
 //! [`RpcError::InvalidAnswer`](crate::error::RpcError::InvalidAnswer).
+//!
+//! The macros [`required!`](crate::required), [`required_into!`](crate::required_into),
+//! [`narrow!`](crate::narrow) and [`date_time!`](crate::date_time) take
+//! `message.field` and label a failure with the field's name, so the label
+//! is never written twice.
 
 use chrono::{DateTime, Utc};
 
@@ -44,6 +49,53 @@ pub fn required<Value>(
     field: &'static str,
 ) -> Result<Value, ConversionError> {
     value.ok_or(ConversionError::Missing { field })
+}
+
+/// A required field converted to its domain type with its `TryFrom`.
+pub fn required_into<Proto, Domain>(
+    value: Option<Proto>,
+    field: &'static str,
+) -> Result<Domain, ConversionError>
+where
+    Domain: TryFrom<Proto, Error = ConversionError>,
+{
+    required(value, field)?.try_into()
+}
+
+/// `required(message.field, "field")`: a required field of a message, its
+/// diagnostic label the field's name.
+#[macro_export]
+macro_rules! required {
+    ($message:ident . $field:ident) => {
+        $crate::convert::required($message.$field, stringify!($field))
+    };
+}
+
+/// `required_into(message.field, "field")`: a required field converted to
+/// its domain type, its diagnostic label the field's name.
+#[macro_export]
+macro_rules! required_into {
+    ($message:ident . $field:ident) => {
+        $crate::convert::required_into($message.$field, stringify!($field))
+    };
+}
+
+/// `narrow(message.field, "field")`: an integer field in the domain's
+/// width, its diagnostic label the field's name.
+#[macro_export]
+macro_rules! narrow {
+    ($message:ident . $field:ident) => {
+        $crate::convert::narrow($message.$field, stringify!($field))
+    };
+}
+
+/// `date_time(message.field, "field")`: a required timestamp field, its
+/// diagnostic label the field's name.
+#[macro_export]
+macro_rules! date_time {
+    ($message:ident . $field:ident) => {
+        $crate::convert::date_time($message.$field, stringify!($field))
+    };
 }
 
 /// A proto enum value, read as the domain enum `map` makes of it. `map`
