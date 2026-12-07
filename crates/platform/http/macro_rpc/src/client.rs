@@ -1,5 +1,5 @@
-//! What a service's client is built from: [`channel`] (the
-//! pinned-certificate mTLS connection), [`traced`] (trace context on every
+//! What a service's client is built from: [`channel`] (the mTLS
+//! connection, pinned or CA-signed), [`traced`] (trace context on every
 //! call), and the call helpers [`unary`] and [`bidirectional`], which put a
 //! `rpc.client` span and a deadline on every call and turn its status into
 //! an [`RpcError`].
@@ -47,37 +47,61 @@ pub(crate) const CONNECTION_WINDOW_BYTES: u32 = 64 * STREAM_WINDOW_BYTES;
 /// The port of an `https` URL without one.
 const HTTPS_PORT: u16 = 443;
 
-/// Where a server is and how to authenticate to it: our certificate, and
-/// the server's own, the only one accepted (`pinned_tls`).
-#[derive(Clone)]
+/// Where a server is and how to authenticate to it.
+#[derive(Debug, Clone)]
 pub struct Endpoint {
     /// e.g. `https://10.150.0.17:8445`.
     pub url: String,
-    /// PEM certificate the server pins.
-    pub client_certificate_pem: String,
-    /// Its PEM private key.
-    pub client_key_pem: Zeroizing<String>,
-    /// The server's own PEM certificate.
-    pub server_certificate_pem: String,
+    /// Our certificate and what we trust of the server's.
+    pub credentials: Credentials,
     /// Deadline of a TCP connect and TLS handshake.
     pub connect_timeout: Duration,
 }
 
-impl std::fmt::Debug for Endpoint {
+/// The two mTLS models.
+#[derive(Clone)]
+pub enum Credentials {
+    /// Self-signed certificates on both sides, each pinning the other's
+    /// (`pinned_tls`): the Firecracker host agents.
+    Pinned {
+        /// PEM certificate the server pins.
+        certificate_pem: String,
+        /// Its PEM private key.
+        key_pem: Zeroizing<String>,
+        /// The server's own PEM certificate, the only one accepted.
+        server_certificate_pem: String,
+    },
+    /// Leaf certificates a private CA issued ([`crate::tls`]): services
+    /// inside Macro's network.
+    CaSigned {
+        /// The PEM CA certificates trusted (one, or two while the CA
+        /// rotates).
+        ca_bundle_pem: String,
+        /// Our PEM leaf certificate (and any intermediates).
+        certificate_pem: String,
+        /// Its PEM private key.
+        key_pem: Zeroizing<String>,
+    },
+}
+
+impl std::fmt::Debug for Credentials {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Endpoint")
-            .field("url", &self.url)
-            .finish_non_exhaustive()
+        formatter.write_str(match self {
+            Self::Pinned { .. } => "Pinned",
+            Self::CaSigned { .. } => "CaSigned",
+        })
     }
 }
 
 /// A channel could not be built.
 #[derive(Debug, thiserror::Error)]
 pub enum ConnectError {
-    /// The certificates or key could not be used.
+    /// The pinned certificates or key could not be used.
     #[error("TLS credentials: {0}")]
     Credentials(#[from] pinned_tls::InvalidCredentials),
+    /// The CA bundle, certificate or key could not be used.
+    #[error("TLS credentials: {0}")]
+    CaCredentials(#[from] crate::tls::InvalidCaCredentials),
     /// The URL is not usable.
     #[error("endpoint: {0}")]
     Endpoint(#[from] tonic::transport::Error),
@@ -88,16 +112,23 @@ type BoxError = Box<dyn std::error::Error + Send + Sync>;
 /// A channel to `endpoint` over mTLS with HTTP/2 keepalive. It connects on
 /// the first call and reconnects as needed.
 pub fn channel(endpoint: &Endpoint) -> Result<Channel, ConnectError> {
-    let mut tls = pinned_tls::client_config(
-        &endpoint.client_certificate_pem,
-        &endpoint.client_key_pem,
-        &endpoint.server_certificate_pem,
-    )?;
+    let mut tls = match &endpoint.credentials {
+        Credentials::Pinned {
+            certificate_pem,
+            key_pem,
+            server_certificate_pem,
+        } => pinned_tls::client_config(certificate_pem, key_pem, server_certificate_pem)?,
+        Credentials::CaSigned {
+            ca_bundle_pem,
+            certificate_pem,
+            key_pem,
+        } => crate::tls::client_config(ca_bundle_pem, certificate_pem, key_pem)?,
+    };
     tls.alpn_protocols = vec![b"h2".to_vec()];
     let tls = tokio_rustls::TlsConnector::from(Arc::new(tls));
 
-    // TCP, then TLS with the pinned configuration. The pinned verifier
-    // ignores the server name, but rustls needs one.
+    // TCP, then TLS. The pinned verifier ignores the server name, but
+    // rustls needs one.
     let connector = tower::service_fn(move |uri: Uri| {
         let tls = tls.clone();
         async move {

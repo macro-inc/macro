@@ -164,9 +164,11 @@ fn endpoint(
 ) -> crate::client::Endpoint {
     crate::client::Endpoint {
         url: format!("https://{address}"),
-        client_certificate_pem: client.certificate.clone(),
-        client_key_pem: client.key.clone().into(),
-        server_certificate_pem: server.certificate.clone(),
+        credentials: crate::client::Credentials::Pinned {
+            certificate_pem: client.certificate.clone(),
+            key_pem: client.key.clone().into(),
+            server_certificate_pem: server.certificate.clone(),
+        },
         connect_timeout: Duration::from_secs(5),
     }
 }
