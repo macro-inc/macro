@@ -11,6 +11,11 @@ import {
   taskStartDatePredicate,
 } from '../core/task-due-date';
 import {
+  setTaskAssigneeSelected,
+  taskAssigneeOptions,
+  taskAssigneeSelection,
+} from '../filters/task-assignee-selection';
+import {
   captureTaskSavedView,
   decodeTaskSavedView,
   materializeTaskSavedView,
@@ -979,4 +984,92 @@ it('searches a date sort by Updated, newest first, whatever direction it carries
     sortMethod: 'UPDATED_AT',
     sortDirection: 'DESC',
   });
+});
+
+describe('assignee picker viewer selection', () => {
+  it('shows fixed self and semantic self as one selection without rewriting saved filters', () => {
+    const ids = [
+      'macro|other@example.com',
+      'macro|viewer@example.com',
+      '@viewer',
+    ];
+    expect(
+      taskAssigneeSelection(ids, 'macro|viewer@example.com', true)
+    ).toEqual(['macro|other@example.com', '@viewer']);
+    expect(ids).toEqual([
+      'macro|other@example.com',
+      'macro|viewer@example.com',
+      '@viewer',
+    ]);
+    expect(
+      taskAssigneeSelection(ids, 'macro|viewer@example.com', false)
+    ).toEqual(ids);
+    expect(taskAssigneeSelection(ids, undefined, true)).toEqual(ids);
+  });
+
+  it('removes both self aliases when unchecking Me and can reselect it', () => {
+    const ids = [
+      'macro|viewer@example.com',
+      '@viewer',
+      'macro|other@example.com',
+    ];
+    const cleared = setTaskAssigneeSelected(
+      ids,
+      '@viewer',
+      false,
+      'macro|viewer@example.com'
+    );
+    expect(cleared).toEqual(['macro|other@example.com']);
+    expect(
+      setTaskAssigneeSelected(
+        cleared,
+        '@viewer',
+        true,
+        'macro|viewer@example.com'
+      )
+    ).toEqual(['macro|other@example.com', '@viewer']);
+  });
+
+  it('keeps an existing fixed-self filter fixed when selecting its visible Me row', () => {
+    expect(
+      setTaskAssigneeSelected(
+        ['macro|viewer@example.com'],
+        '@viewer',
+        true,
+        'macro|viewer@example.com'
+      )
+    ).toEqual(['macro|viewer@example.com']);
+    expect(
+      setTaskAssigneeSelected(
+        ['@viewer'],
+        '@viewer',
+        true,
+        'macro|viewer@example.com'
+      )
+    ).toEqual(['@viewer']);
+    expect(
+      setTaskAssigneeSelected(
+        ['macro|other@example.com'],
+        'macro|other@example.com',
+        false,
+        'macro|viewer@example.com'
+      )
+    ).toEqual([]);
+  });
+});
+
+it('lists the viewer once while retaining every other assignee in order', () => {
+  const options = [
+    { id: 'macro|viewer@example.com', label: 'Viewer (me)' },
+    { id: 'macro|teammate@example.com', label: 'Teammate' },
+    { id: 'macro|outside@example.com', label: 'Outside person' },
+    { id: 'bot|123', label: 'Agent' },
+  ];
+  const viewer = { id: '@viewer', label: 'Me' };
+  expect(
+    taskAssigneeOptions(options, viewer, 'macro|viewer@example.com')
+  ).toEqual([viewer, ...options.slice(1)]);
+  expect(
+    taskAssigneeOptions(options, undefined, 'macro|viewer@example.com')
+  ).toBe(options);
 });
