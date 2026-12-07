@@ -1,0 +1,1 @@
+https://github.com/login/oauth/authorize?response_type=code&client_id={client_id}&state={state}&code_challenge={code_challenge}&code_challenge_method=S256&redirect_uri=https%3A%2F%2Fconnect.macro.com%2Fv1%2Foauth%2Fcallback&scope=repo+read%3Aorg+read%3Auser+user%3Aemail+gist+notifications+project&resource=https%3A%2F%2Fapi.githubcopilot.com%2Fmcp

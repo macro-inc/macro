@@ -1,0 +1,1 @@
+{"client_id":"https://connect.dev.macro.com/v1/oauth/client-metadata.json","client_name":"Macro Connect","grant_types":["authorization_code","refresh_token"],"redirect_uris":["https://connect.dev.macro.com/v1/oauth/callback"],"response_types":["code"],"token_endpoint_auth_method":"none"}
