@@ -20,6 +20,11 @@
 //! minting a token needs a database handle and an HTTP client, and a caller
 //! that only wants a token should not have to construct the rest.
 
+use std::num::NonZeroUsize;
+use std::sync::{Mutex, PoisonError};
+
+use chrono::{DateTime, Utc};
+use lru::LruCache;
 use macro_user_id::user_id::MacroUserIdStr;
 
 use crate::models::{
@@ -39,11 +44,52 @@ pub struct InstallationTokenConfig {
     pub private_key_pem: String,
 }
 
+/// A cached token is reused until this long before GitHub's expiry, so a caller never starts
+/// work with one about to lapse.
+const TOKEN_REFRESH_MARGIN: chrono::TimeDelta = chrono::TimeDelta::minutes(5);
+/// Distinct installation, repository and permission scopes kept at once.
+const TOKEN_CACHE_CAPACITY: NonZeroUsize = NonZeroUsize::new(1024).expect("non-zero");
+
+/// What a cached token was minted for. A token is reused only for exactly this scope, so the
+/// cache never hands out more access than a fresh mint would.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct TokenScope {
+    installation: u64,
+    /// `owner/name`, lowercased: GitHub repository names are case-insensitive.
+    repository: String,
+    /// Sorted, so the order a caller lists them in does not matter.
+    permissions: Vec<(String, String)>,
+}
+
+impl TokenScope {
+    fn new(installation: u64, owner: &str, repository: &str, permissions: &[(&str, &str)]) -> Self {
+        let mut permissions: Vec<_> = permissions
+            .iter()
+            .map(|(permission, level)| ((*permission).to_owned(), (*level).to_owned()))
+            .collect();
+        permissions.sort();
+        permissions.dedup();
+        Self {
+            installation,
+            repository: format!("{owner}/{repository}").to_lowercase(),
+            permissions,
+        }
+    }
+}
+
+struct CachedToken {
+    token: GithubInstallationAccessToken,
+    refresh_at: DateTime<Utc>,
+}
+
 /// Mints repository-scoped installation access tokens.
 pub struct InstallationTokenService<Installations, Client> {
     config: InstallationTokenConfig,
     installations: Installations,
     client: Client,
+    /// Tokens kept for their lifetime, when enabled with
+    /// [`InstallationTokenService::with_token_cache`].
+    tokens: Option<Mutex<LruCache<TokenScope, CachedToken>>>,
 }
 
 impl<Installations, Client> InstallationTokenService<Installations, Client>
@@ -62,7 +108,15 @@ where
             config,
             installations,
             client,
+            tokens: None,
         }
+    }
+
+    /// Reuse a minted token for its lifetime, in memory, for the same installation, repository
+    /// and permissions. The user's claim on the installation is still checked on every call.
+    pub fn with_token_cache(mut self) -> Self {
+        self.tokens = Some(Mutex::new(LruCache::new(TOKEN_CACHE_CAPACITY)));
+        self
     }
 
     /// A token for `owner`/`repository`, valid because `macro_user_id` may
@@ -72,7 +126,11 @@ where
     /// installed on the repository *or* when the installation belongs to
     /// someone the user has no claim to - one answer for both, so the caller
     /// learns nothing about other people's accounts.
-    #[tracing::instrument(skip(self, permissions), err, fields(%macro_user_id, owner, repository))]
+    #[tracing::instrument(
+        skip(self, permissions),
+        err,
+        fields(%macro_user_id, owner, repository, token_cache = tracing::field::Empty)
+    )]
     pub async fn for_repository(
         &self,
         macro_user_id: &MacroUserIdStr<'_>,
@@ -93,9 +151,48 @@ where
 
         self.ensure_reachable(macro_user_id, installation).await?;
 
-        self.client
+        let span = tracing::Span::current();
+        let Some(tokens) = &self.tokens else {
+            span.record("token_cache", "off");
+            return self
+                .client
+                .generate_scoped_installation_access_token(
+                    &jwt,
+                    installation,
+                    repository,
+                    permissions,
+                )
+                .await;
+        };
+        let scope = TokenScope::new(installation, owner, repository, permissions);
+        let now = Utc::now();
+        if let Some(token) = cached_token(tokens, &scope, now) {
+            span.record("token_cache", "hit");
+            return Ok(token);
+        }
+        span.record("token_cache", "miss");
+
+        let token = self
+            .client
             .generate_scoped_installation_access_token(&jwt, installation, repository, permissions)
-            .await
+            .await?;
+        match token.expires_at() {
+            Ok(expires_at) if expires_at - TOKEN_REFRESH_MARGIN > now => {
+                tokens.lock().unwrap_or_else(PoisonError::into_inner).put(
+                    scope,
+                    CachedToken {
+                        token: token.clone(),
+                        refresh_at: expires_at - TOKEN_REFRESH_MARGIN,
+                    },
+                );
+            }
+            // Too close to expiry to reuse, or an expiry we cannot read: use it once.
+            Ok(_) => {}
+            Err(error) => {
+                tracing::warn!(error = ?error, "not caching a token with no readable expiry")
+            }
+        }
+        Ok(token)
     }
 
     /// The branch names `owner`/`repository` currently has, valid because
@@ -147,6 +244,23 @@ where
             "refused an installation the user has no claim to"
         );
         Err(GithubError::RepositoryUnavailable)
+    }
+}
+
+/// The token cached for `scope`, unless it is due for refresh at `now`.
+fn cached_token(
+    tokens: &Mutex<LruCache<TokenScope, CachedToken>>,
+    scope: &TokenScope,
+    now: DateTime<Utc>,
+) -> Option<GithubInstallationAccessToken> {
+    let mut tokens = tokens.lock().unwrap_or_else(PoisonError::into_inner);
+    match tokens.get(scope) {
+        Some(cached) if cached.refresh_at > now => Some(cached.token.clone()),
+        Some(_) => {
+            tokens.pop(scope);
+            None
+        }
+        None => None,
     }
 }
 

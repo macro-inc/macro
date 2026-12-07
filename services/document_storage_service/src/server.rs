@@ -902,14 +902,18 @@ async fn run_server() -> anyhow::Result<()> {
                 ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(db.clone())),
                 PgGithubPullRequestRepo::new(db.clone()),
             ),
-            GithubPullRequestImageClient::new(InstallationTokenService::new(
-                InstallationTokenConfig {
-                    client_id: config.github_sync_app_client_id.to_string(),
-                    private_key_pem: config.github_sync_app_pem_secret_key.as_ref().to_string(),
-                },
-                PgGithubSyncRepo::new(db.clone()),
-                GithubSyncClientImpl::default(),
-            )),
+            // A page with many images reuses one token per repository.
+            GithubPullRequestImageClient::new(
+                InstallationTokenService::new(
+                    InstallationTokenConfig {
+                        client_id: config.github_sync_app_client_id.to_string(),
+                        private_key_pem: config.github_sync_app_pem_secret_key.as_ref().to_string(),
+                    },
+                    PgGithubSyncRepo::new(db.clone()),
+                    GithubSyncClientImpl::default(),
+                )
+                .with_token_cache(),
+            ),
         )),
         entity_access_service.clone(),
         authorization_state.clone(),
