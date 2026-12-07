@@ -11,9 +11,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use chrono::NaiveDate;
-use team_agents::domain::browser_network::{ProxyCountry, ProxyScheme};
-use team_agents::domain::proxy_admin::{ProxyCommand, ProxyCounts, ProxyLines, ProxyOutcome};
-use teammates_control::domain::{AdminCommand, AdminOutcome};
+use team_agents_core::browser_network::{ProxyCountry, ProxyScheme};
+use team_agents_core::proxy_admin::{ProxyCommand, ProxyCounts, ProxyLines, ProxyOutcome};
+use teammates_control_core::{AdminCommand, AdminOutcome};
 use zeroize::Zeroizing;
 
 use crate::cli::{Context, Failure, Outcome};

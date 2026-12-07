@@ -48,11 +48,17 @@ function TasksNavigation(props: {
   const { state } = useTasksView();
   const projectViews = useProjectSavedViews();
   const timeView = useTasksTimeView();
+
+  // A selected project view, or a new one's draft, replaces the built-in
+  // project scopes, as saved task views and their drafts replace task tabs.
+  const projectViewShown = () =>
+    Boolean(projectViews?.selectedId()) || Boolean(projectViews?.creating());
+
   const isActive = (id: TasksTab) =>
     !timeView() &&
     !state.savedViewActive &&
     state.tab === id &&
-    (!isProjectTab(id) || !projectViews?.selectedId());
+    (!isProjectTab(id) || !projectViewShown());
 
   return (
     <ViewSidebar.Nav aria-label={props.label}>

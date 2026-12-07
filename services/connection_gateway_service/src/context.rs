@@ -1,18 +1,21 @@
 use crate::config::Config;
 use axum::extract::FromRef;
-use entity_access::{domain::service::EntityAccessServiceImpl, outbound::PgAccessRepository};
-use frecency::{
-    domain::services::EventIngestorImpl,
-    inbound::polling_aggregator::FrecencyAggregatorWorkerHandle,
-    outbound::postgres::FrecencyPgStorage,
-};
-use last_online_tracker::inbound::LastOnlineWorker;
-use macro_authorization::{
-    MacroAuthJwtValidator, MacroAuthorizationServiceImpl, MacroAuthorizationState,
-};
+use entity_access_core::service::EntityAccessServiceImpl;
+use entity_access_outbound::PgAccessRepository;
+use last_online_tracker_inbound::LastOnlineWorker;
 use redis::{RedisError, aio::MultiplexedConnection};
 use std::sync::Arc;
-use stream::domain::StreamManager;
+use stream_core::StreamManager;
+use {
+    frecency_core::services::EventIngestorImpl,
+    frecency_inbound::polling_aggregator::FrecencyAggregatorWorkerHandle,
+    frecency_outbound::postgres::FrecencyPgStorage,
+};
+use {
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+};
 
 pub type AuthorizationService = MacroAuthorizationServiceImpl<MacroAuthJwtValidator>;
 

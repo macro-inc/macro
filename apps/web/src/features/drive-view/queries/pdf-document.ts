@@ -36,7 +36,9 @@ export async function loadPdfDocument(
       data: new Uint8Array(await file.blob.arrayBuffer()),
       isEvalSupported: false,
     });
-    return task.promise;
+    const documentProxy = await task.promise;
+    phase?.setAttr('pdf.pages', documentProxy.numPages);
+    return documentProxy;
   };
 
   return {

@@ -302,6 +302,38 @@ while creating the document. The list reads again after the tag save commits
 and shows the document. If connectivity drops after creation, the tag save can
 queue and finish when connectivity returns.
 
+## Format a Markdown selection
+
+On desktop, the selection toolbar appears above a text selection once it
+settles (not while the mouse is still dragging), and below it when too little
+of the document is visible above. It hides while its selection is scrolled out
+of view. Esc in the editor puts it away until the selection changes, and focus
+and the selection stay; Esc on a toolbar button does the same and returns focus
+to the editor. Esc in one of its menus closes only that menu. With table cells
+selected, Esc keeps its usual meaning and collapses the selection to the focus
+cell. A press outside the editor and toolbar, or Tab past its last control,
+hides it too; the press reaches what it lands on, even with a toolbar menu
+open, and focus stays out of the editor.
+
+From left to right: **AI edit** and **Task**, the block style menu (**Body**,
+headings, lists, code, quote), **Bold**, **Italic**, **Underline**,
+**Strikethrough** and **Code**, the **Color** menu, the **Align** menu, the
+link and comment buttons, and **More**. **More** holds superscript, subscript, **Copy link to snippet**
+and **Clear formatting**. When the document column is narrower than 560px,
+Underline, Strikethrough and Code move into **More** and **Task** shows only its
+icon.
+
+**Color** sets a text color and a highlight color in one menu that stays open
+between picks. Shift+Cmd/Ctrl+H applies the account's last highlight color, or
+removes it when the selection already has it. **Align** sets left, center or
+right on every paragraph and heading the selection touches (Shift+Cmd/Ctrl+L,
+E, R) and is disabled when it touches neither. Each pick is its own undo step.
+Colors, highlights and alignment are saved with the document and survive reload
+and other collaborators' views. During a call, Shift+Cmd/Ctrl+E toggles the
+camera instead of centering; use the menu. Markdown downloads and copies keep
+highlights without their color, and drop text color and alignment. Inline code
+keeps bold, italic and strikethrough there, never color or highlight color.
+
 ## Create a task from a Markdown selection
 
 Select text in a Markdown document and choose **Task** in the selection toolbar
@@ -328,9 +360,7 @@ the image goes under the item above and the caret stays on the empty item;
 pressing Enter again leaves the list, and an image inserted then sits below it.
 Enter at the end of an item's text starts the next item below its images.
 Dropped files target the item under the pointer's lower half, or the item
-above. Markdown saves the image as an indented line under its item. Verify
-with `list-images.browser.e2e.ts` in
-`apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test`.
+above. Markdown saves the image as an indented line under its item.
 
 ## Markdown outline
 
@@ -366,9 +396,7 @@ comments stay in their own column beside the text. The Discussion under the
 document keeps the standard column, centered under the text, so it looks the
 same with wide mode on or off. Toggling keeps the reader's place in the
 document. Version history keeps the standard column. The menu item then reads
-**Turn off wide mode**. The backend-free desktop/phone regression mounts the
-real document view, including a signed-in Discussion with a thread:
-`bunx playwright test --config src/features/block-md/browser-test/playwright.config.ts`.
+**Turn off wide mode**.
 
 On a local HTTPS stack, document and image downloads use `/local-storage/`
 on the app's HTTPS origin. A request to HTTP localhost indicates a stale
@@ -1786,6 +1814,9 @@ stay.
 | Start or end of the text (while typing) | Ctrl+Home, Ctrl+End | Cmd+Up, Cmd+Down |
 | Show tabs only | Ctrl+F1 | Ctrl+F1 |
 
+When a caret shortcut is waiting for typed text to lay out, a later click or
+drag takes precedence.
+
 **KeyTips** (Windows and Linux; PowerPoint for Mac has none, and Option is a
 typing key there). Tap Alt or press F10, and each ribbon tab
 shows its letter (`pptx-keytips`, badges `[data-keytip]`): H Home, N Insert,
@@ -2389,7 +2420,7 @@ bunx vite --config src/features/block-fig/browser-test/vite.config.ts
 # http://127.0.0.1:3019/?file=showcase.fig
 ```
 
-It opens files from `crates/fig_engine/tests/fixtures` (the synthetic
+It opens files from `crates/engines/fig/fig_engine/tests/fixtures` (the synthetic
 `showcase.fig`, `design-system.fig` with components, a component set,
 properties, and styles, and `prototype.fig`, a clickable prototype), or from any directory named by `FIG_CORPUS_DIR`; the header
 also opens a local `.fig`. `?edit` makes the file editable and `?new` opens a
@@ -2487,17 +2518,6 @@ root with no anchor is a comment on the whole video. Verify a comment was
 saved by reloading: a comment at a moment has its mark back on the timeline,
 and a comment on the whole video is back in the panel under **Whole video**
 (it has no mark).
-
-To verify the player without a backend, use the browser fixture (the real
-player over a bundled clip, with comments kept in memory):
-
-```sh
-cd apps/web
-bunx playwright test --config src/features/block-video/browser-test/playwright.config.ts
-```
-
-See `apps/web/src/features/block-video/browser-test/README.md` for its query
-parameters and `window.videoFixture`.
 
 ## Photoshop editor
 
@@ -2622,26 +2642,6 @@ empty is removed. Other shortcuts: ⌘Z / ⇧⌘Z (Ctrl+Y), ⌘A, ⌘D, ⇧⌘I,
 foreground and background, ⌫ clears the selection or deletes the layer,
 and ⌘/ (or the keyboard button) lists them all (`psd-shortcuts`).
 
-To exercise the editor without a backend, run the browser fixture from
-`apps/web` (build the engine first with `just ensure-psd-engine-wasm`):
-
-```sh
-bunx vite --config src/features/block-psd/browser-test/vite.config.ts
-# http://127.0.0.1:3020/?new
-```
-
-`?new` opens a new document (`&size=800x600` for another size), `?file=`
-a file from the directory `PSD_CORPUS_DIR` names, `?readonly` a viewer,
-and `?reload` reopens each save to check it round-trips. `?collab`
-(`&people=alice,bob`) puts several people side by side on one document
-through an in-page sync server; `window.psdFixture` exposes `engine()`,
-`saves()`, `downloads()`, `errors()`, `notices()`, and `collab`. Its
-Playwright suites run with
-`bunx playwright test --config src/features/block-psd/browser-test/playwright.config.ts`
-(`PSD_BROWSER_PORT` picks another port than 3020; set
-`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` when the bundled browser is not
-installed).
-
 ## Illustrator editor
 
 Uploaded `.ai` files open in the `ai` block (`/app/ai/<documentId>`), and
@@ -2650,7 +2650,7 @@ menus) makes a new one with a single 1920 × 1080 artboard. Both are behind
 the `enable-ai-editor` PostHog flag (on by default in development builds;
 `ENABLE_AI_EDITOR` overrides it); with the flag off the block offers the
 file for download. The file is read, rendered, and edited by the Rust
-`ai_engine` compiled to WebAssembly, in a primary worker plus up to three
+`illustrator_engine` compiled to WebAssembly, in a primary worker plus up to three
 tile-raster helpers; the canvas composites tiles at the device pixel ratio
 over a gray pasteboard and redraws only what an edit changed.
 
@@ -2669,7 +2669,7 @@ faithfully is listed in `ai-warnings`.
 
 Everyone with the file open edits it live. Changes go through the sync
 service as the Loro maps `aiMeta`, `aiDoc`, `aiNodes`, and `aiImages`
-(`ai_engine::collab`); the stored `.ai` stays the base everyone opens, and
+(`illustrator_engine::collab`); the stored `.ai` stays the base everyone opens, and
 the first person who can edit seeds the shared copy. Each person creates
 objects in an id session (1–4095) picked at random among those the people
 present do not use, published in their presence. Undo takes back only your
@@ -2753,35 +2753,6 @@ Layout and test hooks (root `ai-editor`, canvas `ai-canvas`):
   come before the app's; keys it does not use, and Escape with nothing to
   deselect, stay the app's.
 
-The editor has a browser fixture that needs no backend. From `apps/web`
-(build the engine first with `just ensure-ai-engine-wasm`):
-
-```sh
-bunx vite --config src/features/block-ai/browser-test/vite.config.ts
-# http://127.0.0.1:3021/?sample
-```
-
-`?new` opens a blank document as the create menu makes it, `?sample` a
-sample built with the engine (an 800 × 600 artboard with a red rectangle,
-a blue circle, and the text "Hello" on "Layer 1", and an empty layer
-"Notes"), and `?file=<name>` a file from the directory named by
-`AI_CORPUS_DIR` (with a trailing slash); the header also opens a local
-`.ai`. Saves stay in memory (`?reload` reopens each one); `?readonly`
-opens it as a viewer would. `window.aiFixture` exposes `engine()`,
-`saves()`, `errors()`, `notices()`, `downloads()`, `fontRequests()`, and
-`rowsOf(bytes)`. `?collab` (with `&people=alice,bob`, the default, and
-`&sample` or `&file=`) shows several people side by side
-(`ai-person-<Name>` holds each editor), each with the real shared-document
-session over an in-page sync server; `window.aiFixture.collab` has
-`people()` (each `engine()`, `session()`, `saves()`, `status()`,
-`peers()`), `storeOutside()`, `reopen(name)`, `setReachable(bool)`, and
-`stored()`. The Playwright suite runs with
-`bunx playwright test --config src/features/block-ai/browser-test/playwright.config.ts`
-(`AI_BROWSER_PORT` picks another port than 3021; set
-`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` when the bundled browser is not
-installed). The sections above were verified on this fixture; the
-`/app/ai` route itself needs a backend with an uploaded `.ai`.
-
 ## Photoshop and Illustrator documents
 
 Uploaded `.psd` and `.psb` files are Photoshop documents (file types `psd`
@@ -2790,7 +2761,7 @@ Illustrator documents (`ai`). All three are design files in the `vector`
 association, beside Figma designs, so a Photoshop document is never handled
 as a picture, despite its `image/vnd.adobe.photoshop` media type: the image
 block and image attachments for the agent skip it. The backend reads these
-documents with the Rust `psd_engine` and `ai_engine`, the same engines the
+documents with the Rust `psd_engine` and `illustrator_engine`, the same engines the
 browser editors run as WebAssembly.
 
 Macro AI reads them with `ReadPhotoshopDocument` and
@@ -2805,7 +2776,7 @@ attaching one points the agent at its tool):
 - Illustrator: the artboards with their names, positions, and sizes in
   points, then the layer tree from top to bottom with each object's kind,
   name, id, position, size, fill, and stroke, and the text of text objects
-  with their fonts (`ai_engine::describe::outline`).
+  with their fonts (`illustrator_engine::describe::outline`).
 
 Descriptions stop at about 60,000 characters. The tools open files up to
 300 MB; a Photoshop document whose layers decode to more than 512 MB of
@@ -3677,14 +3648,17 @@ In a disposable Markdown document, change several paragraphs in one edit, then
 undo and redo. Verify the text, paragraph count, and a second peer agree after
 each operation; wait for saving to finish and reload to check persistence.
 
-Undo timing has a backend-free browser regression over a 4,000-paragraph
-document (about the length of Moby-Dick): undoing typing and undoing the
-deletion of a thousand paragraphs each stay within a time budget.
-`bunx playwright test --config src/lib/core/component/LexicalMarkdown/collaboration/browser-test/playwright.config.ts`
-from `apps/web`. In traces, `editor.undo` / `editor.redo` carry
+In traces, `editor.undo` and `editor.redo` carry
 `document.id` and `editor.node_count`; the `editor.history.loro` child covers
 Loro's undo and the mirror read, and `editor.history.apply` lasts until the
 reconciled editor update commits.
+
+The same suite checks that focusing a collaborative editor with
+`CAN_UNDO_COMMAND`/`CAN_REDO_COMMAND` listeners registered commits once: one
+focus callback, at most two awareness updates and no `Maximum call stack`
+error. Code that runs inside an update listener reads
+`editor.getEditorState().read(fn, { editor })`, never `editor.read()`, which
+commits any pending update and runs every update listener again.
 
 For in-place collaborative edits, open a disposable Markdown document in two
 editors. Change an existing equation in one, then type alongside it in the

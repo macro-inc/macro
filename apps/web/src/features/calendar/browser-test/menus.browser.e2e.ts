@@ -25,7 +25,9 @@ async function tenOClock(page: Page) {
     .locator('.fc-timegrid-slot-lane[data-time="10:00:00"]')
     .boundingBox();
   if (!day || !slot) throw new Error('grid not on screen');
-  return { x: day.x + day.width / 2, y: slot.y + slot.height / 2 };
+  // A lane is half an hour and the grid snaps to quarter hours: aim at the
+  // middle of the lane's first quarter hour.
+  return { x: day.x + day.width / 2, y: slot.y + slot.height / 4 };
 }
 
 test.describe('closing a calendar menu from the grid', () => {

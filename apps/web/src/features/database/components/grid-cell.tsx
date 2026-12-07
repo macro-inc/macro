@@ -92,7 +92,13 @@ export type GridCellProps = GridCellEditorOptions & {
   renderMentionValue?: (id: string, type: DatabaseEntityType) => JSX.Element;
   onMention?: (mention: DatabaseMention) => Promise<boolean>;
   /** Click and Enter open the cell's mention instead of editing it; F2 and typing still edit. */
-  onOpenMention?: (id: string, type: DatabaseEntityType) => void;
+  onOpenMention?: (
+    id: string,
+    type: DatabaseEntityType,
+    event?: MouseEvent | KeyboardEvent
+  ) => void;
+  /** Shift-clicking this openable mention opens it instead of extending a table cell range. */
+  shiftOpensMention?: boolean;
   onWrite: (value: DatabaseCellValue) => Promise<boolean>;
   onAddOption: (label: string, value?: DatabaseCellValue) => Promise<boolean>;
 };
@@ -200,7 +206,7 @@ export function GridCell(props: GridCellProps) {
     const id = props.value;
     const type = props.column.specificEntityType;
     return open && isEntity() && typeof id === 'string' && type
-      ? () => open(id, type)
+      ? (event?: MouseEvent | KeyboardEvent) => open(id, type, event)
       : undefined;
   };
   let cell: HTMLDivElement | undefined;
@@ -502,6 +508,7 @@ export function GridCell(props: GridCellProps) {
                 }}
                 onNavigate={props.onNavigate}
                 onOpen={openMention()}
+                shiftOpens={Boolean(props.shiftOpensMention && openMention())}
                 onBeginEdit={beginEdit}
                 onClear={() => {
                   setSelectedMention(undefined);
@@ -762,7 +769,8 @@ function TextCell(props: {
   renderMentionValue?: (id: string, type: DatabaseEntityType) => JSX.Element;
   ref: (element: HTMLButtonElement) => void;
   onNavigate?: (direction: 1 | -1) => boolean;
-  onOpen?: () => void;
+  onOpen?: (event?: MouseEvent | KeyboardEvent) => void;
+  shiftOpens?: boolean;
   onBeginEdit: (seed?: string, event?: Event) => void;
   onClear: () => void;
 }) {
@@ -786,6 +794,7 @@ function TextCell(props: {
       ref={props.ref}
       type="button"
       data-cell-display
+      data-cell-shift-open={props.shiftOpens ? '' : undefined}
       class="flex w-full min-w-0 items-center rounded px-2.5 py-1.5 text-left text-[13px] leading-5 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ink/50"
       classList={textCellClassList(props.look, {
         editable: props.editable,
@@ -816,7 +825,7 @@ function TextCell(props: {
       onClick={(event) => {
         // A link in the value opens itself; the rest of the cell still edits.
         if (isOnLink(event)) return;
-        if (props.onOpen) props.onOpen();
+        if (props.onOpen) props.onOpen(event);
         else if (props.editable) props.onBeginEdit(undefined, event);
       }}
       onKeyDown={(event) => {
@@ -832,7 +841,7 @@ function TextCell(props: {
         ) {
           event.preventDefault();
           event.stopPropagation();
-          props.onOpen();
+          props.onOpen(event);
           return;
         }
         if (!props.editable) return;

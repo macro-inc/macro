@@ -13,8 +13,8 @@ use uuid::Uuid;
 use super::{HostError, HostMeasurement, HostProbe, HostService, ServiceSettings, SwapPlacement};
 use crate::domain::model::{ComputerRecord, Process, Slot, SystemDisk};
 use crate::domain::ports::{
-    BootSource, ComputerDisks, Disks, DriveBacking, GoldenAvailability, Goldens, GuestSwap, Jail,
-    LaunchPhases, Launched, Machines, Store,
+    BootSource, ComputerDisks, Disks, DriveBacking, GoldenAvailability, GoldenDeletion, Goldens,
+    GuestSwap, Jail, LaunchPhases, Launched, Machines, Store,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -65,11 +65,13 @@ impl Store for FakeStore {
     }
 }
 
-/// Disk operations in order, and each computer's system disk files.
+/// Disk operations in order, each computer's system disk files, and the
+/// datasets cloned from each golden.
 #[derive(Clone, Default)]
 pub(super) struct FakeDisks(
     pub(super) Arc<Mutex<Vec<String>>>,
     pub(super) Arc<Mutex<HashMap<ComputerId, std::collections::BTreeSet<SystemDisk>>>>,
+    pub(super) Arc<Mutex<HashMap<GoldenKey, u32>>>,
 );
 
 impl Disks for FakeDisks {
@@ -140,6 +142,16 @@ impl Disks for FakeDisks {
     fn golden_rootfs_present(&self, _key: &GoldenKey) -> bool {
         true
     }
+    async fn golden_clones(&self, key: &GoldenKey) -> Result<u32, FakeError> {
+        Ok(self.2.lock().unwrap().get(key).copied().unwrap_or(0))
+    }
+    async fn delete_golden(&self, key: &GoldenKey) -> Result<GoldenDeletion, FakeError> {
+        self.0
+            .lock()
+            .unwrap()
+            .push(format!("delete golden {}", key.image));
+        Ok(GoldenDeletion::Deleted)
+    }
     async fn refill_spares(&self, _: &[GoldenKey], _: &[u32]) -> Result<(), FakeError> {
         Ok(())
     }
@@ -162,13 +174,19 @@ impl Disks for FakeDisks {
     }
 }
 
+/// Every golden's availability, the builds asked for, the goldens listed,
+/// and what a delete answers (a deleted golden leaves the list).
 #[derive(Clone)]
 pub(super) struct FakeGoldens(
     pub(super) Arc<Mutex<GoldenAvailability>>,
     pub(super) Arc<Mutex<Vec<GoldenKey>>>,
+    pub(super) Arc<Mutex<Vec<GoldenImage>>>,
+    pub(super) Arc<Mutex<GoldenDeletion>>,
 );
 
 impl Goldens for FakeGoldens {
+    type Err = FakeError;
+
     fn availability(&self, _key: &GoldenKey) -> GoldenAvailability {
         self.0.lock().unwrap().clone()
     }
@@ -176,7 +194,14 @@ impl Goldens for FakeGoldens {
         self.1.lock().unwrap().push(key);
     }
     fn list(&self) -> Vec<GoldenImage> {
-        Vec::new()
+        self.2.lock().unwrap().clone()
+    }
+    async fn delete(&self, key: &GoldenKey) -> Result<GoldenDeletion, FakeError> {
+        let deletion = *self.3.lock().unwrap();
+        if deletion == GoldenDeletion::Deleted {
+            self.2.lock().unwrap().retain(|golden| golden.key != *key);
+        }
+        Ok(deletion)
     }
     fn images(&self) -> Vec<GuestImage> {
         Vec::new()
@@ -438,6 +463,8 @@ pub(super) async fn host_with_disks(
     let goldens = FakeGoldens(
         Arc::new(Mutex::new(GoldenAvailability::Ready)),
         Arc::new(Mutex::new(Vec::new())),
+        Arc::new(Mutex::new(Vec::new())),
+        Arc::new(Mutex::new(GoldenDeletion::Deleted)),
     );
     let probe = FakeProbe::default();
     let service = HostService::start(
@@ -478,7 +505,7 @@ pub(super) fn create_request(generation: u32, start: bool) -> CreateComputer {
     CreateComputer {
         control_plane_id: ControlPlaneId::try_new("dev").unwrap(),
         generation: EnrollmentGeneration::new(generation),
-        pairing_id: PairingId::new_from_uuid(Uuid::from_u128(9)),
+        pairing_id: Some(PairingId::new_from_uuid(Uuid::from_u128(9))),
         image: GuestImage::try_new("macro-box/2026-11-17").unwrap(),
         role: firecracker_host_api::ComputerRole::Person,
         resources: ComputerResources {
@@ -738,6 +765,58 @@ async fn clearing_the_enrollment_keeps_it_out_of_later_boots() {
             .unwrap()
             .enrollment_present
     );
+}
+
+/// A running guest's replaced enrollment restarts the daemon that claims
+/// it: macrod's enrollment on a person's computer, the teammate guest
+/// daemon on an agent's, whose enrollment has no pairing.
+#[tokio::test]
+async fn a_replaced_enrollment_restarts_the_claiming_daemon_of_the_computers_role() {
+    for (role, pairing_id, restart) in [
+        (
+            firecracker_host_api::ComputerRole::Person,
+            Some(PairingId::new_from_uuid(Uuid::from_u128(10))),
+            "systemctl restart macrod-enroll.service macrod.service",
+        ),
+        (
+            firecracker_host_api::ComputerRole::Agent,
+            None,
+            "systemctl restart teammate-guest.service",
+        ),
+    ] {
+        let host = host_with(FakeStore::default(), FakeMachines::default(), 2).await;
+        host.service
+            .create(
+                computer_id(),
+                CreateComputer {
+                    role,
+                    pairing_id: None,
+                    ..create_request(1, true)
+                },
+            )
+            .await
+            .unwrap();
+        host.machines.guest_runs.lock().unwrap().clear();
+
+        let enrolled = host
+            .service
+            .set_enrollment(
+                computer_id(),
+                firecracker_host_api::SetEnrollment {
+                    generation: EnrollmentGeneration::new(1),
+                    pairing_id,
+                    enrollment: EnrollmentDocument(serde_json::json!({})),
+                },
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(enrolled.pairing_id, pairing_id);
+        assert_eq!(
+            *host.machines.guest_runs.lock().unwrap(),
+            vec![restart.to_owned()]
+        );
+    }
 }
 
 #[tokio::test]

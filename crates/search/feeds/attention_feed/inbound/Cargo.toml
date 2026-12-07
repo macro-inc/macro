@@ -1,0 +1,16 @@
+[package]
+edition = "2024"
+name = "attention_feed_inbound"
+publish = false
+version = "0.1.0"
+
+[features]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+attention_feed_core = { workspace = true, default-features = false  }
+futures = { workspace = true }
+macro_user_id = { workspace = true }
+rootcause = { workspace = true }
+entity_access_core = {workspace = true,  default-features = false}
+entity_access_inbound = {workspace = true,  default-features = false}
