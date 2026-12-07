@@ -5,7 +5,6 @@ use agent_runtime_protocol_outbound::websocket::connect_runtime;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use {
     agent_runtime_protocol_core::schema::v0::ACCEPTS_AGENTS_CHANGED,
-    agent_runtime_protocol_core::schema::v0::ACCEPTS_APPLY_AGENT,
     agent_runtime_protocol_core::schema::v0::RUNTIME_ACCEPTS_HEADER,
 };
 
@@ -22,8 +21,10 @@ pub async fn dial(
     headers.insert(crate::config::HARNESS_TOKEN_HEADER, token);
     // The service sends the optional messages this daemon handles only
     // because it lists them here.
-    let accepts = [ACCEPTS_AGENTS_CHANGED, ACCEPTS_APPLY_AGENT].join(",");
-    headers.insert(RUNTIME_ACCEPTS_HEADER, accepts.parse().map_err(bad_header)?);
+    headers.insert(
+        RUNTIME_ACCEPTS_HEADER,
+        ACCEPTS_AGENTS_CHANGED.parse().map_err(bad_header)?,
+    );
     let (stream, _response) = tokio_tungstenite::connect_async(request).await?;
     Ok(connect_runtime(stream))
 }
