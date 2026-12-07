@@ -10,6 +10,7 @@ use strum::IntoStaticStr;
 
 use crate::core::identity::Agent;
 use crate::core::key::Key;
+use crate::core::label::Label;
 use crate::core::measurement::{Ending, Finished};
 use crate::core::trace::SpanContext;
 
@@ -221,7 +222,7 @@ pub enum MemorySource {
 /// Who ran what, where: known before the command starts.
 pub struct Context {
     pub key: Key,
-    pub labels: Vec<(String, String)>,
+    pub labels: Vec<Label>,
     pub command: Vec<String>,
     pub directory: Option<PathBuf>,
     pub worktree: Option<PathBuf>,
@@ -487,8 +488,8 @@ impl Report<'_> {
         if let Ending::Signalled(signal) = finished.ending {
             add("mj.signal", AttributeValue::Int(i64::from(signal)));
         }
-        for (key, value) in &context.labels {
-            add(&format!("mj.label.{key}"), text(value));
+        for label in &context.labels {
+            add(&format!("mj.label.{}", label.key()), text(label.value()));
         }
 
         let error = match (self.exit_class(), &finished.start_error) {

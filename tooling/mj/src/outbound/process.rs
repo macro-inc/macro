@@ -44,7 +44,7 @@ impl Executor for LocalExecutor {
                     126
                 };
                 let message = format!("mj: cannot run {}: {error}", program.to_string_lossy());
-                eprintln!("{message}");
+                tracing::error!("{message}");
                 return not_started(start, started_at, code, message);
             }
         };

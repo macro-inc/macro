@@ -133,14 +133,14 @@ fn on(config: Config) -> Collector {
             traces,
         },
         Err(error) => {
-            eprintln!("mj: telemetry off: the settings endpoint is not a URL ({error})");
+            tracing::warn!("mj: telemetry off: the settings endpoint is not a URL ({error})");
             Collector::Off
         }
     }
 }
 
 fn report(error: &ConfigError) {
-    eprintln!("mj: telemetry off: {error}");
+    tracing::warn!("mj: telemetry off: {error}");
 }
 
 /// Fetches a token in a process of its own, so this run neither waits for

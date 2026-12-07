@@ -11,10 +11,12 @@ use std::process::ExitCode;
 use clap::Parser;
 
 use crate::inbound::cli::Cli;
+use crate::inbound::diagnostics;
 use crate::inbound::dispatch::{self, Outcome};
 use crate::outbound::config::{Settings, env};
 
 fn main() -> ExitCode {
+    diagnostics::init();
     let arguments: Vec<OsString> = std::env::args_os().collect();
     let cli = Cli::parse_from(&arguments);
     let settings = Settings::resolve(env);

@@ -12,6 +12,12 @@ const MAX_KEY_LEN: usize = 64;
 const MAX_DERIVED_PART_LEN: usize = 32;
 const MAX_PACKAGE_LEN: usize = 64;
 
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "`{0}` is not a valid name: use 1-{MAX_KEY_LEN} of a-z, 0-9, `.`, `_`, `-`, starting with a letter or digit"
+)]
+pub struct KeyError(String);
+
 /// The aggregation key of a command: dashboard grouping now, job sizing later.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Key(String);
@@ -19,7 +25,7 @@ pub struct Key(String);
 impl Key {
     /// Accepts a recipe-chosen key: 1-64 of `a-z 0-9 . _ -`, starting with a
     /// letter or digit.
-    pub fn parse(text: &str) -> Result<Key, String> {
+    pub fn parse(text: &str) -> Result<Key, KeyError> {
         let starts_well = text
             .bytes()
             .next()
@@ -27,9 +33,7 @@ impl Key {
         let is_valid = starts_well && text.len() <= MAX_KEY_LEN && text.bytes().all(is_key_byte);
 
         if !is_valid {
-            return Err(format!(
-                "`{text}` is not a valid name: use 1-{MAX_KEY_LEN} of a-z, 0-9, `.`, `_`, `-`"
-            ));
+            return Err(KeyError(text.to_string()));
         }
         Ok(Key(text.to_string()))
     }

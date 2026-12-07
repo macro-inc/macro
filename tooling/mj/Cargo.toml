@@ -32,6 +32,8 @@ sha2 = "0.10"
 serde_json = "1"
 strum = { version = "0.27", features = ["derive"] }
 thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
 # rustls (ring + webpki roots): the ingest is https.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 url = "2"

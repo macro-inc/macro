@@ -353,3 +353,30 @@ fn a_refused_token_is_fetched_again_by_the_next_run() {
     assert_eq!(status.code(), Some(0));
     assert!(state.path().join("mj/token-rejected").exists());
 }
+
+#[test]
+fn mj_writes_its_own_messages_to_stderr_only() {
+    let state = tempfile::tempdir().unwrap();
+
+    let output = mj("http://127.0.0.1:9", state.path())
+        .env("MACRO_LOCAL_TELEMETRY", "off")
+        .args(["--name", "missing", "--", "mj-test-no-such-program"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(127));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.starts_with("mj: cannot run mj-test-no-such-program: "),
+        "{stderr}"
+    );
+    assert_eq!(stderr.lines().count(), 1, "{stderr}");
+
+    let output = mj("http://127.0.0.1:9", state.path())
+        .env("MACRO_LOCAL_TELEMETRY", "off")
+        .args(["--", "sh", "-c", "echo out; echo err >&2"])
+        .output()
+        .unwrap();
+    assert_eq!(output.stdout, b"out\n");
+    assert_eq!(output.stderr, b"err\n");
+}
