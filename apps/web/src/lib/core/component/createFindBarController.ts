@@ -160,6 +160,11 @@ export function createFindBarController<T>(
   const source = makeSource({ isOpen, submittedQuery, activeIndex });
   const validateText = source.validateText ?? ((text) => text.length > 0);
 
+  // Only a search's first results move to a match. Results that change under
+  // the same search (another page, a refetch, a list derived again as live
+  // updates arrive) keep the current match without scrolling to it: the person
+  // may have scrolled away, and Enter, Shift+Enter and the arrows move.
+  let navigatedQuery: string | undefined;
   createEffect(
     on(source.results, (rs) => {
       if (!isOpen()) return;
@@ -167,11 +172,13 @@ export function createFindBarController<T>(
         setActiveIndex(0);
         return;
       }
-      const current = activeIndex();
-      const nextIdx =
-        current === 0 ? 1 : Math.max(1, Math.min(current, rs.length));
-      setActiveIndex(nextIdx);
-      source.navigate(rs[nextIdx - 1]);
+      if (submittedQuery() !== navigatedQuery) {
+        navigatedQuery = submittedQuery();
+        setActiveIndex(1);
+        source.navigate(rs[0]);
+        return;
+      }
+      setActiveIndex(Math.max(1, Math.min(activeIndex(), rs.length)));
     })
   );
 
@@ -222,6 +229,7 @@ export function createFindBarController<T>(
     setIsOpen(false);
     setSubmittedQuery('');
     setActiveIndex(0);
+    navigatedQuery = undefined;
     focus.giveBack();
   };
 
