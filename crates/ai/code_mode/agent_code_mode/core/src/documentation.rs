@@ -357,6 +357,45 @@ impl SelectedDocumentation {
     }
 }
 
+/// Budget for the SDK documentation in a routed prompt.
+const ROUTED_DOCUMENTATION_BYTES: usize = 48 * 1024;
+
+/// The sections of the first four of `ranked` that fit `budget` with
+/// `counted` bytes already spent, and their names: each index, with its guide
+/// under [`Guidance::Selected`]. A guide's attached skill follows it without
+/// counting against `budget`.
+fn routed_sections<'a>(
+    ranked: impl IntoIterator<Item = &'a SdkDocumentation>,
+    guidance: Guidance,
+    mut counted: usize,
+    budget: usize,
+) -> (Vec<String>, Vec<&'a str>) {
+    let mut sections = Vec::new();
+    let mut names = Vec::new();
+    for doc in ranked.into_iter().take(4) {
+        let Some(index) = doc.index.as_ref() else {
+            continue;
+        };
+        let guide = match guidance {
+            Guidance::Selected => doc.guide.as_deref(),
+            Guidance::Inline => None,
+        };
+        let mut section = match guide {
+            Some(guide) => format!("\n{index}\n{guide}\n"),
+            None => format!("\n{index}"),
+        };
+        if counted + section.len() <= budget {
+            counted += section.len();
+            if let (Some(_), Some(skill)) = (guide, attached_skill(&doc.name, GuideHost::Code)) {
+                section.push_str(&format!("\n{skill}\n"));
+            }
+            sections.push(section);
+            names.push(doc.name.as_str());
+        }
+    }
+    (sections, names)
+}
+
 /// Load the entities a request needs, ranked by Jev, at most four: their
 /// indexes, and with [`Guidance::Selected`] their guidance too, each guide
 /// followed by its attached skill. Failures retain the compact catalog. The
@@ -387,30 +426,12 @@ pub async fn select_documentation(
         cancel,
     )
     .await;
-    let mut selected_entities = Vec::new();
-    let mut entities = Vec::new();
-    let mut counted = SDK_OPEN.len() + catalog.len();
-    for doc in ranking.entities.into_iter().take(4) {
-        let Some(index) = doc.index.as_ref() else {
-            continue;
-        };
-        let guide = match guidance {
-            Guidance::Selected => doc.guide.as_deref(),
-            Guidance::Inline => None,
-        };
-        let mut section = match guide {
-            Some(guide) => format!("\n{index}\n{guide}\n"),
-            None => format!("\n{index}"),
-        };
-        if counted + section.len() <= 48 * 1024 {
-            counted += section.len();
-            if let (Some(_), Some(skill)) = (guide, attached_skill(&doc.name, GuideHost::Code)) {
-                section.push_str(&format!("\n{skill}\n"));
-            }
-            entities.push(section);
-            selected_entities.push(doc.name.as_str());
-        }
-    }
+    let (entities, selected_entities) = routed_sections(
+        ranking.entities,
+        guidance,
+        SDK_OPEN.len() + catalog.len(),
+        ROUTED_DOCUMENTATION_BYTES,
+    );
     let bytes = SDK_OPEN.len() + catalog.len() + entities.iter().map(String::len).sum::<usize>();
     let span = tracing::Span::current();
     span.record("batches", ranking.batches);
@@ -470,18 +491,7 @@ pub async fn documentation_for_task(
         cancel,
     )
     .await;
-    let mut bytes = 0;
-    let mut entities = Vec::new();
-    let mut omitted = Vec::new();
-    for doc in ranking.entities {
-        let size = documentation_size(doc);
-        if bytes + size <= DOCUMENTATION_BYTES {
-            bytes += size;
-            entities.push(with_attached_skill(doc));
-        } else {
-            omitted.push(doc.name.clone());
-        }
-    }
+    let (entities, omitted) = task_entities(ranking.entities, DOCUMENTATION_BYTES);
     let span = tracing::Span::current();
     span.record("batches", ranking.batches);
     span.record("selected", entities.len());
@@ -506,6 +516,27 @@ pub async fn documentation_for_task(
         entities,
         omitted,
     }
+}
+
+/// The entities of `ranked` whose index and guide fit `budget`, each with
+/// its attached skill on top, and the names of those left out.
+fn task_entities<'a>(
+    ranked: impl IntoIterator<Item = &'a SdkDocumentation>,
+    budget: usize,
+) -> (Vec<SdkDocumentation>, Vec<String>) {
+    let mut bytes = 0;
+    let mut entities = Vec::new();
+    let mut omitted = Vec::new();
+    for doc in ranked {
+        let size = documentation_size(doc);
+        if bytes + size <= budget {
+            bytes += size;
+            entities.push(with_attached_skill(doc));
+        } else {
+            omitted.push(doc.name.clone());
+        }
+    }
+    (entities, omitted)
 }
 
 /// One symbol's reference.
