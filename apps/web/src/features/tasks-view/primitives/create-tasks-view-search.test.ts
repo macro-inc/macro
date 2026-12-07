@@ -649,7 +649,7 @@ it('keeps saved-view date filters out of built-in entry snapshots', () => {
   for (const storage of storages) storage.dispose?.();
 });
 
-it('keeps a tree URL in state and the URL while the tree flag is off, and draws the list', () => {
+it('keeps a tree URL in state and the URL, whatever layout the view may draw', () => {
   const view = setup({ search: { layout: 'tree' } });
   const flagOff = { touch: false, gantt: true, tree: false };
 
@@ -657,17 +657,23 @@ it('keeps a tree URL in state and the URL while the tree flag is off, and draws 
   expect(view.state.layout).toBe('tree');
   expect(view.search.layout).toBe('tree');
   expect(view.writeSearch).not.toHaveBeenCalled();
-
-  const flagOn = { ...flagOff, tree: true };
-  expect(displayedTaskLayout(view.state.layout, flagOn)).toBe('tree');
-  expect(
-    displayedTaskLayout(view.state.layout, { ...flagOn, touch: true })
-  ).toBe('list');
-  expect(displayedTaskLayout('gantt', { ...flagOn, gantt: false })).toBe(
-    'list'
-  );
-  expect(displayedTaskLayout('board', flagOff)).toBe('board');
 });
+
+it.each([
+  ['tree', { tree: false }, 'list'],
+  ['tree', {}, 'tree'],
+  ['tree', { touch: true }, 'list'],
+  ['gantt', { gantt: false }, 'list'],
+  ['gantt', { tree: false }, 'gantt'],
+  ['board', { gantt: false, tree: false }, 'board'],
+  ['board', { touch: true }, 'list'],
+] as const)(
+  'draws a stored %s layout with %o as %s',
+  (stored, unavailable, drawn) => {
+    const available = { touch: false, gantt: true, tree: true, ...unavailable };
+    expect(displayedTaskLayout(stored, available)).toBe(drawn);
+  }
+);
 
 it('saves the tree layout and its collapsed tasks in the entry snapshot and restores them', () => {
   const { state } = setup({

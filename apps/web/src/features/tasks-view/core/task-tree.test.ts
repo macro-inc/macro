@@ -93,6 +93,16 @@ describe('buildTaskTree', () => {
     ).toEqual(['b', '  b-2', '    b-2-1', '  b-1', 'a', '  a-2', '  a-1']);
   });
 
+  it('lists a task once when the input repeats its id', () => {
+    expect(
+      outline([
+        task('parent'),
+        task('child', 'parent'),
+        task('child', 'parent'),
+      ])
+    ).toEqual(['parent', '  child']);
+  });
+
   it('counts only direct children', () => {
     const entries = buildTaskTree([
       task('root'),
