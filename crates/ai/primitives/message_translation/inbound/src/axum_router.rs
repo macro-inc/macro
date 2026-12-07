@@ -23,8 +23,8 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use message_translation_core::{
-    TranslateRequest, TranslateResponse, TranslationCache, TranslationError, TranslationModel,
-    TranslationService,
+    TranslateRequest, TranslateResponse, TranslationCache, TranslationError, TranslationService,
+    Translator,
 };
 
 /// Router state for translation.
@@ -130,7 +130,7 @@ pub fn translation_router<C, M, R, Auth, S>(
 ) -> Router<S>
 where
     C: TranslationCache + 'static,
-    M: TranslationModel + 'static,
+    M: Translator + 'static,
     R: RateLimitService + Clone,
     Auth: MacroAuthorizationService,
     S: Send + Sync + Clone + 'static,
@@ -205,7 +205,7 @@ pub async fn translate_handler<C, M, R, Auth>(
 ) -> Result<Json<TranslateResponse>, TranslationFailure>
 where
     C: TranslationCache,
-    M: TranslationModel,
+    M: Translator,
     R: RateLimitService + Clone,
     Auth: MacroAuthorizationService,
 {

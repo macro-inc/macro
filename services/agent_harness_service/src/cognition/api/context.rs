@@ -169,7 +169,7 @@ pub struct ApiContext {
     pub translation_service: Arc<
         message_translation_core::TranslationService<
             message_translation_outbound::RedisTranslationCache,
-            message_translation_outbound::GeminiTranslationModel,
+            message_translation_outbound::GeminiTranslator,
         >,
     >,
     pub connectors_state: DcsConnectorsRouterState,

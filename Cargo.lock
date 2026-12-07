@@ -18707,10 +18707,12 @@ dependencies = [
  "ai_billing_core",
  "ai_usage_core",
  "async-trait",
+ "ego-tree",
  "email_utils",
  "macro_user_id",
  "mention_utils",
  "model_user",
+ "nom 8.0.0",
  "pulldown-cmark",
  "scraper",
  "serde",
@@ -18750,7 +18752,10 @@ dependencies = [
  "ai_usage_core",
  "macro_user_id",
  "message_translation_core",
+ "model_user",
  "redis",
+ "serde",
+ "serde_json",
  "workspace-hack",
 ]
 

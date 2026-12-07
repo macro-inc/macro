@@ -10,4 +10,7 @@ agent_loop = { workspace = true }
 ai_usage_core = { workspace = true }
 macro_user_id = { workspace = true }
 message_translation_core = { workspace = true }
+model_user = { workspace = true }
 redis = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

@@ -1061,7 +1061,7 @@ pub async fn build(
     }
     let translation_service = Arc::new(message_translation_core::TranslationService::new(
         message_translation_outbound::RedisTranslationCache((*redis_client).clone()),
-        message_translation_outbound::GeminiTranslationModel(tool_service_context.recorder.clone()),
+        message_translation_outbound::GeminiTranslator(tool_service_context.recorder.clone()),
         tool_service_context.admission.clone(),
         Arc::new(
             super::service::translation_source::AuthorizedTranslationSource {

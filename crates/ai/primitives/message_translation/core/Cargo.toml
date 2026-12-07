@@ -9,10 +9,12 @@ workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 ai_billing_core = { workspace = true }
 ai_usage_core = { workspace = true }
 async-trait = { workspace = true }
+ego-tree = { workspace = true }
 email_utils = { workspace = true }
 macro_user_id = { workspace = true }
 mention_utils = { workspace = true }
 model_user = { workspace = true }
+nom = { workspace = true }
 pulldown-cmark = { workspace = true }
 scraper = { workspace = true }
 serde = { workspace = true }

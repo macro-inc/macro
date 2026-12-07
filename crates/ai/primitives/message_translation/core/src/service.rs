@@ -10,12 +10,14 @@ use tokio::sync::Semaphore;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::validation::{normalized_text, source_contains, valid_translation};
+use super::{
+    compact::{Compacted, compact},
+    translator::{TranslatedBlock, Translator},
+    validation::{normalized_text, source_contains, valid_translation},
+};
 
-/// Provider model pinned for consistent cache and pricing.
-pub const MODEL: &str = "google/gemini-4-hydrogen";
-/// Change this when translation instructions or payload format change.
-pub const PROMPT_VERSION: &str = "7";
+/// Change this when the compact wire format sent to translators changes.
+const COMPACT_VERSION: &str = "1";
 // The shared budget in apps/web/src/features/message-translation/AGENTS.md. A
 // single block may exceed it: the client sends an oversized block alone.
 const MAX_BATCH_CHARACTERS: usize = 12_000;
@@ -98,19 +100,6 @@ pub trait TranslationCache: Send + Sync {
     type Err: std::error::Error + Send + Sync + 'static;
 }
 
-/// One metered model invocation, returning untrusted response text.
-pub trait TranslationModel: Send + Sync {
-    /// Translate a numbered batch with one system prompt.
-    fn complete(
-        &self,
-        user: MacroUserIdStr<'static>,
-        system: &str,
-        input: &str,
-    ) -> impl Future<Output = Result<String, Self::Err>> + Send;
-    /// Provider error.
-    type Err: std::error::Error + Send + Sync + 'static;
-}
-
 /// Failures exposed without source, prompt, or response content.
 #[derive(Debug, thiserror::Error)]
 pub enum TranslationError {
@@ -134,53 +123,26 @@ pub enum TranslationError {
     Cache,
 }
 
-/// Authorized translation with per-block caching and one model call per missed batch.
-pub struct TranslationService<C, M> {
+/// Authorized translation with per-block caching and one translator call per missed batch.
+pub struct TranslationService<C, T> {
     cache: C,
-    model: M,
+    translator: T,
     admission: Arc<dyn AiAdmissionService>,
     source: Arc<dyn TranslationSource>,
     model_slots: Semaphore,
 }
 
-#[derive(Serialize)]
-struct ModelBlock<'a> {
-    id: usize,
-    text: &'a str,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ModelResult {
-    id: usize,
-    text: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct AlreadyInTarget {
-    already_in_target: bool,
-}
-
-/// The model either translates every block or reports the batch already in the target language.
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum ModelReply {
-    Same(AlreadyInTarget),
-    Translated(Vec<ModelResult>),
-}
-
-impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
-    /// Bind the cache, model, admission service, and authorized source reader.
+impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
+    /// Bind the cache, translator, admission service, and authorized source reader.
     pub fn new(
         cache: C,
-        model: M,
+        translator: T,
         admission: Arc<dyn AiAdmissionService>,
         source: Arc<dyn TranslationSource>,
     ) -> Self {
         Self {
             cache,
-            model,
+            translator,
             admission,
             source,
             model_slots: Semaphore::new(MAX_CONCURRENT_MODEL_CALLS),
@@ -195,7 +157,9 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
         failed_blocks = tracing::field::Empty,
         character_count = tracing::field::Empty,
         target_language = tracing::field::Empty,
-        model = MODEL,
+        model = T::IDENTITY.model,
+        sent_characters = tracing::field::Empty,
+        skipped_blocks = tracing::field::Empty,
         cache_hits = tracing::field::Empty,
         cache_misses = tracing::field::Empty,
         retries = tracing::field::Empty,
@@ -241,7 +205,7 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
         let mut seen = HashMap::new();
         let mut originals = Vec::with_capacity(request.blocks.len());
         for (index, block) in request.blocks.iter().enumerate() {
-            let key = cache_key(&request.message, block, language)?;
+            let key = cache_key::<T>(&request.message, block, language)?;
             if let Some(&original) = seen.get(&key) {
                 originals.push(original);
                 continue;
@@ -263,75 +227,72 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
         span.record("cache_hits", hits as i64);
         span.record("cache_misses", misses.len() as i64);
         span.record("retries", retries as i64);
-        if !misses.is_empty() {
+        // Letterless blocks come back unchanged without a provider call.
+        let mut skipped = 0_u64;
+        let mut pending = Vec::with_capacity(misses.len());
+        for (index, key) in misses {
+            let compacted =
+                compact(&request.blocks[index]).ok_or(TranslationError::InvalidRequest)?;
+            if compacted.has_letters {
+                pending.push((index, key, compacted));
+            } else {
+                results[index] = Some(request.blocks[index].clone());
+                skipped += 1;
+            }
+        }
+        span.record("skipped_blocks", skipped as i64);
+        if !pending.is_empty() {
+            let blocks = pending
+                .iter()
+                .map(|(_, _, compacted)| compacted.html.clone())
+                .collect::<Vec<_>>();
+            span.record(
+                "sent_characters",
+                blocks
+                    .iter()
+                    .map(|block| block.chars().count())
+                    .sum::<usize>() as i64,
+            );
             // The bound is shared by requests, not multiplied by each caller's batch size.
             let _slot = self
                 .model_slots
                 .acquire()
                 .await
                 .map_err(|_| TranslationError::Provider)?;
-            let system = format!(
-                "{}\nTarget language: {}",
-                include_str!("translation-prompt.txt"),
-                language.as_str()
-            );
-            let input = misses
-                .iter()
-                .map(|(index, _)| ModelBlock {
-                    id: *index,
-                    text: &request.blocks[*index],
-                })
-                .collect::<Vec<_>>();
-            let input =
-                serde_json::to_string(&input).map_err(|_| TranslationError::InvalidRequest)?;
             let mut translated = None;
-            let mut same = false;
             for attempt in 0..=1 {
                 self.admission
                     .admit(&user, AiFeature::MessageTranslation)
                     .await?;
-                let raw = self
-                    .model
-                    .complete(user.clone(), &system, &input)
+                let reply = self
+                    .translator
+                    .translate(user.clone(), &blocks, language)
                     .await
                     .map_err(|_| TranslationError::Provider)?;
-                let reply = serde_json::from_str::<ModelReply>(&raw);
-                if let Ok(ModelReply::Same(AlreadyInTarget {
-                    already_in_target: true,
-                })) = reply
-                {
-                    same = true;
+                if let Some(reply) = reply.filter(|reply| reply.len() == blocks.len()) {
+                    translated = Some(reply);
                     break;
-                }
-                if let Ok(ModelReply::Translated(batch)) = reply {
-                    let mut by_id = HashMap::new();
-                    let valid = batch.len() == misses.len()
-                        && batch.into_iter().all(|item| {
-                            misses.iter().any(|(id, _)| *id == item.id)
-                                && by_id.insert(item.id, item.text).is_none()
-                        });
-                    if valid {
-                        translated = Some(by_id);
-                        break;
-                    }
                 }
                 if attempt == 0 {
                     retries = 1;
                     span.record("retries", retries as i64);
                 }
             }
-            // A malformed envelope leaves every block original. An invalid individual
+            // An unusable reply leaves every block original. An invalid individual
             // block does not discard its valid siblings or enter the cache.
             // Content already in the target language is cached as itself, so a
-            // repeat request reports the same without a model call.
-            for (index, key) in misses {
-                let valid = if same {
-                    Some(request.blocks[index].clone())
-                } else {
-                    translated
-                        .as_mut()
-                        .and_then(|batch| batch.remove(&index))
-                        .filter(|value| valid_translation(&request.blocks[index], value))
+            // repeat request reports the same without a provider call.
+            let replies = translated
+                .map(|reply| reply.into_iter().map(Some).collect::<Vec<_>>())
+                .unwrap_or_else(|| pending.iter().map(|_| None).collect());
+            for ((index, key, compacted), reply) in pending.into_iter().zip(replies) {
+                let original = &request.blocks[index];
+                let valid = match reply {
+                    Some(TranslatedBlock::AlreadyInTarget { .. }) => Some(original.clone()),
+                    Some(TranslatedBlock::Translated { html, .. }) => {
+                        restored(&compacted, original, &html)
+                    }
+                    None => None,
                 };
                 if let Some(value) = valid {
                     self.cache
@@ -365,7 +326,14 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
     }
 }
 
-fn cache_key(
+/// The reply with every index restored, when it keeps the original's key tree.
+fn restored(compacted: &Compacted, original: &str, reply: &str) -> Option<String> {
+    compacted
+        .restore(reply)
+        .filter(|value| valid_translation(original, value))
+}
+
+fn cache_key<T: Translator>(
     message: &TranslationMessage,
     block: &str,
     language: Language,
@@ -374,8 +342,9 @@ fn cache_key(
     let id = message.id().to_string();
     let mut digest = Sha256::new();
     for part in [
-        PROMPT_VERSION,
-        MODEL,
+        COMPACT_VERSION,
+        T::IDENTITY.model,
+        T::IDENTITY.version,
         message.kind(),
         &id,
         language.as_str(),

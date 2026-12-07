@@ -847,7 +847,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
             message_translation_outbound::RedisTranslationCache(
                 redis::Client::open("redis://127.0.0.1:6379/").expect("valid redis url"),
             ),
-            message_translation_outbound::GeminiTranslationModel(recorder.clone()),
+            message_translation_outbound::GeminiTranslator(recorder.clone()),
             admission.clone(),
             Arc::new(
                 crate::cognition::service::translation_source::AuthorizedTranslationSource {

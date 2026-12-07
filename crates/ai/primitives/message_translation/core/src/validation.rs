@@ -8,7 +8,7 @@ type KeyTree = HashMap<String, (String, Option<String>, bool)>;
 
 const MAX_KEY_DIGITS: usize = 12;
 
-fn parse(html: &str) -> Option<Html> {
+pub(crate) fn parse(html: &str) -> Option<Html> {
     let fragment = email_utils::bounded_html::parse_fragment(html);
     (!fragment.clipped).then_some(fragment.html)
 }
