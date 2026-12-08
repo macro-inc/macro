@@ -1794,6 +1794,7 @@ dependencies = [
  "agent_mailbox_core",
  "axum",
  "chrono",
+ "email_service_rpc",
  "hex",
  "hmac 0.12.1",
  "macro_authorization_core",
@@ -11422,6 +11423,7 @@ dependencies = [
  "email_db_client",
  "email_inbound",
  "email_outbound",
+ "email_service_rpc",
  "email_thread_id",
  "email_types",
  "email_utils",
@@ -11465,6 +11467,7 @@ dependencies = [
  "macro_kms",
  "macro_middleware",
  "macro_queues",
+ "macro_rpc",
  "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
@@ -11536,6 +11539,33 @@ dependencies = [
  "tokio",
  "tracing",
  "wiremock",
+ "workspace-hack",
+]
+
+[[package]]
+name = "email_service_rpc"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "email_types",
+ "hyper-util",
+ "macro_rpc",
+ "macro_rpc_build",
+ "macro_user_id",
+ "nom 8.0.0",
+ "pretty_assertions",
+ "proptest",
+ "prost 0.14.3",
+ "prost-types 0.14.3",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tonic",
+ "tonic-prost",
+ "tower 0.5.3",
+ "tracing",
+ "uuid",
  "workspace-hack",
 ]
 

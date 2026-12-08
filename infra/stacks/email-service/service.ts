@@ -5,6 +5,7 @@ import {
   DATADOG_API_KEY,
   DEFAULT_CONTINUE_BEFORE_STEADY_STATE,
   EcsDeploymentFailureAlarm,
+  InternalRpcLoadBalancer,
   versionEnvironment,
   withTelemetry,
   ServiceTargetGroup,
@@ -39,7 +40,14 @@ type Args = {
   healthCheckPath: string;
   tags: { [key: string]: string };
   dopplerEcsEnvironment: DopplerEcsEnvironment;
+  /** Security groups of the services that call the internal RPC API, by name. */
+  rpcCallerSecurityGroups: Record<string, pulumi.Input<string>>;
+  /** Register tasks with the RPC load balancer: on only once the deployed image serves RPC. */
+  registerRpcTargets: boolean;
 };
+
+/** The internal gRPC API's container port (`email_service::rpc`). */
+const RPC_PORT = 8448;
 
 export class EmailService extends pulumi.ComponentResource {
   public role: aws.iam.Role;
@@ -64,6 +72,8 @@ export class EmailService extends pulumi.ComponentResource {
       clusterName,
       dopplerEcsEnvironment,
       tags,
+      rpcCallerSecurityGroups,
+      registerRpcTargets,
     }: Args,
     opts?: pulumi.ComponentResourceOptions
   ) {
@@ -114,6 +124,25 @@ export class EmailService extends pulumi.ComponentResource {
 
     this.targetGroup = gatewayTargetGroup.target_group;
 
+    // The internal gRPC API: TLS passes through to the tasks, which check
+    // each caller's certificate.
+    const rpc = new InternalRpcLoadBalancer(
+      `email-rpc-${stack}`,
+      {
+        vpcId: vpc.vpcId,
+        subnetIds: vpc.privateSubnetIds,
+        dnsName:
+          stack === 'prod'
+            ? 'email-rpc.internal.macro.com'
+            : 'email-rpc.dev.internal.macro.com',
+        port: RPC_PORT,
+        targetSecurityGroupId: this.serviceSg.id,
+        callerSecurityGroups: rpcCallerSecurityGroups,
+        tags,
+      },
+      { parent: this }
+    );
+
     // service
     const service = new awsx.ecs.FargateService(
       `${BASE_NAME}`,
@@ -129,13 +158,24 @@ export class EmailService extends pulumi.ComponentResource {
           enable: true,
           rollback: true,
         },
-        // Register tasks only with the shared gateway.
+        // Register tasks with the shared gateway, and with the RPC load
+        // balancer once the deployed image opens the RPC port: ECS would
+        // otherwise roll back a healthy REST deployment on failed NLB checks.
         loadBalancers: [
           {
             targetGroupArn: gatewayTargetGroup.target_group.arn,
             containerName: 'service',
             containerPort: serviceContainerPort,
           },
+          ...(registerRpcTargets
+            ? [
+                {
+                  targetGroupArn: rpc.targetGroup.arn,
+                  containerName: 'service',
+                  containerPort: RPC_PORT,
+                },
+              ]
+            : []),
         ],
         taskDefinitionArgs: {
           taskRole: {
@@ -148,7 +188,9 @@ export class EmailService extends pulumi.ComponentResource {
             service: {
               name: BASE_NAME,
               image: image.image.imageUri,
-              stopTimeout: 10, // 10 seconds to force kill the task
+              // The RPC server drains accepted calls for up to 110 seconds
+              // (a `mail` command may run that long); 120 is ECS's maximum.
+              stopTimeout: registerRpcTargets ? 120 : 10,
               cpu: stack === 'prod' ? 512 : 256,
               memory: stack === 'prod' ? 1024 : 717,
               environment: [
@@ -176,6 +218,7 @@ export class EmailService extends pulumi.ComponentResource {
                   containerPort: serviceContainerPort,
                   targetGroup: this.targetGroup,
                 },
+                { containerPort: RPC_PORT },
               ],
             },
           }),
@@ -195,7 +238,7 @@ export class EmailService extends pulumi.ComponentResource {
         // ECS refuses a service whose target group is not yet associated with
         // a load balancer; it is the listener rule that creates that
         // association
-        dependsOn: [gatewayTargetGroup.listener_rule],
+        dependsOn: [gatewayTargetGroup.listener_rule, rpc.listener],
       }
     );
 

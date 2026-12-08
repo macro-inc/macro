@@ -37,8 +37,22 @@ async fn run_server() -> anyhow::Result<()> {
     );
 
     // Parse our configuration from the environment, then resolve any secret-manager backed values.
-    let config = crate::config::Config::from_env()
-        .context("expected to be able to generate config")?
+    let config =
+        crate::config::Config::from_env().context("expected to be able to generate config")?;
+    let serve_internal_rpc = crate::config::should_serve_internal_rpc(
+        config.environment,
+        config.local_internal_rpc_enabled,
+        macro_env_var::optional_read_env_var,
+    )?;
+    let internal_rpc_config = if serve_internal_rpc {
+        let credentials = macro_rpc::tls::InternalRpcCredentials::load()
+            .context("could not load email service internal RPC credentials")?;
+        let port = crate::rpc::listen_port(config.environment)?;
+        Some((credentials, port))
+    } else {
+        None
+    };
+    let config = config
         .resolve_remote_secrets(env, &secretsmanager_client)
         .await
         .context("expected to be able to resolve config secrets")?;
@@ -242,7 +256,46 @@ async fn run_server() -> anyhow::Result<()> {
         mailbox_action_chunks,
     })
     .await?;
-    let api_result = api::setup_and_serve(state).await;
+    // The internal API other services call over mTLS gRPC.
+    let internal_rpc_server = if let Some((credentials, port)) = internal_rpc_config {
+        Some(
+            crate::rpc::InternalRpcServer::start(
+                &credentials,
+                std::sync::Arc::new(crate::rpc::EmailRpc {
+                    recent_inbox: state.recent_inbox.clone(),
+                    draft_replies: state.draft_replies.clone(),
+                }),
+                state.agent_mailboxes.clone(),
+                state.agent_mail_admin.clone(),
+                port,
+            )
+            .await?,
+        )
+    } else {
+        tracing::info!(
+            "internal gRPC API off; set LOCAL_INTERNAL_RPC_ENABLED=true with RPC credentials to serve it"
+        );
+        None
+    };
+    // On a shutdown signal both APIs stop taking calls and drain together, so
+    // the internal one has the task's whole stop timeout; if the HTTP API ends
+    // on its own, the internal one stops after it.
+    let api_result = if let Some(internal_rpc_server) = internal_rpc_server {
+        let api = api::setup_and_serve(state);
+        tokio::pin!(api);
+        tokio::select! {
+            result = &mut api => {
+                internal_rpc_server.stop().await;
+                result
+            }
+            () = macro_entrypoint::shutdown_signal() => {
+                let (result, ()) = tokio::join!(api, internal_rpc_server.stop());
+                result
+            }
+        }
+    } else {
+        api::setup_and_serve(state).await
+    };
     background_cancellation.cancel();
     background_tracker.close();
     background_tracker.wait().await;

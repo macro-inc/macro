@@ -4,6 +4,9 @@ pub use macro_env::Environment;
 use macro_env_var::{env_vars, maybe_env_vars};
 use secretsmanager_client::LocalOrRemoteSecret;
 
+#[cfg(test)]
+mod test;
+
 env_vars! {
     pub struct EmailServiceCloudfrontSignerPrivateKey;
     pub struct KafkaBrokers;
@@ -165,6 +168,12 @@ pub struct Config {
     #[macro_config_default(Environment::new_or_prod())]
     pub environment: Environment,
 
+    /// Serve the internal RPC API from a local process. The generated local
+    /// stack enables it and supplies the leaf; plain local runs stay HTTP-only.
+    /// Deployed environments always serve it.
+    #[macro_config_default(false)]
+    pub local_internal_rpc_enabled: bool,
+
     /// Auth service secret key, used for internal access
     pub authentication_service_secret_key: LocalOrRemoteSecret<AuthenticationServiceSecretKey>,
 
@@ -206,6 +215,32 @@ pub struct Config {
 
     /// Local IMAP lab trust root; refused outside the local environment.
     pub imap_test_trust_root_pem: ImapTestTrustRootPem,
+}
+
+/// A local HTTP-only process may omit all RPC credentials. Reject partial or
+/// unreadable inputs without including their contents in the error.
+pub(crate) fn should_serve_internal_rpc(
+    environment: Environment,
+    local_enabled: bool,
+    mut read_credential: impl FnMut(&'static str) -> Result<Option<String>, std::env::VarError>,
+) -> anyhow::Result<bool> {
+    if !matches!(environment, Environment::Local) || local_enabled {
+        return Ok(true);
+    }
+
+    for key in [
+        "INTERNAL_RPC_CERTIFICATE",
+        "INTERNAL_RPC_PRIVATE_KEY",
+        "INTERNAL_RPC_CA_BUNDLE",
+    ] {
+        if !matches!(read_credential(key), Ok(None)) {
+            anyhow::bail!(
+                "{key} is set while local email service RPC is disabled. Set LOCAL_INTERNAL_RPC_ENABLED=true with all RPC credentials, or remove the RPC credentials."
+            );
+        }
+    }
+
+    Ok(false)
 }
 
 impl Config {

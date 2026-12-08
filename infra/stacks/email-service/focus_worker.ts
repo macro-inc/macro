@@ -37,6 +37,8 @@ type Args = {
 export class EmailFocusWorker extends pulumi.ComponentResource {
   public ecr: awsx.ecr.Repository;
   public service: awsx.ecs.FargateService;
+  /** The worker's tasks' security group: it calls the email service's RPC API. */
+  public serviceSg: aws.ec2.SecurityGroup;
 
   constructor(
     name: string,
@@ -119,6 +121,7 @@ export class EmailFocusWorker extends pulumi.ComponentResource {
       },
       { parent: this }
     );
+    this.serviceSg = serviceSg;
 
     this.service = new awsx.ecs.FargateService(
       BASE_NAME,

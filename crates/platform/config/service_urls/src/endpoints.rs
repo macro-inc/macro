@@ -186,6 +186,28 @@ service_url! {
 }
 
 service_url! {
+    /// The email service's internal gRPC API (`email_service_rpc`): mTLS,
+    /// reached inside the VPC through an internal load balancer that passes
+    /// TLS through.
+    pub struct EmailServiceRpcUrl {
+        local: "https://localhost:8448",
+        dev: "https://email-rpc.dev.internal.macro.com:8448",
+        prod: "https://email-rpc.internal.macro.com:8448",
+    }
+}
+
+service_url! {
+    /// The identity the email service's internal gRPC certificate names (its
+    /// URI SAN, issued by the environment's internal CA): what a caller
+    /// checks instead of [`EmailServiceRpcUrl`]'s host.
+    pub struct EmailServiceRpcIdentity {
+        local: "spiffe://macro.com/local/email-service",
+        dev: "spiffe://macro.com/dev/email-service",
+        prod: "spiffe://macro.com/prd/email-service",
+    }
+}
+
+service_url! {
     /// Gmail REST API base. Google's host in every environment; override it
     /// to run against `crates/testing/gmail_emulator`.
     pub struct GmailApiUrl {

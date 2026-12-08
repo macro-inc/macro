@@ -1,4 +1,6 @@
 config:
+  # Enable after this environment runs the email image with RPC on 8448.
+  email-service:register_rpc_targets: false
   aws-native:region: us-east-1
   aws:region: us-east-1
   email-service:pubsub_workers_desired_count: 8

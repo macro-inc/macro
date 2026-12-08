@@ -5,4 +5,5 @@ The inbound adapters: HTTP routes, AI tools, workers and listeners that drive th
 ## Map
 
 - `axum_router`: HTTP routes for agent mailboxes.
+- `rpc`: the agent mailbox and `mail` admin halves of `email_service_rpc`, over the core.
 - `webhook`: The mail provider's `message.received` webhook, mounted at `WEBHOOK_PATH`: verified against the signing secr…
