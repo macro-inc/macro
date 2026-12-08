@@ -26,14 +26,23 @@ async fn concurrent_population_scans_leave_the_mailbox_available_to_writers(
         let mut parked = Vec::new();
         let mut gates = Vec::new();
         for index in 0..count {
-            let email = format!("contact{index}@example.com");
+            let email = format!("contact{index}@acme.example.com");
             insert_interaction(&pool, link, &email, now, true).await?;
             let gate = std::sync::Arc::new(super::ContactWriteGate::default());
             let mut repo = CompaniesRepositoryImpl::new(pool.clone());
             repo.after_eligible_scan = Some(gate.clone());
             parked.push(tokio::spawn(async move {
-                repo.populate_contact(&team, &link, "example.com", &email, None, now, now, true)
-                    .await
+                repo.populate_contact(
+                    &team,
+                    &link,
+                    "acme.example.com",
+                    &email,
+                    None,
+                    now,
+                    now,
+                    true,
+                )
+                .await
             }));
             gates.push(gate);
         }

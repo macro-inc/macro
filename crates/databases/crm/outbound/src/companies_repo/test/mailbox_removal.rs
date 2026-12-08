@@ -46,6 +46,7 @@ fn sams_mailbox() -> SharedMailbox {
         email: "sam@removal.example".into(),
         user_id: SAM.into(),
         sharing: false,
+        is_shared_inbox: false,
     }
 }
 
@@ -515,6 +516,7 @@ async fn a_removal_refuses_a_changed_set_and_replays_a_repeated_request(pool: Pg
         email: "kim@removal.example".into(),
         user_id: KIM.into(),
         sharing: true,
+        is_shared_inbox: false,
     };
     let reused = RemovalCommand {
         link_id: KIM_MAILBOX,
@@ -788,6 +790,7 @@ async fn merge_into_kims_rules(pool: &PgPool) {
         &mut tx,
         TEAM,
         KIM,
+        crm_core::email_privacy::EmailConsentOwnerKind::Member,
         KIM_MAILBOX,
         &EmailRuleSet {
             schema_version: 1,
@@ -846,6 +849,7 @@ async fn a_merge_of_the_owners_rule_records_leaves_an_admin_stop_standing(pool: 
         email: "kim@removal.example".into(),
         user_id: KIM.into(),
         sharing: true,
+        is_shared_inbox: false,
     };
     kim_shares(&pool, true).await;
     let stop = repo

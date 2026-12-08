@@ -66,6 +66,8 @@ pub(super) struct State {
     pub faults: HashSet<&'static str>,
     pub link: Option<Link>,
     pub team: Option<Uuid>,
+    pub link_teams: Option<Vec<Uuid>>,
+    pub populated_teams: Vec<Uuid>,
     pub slot: bool,
     /// Claims `record` asks to publish; proposed claims when `None`.
     pub record: Option<Vec<Option<Uuid>>>,
@@ -90,6 +92,8 @@ impl Default for State {
             faults: HashSet::new(),
             link: Some(link()),
             team: Some(TEAM),
+            link_teams: None,
+            populated_teams: vec![],
             slot: true,
             record: None,
             taken: PendingContact::Missing,
@@ -253,7 +257,9 @@ impl PopulationSlots for Fake {
         Ok(Some(self.clone()))
     }
     async fn team(&self, team: Uuid) -> anyhow::Result<Option<Fake>> {
-        assert_eq!(team, TEAM);
+        if self.0.lock().unwrap().link_teams.is_none() {
+            assert_eq!(team, TEAM);
+        }
         self.call("team_slot")?;
         Ok(self.0.lock().unwrap().slot.then(|| self.clone()))
     }
@@ -324,15 +330,33 @@ impl BackfillCrm for Fake {
     ) -> Result<Option<EmailContributionMailbox>, CrmError> {
         unreachable!("populations never resolve consent themselves")
     }
+    async fn get_team_ids_for_link(
+        &self,
+        _link: &Uuid,
+        user: &str,
+        _active_only: bool,
+    ) -> Result<Vec<Uuid>, CrmError> {
+        let link_teams = self.0.lock().unwrap().link_teams.clone();
+        if let Some(teams) = link_teams {
+            self.crm_call("teams_for_link")?;
+            return Ok(teams);
+        }
+        Ok(self.get_team_id_for_user(user).await?.into_iter().collect())
+    }
     async fn populate_contact(
         &self,
         team: &Uuid,
         link: &Link,
         contact: &PopulateCrmContactPayload,
     ) -> Result<(), CrmError> {
-        assert_eq!((*team, link.id), (TEAM, LINK));
+        if self.0.lock().unwrap().link_teams.is_none() {
+            assert_eq!((*team, link.id), (TEAM, LINK));
+        } else {
+            assert_eq!(link.id, LINK);
+        }
         self.call("populate").map_err(CrmError::StorageLayerError)?;
         let mut state = self.0.lock().unwrap();
+        state.populated_teams.push(*team);
         state.populated.push(contact.clone());
         match state.populate {
             Some(error) => Err(error()),

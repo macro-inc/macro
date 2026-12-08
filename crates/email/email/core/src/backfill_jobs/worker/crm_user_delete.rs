@@ -49,6 +49,9 @@ where
             })
         })?;
 
+    if link_ids.is_empty() {
+        tracing::debug!("User has no email link; skipping CRM teardown");
+    }
     for link_id in link_ids {
         ctx.crm
             .depopulate_link_in_team(&payload.team_id, &link_id)

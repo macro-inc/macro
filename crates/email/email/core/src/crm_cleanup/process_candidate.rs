@@ -70,12 +70,12 @@ where
         .map_err(|e| {
             ProcessingError::Retryable(DetailedError {
                 reason: FailureReason::DatabaseQueryFailed,
-                source: anyhow::Error::from(e).context("Failed to look up teams for link"),
+                source: anyhow::Error::from(e).context("Failed to look up team for link.macro_id"),
             })
         })?;
 
     if teams.is_empty() {
-        tracing::debug!("Link has no associated team; skipping CRM cleanup");
+        tracing::debug!("User has no team; skipping CRM cleanup");
         return Ok(());
     }
 

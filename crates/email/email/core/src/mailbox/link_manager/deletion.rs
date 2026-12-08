@@ -105,10 +105,10 @@ where
                 }
             }
             Ok(_) => {
-                tracing::debug!("Link has no associated team; skipping CRM teardown before link delete");
+                tracing::debug!("User has no team; skipping CRM teardown before link delete");
             }
             Err(e) => {
-                tracing::error!(error=?e, link_id=%link.id, "Failed to look up teams for CRM teardown before link delete");
+                tracing::error!(error=?e, link_id=%link.id, "Failed to look up team for CRM teardown before link delete");
             }
         }
 

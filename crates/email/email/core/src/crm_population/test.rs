@@ -601,3 +601,22 @@ async fn a_superseded_live_request_recovers_stored_hints_before_acknowledging() 
     assert!(state.recorded.is_empty());
     assert_eq!(state.populated.len(), 1);
 }
+
+#[tokio::test]
+async fn live_population_for_promoted_shared_inbox_populates_each_enrolled_team() {
+    let fake = Fake::default();
+    let team_a = Uuid::from_u128(31);
+    let team_b = Uuid::from_u128(32);
+    {
+        let mut s = fake.0.lock().unwrap();
+        s.link_teams = Some(vec![team_a, team_b]);
+        s.taken = PendingContact::Claimed(hints(900, true));
+    }
+    let disposition = fake
+        .service()
+        .process(&delivered("buyer@example.com"), 1)
+        .await;
+    assert_eq!(disposition, PopulationDisposition::Done);
+    let state = fake.0.lock().unwrap();
+    assert_eq!(state.populated_teams, vec![team_a, team_b]);
+}
