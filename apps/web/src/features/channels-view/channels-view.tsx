@@ -316,7 +316,10 @@ function ChannelsViewRoot(props: {
       if (scope === 'threads') return tab() === 'threads';
       return tab() === 'browse';
     },
-    (group) => channelListOrder(state, group),
+    // The original rail sorts only by `sortBy`; a section's name sort is the
+    // sectioned sidebar's.
+    (group) =>
+      sectionsEnabled() ? channelListOrder(state, group) : state.sortBy[group],
     localChannels
   );
   // The lists leave agent teammates' DMs to the Agents view.
