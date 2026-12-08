@@ -2,9 +2,9 @@
 //
 // Every environment runs the account vault (`vault.ts`) in the OpenBao AWS
 // account and the JWT signing key DSS logs in with. Dev also still runs the
-// legacy vault in the main account (`legacy-vault.ts`, `openbao:legacyVault`),
-// which holds the vault's name until it is removed (README "Moving the vault
-// to the OpenBao account").
+// legacy vault in the main account (`legacy-vault.ts`, `openbao:legacyVault`).
+// The account vault adopts the dev hostname record and points it at its
+// PrivateLink endpoint. The legacy ALB stays available for rollback.
 import * as aws from '@pulumi/aws';
 import * as pulumi from '@pulumi/pulumi';
 import { stack } from '../../packages/shared';
@@ -66,7 +66,5 @@ const accountVault = new AccountVault(`${BASE_NAME}-account-vault`, {
   documentStorageSecurityGroupId,
   sharedVpcId: vpc.vpcId,
   zoneId: zone.zoneId,
-  // While the legacy vault serves the name, its record stays the legacy one.
-  publishHostname: !topology.legacyVault,
 });
 export const account = accountVault.outputs;

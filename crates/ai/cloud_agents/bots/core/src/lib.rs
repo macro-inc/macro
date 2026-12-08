@@ -3,6 +3,8 @@
 //!
 //! Domain layer for bots.
 
+/// The agents a person may assign to a task or project.
+pub mod assignee_agents;
 /// Bot lifecycle event contracts.
 pub mod events;
 /// Bot domain models.

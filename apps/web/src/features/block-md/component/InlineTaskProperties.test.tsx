@@ -138,6 +138,7 @@ vi.mock('@property/hooks', async () => ({
     .usePropertySelection,
   useEntityProperties: () => ({
     properties: () => mocks.properties(),
+    isLoading: () => false,
     refetch: vi.fn(),
     addProperty: mocks.add,
     removeProperty: vi.fn(),

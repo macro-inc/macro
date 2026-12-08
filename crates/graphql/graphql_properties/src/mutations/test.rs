@@ -392,7 +392,6 @@ impl crate::task_dependencies::TaskDependencyReader for EffectReader {
                                 ..Default::default()
                             },
                             blocker_receipts: vec![],
-                            properties: Vec::new(),
                         },
                     )
                 })
@@ -443,6 +442,10 @@ async fn task_effects_include_neighbors_removed_between_pre_read_and_write() {
         MacroUserIdStr::parse_from_str("macro|viewer@example.com").unwrap(),
         EffectReader,
     );
+    let properties = crate::entity_properties_loader(
+        MacroUserIdStr::parse_from_str("macro|viewer@example.com").unwrap(),
+        crate::NoOpEntityPropertyReader,
+    );
     let schema = Schema::build(
         QueryRoot,
         PropertiesMutationRoot::<CapturingWriter>::new(),
@@ -450,6 +453,8 @@ async fn task_effects_include_neighbors_removed_between_pre_read_and_write() {
     )
     .data(writer.clone())
     .data(loader)
+    .data(crate::task_state_property_loader(&properties))
+    .data(properties)
     .finish();
     let response = schema
         .execute(format!(
@@ -574,6 +579,10 @@ async fn task_completion_rejection_preserves_typed_code_through_wrapped_writer_r
             MacroUserIdStr::parse_from_str("macro|viewer@example.com").unwrap(),
             EffectReader,
         );
+        let properties = crate::entity_properties_loader(
+            MacroUserIdStr::parse_from_str("macro|viewer@example.com").unwrap(),
+            crate::NoOpEntityPropertyReader,
+        );
         let schema = Schema::build(
             QueryRoot,
             PropertiesMutationRoot::<RejectingPropertyWriter>::new(),
@@ -581,6 +590,8 @@ async fn task_completion_rejection_preserves_typed_code_through_wrapped_writer_r
         )
         .data(RejectingPropertyWriter { blocked })
         .data(loader)
+        .data(crate::task_state_property_loader(&properties))
+        .data(properties)
         .finish();
         let response = schema
             .execute(format!(

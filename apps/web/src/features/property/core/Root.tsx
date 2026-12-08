@@ -14,6 +14,7 @@ import { copyEntityReferences } from '../utils/copy-entity-references';
 import { withApiValues } from '../utils/transforms';
 import {
   type PropertyEditFn,
+  type PropertyEditorSection,
   type PropertyPickFn,
   PropertyRootContext,
   type PropertyRootContextValue,
@@ -84,6 +85,8 @@ export function Root(props: PropertyRootProps) {
   const [editorAnchor, setEditorAnchor] = createSignal<HTMLElement | undefined>(
     undefined
   );
+  const [editorSection, setEditorSection] =
+    createSignal<PropertyEditorSection>();
 
   useHoldParentHoverCardOpen(editorOpen);
 
@@ -201,9 +204,11 @@ export function Root(props: PropertyRootProps) {
       return local.onEdit;
     },
     editorOpen,
-    openEditor: (anchor) => {
+    editorSection,
+    openEditor: (anchor, section) => {
       focusAtOpen = document.activeElement;
       if (anchor) setEditorAnchor(() => anchor);
+      setEditorSection(section);
       setEditorOpen(true);
     },
     closeEditor: () => {

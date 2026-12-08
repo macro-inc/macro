@@ -1,7 +1,6 @@
-import { HoverCard } from '@core/component/HoverCard';
-import { UserTooltip } from '@core/component/UserTooltip';
+import { UserCardTrigger } from '@core/component/UserCardTrigger';
 import { emailToMacroId } from '@core/user/macroId';
-import { createSignal, type JSX } from 'solid-js';
+import type { JSX } from 'solid-js';
 
 interface Recipient {
   name?: string | null;
@@ -18,31 +17,22 @@ interface EmailUserTooltipProps {
   triggerClass?: string;
 }
 
+/** The shared person card also opens as a sheet on touch devices. */
 export function EmailUserTooltip(props: EmailUserTooltipProps) {
-  const [open, setOpen] = createSignal(false);
-
   return (
-    <HoverCard
+    <UserCardTrigger
       placement="bottom"
-      open={open()}
-      onOpenChange={setOpen}
-      isolateClicks
       triggerAs="span"
       triggerClass={props.triggerClass}
       trigger={props.children}
-      content={
-        <UserTooltip
-          displayName={props.recipient?.name ?? props.recipient?.email ?? ''}
-          email={props.recipient?.email ?? undefined}
-          id={
-            props.recipient?.email
-              ? emailToMacroId(props.recipient.email)
-              : undefined
-          }
-          photoUrl={props.photoUrl}
-          onClose={() => setOpen(false)}
-        />
-      }
+      user={{
+        displayName: props.recipient?.name ?? props.recipient?.email ?? '',
+        email: props.recipient?.email ?? undefined,
+        id: props.recipient?.email
+          ? emailToMacroId(props.recipient.email)
+          : undefined,
+        photoUrl: props.photoUrl,
+      }}
     />
   );
 }

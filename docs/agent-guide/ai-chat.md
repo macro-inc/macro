@@ -107,7 +107,8 @@ authorization does not add apps outside that scope.
 
 ## Checking first-response latency
 
-From outside an editor, press `c`, then `a`, type a prompt, and press Enter.
+From outside an editor, press `c`, then `a` with search mode off (or choose Agent),
+type a prompt, and press Enter.
 Repeat with the default model and with an explicit model/effort selection.
 The first visible output and the first answer text should appear as they arrive;
 later chunks can arrive in batches. Reasoning or a tool row should not delay the
@@ -1930,7 +1931,7 @@ composer clear its width, and the panel's open state is remembered. In narrower
 panes, clicking outside the panel closes it.
 
 An agent session is `/app/agent/<uuid>`. The composer placeholder is
-**`Message the agent, @mention anything`**. Creating one (`c` then `a`, or
+**`Message the agent, @mention anything`**. Creating one (`c` then `a` with search mode off, or
 `Create` → `Agent`) leaves that composer focused. Type `/` to
 open sections for **Skills**, **Connections**, **Pull requests**, and **Commands**.
 Skills are available even before the connected agent advertises commands.
@@ -2043,11 +2044,13 @@ rename dialog. Do not expect a tap on the name itself to start
 an inline edit.
 
 When the session has opened a pull request, a compact `#N` status chip
-appears in the header (top right) and in the side-panel Details. Click it
-to open the pull request on GitHub; once GitHub has synced it, the chip
-previews it on hover. The icon and status word follow open / merged /
-closed. Merging happens from the PR entity's top bar or from a channel
-Magic Chip's PR row, not from this header chip.
+appears in the header (top right) and in the side-panel Details. Until
+GitHub has synced the PR, clicking it opens the pull request on GitHub; once
+synced, the chip previews it on hover (with **Open on GitHub**) and a click
+opens the PR view in a new split beside the session (in place on a phone).
+The icon and status word follow open / merged / closed. Merging happens from
+the PR entity's top bar or from a channel Magic Chip's PR row, not from this
+header chip.
 
 Agent prose sets the documents, sessions, pull requests, and contacts it
 mentions in the accent color, as people mentions already are.
@@ -2926,6 +2929,10 @@ Multiple drafts appear as a deck with subtle card edges behind the active compos
 The position button opens a searchable list of recipients/subjects or event
 titles/times. Only the active composer is mounted. A single email or event has no
 deck header, position counter, navigation, or batch action.
+Opening an email review imports its body locally without saving an edit.
+Verify this with both Markdown and saved HTML: wait beyond the edit debounce,
+then reload; neither open should write. Typing still saves, and sending an
+untouched Markdown draft must save its rendered HTML before submission.
 Navigation and batch submission save the visible editor first. In an import plan,
 untick every source, tick them back, then approve immediately: the imported set
 must match the restored selections. Repeat while the exclusion save is still in
@@ -2987,9 +2994,7 @@ navigation and page reload,
 that a single draft has no stack controls, that a batch's picker finds drafts,
 that chat remains usable, and that another account cannot submit. Sending an email or
 creating an event is a real action, including from a local app connected to dev.
-The backend-free browser regression for polling, announced revisions,
-presentation, and typing during a save is `bunx playwright test --config src/features/email-compose/browser-test/playwright.app.config.ts agent-review`
-(from `apps/web`).
+
 ## Agent reasoning effort
 
 Open the unified Agents card to change Thinking or Speed, or press its model

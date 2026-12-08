@@ -519,7 +519,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         pool.clone(),
         None,
     );
-    let crm_tool_context = agent_tools::build_crm_tool_context(pool.clone());
+    let crm_tool_context = agent_tools::build_crm_tool_context(pool.clone(), None);
     let pipeline_tool_context = agent_tools::build_pipeline_tool_context(
         pool.clone(),
         &databases_tool_context,
