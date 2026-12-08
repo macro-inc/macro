@@ -321,9 +321,8 @@ TOTP enrollments are lost at the switch. Every step needs explicit permission.
    key, issuer and algorithm of the **currently running DSS signer** for team,
    lifecycle and provisioner JWT auth. Confirm which signer the running tasks
    use before selecting the key. For RS256, follow the
-   [provisioning procedure](../../openbao/README.md), substituting the account
-   token and `infra/openbao/provision.py --connect 127.0.0.1:28443` and passing
-   both `--provisioner-public-key` and `--provisioner-issuer` on the first run.
+   [provisioning procedure](../../openbao/README.md) and pass both
+   `--provisioner-public-key` and `--provisioner-issuer` on the first run.
    If DSS uses ES256, use bootstrap tooling that supports ES256 for all three
    auth paths. From the DSS network, smoke-test fresh authenticated operations
    against `consumerEndpointDnsName` while preserving the original hostname
@@ -432,6 +431,11 @@ tunnel and credentials for provisioning and any other administration. The plain
 port-forward to 8200 in step 3 is only for the one-time init.
 
 ## Provisioning
+
+For routine dev provisioning after cutover, open the [account vault
+tunnel](#reaching-a-node) on `127.0.0.1:28443` and pass
+`OPENBAO_ACCOUNT_ROOT_TOKEN` from Doppler `openbao/dev` as `BAO_TOKEN`.
+Port `18443` and `OPENBAO_ROOT_TOKEN` are legacy-only.
 
 `infra/openbao/provision.py` provisions a team's namespace, mounts, policies,
 and JWT roles through the operator tunnel, with the same logic as the local

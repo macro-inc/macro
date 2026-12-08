@@ -77,8 +77,11 @@ the old one is retired.
 
 ## Provisioning one team
 
-1. Open the [operator tunnel](../stacks/openbao/README.md#operator-tunnel).
-   It listens on local port 18443.
+1. Open the [account vault operator tunnel](../stacks/openbao/README.md#reaching-a-node)
+   on `127.0.0.1:28443`. For legacy vault maintenance only, use the
+   [legacy operator tunnel](../stacks/openbao/README.md#operator-tunnel) on
+   `127.0.0.1:18443`. In step 3, substitute that address for `--connect` and
+   `OPENBAO_ROOT_TOKEN` for the account token in both places.
 2. Derive the public key and read the issuer from the document storage
    service's dev Doppler config. Only the public half is written to disk:
 
@@ -90,13 +93,13 @@ the old one is retired.
    issuer=$(doppler secrets get PASSWORDS_JWT_ISSUER -p cloud-storage-service -c dev --plain)
    ```
 
-3. Run the provisioning with the root token from Doppler `openbao/dev`, passed
-   in the environment only:
+3. Run provisioning with the account vault root token from Doppler
+   `openbao/dev`, passed in the environment only.
 
    ```sh
-   doppler run -p openbao -c dev --only-secrets OPENBAO_ROOT_TOKEN -- \
-     sh -c 'BAO_TOKEN="$OPENBAO_ROOT_TOKEN" exec python3 infra/openbao/provision.py \
-       --connect 127.0.0.1:18443 --team-id "$0" \
+   doppler run -p openbao -c dev --only-secrets OPENBAO_ACCOUNT_ROOT_TOKEN -- \
+     sh -c 'BAO_TOKEN="$OPENBAO_ACCOUNT_ROOT_TOKEN" exec python3 infra/openbao/provision.py \
+       --connect 127.0.0.1:28443 --team-id "$0" \
        --jwt-public-key "$1" --jwt-issuer "$2"' \
      <team-uuid> "$public_key" "$issuer"
    rm "$public_key"
