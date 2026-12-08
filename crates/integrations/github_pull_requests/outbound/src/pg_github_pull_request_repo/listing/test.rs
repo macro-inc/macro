@@ -1399,6 +1399,10 @@ async fn list_pull_request_filters_match_the_typed_columns(pool: PgPool) {
         vec![merged.id]
     );
     assert!(list_filtered(&listing, search("s.eed")).await.is_empty());
+    assert_eq!(
+        ids(&list_filtered(&listing, search("reviews\0 search")).await),
+        vec![open_for_me.id]
+    );
 }
 
 async fn set_review_columns(

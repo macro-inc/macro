@@ -271,7 +271,8 @@ fn github_pull_request_literal_jsonpath(literal: &GithubPullRequestLiteral) -> S
         }
         GithubPullRequestLiteral::ReviewedBy(id) => jsonpath_array_contains("reviewers", id),
         GithubPullRequestLiteral::Search(text) => {
-            let text = jsonpath_string(text);
+            // Postgres text cannot hold NUL, so a jsonpath carrying one fails to parse.
+            let text = jsonpath_string(&text.replace('\0', ""));
             // `q` matches the text literally, so regex characters in a search mean themselves.
             format!(
                 "($.title like_regex {text} flag \"iq\" \
