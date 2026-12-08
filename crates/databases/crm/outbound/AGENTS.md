@@ -37,7 +37,6 @@ The outbound adapters behind the core's ports: storage, queues and external clie
   insert/update, including merge reassignment. Contacts do not move between
   teams; extend alias maintenance before introducing a contact-team writer.
   Readers may switch to the scoped index only after the alias backfill deploys.
-
 - Active legacy sync-off writes also persist their domains in `crm_blocked_domains`;
   unmarked archives still disable mail until activation in a later release.
   Marked archive retries preserve their bit. Explicit writers clear
@@ -45,3 +44,6 @@ The outbound adapters behind the core's ports: storage, queues and external clie
   services deploy. Keep sync bits/union readers for contact-address vetoes.
   Mailbox cleanup retains archives regardless of their sync bit; only an
   admin-authorized removal may take archived records.
+- Eight `crm_email_*` tables derive `member_user_id`/`shared_macro_id` for
+  `team`/`team_user`/`promoted_shared_mailboxes` FKs; keep `(team_id, user_id)` PKs and
+  outbox `mailbox_link_id` trigger until writers switch.
