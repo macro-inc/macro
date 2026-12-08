@@ -1,5 +1,5 @@
 //! The connector's Security Event Tokens (RFC 8417), pushed per RFC 8935:
-//! [`SetVerifier`] checks one against the connector's pinned JWKS and reads
+//! [`SetVerifier`] checks one against the connector's JWKS (fetched by `keys`) and reads
 //! the grant event it carries. Dedupe (`jti`) and ordering (`seq` per
 //! grant) are the receiver's.
 
@@ -104,7 +104,7 @@ struct RevokedPayload {
     vendor_revoke: VendorRevoke,
 }
 
-/// Checks SETs for one client against the connector's pinned keys, with
+/// Checks SETs for one client against the connector's keys, with
 /// `jsonwebtoken` (signature, `typ`, `kid`), then `iss`, `aud` and `iat`.
 #[derive(Clone, Debug)]
 pub struct SetVerifier {
@@ -115,7 +115,7 @@ pub struct SetVerifier {
 
 impl SetVerifier {
     /// A verifier for SETs from `issuer` (the connector's issuer string) to
-    /// `client_id`, signed by a key in `keys` (the pinned JWKS).
+    /// `client_id`, signed by a key in `keys` (the connector's JWKS; [`Self::verify_with`] takes a fetched set instead).
     pub fn new(keys: JwkSet, issuer: impl Into<String>, client_id: impl Into<String>) -> Self {
         SetVerifier {
             keys,
@@ -124,8 +124,21 @@ impl SetVerifier {
         }
     }
 
-    /// The event `body` (a compact JWS) carries, if it verifies.
+    /// The event `body` (a compact JWS) carries, if it verifies against
+    /// the keys this verifier was made with.
     pub fn verify(&self, body: &[u8]) -> Result<SecurityEvent, SetError> {
+        self.verify_with(&self.keys, body)
+    }
+
+    /// The `kid` the SET `body` names, read before any key is at hand (to
+    /// fetch the key set that has it). Nothing is verified.
+    pub fn kid_of(body: &[u8]) -> Result<String, SetError> {
+        let (_, kid) = Self::header(body)?;
+        Ok(kid)
+    }
+
+    /// The token and the `kid` of `body`, if it is an ES256 SET.
+    fn header(body: &[u8]) -> Result<(&str, String), SetError> {
         let token = std::str::from_utf8(body)
             .map_err(|_| SetError::InvalidRequest)?
             .trim();
@@ -134,8 +147,13 @@ impl SetVerifier {
             return Err(SetError::InvalidRequest);
         }
         let kid = header.kid.ok_or(SetError::InvalidKey)?;
-        let jwk = self
-            .keys
+        Ok((token, kid))
+    }
+
+    /// As [`Self::verify`], against `keys` (a set fetched for this event).
+    pub fn verify_with(&self, keys: &JwkSet, body: &[u8]) -> Result<SecurityEvent, SetError> {
+        let (token, kid) = Self::header(body)?;
+        let jwk = keys
             .keys
             .iter()
             .find(|key| key.kid.as_deref() == Some(kid.as_str()))

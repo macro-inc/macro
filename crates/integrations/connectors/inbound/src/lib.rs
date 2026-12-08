@@ -9,6 +9,8 @@
 pub mod axum_router;
 /// The public routes vendors and authorization servers redirect to or post.
 pub mod callbacks;
+/// The public keys Macro signs with as the connector service's client.
+pub mod client_jwks;
 /// The connector service's pushed grant events.
 pub mod connector_events;
 /// Shapes the HTTP API sends and receives, and the connector key's string

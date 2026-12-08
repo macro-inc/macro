@@ -19,6 +19,7 @@
 
 mod access;
 mod apps;
+pub mod client_jwks;
 mod connection;
 mod events;
 mod flows;
@@ -28,6 +29,7 @@ pub mod signing;
 mod source;
 
 pub(crate) use access::ConnectorAccess;
+pub use client_jwks::ConnectorLoginCheck;
 pub use events::ConnectorEvents;
 pub(crate) use flows::RedisFlows;
 pub(crate) use grants::GrantsRepo;
@@ -35,7 +37,6 @@ pub(crate) use redirects::VendorRedirects;
 pub(crate) use source::{ConnectorCatalog, ConnectorSource};
 
 use connector_client::Signer;
-use connector_client::jose::JwkSet;
 use macro_kms::{AwsKms, DirectCipher, Kms, KmsKeyId};
 use std::sync::Arc;
 use url::Url;
@@ -58,9 +59,6 @@ pub struct ConnectorConfig {
     /// authorize page when the connector poses as another host (dev's, for
     /// real vendors' callbacks). `None`: the metadata's.
     pub authorize_origin: Option<Url>,
-    /// The connector's pinned event signing keys; without them, pushed
-    /// events are not accepted.
-    pub events_jwks: Option<JwkSet>,
     /// Seals each grant's refresh token (KMS, bound to its user and grant).
     pub grant_cipher: DirectCipher<Arc<dyn Kms>>,
 }

@@ -221,6 +221,8 @@ const service = new AgentHarnessService(
     ],
     teammateRuntimeBucket: TEAMMATE_RUNTIME_BUCKET,
     operatorExec: config.getBoolean('operator_exec') ?? false,
+    connectorClientJwksKmsKeyArns:
+      config.getObject<string[]>('connector_client_jwks_kms_key_arns') ?? [],
     containerEnvVars: [
       { name: 'DENO_BINARY', value: '/usr/local/bin/deno' },
       {
