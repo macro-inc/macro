@@ -457,6 +457,7 @@ version = "0.1.0"
 dependencies = [
  "lazy-regex",
  "serde",
+ "serde_json",
  "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
@@ -2502,6 +2503,7 @@ dependencies = [
  "ai_usage_core",
  "ai_usage_outbound",
  "anyhow",
+ "bots_core",
  "bots_outbound",
  "call_outbound",
  "channels_outbound",
@@ -4059,15 +4061,19 @@ dependencies = [
 name = "authentication_service_client"
 version = "0.1.0"
 dependencies = [
+ "agent_attribution",
  "anyhow",
  "chrono",
+ "macro_tower_layers",
  "model_error_response",
  "reqwest 0.13.4",
  "serde",
  "shared_types",
  "thiserror 2.0.18",
+ "tokio",
  "tracing",
  "uuid",
+ "wiremock",
  "workspace-hack",
 ]
 
@@ -5458,6 +5464,7 @@ dependencies = [
  "macro_user_id",
  "messages_core",
  "mockall",
+ "properties_core",
  "rand 0.9.4",
  "rootcause",
  "serde",
@@ -5836,7 +5843,7 @@ dependencies = [
 
 [[package]]
 name = "cache-wasm"
-version = "0.6.55"
+version = "0.6.56"
 dependencies = [
  "async-lock",
  "cache-core",
@@ -7362,6 +7369,7 @@ dependencies = [
  "email_inbound",
  "email_thread_id",
  "entity_access_core",
+ "entity_access_management_core",
  "entity_kind",
  "entity_mutation_core",
  "favorites_core",
@@ -11326,6 +11334,7 @@ dependencies = [
 name = "email_reply_writer_inbound"
 version = "0.1.0"
 dependencies = [
+ "ai_admission",
  "axum",
  "email_reply_writer_core",
  "macro_authorization_core",
@@ -17940,6 +17949,7 @@ dependencies = [
  "http-body-util",
  "macro_auth",
  "macro_authorization_core",
+ "macro_authorization_outbound",
  "macro_env_var",
  "macro_user_id",
  "model_error_response",
@@ -25402,6 +25412,7 @@ dependencies = [
 name = "shared_types"
 version = "0.1.0"
 dependencies = [
+ "agent_attribution",
  "anyhow",
  "axum",
  "bulk_upload_types",
@@ -29640,6 +29651,7 @@ dependencies = [
 name = "universal_input_inbound"
 version = "0.1.0"
 dependencies = [
+ "ai_admission",
  "ai_billing_core",
  "ai_usage_core",
  "axum",

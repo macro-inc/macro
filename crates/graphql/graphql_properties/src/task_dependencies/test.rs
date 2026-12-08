@@ -1,6 +1,29 @@
 use super::*;
+use crate::{NoOpEntityPropertyReader, entity_properties_loader};
 use async_graphql::{EmptyMutation, EmptySubscription, Object, Schema};
 use std::sync::Mutex;
+
+fn viewer() -> MacroUserIdStr<'static> {
+    MacroUserIdStr::parse_from_str("macro|viewer@example.com").unwrap()
+}
+
+/// A schema whose dependency states read properties through the request's
+/// property loader, as the document storage service wires it.
+fn schema_with<R: EntityPropertyReader>(
+    reader: impl TaskDependencyReader,
+    properties: R,
+) -> Schema<Query, EmptyMutation, EmptySubscription> {
+    let properties = entity_properties_loader(viewer(), properties);
+    Schema::build(Query, EmptyMutation, EmptySubscription)
+        .data(task_dependency_loader(viewer(), reader))
+        .data(task_state_property_loader(&properties))
+        .data(properties)
+        .finish()
+}
+
+fn schema(reader: impl TaskDependencyReader) -> Schema<Query, EmptyMutation, EmptySubscription> {
+    schema_with(reader, NoOpEntityPropertyReader)
+}
 
 struct Reader {
     visible: Vec<Uuid>,
@@ -33,7 +56,6 @@ impl TaskDependencyReader for Reader {
                                 ..TaskDependencyState::default()
                             },
                             blocker_receipts: vec![],
-                            properties: vec![],
                         },
                     )
                 })
@@ -59,6 +81,130 @@ impl Query {
         ids: Vec<ID>,
     ) -> async_graphql::Result<Vec<GraphqlTaskDependencyState>> {
         load_task_dependency_batch(ctx, ids).await
+    }
+
+    async fn blockers(
+        &self,
+        ctx: &Context<'_>,
+        id: ID,
+    ) -> async_graphql::Result<Vec<GraphqlTaskDependencyState>> {
+        load_blocker_tasks(ctx, Uuid::parse_str(id.as_str())?).await
+    }
+
+    async fn effects(
+        &self,
+        ctx: &Context<'_>,
+        id: ID,
+    ) -> async_graphql::Result<Vec<GraphqlTaskDependencyState>> {
+        let id = Uuid::parse_str(id.as_str())?;
+        load_task_property_effects(ctx, id, vec![id]).await
+    }
+
+    /// The shape of the task view's EntityProperties read: the entity's own
+    /// property edge beside its dependency state.
+    async fn task(&self, ctx: &Context<'_>, id: ID) -> async_graphql::Result<TaskEntity> {
+        let _ = ctx;
+        Ok(TaskEntity(Uuid::parse_str(id.as_str())?))
+    }
+
+    async fn page(
+        &self,
+        ctx: &Context<'_>,
+        ids: Vec<ID>,
+    ) -> async_graphql::Result<Vec<TaskEntity>> {
+        let ids = ids
+            .iter()
+            .map(|id| Uuid::parse_str(id.as_str()))
+            .collect::<Result<Vec<_>, _>>()?;
+        prefetch_task_dependencies(ctx, ids.clone()).await;
+        Ok(ids.into_iter().map(TaskEntity).collect())
+    }
+}
+
+struct TaskEntity(Uuid);
+
+#[Object]
+impl TaskEntity {
+    async fn properties(&self, ctx: &Context<'_>) -> async_graphql::Result<Vec<GraphqlProperty>> {
+        crate::load_entity_properties::<CountingProperties>(
+            ctx,
+            entity_kind::EntityType::Document.with_entity_string(self.0.to_string()),
+        )
+        .await
+    }
+
+    async fn task_dependencies(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<Option<GraphqlTaskDependencyState>> {
+        load_task_dependencies(ctx, self.0).await
+    }
+}
+
+/// Records every property read; tasks have no assignments.
+#[derive(Clone, Default)]
+struct CountingProperties {
+    calls: Arc<Mutex<Vec<Vec<String>>>>,
+}
+
+impl EntityPropertyReader for CountingProperties {
+    async fn get_definitions(
+        &self,
+        _user_id: &MacroUserIdStr<'static>,
+        _scope: crate::definitions::GraphqlPropertyDefinitionScope,
+        _for_entity_type: Option<properties_types::EntityType>,
+    ) -> Result<
+        Vec<properties_types::service::property_definition::PropertyDefinition>,
+        rootcause::Report,
+    > {
+        Ok(vec![])
+    }
+
+    async fn get_definitions_with_options(
+        &self,
+        _user_id: &MacroUserIdStr<'static>,
+        _scope: crate::definitions::GraphqlPropertyDefinitionScope,
+        _for_entity_type: Option<properties_types::EntityType>,
+    ) -> Result<
+        Vec<properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions>,
+        rootcause::Report,
+    >{
+        Ok(vec![])
+    }
+
+    async fn get_options(
+        &self,
+        _user_id: &MacroUserIdStr<'static>,
+        _property_definition_ids: &[Uuid],
+    ) -> Result<
+        HashMap<Uuid, Vec<properties_types::service::property_option::PropertyOption>>,
+        rootcause::Report,
+    > {
+        Ok(HashMap::new())
+    }
+
+    async fn get_tag_sets(
+        &self,
+        _user_id: &MacroUserIdStr<'static>,
+    ) -> Result<Vec<properties_core::model::TagSet>, rootcause::Report> {
+        Ok(vec![])
+    }
+
+    async fn get_properties(
+        &self,
+        _user_id: &MacroUserIdStr<'static>,
+        keys: &[entity_kind::Entity<'static>],
+    ) -> Result<
+        HashMap<entity_kind::Entity<'static>, Vec<EntityPropertyWithDefinition>>,
+        rootcause::Report,
+    > {
+        let mut ids = keys
+            .iter()
+            .map(|key| key.entity_id.to_string())
+            .collect::<Vec<_>>();
+        ids.sort();
+        self.calls.lock().unwrap().push(ids);
+        Ok(keys.iter().cloned().map(|key| (key, vec![])).collect())
     }
 }
 
@@ -94,17 +240,11 @@ async fn batch_omits_unavailable_tasks_and_rejects_oversized_input_before_loadin
     let visible = Uuid::from_u128(1);
     let hidden = Uuid::from_u128(2);
     let calls = Arc::new(Mutex::new(vec![]));
-    let loader = task_dependency_loader(
-        MacroUserIdStr::parse_from_str("macro|viewer@example.com").unwrap(),
-        Reader {
-            visible: vec![visible],
-            calls: calls.clone(),
-            dependent: None,
-        },
-    );
-    let schema = Schema::build(Query, EmptyMutation, EmptySubscription)
-        .data(loader)
-        .finish();
+    let schema = schema(Reader {
+        visible: vec![visible],
+        calls: calls.clone(),
+        dependent: None,
+    });
     let response = schema
         .execute(format!(
             r#"{{ states(ids:["{visible}","{hidden}"]) {{ id isBlocked }} }}"#
@@ -129,23 +269,23 @@ async fn batch_omits_unavailable_tasks_and_rejects_oversized_input_before_loadin
 async fn post_write_effects_include_dependents_absent_from_the_old_snapshot() {
     let task = Uuid::from_u128(1);
     let dependent = Uuid::from_u128(2);
-    let loader = task_dependency_loader(
-        MacroUserIdStr::parse_from_str("macro|viewer@example.com").unwrap(),
-        Reader {
-            visible: vec![task, dependent],
-            calls: Arc::new(Mutex::new(vec![])),
-            dependent: Some(dependent),
-        },
-    );
-    let effects = load_task_property_effects(&loader, task, vec![task])
-        .await
-        .unwrap();
-    assert_eq!(effects.len(), 2);
-    assert!(
-        effects
-            .iter()
-            .any(|state| state.id.as_str() == dependent.to_string())
-    );
+    let schema = schema(Reader {
+        visible: vec![task, dependent],
+        calls: Arc::new(Mutex::new(vec![])),
+        dependent: Some(dependent),
+    });
+    let response = schema
+        .execute(format!(r#"{{ effects(id:"{task}") {{ id }} }}"#))
+        .await;
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    let data = response.data.into_json().unwrap();
+    let ids = data["effects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|state| state["id"].as_str().unwrap().to_string())
+        .collect::<Vec<_>>();
+    assert_eq!(ids, vec![task.to_string(), dependent.to_string()]);
 }
 
 struct PrivacyReader(TaskDependencyData);
@@ -198,14 +338,8 @@ async fn readable_task_exposes_only_authorized_open_ids_without_narrowing_aggreg
                     )
                 })
                 .collect(),
-            properties: vec![],
         });
-        let schema = Schema::build(Query, EmptyMutation, EmptySubscription)
-            .data(task_dependency_loader(
-                MacroUserIdStr::parse_from_str("macro|viewer@example.com").unwrap(),
-                reader,
-            ))
-            .finish();
+        let schema = schema(reader);
         let response = schema.execute(format!(r#"{{ states(ids:["{task}","{private}"]) {{ id isBlocked completionPolicyEnabled openBlockerIds visibleBlockerIds }} }}"#)).await;
         assert!(response.errors.is_empty(), "{:?}", response.errors);
         let data = response.data.into_json().unwrap();
@@ -244,16 +378,11 @@ async fn dependent_states_authorize_both_hops_and_reject_recursive_selection() {
     let dependent = Uuid::from_u128(2);
     for visible in [vec![root, dependent], vec![root], vec![dependent]] {
         let calls = Arc::new(Mutex::new(vec![]));
-        let schema = Schema::build(Query, EmptyMutation, EmptySubscription)
-            .data(task_dependency_loader(
-                MacroUserIdStr::parse_from_str("macro|viewer@example.com").unwrap(),
-                Reader {
-                    visible: visible.clone(),
-                    calls: calls.clone(),
-                    dependent: Some(dependent),
-                },
-            ))
-            .finish();
+        let schema = schema(Reader {
+            visible: visible.clone(),
+            calls: calls.clone(),
+            dependent: Some(dependent),
+        });
         let response = schema
             .execute(format!(
                 r#"{{ dependents(id:"{root}") {{ __typename id isBlocked }} }}"#
@@ -278,4 +407,169 @@ async fn dependent_states_authorize_both_hops_and_reject_recursive_selection() {
         assert!(!invalid.errors.is_empty());
         assert_eq!(calls.lock().unwrap().len(), before);
     }
+}
+
+/// Answers states for the readable tasks; the root lists every task as a
+/// prerequisite and holds view receipts for `receipted`.
+struct BlockerReader {
+    root: Uuid,
+    readable: Vec<Uuid>,
+    receipted: Vec<Uuid>,
+    prerequisites: Vec<Uuid>,
+}
+
+impl TaskDependencyReader for BlockerReader {
+    fn load<'a>(
+        &'a self,
+        _user: &'a MacroUserIdStr<'static>,
+        ids: &'a [Uuid],
+    ) -> BoxFuture<'a, Result<HashMap<Uuid, TaskDependencyData>, rootcause::Report>> {
+        Box::pin(async move {
+            Ok(ids
+                .iter()
+                .filter(|id| self.readable.contains(id))
+                .map(|id| {
+                    let root = *id == self.root;
+                    let facts = TaskDependencyState {
+                        task_id: *id,
+                        blocker_ids: if root {
+                            self.prerequisites.clone()
+                        } else {
+                            vec![]
+                        },
+                        ..TaskDependencyState::default()
+                    };
+                    let blocker_receipts = if root {
+                        self.receipted
+                            .iter()
+                            .map(|id| {
+                                ViewReceipt::dangerously_assert_authenticated_user(
+                                    viewer(),
+                                    &id.to_string(),
+                                    entity_kind::EntityType::Document,
+                                )
+                            })
+                            .collect()
+                    } else {
+                        vec![]
+                    };
+                    (
+                        *id,
+                        TaskDependencyData {
+                            facts,
+                            blocker_receipts,
+                        },
+                    )
+                })
+                .collect())
+        })
+    }
+}
+
+#[tokio::test]
+async fn blocker_states_cover_only_visible_prerequisites_the_viewer_can_read() {
+    let root = Uuid::from_u128(1);
+    let public = Uuid::from_u128(2);
+    let unreceipted = Uuid::from_u128(3);
+    let unreadable = Uuid::from_u128(4);
+    // The root's receipts decide which prerequisites are visible; each visible
+    // one must also load as its own state, as `taskDependencyStates` requires.
+    let schema = schema(BlockerReader {
+        root,
+        readable: vec![root, public, unreceipted],
+        receipted: vec![public, unreadable],
+        prerequisites: vec![public, unreceipted, unreadable],
+    });
+    let response = schema
+        .execute(format!(r#"{{ blockers(id:"{root}") {{ id }} }}"#))
+        .await;
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    let data = response.data.into_json().unwrap();
+    assert_eq!(
+        data["blockers"],
+        serde_json::json!([{ "id": public.to_string() }])
+    );
+
+    let hidden_root = schema_with(
+        BlockerReader {
+            root,
+            readable: vec![public],
+            receipted: vec![public],
+            prerequisites: vec![public],
+        },
+        NoOpEntityPropertyReader,
+    );
+    let response = hidden_root
+        .execute(format!(r#"{{ blockers(id:"{root}") {{ id }} }}"#))
+        .await;
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    assert_eq!(
+        response.data.into_json().unwrap()["blockers"],
+        serde_json::json!([])
+    );
+}
+
+#[tokio::test]
+async fn a_task_and_its_dependency_state_share_one_property_read() {
+    let task = Uuid::from_u128(1);
+    let properties = CountingProperties::default();
+    let schema = schema_with(
+        Reader {
+            visible: vec![task],
+            calls: Arc::new(Mutex::new(vec![])),
+            dependent: None,
+        },
+        properties.clone(),
+    );
+    let response = schema
+        .execute(format!(
+            r#"{{ task(id:"{task}") {{ properties {{ id }} taskDependencies {{ id properties {{ id }} }} }} }}"#
+        ))
+        .await;
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    assert_eq!(
+        *properties.calls.lock().unwrap(),
+        vec![vec![task.to_string()]]
+    );
+}
+
+#[tokio::test]
+async fn a_cached_page_loads_its_task_states_in_one_batch() {
+    let tasks = (1..=20).map(Uuid::from_u128).collect::<Vec<_>>();
+    let calls = Arc::new(Mutex::new(vec![]));
+    let properties = entity_properties_loader(viewer(), NoOpEntityPropertyReader);
+    let dependencies = task_dependency_loader(
+        viewer(),
+        Reader {
+            visible: tasks.clone(),
+            calls: calls.clone(),
+            dependent: None,
+        },
+    );
+    // A stream page turns both caches on; its items then read the prefetch.
+    properties.enable_all_cache(true);
+    dependencies.enable_all_cache(true);
+    let schema = Schema::build(Query, EmptyMutation, EmptySubscription)
+        .data(task_state_property_loader(&properties))
+        .data(properties)
+        .data(dependencies)
+        .finish();
+    let ids = tasks
+        .iter()
+        .map(|id| format!("\"{id}\""))
+        .collect::<Vec<_>>()
+        .join(",");
+    let response = schema
+        .execute(format!(
+            r#"{{ page(ids:[{ids}]) {{ taskDependencies {{ id }} }} }}"#
+        ))
+        .await;
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    let mut sorted = tasks.clone();
+    sorted.sort();
+    let mut loaded = calls.lock().unwrap().clone();
+    for batch in &mut loaded {
+        batch.sort();
+    }
+    assert_eq!(loaded, vec![sorted]);
 }

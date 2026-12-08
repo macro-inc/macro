@@ -1,4 +1,3 @@
-import { UserIcon } from '@core/component/UserIcon';
 import { useUnfurl } from '@core/signal/unfurl';
 import ProjectIcon from '@icon/system/regular/cube.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
@@ -31,6 +30,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { AssigneeAvatar } from '../../agent-assignee/AgentPortrait';
 import type { DependencyMember } from '../../core/task-dependencies';
 import { EntityDisplayName } from '../EntityDisplayName';
 import { TaskReference } from '../TaskReference';
@@ -337,7 +337,11 @@ const UserEntityItem = (props: { entity: EntityReference }) => {
   return (
     <ValueContainer>
       <div class="size-4 rounded-full overflow-hidden shrink-0">
-        <UserIcon id={props.entity.entity_id} isDeleted={false} size="fill" />
+        <AssigneeAvatar
+          id={props.entity.entity_id}
+          isDeleted={false}
+          size="fill"
+        />
       </div>
       <span class="min-w-0 truncate max-w-37.5">{name()}</span>
     </ValueContainer>

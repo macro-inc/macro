@@ -8,8 +8,6 @@
  *   BOT_TOKEN       - user-owned bot token (x-macro-bot-token)
  *   ACTING_USER_ID  - the bot owner's user id; the bot acts as this user
  *   WEBHOOK_SECRET  - shared secret embedded in the webhook URL path
- *   GOALERT_API_KEY - GoAlert API key bound to UNACKNOWLEDGED_ALERTS_QUERY
- *                     (src/goalert-api.ts); lists a page bundle's alerts
  *   DD_API_KEY      - optional; sent with trace exports to a Datadog intake
  */
 {
@@ -26,8 +24,6 @@
 	"vars": {
 		// Macro Alerts.
 		"CHANNEL_ID": "019fb34d-fcfd-7548-9a0f-7084ea16416c",
-		// GoAlert's public URL: alert links and the GraphQL API.
-		"GOALERT_URL": "https://oncall.macro-internal.com",
 		// Tags exported spans with deployment.environment (matches DD_ENV).
 		"ENVIRONMENT": "production",
 		"OTEL_EXPORTER_OTLP_ENDPOINT": "https://macro-prox-prod.macroverse.workers.dev/i/otlp/v1/traces"
@@ -39,16 +35,5 @@
 			// From `wrangler kv namespace create ALERT_MESSAGES` — see README.
 			"id": "3cfc0519b2254d6b9e64434658156d52"
 		}
-	],
-	"durable_objects": {
-		"bindings": [
-			{
-				// One per non-paging GoAlert service (by ServiceID): its edited
-				// summary message, one bundle at a time.
-				"name": "SERVICE_SUMMARIES",
-				"class_name": "ServiceSummary"
-			}
-		]
-	},
-	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["ServiceSummary"] }]
+	]
 }

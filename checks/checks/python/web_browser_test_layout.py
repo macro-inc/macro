@@ -18,24 +18,10 @@ E2E_SPEC = re.compile(r"\.(?:browser|app)\.e2e\.")
 # Lexical fuzz specs. Remove each line when its suite leaves src/, then run
 # this script with --sync-ast-grep to refresh the native language rules.
 LEGACY_FOLDERS = (
-    "apps/web/src/features/agent-screen/browser-test",
-    "apps/web/src/features/auth/browser-test",
     "apps/web/src/features/block-canvas/browser-test",
-    "apps/web/src/features/block-email/browser-test",
     "apps/web/src/features/block-fig/browser-test",
-    "apps/web/src/features/block-pptx/browser-test",
     "apps/web/src/features/block-spreadsheet/browser-test",
-    "apps/web/src/features/calendar-view/browser-test",
-    "apps/web/src/features/calendar/browser-test",
-    "apps/web/src/features/database/browser-test",
-    "apps/web/src/features/email-compose/browser-test",
-    "apps/web/src/features/email-view/browser-test",
-    "apps/web/src/features/onboarding/browser-test",
-    "apps/web/src/features/property/tags/browser-test",
-    "apps/web/src/features/settings/browser-test",
-    "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test",
     "apps/web/src/lib/graphql-cache/worker/browser-test",
-    "apps/web/src/lib/i18n/browser-test",
     "apps/web/src/lib/queries/soup/graphql/browser-test",
 )
 

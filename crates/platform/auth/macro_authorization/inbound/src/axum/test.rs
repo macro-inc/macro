@@ -230,6 +230,7 @@ fn bot_authentication(bot_scope: BotScope, acting_user_id: Option<&str>) -> BotA
             agent_id: None,
             agent_via: None,
             routine_id: None,
+            artifact_id: None,
             macro_user_id: MacroUserIdStr::try_from(user_id.to_owned())
                 .expect("valid bot acting user id"),
             user_context: user_context(user_id, Some(42)),
@@ -2086,6 +2087,7 @@ fn macro_user_authentication(user_id: &str) -> MacroUserAuthentication {
         agent_id: None,
         agent_via: None,
         routine_id: None,
+        artifact_id: None,
         macro_user_id: MacroUserIdStr::try_from(user_id.to_owned()).expect("valid Macro user ID"),
         user_context: user_context(user_id, None),
     }
@@ -2437,4 +2439,97 @@ fn every_credential_origin_has_a_stable_kind() {
             "internal",
         ]
     );
+}
+
+/// An artifact's credential, signed as the authentication service issues it,
+/// authenticates as the viewer with the `Artifact` attribution and as a
+/// `ScopedMacroApiJwt`, so every route that issues a credential
+/// (`AccountHolderOrInternal`) refuses it; ordinary routes serve it. One that
+/// signs the artifact but no scope is scoped all the same.
+#[tokio::test]
+async fn an_artifact_credential_is_a_program_that_never_issues_a_credential() {
+    use macro_auth::middleware::decode_jwt::JwtValidationArgs;
+    use macro_authorization_core::{
+        models::{CredentialAttribution, CredentialOrigin, InternalAuthConfig},
+        ports::{NoBotAuthorizer, NoUserApiKeyAuthorizer},
+        service::MacroAuthorizationServiceImpl,
+    };
+    use macro_authorization_outbound::MacroAuthJwtValidator;
+
+    const PRIVATE: &str = include_str!(
+        "../../../../../../../tooling/xtask/crates/xtask_local/src/local/identity/macro-api-token.local.private.pem"
+    );
+    const PUBLIC: &str = include_str!(
+        "../../../../../../../tooling/xtask/crates/xtask_local/src/local/identity/macro-api-token.local.public.pem"
+    );
+    type Service = MacroAuthorizationServiceImpl<MacroAuthJwtValidator>;
+    const ARTIFACT: uuid::Uuid = uuid::Uuid::from_u128(0xa271);
+
+    let mint = |scope: Option<&str>| {
+        ::macro_auth::macro_api_token::encode_macro_api_token(
+            ::macro_auth::macro_api_token::EncodeMacroApiTokenArgs {
+                fusionauth_id: "fusion-user-id".into(),
+                macro_user_id: VALID_USER_ID.into(),
+                organization_id: None,
+                issuer: "fixture".into(),
+                private_key: PRIVATE.into(),
+                expiry_seconds: 60,
+                agent_id: None,
+                agent_via: None,
+                agent_correlation_id: None,
+                agent_session_id: None,
+                routine_id: None,
+                routine_run: None,
+                agent_scope: scope.map(str::to_owned),
+                artifact_id: Some(ARTIFACT),
+            },
+        )
+        .unwrap()
+    };
+    let service = MacroAuthorizationServiceImpl::new(
+        MacroAuthJwtValidator::new(JwtValidationArgs::testing_macro_token("fixture", PUBLIC)),
+        InternalAuthConfig {
+            api_key: "internal".into(),
+            default_user_id: None,
+        },
+        NoBotAuthorizer,
+        NoUserApiKeyAuthorizer,
+    );
+    let router = Router::new()
+        .route(
+            "/issues-a-credential",
+            get(|_: MacroAuthorizationExtractor<Service, AccountHolderOrInternal>| async {}),
+        )
+        .route(
+            "/reads",
+            get(
+                |extractor: MacroAuthorizationExtractor<Service, UserOrInternal>| async move {
+                    let user = extractor.authorization.user;
+                    assert_eq!(user.attribution(), CredentialAttribution::Artifact);
+                    assert_eq!(user.artifact_id, Some(ARTIFACT));
+                    assert_eq!(user.origin, CredentialOrigin::ScopedMacroApiJwt);
+                },
+            ),
+        )
+        .with_state(MacroAuthorizationState::new(std::sync::Arc::new(service)));
+    for scope in [Some("artifact_view"), Some("artifact_use"), None] {
+        let token = mint(scope);
+        for (path, expected) in [
+            ("/issues-a-credential", StatusCode::FORBIDDEN),
+            ("/reads", StatusCode::OK),
+        ] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(path)
+                        .header("authorization", format!("Bearer {token}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), expected, "{scope:?} {path}");
+        }
+    }
 }

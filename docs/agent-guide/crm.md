@@ -1219,10 +1219,16 @@ boot, focus and reconnect trigger a background proof. Ordinary requests, respons
 frames and cached reads never wait for it. A transient failure retains the last
 proven policy, so offline caches remain available until a proven access change.
 Missing hints alone do not change the policy. The first
-allowed or team-less proof preserves existing offline content. A proven denial
-or team-scope change performs conservative cleanup of mixed mail/database snapshots, so independent
-content removed by that cleanup needs an authorized refresh before it is
-available offline again. Every read and subscription frame retains its original
+allowed or team-less proof preserves existing offline content. On updated engines,
+a proven denial or change away from a known team clears the device's cached
+content the way an account change does, in one step: records, lists, mail, calendar and Quick Access come
+back from the server under the access the person holds now, so what the clear
+dropped is not available offline until it has been fetched again. The owner's own
+privacy controls stay loaded in the open page, since they need no CRM access.
+Queued writes, unsent drafts and open editors stay; a queued write whose cached copy
+can no longer be read loses that copy like every other and does not stop the
+denial. A same-team regrant keeps what was fetched while denied. Switching or
+leaving a known team clears it; joining a team from `none` preserves it. Every read and subscription frame retains its original
 session generation and is discarded if access changes while it is in flight;
 active queries refetch once after local retirement. Native webviews and browser
 tabs share the same generation comparison at the cache owner. A completed write
@@ -1264,6 +1270,20 @@ shared pipeline before denial, trigger fresh proof in each view and wait for loc
 retirement, then verify record access is denied while the pipeline's own values and
 its rows' record names remain visible. Check
 Quick Access, email, references, and structured agent activity for stale results.
-Regrant and verify fresh results return. Offline authored drafts and unrelated
-documents must survive this transition. Native verification requires a binary
-containing the permission commands, not only an updated web bundle.
+Regrant and verify fresh results return. Offline authored drafts, queued writes
+and open documents must survive this transition; their cached rows come back
+by refetch. Native full-clear verification requires a binary containing the
+updated engine. Installed binaries can support the permission commands while
+still using selective retirement after an OTA web update.
+
+### Already-loaded activity on denial
+
+With a Team Activity feed already loaded, turn off the test member's CRM
+access and refresh its proof in the same tab. Cached CRM rows must disappear,
+including names embedded in merge actions. The next server response supplies
+only rows the member can still view.
+
+Separately, with access enabled, open My Activity and perform a CRM merge as
+the test member. Confirm its pushed row and embedded record name appear before
+a refetch. Turn off CRM access and refresh the denial proof in the same tab;
+the pushed row and its name must disappear and stay absent after a fresh response.

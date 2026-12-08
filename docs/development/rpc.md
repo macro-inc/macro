@@ -75,10 +75,13 @@ implementation → an over-the-wire test through the client.
 
 ## Document storage cleanup
 
-The authentication service uses the cleanup listener on port 8447. The
-private load balancer accepts only its security group, and DSS authorizes
-each RPC against its certificate identity. For a local DSS process, set
-`OVERRIDE_DOCUMENT_STORAGE_SERVICE_RPC_URL` to select the listener port.
+The cleanup listener uses port 8447. The private load balancer accepts
+only the authentication service's security group, and DSS authorizes each
+RPC against that service's certificate identity. Generated local stacks
+enable the listener and issue its credentials. For a direct local launch,
+see [DSS local development](../../services/document_storage_service/README.md#local-development)
+to enable the listener. Set `OVERRIDE_DOCUMENT_STORAGE_SERVICE_RPC_URL` to
+select a different listener port.
 
 Provision the internal PKI leaf before deploying the listener. Once DSS
 tasks listen on the port, enable `cloud-storage-service:register_rpc_targets`

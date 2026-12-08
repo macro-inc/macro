@@ -3,7 +3,7 @@ edition = "2024"
 name = "cache-wasm"
 publish = false
 # Rebuild with the streamed cache sync.
-version = "0.6.55"
+version = "0.6.56"
 
 [features]
 default = []

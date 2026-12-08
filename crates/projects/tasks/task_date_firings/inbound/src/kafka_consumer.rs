@@ -1,6 +1,7 @@
 //! Keeps the schedule current from `macro.properties`, under a consumer group
-//! of its own: every write to a task's dates counts, whoever made it, so this
-//! can't share routines' event intake, which keeps only people's actions.
+//! of its own: every write to a task's dates counts, whoever made it, even a
+//! routine's own, so this can't share routines' event intake, which keeps a
+//! routine's own writes from starting it.
 //!
 //! Records are handled one at a time and committed after the schedule took
 //! them. A change the schedule keeps failing on stops the consumer, which the
