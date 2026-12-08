@@ -42,7 +42,7 @@ use item_filters::ast::{
     form::FormLiteral,
     project::ProjectLiteral,
     properties::{
-        PropertiesLiteral, PropertyEntityType, PropertyMatchValue,
+        EntityRefId, PropertiesLiteral, PropertyEntityType, PropertyMatchValue,
         properties_filter_matches_propertyless,
     },
     share_source::ShareSource,
@@ -72,7 +72,7 @@ use {
     system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey,
 };
 
-use crate::pg_soup_repo::candidate_gates::PER_CANDIDATE;
+use crate::pg_soup_repo::candidate_gates::{PER_CANDIDATE, uuid_guarded};
 use crate::pg_soup_repo::grouping::{
     GroupJoinClause, group_join_clause, group_order_expr, group_select_expr,
     property_date_expression, property_value_sql, zone_of,
@@ -2501,6 +2501,10 @@ pub(in crate::pg_soup_repo) enum DocumentGrants {
     /// The grant rows the caller's sources hold, counted in the query's
     /// snapshot.
     Counted(u32),
+    /// Not counted: the filter requires a [`TaskReference`] that at most
+    /// [`MAX_NAMED_CANDIDATES`] rows hold, counted in the query's snapshot,
+    /// so the arm starts from those rows ([`DocumentArmAccess::AfterReference`]).
+    Referenced(u32),
 }
 
 impl DocumentGrants {
@@ -2526,6 +2530,11 @@ impl DocumentGrants {
             Some(StrippedShareSource::TeamOrChannel) => &sources.team_or_channel,
             None => &sources.all,
         };
+        if let Some(reference) = TaskReference::required_by(filter)
+            && let Some(rows) = reference.count(&mut *connection).await?
+        {
+            return Ok(Self::Referenced(rows));
+        }
         let span = tracing::info_span!(
             "soup.sql.count_document_grants",
             grants = tracing::field::Empty
@@ -2587,6 +2596,100 @@ fn requires_a_folder_or_notification(ast: Option<&Expr<DocumentLiteral>>) -> boo
     })
 }
 
+/// The task references whose rows a partial GIN index on
+/// `entity_properties` lists: `idx_ep_assignee_value_gin` and
+/// `idx_ep_project_value_gin`.
+const INDEXED_TASK_REFERENCES: [Uuid; 2] = [
+    SystemPropertyKey::ASSIGNEES_UUID,
+    SystemPropertyKey::PROJECT_UUID,
+];
+
+/// An assignee or project every row the filter admits must hold. A task
+/// list names one (My tasks, a project's tasks), and it holds far fewer
+/// tasks than a viewer can see: a document arm that has at most
+/// [`MAX_NAMED_CANDIDATES`] of them reads those rows from their index and
+/// checks access on each survivor, instead of reading every grant the
+/// viewer holds and leaving the order of the two to the statistics.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct TaskReference {
+    property_definition_id: Uuid,
+    entity_id: EntityRefId,
+}
+
+impl TaskReference {
+    /// The first indexed reference on the properties filter's top-level
+    /// `AND` path, or `None` when the filter can admit a row without one.
+    fn required_by(filter: &EntityFilterAst) -> Option<Self> {
+        filter.properties_filter.as_deref().and_then(|expr| {
+            expr.collapse_frames(
+                |frame: filter_ast::ExprFrame<Option<Self>, PropertiesLiteral>| match frame {
+                    filter_ast::ExprFrame::And(a, b) => a.or(b),
+                    filter_ast::ExprFrame::Or(_, _) | filter_ast::ExprFrame::Not(_) => None,
+                    filter_ast::ExprFrame::Literal(PropertiesLiteral {
+                        property_definition_id,
+                        value: PropertyMatchValue::EntityRef(entity_id),
+                        ..
+                    }) if INDEXED_TASK_REFERENCES.contains(&property_definition_id) => Some(Self {
+                        property_definition_id,
+                        entity_id,
+                    }),
+                    filter_ast::ExprFrame::Literal(_) => None,
+                },
+            )
+        })
+    }
+
+    /// How many rows hold the reference, in the query's snapshot, or `None`
+    /// past [`MAX_NAMED_CANDIDATES`].
+    async fn count(&self, connection: &mut PgConnection) -> Result<Option<u32>, sqlx::Error> {
+        let span = tracing::info_span!(
+            "soup.sql.count_task_reference",
+            property_definition_id = %self.property_definition_id,
+            rows = tracing::field::Empty
+        );
+        let counted = sqlx::query_scalar!(
+            r#"
+            SELECT COUNT(*) AS "count!"
+            FROM (
+                SELECT 1
+                FROM entity_properties ep
+                WHERE ep.property_definition_id = $1
+                    AND ep.values->'value' @> jsonb_build_array(jsonb_build_object('entity_id', $2::text))
+                LIMIT $3
+            ) held
+            "#,
+            self.property_definition_id,
+            self.entity_id.to_string(),
+            i64::try_from(MAX_NAMED_CANDIDATES).unwrap_or(i64::MAX) + 1
+        )
+        .persistent(false)
+        .fetch_one(connection)
+        .instrument(span.clone())
+        .await?;
+        span.record("rows", counted);
+        Ok(u32::try_from(counted)
+            .ok()
+            .filter(|&rows| usize::try_from(rows).is_ok_and(|rows| rows <= MAX_NAMED_CANDIDATES)))
+    }
+
+    /// The arm's candidates: the rows that hold the reference, read from its
+    /// GIN index. `rows` is their count in the same snapshot: a constant
+    /// `LIMIT` Postgres takes as its estimate, which never removes a row.
+    fn candidates(&self, rows: u32) -> String {
+        format!(
+            r#"d.id IN (
+                    SELECT ep_bound.entity_id
+                    FROM entity_properties ep_bound
+                    WHERE ep_bound.property_definition_id = '{property_definition_id}'
+                        AND ep_bound.values->'value' @> jsonb_build_array(jsonb_build_object('entity_id', '{entity_id}'))
+                    LIMIT {rows}
+                )"#,
+            property_definition_id = self.property_definition_id,
+            entity_id = self.entity_id,
+        )
+    }
+}
+
 /// The most named ids an arm checks access for after its filters. Each
 /// survivor costs a few index probes, so the per-candidate form grows with
 /// the list while the planned semi-join and property bitmaps do not. CRM
@@ -2644,26 +2747,40 @@ fn names_few_documents(ast: Option<&Expr<DocumentLiteral>>) -> bool {
 /// survivor afterwards ([`bounded_access_probe`]): Postgres otherwise checks
 /// access first, on every listed id, and pays a grant lookup for each
 /// document the sub-type, file-type and property filters then reject.
+/// An arm whose filter requires a [`TaskReference`] held by few rows
+/// ([`DocumentGrants::Referenced`]) reads those rows the same way, and
+/// checks access on each survivor behind a guarded cast.
 #[derive(Clone, Copy)]
-enum DocumentArmAccess {
+enum DocumentArmAccess<'a> {
     Joined,
     Counted(u32),
     AfterFilters,
+    AfterReference {
+        reference: &'a TaskReference,
+        rows: u32,
+    },
 }
 
-impl DocumentArmAccess {
-    fn new(document_filter: Option<&Expr<DocumentLiteral>>, grants: DocumentGrants) -> Self {
-        match grants {
+impl<'a> DocumentArmAccess<'a> {
+    fn new(
+        document_filter: Option<&Expr<DocumentLiteral>>,
+        grants: DocumentGrants,
+        reference: Option<&'a TaskReference>,
+    ) -> Self {
+        match (grants, reference) {
             _ if names_few_documents(document_filter) => Self::AfterFilters,
-            DocumentGrants::Counted(grants) => Self::Counted(grants),
-            DocumentGrants::Estimated => Self::Joined,
+            (DocumentGrants::Counted(grants), _) => Self::Counted(grants),
+            (DocumentGrants::Referenced(rows), Some(reference)) => {
+                Self::AfterReference { reference, rows }
+            }
+            (DocumentGrants::Estimated | DocumentGrants::Referenced(_), _) => Self::Joined,
         }
     }
 
     fn property_probe(self) -> PropertyProbe {
         match self {
             Self::Joined | Self::Counted(_) => PropertyProbe::Planned,
-            Self::AfterFilters => PropertyProbe::PerCandidate,
+            Self::AfterFilters | Self::AfterReference { .. } => PropertyProbe::PerCandidate,
         }
     }
 
@@ -2671,7 +2788,7 @@ impl DocumentArmAccess {
     fn open(self) -> &'static str {
         match self {
             Self::Joined | Self::Counted(_) => "",
-            Self::AfterFilters => "SELECT * FROM (",
+            Self::AfterFilters | Self::AfterReference { .. } => "SELECT * FROM (",
         }
     }
 
@@ -2691,19 +2808,26 @@ impl DocumentArmAccess {
                 fenced_entity_access_exclude("bounded_documents.id::uuid", "document", slot)
             )
         });
+        // A named id is a canonical uuid; a referenced row's id is only text.
+        let probe = match self {
+            Self::AfterReference { .. } => {
+                uuid_guarded("bounded_documents.id", format!("({probe}{exclude})"))
+            }
+            Self::Joined | Self::Counted(_) | Self::AfterFilters => format!("{probe}{exclude}"),
+        };
         match (self, page) {
             (Self::Joined | Self::Counted(_), _) => String::new(),
-            (Self::AfterFilters, None) => {
-                format!(" {PER_CANDIDATE}) bounded_documents WHERE {probe}{exclude}\n")
+            (Self::AfterFilters | Self::AfterReference { .. }, None) => {
+                format!(" {PER_CANDIDATE}) bounded_documents WHERE {probe}\n")
             }
             (
-                Self::AfterFilters,
+                Self::AfterFilters | Self::AfterReference { .. },
                 Some(FencedPage {
                     order_by,
                     after_cursor,
                 }),
             ) => format!(
-                " ORDER BY {order_by} {PER_CANDIDATE}) bounded_documents WHERE {after_cursor} AND {probe}{exclude}\n"
+                " ORDER BY {order_by} {PER_CANDIDATE}) bounded_documents WHERE {after_cursor} AND {probe}\n"
             ),
         }
     }
@@ -2735,7 +2859,7 @@ fn bounded_access_probe(id_sql: &str, entity_type: &str, source_ids: usize) -> S
 
 fn document_top_where_clause(
     sort_method: SimpleSortMethod,
-    access: DocumentArmAccess,
+    access: DocumentArmAccess<'_>,
     source_ids: usize,
     exclude_source_ids: Option<usize>,
 ) -> String {
@@ -2755,6 +2879,9 @@ fn document_top_where_clause(
             counted_document_access_semi_join(source_ids, grants, exclude_source_ids)
         ),
         DocumentArmAccess::AfterFilters => String::new(),
+        DocumentArmAccess::AfterReference { reference, rows } => {
+            format!("\n                AND {}", reference.candidates(rows))
+        }
     };
     format!(
         r#"{user_history_join}                WHERE d."deletedAt" IS NULL{access_clause}
@@ -3194,7 +3321,9 @@ fn build_query_from<'a>(
         push_union_separator(&mut builder, &mut needs_separator);
         // Subtype is needed only for task-property filters or property-sort namespaces.
         let needs_task_property_joins = document_filter_needs_task_property_joins(document_filter);
-        let access = DocumentArmAccess::new(document_filter, document_grants);
+        let task_reference = TaskReference::required_by(filter_ast);
+        let access =
+            DocumentArmAccess::new(document_filter, document_grants, task_reference.as_ref());
         builder.push(access.open());
         builder.push(document_top_clause(
             sort_method,
@@ -4391,7 +4520,9 @@ fn build_grouped_query<'a>(
     if include_documents {
         push_union_separator(&mut builder, &mut needs_separator);
         let needs_task_property_joins = document_filter_needs_task_property_joins(document_filter);
-        let access = DocumentArmAccess::new(document_filter, document_grants);
+        let task_reference = TaskReference::required_by(filter_ast);
+        let access =
+            DocumentArmAccess::new(document_filter, document_grants, task_reference.as_ref());
         builder.push(access.open());
         builder.push(grouped_document_top_clause(
             sort_method,

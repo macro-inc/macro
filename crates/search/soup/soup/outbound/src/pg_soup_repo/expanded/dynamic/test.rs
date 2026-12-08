@@ -666,17 +666,21 @@ async fn explain_first_page(
     viewer: &str,
     filter: &EntityFilterAst,
 ) -> anyhow::Result<serde_json::Value> {
+    explain_first_page_with(pool, viewer, filter, DocumentGrants::Estimated).await
+}
+
+/// [`explain_first_page`] with the document arm gated as `grants` says.
+async fn explain_first_page_with(
+    pool: &PgPool,
+    viewer: &str,
+    filter: &EntityFilterAst,
+    grants: DocumentGrants,
+) -> anyhow::Result<serde_json::Value> {
     let sort = DynamicSort::from(SimpleSortMethod::UpdatedAt);
     let mut transaction = begin_dynamic_query(pool).await?;
     let source_ids = fetch_user_source_ids(&mut transaction, viewer).await?;
     let mut document_ids = DocumentIdArrays::starting_at(first_document_id_slot(sort, false));
-    let builder = build_query(
-        filter,
-        false,
-        sort,
-        DocumentGrants::Estimated,
-        &mut document_ids,
-    );
+    let builder = build_query(filter, false, sort, grants, &mut document_ids);
     let sql = format!("EXPLAIN (ANALYZE, FORMAT JSON) {}", builder.sql());
 
     #[expect(
@@ -797,6 +801,7 @@ mod counted_grants;
 mod name_sort;
 mod option_filter;
 mod property_sort;
+mod task_reference;
 
 #[test]
 fn notification_conjunction_folds_to_the_side_that_implies_the_other() {
