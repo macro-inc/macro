@@ -644,9 +644,10 @@ inboxes; without it, it watches every inbox the owner reads. `routine.trigger()`
 returns picked inboxes as `Link` handles too. `email.labeled` runs when a thread
 gains one of the owner's Gmail labels or Outlook categories, as mail arrives or
 later; its filter can take `labels`, `Label` handles from `macro.email.labels()`,
-to run only on those. Labels a routine or an agent adds never start one, and
-neither do Gmail's system labels and categories (Inbox, Unread, Important, …),
-drafts, mail that arrives in spam or trash, or historical imports.
+to run only on those. Labels an agent or another routine adds start it too,
+but not a routine's own labels, an agent's labels in the owner's own mail, Gmail's
+system labels and categories (Inbox, Unread, Important, …), drafts, mail that
+arrives in spam or trash, or historical imports.
 Saving it needs the owner's `enable-email-labeled-trigger` PostHog flag on top
 of the `enable-event-routines` every event trigger needs; without it the save
 fails with a 400 (`email label triggers are not enabled`).
@@ -714,7 +715,7 @@ const draft = await macro.email.createDraft({
   to: [{ email: 'ada@example.com' }],
   bodyHtml: '<p>Thanks for meeting.</p>',
 }, inbox);
-await draft.update({ subject: 'Follow-up notes', bodyText: 'Thanks for meeting.' });
+await draft.update({ subject: 'Follow-up notes', bodyMarkdown: 'Thanks for **meeting**.' });
 const upload = await draft.addAttachment({ fileName: 'notes.txt', sha, size });
 // Upload bytes to upload.uploadUrl, then verify before sending:
 await upload.attachment.complete();
@@ -722,7 +723,9 @@ await draft.schedule('2026-11-01T09:00:00Z');
 await draft.unschedule();
 ```
 
-HTML input is UTF-8 encoded for the wire contract. Draft writes retain the draft's
+HTML input is UTF-8 encoded for the wire contract. The server renders `bodyMarkdown`
+to HTML and plain text when it saves the draft, as `sendConfirmed` renders its body;
+`bodyText` is sent verbatim. Draft writes retain the draft's
 inbox selection, including delegated inboxes. `update` replaces content; omitted
 recipients and body fields follow the server's replacement semantics.
 `draft.forwardAttachment(attachment)` returns a draft-scoped attachment handle.

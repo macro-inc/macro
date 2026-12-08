@@ -357,3 +357,66 @@ describe('leaveDeletedProject', () => {
     });
   });
 });
+
+describe('deleted projects currently shown in parked tabs', () => {
+  const deleted = '01992d2f-8444-7000-8000-0000000000d1';
+
+  it.each([false, true])(
+    'leaves the parked project with a prior page: %s',
+    async (hasPrior) => {
+      const app = openPane(
+        hasPrior ? '/home' : `/tasks/projects/${deleted}/overview`
+      );
+      if (hasPrior) await app.open(`/tasks/projects/${deleted}/overview`);
+      const parked = app.pane;
+      await app.router.openLayout(
+        app.router.layoutFromHref(`/tasks/projects/${deleted}/overview`)
+      );
+      const active = app.router.panes()[0]!;
+
+      await app.leave(deleted, active);
+
+      expect(app.router.panes()).toEqual([active]);
+      expect(app.router.retainedPanes()).toContain(parked);
+      expect(app.history(parked)).toEqual({
+        entries: [hasPrior ? 'view-home' : 'tasks-projects'],
+        current: hasPrior ? 'view-home' : 'tasks-projects',
+      });
+      await app.router.showLayout([parked]);
+      expect(app.shown()).toEqual([hasPrior ? 'view-home' : 'tasks-projects']);
+      expect(app.router.canGo(parked, -1)).toBe(false);
+      expect(app.router.canGo(parked, 1)).toBe(false);
+      expect(app.reachableAfterReload(deleted)).toEqual([]);
+    }
+  );
+
+  it('uses the list rather than a forward page when nothing came before the parked project', async () => {
+    const app = openPane(`/tasks/projects/${deleted}/overview`);
+    await app.open('/home');
+    await app.router.navigatePane(app.pane, -1);
+    await app.router.openLayout(app.router.layoutFromHref('/tasks/projects'));
+    const active = app.router.panes()[0]!;
+
+    await app.forget(deleted);
+
+    expect(app.router.panes()).toEqual([active]);
+    expect(app.history().current).toBe('tasks-projects');
+    expect(app.history().entries).not.toContain(`${deleted}/overview`);
+  });
+});
+
+it('returns a parked deleted project to its previous project even when the active tab shows that project', async () => {
+  const deleted = '01992d2f-8444-7000-8000-0000000000d1';
+  const prior = '01992d2f-8444-7000-8000-0000000000d2';
+  const app = openPane(`/tasks/projects/${prior}/overview`);
+  await app.open(`/tasks/projects/${deleted}/overview`);
+  await app.router.openLayout(
+    app.router.layoutFromHref(`/tasks/projects/${prior}/overview`)
+  );
+  const active = app.router.panes()[0]!;
+
+  await app.forget(deleted);
+
+  expect(app.router.panes()).toEqual([active]);
+  expect(app.history().current).toBe(`${prior}/overview`);
+});

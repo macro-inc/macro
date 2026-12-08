@@ -1,7 +1,8 @@
 //! Plan-based model access for the in-memory runtime only.
 
 use agent_api_keys_core::ModelProvider;
-use ai_chat_core::models::{FREE_MODEL, current_model};
+use agent_loop::current_model;
+use ai_chat_core::models::{CHAT_MODELS, FREE_MODEL};
 use async_trait::async_trait;
 use model_owner::Owner;
 use roles_and_permissions_core::{model::PermissionId, port::UserRolesAndPermissionsService};
@@ -24,7 +25,7 @@ impl ModelAccess {
     /// Replace a retired or inaccessible persisted/default model when opening
     /// a session: a retired model becomes its replacement first.
     pub fn default_model(self, configured: &str) -> &str {
-        let configured = current_model(configured);
+        let configured = current_model(configured, CHAT_MODELS);
         if self.allows(configured) {
             configured
         } else {
@@ -83,7 +84,7 @@ impl SessionModels {
     /// can change it explicitly, since its history is provider-specific.
     #[must_use]
     pub fn default_model<'a>(self, configured: &'a str, supported: &[&'a str]) -> &'a str {
-        let configured = current_model(configured);
+        let configured = current_model(configured, CHAT_MODELS);
         if agent_loop::requires_gemini_4_client(configured) {
             return configured;
         }

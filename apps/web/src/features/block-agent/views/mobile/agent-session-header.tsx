@@ -19,7 +19,7 @@ export function MobileAgentSessionHeader(props: {
   session: AgentSessionResponse | undefined;
   header: AgentSessionHeaderState;
   /** Where a host goes after the title menu's Delete. */
-  onDelete?: () => void;
+  onDelete?: (id: string) => void;
 }) {
   const { sessionId, metadata } = useAgentSession();
   const { actions } = props.header;

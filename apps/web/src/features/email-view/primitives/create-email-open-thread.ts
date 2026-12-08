@@ -19,6 +19,7 @@ type EmailOpenThreadOptions = {
   focusList: () => void;
   /** Opens a thread in the reading pane in place of the one it shows. */
   openInPane: (entity: EntityData) => void;
+  closePane: () => void;
 };
 
 /**
@@ -29,13 +30,16 @@ type EmailOpenThreadOptions = {
  */
 export function createEmailOpenThread(options: EmailOpenThreadOptions) {
   let followDue = false;
+  let trashFollowDue = false;
   const follow = debounce((entity: EntityData) => {
     followDue = false;
+    trashFollowDue = false;
     options.openInPane(entity);
   }, FOLLOW_DELAY_MS);
   const cancelFollow = () => {
     follow.clear();
     followDue = false;
+    trashFollowDue = false;
   };
   onCleanup(cancelFollow);
   const followInPane = (entity: EntityData) => {
@@ -60,10 +64,26 @@ export function createEmailOpenThread(options: EmailOpenThreadOptions) {
     ) => {
       const shownId = options.shownThreadId();
       const wasFollowing = followDue || leftId === shownId;
+      const followsTrash = trashFollowDue;
       cancelFollow();
       if (entity && entity.id !== shownId && wasFollowing) {
         followInPane(entity);
+        trashFollowDue = followsTrash;
       }
+    },
+    trashed: (ids: ReadonlySet<string>, next: EntityData | undefined) => {
+      const shownId = options.shownThreadId();
+      const followsTrash = trashFollowDue;
+      cancelFollow();
+      if (!followsTrash && (shownId === undefined || !ids.has(shownId))) return;
+      if (next) {
+        followInPane(next);
+        trashFollowDue = true;
+      } else options.closePane();
+    },
+    restoreRowFocus: (rowId: string) => {
+      options.list.focus.set(rowId, { reason: 'programmatic', force: true });
+      options.list.selection.setAnchor(rowId);
     },
     openEntity: (): OpenEntity | undefined => {
       if (followDue) return;

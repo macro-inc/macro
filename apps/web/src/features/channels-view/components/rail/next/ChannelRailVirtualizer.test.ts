@@ -404,6 +404,87 @@ describe('channel rail virtualizer', () => {
     expect(view.getByText('c').parentElement?.style.top).toBe('64px');
   });
 
+  it('keeps a row resized while a transition removes rows above it', async () => {
+    vi.useRealTimers();
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(
+      function (this: HTMLElement) {
+        if (this.hasAttribute('data-viewport')) return 200;
+        return Number(
+          this.firstElementChild?.getAttribute('data-height') ?? 32
+        );
+      }
+    );
+    const viewport = document.createElement('div');
+    viewport.setAttribute('data-viewport', '');
+    Object.defineProperty(viewport, 'clientHeight', { value: 200 });
+    document.body.append(viewport);
+    const [keys, setKeys] = createSignal(['a', 'b', 'status']);
+    const [request, setRequest] = createSignal(0);
+    let release = () => {};
+    const [route] = createResource(request, (value) =>
+      value === 0
+        ? 0
+        : new Promise<number>((resolve) => {
+            release = () => resolve(value);
+          })
+    );
+    let handle: ChannelRailVirtualizerHandle | undefined;
+    const view = render(
+      () =>
+        createComponent(Suspense, {
+          get children() {
+            const routeText = document.createTextNode('');
+            createRenderEffect(() => {
+              routeText.data = String(route() ?? '');
+            });
+            return [
+              routeText,
+              createComponent(ChannelRailVirtualizer<string>, {
+                get keys() {
+                  return keys();
+                },
+                scrollRoot: viewport,
+                estimateSize: 32,
+                ref: (current) => {
+                  handle = current;
+                },
+                children: (key) => {
+                  const row = document.createElement('button');
+                  row.textContent = key;
+                  row.setAttribute(
+                    'data-height',
+                    key === 'status' ? '0' : '32'
+                  );
+                  return row;
+                },
+              }),
+            ];
+          },
+        }),
+      { container: viewport }
+    );
+    measure(200);
+    expect(handle?.scrollMetrics().size).toBe(64);
+
+    // A navigation waits on its route while a conversation leaves the section.
+    fireAndForget(
+      startTransition(() => {
+        setRequest(1);
+        setKeys(['a', 'status']);
+      }),
+      'channels-view'
+    );
+    await Promise.resolve();
+    // The status row starts loading while the screen still shows three rows,
+    // so its resize reports an index the pending keys no longer have.
+    view.getByText('status').setAttribute('data-height', '32');
+    measure(200);
+    release();
+    await vi.waitFor(() => expect(view.queryByText('b')).toBeNull());
+
+    expect(handle?.scrollMetrics().size).toBe(64);
+  });
+
   it('repositions nested rows when section heights change but total height stays the same', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(
       function (this: HTMLElement) {

@@ -1,0 +1,10 @@
+[package]
+edition = "2024"
+name = "phone_number"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+nom = { workspace = true }
+serde = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }

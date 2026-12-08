@@ -1,26 +1,14 @@
 import { isProjectSection } from '@app/features/projects/core/project';
 import { parseProjectRoute } from '@app/features/projects/core/route';
-import {
-  type Entry,
-  isRecord,
-  type PaneId,
-  type SplitCloseOptions,
-} from '@app/lib/split-router';
+import { type Entry, isRecord, type PaneId } from '@app/lib/split-router';
+import type { SplitRouter } from '@app/lib/split-router/router/create-router';
 import { paneRoute } from '@app/routes/app-route';
 import type { SplitContent, SplitHandle } from './layoutManager';
-
-type PaneHistories = Record<
-  'goBackTo' | 'removeEntries',
-  (
-    pane: PaneId,
-    predicate: (entry: Entry) => boolean
-  ) => boolean | Promise<boolean>
-> & {
-  panes(): readonly PaneId[];
-  entry(pane: PaneId): Entry | undefined;
-  settled(): Promise<void>;
-  close(pane: PaneId, options: SplitCloseOptions): boolean | Promise<boolean>;
-};
+import {
+  type DeletedEntryPage,
+  leaveDeletedEntry,
+  type PaneHistories,
+} from './leave-deleted-entry';
 
 function projectDetails(match: unknown) {
   if (!isRecord(match) || match.id !== 'tasks-project') return;
@@ -141,32 +129,32 @@ function showsProject(entry: Entry, projectId: string) {
 
 /**
  * After a project is deleted, leaves the page that still shows it the way its
- * Back does. When nothing came before it, its split closes if others are open
- * beside it, so the list beside it never shows twice, and otherwise shows the
- * Projects list; either replaces the browser entry that showed the project.
- * Then drops the project from every pane's history so neither Back nor
- * Forward reopens it.
+ * Back does (`leaveDeletedEntry`), to the Projects list when nothing came
+ * before it and its split is alone.
  */
 export async function leaveDeletedProject(
-  router: PaneHistories,
+  router: PaneHistories & Pick<SplitRouter, 'navigatePane'>,
   projectId: string,
   page?: { pane: PaneId; openProjects(): unknown }
 ) {
-  const shows = (entry: Entry) => showsProject(entry, projectId);
-  if (page && !(await router.goBackTo(page.pane, (entry) => !shows(entry)))) {
-    // Also false when another navigation superseded the way back: let it land.
-    await router.settled();
-    const current = router.entry(page.pane);
-    if (current && shows(current)) {
-      const open = router.panes();
-      // Closing a parked pane (its tab in the background) would keep that tab from showing again.
-      const beside = open.includes(page.pane) && open.length > 1;
-      if (beside)
-        await router.close(page.pane, { replace: true, forget: shows });
-      else await page.openProjects();
-    }
-  }
-  // Removing a pane's entries cancels the navigation it has in flight.
   await router.settled();
-  for (const pane of router.panes()) await router.removeEntries(pane, shows);
+  const shows = (entry: Entry) => showsProject(entry, projectId);
+  const pages: DeletedEntryPage[] = page
+    ? [{ pane: page.pane, openList: page.openProjects }]
+    : [];
+  const open = router.panes();
+  for (const pane of router.retainedPanes()) {
+    const entry = router.entry(pane);
+    if (open.includes(pane) || pane === page?.pane || !entry || !shows(entry))
+      continue;
+    pages.push({
+      pane,
+      openList: () =>
+        router.navigatePane(pane, '/tasks/projects', {
+          replace: true,
+          allowDuplicate: true,
+        }),
+    });
+  }
+  return leaveDeletedEntry(router, shows, pages);
 }

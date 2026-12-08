@@ -30,15 +30,28 @@ pub struct CreditGrant {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GrantTarget {
     /// The account that owns the credit balance: the user, or their team owner.
-    pub payer: MacroUserIdStr<'static>,
+    payer: MacroUserIdStr<'static>,
     /// The user's own plan.
-    pub tier: PlanTier,
+    tier: PlanTier,
+}
+
+impl GrantTarget {
+    /// The account that owns the credit balance.
+    pub fn payer(&self) -> &MacroUserIdStr<'static> {
+        &self.payer
+    }
+
+    /// The requested user's plan when the payer was resolved.
+    pub fn tier(&self) -> PlanTier {
+        self.tier
+    }
 }
 
 /// Persists credit grants.
 pub trait CreditGrantRepo: Send + Sync + 'static {
     /// Book `grant` on `payer`'s ledger. Returns `false` when an entry with
-    /// the grant's id already exists.
+    /// the grant's id is already recorded for this payer. Reject an ID
+    /// recorded for a different payer.
     fn record_credit_grant(
         &self,
         payer: &MacroUserIdStr<'_>,
@@ -86,16 +99,10 @@ where
         self.repo.credit_grant_balance_cents(payer).await
     }
 
-    /// Book `grant` for `user`'s payer. Returns the target and whether the
-    /// grant was newly booked.
-    #[tracing::instrument(skip(self, grant), fields(grant_id = %grant.id, amount_cents = grant.amount_cents), err)]
-    pub async fn grant(
-        &self,
-        user: &MacroUserIdStr<'_>,
-        grant: &CreditGrant,
-    ) -> Result<(GrantTarget, bool)> {
-        let target = self.target(user).await?;
-        let inserted = self.repo.record_credit_grant(&target.payer, grant).await?;
-        Ok((target, inserted))
+    /// Book a grant for the resolved payer the operator can confirm.
+    /// Returns whether the grant was newly booked.
+    #[tracing::instrument(skip_all, fields(grant_id = %grant.id, amount_cents = grant.amount_cents), err)]
+    pub async fn grant(&self, target: &GrantTarget, grant: &CreditGrant) -> Result<bool> {
+        self.repo.record_credit_grant(target.payer(), grant).await
     }
 }

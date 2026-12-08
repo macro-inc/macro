@@ -78,6 +78,7 @@ describe('property user identity', () => {
     );
     expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
     expect(display.name()).toBe('Alice Example');
+    expect(display.knownName()).toBe('Alice Example');
     expect(display.shortName()).toBe('Alice');
     expect(storageServiceClient.getBotOwnerProfiles).not.toHaveBeenCalled();
     expect(storageServiceClient.getBot).not.toHaveBeenCalled();
@@ -88,10 +89,12 @@ describe('property user identity', () => {
     const display = renderHook(() => usePropertyUserDisplay(id));
 
     expect(display.name()).toBe('Agent');
+    expect(display.knownName()).toBeUndefined();
     expect(display.photoUrl()).toBeUndefined();
     await vi.waitFor(() => {
       expect(display.name()).toBe('Research agent');
     });
+    expect(display.knownName()).toBe('Research agent');
     expect(display.shortName()).toBe('Research agent');
     expect(display.photoUrl()).toBe('https://example.com/avatar.png');
     expect(storageServiceClient.getBotOwnerProfiles).toHaveBeenCalledWith({

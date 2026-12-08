@@ -1,4 +1,6 @@
 import { refreshBookingLinkResult } from '@app/features/scheduling/queries/agent-sync';
+import { DEFAULT_LANGUAGE } from '@app/lib/i18n';
+import { formatDuration } from '@core/util/duration';
 import { fireAndForget } from '@core/util/fireAndForget';
 import Link from '@icon/system/regular/link.svg';
 import type { BookingLinkResult } from '@service-cognition/generated/tools/types';
@@ -35,7 +37,11 @@ function LinkCard(props: {
                       {link.draft.event.title}
                     </a>
                     <p class="mt-1 text-ink-muted">
-                      {link.draft.event.durationMinutes} minutes ·{' '}
+                      {formatDuration(
+                        link.draft.event.durationMinutes,
+                        DEFAULT_LANGUAGE
+                      )}{' '}
+                      ·{' '}
                       {link.draft.event.enabled
                         ? 'Accepting bookings'
                         : 'Paused'}{' '}

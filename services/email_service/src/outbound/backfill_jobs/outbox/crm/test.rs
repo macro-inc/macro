@@ -3,7 +3,10 @@ use super::drain;
 use axum::{Json, Router, extract::State, http::StatusCode};
 use crm_core::email_policy_api::EmailPolicyActor;
 use crm_outbound::companies_repo::CompaniesRepositoryImpl;
-use email_types::email::service::backfill::{BackfillOperation, BackfillPubsubMessage};
+use email_types::email::service::backfill::{
+    BackfillOperation, BackfillPubsubMessage, PopulateCrmPolicyPayload,
+};
+use email_types::email::service::crm_population::CrmPopulationMessage;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -49,17 +52,46 @@ impl TestQueue {
             .retry_config(aws_sdk_sqs::config::retry::RetryConfig::disabled())
             .build();
         let sqs = SQS::new(aws_sdk_sqs::Client::from_conf(config))
-            .email_backfill_queue(&format!("{endpoint}/queue"));
+            .email_backfill_queue(&format!("{endpoint}/queue"))
+            .email_crm_population_queue(&format!("{endpoint}/population"));
         Ok(Self { sqs, state, server })
     }
 
+    /// Messages sent to the backfill queue.
     fn messages(&self) -> Vec<BackfillPubsubMessage> {
         self.state
             .requests
             .lock()
             .unwrap()
             .iter()
-            .map(|body| serde_json::from_str(body["MessageBody"].as_str().unwrap()).unwrap())
+            .filter_map(|body| body["MessageBody"].as_str())
+            .map(|body| serde_json::from_str(body).unwrap())
+            .collect()
+    }
+
+    /// History pages sent to the CRM population queue.
+    fn history_pages(&self) -> Vec<PopulateCrmPolicyPayload> {
+        self.state
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|body| {
+                let entries = body["Entries"].as_array()?;
+                assert!(
+                    body["QueueUrl"].as_str().unwrap().ends_with("/population"),
+                    "history pages must use the CRM population queue"
+                );
+                Some(entries.clone())
+            })
+            .flatten()
+            .map(|entry| {
+                let body = entry["MessageBody"].as_str().unwrap();
+                match serde_json::from_str(body).unwrap() {
+                    CrmPopulationMessage::PolicyPage(page) => page,
+                    CrmPopulationMessage::Contact(_) => panic!("history page"),
+                }
+            })
             .collect()
     }
 }
@@ -74,15 +106,18 @@ async fn send_message(
     State(state): State<Arc<QueueState>>,
     body: bytes::Bytes,
 ) -> (StatusCode, Json<Value>) {
-    state
-        .requests
-        .lock()
-        .unwrap()
-        .push(serde_json::from_slice(&body).unwrap());
+    let request: Value = serde_json::from_slice(&body).unwrap();
+    let batch = request.get("Entries").is_some();
+    state.requests.lock().unwrap().push(request);
     if state.fail.load(Ordering::SeqCst) {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({"__type": "InternalError", "message": "queue unavailable"})),
+        )
+    } else if batch {
+        (
+            StatusCode::OK,
+            Json(json!({"Successful": [], "Failed": []})),
         )
     } else {
         (
@@ -363,6 +398,9 @@ async fn consent_trace_survives_outbox_queue_and_deferral_without_payload_fields
         .expect("request context persisted");
         let trace_id = stored.split('-').nth(1).unwrap();
         let queue = TestQueue::start().await?;
+        // Other outbox tests publish without a subscriber and can cache
+        // "never" interest for the shared publication callsite.
+        tracing::callsite::rebuild_interest_cache();
         drain(&pool, &queue.sqs).await?;
         let carried = queue.state.requests.lock().unwrap()[0]["MessageAttributes"]
             [trace_context::ATTRIBUTE]["StringValue"]

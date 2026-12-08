@@ -334,22 +334,12 @@ in
   # labels of the events less `instance` and `job`:
   #
   # - `sum5m`: each issue's events per 5 minutes (one sample per 5 minutes),
-  #   which the dashboard and the spike alert sum over their ranges. Each
+  #   which the dashboard sums over its ranges. Each
   #   sample counts the 5 minutes ending a minute before it.
   # - `first_seen` and `last_seen`: when the issue was first and last counted,
   #   in seconds. Each reads its own last value back, so it carries on while
   #   the issue is quiet; an issue quiet for 30 days is forgotten (and is new
   #   again). If the ruler stops for an hour, first sightings restart.
-  # - `started`: when the rules began counting; the new-issue alert waits a
-  #   day, since every issue is new at first.
-  # - `service_started`: when each service (by environment) first had spans
-  #   in the span metrics, which count every span before sampling, errors or
-  #   not. The new-issue alert also waits a day per service: a service that
-  #   starts exporting finds its old errors new (2026-12-04, four prod
-  #   services at once). Recorded only while the service has spans in the
-  #   last hour and carried from the last 10 minutes, so a service back
-  #   after an hour without spans (or a ruler stopped 10 minutes) starts
-  #   again.
   #
   # All three keep only remembered issues: prod remembers at most 4000, every
   # other environment together 1000. An issue is remembered from its first
@@ -364,8 +354,6 @@ in
       sum5m = "macro:error_tracking_events:sum5m";
       lastSeen = "macro:error_tracking_issue:last_seen_timestamp_seconds";
       firstSeen = "macro:error_tracking_issue:first_seen_timestamp_seconds";
-      started = "macro:error_tracking:started_timestamp_seconds";
-      serviceStarted = "macro:error_tracking_service:started_timestamp_seconds";
       on = "on (deployment_environment, issue)";
       partitions = [
         {
@@ -415,21 +403,7 @@ in
           ++ forEach (p: {
             record = firstSeen;
             expr = "((last_over_time(${firstSeen}{${p.env}}[1h]) and (max_over_time(${lastSeen}{${p.env}}[1h] offset 1m) > time() - 30 * 86400)) or min without (instance, job) (timestamp(${events}{${p.env}}))) and ${on} ${remembered p}";
-          })
-          ++ [
-            {
-              record = started;
-              expr = "min_over_time(${started}[1h]) or vector(time())";
-            }
-            {
-              record = serviceStarted;
-              expr =
-                let
-                  spans = ''max by (deployment_environment, service) (present_over_time(traces_spanmetrics_calls_total{service!=""}[1h]))'';
-                in
-                "(last_over_time(${serviceStarted}[10m]) and on (deployment_environment, service) ${spans}) or (${spans} * 0 + time())";
-            }
-          ];
+          });
       }
     ];
 }

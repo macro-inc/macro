@@ -1,4 +1,5 @@
 import { makePersistedState } from '@app/lib/persistence';
+import { upgradeLegacySelection } from '@core/component/AI/constant/model-channels';
 import { createUserScopedStorage } from '@core/util/userScopedStorage';
 import { createSignal } from 'solid-js';
 
@@ -15,14 +16,27 @@ function modelIds(value: unknown): string[] {
   ].slice(0, RECENT_MODEL_LIMIT);
 }
 
-/** Opaque catalog IDs only; unavailable models are filtered by the current catalog. */
+/**
+ * Selections as picked (release channels and pinned catalog IDs) only;
+ * unavailable models are filtered by the current catalog.
+ */
 export function createRecentModelSelections(userId: string | undefined) {
-  const storage = createUserScopedStorage('agent-model-recent-v1');
+  const storage = createUserScopedStorage('agent-model-recent-v2');
+  const legacy = createUserScopedStorage('agent-model-recent-v1');
   let lastObserved: string | null | undefined;
   const [ids, setIds] = makePersistedState(createSignal<string[]>([]), {
     storages: {
       restore: () => {
         lastObserved = userId ? storage.read(userId) : null;
+        if (lastObserved === null && userId) {
+          // Saved before channels: nobody could pin then, so a release of a
+          // channel follows the channel.
+          return modelIds(
+            modelIds(JSON.parse(legacy.read(userId) ?? '[]')).map(
+              upgradeLegacySelection
+            )
+          );
+        }
         return modelIds(JSON.parse(lastObserved ?? '[]'));
       },
       write: (value) => {

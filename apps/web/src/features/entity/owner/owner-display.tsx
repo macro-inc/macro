@@ -7,7 +7,7 @@ import { firstPartyBotName } from '@queries/bots/first-party-bot-name';
 import { useBotProfile } from '@queries/bots/profiles';
 import { queryReadyGate } from '@queries/gate';
 import { useUserTeamsQuery } from '@queries/team/teams';
-import { Avatar, cn } from '@ui';
+import { Avatar, type AvatarSize, cn } from '@ui';
 import { type JSX, Match, type ParentProps, Show, Switch } from 'solid-js';
 import { botOwnerName, type Owner, parseOwner } from './owner';
 
@@ -38,6 +38,7 @@ function TeamBadge(props: {
   name: string;
   textOnly?: boolean;
   iconOnly?: boolean;
+  iconSize?: AvatarSize;
   iconClass?: string;
 }): JSX.Element {
   return (
@@ -47,7 +48,13 @@ function TeamBadge(props: {
       textOnly={props.textOnly}
       iconOnly={props.iconOnly}
     >
-      <UsersThreeIcon class={cn('size-4 shrink-0', props.iconClass)} />
+      <UsersThreeIcon
+        class={cn(
+          props.iconSize === 'md' ? 'size-6' : 'size-4',
+          'shrink-0',
+          props.iconClass
+        )}
+      />
     </IconAndName>
   );
 }
@@ -69,6 +76,7 @@ function UserOwner(props: {
   userAvatarOnly?: boolean;
   textOnly?: boolean;
   iconOnly?: boolean;
+  iconSize?: AvatarSize;
   iconClass?: string;
 }): JSX.Element {
   const userId = useUserId();
@@ -84,7 +92,7 @@ function UserOwner(props: {
     >
       <UserIcon
         id={props.id}
-        size="sm"
+        size={props.iconSize ?? 'sm'}
         class={props.iconClass}
         suppressClick={props.suppressClick}
         showTooltip={props.showTooltip}
@@ -99,6 +107,7 @@ function BotFace(props: {
   avatarUrl?: string;
   textOnly?: boolean;
   iconOnly?: boolean;
+  iconSize?: AvatarSize;
   iconClass?: string;
 }): JSX.Element {
   return (
@@ -110,7 +119,7 @@ function BotFace(props: {
       <UserIcon
         id={props.principal}
         photoUrl={props.avatarUrl}
-        size="sm"
+        size={props.iconSize ?? 'sm'}
         class={props.iconClass}
       />
     </IconAndName>
@@ -121,6 +130,7 @@ function ProfileBot(props: {
   botId: string;
   textOnly?: boolean;
   iconOnly?: boolean;
+  iconSize?: AvatarSize;
   iconClass?: string;
 }): JSX.Element {
   const profile = useBotProfile(() => props.botId);
@@ -137,6 +147,7 @@ function ProfileBot(props: {
       avatarUrl={settled()?.avatarUrl}
       textOnly={props.textOnly}
       iconOnly={props.iconOnly}
+      iconSize={props.iconSize}
       iconClass={props.iconClass}
     />
   );
@@ -146,6 +157,7 @@ function BotOwner(props: {
   botId: string;
   textOnly?: boolean;
   iconOnly?: boolean;
+  iconSize?: AvatarSize;
   iconClass?: string;
 }): JSX.Element {
   const firstParty = () => firstPartyBotName(props.botId);
@@ -157,6 +169,7 @@ function BotOwner(props: {
           botId={props.botId}
           textOnly={props.textOnly}
           iconOnly={props.iconOnly}
+          iconSize={props.iconSize}
           iconClass={props.iconClass}
         />
       }
@@ -167,6 +180,7 @@ function BotOwner(props: {
           name={name()}
           textOnly={props.textOnly}
           iconOnly={props.iconOnly}
+          iconSize={props.iconSize}
           iconClass={props.iconClass}
         />
       )}
@@ -178,6 +192,7 @@ function TeamOwner(props: {
   teamId: string;
   textOnly?: boolean;
   iconOnly?: boolean;
+  iconSize?: AvatarSize;
   iconClass?: string;
 }): JSX.Element {
   const teams = useUserTeamsQuery();
@@ -194,6 +209,7 @@ function TeamOwner(props: {
       name={name()}
       textOnly={props.textOnly}
       iconOnly={props.iconOnly}
+      iconSize={props.iconSize}
       iconClass={props.iconClass}
     />
   );
@@ -202,6 +218,7 @@ function TeamOwner(props: {
 function UnknownOwner(props: {
   textOnly?: boolean;
   iconOnly?: boolean;
+  iconSize?: AvatarSize;
   iconClass?: string;
 }): JSX.Element {
   return (
@@ -210,7 +227,7 @@ function UnknownOwner(props: {
       textOnly={props.textOnly}
       iconOnly={props.iconOnly}
     >
-      <Avatar size="sm" class={props.iconClass}>
+      <Avatar size={props.iconSize ?? 'sm'} class={props.iconClass}>
         <Avatar.Fallback>?</Avatar.Fallback>
       </Avatar>
     </IconAndName>
@@ -233,6 +250,8 @@ export function OwnerLabel(props: {
   textOnly?: boolean;
   /** Show only the owner icon, retaining the name for assistive technology. */
   iconOnly?: boolean;
+  /** Avatar size token; defaults to `sm` so fallback initials scale with the avatar. */
+  iconSize?: AvatarSize;
   /** Size or style the rendered icon without changing the label layout. */
   iconClass?: string;
 }): JSX.Element {
@@ -249,6 +268,7 @@ export function OwnerLabel(props: {
             userAvatarOnly={props.userAvatarOnly}
             textOnly={props.textOnly}
             iconOnly={props.iconOnly}
+            iconSize={props.iconSize}
             iconClass={props.iconClass}
           />
         )}
@@ -259,6 +279,7 @@ export function OwnerLabel(props: {
             botId={bot().botId}
             textOnly={props.textOnly}
             iconOnly={props.iconOnly}
+            iconSize={props.iconSize}
             iconClass={props.iconClass}
           />
         )}
@@ -269,6 +290,7 @@ export function OwnerLabel(props: {
             teamId={team().teamId}
             textOnly={props.textOnly}
             iconOnly={props.iconOnly}
+            iconSize={props.iconSize}
             iconClass={props.iconClass}
           />
         )}
@@ -277,6 +299,7 @@ export function OwnerLabel(props: {
         <UnknownOwner
           textOnly={props.textOnly}
           iconOnly={props.iconOnly}
+          iconSize={props.iconSize}
           iconClass={props.iconClass}
         />
       </Match>

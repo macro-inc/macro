@@ -61,9 +61,9 @@ export class Contact extends PropertiedEntity<ContactDetail> {
 
   /**
    * The properties service identifies CRM contacts as `CONTACT`. A contact
-   * takes the team's custom properties, such as a phone number; a deal's
+   * takes the team's custom properties; a deal's
    * Stage, Owner and Revenue live on pipeline entries, and the LinkedIn profile
-   * is the contact's own field ({@link linkedinUrl}).
+   * and phone numbers are the contact's own fields ({@link linkedinUrl}, {@link phones}).
    */
   protected readonly propertyEntityType = 'CONTACT';
 
@@ -99,6 +99,9 @@ export class Contact extends PropertiedEntity<ContactDetail> {
     'linkedinUrl',
     (url) => url ?? undefined,
   );
+
+  /** Normalized phone numbers and readable labels. */
+  readonly phones = this.mappedField('phones', (phones) => phones ?? []);
 
   /** Every address the contact is known by: the primary first, then the rest oldest first. */
   readonly emails = this.mappedField('emails', (emails) => emails ?? []);
@@ -216,6 +219,39 @@ export class Contact extends PropertiedEntity<ContactDetail> {
         path: { contact_id: this.id },
       }),
     );
+  }
+
+  /** Read phone numbers.
+   * @readonly
+   */
+  async readPhones(): Promise<NonNullable<ContactDetail['phones']>> {
+    const contact = unwrap(
+      await this.client.storage.getCrmContactPhones({
+        path: { contact_id: this.id },
+      }),
+    );
+    return contact.phones ?? [];
+  }
+
+  /** Replace phone numbers; include country codes.
+   * @write
+   * @idempotent
+   */
+  async setPhones(phones: string[]): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.setCrmContactPhones({
+        path: { contact_id: this.id },
+        body: { phones },
+      }),
+    );
+  }
+
+  /** Clear phone numbers.
+   * @destructive
+   * @idempotent
+   */
+  async clearPhones(): Promise<void> {
+    await this.setPhones([]);
   }
 
   /**

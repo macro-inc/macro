@@ -197,3 +197,56 @@ test('a LinkedIn link is set and cleared on its own route and read back', async 
     },
   ]);
 });
+
+test('phone replacements refresh the contact and a refused write preserves its numbers', async () => {
+  let phones: { phone: string; formatted: string }[] = [];
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL) => {
+      const request = input instanceof Request ? input : new Request(input);
+      const path = new URL(request.url).pathname;
+      if (request.method === 'PUT') {
+        if (path !== '/crm/contacts/contact-1/phones')
+          return new Response(null, { status: 404 });
+        const body = (await request.json()) as { phones: string[] };
+        if (body.phones.some((phone) => !phone.startsWith('+')))
+          return Response.json(
+            { message: 'Include a country code' },
+            { status: 400 },
+          );
+        phones = body.phones.map((phone) => ({
+          phone,
+          formatted:
+            phone === '+12025550143' ? '+1 202-555-0143' : '+1 202-555-0144',
+        }));
+      }
+      return Response.json({
+        id: 'contact-1',
+        name: 'Example person',
+        email: 'person@example.com',
+        companyId: null,
+        phones,
+        hidden: false,
+        createdAt: '2026-10-01T00:00:00Z',
+        updatedAt: '2026-10-02T00:00:00Z',
+        firstInteraction: '2026-10-01T00:00:00Z',
+        lastInteraction: '2026-10-01T00:00:00Z',
+      });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+  const contact = new Macro({
+    token: 'token',
+    hosts: { storage: 'https://storage.test' },
+  }).crm.contactById('contact-1');
+  expect(await contact.phones()).toEqual([]);
+  await contact.setPhones(['+12025550143']);
+  expect(await contact.phones()).toEqual([
+    { phone: '+12025550143', formatted: '+1 202-555-0143' },
+  ]);
+  await expect(contact.setPhones(['2025550143'])).rejects.toThrow();
+  expect(await contact.readPhones()).toEqual(await contact.phones());
+  await contact.setPhones(['+12025550144']);
+  expect((await contact.phones())[0].phone).toBe('+12025550144');
+  await contact.clearPhones();
+  expect(await contact.phones()).toEqual([]);
+});
