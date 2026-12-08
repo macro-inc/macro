@@ -1,5 +1,6 @@
 //! Observational evidence, deliberately incapable of authorizing or settling usage.
 
+use super::call_diagnostics::CallDiagnostics;
 use super::financial::*;
 use super::ports::{AiFeature, FinancialFuture};
 use chrono::{DateTime, Utc};
@@ -31,8 +32,13 @@ pub struct TrackedInvocation {
 pub trait UsageTracking: Send + Sync {
     /// Persist an attempt before execution when storage is available.
     fn begin(&self, request: TrackedInvocation) -> FinancialFuture<'_, WriteDisposition>;
-    /// Persist immutable evidence; identical delivery is idempotent.
-    fn finalize(&self, evidence: FinalizeInvocation) -> FinancialFuture<'_, WriteDisposition>;
+    /// Persist immutable evidence; identical delivery is idempotent. The
+    /// diagnostics are stored with the first delivery and never compared.
+    fn finalize(
+        &self,
+        evidence: FinalizeInvocation,
+        diagnostics: CallDiagnostics,
+    ) -> FinancialFuture<'_, WriteDisposition>;
 }
 
 /// Storage port owned by the observation domain. It never schedules financial handoffs.
@@ -56,8 +62,12 @@ impl UsageTracking for UsageTrackingService {
         self.repo.begin(request)
     }
 
-    fn finalize(&self, evidence: FinalizeInvocation) -> FinancialFuture<'_, WriteDisposition> {
-        self.repo.finalize(evidence)
+    fn finalize(
+        &self,
+        evidence: FinalizeInvocation,
+        diagnostics: CallDiagnostics,
+    ) -> FinancialFuture<'_, WriteDisposition> {
+        self.repo.finalize(evidence, diagnostics)
     }
 }
 

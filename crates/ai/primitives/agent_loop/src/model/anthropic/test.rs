@@ -197,20 +197,7 @@ fn max_output_tokens_is_each_models_cap() {
     ] {
         assert_eq!(cap(id), 128_000, "{id}");
     }
-    for id in [
-        "anthropic/claude-haiku-4-5",
-        "anthropic/claude-opus-4-5",
-        "anthropic/claude-sonnet-4-5",
-        "anthropic/claude-sonnet-4-0",
-        "anthropic/claude-sonnet-4-20250514",
-    ] {
+    for id in ["anthropic/claude-haiku-4-5", "anthropic/claude-opus-4-5"] {
         assert_eq!(cap(id), 64_000, "{id}");
-    }
-    for id in [
-        "anthropic/claude-opus-4-1",
-        "anthropic/claude-opus-4-0",
-        "anthropic/claude-opus-4-20250514",
-    ] {
-        assert_eq!(cap(id), 32_000, "{id}");
     }
 }

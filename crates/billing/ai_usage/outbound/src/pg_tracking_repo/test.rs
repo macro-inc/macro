@@ -1,6 +1,9 @@
 use super::*;
 use ai_usage_core::SYSTEM_USER_ID;
 use ai_usage_core::tracking::UsageTrackingService;
+use ai_usage_core::{
+    DerivedCacheMiss, PromptCacheDiagnosis, PromptCacheOutcome, ProviderCacheMiss, ServiceTier,
+};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use std::sync::Arc;
 
@@ -41,27 +44,55 @@ async fn observations_are_idempotent_and_never_enter_financial_accounting(pool: 
         outcome: ProviderOutcome::Failed,
         usage: UsageEvidence::Reported(TrustedTokenUsage::from_disjoint(10, 2, 3, 4, 0)),
     };
+    let diagnostics = CallDiagnostics {
+        service_tier: Some(ServiceTier::Priority),
+        prompt_cache: Some(PromptCacheDiagnosis {
+            outcome: PromptCacheOutcome::PartialMiss,
+            provider_reason: Some(ProviderCacheMiss::Unknown),
+            derived_reason: Some(DerivedCacheMiss::SystemChanged),
+            changed_section: Some("memory"),
+        }),
+    };
     let (first, second) = tokio::join!(
-        service.finalize(evidence.clone()),
-        service.finalize(evidence.clone()),
+        service.finalize(evidence.clone(), diagnostics),
+        service.finalize(evidence.clone(), diagnostics),
     );
     let dispositions = [first.unwrap(), second.unwrap()];
     assert!(dispositions.contains(&WriteDisposition::Inserted));
     assert!(dispositions.contains(&WriteDisposition::Replayed));
+    // A redelivery is matched on its evidence alone and never rewrites the
+    // stored diagnostics.
     assert_eq!(
-        service.finalize(evidence.clone()).await.unwrap(),
+        service
+            .finalize(evidence.clone(), CallDiagnostics::default())
+            .await
+            .unwrap(),
         WriteDisposition::Replayed
     );
     let mut conflict = evidence.clone();
     conflict.outcome = ProviderOutcome::Succeeded;
     assert!(matches!(
-        service.finalize(conflict).await,
+        service.finalize(conflict, CallDiagnostics::default()).await,
         Err(FinancialError::ReplayConflict { .. })
     ));
     let row = sqlx::query!(
-        r#"SELECT finalization AS "finalization: Json<StateData>" FROM ai_usage_observation WHERE invocation_id = $1"#,
+        r#"SELECT finalization AS "finalization: Json<StateData>", service_tier,
+                  prompt_cache_outcome, prompt_cache_provider_reason,
+                  prompt_cache_derived_reason, prompt_cache_changed_section
+           FROM ai_usage_observation WHERE invocation_id = $1"#,
         request.invocation_id.as_uuid(),
-    ).fetch_one(&pool).await.unwrap();
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(row.service_tier.as_deref(), Some("priority"));
+    assert_eq!(row.prompt_cache_outcome.as_deref(), Some("partial_miss"));
+    assert_eq!(row.prompt_cache_provider_reason.as_deref(), Some("unknown"));
+    assert_eq!(
+        row.prompt_cache_derived_reason.as_deref(),
+        Some("system_changed")
+    );
+    assert_eq!(row.prompt_cache_changed_section.as_deref(), Some("memory"));
     assert_eq!(
         row.finalization.unwrap().0.decode().unwrap(),
         observation_state(evidence)

@@ -6,14 +6,13 @@ import { setEditorStateFromHtml } from '@core/component/LexicalMarkdown/utils/se
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { cn, TextField } from '@ui';
 import { CLEAR_HISTORY_COMMAND } from 'lexical';
-import { Show, untrack } from 'solid-js';
+import { untrack } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import {
   calendarDescriptionToEditorHtml,
   exportCalendarDescription,
 } from '../../../utils/calendar-description';
 import { focusNextComposerControl } from '../../../utils/composer-focus';
-import { ComposerRowIconSlot, useComposerRowIcon } from '../rows/ComposerRow';
 
 export type ComposerDescriptionEditorProps = {
   initialValue: string;
@@ -66,13 +65,10 @@ export function ComposerDescriptionEditor(
       if (config.controls.isInlineMenuOpen() || isTouchDevice()) return false;
       return field !== undefined && focusNextComposerControl(field);
     });
-  // The row's icon sits inside the field, so its fill and hover span it.
-  const icon = useComposerRowIcon();
   return (
     <TextField.Surface
       data-disabled={model.fieldIsDisabled('description') || undefined}
-      // A press on the icon or the field's edge edits too, as on the
-      // row's other controls.
+      // A press on the field's edge edits too.
       // Only presses on the field's own box: its menus portal elsewhere but
       // still bubble here through Solid, and keep their own focus.
       onMouseDown={(event) => {
@@ -84,7 +80,6 @@ export function ComposerDescriptionEditor(
         config.lexical.focus();
       }}
       class={cn(
-        icon && 'flex -ml-3 w-[calc(100%+--spacing(3))] items-start gap-2',
         // A 36px field like the location's: the editor's first and last blocks
         // add their 6px to this, so a line sits 8px in. No focus edge: the
         // caret shows focus.
@@ -96,9 +91,6 @@ export function ComposerDescriptionEditor(
         props.sheet && 'min-h-11 bg-transparent px-0 py-1.5'
       )}
     >
-      <Show when={icon}>
-        {(icon) => <ComposerRowIconSlot icon={icon()()} editor />}
-      </Show>
       <div class="min-w-0 flex-1">
         <MarkdownShell
           config={config}

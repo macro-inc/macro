@@ -7,7 +7,13 @@ import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSnapPager } from '@ui/components/SnapPager/SnapPager';
-import { createRoot, createSignal, onCleanup, onMount } from 'solid-js';
+import {
+  createComputed,
+  createRoot,
+  createSignal,
+  onCleanup,
+  onMount,
+} from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CalendarLoadingSkeleton } from '../../calendar-view/components/CalendarLoadingSkeleton';
 import { createPhoneMonth } from '../../calendar-view/primitives/create-phone-month';
@@ -358,6 +364,46 @@ describe('continuous virtual calendar track', () => {
       );
     }
     expect(current).toBe(9);
+  });
+});
+
+describe('view changes', () => {
+  it('shows the new view on the date shown in one update, under its own trace', () => {
+    const [view, setView] =
+      createSignal<CalendarGridPeriodView>('timeGridWeek');
+    const shown: string[] = [];
+    let pager!: ReturnType<typeof useCalendarPager>;
+    function Probe() {
+      pager = useCalendarPager();
+      createComputed(() => {
+        const info = pager.activeDateInfo();
+        shown.push(`${pager.periodView()} ${info.view.type}`);
+      });
+      return null;
+    }
+    render(() => (
+      <CalendarPagerContextProvider
+        initialView={view()}
+        showWeekends={() => true}
+        weekStartsOn={() => 0}
+        onNavigate={() => {}}
+        onViewChange={setView}
+      >
+        <Probe />
+      </CalendarPagerContextProvider>
+    ));
+    pager.gotoDate(new Date(2027, 0, 14));
+    expect(pager.viewTrace()).toBeUndefined();
+    shown.length = 0;
+
+    pager.changeView('dayGridMonth');
+
+    expect(view()).toBe('dayGridMonth');
+    expect(shown).toEqual(['dayGridMonth dayGridMonth']);
+    expect(pager.activeDateInfo().view.currentStart.getMonth()).toBe(0);
+    expect(pager.viewTrace()).toBeDefined();
+    setView('timeGridDay');
+    expect(pager.viewTrace()).toBeUndefined();
   });
 });
 

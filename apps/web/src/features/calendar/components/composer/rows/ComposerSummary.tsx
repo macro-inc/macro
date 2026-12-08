@@ -1,8 +1,8 @@
 import { beginInteraction } from '@app/observability/flow';
-import { Button, cn } from '@ui';
+import { Button } from '@ui';
 import { type JSX, Show } from 'solid-js';
 import { composerSelectTriggerClasses } from '../parts/ComposerFieldRow';
-import { ComposerRowIconSlot, useComposerRowIcon } from './ComposerRow';
+import { useComposerRowTwoLines } from './ComposerRow';
 
 export type ComposerSummaryName = 'date' | 'guests' | 'calendar' | 'location';
 
@@ -26,7 +26,7 @@ export function ComposerSummary(props: {
   ref?: (element: HTMLButtonElement) => void;
   onOpen: () => void;
 }) {
-  const icon = useComposerRowIcon();
+  useComposerRowTwoLines(() => !!props.detail);
   return (
     <Button
       ref={props.ref}
@@ -34,30 +34,22 @@ export function ComposerSummary(props: {
       size="md"
       // A one- or two-line summary; the row's fill marks keyboard focus.
       class={composerSelectTriggerClasses(
-        cn(
-          'h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none',
-          icon && '-ml-3 w-[calc(100%+--spacing(3))]'
-        )
+        'h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none'
       )}
       fullWidth
       disabled={props.disabled}
       onClick={() => opened(props.name, props.onOpen)}
     >
-      <span class="flex w-full min-w-0 items-start gap-2">
-        <Show when={icon}>
-          {(icon) => <ComposerRowIconSlot icon={icon()()} />}
-        </Show>
-        <span class="flex min-w-0 flex-col items-start">
-          <span
-            class="min-w-0 max-w-full"
-            classList={{ 'text-ink-extra-muted': props.empty }}
-          >
-            {props.title}
-          </span>
-          <Show when={props.detail}>
-            {(detail) => <span class="text-xs text-ink-muted">{detail()}</span>}
-          </Show>
+      <span class="flex min-w-0 flex-col items-start">
+        <span
+          class="min-w-0 max-w-full"
+          classList={{ 'text-ink-extra-muted': props.empty }}
+        >
+          {props.title}
         </span>
+        <Show when={props.detail}>
+          {(detail) => <span class="text-xs text-ink-muted">{detail()}</span>}
+        </Show>
       </span>
     </Button>
   );
@@ -72,26 +64,19 @@ export function ComposerPlaceholder(props: {
   ref?: (element: HTMLButtonElement) => void;
   onOpen: () => void;
 }) {
-  const icon = useComposerRowIcon();
   return (
     <Button
       ref={props.ref}
       variant="row"
       size="md"
       class={composerSelectTriggerClasses(
-        cn(
-          'h-9 justify-start gap-2 focus-visible:outline-none',
-          icon && '-ml-3 w-[calc(100%+--spacing(3))]'
-        )
+        'h-9 justify-start gap-2 focus-visible:outline-none'
       )}
       fullWidth
       aria-label={props.value ? undefined : props.label}
       disabled={props.disabled}
       onClick={() => opened(props.name, props.onOpen)}
     >
-      <Show when={icon}>
-        {(icon) => <ComposerRowIconSlot icon={icon()()} />}
-      </Show>
       <span
         class="min-w-0 truncate"
         classList={{ 'text-ink-extra-muted': !props.value }}

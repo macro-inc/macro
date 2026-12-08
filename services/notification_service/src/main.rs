@@ -13,10 +13,11 @@ use ::notification_outbound::kafka_realtime::KafkaRealtimeSender;
 use ::notification_outbound::mobile::MobilePushAdapter;
 use ::notification_outbound::notification_events::PgNotificationEventsReceiver;
 use ::notification_outbound::rate_limit::RedisRateLimitAdapter;
-use ::notification_outbound::websocket::{ConnectionGatewayClient, WebSocketGatewayAdapter};
+use ::notification_outbound::websocket::WebSocketGatewayAdapter;
 use ::rate_limit_core::RateLimitServiceImpl;
 use anyhow::Context;
 use config::Config;
+use connection_gateway_client::ConnectionGatewayClient;
 use email_formatting::EmailDigestNotification;
 use hmac::{Hmac, Mac};
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
@@ -86,7 +87,10 @@ pub async fn main() -> anyhow::Result<()> {
         .get_maybe_secret_value(config.environment, config.url_signing_hmac.clone())
         .await?;
 
-    let connection_gateway_url = ConnectionGatewayUrl::new()?.to_string();
+    let connection_gateway = ConnectionGatewayClient::new(
+        config.internal_api_key.as_ref().to_string(),
+        ConnectionGatewayUrl::new()?.to_string(),
+    );
 
     let hmac_key = Hmac::<Sha256>::new_from_slice(unsubscribe_hmac_secret.as_ref().as_bytes())
         .expect("HMAC accepts any key size");
@@ -180,19 +184,13 @@ pub async fn main() -> anyhow::Result<()> {
     );
     let reader_realtime_adapter = FanoutNotificationRealtimePublisher::new(
         WebSocketGatewayAdapter {
-            gateway: ConnectionGatewayClient::new(
-                config.internal_api_key.as_ref().to_string(),
-                connection_gateway_url.clone(),
-            ),
+            gateway: connection_gateway.clone(),
         },
         KafkaNotificationRealtimePublisher::new(realtime_event_broker.clone()),
     );
     let notification_events_realtime_adapter = FanoutNotificationRealtimePublisher::new(
         WebSocketGatewayAdapter {
-            gateway: ConnectionGatewayClient::new(
-                config.internal_api_key.as_ref().to_string(),
-                connection_gateway_url.clone(),
-            ),
+            gateway: connection_gateway.clone(),
         },
         KafkaNotificationRealtimePublisher::new(realtime_event_broker.clone()),
     );
@@ -226,10 +224,7 @@ pub async fn main() -> anyhow::Result<()> {
 
     let realtime_adapter = FanoutRealtimeSender::new(
         WebSocketGatewayAdapter {
-            gateway: ConnectionGatewayClient::new(
-                config.internal_api_key.as_ref().to_string(),
-                connection_gateway_url,
-            ),
+            gateway: connection_gateway,
         },
         KafkaRealtimeSender::new(realtime_event_broker),
     );

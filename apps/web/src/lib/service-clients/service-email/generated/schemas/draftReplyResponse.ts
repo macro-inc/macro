@@ -6,6 +6,7 @@
  */
 import type { DraftReplyResponseDraftId } from './draftReplyResponseDraftId';
 import type { DraftReplyResponseReason } from './draftReplyResponseReason';
+import type { DraftReplyResponseText } from './draftReplyResponseText';
 import type { DraftReplyResult } from './draftReplyResult';
 
 /**
@@ -19,4 +20,6 @@ request is still writing it. */
   outcome: DraftReplyResult;
   /** Why nothing was written ahead of time. */
   reason?: DraftReplyResponseReason;
+  /** Replacement body for an inline rewrite; absent for older servers. */
+  text?: DraftReplyResponseText;
 }
