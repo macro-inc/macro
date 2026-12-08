@@ -10,6 +10,7 @@ Notification models, ports and use-case policy: preferences, mute/snooze, fan-ou
 - `channel_settings`: A user's per-channel choice of which channel notifications they receive.
 - `item_preferences`: User-owned notification mute and snooze preferences.
 - `models`: Domain models for the notification service.
+- `opt_out`: A user's account-wide opt-outs: muting every notification, and unsubscribing their own email address from notification email.
 - `ports`: Port definitions (interfaces) for the notification service.
 - `retention`: Bounded, internal maintenance of notification history.
 - `section_settings`: A user's own notification settings for Chat sidebar sections, and how they combine with a channel's own settin…

@@ -423,6 +423,9 @@ pub async fn main() -> anyhow::Result<()> {
                 ::notification_outbound::agent_session_settings::PgAgentSessionNotificationSettingsRepository(db.clone()),
                 agent_session_access,
             ),
+            opt_out: ::notification_core::opt_out::OptOutService::new(
+                ::notification_outbound::opt_out::PgOptOutRepository(db.clone()),
+            ),
             internal_api_key: config.internal_api_key.clone(),
             db,
             sns_client: Arc::new(sns_client),

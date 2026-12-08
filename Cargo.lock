@@ -19868,7 +19868,6 @@ dependencies = [
  "model_error_response",
  "model_notifications",
  "notification_core",
- "notification_db_client",
  "notification_inbound",
  "notification_inbox_core",
  "notification_outbound",
