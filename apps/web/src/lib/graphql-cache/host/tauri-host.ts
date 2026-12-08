@@ -64,7 +64,12 @@ import type {
   SyncRunOutcome,
   SyncStartArgs,
 } from '../sync-protocol';
-import { emitNativeSchemaInit, type NativeSchemaInit } from '../telemetry-otel';
+import {
+  emitNativeSchemaInit,
+  emitNativeStorageResetRequired,
+  type NativeSchemaInit,
+  type NativeStorageResetRequired,
+} from '../telemetry-otel';
 import { CacheWriteSupersededError, isNativeWriteSuperseded } from './errors';
 import type {
   AffectedOperationsListener,
@@ -90,6 +95,8 @@ const CACHE_CHANGED_EVENT = 'graphql-cache://cache-changed';
 const CACHE_HYDRATED_EVENT = 'graphql-cache://cache-hydrated';
 /** Keep in sync with `MUTATION_SETTLED_EVENT` in graphql_cache_plugin. */
 const MUTATION_SETTLED_EVENT = 'graphql-cache://mutation-settled';
+/** Keep in sync with `STORAGE_RESET_REQUIRED_EVENT` in graphql_cache_plugin. */
+const STORAGE_RESET_REQUIRED_EVENT = 'graphql-cache://storage-reset-required';
 const AUTHORITY_CHANGED_EVENT = 'graphql-cache://authority-changed';
 
 /** Payload of the ops-affected event (graphql_cache_plugin `OpsAffectedEvent`). */
@@ -337,11 +344,16 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     return withLiveRowShape(result, live?.row);
   };
 
-  // Revisions are monotonic for the native engine's lifetime. This also gates
-  // repeated no-op hydrations on older binaries without revisionAdvanced.
+  // Revisions are monotonic within a native engine epoch, and restart from 0
+  // when a physical reset replaces storage. This also gates repeated no-op
+  // hydrations on older binaries without revisionAdvanced.
   let latestObservedRevision = 0n;
-  function observeRevision(revision: CacheRevision): boolean {
+  function observeRevision(revision: CacheRevision, reset = false): boolean {
     const next = BigInt(revision);
+    if (reset) {
+      latestObservedRevision = next;
+      return true;
+    }
     if (next <= latestObservedRevision) return false;
     latestObservedRevision = next;
     return true;
@@ -550,12 +562,37 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
       return undefined;
     });
 
+  const resetRequiredEpochs = new Set<number>();
+  async function listenForStorageReset(): Promise<UnlistenFn | undefined> {
+    try {
+      return await listen<NativeStorageResetRequired>(
+        STORAGE_RESET_REQUIRED_EVENT,
+        (event) => {
+          const epoch = event.payload?.epoch;
+          if (
+            typeof epoch !== 'number' ||
+            !Number.isSafeInteger(epoch) ||
+            resetRequiredEpochs.has(epoch)
+          ) {
+            return;
+          }
+          resetRequiredEpochs.add(epoch);
+          emitNativeStorageResetRequired(event.payload);
+        }
+      );
+    } catch (error) {
+      console.warn('graphql cache storage-reset listener failed', error);
+      return undefined;
+    }
+  }
+  const unlistenStorageReset = listenForStorageReset();
+
   const unlistenCacheChanges: Promise<UnlistenFn | undefined> =
     listen<CacheChangedPayload>(CACHE_CHANGED_EVENT, (event) => {
       pendingReads.clear();
       flushAffected();
       const revision = parseCacheRevision(event.payload.revision);
-      observeRevision(revision);
+      observeRevision(revision, event.payload.reset === true);
       if (event.payload.reset) {
         authorityObserver.reset();
         liveQueries.clear();
@@ -1441,6 +1478,7 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
         unlistenCacheChanges,
         unlistenHydration,
         unlistenSettlements,
+        unlistenStorageReset,
         unlistenAuthority,
       ]) {
         // UnlistenFn returns the unlisten IPC promise despite its void type.

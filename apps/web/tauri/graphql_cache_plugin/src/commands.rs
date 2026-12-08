@@ -13,13 +13,15 @@ use crate::engine::{
     AffectedOperationsResultWire, CalendarRangeResultWire, ClaimedMutationWire,
     CommitOptimisticWriteResultWire, DeferOptimisticWriteResultWire, EngineHandle,
     EnqueueOptimisticMutationResultWire, EntityFilterRequest, EntityFilterResult,
-    MutationUpsertKindWire, ReadResultWire, RecordSelectionResultWire,
-    RollbackOptimisticWriteResultWire, WriteRegistration, WriteRequest, WriteResultWire,
+    MutationUpsertKindWire, PhysicalResetOutcome, PhysicalResetRecovery, ReadResultWire,
+    RecordSelectionResultWire, RollbackOptimisticWriteResultWire, WriteRegistration, WriteRequest,
+    WriteResultWire, reset_telemetry_fields,
 };
 use crate::sync::SyncRunOutcome;
 use crate::{
-    CacheState, InitializedCache, emit_cache_changed, emit_cache_changed_with_hints,
-    emit_mutation_settled, emit_ops_affected, emit_sync_publication,
+    CacheState, InitializedCache, StorageResetRequiredEvent, emit_cache_changed,
+    emit_cache_changed_with_hints, emit_mutation_settled, emit_ops_affected,
+    emit_storage_reset_required, emit_sync_publication,
 };
 use cache_core::calendar::{CalendarCommit, CalendarRangeRequest};
 use cache_core::entity_resolver::EntityResolver;
@@ -37,7 +39,7 @@ use cache_core::{
 };
 use cache_turso::{SchemaAdoption, TursoFileDatabase, TursoStorage, TursoStorageError, Unrecorded};
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, Runtime, State};
 
@@ -165,14 +167,17 @@ pub async fn graphql_cache_init_with_schema<R: Runtime>(
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let (storage, adoption, report) = open_cache(&dir, &scope, &incoming)?;
             let events = app.clone();
-            let handle = EngineHandle::with_schema(storage, hot_capacity, adoption.schema)
-                .with_authority_listener(scope.clone(), move |authority| {
-                    crate::emit_cache_event(
-                        &events,
-                        "graphql-cache://authority-changed",
-                        authority,
-                    );
-                });
+            let recovery =
+                build_physical_reset_recovery(app.clone(), dir.clone(), scope.clone(), &state.sync);
+            let handle = EngineHandle::with_schema_and_recovery(
+                storage,
+                hot_capacity,
+                adoption.schema,
+                Some(recovery),
+            )
+            .with_authority_listener(scope.clone(), move |authority| {
+                crate::emit_cache_event(&events, "graphql-cache://authority-changed", authority);
+            });
             *guard = Some(InitializedCache {
                 scope,
                 handle: handle.clone(),
@@ -182,6 +187,64 @@ pub async fn graphql_cache_init_with_schema<R: Runtime>(
     };
     handle.install_schema(&incoming).await?;
     Ok(report)
+}
+
+pub(crate) fn build_physical_reset_recovery<R: Runtime>(
+    app: AppHandle<R>,
+    dir: PathBuf,
+    scope: String,
+    sync: &crate::sync::SyncRuns,
+) -> PhysicalResetRecovery {
+    let recovery_dir = dir;
+    let recovery_scope = scope.clone();
+    let cancel_sync = sync.canceller();
+    let reset_events = app;
+    PhysicalResetRecovery {
+        authority_scope: Some(scope),
+        reopen: Box::new(move |schema| {
+            cancel_sync();
+            let database = TursoFileDatabase::new(recovery_dir.join("cache.turso"))
+                .map_err(|e| e.to_string())?;
+            database.physical_reset().map_err(|e| e.to_string())?;
+            let (storage, adoption, _report) = open_cache(&recovery_dir, &recovery_scope, schema)?;
+            Ok((storage, adoption.schema))
+        }),
+        on_reset: Box::new(move |outcome: PhysicalResetOutcome| {
+            let (reset_reason, open_outcome) = reset_telemetry_fields(outcome.reason);
+            if outcome.recovered {
+                tracing::warn!(
+                    graphql_cache.epoch = outcome.epoch,
+                    graphql_cache.physical_reset_reason = ?outcome.reason,
+                    "graphql cache physically replaced latched storage and reopened"
+                );
+            } else {
+                tracing::error!(
+                    graphql_cache.epoch = outcome.epoch,
+                    graphql_cache.physical_reset_reason = ?outcome.reason,
+                    "graphql cache physical reset did not recover latched storage"
+                );
+            }
+            emit_storage_reset_required(
+                &reset_events,
+                StorageResetRequiredEvent {
+                    epoch: outcome.epoch,
+                    reset_reason,
+                    open_outcome,
+                },
+            );
+            if outcome.recovered {
+                emit_ops_affected(&reset_events, &outcome.affected_ops, None, None);
+                emit_cache_changed(&reset_events, &outcome.revision, true, None);
+                if let Some(authority) = outcome.authority {
+                    crate::emit_cache_event(
+                        &reset_events,
+                        "graphql-cache://authority-changed",
+                        authority,
+                    );
+                }
+            }
+        }),
+    }
 }
 
 /// What opening the cache did to its records, for the webview: it records
@@ -403,7 +466,7 @@ fn adopt_schema(
 pub async fn graphql_cache_current_revision(
     state: State<'_, CacheState>,
 ) -> Result<String, String> {
-    Ok(engine_handle(&state)?.current_revision().await.to_string())
+    Ok(engine_handle(&state)?.current_revision().await?.to_string())
 }
 
 /// Returns the durable cache generation, initializing it when absent.

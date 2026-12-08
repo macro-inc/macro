@@ -12,9 +12,15 @@ impl EngineHandle {
         #[cfg(idle_checkpoint)]
         {
             let state = self.inner.lock().await;
+            #[cfg(recoverable_engine)]
+            let engine = match state.engine() {
+                Ok(engine) => engine,
+                Err(error) => return Some(Err(error)),
+            };
+            #[cfg(not(recoverable_engine))]
+            let engine = &state.engine;
             Some(
-                state
-                    .engine
+                engine
                     .storage()
                     .checkpoint_if_due()
                     .map(|checkpoint| (checkpoint.ran, checkpoint.backfilled_frames))
@@ -34,6 +40,12 @@ impl EngineHandle {
         #[cfg(attachment_batches)]
         {
             let state = self.inner.lock().await;
+            #[cfg(recoverable_engine)]
+            let storage = match state.engine() {
+                Ok(engine) => engine.storage(),
+                Err(error) => return Some(Err(error)),
+            };
+            #[cfg(not(recoverable_engine))]
             let storage = state.engine.storage();
             if !storage.attachment_facts_pending() {
                 return Some(Ok(None));
@@ -91,6 +103,9 @@ impl EngineHandle {
         request: crate::exec::HydrateRequest<'_>,
     ) -> Result<FuzzStagedHydrate, String> {
         let mut state = self.fuzz_snapshot_hydration().await?;
+        #[cfg(recoverable_engine)]
+        let engine = state.engine_mut()?;
+        #[cfg(not(recoverable_engine))]
         let engine = &mut state.engine;
         // The position before anything is read: a write between here and the
         // commit moves it, whatever the stage read.
@@ -162,6 +177,12 @@ impl EngineHandle {
             Ok(state) => state,
             Err(error) => return Some(Err(error)),
         };
+        #[cfg(recoverable_engine)]
+        let super::EngineParts { engine, ops, .. } = match state.parts_mut() {
+            Ok(parts) => parts,
+            Err(error) => return Some(Err(error)),
+        };
+        #[cfg(not(recoverable_engine))]
         let super::EngineState { engine, ops, .. } = &mut *state;
         // A stage that storage moved past since (or that read no position)
         // proves nothing about the hydrate at its turn, failed or not.
@@ -223,6 +244,9 @@ impl EngineHandle {
         request: super::WriteRequest,
     ) -> Result<FuzzStagedWrite, String> {
         let mut state = self.snapshot_write().await?;
+        #[cfg(recoverable_engine)]
+        let super::EngineParts { engine, ops, .. } = state.parts_mut()?;
+        #[cfg(not(recoverable_engine))]
         let super::EngineState { engine, ops, .. } = &mut *state;
         let wal = engine.storage().wal_position().ok();
         let super::WriteRequest {
@@ -308,6 +332,17 @@ impl EngineHandle {
             Ok(state) => state,
             Err(error) => return Some(Err(error)),
         };
+        #[cfg(recoverable_engine)]
+        let super::EngineParts {
+            engine,
+            ops,
+            commits,
+            ..
+        } = match state.parts_mut() {
+            Ok(parts) => parts,
+            Err(error) => return Some(Err(error)),
+        };
+        #[cfg(not(recoverable_engine))]
         let super::EngineState {
             engine,
             ops,

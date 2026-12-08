@@ -154,6 +154,112 @@ describe('createTauriCacheHost', () => {
     host.dispose();
   });
 
+  it('records graphql_cache.storage_reset_required once per native epoch', async () => {
+    const realAnonymousSpan = Telemetry.anonymousSpan.bind(Telemetry);
+    const recorded: Array<Record<string, unknown>> = [];
+    const ends = vi.fn();
+    const anonymousSpan = vi
+      .spyOn(Telemetry, 'anonymousSpan')
+      .mockImplementation((name: string) => {
+        const span = realAnonymousSpan(name);
+        const attrs: Record<string, unknown> = {};
+        recorded.push(attrs);
+        vi.spyOn(span, 'setAttr').mockImplementation((key, value) => {
+          attrs[key] = value;
+        });
+        vi.spyOn(span, 'end').mockImplementation(() => {
+          ends();
+        });
+        return span;
+      });
+    const host = createTauriCacheHost({ scope: 'scope-1' });
+    await host.readQuery({ query: '{ x }' });
+    const notifyReset = eventCallbacks.get(
+      'graphql-cache://storage-reset-required'
+    )!;
+    notifyReset({
+      payload: {
+        epoch: 1,
+        resetReason: 'storage-reset-required',
+        openOutcome: 'reset-storage-uncertain',
+      },
+    });
+    // Duplicate notification for the same epoch is ignored.
+    notifyReset({
+      payload: {
+        epoch: 1,
+        resetReason: 'storage-reset-required',
+        openOutcome: 'reset-storage-uncertain',
+      },
+    });
+    // A subsequent epoch records its own reset event.
+    notifyReset({
+      payload: {
+        epoch: 2,
+        resetReason: 'integrity-failure',
+        openOutcome: 'reset-corrupt',
+      },
+    });
+    expect(anonymousSpan).toHaveBeenCalledTimes(2);
+    expect(anonymousSpan).toHaveBeenNthCalledWith(
+      1,
+      'graphql_cache.storage_reset_required'
+    );
+    expect(recorded).toEqual([
+      {
+        'cache.backend': 'turso-native',
+        'cache.operation_category': 'storage',
+        'cache.outcome': 'error',
+        'cache.error_code': 'storage-reset',
+        'cache.reset_reason': 'storage-reset-required',
+        'cache.open_outcome': 'reset-storage-uncertain',
+      },
+      {
+        'cache.backend': 'turso-native',
+        'cache.operation_category': 'storage',
+        'cache.outcome': 'error',
+        'cache.error_code': 'integrity',
+        'cache.reset_reason': 'integrity-failure',
+        'cache.open_outcome': 'reset-corrupt',
+      },
+    ]);
+    expect(ends).toHaveBeenCalledTimes(2);
+    host.dispose();
+  });
+
+  it('resets latest observed revision when cache-changed signals a physical reset', async () => {
+    invokeMock.mockImplementation(async (command: string) =>
+      command === 'graphql_cache_hydrate'
+        ? {
+            kind: 'void',
+            revision: '1',
+            revisionAdvanced: true,
+            searchChangedBuckets: [],
+            unchangedViews: [],
+          }
+        : null
+    );
+    const host = createTauriCacheHost({ scope: 'scope-1' });
+    const generationChanges: Array<{ storage: string; queue: string }> = [];
+    host.onCacheGenerationChanged((change) => generationChanges.push(change));
+    await host.readQuery({ query: '{ x }' });
+    const notifyChanged = eventCallbacks.get('graphql-cache://cache-changed')!;
+    notifyChanged({ payload: { revision: '50' } });
+    notifyChanged({ payload: { revision: '0', reset: true } });
+
+    expect(generationChanges).toEqual([{ storage: 'reset', queue: 'reset' }]);
+    await host.hydrateQuery({
+      generation: TEST_AUTHORITY_GENERATION,
+      query: '{ user { id } }',
+      data: { user: { id: 'u-1' } },
+    });
+    expect(emitMock).toHaveBeenCalledWith(
+      'graphql-cache://cache-hydrated',
+      expect.objectContaining({ revision: '1' })
+    );
+    host.dispose();
+  });
+
   it('starts a record deletion in the context it was called in', async () => {
     const host = createTauriCacheHost({ scope: 'scope-1' });
     await host.readQuery({ query: '{ x }' });

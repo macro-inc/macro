@@ -291,6 +291,21 @@ impl SyncRuns {
         }
     }
 
+    /// Returns a canceller closure that stops any active run without capturing
+    /// `CacheState` or `EngineHandle`.
+    pub(crate) fn canceller(&self) -> impl Fn() + Send + Sync + 'static {
+        let active = Arc::clone(&self.active);
+        move || {
+            if let Some(active) = active
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone()
+            {
+                active.cancel.cancel();
+            }
+        }
+    }
+
     fn active(&self) -> Option<ActiveRun> {
         self.active
             .lock()
@@ -467,6 +482,10 @@ impl<P: Fn(SyncPublication)> Coalesced<P> {
             self.last = Some(Instant::now());
         }
     }
+
+    fn discard(&mut self) {
+        self.pending = None;
+    }
 }
 
 impl<P: Fn(SyncPublication)> Drop for Coalesced<P> {
@@ -642,8 +661,11 @@ impl Stream<'_> {
                     Err(SyncApplyFailure {
                         failure,
                         publication,
+                        discard_pending,
                     }) => {
-                        if let Some(publication) = publication {
+                        if discard_pending {
+                            publish.discard();
+                        } else if let Some(publication) = publication {
                             publish.push(publication);
                         }
                         return Err(failure);
