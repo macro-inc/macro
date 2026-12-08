@@ -91,25 +91,34 @@ function hasMetaPixel() {
   return document.head.innerHTML.includes('connect.facebook.net');
 }
 
-describe('Meta pixel platform support', () => {
+function hasGoogleTags() {
+  return document.head.innerHTML.includes('googletagmanager.com');
+}
+
+describe('Native platform analytics', () => {
   it.each(['ios', 'android', 'desktop'] as const)(
-    'does not load or call Meta on %s, while keeping other analytics working',
+    'does not load or call Meta or Google tags on %s, while keeping PostHog working',
     async (platform) => {
       mocks.platform = platform;
-      // Native builds never install fbq. A missed guard would also prevent
-      // the subsequent PostHog identify/pageview in the shared try blocks.
+      // Native builds never install fbq or gtag. A missed guard would also
+      // prevent the subsequent PostHog identify/pageview in the shared try
+      // blocks.
       vi.stubGlobal('fbq', undefined);
+      vi.stubGlobal('gtag', undefined);
       const error = vi.spyOn(console, 'error').mockImplementation(() => {});
       const { analytics } = await import('./analytics');
 
       analytics.initializeProviders();
       expect(hasMetaPixel()).toBe(false);
+      expect(hasGoogleTags()).toBe(false);
       expect(document.head.querySelector('noscript')).toBeNull();
 
       analytics.trackMeta('Lead');
       analytics.track('test_event', {}, ['meta-pixel', 'ga', 'posthog']);
+      analytics.trackGoogleConversion('signup', { transaction_id: 'u' });
       analytics.identify('test-user', {});
       analytics.pageView('Inbox');
+      analytics.reset();
 
       expect(mocks.identify).toHaveBeenCalledWith('test-user', {});
       expect(mocks.capture).toHaveBeenCalledWith(
@@ -121,15 +130,26 @@ describe('Meta pixel platform support', () => {
         '$pageview',
         expect.objectContaining({ $title: 'Inbox' })
       );
-      expect(mocks.gtag).toHaveBeenCalledWith(
-        'event',
-        'page_view',
-        expect.objectContaining({ page_title: 'Inbox' })
-      );
+      expect(mocks.reset).toHaveBeenCalled();
       expect(error).not.toHaveBeenCalled();
     }
   );
 
+  it('loads Google tags and sends page views on web', async () => {
+    const { analytics } = await import('./analytics');
+
+    expect(hasGoogleTags()).toBe(true);
+    analytics.pageView('Inbox');
+
+    expect(mocks.gtag).toHaveBeenCalledWith(
+      'event',
+      'page_view',
+      expect.objectContaining({ page_title: 'Inbox' })
+    );
+  });
+});
+
+describe('Meta pixel on web', () => {
   it.each([false, true])(
     'keeps Meta initialization and tracking on web (touch: %s)',
     async (touch) => {
