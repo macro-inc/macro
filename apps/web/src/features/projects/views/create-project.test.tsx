@@ -214,21 +214,24 @@ function setup(
     </ProjectsProvider>
   );
   let panel: HTMLDivElement | undefined;
+  const host = () => (
+    <Show when={popover} fallback={content()}>
+      <Dialog
+        open
+        contentRef={(element) => {
+          panel = element;
+        }}
+        onOpenAutoFocus={(event) => focusPopoverInput(event, panel ?? null)}
+      >
+        <Dialog.Title>New project</Dialog.Title>
+        {content()}
+      </Dialog>
+    </Show>
+  );
   const view = render(() => (
-    <Layer depth={dates.openerDepth}>
-      <Show when={popover} fallback={content()}>
-        <Dialog
-          open
-          contentRef={(element) => {
-            panel = element;
-          }}
-          onOpenAutoFocus={(event) => focusPopoverInput(event, panel ?? null)}
-        >
-          <Dialog.Title>New project</Dialog.Title>
-          {content()}
-        </Dialog>
-      </Show>
-    </Layer>
+    <Show when={dates.openerDepth} fallback={host()}>
+      {(depth) => <Layer depth={depth()}>{host()}</Layer>}
+    </Show>
   ));
   return { ...view, service, onSubmit, onClose, onContinueInSplit };
 }
