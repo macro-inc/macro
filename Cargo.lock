@@ -10344,13 +10344,11 @@ dependencies = [
  "kafka_util",
  "lexical_client",
  "macro_aws_config",
- "macro_entrypoint",
  "macro_env",
  "macro_env_var",
  "macro_event_broker_core",
  "macro_event_broker_inbound",
  "rdkafka",
- "rootcause",
  "serde_json",
  "service_urls",
  "sqlx",
@@ -10359,6 +10357,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "urlencoding",
  "workspace-hack",
 ]
 
