@@ -529,3 +529,298 @@ fn a_success_without_items_acknowledges_nothing() {
         );
     }
 }
+
+#[tokio::test]
+async fn stale_chunk_cleanup_routes_without_refresh_and_preserves_current_nodes() {
+    let (url, server) = serve_once("200 OK", r#"{"deleted":0,"failures":[]}"#);
+    let client = crate::OpensearchClient::new(url, "".into(), "".into()).unwrap();
+    client
+        .delete_stale_document_chunks("document-1", &["kept"], Some("fixture"))
+        .await
+        .unwrap();
+    let (line, body) = server.join().unwrap();
+    assert!(
+        line.starts_with("POST /fixture/_delete_by_query?"),
+        "{line}"
+    );
+    assert!(line.contains("routing=document-1"), "{line}");
+    assert!(!line.contains("refresh=true"), "{line}");
+    let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(
+        body["query"]["bool"]["filter"][0]["term"]["entity_id"],
+        "document-1"
+    );
+    assert_eq!(
+        body["query"]["bool"]["must_not"][0]["ids"]["values"],
+        serde_json::json!(["document-1", "document-1:kept"])
+    );
+}
+
+#[tokio::test]
+async fn full_document_and_owner_deletes_still_force_refresh() {
+    for owner in [false, true] {
+        let (url, server) = serve_once("200 OK", r#"{"deleted":2,"failures":[]}"#);
+        let client = crate::OpensearchClient::new(url, "".into(), "".into()).unwrap();
+        if owner {
+            crate::delete::document::delete_document_by_owner_id(&client.inner, "owner-fixture")
+                .await
+                .unwrap();
+        } else {
+            client.delete_document("document-1", None).await.unwrap();
+        }
+        let (line, _) = server.join().unwrap();
+        assert!(line.contains("refresh=true"), "{line}");
+        assert!(!line.contains("routing="), "{line}");
+    }
+}
+
+#[tokio::test]
+async fn stale_cleanup_failures_are_body_free_and_keep_refusal_classification() {
+    for (status, body, refusal) in [
+        (
+            "502 Bad Gateway",
+            "<html>fixture-private-content</html>",
+            None,
+        ),
+        (
+            "429 Too Many Requests",
+            "fixture-private-content",
+            Some(WriteRefusal::TooManyRequests),
+        ),
+        (
+            "403 Forbidden",
+            r#"{"error":{"type":"cluster_block_exception","reason":"fixture-private-content"}}"#,
+            Some(WriteRefusal::ClusterBlock),
+        ),
+        (
+            "200 OK",
+            r#"{"deleted":0,"failures":[{"status":429,"cause":{"reason":"fixture-private-content"}}]}"#,
+            Some(WriteRefusal::TooManyRequests),
+        ),
+        (
+            "200 OK",
+            r#"{"deleted":0,"timed_out":true,"description":"fixture-private-content"}"#,
+            None,
+        ),
+        ("200 OK", r#"{"deleted":"fixture-private-content"}"#, None),
+        ("200 OK", "fixture-private-content", None),
+    ] {
+        let (url, server) = serve_once(status, body);
+        let client = crate::OpensearchClient::new(url, "".into(), "".into()).unwrap();
+        let error = client
+            .delete_stale_document_chunks("document-1", &[], None)
+            .await
+            .unwrap_err();
+        server.join().unwrap();
+        assert_eq!(error.refusal(), refusal, "{status}");
+        assert!(
+            !error.to_string().contains("fixture-private-content"),
+            "{error}"
+        );
+        if status.starts_with("502") {
+            assert!(!matches!(
+                error,
+                OpensearchClientError::DeserializationFailed { .. }
+            ));
+            assert!(error.to_string().contains("502"), "{error}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn stale_cleanup_trace_has_correlated_bounded_response_counters() {
+    use opentelemetry::trace::TracerProvider as _;
+    use tracing::Instrument as _;
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    let exporter = opentelemetry_sdk::trace::InMemorySpanExporter::default();
+    let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    let _guard = tracing::subscriber::set_default(
+        tracing_subscriber::registry()
+            .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("cleanup-test"))),
+    );
+    // Register the callsites before rebuilding interest: another parallel
+    // test may have first visited them without a tracing subscriber.
+    let (url, server) = serve_once("200 OK", r#"{"deleted":0}"#);
+    let client = crate::OpensearchClient::new(url, "".into(), "".into()).unwrap();
+    client
+        .delete_stale_document_chunks("document-1", &[], None)
+        .instrument(tracing::info_span!("cleanup_fixture"))
+        .await
+        .unwrap();
+    server.join().unwrap();
+    tracing::callsite::rebuild_interest_cache();
+    for body in [
+        r#"{"took":23,"total":4,"deleted":3,"batches":2,"version_conflicts":1,"timed_out":false,"retries":{"search":5,"bulk":6},"throttled_millis":7,"failures":[],"description":"fixture-private-content"}"#,
+        r#"{"deleted":0,"failures":[]}"#,
+    ] {
+        exporter.reset();
+        let (url, server) = serve_once("200 OK", body);
+        let client = crate::OpensearchClient::new(url, "".into(), "".into()).unwrap();
+        client
+            .delete_stale_document_chunks("document-1", &[], None)
+            .instrument(tracing::info_span!("cleanup_fixture"))
+            .await
+            .unwrap();
+        server.join().unwrap();
+        let spans = exporter.get_finished_spans().unwrap();
+        let find = |name| {
+            spans
+                .iter()
+                .find(|span| span.name == name)
+                .unwrap_or_else(|| panic!("missing {name}: {spans:?}"))
+        };
+        let root = find("cleanup_fixture");
+        let public = find("delete_stale_document_chunks");
+        let cleanup = find("delete_document_chunks_except");
+        assert_eq!(public.parent_span_id, root.span_context.span_id());
+        assert_eq!(cleanup.parent_span_id, public.span_context.span_id());
+        assert_eq!(
+            cleanup.span_context.trace_id(),
+            root.span_context.trace_id()
+        );
+        let attr = |key: &str| {
+            cleanup
+                .attributes
+                .iter()
+                .find(|a| a.key.as_str() == key)
+                .map(|a| a.value.to_string())
+        };
+        assert_eq!(attr("status").as_deref(), Some("200"));
+        assert_eq!(attr("outcome").as_deref(), Some("success"));
+        assert_eq!(attr("routing").as_deref(), Some("document_id"));
+        assert_eq!(attr("refresh").as_deref(), Some("false"));
+        assert!(attr("elapsed_ms").unwrap().parse::<f64>().unwrap() >= 0.0);
+        if body.contains("took") {
+            for (key, value) in [
+                ("took", "23"),
+                ("total", "4"),
+                ("deleted", "3"),
+                ("batches", "2"),
+                ("version_conflicts", "1"),
+                ("timed_out", "false"),
+                ("retries.search", "5"),
+                ("retries.bulk", "6"),
+                ("throttled_millis", "7"),
+            ] {
+                assert_eq!(attr(key).as_deref(), Some(value), "{key}");
+            }
+        } else {
+            assert_eq!(attr("deleted").as_deref(), Some("0"));
+            assert_eq!(
+                attr("took"),
+                None,
+                "missing counters are not invented zeros"
+            );
+            assert_eq!(attr("retries.bulk"), None);
+        }
+        assert!(!format!("{spans:?}").contains("fixture-private-content"));
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated local OpenSearch via DOCUMENT_CLEANUP_TEST_URL"]
+async fn stale_cleanup_multishard_preserves_parents_and_waits_for_scheduled_refresh() {
+    use crate::test_support::{count, delete_index, refresh};
+    let url = std::env::var("DOCUMENT_CLEANUP_TEST_URL").expect("local fixture URL");
+    assert!(
+        url.starts_with("http://127.0.0.1:"),
+        "fixture must be local"
+    );
+    let client = crate::OpensearchClient::new(url, "".into(), "".into()).unwrap();
+    let index = format!("cleanup-fixture-{}", uuid::Uuid::now_v7());
+    client.ensure_index_exists(&index, serde_json::json!({
+        "settings": {"number_of_shards": 3, "number_of_replicas": 0, "refresh_interval": "-1"},
+        "mappings": {"properties": {
+            "entity_id": {"type": "keyword"},
+            "document_relation": {"type": "join", "relations": {"document": "chunk"}, "eager_global_ordinals": true}
+        }}
+    })).await.unwrap();
+    let os = &client.inner;
+    let observed: anyhow::Result<_> =
+        async {
+            let mut documents = std::collections::BTreeMap::new();
+            for n in 0..30 {
+                let id = format!("fixture-document-{n}");
+                let response: serde_json::Value = os
+                    .search_shards(opensearch::SearchShardsParts::Index(&[&index]))
+                    .routing(&id)
+                    .send()
+                    .await?
+                    .error_for_status_code()?
+                    .json()
+                    .await?;
+                let shards = response["shards"].as_array().unwrap();
+                anyhow::ensure!(shards.len() == 1, "routing must select one shard");
+                let shard = shards[0][0]["shard"].as_u64().unwrap();
+                documents.entry(shard).or_insert(id);
+                if documents.len() == 3 {
+                    break;
+                }
+            }
+            anyhow::ensure!(documents.len() == 3, "fixture must cover every shard");
+            let documents: Vec<_> = documents.into_values().collect();
+            for id in &documents {
+                client
+                    .bulk_upsert_documents(&[args(id, "kept"), args(id, "obsolete")], Some(&index))
+                    .await?;
+            }
+            refresh(os, &index).await?;
+            let initial = count(os, &index, serde_json::json!({"match_all": {}})).await?;
+            // No-op: neither chunk is stale. Then delete only the obsolete chunk
+            // on each shard, with the other documents sharing the same index.
+            for id in &documents {
+                client
+                    .delete_stale_document_chunks(id, &["kept", "obsolete"], Some(&index))
+                    .await?;
+            }
+            let after_noop = count(os, &index, serde_json::json!({"match_all": {}})).await?;
+            for id in &documents {
+                client
+                    .delete_stale_document_chunks(id, &["kept"], Some(&index))
+                    .await?;
+            }
+            let before_refresh = count(os, &index, serde_json::json!({"match_all": {}})).await?;
+            refresh(os, &index).await?;
+            let mut survivors = Vec::new();
+            for id in &documents {
+                survivors
+                    .push(count(os, &index, serde_json::json!({"term": {"entity_id": id}})).await?);
+            }
+            let obsolete = count(os, &index, serde_json::json!({"ids": {
+            "values": documents.iter().map(|id| format!("{id}:obsolete")).collect::<Vec<_>>()
+        }})).await?;
+            // An unrefreshed chunk escapes one cleanup, then a later reindex can
+            // remove it after the scheduled refresh has exposed it.
+            let id = &documents[0];
+            client
+                .bulk_upsert_documents(&[args(id, "ephemeral")], Some(&index))
+                .await?;
+            client
+                .delete_stale_document_chunks(id, &["kept"], Some(&index))
+                .await?;
+            refresh(os, &index).await?;
+            let rapid_edit =
+                count(os, &index, serde_json::json!({"term": {"entity_id": id}})).await?;
+            client
+                .delete_stale_document_chunks(id, &["kept"], Some(&index))
+                .await?;
+            refresh(os, &index).await?;
+            let later_edit =
+                count(os, &index, serde_json::json!({"term": {"entity_id": id}})).await?;
+            Ok((
+                initial,
+                after_noop,
+                before_refresh,
+                survivors,
+                obsolete,
+                rapid_edit,
+                later_edit,
+            ))
+        }
+        .await;
+    delete_index(os, &index).await;
+    assert_eq!(observed.unwrap(), (9, 9, 9, vec![2, 2, 2], 0, 3, 2));
+}

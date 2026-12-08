@@ -32,6 +32,9 @@ indexing fence, rollout, backfills): read it before changing this.
   `docx-live-export`) is indexed from its paragraphs, `node_id`
   `block:<id>` (`DocxNodeId`); without one, from its converted PDF by page.
   The web reads both through `decodeDocxSearchNode`; change them together.
+- Document reindexes await routed stale-chunk cleanup without forcing a
+  refresh. Search visibility follows the index refresh interval; chunks added
+  and removed within that interval can survive until a later reindex.
 - Index channel messages and agent prompts through
   `with_pastes_as_content`, or `<m-paste>` text is lost.
 - Every `emails` write goes through `EmailIndexService` with an `external_gte`
