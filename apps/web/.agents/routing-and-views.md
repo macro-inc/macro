@@ -89,6 +89,8 @@ collection views; spacing tokens in its
 - `ViewShell.Root` (`aside`, `main`, `asidePreferenceKey`) → `ViewShell.Aside`
   (navigation, usually `ViewSidebar`) and `ViewShell.Main` → `ViewShell.TopBar`,
   `ViewShell.Header`, `ViewShell.Content`, optional `ViewShell.Detail`.
+- `ViewShell.Content` is a block box: give it `class="flex flex-col"` when its
+  children are `min-h-0 flex-1` scrollers, or they grow instead of scrolling.
 - `ListHeader` is a list's top bar: title, then islands that scroll in the
   remaining width; `ListHeaderSearch` for its search.
 - `ViewShell.Header` holds collection controls under the top bar and reserves
