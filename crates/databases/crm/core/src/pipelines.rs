@@ -1654,12 +1654,18 @@ where
             .map(|table| (table.table, table))
             .collect();
         let mut entries = Vec::with_capacity(references.len());
+        let activity_request = Arc::new(activity::CompanyActivityRequest::new(
+            &self.repo,
+            viewer.as_ref(),
+            None,
+        ));
         for (pipeline, grant, group) in groups {
             let Some(mut table) = tables.remove(&pipeline.table_id) else {
                 continue;
             };
             activity::decorate_columns(pipeline, &mut table.columns);
-            let projection = activity::CompanyActivity::new(&self.repo, pipeline, viewer.as_ref());
+            let projection =
+                activity::CompanyActivity::for_pipeline(activity_request.clone(), pipeline);
             let column_ids: Vec<_> = table
                 .columns
                 .iter()

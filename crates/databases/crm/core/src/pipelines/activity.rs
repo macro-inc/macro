@@ -100,12 +100,12 @@ struct ProjectionBudget {
 }
 
 impl ProjectionBudget {
-    fn new(pipeline: Uuid, duration: Duration) -> Self {
+    fn new(pipeline: Option<Uuid>, duration: Duration) -> Self {
         let start = Instant::now();
         Self {
             start,
             deadline: start + duration,
-            span: tracing::info_span!("crm.pipeline.activity_projection", pipeline_id = %pipeline,
+            span: tracing::info_span!("crm.pipeline.activity_projection", pipeline_id = ?pipeline,
                 batches = tracing::field::Empty, companies_projected = tracing::field::Empty,
                 elapsed_ms = tracing::field::Empty, budget_exceeded = tracing::field::Empty),
             batches: AtomicU64::new(0),
@@ -159,24 +159,44 @@ impl Drop for ProjectionBudget {
     }
 }
 
-pub(super) struct CompanyActivity<'a, R> {
+/// Shared by every pipeline represented in one record's Pipelines card.
+pub(super) struct CompanyActivityRequest<'a, R> {
     repo: &'a R,
-    pipeline: &'a Pipeline,
     viewer: &'a str,
     budget: ProjectionBudget,
     // Cache denied and missing records too; repeated deals never repeat lookups.
     values: Mutex<HashMap<Uuid, Option<DateTime<Utc>>>>,
 }
 
-impl<'a, R> CompanyActivity<'a, R> {
-    pub fn new(repo: &'a R, pipeline: &'a Pipeline, viewer: &'a str) -> Self {
+impl<'a, R> CompanyActivityRequest<'a, R> {
+    pub fn new(repo: &'a R, viewer: &'a str, pipeline: Option<Uuid>) -> Self {
         Self {
             repo,
-            pipeline,
             viewer,
-            budget: ProjectionBudget::new(pipeline.id, Duration::from_secs(15)),
+            budget: ProjectionBudget::new(pipeline, Duration::from_secs(15)),
             values: Mutex::new(HashMap::new()),
         }
+    }
+}
+
+pub(super) struct CompanyActivity<'a, R> {
+    request: Arc<CompanyActivityRequest<'a, R>>,
+    pipeline: &'a Pipeline,
+}
+
+impl<'a, R> CompanyActivity<'a, R> {
+    pub fn new(repo: &'a R, pipeline: &'a Pipeline, viewer: &'a str) -> Self {
+        Self::for_pipeline(
+            Arc::new(CompanyActivityRequest::new(repo, viewer, Some(pipeline.id))),
+            pipeline,
+        )
+    }
+
+    pub fn for_pipeline(
+        request: Arc<CompanyActivityRequest<'a, R>>,
+        pipeline: &'a Pipeline,
+    ) -> Self {
+        Self { request, pipeline }
     }
 }
 
@@ -209,9 +229,9 @@ impl<R: PipelineRepo> StorageRowProjection for CompanyActivity<'_, R> {
             )
             .collect();
         let records: std::collections::BTreeSet<_> = referenced.iter().flatten().copied().collect();
-        self.budget.check()?;
+        self.request.budget.check()?;
         let pending: Vec<_> = {
-            let cached = self.values.lock().await;
+            let cached = self.request.values.lock().await;
             records
                 .into_iter()
                 .filter(|id| !cached.contains_key(id))
@@ -219,23 +239,25 @@ impl<R: PipelineRepo> StorageRowProjection for CompanyActivity<'_, R> {
         };
         for batch in pending.chunks(super::super::previews::MAX_PREVIEW_IDS) {
             let found = self
+                .request
                 .budget
                 .run(batch.len(), async {
-                    self.repo
-                        .company_activity(self.viewer, batch)
+                    self.request
+                        .repo
+                        .company_activity(self.request.viewer, batch)
                         .await
                         .map_err(|error| {
                             DatabaseError::Repo(rootcause::Report::new(error).into_dynamic())
                         })
                 })
                 .await?;
-            let mut cached = self.values.lock().await;
+            let mut cached = self.request.values.lock().await;
             for id in batch {
                 cached.insert(*id, found.get(id).copied());
             }
         }
-        self.budget.check()?;
-        let activity = self.values.lock().await;
+        self.request.budget.check()?;
+        let activity = self.request.values.lock().await;
         for (row, reference) in rows.iter_mut().zip(referenced) {
             row.cells.remove(&column);
             if let Some(at) = reference

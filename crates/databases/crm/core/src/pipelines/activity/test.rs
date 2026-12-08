@@ -2,7 +2,7 @@ use super::*;
 
 #[tokio::test]
 async fn one_deadline_cancels_an_inflight_lookup_and_refuses_later_batches() {
-    let budget = ProjectionBudget::new(Uuid::nil(), Duration::from_millis(100));
+    let budget = ProjectionBudget::new(Some(Uuid::nil()), Duration::from_millis(100));
     let result = budget
         .run(100, std::future::pending::<Result<(), DatabaseError>>())
         .await;
