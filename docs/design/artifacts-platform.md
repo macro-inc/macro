@@ -1,8 +1,10 @@
 # Artifacts platform
 
 **Status:** Product concept agreed. The [data model](#data-model) is agreed
-in outline, the [UI](#ui) is proposed and not agreed, and nothing here is
-implemented. An earlier static artifact stack is open and unmerged
+in outline and the [UI](#ui) is a proposal. The credentials phase implements
+the artifact scopes, `Artifact` attribution and the internal issuer.
+The remaining [phases](#phasing) are planned. An earlier static artifact
+stack is open and unmerged
 ([#9748](https://github.com/macro-inc/macro/pull/9748),
 [#9749](https://github.com/macro-inc/macro/pull/9749),
 [#9777](https://github.com/macro-inc/macro/pull/9777) and
@@ -80,7 +82,7 @@ person using it.
 
 | Exists today | State | What it gives this design |
 | --- | --- | --- |
-| Canvas inline artifact (`packages/graphics`, `features/block-canvas`) | Shipped, ungated | One HTML node inside one canvas. No network, no data, not shareable on its own. |
+| Canvas inline artifact (`packages/graphics`, `apps/web/src/features/block-canvas`) | Shipped, ungated | One HTML node inside one canvas. No network, no data, not shareable on its own. |
 | Standalone artifact (`crates/artifacts` in the open stack) | Proof of concept, not reused | A `Document` with file type `artifact`, immutable versions, scenes, a separate content origin per artifact, `macro.artifacts` in the SDK, `PublishArtifact` in macrod. Static: `connect-src 'self'`, no credential, no data bridge. |
 | Scoped credentials (`crates/platform/telemetry/agent_correlation`) | Shipped | A signed credential held to a scope: reads only (`dry_run`), or anything but what reaches someone else (`no_send`). Every service that accepts the credential refuses requests outside it, and tests hold both lists to the SDK's catalog. |
 | Live questions (`DatabaseQueryNode`, `SavedQuery`) | Shipped | A saved `SELECT`, immutable and held on the server, shown in a document as a scalar, table or chart. |
@@ -293,6 +295,16 @@ write and send marks. See [One credential](#one-credential).
 | Change rows | "Can use" on the artifact | "Can use", and the viewer's own access to that data |
 | Change structure | "Can edit" on the artifact | Not through an artifact |
 | Decided by | The artifact's sharing | The sharing of each thing the page touches |
+
+The [runtime PR (#12879)](https://github.com/macro-inc/macro/pull/12879)
+must enforce the structure rule server-side before it can merge with
+database writes enabled. Check the viewer's access to the signed source
+artifact and whether the target is that artifact's own database. Permit
+structure changes only for Can edit or Owner on that artifact's own
+database. Cover each structure-changing entry point with regression
+tests for Can use on the artifact's own database and for an external
+database even when the viewer can edit it directly. `artifact_use` is
+shared by Can use, Can edit and Owner.
 
 - **Its own database** follows the artifact. Whoever can view the artifact
   reads it, whoever can use it changes its rows, and whoever can edit it
@@ -619,10 +631,11 @@ query by id on the server: the browser fetches the SQL and runs it with the
 viewer's access. And the SQL service reads every database its caller can
 open, with the named database only winning unqualified table names.
 
-So `crates/databases_sql` gains one method: run a saved query by id, as a
-given person, with a catalog built from that query's database alone and
-with access capped at View (`ViewOnlyAccess` exists for this). That is a
-database feature, usable outside artifacts.
+The database SQL service gains a method to run a saved query by id as a
+given person. Build the catalog from every database covered by the live
+approval, so the query can join approved databases. Cap access at View
+(`ViewOnlyAccess` exists for this). That is a database feature, usable
+outside artifacts.
 
 The result is the same for every viewer, so it is stored in
 `artifact_shared_results` and refreshed on a schedule, on demand, or when
@@ -937,7 +950,9 @@ Each step is useful by itself and ships behind the artifacts feature flag.
    navigating away.
 3. **The runtime.** The SDK built for a browser with a transport to the
    frame, the frame's bridge, viewer consent, and artifacts nested in
-   documents with props. Delivers custom views and living documents.
+   documents with props. Delivers custom views and living documents. Pages
+   read no viewer data until the frame's network policy also stops
+   WebRTC (see [Open questions](#open-questions)).
 4. **Its own database.** The `artifacts` table, derived access, row changes
    at "Can use", and a channel post granting "Can use". Delivers internal
    tools.

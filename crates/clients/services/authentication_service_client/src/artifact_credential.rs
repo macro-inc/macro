@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use agent_attribution::scope::ArtifactScope;
 use shared_types::authentication::artifact_credential::{
-    ArtifactCredentialRequest, ArtifactCredentialResponse,
+    ArtifactCredentialRequest, ArtifactCredentialResponse, MAX_LIFETIME, MIN_LIFETIME,
 };
 
 use crate::AuthServiceClient;
@@ -16,7 +16,8 @@ impl AuthServiceClient {
     ///
     /// The caller decides `scope` from the person's level on the artifact,
     /// after checking it; this signs whatever it is asked. 404 when there is
-    /// no such user.
+    /// no such user. Returns [`AuthServiceClientError::InvalidRequest`] for
+    /// a lifetime outside the allowed range or an issuer HTTP 400.
     #[tracing::instrument(
         name = "artifact.credential.request",
         skip_all,
@@ -34,6 +35,12 @@ impl AuthServiceClient {
         scope: ArtifactScope,
         lifetime: Duration,
     ) -> Result<ArtifactCredentialResponse, AuthServiceClientError> {
+        if !(MIN_LIFETIME..=MAX_LIFETIME).contains(&lifetime) {
+            return Err(AuthServiceClientError::InvalidRequest {
+                details: "an artifact credential lives from 1 to 15 minutes".to_owned(),
+            });
+        }
+
         let mut trace = reqwest::header::HeaderMap::new();
         macro_tower_layers::inject_trace_headers(&mut trace);
         let res = self
@@ -61,6 +68,9 @@ impl AuthServiceClient {
                 })
             }
             reqwest::StatusCode::NOT_FOUND => Err(AuthServiceClientError::NotFound),
+            reqwest::StatusCode::BAD_REQUEST => Err(AuthServiceClientError::InvalidRequest {
+                details: res.text().await.unwrap_or_default(),
+            }),
             reqwest::StatusCode::UNAUTHORIZED => Err(AuthServiceClientError::Unauthorized),
             reqwest::StatusCode::FORBIDDEN => Err(AuthServiceClientError::Forbidden),
             status => {

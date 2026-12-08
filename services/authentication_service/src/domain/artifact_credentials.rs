@@ -12,21 +12,14 @@
 use std::{future::Future, time::Duration};
 
 use agent_attribution::scope::ArtifactScope;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, DurationRound, Utc};
 use macro_auth::macro_api_token::{EncodeMacroApiTokenArgs, encode_macro_api_token};
 use macro_user_id::user_id::MacroUserIdStr;
+use shared_types::authentication::artifact_credential::{MAX_LIFETIME, MIN_LIFETIME};
 use uuid::Uuid;
 
 #[cfg(test)]
 mod test;
-
-/// The shortest credential issued: the frame renews it, so shorter only adds
-/// requests.
-pub const MIN_LIFETIME: Duration = Duration::from_secs(60);
-
-/// The longest credential issued, so one that leaks from the frame is stale
-/// soon, and a person removed from the artifact loses it soon.
-pub const MAX_LIFETIME: Duration = Duration::from_secs(15 * 60);
 
 /// One person's credential for one artifact.
 #[derive(Debug, Clone)]
@@ -126,14 +119,21 @@ impl<S: TokenSubjects> ArtifactCredentialIssuer<S> {
             .map_err(ArtifactCredentialError::Internal)?
             .ok_or(ArtifactCredentialError::UnknownUser)?;
 
-        // Taken before signing, so it is never later than the token's expiry.
-        let expires_at = Utc::now()
-            + chrono::Duration::from_std(request.lifetime).map_err(|error| {
-                ArtifactCredentialError::Internal(rootcause::report!(error).into_dynamic())
-            })?;
-        let expiry_seconds = usize::try_from(request.lifetime.as_secs()).map_err(|error| {
+        let lifetime_seconds = request.lifetime.as_secs();
+        let expiry_seconds = usize::try_from(lifetime_seconds).map_err(|error| {
             ArtifactCredentialError::Internal(rootcause::report!(error).into_dynamic())
         })?;
+        let lifetime = chrono::TimeDelta::from_std(Duration::from_secs(lifetime_seconds)).map_err(
+            |error| ArtifactCredentialError::Internal(rootcause::report!(error).into_dynamic()),
+        )?;
+        // Whole seconds read before signing, as the encoder counts `exp`, so
+        // it is never later than the token's expiry.
+        let expires_at = Utc::now()
+            .duration_trunc(chrono::TimeDelta::seconds(1))
+            .map_err(|error| {
+                ArtifactCredentialError::Internal(rootcause::report!(error).into_dynamic())
+            })?
+            + lifetime;
         let token = encode_macro_api_token(EncodeMacroApiTokenArgs {
             fusionauth_id: subject.fusion_user_id,
             macro_user_id: subject.macro_user_id,

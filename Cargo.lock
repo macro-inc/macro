@@ -4030,8 +4030,10 @@ dependencies = [
  "serde",
  "shared_types",
  "thiserror 2.0.18",
+ "tokio",
  "tracing",
  "uuid",
+ "wiremock",
  "workspace-hack",
 ]
 

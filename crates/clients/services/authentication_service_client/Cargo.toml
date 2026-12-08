@@ -17,3 +17,7 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 model_error_response = { workspace = true, features = ["anyhow"] }
+
+[dev-dependencies]
+tokio = { workspace = true }
+wiremock = { workspace = true }

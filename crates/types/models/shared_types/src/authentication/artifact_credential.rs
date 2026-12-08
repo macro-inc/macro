@@ -1,6 +1,14 @@
 //! The internal request that issues an artifact page's credential.
 
+use std::time::Duration;
+
 use agent_attribution::scope::ArtifactScope;
+
+/// The shortest credential lifetime. The frame renews the credential as needed.
+pub const MIN_LIFETIME: Duration = Duration::from_secs(60);
+
+/// The longest credential lifetime, limiting exposure after a leak or access removal.
+pub const MAX_LIFETIME: Duration = Duration::from_secs(15 * 60);
 
 /// Asks the authentication service for a credential for one person using
 /// one artifact. The caller has already checked the person's level on the
@@ -13,7 +21,7 @@ pub struct ArtifactCredentialRequest {
     pub artifact_id: uuid::Uuid,
     /// The scope the person's level on the artifact gives.
     pub scope: ArtifactScope,
-    /// How long the credential lives, within the bounds the service sets.
+    /// How long the credential lives, from [`MIN_LIFETIME`] to [`MAX_LIFETIME`].
     pub lifetime_seconds: u64,
 }
 
