@@ -45,6 +45,10 @@ struct ListingQuery<'a> {
     limit: i64,
     /// Keeps only pull requests whose typed columns match this jsonpath.
     github_pull_request_jsonpath: Option<&'a str>,
+    /// Keeps only pull requests whose search text matches this `ILIKE` pattern, through the
+    /// trigram index. Only the general scan reads it; exact hydration gets the search in
+    /// `github_pull_request_jsonpath`.
+    search_pattern: Option<&'a str>,
     /// Smallest sort value first, with the cursor paging toward larger values.
     ascending: bool,
     /// Exact hydration preserves source-scoped IDs instead of deduplicating by GitHub key.
@@ -284,6 +288,69 @@ fn github_pull_request_literal_jsonpath(literal: &GithubPullRequestLiteral) -> S
     }
 }
 
+/// Lift the filter's one search on its AND spine into an `ILIKE` pattern for the trigram
+/// index, returning the rest of the filter. A filter with no search, several, or one under OR or
+/// NOT keeps every search in its jsonpath.
+fn lift_search(
+    filter: Expr<GithubPullRequestLiteral>,
+) -> (Option<String>, Option<Expr<GithubPullRequestLiteral>>) {
+    fn conjuncts(
+        expr: Expr<GithubPullRequestLiteral>,
+        into: &mut Vec<Expr<GithubPullRequestLiteral>>,
+    ) {
+        match expr {
+            Expr::And(left, right) => {
+                conjuncts(*left, into);
+                conjuncts(*right, into);
+            }
+            other => into.push(other),
+        }
+    }
+    fn searches_on_spine(expr: &Expr<GithubPullRequestLiteral>) -> usize {
+        match expr {
+            Expr::And(left, right) => searches_on_spine(left) + searches_on_spine(right),
+            Expr::Literal(GithubPullRequestLiteral::Search(_)) => 1,
+            _ => 0,
+        }
+    }
+    if searches_on_spine(&filter) != 1 {
+        return (None, Some(filter));
+    }
+    let mut parts = Vec::new();
+    conjuncts(filter, &mut parts);
+    let mut text = None;
+    let rest = parts
+        .into_iter()
+        .filter_map(|part| match part {
+            Expr::Literal(GithubPullRequestLiteral::Search(search)) => {
+                text = Some(search);
+                None
+            }
+            other => Some(other),
+        })
+        .reduce(Expr::and);
+    (text.as_deref().map(ilike_contains_pattern), rest)
+}
+
+/// An `ILIKE` pattern matching text that contains `text` literally: `%`, `_` and the escape
+/// character mean themselves. Postgres text cannot hold NUL, so NUL is dropped.
+fn ilike_contains_pattern(text: &str) -> String {
+    let mut pattern = String::with_capacity(text.len() + 2);
+    pattern.push('%');
+    for character in text.chars() {
+        match character {
+            '\0' => {}
+            '%' | '_' | '\\' => {
+                pattern.push('\\');
+                pattern.push(character);
+            }
+            other => pattern.push(other),
+        }
+    }
+    pattern.push('%');
+    pattern
+}
+
 fn jsonpath_string(value: &str) -> String {
     serde_json::to_string(value).expect("serializing a string literal to JSON should not fail")
 }
@@ -316,17 +383,29 @@ impl PgGithubPullRequestRepo {
             cursor_value,
             limit,
             github_pull_request_jsonpath,
+            search_pattern,
             ascending,
-            entity_ids,
+            entity_ids: _,
         } = query;
         let sort_method = sort_method.to_string();
 
         let mut tx = self.pool.begin().await?;
-        // Every page reads all of the caller's pull request records, so its cost grows with
-        // the tenant; the read replica's pool sets no timeout of its own.
+        // A page whose filters match few records still walks its sources' records until it
+        // fills, up to all of them; the read replica's pool sets no timeout of its own.
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut *tx)
             .await?;
+        // A custom plan folds the sort, direction, cursor and search parameters into the
+        // predicates the scope indexes and the trigram index match; a generic plan cannot.
+        sqlx::query!("SET LOCAL plan_cache_mode = force_custom_plan")
+            .execute(&mut *tx)
+            .await?;
+        // Each source's records are walked in page order through
+        // `idx_foreign_entity_github_scope_updated` or `idx_foreign_entity_github_scope_created`,
+        // stopping at the page size. A record is kept only when no record of the same pull
+        // request in a requested source ranks ahead of it (sort value, then record update time,
+        // then id), so every source yields only the records a whole-set dedupe would keep, and
+        // the first page-size of each source's walk is enough.
         let entities = sqlx::query_as!(
             ForeignEntity,
             r#"
@@ -334,104 +413,157 @@ impl PgGithubPullRequestRepo {
                 SELECT DISTINCT stored_for_id, stored_for_auth_entity
                 FROM UNNEST($1::text[], $2::text[])
                     AS source_rows(stored_for_id, stored_for_auth_entity)
-            ),
-            deduped AS (
-                SELECT DISTINCT ON (fe.foreign_entity_source, fe.foreign_entity_id,
-                    CASE WHEN $13::uuid[] IS NOT NULL THEN fe.id END)
-                    fe.id,
-                    fe.foreign_entity_id,
-                    fe.foreign_entity_source,
-                    fe.metadata,
-                    fe.stored_for_id,
-                    fe.stored_for_auth_entity,
-                    fe.created_at,
-                    COALESCE(gpr.github_updated_at, fe.updated_at) AS updated_at,
-                    CASE $3::text
-                        WHEN 'created_at' THEN fe.created_at
-                        ELSE COALESCE(gpr.github_updated_at, fe.updated_at)
-                    END AS sort_at
-                FROM foreign_entity fe
-                LEFT JOIN github_pull_request gpr ON gpr.github_key = fe.foreign_entity_id
-                WHERE fe.foreign_entity_source = $10::text
-                  AND ($13::uuid[] IS NULL OR fe.id = ANY($13))
-                  AND EXISTS (
-                    SELECT 1
-                    FROM source_ids s
-                    WHERE s.stored_for_id = fe.stored_for_id
-                      AND s.stored_for_auth_entity = fe.stored_for_auth_entity
-                )
-                  AND (
-                    $4::text IS NULL
-                    OR jsonb_path_match(
-                        jsonb_build_object(
-                            'id', fe.id::text,
-                            'foreignEntityId', fe.foreign_entity_id,
-                            'foreignEntitySource', fe.foreign_entity_source
-                        ),
-                        ($4::text)::jsonpath
-                    )
-                  )
-                  AND (
-                    $11::text IS NULL
-                    OR (gpr.github_key IS NOT NULL AND jsonb_path_match(
-                        jsonb_build_object(
-                            'repositoryId', gpr.repository_id,
-                            'authorId', gpr.author_github_user_id,
-                            'status', gpr.status,
-                            'draft', gpr.draft,
-                            'requestedReviewers', to_jsonb(gpr.requested_reviewer_github_user_ids),
-                            'participants', to_jsonb(gpr.participant_github_user_ids),
-                            'assignees', jsonb_path_query_array(gpr.assignees, '$[*].githubUserId'),
-                            'labels', jsonb_path_query_array(gpr.labels, '$[*].name'),
-                            'reviewers', jsonb_path_query_array(gpr.reviews, '$[*].reviewerGithubUserId'),
-                            'reviewDecision', gpr.review_decision,
-                            'reviewCount', jsonb_array_length(gpr.reviews),
-                            'title', gpr.title,
-                            'repository', gpr.owner || '/' || gpr.repo,
-                            'number', gpr.number::text,
-                            'authorLogin', gpr.author_login
-                        ),
-                        ($11::text)::jsonpath
-                    ))
-                  )
-                  AND (
-                    $8::int[] IS NULL
-                    OR ($9::text IS NOT NULL AND (
-                        SELECT COALESCE(bit_or(CASE un.state
-                            WHEN 'unseen' THEN 1 WHEN 'seen' THEN 2 WHEN 'done' THEN 4 END), 0)
-                        FROM user_notification un
-                        WHERE un.user_id = $9::text
-                          AND un.deleted_at IS NULL
-                          AND un.event_item_type = 'foreign_entity'
-                          AND un.event_item_id = fe.id::text
-                    ) = ANY($8::int[]))
-                  )
-                ORDER BY
-                    fe.foreign_entity_source,
-                    fe.foreign_entity_id,
-                    CASE WHEN $13::uuid[] IS NOT NULL THEN fe.id END,
-                    sort_at DESC,
-                    fe.updated_at DESC,
-                    fe.id DESC
             )
             SELECT
-                id as "id!: Uuid",
-                foreign_entity_id as "foreign_entity_id!: String",
-                foreign_entity_source as "foreign_entity_source!: String",
-                metadata as "metadata!: serde_json::Value",
-                stored_for_id as "stored_for_id!: String",
-                stored_for_auth_entity as "stored_for_auth_entity!: String",
-                created_at as "created_at!: DateTime<Utc>",
-                updated_at as "updated_at!: DateTime<Utc>"
-            FROM deduped
-            WHERE $5::timestamptz IS NULL
-               OR ($12::bool AND (sort_at, id) > ($5::timestamptz, $6::uuid))
-               OR (NOT $12::bool AND (sort_at, id) < ($5::timestamptz, $6::uuid))
+                page.id as "id!: Uuid",
+                page.foreign_entity_id as "foreign_entity_id!: String",
+                page.foreign_entity_source as "foreign_entity_source!: String",
+                page.metadata as "metadata!: serde_json::Value",
+                page.stored_for_id as "stored_for_id!: String",
+                page.stored_for_auth_entity as "stored_for_auth_entity!: String",
+                page.created_at as "created_at!: DateTime<Utc>",
+                page.updated_at as "updated_at!: DateTime<Utc>"
+            FROM source_ids s
+            CROSS JOIN LATERAL (
+                SELECT candidate.*
+                FROM (
+                    SELECT
+                        fe.id,
+                        fe.foreign_entity_id,
+                        fe.foreign_entity_source,
+                        fe.metadata,
+                        fe.stored_for_id,
+                        fe.stored_for_auth_entity,
+                        fe.created_at,
+                        fe.updated_at,
+                        CASE $3::text
+                            WHEN 'created_at' THEN fe.created_at
+                            ELSE fe.updated_at
+                        END AS sort_at
+                    FROM foreign_entity fe
+                    LEFT JOIN github_pull_request gpr ON gpr.github_key = fe.foreign_entity_id
+                    WHERE fe.foreign_entity_source = 'github_pull_request'
+                      AND fe.stored_for_id = s.stored_for_id
+                      AND fe.stored_for_auth_entity = s.stored_for_auth_entity
+                      AND (
+                        $4::text IS NULL
+                        OR jsonb_path_match(
+                            jsonb_build_object(
+                                'id', fe.id::text,
+                                'foreignEntityId', fe.foreign_entity_id,
+                                'foreignEntitySource', fe.foreign_entity_source
+                            ),
+                            ($4::text)::jsonpath
+                        )
+                      )
+                      AND (
+                        $10::text IS NULL
+                        OR (gpr.github_key IS NOT NULL AND jsonb_path_match(
+                            jsonb_build_object(
+                                'repositoryId', gpr.repository_id,
+                                'authorId', gpr.author_github_user_id,
+                                'status', gpr.status,
+                                'draft', gpr.draft,
+                                'requestedReviewers', to_jsonb(gpr.requested_reviewer_github_user_ids),
+                                'participants', to_jsonb(gpr.participant_github_user_ids),
+                                'assignees', jsonb_path_query_array(gpr.assignees, '$[*].githubUserId'),
+                                'labels', jsonb_path_query_array(gpr.labels, '$[*].name'),
+                                'reviewers', jsonb_path_query_array(gpr.reviews, '$[*].reviewerGithubUserId'),
+                                'reviewDecision', gpr.review_decision,
+                                'reviewCount', jsonb_array_length(gpr.reviews),
+                                'title', gpr.title,
+                                'repository', gpr.owner || '/' || gpr.repo,
+                                'number', gpr.number::text,
+                                'authorLogin', gpr.author_login
+                            ),
+                            ($10::text)::jsonpath
+                        ))
+                      )
+                      -- Spelled as in idx_github_pull_request_search_trgm, or it cannot serve.
+                      AND (
+                        $12::text IS NULL
+                        OR (COALESCE(gpr.title, '') || E'\n' || gpr.owner || '/' || gpr.repo
+                            || E'\n' || gpr.number::text || E'\n' || COALESCE(gpr.author_login, ''))
+                            ILIKE $12::text
+                      )
+                      AND (
+                        $8::int[] IS NULL
+                        OR ($9::text IS NOT NULL AND (
+                            SELECT COALESCE(bit_or(CASE un.state
+                                WHEN 'unseen' THEN 1 WHEN 'seen' THEN 2 WHEN 'done' THEN 4 END), 0)
+                            FROM user_notification un
+                            WHERE un.user_id = $9::text
+                              AND un.deleted_at IS NULL
+                              AND un.event_item_type = 'foreign_entity'
+                              AND un.event_item_id = fe.id::text
+                        ) = ANY($8::int[]))
+                      )
+                      -- The typed-row filters hold for every record of the pull request alike;
+                      -- the record filters are checked on the competing record itself.
+                      AND NOT EXISTS (
+                        SELECT 1
+                        FROM foreign_entity better
+                        JOIN source_ids bs
+                          ON bs.stored_for_id = better.stored_for_id
+                         AND bs.stored_for_auth_entity = better.stored_for_auth_entity
+                        WHERE better.foreign_entity_id = fe.foreign_entity_id
+                          AND better.foreign_entity_source = 'github_pull_request'
+                          AND better.id <> fe.id
+                          AND (
+                            CASE $3::text
+                                WHEN 'created_at' THEN better.created_at
+                                ELSE better.updated_at
+                            END,
+                            better.updated_at,
+                            better.id
+                          ) > (
+                            CASE $3::text
+                                WHEN 'created_at' THEN fe.created_at
+                                ELSE fe.updated_at
+                            END,
+                            fe.updated_at,
+                            fe.id
+                          )
+                          AND (
+                            $4::text IS NULL
+                            OR jsonb_path_match(
+                                jsonb_build_object(
+                                    'id', better.id::text,
+                                    'foreignEntityId', better.foreign_entity_id,
+                                    'foreignEntitySource', better.foreign_entity_source
+                                ),
+                                ($4::text)::jsonpath
+                            )
+                          )
+                          AND (
+                            $8::int[] IS NULL
+                            OR ($9::text IS NOT NULL AND (
+                                SELECT COALESCE(bit_or(CASE un.state
+                                    WHEN 'unseen' THEN 1 WHEN 'seen' THEN 2 WHEN 'done' THEN 4 END), 0)
+                                FROM user_notification un
+                                WHERE un.user_id = $9::text
+                                  AND un.deleted_at IS NULL
+                                  AND un.event_item_type = 'foreign_entity'
+                                  AND un.event_item_id = better.id::text
+                            ) = ANY($8::int[]))
+                          )
+                      )
+                ) candidate
+                WHERE $5::timestamptz IS NULL
+                   OR ($11::bool AND (candidate.sort_at, candidate.id) > ($5::timestamptz, $6::uuid))
+                   OR (NOT $11::bool AND (candidate.sort_at, candidate.id) < ($5::timestamptz, $6::uuid))
+                ORDER BY
+                    CASE WHEN $11::bool THEN candidate.sort_at END ASC,
+                    CASE WHEN $11::bool THEN candidate.id END ASC,
+                    candidate.sort_at DESC,
+                    candidate.id DESC
+                LIMIT $7
+            ) page
             ORDER BY
-                CASE WHEN $12::bool THEN sort_at END ASC,
-                CASE WHEN $12::bool THEN id END ASC,
-                sort_at DESC,
-                id DESC
+                CASE WHEN $11::bool THEN page.sort_at END ASC,
+                CASE WHEN $11::bool THEN page.id END ASC,
+                page.sort_at DESC,
+                page.id DESC
             LIMIT $7
             "#,
             source_ids,
@@ -443,10 +575,9 @@ impl PgGithubPullRequestRepo {
             limit,
             notification_sets,
             notification_user_id,
-            GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE,
             github_pull_request_jsonpath,
             ascending,
-            entity_ids,
+            search_pattern,
         )
         .fetch_all(&mut *tx)
         .await?;
@@ -471,6 +602,7 @@ impl PgGithubPullRequestRepo {
             cursor_value,
             limit,
             github_pull_request_jsonpath,
+            search_pattern: _,
             ascending,
             entity_ids,
         } = query;
@@ -496,10 +628,10 @@ impl PgGithubPullRequestRepo {
                     fe.stored_for_id,
                     fe.stored_for_auth_entity,
                     fe.created_at,
-                    COALESCE(gpr.github_updated_at, fe.updated_at) AS updated_at,
+                    fe.updated_at,
                     CASE $3::text
                         WHEN 'created_at' THEN fe.created_at
-                        ELSE COALESCE(gpr.github_updated_at, fe.updated_at)
+                        ELSE fe.updated_at
                     END AS sort_at
                 FROM requested_ids requested
                 JOIN LATERAL (
@@ -510,7 +642,7 @@ impl PgGithubPullRequestRepo {
                     OFFSET 0
                 ) fe ON true
                 LEFT JOIN LATERAL (
-                    SELECT github_key, github_updated_at, repository_id, author_github_user_id,
+                    SELECT github_key, repository_id, author_github_user_id,
                            status, draft, requested_reviewer_github_user_ids,
                            participant_github_user_ids, assignees, labels, reviews, review_decision,
                            title, owner, repo, number, author_login
@@ -716,6 +848,12 @@ impl GithubPullRequestListingRepository for PgGithubPullRequestRepo {
 
         let (source_ids, source_auth_entities) = source_id_parts(&source_ids);
         let (cursor_id, cursor_value) = query.vals();
+        // Exact hydration reads few records, so it keeps the search in its jsonpath; the
+        // general scan lifts it into the trigram-indexed predicate.
+        let (search_pattern, github_pull_request_filter) = match github_pull_request_filter {
+            Some(filter) if entity_ids.is_none() => lift_search(filter),
+            filter => (None, filter),
+        };
         let github_pull_request_jsonpath = github_pull_request_filter
             .as_ref()
             .map(github_pull_request_expr_jsonpath);
@@ -736,6 +874,7 @@ impl GithubPullRequestListingRepository for PgGithubPullRequestRepo {
                 cursor_value: cursor_value.copied(),
                 limit: limit as i64,
                 github_pull_request_jsonpath: github_pull_request_jsonpath.as_deref(),
+                search_pattern: search_pattern.as_deref(),
                 ascending: sort_direction == GithubPullRequestSortDirection::Asc,
                 entity_ids: entity_ids.as_deref(),
             })

@@ -407,6 +407,64 @@ async fn list_dedupes_duplicate_source_grants(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn list_dedupes_across_sources_on_every_page(pool: PgPool) {
+    let repo = PgForeignEntityRepo::new(pool.clone());
+    let listing = PgGithubPullRequestRepo::new(pool.clone());
+    let user = "macro|user@example.com";
+    let team_id = Uuid::parse_str("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb").unwrap();
+    let team = team_id.to_string();
+    let now = Utc::now();
+    // (pull request, source, minutes ago): each source's walk interleaves records a newer copy
+    // of the same pull request in the other source outranks.
+    let mut records = Vec::new();
+    for (key, stored_for, auth, minutes) in [
+        ("a", user, "user", 1),
+        ("a", team.as_str(), "team", 6),
+        ("b", user, "user", 7),
+        ("b", team.as_str(), "team", 2),
+        ("c", user, "user", 3),
+        ("c", team.as_str(), "team", 8),
+        ("d", user, "user", 4),
+        ("e", team.as_str(), "team", 5),
+    ] {
+        let record =
+            insert_foreign_entity_for_source(&repo, key, "github_pull_request", stored_for, auth)
+                .await;
+        let at = now - chrono::Duration::minutes(minutes);
+        records.push(set_timestamps(&pool, &repo, &record, at, at).await);
+    }
+    let expected = vec![
+        records[0].id,
+        records[3].id,
+        records[4].id,
+        records[6].id,
+        records[7].id,
+    ];
+
+    for sort_method in [SimpleSortMethod::UpdatedAt, SimpleSortMethod::CreatedAt] {
+        let mut walked = Vec::new();
+        let mut query = list_query(sort_method);
+        loop {
+            let page = listing
+                .list_pull_requests(
+                    None,
+                    vec![SourceId::user(user), SourceId::team(team_id)],
+                    2,
+                    query,
+                    None,
+                    GithubPullRequestSortDirection::Desc,
+                )
+                .await
+                .expect("listing should succeed");
+            let Some(last) = page.last() else { break };
+            query = cursor_query(last, sort_method);
+            walked.extend(ids(&page));
+        }
+        assert_eq!(walked, expected, "{sort_method:?}");
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn list_paginates_by_created_at(pool: PgPool) {
     let repo = PgForeignEntityRepo::new(pool.clone());
     let listing = PgGithubPullRequestRepo::new(pool.clone());
@@ -1217,6 +1275,19 @@ async fn insert_pull_request_row(pool: &PgPool, row: PullRequestRow<'_>) {
     .execute(pool)
     .await
     .expect("pull request row should be inserted");
+    // A webhook stores the records when GitHub changes the pull request, so they share its time.
+    sqlx::query(
+        r#"
+        UPDATE foreign_entity
+        SET updated_at = NOW() - make_interval(mins => $2::int)
+        WHERE foreign_entity_source = 'github_pull_request' AND foreign_entity_id = $1
+        "#,
+    )
+    .bind(row.github_key)
+    .bind(row.github_updated_minutes_ago)
+    .execute(pool)
+    .await
+    .expect("record update times should be set");
 }
 
 fn owned(ids: &[&str]) -> Vec<String> {
@@ -1399,6 +1470,25 @@ async fn list_pull_request_filters_match_the_typed_columns(pool: PgPool) {
         vec![merged.id]
     );
     assert!(list_filtered(&listing, search("s.eed")).await.is_empty());
+    assert!(
+        list_filtered(&listing, search("reviews_search"))
+            .await
+            .is_empty()
+    );
+    // A search under OR stays in the jsonpath instead of the trigram predicate.
+    assert_eq!(
+        ids(&list_filtered(
+            &listing,
+            filter(Expr::or(
+                Expr::val(GithubPullRequestLiteral::Search("octo".to_owned())),
+                Expr::val(GithubPullRequestLiteral::Status(
+                    GithubPullRequestState::Merged
+                )),
+            ))
+        )
+        .await),
+        vec![open_for_me.id, merged.id]
+    );
     assert_eq!(
         ids(&list_filtered(&listing, search("reviews\0 search")).await),
         vec![open_for_me.id]
@@ -1556,7 +1646,7 @@ async fn list_pull_request_filters_match_assignees_labels_and_reviews(pool: PgPo
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn list_updated_sort_uses_githubs_updated_at_when_known(pool: PgPool) {
+async fn list_updated_sort_uses_the_records_update_time(pool: PgPool) {
     let repo = PgForeignEntityRepo::new(pool.clone());
     let listing = PgGithubPullRequestRepo::new(pool.clone());
     let user = "macro|user@example.com";
@@ -1582,6 +1672,15 @@ async fn list_updated_sort_uses_githubs_updated_at_when_known(pool: PgPool) {
         },
     )
     .await;
+    // A re-sync stores the record again now, with no change on GitHub.
+    let recently_synced = set_timestamps(
+        &pool,
+        &repo,
+        &recently_synced,
+        recently_synced.created_at,
+        Utc::now(),
+    )
+    .await;
     let recently_updated = insert_foreign_entity_for_source(
         &repo,
         "macro/app/pull/2",
@@ -1602,10 +1701,12 @@ async fn list_updated_sort_uses_githubs_updated_at_when_known(pool: PgPool) {
 
     let listed = list_filtered(&listing, None).await;
 
-    assert_eq!(ids(&listed), vec![recently_updated.id, recently_synced.id]);
-    assert!(
-        listed[1].updated_at < recently_synced.updated_at - chrono::Duration::minutes(59),
-        "the pull request reports GitHub's updated time"
+    // The record stored just now sorts first even though GitHub last changed it an hour ago:
+    // the scope index orders records by their own update time.
+    assert_eq!(ids(&listed), vec![recently_synced.id, recently_updated.id]);
+    assert_eq!(
+        listed[0].updated_at, recently_synced.updated_at,
+        "the pull request reports its record's update time"
     );
 }
 
@@ -1773,6 +1874,7 @@ async fn exact_ids_respect_cursor_and_empty_input(pool: PgPool) {
             cursor_value: None,
             limit: 10,
             github_pull_request_jsonpath: None,
+            search_pattern: None,
             ascending: false,
             entity_ids: Some(&[]),
         })
