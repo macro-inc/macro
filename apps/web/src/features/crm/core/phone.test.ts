@@ -372,6 +372,87 @@ describe('parseExistingPhone and reformatPhoneForCountry', () => {
     );
     expect(reformatPhoneForCountry('(415) 555-0199', 'GB')).toBe('4155550199');
   });
+
+  it('preserves trunk-free area codes that begin with the country trunk prefix', () => {
+    const ru843 = ['+', '7', '843', '2345678'].join('');
+    const ru843Spaced = ['+', '7', ' 843 ', '234-56-78'].join('');
+    const ru831 = ['+', '7', '831', '2345678'].join('');
+    const ru846 = ['+', '7', '846', '2345678'].join('');
+
+    expect(parseExistingPhone(ru843, 'US')).toEqual({
+      country: 'RU',
+      national: '843 234 56 78',
+    });
+    expect(toE164PhoneNumber('843 234 56 78', 'RU')).toBe(ru843);
+
+    expect(applyPhoneInput(ru843Spaced, 'US')).toEqual({
+      country: 'RU',
+      value: '843 234 56 78',
+      switchedCountry: true,
+      strippedPrefix: true,
+    });
+
+    expect(applyPhoneInput('8432345678', 'RU')).toEqual({
+      country: 'RU',
+      value: '843 234 56 78',
+      switchedCountry: false,
+      strippedPrefix: false,
+    });
+    expect(parseExistingPhone(ru831, 'US')).toEqual({
+      country: 'RU',
+      national: '831 234 56 78',
+    });
+    expect(parseExistingPhone(ru846, 'US')).toEqual({
+      country: 'RU',
+      national: '846 234 56 78',
+    });
+
+    // Belarus (+375, trunk 8/80) also has national numbers starting with 80.
+    const belarus = ['+', '375', '801', '5550178'].join('');
+    const belarusFormatted = ['801', '555', '0178'].join(' ');
+    expect(parseExistingPhone(belarus, 'US')).toEqual({
+      country: 'BY',
+      national: belarusFormatted,
+    });
+    expect(toE164PhoneNumber(belarusFormatted, 'BY')).toBe(belarus);
+
+    // Explicit national trunk prefix (11 digits under RU) still formats with trunk 8.
+    const ruWithTrunk = ['8', '(843)', '234-56-78'].join(' ');
+    expect(applyPhoneInput('88432345678', 'RU')).toEqual({
+      country: 'RU',
+      value: ruWithTrunk,
+      switchedCountry: false,
+      strippedPrefix: false,
+    });
+    expect(toE164PhoneNumber(ruWithTrunk, 'RU')).toBe(ru843);
+
+    // Controls: normal Russian number (no trunk collision) and US number.
+    const normalRu = ['+', '7', '916', '1234567'].join('');
+    expect(parseExistingPhone(normalRu, 'US')).toEqual({
+      country: 'RU',
+      national: '916 123-45-67',
+    });
+    expect(applyPhoneInput('9161234567', 'RU')).toEqual({
+      country: 'RU',
+      value: '916 123-45-67',
+      switchedCountry: false,
+      strippedPrefix: false,
+    });
+    expect(toE164PhoneNumber('916 123-45-67', 'RU')).toBe(normalRu);
+
+    const usControl = ['+', '1', '415', '5550199'].join('');
+    expect(parseExistingPhone(usControl, 'GB')).toEqual({
+      country: 'US',
+      national: '(415) 555-0199',
+    });
+    expect(applyPhoneInput('14155550199', 'US')).toEqual({
+      country: 'US',
+      value: '1 (415) 555-0199',
+      switchedCountry: false,
+      strippedPrefix: false,
+    });
+    expect(toE164PhoneNumber('1 (415) 555-0199', 'US')).toBe(usControl);
+  });
 });
 
 describe('caretPositionAfterFormat', () => {

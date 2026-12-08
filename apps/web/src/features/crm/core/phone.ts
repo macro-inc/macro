@@ -229,18 +229,38 @@ export function formatLocalPhoneDigits(
 
   const ayt = new AsYouType(country);
   const national = ayt.input(digits);
-  // `AsYouType(country)` strips a bare leading sequence that matches the
-  // country's own calling code (e.g. `4930…` under `DE` formats as `49 30 …`).
-  // Reject that interpretation and group via `+<callingCode><digits>` instead.
-  if (national !== digits && !ayt.getCallingCode()) return national;
-
   const prefix = `+${getCountryCallingCode(country)}`;
+  const strippedCallingCode = Boolean(ayt.getCallingCode());
+
+  // `AsYouType(country)` strips a leading trunk prefix even when `digits` is
+  // already a valid trunk-free national number (for example Russian `843…`
+  // under `+7` or Belarus `801…` under `+375`, where `8` is also the trunk
+  // prefix). Reject that alongside bare calling-code strips (e.g. `4930…`
+  // under `DE`) and group via `+<callingCode><digits>` instead.
+  let strippedTrunkPrefix = false;
+  const aytNational = ayt.getNumber()?.nationalNumber;
+  if (
+    !strippedCallingCode &&
+    aytNational !== undefined &&
+    aytNational !== digits
+  ) {
+    const parsed = parsePhoneNumberFromString(`${prefix}${digits}`, country);
+    strippedTrunkPrefix =
+      parsed !== undefined &&
+      parsed.isValid() &&
+      parsed.nationalNumber === digits;
+  }
+
+  if (national !== digits && !strippedCallingCode && !strippedTrunkPrefix) {
+    return national;
+  }
+
   const international = new AsYouType().input(`${prefix}${digits}`);
   if (international.startsWith(`${prefix} `)) {
     return international.slice(prefix.length + 1);
   }
 
-  return ayt.getCallingCode() ? digits : national;
+  return strippedCallingCode || strippedTrunkPrefix ? digits : national;
 }
 
 /**
