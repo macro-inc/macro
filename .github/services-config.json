@@ -18,6 +18,15 @@
       "stack_path": "infra/stacks/agent-harness-service/**",
       "deploy_binaries": [
         "agent_harness_service"
+      ],
+      "internal_rpc": [
+        {
+          "identity": "agent-harness-service",
+          "doppler_project": "agent-harness-service",
+          "binaries": [
+            "agent_harness_service"
+          ]
+        }
       ]
     },
     "authentication-service": {
@@ -33,6 +42,15 @@
       ],
       "deploy_lambdas": [
         "user_link_cleanup_handler"
+      ],
+      "internal_rpc": [
+        {
+          "identity": "authentication-service",
+          "doppler_project": "authentication-service",
+          "binaries": [
+            "authentication_service"
+          ]
+        }
       ]
     },
     "bulk-upload": {
@@ -62,6 +80,15 @@
       "stack_path": "infra/stacks/calendar-service/**",
       "deploy_binaries": [
         "calendar_service"
+      ],
+      "internal_rpc": [
+        {
+          "identity": "calendar-service",
+          "doppler_project": "calendar-service",
+          "binaries": [
+            "calendar_service"
+          ]
+        }
       ]
     },
     "connection-gateway": {
@@ -140,6 +167,15 @@
         "delete_chat_handler",
         "docx_unzip_handler",
         "document_upload_finalizer_handler"
+      ],
+      "internal_rpc": [
+        {
+          "identity": "document-storage-service",
+          "doppler_project": "cloud-storage-service",
+          "binaries": [
+            "document_storage_service"
+          ]
+        }
       ]
     },
     "document-storage": {
@@ -173,6 +209,17 @@
       "deploy_lambdas": [
         "email_refresh_handler",
         "email_scheduled_handler"
+      ],
+      "internal_rpc": [
+        {
+          "identity": "email-service",
+          "doppler_project": "email-service",
+          "binaries": [
+            "email_service",
+            "pubsub_workers",
+            "email_focus_worker"
+          ]
+        }
       ]
     },
     "notification-service": {

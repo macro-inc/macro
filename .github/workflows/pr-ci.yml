@@ -534,6 +534,7 @@ jobs:
               - '.github/workflows/code_check_transcription.yml'
             infra:
               - 'infra/**'
+              - '.github/services-config.json'
               - 'flake.nix'
               - 'flake.lock'
               - '.github/actions/setup-nix-dev-shell/**'
