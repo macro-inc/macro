@@ -1,5 +1,9 @@
 //! Section 2's rules, one named case per table cell and numbered rule, plus
-//! two properties over random inputs.
+//! properties over random inputs.
+//!
+//! The cases in this file are the rules with `connect-v2` off, unchanged from
+//! before the flag existed (only [`run`] passes the flag); [`connect_v2`]
+//! holds the cases with it on.
 
 use super::*;
 use crate::catalog::Overlays;
@@ -11,6 +15,7 @@ use std::sync::Arc;
 /// Resolving never dials, so the tests need no real session type.
 pub(super) struct NoSession;
 
+mod connect_v2;
 mod properties;
 
 /// A connection the rules may pick but no test dials.
@@ -72,7 +77,7 @@ fn overlays() -> Overlays {
 /// where the source can, an API. Its name says which source it came from.
 fn held(source: SourceKind, key: ConnectorKey) -> SourceConnection<NoSession> {
     let api: Option<Arc<dyn ApiConnection>> = match source {
-        SourceKind::Pipedream => Some(Arc::new(Undialed)),
+        SourceKind::Pipedream | SourceKind::ConnectV2 => Some(Arc::new(Undialed)),
         SourceKind::Native | SourceKind::GithubLink => None,
     };
     SourceConnection {
@@ -108,8 +113,16 @@ fn without_a_grant(connection: SourceConnection<NoSession>) -> SourceConnection<
     }
 }
 
+/// The rules with `connect-v2` off: the connector serves apps, but none of
+/// it is read.
 fn run(connections: Vec<SourceConnection<NoSession>>) -> Resolution<NoSession> {
-    resolve(&user(), &overlays(), connections)
+    resolve(
+        &user(),
+        ConnectV2Flag::Off,
+        &overlays(),
+        &ConnectorSupport::default(),
+        connections,
+    )
 }
 
 /// The name of the connection whose handle is offered for `key`.
@@ -332,7 +345,9 @@ fn rule4_an_overlay_under_the_alias_is_the_app() {
     )]);
     let resolution = resolve(
         &user(),
+        ConnectV2Flag::Off,
         &overlays,
+        &ConnectorSupport::default(),
         vec![held(
             SourceKind::Native,
             server_key("https://mcp.slack.com/mcp"),
@@ -572,7 +587,9 @@ fn clickup_overlaid_counts_only_its_native_sign_in() {
     let overlaid = Overlays::new([(app("clickup"), ServerUrl::parse(CLICKUP_SERVER).unwrap())]);
     let resolution = resolve(
         &user(),
+        ConnectV2Flag::Off,
         &overlaid,
+        &ConnectorSupport::default(),
         vec![
             held(SourceKind::Native, server_key(CLICKUP_SERVER)),
             held(SourceKind::Pipedream, app_key("clickup")),

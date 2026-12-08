@@ -371,6 +371,9 @@ for (const provider of PROVIDERS) {
       await expect(
         page.getByText('Blocked domains', { exact: true })
       ).toHaveCount(1);
+      const addDomain = page.getByLabel('Domain to block for the team');
+      await expect(addDomain).toBeFocused();
+      await expect(addDomain).toBeInViewport();
       const remove = page.getByRole('button', { name: `Remove ${domain}` });
       await expect(remove).toBeVisible();
       await remove.click();
@@ -453,6 +456,9 @@ for (const provider of PROVIDERS) {
         await page.touchscreen.tap(195, 100);
         await expect(details).toHaveCount(0);
         await blocked.tap();
+        const addDomain = page.getByLabel('Domain to block for the team');
+        await expect(addDomain).toBeFocused();
+        await expect(addDomain).toBeInViewport();
         const settings = page.getByRole('dialog', {
           name: 'Settings',
           exact: true,

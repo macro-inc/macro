@@ -36,6 +36,8 @@ steps to add one: [Typed RPC services](../../../../docs/development/rpc.md).
   nobody.
 - Keep `report_certificate_expiry`'s value for the service's life: dropping
   it stops the expiry gauge.
-- Load CA-signed credentials at service startup with
-  `tls::InternalRpcCredentials::load`. Use the `test-support` feature for a
-  scenario's in-memory CA and leaves.
+- Load CA-signed credentials only in service entry points under `services/**`
+  with `tls::InternalRpcCredentials::load` (enforced by ast-grep), inject
+  credentials or clients into library crates under `crates/**`, and declare the
+  binary under `internal_rpc` in `.github/services-config.json`. Use the
+  `test-support` feature for a scenario's in-memory CA and leaves.

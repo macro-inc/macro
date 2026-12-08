@@ -63,6 +63,10 @@ export function databaseOpMessage(
         .with('INVALID_OP', () => error.refusal?.message ?? error.message)
         .with('FORBIDDEN', () => `You can’t change ${subject}.`)
         .with(
+          'CONTENDED',
+          () => `${capitalized(subject)} is busy. Try again in a moment.`
+        )
+        .with(
           'NOT_FOUND',
           'GONE',
           () => `${capitalized(subject)} is no longer available.`
@@ -90,6 +94,22 @@ export function databaseOpMessage(
 
 function capitalized(text: string): string {
   return text.charAt(0).toLocaleUpperCase() + text.slice(1);
+}
+
+/**
+ * Reports view-op failures through one toast slot, replacing an open view
+ * failure toast in place so consecutive failures (such as a busy sort followed
+ * by a busy delete) never show duplicate notices.
+ */
+export function createViewFailureNotifier(
+  show: (message: string, options?: { replace?: number }) => number | undefined
+) {
+  let activeToastId: number | undefined;
+  return (failure: DatabaseOpFailure, subject = 'this view') => {
+    activeToastId = show(databaseOpMessage(failure, subject), {
+      replace: activeToastId,
+    });
+  };
 }
 
 /** Why the table's rows could not be read again. */
@@ -148,6 +168,7 @@ export function databaseWriteMessage(failure: DatabaseWriteFailure): string {
       match(error.code)
         .with('INVALID_OP', () => error.message)
         .with('FORBIDDEN', () => 'You can’t edit this table.')
+        .with('CONTENDED', () => 'This table is busy. Try again in a moment.')
         .with('CONFLICT', () => 'This table changed. Refresh and try again.')
         .with('NOT_FOUND', 'GONE', () => 'This table is no longer available.')
         .with(

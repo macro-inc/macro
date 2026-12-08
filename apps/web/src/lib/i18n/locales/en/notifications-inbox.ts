@@ -31,6 +31,14 @@ export default {
   kindComment: 'Comment',
   kindInvite: 'Invite',
   kindAccess: 'Access',
+  kindTeamMemberJoined: 'New team member',
+  memberJoined: '{{member}} joined',
+  memberJoinedTeam: '{{member}} joined {{team}}',
+  unknownTeamMember: 'A new member',
+  joinedByInvitation: 'Accepted an invitation',
+  joinedByDomain: 'Joined automatically by email domain',
+  joinedByInviteLink: 'Used an invite link',
+  joinedAsTeamAgent: 'Added as a team agent',
   kindAgent: 'Agent',
   kindPing: 'Ping',
   kindTask: 'Task',
@@ -137,6 +145,7 @@ export default {
   categoryPullRequests: 'Pull requests',
   categoryCalendar: 'Calendar',
   categoryAccess: 'Access requests',
+  categoryTeam: 'Team',
   categoryAgents: 'Agents',
 
   // Asking to turn on desktop notifications

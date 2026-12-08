@@ -1,0 +1,16 @@
+id: rust-connect-v2-flag-in-policy
+valid:
+  - |
+    // A comment may name the `connect-v2` rollout.
+    fn f() -> bool { connections.status(&app).is_connected() }
+  - |
+    fn f() -> String { format!("connect-v2-{}", id) }
+  - |
+    const BRANCH: &str = "connect-v20";
+invalid:
+  - |
+    pub const CONNECT_V2_FLAG: &str = "connect-v2";
+  - |
+    async fn on(flags: &Flags, user: &User) -> bool { flags.is_enabled("connect-v2", user).await }
+  - |
+    const FLAG: &str = r#"connect-v2"#;

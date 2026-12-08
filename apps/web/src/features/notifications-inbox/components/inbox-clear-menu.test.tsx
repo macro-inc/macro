@@ -49,6 +49,7 @@ describe('InboxClearMenu', () => {
       'Calendar',
       'Access requests',
       'Agents',
+      'Team',
     ]);
   });
 
