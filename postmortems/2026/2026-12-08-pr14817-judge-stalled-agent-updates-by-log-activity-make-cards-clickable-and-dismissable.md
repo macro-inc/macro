@@ -5,6 +5,8 @@ date: 2026-12-08
 area: "agents"
 crates:
   - "web"
+  - "agent_session_core"
+  - "agent_session_inbound"
 paths:
   - "apps/web/src/features/agent-updates/components/AgentUpdateCard.tsx"
   - "apps/web/src/features/agent-updates/core/agent-update.test.ts"
@@ -17,6 +19,14 @@ paths:
   - "apps/web/src/lib/queries/agent-session/keys.ts"
   - "apps/web/src/lib/queries/agent-session/updates.ts"
   - "apps/web/src/lib/service-clients/service-agent-harness/client.ts"
+  - "apps/web/src/lib/service-clients/service-agent-harness/generated/client.ts"
+  - "apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/index.ts"
+  - "apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/listAgentSessionUpdatesParams.ts"
+  - "apps/web/src/lib/service-clients/service-agent-harness/openapi.json"
+  - "crates/ai/sessions/agent_session/core/src/updates.rs"
+  - "crates/ai/sessions/agent_session/core/src/updates/test.rs"
+  - "crates/ai/sessions/agent_session/inbound/src/axum_router/test/updates.rs"
+  - "crates/ai/sessions/agent_session/inbound/src/axum_router/updates.rs"
   - "postmortems/2026/2026-12-08-pr14817-judge-stalled-agent-updates-by-log-activity-make-cards-clickable-and-dismissable.md"
 severity: user-facing
 source: written
@@ -36,7 +46,7 @@ The web client judged a stall from the session entity's `updatedAt`, which is `a
 
 ## Fix
 
-Stalls now come from `GET /agent-sessions/updates`, which uses the newest log entry, refreshed every two minutes while a running session is listed; a later row change outdates the report. The card header opens the session, a dismiss button hides the update across stacks and reloads (a stall's id carries its last-activity time, so a new stall shows again), and "Chat about this" fills in a complete request.
+Stalls now come from `GET /agent-sessions/updates?kind=stalled`, which uses the newest log entry and folds no log, refreshed every two minutes while a running session is listed; a later row change outdates the report. The card header opens the session, a dismiss button hides the update across stacks and reloads (a stall's id carries its last-activity time, so a new stall shows again), and "Chat about this" fills in a complete request.
 
 ## How it was found
 
