@@ -17,6 +17,7 @@ github_pull_requests_core = { workspace = true, default-features = false, featur
 model_error_response = { workspace = true }
 serde = { workspace = true }
 tracing = { workspace = true }
+upstream_error = { workspace = true, features = ["axum"] }
 utoipa = { workspace = true }
 uuid = { workspace = true }
 entity_access_core = {workspace = true,  default-features = false}

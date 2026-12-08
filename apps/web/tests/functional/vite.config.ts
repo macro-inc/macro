@@ -44,6 +44,7 @@ export default defineConfig(async (environment) => {
       rolldownOptions: {
         input: {
           emailDraftReply: resolve(directory, 'email-draft-reply/index.html'),
+          crmContactEmail: resolve(directory, 'crm-contact-email/index.html'),
           pipelineViewSettings: resolve(
             directory,
             'pipeline-view-settings/index.html'
@@ -55,6 +56,10 @@ export default defineConfig(async (environment) => {
           whatsappLinked: resolve(directory, 'whatsapp-linked/index.html'),
           prPageLarge: resolve(directory, 'pr-page-large/index.html'),
           changesPaneLarge: resolve(directory, 'changes-pane-large/index.html'),
+          settingsNavigation: resolve(
+            directory,
+            'settings-navigation/index.html'
+          ),
         },
       },
     },

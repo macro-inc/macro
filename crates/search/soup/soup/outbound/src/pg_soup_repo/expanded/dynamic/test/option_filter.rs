@@ -250,9 +250,10 @@ fn property_probes(node: &Value, in_subplan: bool, probes: &mut Vec<bool>) {
     }
 }
 
-/// The Tasks view lists every task with OR'ed statuses. Pulled up into a
-/// semi-join, their one `?|` test drove the page from every matching status
-/// row in the table; fenced, it stays a probe of each candidate's row.
+/// The Tasks view lists every task with OR'ed statuses, and a polled list
+/// with one. Pulled up into a semi-join, their `?|` or `?` test drove the
+/// page from every matching status row in the table; fenced, it stays a probe
+/// of each candidate's row.
 #[sqlx::test(
     fixtures(
         path = "../../../../../../../../../macro_db/macro_db_client/fixtures",
@@ -260,7 +261,7 @@ fn property_probes(node: &Value, in_subplan: bool, probes: &mut Vec<bool>) {
     ),
     migrator = "MACRO_DB_MIGRATIONS"
 )]
-async fn ored_statuses_probe_each_task_of_a_broad_list(pool: PgPool) -> anyhow::Result<()> {
+async fn statuses_probe_each_task_of_a_broad_list(pool: PgPool) -> anyhow::Result<()> {
     seed(&pool).await?;
     let status = |id| {
         Expr::val(PropertiesLiteral {
@@ -269,26 +270,29 @@ async fn ored_statuses_probe_each_task_of_a_broad_list(pool: PgPool) -> anyhow::
             value: PropertyMatchValue::SelectOption(id),
         })
     };
-    let tasks = EntityFilterAst {
-        document_filter: Some(Arc::new(Expr::val(DocumentLiteral::SubType(
-            DocumentSubType::Task,
-        )))),
-        properties_filter: Some(Arc::new(Expr::or(
-            status(NOT_STARTED),
-            Expr::or(status(IN_PROGRESS), status(BLOCKED)),
-        ))),
-        chat_filter: Some(Arc::new(Expr::val(ChatLiteral::Importance(false)))),
-        project_filter: Some(Arc::new(Expr::val(ProjectLiteral::Importance(false)))),
-        calendar_event_filter: Some(Arc::new(Expr::val(CalendarEventLiteral::Id(Uuid::nil())))),
-        ..EntityFilterAst::mock_empty()
-    };
     let viewer = user_id(&pool).await?;
-    let plan = explain_first_page(&pool, &viewer.to_string(), &tasks).await?;
-    let mut probes = Vec::new();
-    property_probes(&plan[0]["Plan"], false, &mut probes);
-    assert!(
-        !probes.is_empty() && probes.iter().all(|in_subplan| *in_subplan),
-        "the status test joined the page instead of probing each task: {plan}"
+    let ored = Expr::or(
+        status(NOT_STARTED),
+        Expr::or(status(IN_PROGRESS), status(BLOCKED)),
     );
+    for statuses in [ored, status(NOT_STARTED)] {
+        let tasks = EntityFilterAst {
+            document_filter: Some(Arc::new(Expr::val(DocumentLiteral::SubType(
+                DocumentSubType::Task,
+            )))),
+            properties_filter: Some(Arc::new(statuses)),
+            chat_filter: Some(Arc::new(Expr::val(ChatLiteral::Importance(false)))),
+            project_filter: Some(Arc::new(Expr::val(ProjectLiteral::Importance(false)))),
+            calendar_event_filter: Some(Arc::new(Expr::val(CalendarEventLiteral::Id(Uuid::nil())))),
+            ..EntityFilterAst::mock_empty()
+        };
+        let plan = explain_first_page(&pool, &viewer.to_string(), &tasks).await?;
+        let mut probes = Vec::new();
+        property_probes(&plan[0]["Plan"], false, &mut probes);
+        assert!(
+            !probes.is_empty() && probes.iter().all(|in_subplan| *in_subplan),
+            "the status test joined the page instead of probing each task: {plan}"
+        );
+    }
     Ok(())
 }

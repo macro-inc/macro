@@ -6588,6 +6588,16 @@ impl github_pull_requests_core::ports::GithubPullRequestService for StackRecords
     > {
         unreachable!()
     }
+
+    async fn get_pull_request_content(
+        &self,
+        _receipt: EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<
+        github_pull_requests_core::models::StoredGithubPullRequest,
+        github_pull_requests_core::models::GithubPullRequestError,
+    > {
+        unreachable!()
+    }
 }
 
 fn native_stack(

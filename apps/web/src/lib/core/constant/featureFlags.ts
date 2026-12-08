@@ -224,6 +224,13 @@ export const enableGantt = defineFlag({
   default: LOCAL_ONLY || undefined,
 });
 
+/** Tree layout in Tasks: each subtask nests under its parent task. */
+export const enableTaskTree = defineFlag({
+  key: 'enable-task-tree',
+  env: 'ENABLE_TASK_TREE',
+  default: onInDev,
+});
+
 /**
  * Redesigned Drive workspace (unified My Drive hierarchy, List/Grid/Columns
  * views, inline rename and folder creation, Shared with me provenance, Trash,
