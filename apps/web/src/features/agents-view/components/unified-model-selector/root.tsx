@@ -9,7 +9,14 @@ import type { RosterAgent } from '../../core/roster';
 
 export type SelectorActionResult = void | boolean | Promise<void | boolean>;
 export type UnifiedModelSelectorState = {
+  /** The concrete model the choice runs on: the trigger's name, logo and capabilities. */
   model?: string;
+  /**
+   * The choice as the host keeps it, which the list checks: a release
+   * channel (`channel:<id>`, its Suggested row) or a pinned model id (its All
+   * models row). Defaults to {@link model}.
+   */
+  selection?: string;
   models: CatalogModelOption[];
   /** Macro's catalog remains available while a custom agent is selected. */
   suggestedModels: CatalogModelOption[];
