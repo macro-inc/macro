@@ -1,7 +1,7 @@
 //! `events/stream`: one held request pushing a subscription's events as
 //! notifications until the client goes away.
 //!
-//! A compiled filter is read from the document storage service's live event
+//! A compiled filter is read from the event stream service's live event
 //! stream, one source per distinct `ids` among its alternatives
 //! (`McpEventFilter::stream_groups`). Each source reconnects on its own,
 //! resuming after the last event it gave while the service still holds it,
