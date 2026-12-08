@@ -15,6 +15,7 @@ describe('database CSV files', () => {
       )._unsafeUnwrap()
     ).toEqual({
       columns: ['Name', 'Notes', 'Id'],
+      originalColumns: ['Name', 'Notes', 'Id'],
       rows: [
         ['Doe, Jo', 'Say hi to @bob\nHe said "hi"', '00123'],
         ['Other', '', '9007199254740993'],

@@ -5,6 +5,7 @@ import {
   DATADOG_API_KEY,
   DEFAULT_CONTINUE_BEFORE_STEADY_STATE,
   EcsDeploymentFailureAlarm,
+  INTERNAL_RPC_STOP_TIMEOUT_SECONDS,
   InternalRpcLoadBalancer,
   withTelemetry,
   serviceLoadBalancer,
@@ -584,8 +585,9 @@ export class AuthenticationService extends pulumi.ComponentResource {
             service: {
               name: BASE_NAME,
               image: image.image.imageUri,
-              // The RPC server can drain accepted calls for up to 30 seconds.
-              stopTimeout: registerRpcTargets ? 40 : 10,
+              stopTimeout: registerRpcTargets
+                ? INTERNAL_RPC_STOP_TIMEOUT_SECONDS
+                : 10,
               cpu: 512,
               memory: 718, //1024 - (256 + 50)
               environment: [

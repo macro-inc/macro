@@ -6,6 +6,7 @@
 //! over the boot stubs.
 
 use std::collections::BTreeMap;
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -90,8 +91,16 @@ pub fn certs_dir(instance: &Instance) -> PathBuf {
 }
 
 /// Issue a fresh leaf for every [`RpcService`] under `dir`, keeping the
-/// checked-in CA unchanged.
+/// checked-in CA unchanged. Holds a lock on `dir` throughout, so a concurrent
+/// `gen-compose` or `validate-local-compose` for the same instance can't
+/// replace a key between signing its certificate and reading it back.
 pub fn issue_into(dir: &Path) -> Result<BTreeMap<RpcService, Credentials>> {
+    std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    let lock_path = dir.join("issue.lock");
+    let lock =
+        File::create(&lock_path).with_context(|| format!("creating {}", lock_path.display()))?;
+    lock.lock()
+        .with_context(|| format!("locking {}", lock_path.display()))?;
     let ca_bundle = std::fs::read_to_string(proxy::ca_pem()).context("reading the local CA")?;
     RpcService::ALL
         .into_iter()

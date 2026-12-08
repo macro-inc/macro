@@ -16,6 +16,10 @@ fn inventory_only_changes_run_live_config_validation() {
         condition.contains("doppler_candidates == 'true'"),
         "{condition}"
     );
+    assert!(
+        condition.contains("github.event.pull_request.head.repo.full_name == github.repository"),
+        "fork pull requests get no DOPPLER_TOKEN: {condition}"
+    );
 }
 
 /// Every trigger `xtask doppler-bins` checks must open the gate, or a config

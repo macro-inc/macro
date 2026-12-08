@@ -43,6 +43,10 @@ export default defineConfig(async (environment) => {
       sourcemap: false,
       rolldownOptions: {
         input: {
+          pipelineViewSettings: resolve(
+            directory,
+            'pipeline-view-settings/index.html'
+          ),
           optimisticMutations: resolve(
             directory,
             'optimistic-mutations/index.html'

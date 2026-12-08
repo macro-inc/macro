@@ -845,3 +845,28 @@ document thread, on the user's quoted approval:
   (`PUT /email/drafts/scheduled/{id}`), which admits a program only with a
   non-blank `user_confirmation`. `send` schedules a few seconds ahead, so the
   scheduled sender delivers the saved draft within about a minute.
+  A draft written as Markdown (`createDraft({ bodyMarkdown })`, the routes'
+  `body_markdown`) is rendered when it is saved, through the same lexical
+  service call as `SendConfirmedEmail`, so it goes out as the confirmed send
+  of that Markdown would; `bodyText` is stored and sent verbatim.
+  `prepare_message` renders it before the HTML is sanitized, through the
+  `MarkdownBodyRenderer` port, which only `email_service` wires; other hosts
+  refuse a Markdown body. The adapter gives the request and response body a
+  shared 30-second deadline; a failed or timed-out render answers 502.
+
+### Checklist export
+
+The composer and lexical service apply `packages/lexical-core/email-checklists.ts`
+to email HTML after Lexical export. Each check item carries a visible ☑ or ☐
+inside a `span[data-email-checkbox]`; check lists suppress their ordinary bullets.
+The authored sanitizer preserves this marker and the lowercased checklist-type attribute, and `setEditorStateFromHtml`
+restores `aria-checked` from it and removes the span before node import.
+Editable quoted replies apply the same restoration before importing their body. This
+keeps draft reopen and review-card reload idempotent without changing clipboard
+or editor rendering.
+
+Both paths include the same glyphs in their plain-text output. The web composer
+includes every top-level body block: checklists after introductory or empty
+paragraphs, and paragraph runs after headings, are no longer omitted. The lexical
+service adds glyphs to its disposable editor only after HTML export, then reads
+its text content.

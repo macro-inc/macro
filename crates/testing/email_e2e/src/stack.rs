@@ -433,6 +433,7 @@ impl Stack {
                 },
             );
             env.extend([
+                ("LOCAL_INTERNAL_RPC_ENABLED".into(), "true".into()),
                 (
                     "INTERNAL_RPC_CERTIFICATE".into(),
                     credentials.certificate_pem.clone(),

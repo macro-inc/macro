@@ -49,7 +49,9 @@ a layer-4 load balancer, set `max_connection_age` so connections re-spread.
 An aged connection is dropped `max_connection_age_grace` (30 s by default)
 after its GOAWAY, streams in flight included, and `bidirectional` does not
 reopen a stream: a service with long-lived streams sets the grace to cover
-them, or its client reopens (and resumes) a stream the drop ends.
+them, or its client reopens (and resumes) a stream the drop ends. Server
+shutdown uses the same grace to bound how long a connection can stay open,
+including when a client stops reading responses.
 
 ## Deploy an internal service
 

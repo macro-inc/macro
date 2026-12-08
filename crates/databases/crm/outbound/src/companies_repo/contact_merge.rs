@@ -41,6 +41,7 @@ pub(crate) struct MergeContact {
     pub(crate) added: Vec<(DateTime<Utc>, String)>,
     /// Its LinkedIn profile, when it has one.
     pub(crate) linkedin_url: Option<String>,
+    pub(crate) phones: Vec<String>,
 }
 
 /// What a contact merge's review is built from.
@@ -161,6 +162,7 @@ impl CompaniesRepositoryImpl {
         // statistics can't turn this into a team scan.
         let rows = sqlx::query!(
             r#"SELECT ct.id AS "id!", ct.name, ct.email, ct.company_id, ct.linkedin_url,
+                      ARRAY(SELECT p.phone FROM crm_contact_phones p WHERE p.contact_id = ct.id ORDER BY p.created_at, p.phone) AS "phones!",
                       ct.hidden OR COALESCE(co.hidden, FALSE) AS "hidden!",
                       COALESCE(co.email_sync, TRUE) AS "syncs!",
                       COALESCE(co.custom_name, primary_domain.name, primary_domain.domain, 'Unnamed company') AS "company_name!"
@@ -257,6 +259,7 @@ impl CompaniesRepositoryImpl {
                 addresses: held,
                 added,
                 linkedin_url: row.linkedin_url.clone(),
+                phones: row.phones.clone(),
             })
         };
 
@@ -287,6 +290,42 @@ impl CompaniesRepositoryImpl {
         let survivor = state.survivor.id;
         let sources: Vec<Uuid> = state.sources.iter().map(|contact| contact.id).collect();
         let mut changes = Vec::new();
+
+        // Phones union like addresses; a shared number keeps the survivor's source.
+        let phones = sqlx::query!(
+            "SELECT contact_id, phone, source, created_at FROM crm_contact_phones WHERE contact_id = ANY($1) ORDER BY contact_id, phone",
+            &sources,
+        ).fetch_all(&mut *conn).await.map_err(db)?;
+        let added = sqlx::query_scalar!(
+            r#"INSERT INTO crm_contact_phones (contact_id, phone, source, created_at)
+               SELECT $1, phone, source, created_at FROM (
+                   SELECT DISTINCT ON (phone) phone, source, created_at
+                   FROM crm_contact_phones WHERE contact_id = ANY($2)
+                   ORDER BY phone, contact_id
+               ) moving
+               ON CONFLICT (contact_id, phone) DO NOTHING RETURNING phone"#,
+            survivor,
+            &sources,
+        )
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(db)?;
+        changes.extend(phones.into_iter().map(|row| {
+            MergeChange::new(
+                "crm",
+                "crm_contact_phones",
+                json!({ "contact_id": row.contact_id, "phone": row.phone }),
+                json!({ "source": row.source, "created_at": row.created_at }),
+            )
+        }));
+        changes.extend(added.into_iter().map(|phone| {
+            MergeChange::new(
+                "crm",
+                "crm_contact_phones",
+                json!({ "contact_id": survivor, "phone": phone }),
+                Value::Null,
+            )
+        }));
 
         // One row per address the survivor lacks, from the first source (by
         // id) holding it; the rest go with the merged contacts.

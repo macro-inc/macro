@@ -45,9 +45,11 @@ docker compose -p macro-imap-lab -f docker/imap-lab/compose.yaml stop
 Run `bash docker/imap-lab/prepare.sh` and supply `--env-file
 docker/imap-lab/browser-profile` to `just run_local --no-doppler --instance imap-mail`.
 This explicit local profile starts Dovecot on the instance's services network,
-relays submission to a dedicated Mailpit, and serves the connection enrollment and Outlook flags on an
-internal Caddy listener. The ordinary application Mailpit retains its authentication
-settings for sign-up mail. No other local stack needs to turn on the profile.
+relays submission to a dedicated Mailpit, and serves connection enrollment,
+Outlook and CRM phone rollout flags on an internal Caddy listener. Authentication,
+email, document storage and the agent harness use that listener in this profile.
+The ordinary application Mailpit retains its authentication settings for sign-up
+mail. No other local stack needs to turn on the profile.
 Connect your sign-in address in Email (any lab mailbox address works too). For
 manual settings, use `maillab.example.net` for both hosts, implicit TLS on 993
 and 465, the mailbox address as both usernames, and the lab password `pass`.
