@@ -73721,24 +73721,22 @@
         "oneOf": [
           {
             "type": "object",
-            "description": "A completed static image upload owned by the caller.",
-            "required": ["fileId", "source"],
+            "required": ["source", "fileId"],
             "properties": {
               "fileId": {
                 "type": "string",
-                "format": "uuid",
-                "description": "The uploaded static image's id."
+                "format": "uuid"
               },
               "source": {
                 "type": "string",
                 "enum": ["file"]
               }
-            }
+            },
+            "additionalProperties": false
           },
           {
             "type": "object",
-            "description": "Import a public PNG, JPEG, GIF or WebP image, at most 2 MiB.",
-            "required": ["url", "source"],
+            "required": ["source", "url"],
             "properties": {
               "source": {
                 "type": "string",
@@ -73746,23 +73744,23 @@
               },
               "url": {
                 "type": "string",
-                "description": "Public HTTP(S) image URL. The server copies the bytes into static storage."
+                "description": "Public HTTP(S) PNG, JPEG, GIF or WebP image, at most 2 MiB. Copied into static storage."
               }
-            }
+            },
+            "additionalProperties": false
           },
           {
             "type": "object",
-            "description": "Remove the override and show the primary domain's resolved logo.",
             "required": ["source"],
             "properties": {
               "source": {
                 "type": "string",
                 "enum": ["automatic"]
               }
-            }
+            },
+            "additionalProperties": false
           }
-        ],
-        "description": "Choose an uploaded image, copy a public image, or restore the automatic logo."
+        ]
       },
       "SetCompanyNameRequest": {
         "type": "object",

@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE crm_companies\n            SET custom_logo_file_id = $3\n            WHERE id = $1 AND team_id = $2\n              AND EXISTS (\n                  SELECT 1 FROM team_user\n                  WHERE team_id = $2 AND user_id = $4\n                    AND (crm_access OR team_role <> 'member')\n                    AND (NOT crm_companies.hidden OR ($5 AND team_role <> 'member'))\n              )\n            RETURNING id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9f363824df96cf9d57cd4f9ac5c6341582a97a6d311ea0332b0bebb2340cf0b8"
+}

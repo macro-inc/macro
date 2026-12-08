@@ -1,3 +1,4 @@
+import { CrmRecordIcon } from '@core/component/CrmRecordIcon';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import type { CollectionNode } from '@kobalte/core';
 import { Combobox } from '@kobalte/core/combobox';
@@ -86,11 +87,13 @@ export function RecordSearch(props: {
           >
             {(record) => (
               <>
-                <PropertyIcon
-                  type="ENTITY"
-                  entityType={
-                    props.recordType === 'company' ? 'COMPANY' : 'CONTACT'
+                <CrmRecordIcon
+                  targetType={
+                    props.recordType === 'company' ? 'crm_company' : 'contact'
                   }
+                  recordId={record().id}
+                  size="sm"
+                  class="shrink-0"
                 />
                 <Combobox.ItemLabel class="min-w-0 truncate text-ink">
                   {record().name}

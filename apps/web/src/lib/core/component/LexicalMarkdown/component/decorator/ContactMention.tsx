@@ -1,5 +1,8 @@
 import { crmMentionRecord } from '@app/features/crm/mention-record';
-import { findAddressedCrmRecord } from '@app/features/crm/record-adapter';
+import {
+  findAddressedCrmRecord,
+  useCompanyMentionRecordId,
+} from '@app/features/crm/record-adapter';
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { CrmRecordIcon } from '@core/component/CrmRecordIcon';
@@ -24,6 +27,7 @@ import { MentionTooltip } from './MentionTooltip';
 false && floatWithElement;
 
 export function ContactMention(props: ContactMentionDecoratorProps) {
+  const companyRecordId = useCompanyMentionRecordId(() => props);
   const lexicalWrapper = useContext(LexicalWrapperContext);
   const editor = lexicalWrapper?.editor;
   const selection = () => lexicalWrapper?.selection;
@@ -104,7 +108,7 @@ export function ContactMention(props: ContactMentionDecoratorProps) {
             >
               <CrmRecordIcon
                 targetType="crm_company"
-                recordId={crmMentionRecord(props)?.id}
+                recordId={companyRecordId()}
                 size="fill"
                 class="size-3 shrink-0"
               />
@@ -129,7 +133,7 @@ export function ContactMention(props: ContactMentionDecoratorProps) {
               >
                 <CrmRecordIcon
                   targetType="crm_company"
-                  recordId={crmMentionRecord(props)?.id}
+                  recordId={companyRecordId()}
                   size="md"
                   class="shrink-0"
                 />

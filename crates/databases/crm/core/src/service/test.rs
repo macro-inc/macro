@@ -411,6 +411,7 @@ impl CompaniesRepository for StubRepo {
         _: &uuid::Uuid,
         _: &uuid::Uuid,
         file_id: Option<uuid::Uuid>,
+        _: &str,
         _: bool,
     ) -> Result<(), CrmError> {
         self.logo_writes.lock().unwrap().push(file_id);

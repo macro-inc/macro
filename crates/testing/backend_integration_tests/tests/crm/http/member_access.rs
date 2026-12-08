@@ -530,3 +530,81 @@ impl properties_core::NotificationService for NoNotifications {
         unreachable!("creation does not assign tasks")
     }
 }
+
+#[derive(Debug)]
+struct DemotingLogoImages(PgPool);
+#[async_trait::async_trait]
+impl crm_core::company_logo::CompanyLogoImages for DemotingLogoImages {
+    async fn file(
+        &self,
+        _: Uuid,
+    ) -> Result<Option<crm_core::company_logo::CompanyLogoFile>, CrmError> {
+        unreachable!("this test imports a public image")
+    }
+    async fn copy_public_image(&self, owner: &str, _: &str) -> Result<Uuid, CrmError> {
+        sqlx::query!(
+            "UPDATE team_user SET team_role = 'member', crm_access = true WHERE user_id = $1",
+            owner
+        )
+        .execute(&self.0)
+        .await
+        .map_err(|error| CrmError::StorageLayerError(error.into()))?;
+        Ok(Uuid::from_u128(77))
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn company_logo_import_refuses_hidden_write_after_admin_demotion(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crm_core::auth::CrmCompanyReceipt;
+    use entity_access_core::models::ViewAccessLevel;
+    let team = Uuid::now_v7();
+    seed_team(&pool, team, MEMBER).await?;
+    sqlx::query!(
+        "UPDATE team_user SET team_role = 'admin' WHERE user_id = $1",
+        MEMBER
+    )
+    .execute(&pool)
+    .await?;
+    let company = insert_company(&pool, team, false, &[]).await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET hidden = true WHERE id = $1",
+        company
+    )
+    .execute(&pool)
+    .await?;
+    let access = EntityAccessServiceImpl::new(PgAccessRepository::new(pool.clone()));
+    let receipt = CrmCompanyReceipt::<ViewAccessLevel>::for_user(
+        &access,
+        MacroUserIdStr::parse_from_str(MEMBER)?.into_owned(),
+        company.to_string(),
+    )
+    .await?;
+    let service = CrmServiceImpl::new(
+        CompaniesRepositoryImpl::new(pool.clone()),
+        NoOpCompanyMetadataResolver,
+    )
+    .with_company_logo_images(Arc::new(DemotingLogoImages(pool.clone())));
+    assert!(matches!(
+        service
+            .set_company_logo(
+                &receipt,
+                crm_core::company_logo::CompanyLogoUpdate::PublicUrl(
+                    "https://example.com/logo.png".into()
+                )
+            )
+            .await,
+        Err(CrmError::CompanyNotFoundForTeam)
+    ));
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT custom_logo_file_id FROM crm_companies WHERE id = $1",
+            company
+        )
+        .fetch_one(&pool)
+        .await?,
+        None
+    );
+    Ok(())
+}

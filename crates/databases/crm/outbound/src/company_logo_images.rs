@@ -116,9 +116,39 @@ impl CompanyLogoImages for StaticCompanyLogoImages {
         if bytes.is_empty() {
             return Err(CrmError::InvalidRequest("logo image is empty".into()));
         }
+        let bytes = bytes.freeze();
+        let image_bytes = bytes.clone();
+        let expected_type = content_type.clone();
+        tokio::task::spawn_blocking(move || {
+            let format = image::guess_format(&image_bytes)
+                .map_err(|_| CrmError::InvalidRequest("invalid logo image".into()))?;
+            if !matches!(
+                format,
+                image::ImageFormat::Png
+                    | image::ImageFormat::Jpeg
+                    | image::ImageFormat::Gif
+                    | image::ImageFormat::WebP
+            ) || format.to_mime_type() != expected_type
+            {
+                return Err(CrmError::InvalidRequest("invalid logo image type".into()));
+            }
+            let mut reader =
+                image::ImageReader::with_format(std::io::Cursor::new(image_bytes), format);
+            let mut limits = image::Limits::default();
+            limits.max_image_width = Some(8192);
+            limits.max_image_height = Some(8192);
+            limits.max_alloc = Some(64 * 1024 * 1024);
+            reader.limits(limits);
+            reader
+                .decode()
+                .map_err(|_| CrmError::InvalidRequest("invalid or oversized logo image".into()))?;
+            Ok::<_, CrmError>(())
+        })
+        .await
+        .map_err(|error| CrmError::StorageLayerError(error.into()))??;
         let stored = self
             .files
-            .put_named_bytes_for_user(owner, "company-logo", bytes.freeze(), &content_type)
+            .put_named_bytes_for_user(owner, "company-logo", bytes, &content_type)
             .await?;
         Uuid::parse_str(&stored.id).map_err(|error| CrmError::StorageLayerError(error.into()))
     }

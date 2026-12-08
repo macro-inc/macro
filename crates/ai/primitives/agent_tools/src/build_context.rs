@@ -318,11 +318,7 @@ pub async fn build_tool_service_context_from_env(
 
     let frecency_storage = FrecencyPgStorage::new(pool.clone());
     let frecency_service = FrecencyQueryServiceImpl::new(frecency_storage.clone());
-    let crm_service = crm_core::service::CrmServiceImpl::new(
-        crm_outbound::companies_repo::CompaniesRepositoryImpl::new(pool.clone()),
-        crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver,
-    )
-    .with_company_logo_images(Arc::new(
+    let company_logo_images = Arc::new(
         crm_outbound::company_logo_images::StaticCompanyLogoImages::new(
             static_file_service_client::StaticFileServiceClient::with_timeout(
                 env.internal_api_key.to_string(),
@@ -331,7 +327,12 @@ pub async fn build_tool_service_context_from_env(
             ),
             service_urls::UnfurlServiceUrl::new()?.as_ref(),
         )?,
-    ));
+    );
+    let crm_service = crm_core::service::CrmServiceImpl::new(
+        crm_outbound::companies_repo::CompaniesRepositoryImpl::new(pool.clone()),
+        crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver,
+    )
+    .with_company_logo_images(company_logo_images.clone());
     let email_service = EmailServiceImpl::new(
         EmailPgRepo::new(
             pool.clone(),
@@ -699,6 +700,7 @@ pub async fn build_tool_service_context_from_env(
     let crm_tool_context = crate::tool_context::build_crm_tool_context(
         pool.clone(),
         side_effect_clients.feature_flags.clone(),
+        company_logo_images,
     );
     let pipeline_tool_context = crate::tool_context::build_pipeline_tool_context(
         pool.clone(),

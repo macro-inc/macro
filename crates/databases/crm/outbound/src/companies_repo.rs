@@ -2572,18 +2572,26 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         team_id: &uuid::Uuid,
         company_id: &uuid::Uuid,
         file_id: Option<uuid::Uuid>,
+        actor: &str,
         include_hidden: bool,
     ) -> Result<(), CrmError> {
         let updated = sqlx::query_scalar!(
             r#"
             UPDATE crm_companies
             SET custom_logo_file_id = $3
-            WHERE id = $1 AND team_id = $2 AND (NOT hidden OR $4)
+            WHERE id = $1 AND team_id = $2
+              AND EXISTS (
+                  SELECT 1 FROM team_user
+                  WHERE team_id = $2 AND user_id = $4
+                    AND (crm_access OR team_role <> 'member')
+                    AND (NOT crm_companies.hidden OR ($5 AND team_role <> 'member'))
+              )
             RETURNING id
             "#,
             company_id,
             team_id,
             file_id,
+            actor,
             include_hidden,
         )
         .fetch_optional(&self.pool)

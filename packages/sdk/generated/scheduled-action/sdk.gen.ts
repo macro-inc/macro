@@ -20,7 +20,7 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 
 class HeyApiClient {
     protected client: Client;
-
+    
     constructor(args?: {
         client?: Client;
     }) {
@@ -30,9 +30,9 @@ class HeyApiClient {
 
 class HeyApiRegistry<T> {
     private readonly defaultKey = 'default';
-
+    
     private readonly instances: Map<string, T> = new Map();
-
+    
     get(key?: string): T {
         const instance = this.instances.get(key ?? this.defaultKey);
         if (!instance) {
@@ -40,7 +40,7 @@ class HeyApiRegistry<T> {
         }
         return instance;
     }
-
+    
     set(value: T, key?: string): void {
         this.instances.set(key ?? this.defaultKey, value);
     }
@@ -48,7 +48,7 @@ class HeyApiRegistry<T> {
 
 export class Sdk extends HeyApiClient {
     public static readonly __registry: HeyApiRegistry<Sdk> = new HeyApiRegistry<Sdk>();
-
+    
     constructor(args?: {
         client?: Client;
         key?: string;
@@ -56,15 +56,15 @@ export class Sdk extends HeyApiClient {
         super(args);
         Sdk.__registry.set(this, args?.key);
     }
-
+    
     public scheduledActionHealth<ThrowOnError extends boolean = false>(options?: Options<ScheduledActionHealthData, ThrowOnError>): RequestResult<ScheduledActionHealthResponses, unknown, ThrowOnError> {
         return (options?.client ?? this.client).get<ScheduledActionHealthResponses, unknown, ThrowOnError>({ url: '/health', ...options });
     }
-
+    
     public listScheduledActions<ThrowOnError extends boolean = false>(options?: Options<ListScheduledActionsData, ThrowOnError>): RequestResult<ListScheduledActionsResponses, ListScheduledActionsErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<ListScheduledActionsResponses, ListScheduledActionsErrors, ThrowOnError>({ url: '/scheduled-actions', ...options });
     }
-
+    
     /**
      * Create a routine. A create made by a routine's run, from its code step
      * or its Ask AI step's session, makes that routine's sub-routine: the
@@ -80,11 +80,11 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     public routineCatalog<ThrowOnError extends boolean = false>(options: Options<RoutineCatalogData, ThrowOnError>): RequestResult<RoutineCatalogResponses, RoutineCatalogErrors, ThrowOnError> {
         return (options.client ?? this.client).get<RoutineCatalogResponses, RoutineCatalogErrors, ThrowOnError>({ url: '/scheduled-actions/catalog', ...options });
     }
-
+    
     /**
      * What saving this routine would find wrong, without saving it: the same
      * checks as creating it. A routine draft's session hands its draft back
@@ -100,11 +100,11 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     public listRoutineDraftJobs<ThrowOnError extends boolean = false>(options?: Options<ListRoutineDraftJobsData, ThrowOnError>): RequestResult<ListRoutineDraftJobsResponses, ListRoutineDraftJobsErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<ListRoutineDraftJobsResponses, ListRoutineDraftJobsErrors, ThrowOnError>({ url: '/scheduled-actions/draft-jobs', ...options });
     }
-
+    
     public startRoutineDraftJob<ThrowOnError extends boolean = false>(options: Options<StartRoutineDraftJobData, ThrowOnError>): RequestResult<StartRoutineDraftJobResponses, StartRoutineDraftJobErrors, ThrowOnError> {
         return (options.client ?? this.client).post<StartRoutineDraftJobResponses, StartRoutineDraftJobErrors, ThrowOnError>({
             url: '/scheduled-actions/draft-jobs',
@@ -115,15 +115,15 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     public discardRoutineDraftJob<ThrowOnError extends boolean = false>(options: Options<DiscardRoutineDraftJobData, ThrowOnError>): RequestResult<DiscardRoutineDraftJobResponses, DiscardRoutineDraftJobErrors, ThrowOnError> {
         return (options.client ?? this.client).delete<DiscardRoutineDraftJobResponses, DiscardRoutineDraftJobErrors, ThrowOnError>({ url: '/scheduled-actions/draft-jobs/{id}', ...options });
     }
-
+    
     public getRoutineDraftJob<ThrowOnError extends boolean = false>(options: Options<GetRoutineDraftJobData, ThrowOnError>): RequestResult<GetRoutineDraftJobResponses, GetRoutineDraftJobErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetRoutineDraftJobResponses, GetRoutineDraftJobErrors, ThrowOnError>({ url: '/scheduled-actions/draft-jobs/{id}', ...options });
     }
-
+    
     public draftRoutine<ThrowOnError extends boolean = false>(options: Options<DraftRoutineData, ThrowOnError>): RequestResult<DraftRoutineResponses, DraftRoutineErrors, ThrowOnError> {
         return (options.client ?? this.client).post<DraftRoutineResponses, DraftRoutineErrors, ThrowOnError>({
             url: '/scheduled-actions/drafts',
@@ -134,7 +134,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Spawn one of the sub-routines the running routine defines. Only a
      * routine's run may, proven by its credential as a create is; the new
@@ -150,11 +150,11 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     public listRoutineSuggestions<ThrowOnError extends boolean = false>(options?: Options<ListRoutineSuggestionsData, ThrowOnError>): RequestResult<ListRoutineSuggestionsResponses, ListRoutineSuggestionsErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<ListRoutineSuggestionsResponses, ListRoutineSuggestionsErrors, ThrowOnError>({ url: '/scheduled-actions/suggestions', ...options });
     }
-
+    
     /**
      * Hand back one routine suggestion from a routine suggestion session, the
      * way a draft's session checks its routine: a catalog routine with knob
@@ -170,18 +170,18 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * What a routines generation session reads before managing suggestions.
      */
     public reviewRoutineSuggestions<ThrowOnError extends boolean = false>(options?: Options<ReviewRoutineSuggestionsData, ThrowOnError>): RequestResult<ReviewRoutineSuggestionsResponses, ReviewRoutineSuggestionsErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<ReviewRoutineSuggestionsResponses, ReviewRoutineSuggestionsErrors, ThrowOnError>({ url: '/scheduled-actions/suggestions/review', ...options });
     }
-
+    
     public dismissRoutineSuggestion<ThrowOnError extends boolean = false>(options: Options<DismissRoutineSuggestionData, ThrowOnError>): RequestResult<DismissRoutineSuggestionResponses, DismissRoutineSuggestionErrors, ThrowOnError> {
         return (options.client ?? this.client).post<DismissRoutineSuggestionResponses, DismissRoutineSuggestionErrors, ThrowOnError>({ url: '/scheduled-actions/suggestions/{id}/dismiss', ...options });
     }
-
+    
     /**
      * Retire an open suggestion that no longer fits, from a routines
      * generation session.
@@ -196,7 +196,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     public listScheduledActionsUsage<ThrowOnError extends boolean = false>(options: Options<ListScheduledActionsUsageData, ThrowOnError>): RequestResult<ListScheduledActionsUsageResponses, ListScheduledActionsUsageErrors, ThrowOnError> {
         return (options.client ?? this.client).post<ListScheduledActionsUsageResponses, ListScheduledActionsUsageErrors, ThrowOnError>({
             url: '/scheduled-actions/usage',
@@ -207,15 +207,15 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     public deleteScheduledAction<ThrowOnError extends boolean = false>(options: Options<DeleteScheduledActionData, ThrowOnError>): RequestResult<DeleteScheduledActionResponses, DeleteScheduledActionErrors, ThrowOnError> {
         return (options.client ?? this.client).delete<DeleteScheduledActionResponses, DeleteScheduledActionErrors, ThrowOnError>({ url: '/scheduled-actions/{id}', ...options });
     }
-
+    
     public getScheduledAction<ThrowOnError extends boolean = false>(options: Options<GetScheduledActionData, ThrowOnError>): RequestResult<GetScheduledActionResponses, GetScheduledActionErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetScheduledActionResponses, GetScheduledActionErrors, ThrowOnError>({ url: '/scheduled-actions/{id}', ...options });
     }
-
+    
     public updateScheduledAction<ThrowOnError extends boolean = false>(options: Options<UpdateScheduledActionData, ThrowOnError>): RequestResult<UpdateScheduledActionResponses, UpdateScheduledActionErrors, ThrowOnError> {
         return (options.client ?? this.client).put<UpdateScheduledActionResponses, UpdateScheduledActionErrors, ThrowOnError>({
             url: '/scheduled-actions/{id}',
@@ -226,7 +226,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     public setScheduledActionAppearance<ThrowOnError extends boolean = false>(options: Options<SetScheduledActionAppearanceData, ThrowOnError>): RequestResult<SetScheduledActionAppearanceResponses, SetScheduledActionAppearanceErrors, ThrowOnError> {
         return (options.client ?? this.client).put<SetScheduledActionAppearanceResponses, SetScheduledActionAppearanceErrors, ThrowOnError>({
             url: '/scheduled-actions/{id}/appearance',
@@ -237,11 +237,11 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     public listScheduledActionCodeUpgrades<ThrowOnError extends boolean = false>(options: Options<ListScheduledActionCodeUpgradesData, ThrowOnError>): RequestResult<ListScheduledActionCodeUpgradesResponses, ListScheduledActionCodeUpgradesErrors, ThrowOnError> {
         return (options.client ?? this.client).get<ListScheduledActionCodeUpgradesResponses, ListScheduledActionCodeUpgradesErrors, ThrowOnError>({ url: '/scheduled-actions/{id}/code-upgrades', ...options });
     }
-
+    
     /**
      * Keep a sub-routine as the owner's own routine: it moves to the main list
      * and no longer follows the routine whose run created it.
@@ -249,7 +249,7 @@ export class Sdk extends HeyApiClient {
     public detachScheduledAction<ThrowOnError extends boolean = false>(options: Options<DetachScheduledActionData, ThrowOnError>): RequestResult<DetachScheduledActionResponses, DetachScheduledActionErrors, ThrowOnError> {
         return (options.client ?? this.client).post<DetachScheduledActionResponses, DetachScheduledActionErrors, ThrowOnError>({ url: '/scheduled-actions/{id}/detach', ...options });
     }
-
+    
     public setScheduledActionEnabled<ThrowOnError extends boolean = false>(options: Options<SetScheduledActionEnabledData, ThrowOnError>): RequestResult<SetScheduledActionEnabledResponses, SetScheduledActionEnabledErrors, ThrowOnError> {
         return (options.client ?? this.client).put<SetScheduledActionEnabledResponses, SetScheduledActionEnabledErrors, ThrowOnError>({
             url: '/scheduled-actions/{id}/enabled',
@@ -260,15 +260,15 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     public executeScheduledActionNow<ThrowOnError extends boolean = false>(options: Options<ExecuteScheduledActionNowData, ThrowOnError>): RequestResult<ExecuteScheduledActionNowResponses, ExecuteScheduledActionNowErrors, ThrowOnError> {
         return (options.client ?? this.client).post<ExecuteScheduledActionNowResponses, ExecuteScheduledActionNowErrors, ThrowOnError>({ url: '/scheduled-actions/{id}/execute', ...options });
     }
-
+    
     public listScheduledActionHistory<ThrowOnError extends boolean = false>(options: Options<ListScheduledActionHistoryData, ThrowOnError>): RequestResult<ListScheduledActionHistoryResponses, ListScheduledActionHistoryErrors, ThrowOnError> {
         return (options.client ?? this.client).get<ListScheduledActionHistoryResponses, ListScheduledActionHistoryErrors, ThrowOnError>({ url: '/scheduled-actions/{id}/history', ...options });
     }
-
+    
     public getScheduledActionRunUsage<ThrowOnError extends boolean = false>(options: Options<GetScheduledActionRunUsageData, ThrowOnError>): RequestResult<GetScheduledActionRunUsageResponses, GetScheduledActionRunUsageErrors, ThrowOnError> {
         return (options.client ?? this.client).post<GetScheduledActionRunUsageResponses, GetScheduledActionRunUsageErrors, ThrowOnError>({
             url: '/scheduled-actions/{id}/runs/usage',
@@ -279,22 +279,22 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Stop the routine's run in progress. It ends as stopped shortly after; with no run in progress, nothing changes.
      */
     public stopScheduledActionRun<ThrowOnError extends boolean = false>(options: Options<StopScheduledActionRunData, ThrowOnError>): RequestResult<StopScheduledActionRunResponses, StopScheduledActionRunErrors, ThrowOnError> {
         return (options.client ?? this.client).post<StopScheduledActionRunResponses, StopScheduledActionRunErrors, ThrowOnError>({ url: '/scheduled-actions/{id}/stop', ...options });
     }
-
+    
     public unshareScheduledActionTemplate<ThrowOnError extends boolean = false>(options: Options<UnshareScheduledActionTemplateData, ThrowOnError>): RequestResult<UnshareScheduledActionTemplateResponses, UnshareScheduledActionTemplateErrors, ThrowOnError> {
         return (options.client ?? this.client).delete<UnshareScheduledActionTemplateResponses, UnshareScheduledActionTemplateErrors, ThrowOnError>({ url: '/scheduled-actions/{id}/template', ...options });
     }
-
+    
     public getScheduledActionTemplate<ThrowOnError extends boolean = false>(options: Options<GetScheduledActionTemplateData, ThrowOnError>): RequestResult<GetScheduledActionTemplateResponses, GetScheduledActionTemplateErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetScheduledActionTemplateResponses, GetScheduledActionTemplateErrors, ThrowOnError>({ url: '/scheduled-actions/{id}/template', ...options });
     }
-
+    
     public shareScheduledActionTemplate<ThrowOnError extends boolean = false>(options: Options<ShareScheduledActionTemplateData, ThrowOnError>): RequestResult<ShareScheduledActionTemplateResponses, ShareScheduledActionTemplateErrors, ThrowOnError> {
         return (options.client ?? this.client).put<ShareScheduledActionTemplateResponses, ShareScheduledActionTemplateErrors, ThrowOnError>({
             url: '/scheduled-actions/{id}/template',
@@ -305,7 +305,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     public activateScheduledActionTemplate<ThrowOnError extends boolean = false>(options: Options<ActivateScheduledActionTemplateData, ThrowOnError>): RequestResult<ActivateScheduledActionTemplateResponses, ActivateScheduledActionTemplateErrors, ThrowOnError> {
         return (options.client ?? this.client).post<ActivateScheduledActionTemplateResponses, ActivateScheduledActionTemplateErrors, ThrowOnError>({
             url: '/scheduled-actions/{id}/template/activate',
@@ -316,22 +316,22 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     public listScheduledActionUnusableItems<ThrowOnError extends boolean = false>(options: Options<ListScheduledActionUnusableItemsData, ThrowOnError>): RequestResult<ListScheduledActionUnusableItemsResponses, ListScheduledActionUnusableItemsErrors, ThrowOnError> {
         return (options.client ?? this.client).get<ListScheduledActionUnusableItemsResponses, ListScheduledActionUnusableItemsErrors, ThrowOnError>({ url: '/scheduled-actions/{id}/unusable-items', ...options });
     }
-
+    
     public getScheduledActionUsage<ThrowOnError extends boolean = false>(options: Options<GetScheduledActionUsageData, ThrowOnError>): RequestResult<GetScheduledActionUsageResponses, GetScheduledActionUsageErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetScheduledActionUsageResponses, GetScheduledActionUsageErrors, ThrowOnError>({ url: '/scheduled-actions/{id}/usage', ...options });
     }
-
+    
     /**
      * The caller's feed, for them or their own agent.
      */
     public listSuggestions<ThrowOnError extends boolean = false>(options?: Options<ListSuggestionsData, ThrowOnError>): RequestResult<ListSuggestionsResponses, ListSuggestionsErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<ListSuggestionsResponses, ListSuggestionsErrors, ThrowOnError>({ url: '/suggestions', ...options });
     }
-
+    
     /**
      * Add a suggestion from a suggestions generation session, or a new version of the
      * one with its dedup key.
@@ -346,21 +346,21 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Start the caller's onboarding generation, once their inbox is connected.
      */
     public startSuggestionGeneration<ThrowOnError extends boolean = false>(options: Options<StartSuggestionGenerationData, ThrowOnError>): RequestResult<StartSuggestionGenerationResponses, StartSuggestionGenerationErrors, ThrowOnError> {
         return (options.client ?? this.client).post<StartSuggestionGenerationResponses, StartSuggestionGenerationErrors, ThrowOnError>({ url: '/suggestions/generate', ...options });
     }
-
+    
     /**
      * The caller's suggestion generations now.
      */
     public getSuggestionGeneration<ThrowOnError extends boolean = false>(options?: Options<GetSuggestionGenerationData, ThrowOnError>): RequestResult<GetSuggestionGenerationResponses, GetSuggestionGenerationErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<GetSuggestionGenerationResponses, GetSuggestionGenerationErrors, ThrowOnError>({ url: '/suggestions/generation', ...options });
     }
-
+    
     /**
      * Start fresh suggestions for the caller: at most once an hour, and not
      * while one of their generations runs.
@@ -368,14 +368,14 @@ export class Sdk extends HeyApiClient {
     public regenerateSuggestions<ThrowOnError extends boolean = false>(options: Options<RegenerateSuggestionsData, ThrowOnError>): RequestResult<RegenerateSuggestionsResponses, RegenerateSuggestionsErrors, ThrowOnError> {
         return (options.client ?? this.client).post<RegenerateSuggestionsResponses, RegenerateSuggestionsErrors, ThrowOnError>({ url: '/suggestions/regenerate', ...options });
     }
-
+    
     /**
      * What a suggestions generation session reads before managing suggestions.
      */
     public reviewSuggestions<ThrowOnError extends boolean = false>(options?: Options<ReviewSuggestionsData, ThrowOnError>): RequestResult<ReviewSuggestionsResponses, ReviewSuggestionsErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<ReviewSuggestionsResponses, ReviewSuggestionsErrors, ThrowOnError>({ url: '/suggestions/review', ...options });
     }
-
+    
     /**
      * A suggestion's background run says, in one line for the person, what it
      * did and what it sent.
@@ -390,14 +390,14 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * The caller loaded the app in their time zone.
      */
     public recordSuggestionsSeen<ThrowOnError extends boolean = false>(options: Options<RecordSuggestionsSeenData, ThrowOnError>): RequestResult<RecordSuggestionsSeenResponses, RecordSuggestionsSeenErrors, ThrowOnError> {
         return (options.client ?? this.client).post<RecordSuggestionsSeenResponses, RecordSuggestionsSeenErrors, ThrowOnError>({ url: '/suggestions/seen', ...options });
     }
-
+    
     /**
      * Name a topic suggestions may belong to, from a suggestions generation
      * session, or change the name and reason of the one with its key.
@@ -412,7 +412,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * The caller opened their feed: what it showed as new no longer is. The app
      * sends it once the feed is on screen.
@@ -420,7 +420,7 @@ export class Sdk extends HeyApiClient {
     public recordSuggestionsViewed<ThrowOnError extends boolean = false>(options?: Options<RecordSuggestionsViewedData, ThrowOnError>): RequestResult<RecordSuggestionsViewedResponses, RecordSuggestionsViewedErrors, ThrowOnError> {
         return (options?.client ?? this.client).post<RecordSuggestionsViewedResponses, RecordSuggestionsViewedErrors, ThrowOnError>({ url: '/suggestions/viewed', ...options });
     }
-
+    
     /**
      * Change an open suggestion from a suggestions generation session.
      */
@@ -434,7 +434,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * The caller, or someone acting for them, acts on a suggestion: a background
      * prompt suggestion starts its run when the person accepts it in the app (anyone
@@ -454,14 +454,14 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * The caller, or their own agent, isn't interested in an open suggestion.
      */
     public dismissSuggestion<ThrowOnError extends boolean = false>(options: Options<DismissSuggestionData, ThrowOnError>): RequestResult<DismissSuggestionResponses, DismissSuggestionErrors, ThrowOnError> {
         return (options.client ?? this.client).post<DismissSuggestionResponses, DismissSuggestionErrors, ThrowOnError>({ url: '/suggestions/{id}/dismiss', ...options });
     }
-
+    
     /**
      * Make a reply draft a suggestions generation session wrote the draft of an
      * open reply suggestion. Nothing is sent.
@@ -476,7 +476,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * The caller, or their own agent, takes back dismissing a suggestion, or
      * completing one by acting on it (not a finished run or an answered reply),
@@ -485,7 +485,7 @@ export class Sdk extends HeyApiClient {
     public restoreSuggestion<ThrowOnError extends boolean = false>(options: Options<RestoreSuggestionData, ThrowOnError>): RequestResult<RestoreSuggestionResponses, RestoreSuggestionErrors, ThrowOnError> {
         return (options.client ?? this.client).post<RestoreSuggestionResponses, RestoreSuggestionErrors, ThrowOnError>({ url: '/suggestions/{id}/restore', ...options });
     }
-
+    
     /**
      * Retire an open suggestion from a suggestions generation session.
      */
@@ -499,7 +499,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * The caller, or their own agent, stops an open suggestion's run without
      * dismissing it.

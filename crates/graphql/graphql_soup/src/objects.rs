@@ -3284,7 +3284,7 @@ where
         self.0.description.as_deref()
     }
 
-    /// Logo URL resolved from the company's primary domain.
+    /// Effective logo URL: the custom static image, or the primary domain's resolved logo.
     async fn icon_url(&self) -> Option<&str> {
         self.0.icon_url.as_deref()
     }

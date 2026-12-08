@@ -20,7 +20,7 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 
 class HeyApiClient {
     protected client: Client;
-
+    
     constructor(args?: {
         client?: Client;
     }) {
@@ -30,9 +30,9 @@ class HeyApiClient {
 
 class HeyApiRegistry<T> {
     private readonly defaultKey = 'default';
-
+    
     private readonly instances: Map<string, T> = new Map();
-
+    
     get(key?: string): T {
         const instance = this.instances.get(key ?? this.defaultKey);
         if (!instance) {
@@ -40,7 +40,7 @@ class HeyApiRegistry<T> {
         }
         return instance;
     }
-
+    
     set(value: T, key?: string): void {
         this.instances.set(key ?? this.defaultKey, value);
     }
@@ -48,7 +48,7 @@ class HeyApiRegistry<T> {
 
 export class Sdk extends HeyApiClient {
     public static readonly __registry: HeyApiRegistry<Sdk> = new HeyApiRegistry<Sdk>();
-
+    
     constructor(args?: {
         client?: Client;
         key?: string;
@@ -56,14 +56,14 @@ export class Sdk extends HeyApiClient {
         super(args);
         Sdk.__registry.set(this, args?.key);
     }
-
+    
     /**
      * Read which triggers archive the caller's sessions by default.
      */
     public getAgentAutoArchivePreferences<ThrowOnError extends boolean = false>(options?: Options<GetAgentAutoArchivePreferencesData, ThrowOnError>): RequestResult<GetAgentAutoArchivePreferencesResponses, GetAgentAutoArchivePreferencesErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<GetAgentAutoArchivePreferencesResponses, GetAgentAutoArchivePreferencesErrors, ThrowOnError>({ url: '/agent-auto-archive-preferences', ...options });
     }
-
+    
     /**
      * Replace which triggers archive the caller's sessions by default.
      */
@@ -77,7 +77,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Probe one provider's ACP session configuration without persisting a session.
      */
@@ -92,14 +92,14 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Read what the caller's new coding sessions are told to do beyond their assignment.
      */
     public getAgentCodingPreferences<ThrowOnError extends boolean = false>(options?: Options<GetAgentCodingPreferencesData, ThrowOnError>): RequestResult<GetAgentCodingPreferencesResponses, GetAgentCodingPreferencesErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<GetAgentCodingPreferencesResponses, GetAgentCodingPreferencesErrors, ThrowOnError>({ url: '/agent-coding-preferences', ...options });
     }
-
+    
     /**
      * Replace the caller's coding preferences.
      */
@@ -113,7 +113,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * The agent conversations in a channel the caller may see. Ordinary channels
      * and other people's conversations list none.
@@ -125,7 +125,7 @@ export class Sdk extends HeyApiClient {
             ...options
         });
     }
-
+    
     /**
      * Start a fresh agent context, retaining the channel transcript.
      */
@@ -140,7 +140,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Explicitly retry a failed message in the conversation's current session.
      */
@@ -155,7 +155,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Choose whether a composer prompt goes to a chat or a coding agent.
      */
@@ -170,7 +170,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Probe one provider's model catalog without creating an agent session.
      */
@@ -185,7 +185,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * List the GitHub repositories the caller can select for a coding session.
      */
@@ -196,7 +196,7 @@ export class Sdk extends HeyApiClient {
             ...options
         });
     }
-
+    
     /**
      * List the branches on one repository the caller can start a session from.
      */
@@ -207,14 +207,14 @@ export class Sdk extends HeyApiClient {
             ...options
         });
     }
-
+    
     /**
      * Read the caller's default sandbox size for new `@coder` sessions.
      */
     public getAgentSandboxSize<ThrowOnError extends boolean = false>(options?: Options<GetAgentSandboxSizeData, ThrowOnError>): RequestResult<GetAgentSandboxSizeResponses, GetAgentSandboxSizeErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<GetAgentSandboxSizeResponses, GetAgentSandboxSizeErrors, ThrowOnError>({ url: '/agent-sandbox-size', ...options });
     }
-
+    
     /**
      * Set the caller's default sandbox size for the next `@coder` mention.
      */
@@ -228,7 +228,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Open an agent session served by an external runtime.
      *
@@ -248,7 +248,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * List the sessions associated with a pull request that the caller can view.
      */
@@ -262,7 +262,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * List the sessions associated with each of up to 100 pull requests that the caller can view,
      * with the thread each session was started from.
@@ -277,7 +277,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Preview a batch of agent sessions for rendering chips.
      *
@@ -296,7 +296,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * The caller's coding sessions waiting for their answer, or stalled for over 20 minutes,
      * newest activity first.
@@ -304,7 +304,7 @@ export class Sdk extends HeyApiClient {
     public listAgentSessionUpdates<ThrowOnError extends boolean = false>(options?: Options<ListAgentSessionUpdatesData, ThrowOnError>): RequestResult<ListAgentSessionUpdatesResponses, ListAgentSessionUpdatesErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<ListAgentSessionUpdatesResponses, ListAgentSessionUpdatesErrors, ThrowOnError>({ url: '/agent-sessions/updates', ...options });
     }
-
+    
     /**
      * Prepare MCP connections without sending a prompt or creating a visible list row.
      */
@@ -318,14 +318,14 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Delete an agent session and its live resources.
      */
     public deleteAgentSession<ThrowOnError extends boolean = false>(options: Options<DeleteAgentSessionData, ThrowOnError>): RequestResult<DeleteAgentSessionResponses, DeleteAgentSessionErrors, ThrowOnError> {
         return (options.client ?? this.client).delete<DeleteAgentSessionResponses, DeleteAgentSessionErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}', ...options });
     }
-
+    
     /**
      * Get an agent session by id.
      *
@@ -337,14 +337,14 @@ export class Sdk extends HeyApiClient {
     public getAgentSession<ThrowOnError extends boolean = false>(options: Options<GetAgentSessionData, ThrowOnError>): RequestResult<GetAgentSessionResponses, GetAgentSessionErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetAgentSessionResponses, GetAgentSessionErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}', ...options });
     }
-
+    
     /**
      * Read session-visible activity after filtering CRM rows for the requester.
      */
     public getAgentSessionActivity<ThrowOnError extends boolean = false>(options: Options<GetAgentSessionActivityData, ThrowOnError>): RequestResult<GetAgentSessionActivityResponses, GetAgentSessionActivityErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetAgentSessionActivityResponses, GetAgentSessionActivityErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}/activity', ...options });
     }
-
+    
     /**
      * Continue the session now that its owner connected an app it asked for.
      *
@@ -361,7 +361,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Archive or unarchive an agent session.
      */
@@ -375,14 +375,14 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Read a session's auto-archive settings and whether a trigger archived it.
      */
     public getAgentSessionAutoArchive<ThrowOnError extends boolean = false>(options: Options<GetAgentSessionAutoArchiveData, ThrowOnError>): RequestResult<GetAgentSessionAutoArchiveResponses, GetAgentSessionAutoArchiveErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetAgentSessionAutoArchiveResponses, GetAgentSessionAutoArchiveErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}/auto-archive', ...options });
     }
-
+    
     /**
      * Replace a session's own auto-archive choices. Owner only.
      */
@@ -396,7 +396,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * The latest captured changes of an agent session: the changed files with
      * statuses and line counts, and how the latest capture attempt went.
@@ -404,14 +404,14 @@ export class Sdk extends HeyApiClient {
     public getAgentSessionChanges<ThrowOnError extends boolean = false>(options: Options<GetAgentSessionChangesData, ThrowOnError>): RequestResult<GetAgentSessionChangesResponses, GetAgentSessionChangesErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetAgentSessionChangesResponses, GetAgentSessionChangesErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}/changes', ...options });
     }
-
+    
     /**
      * The unified diff behind the session's latest changeset.
      */
     public getAgentSessionChangesPatch<ThrowOnError extends boolean = false>(options: Options<GetAgentSessionChangesPatchData, ThrowOnError>): RequestResult<GetAgentSessionChangesPatchResponses, GetAgentSessionChangesPatchErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetAgentSessionChangesPatchResponses, GetAgentSessionChangesPatchErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}/changes/patch', ...options });
     }
-
+    
     /**
      * Capture the session's changes again now. Answers at once with the state
      * as it stands; the capture runs on and viewers are told when it lands.
@@ -419,21 +419,21 @@ export class Sdk extends HeyApiClient {
     public refreshAgentSessionChanges<ThrowOnError extends boolean = false>(options: Options<RefreshAgentSessionChangesData, ThrowOnError>): RequestResult<RefreshAgentSessionChangesResponses, RefreshAgentSessionChangesErrors, ThrowOnError> {
         return (options.client ?? this.client).post<RefreshAgentSessionChangesResponses, RefreshAgentSessionChangesErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}/changes/refresh', ...options });
     }
-
+    
     /**
      * Fetch one execution only after the caller has obtained view access to its session.
      */
     public getCodeExecution<ThrowOnError extends boolean = false>(options: Options<GetCodeExecutionData, ThrowOnError>): RequestResult<GetCodeExecutionResponses, GetCodeExecutionErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetCodeExecutionResponses, GetCodeExecutionErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}/code-executions/{execution_id}', ...options });
     }
-
+    
     /**
      * List the connected apps and custom MCP servers the session's agent may use.
      */
     public listExecutionConnectedApps<ThrowOnError extends boolean = false>(options: Options<ListExecutionConnectedAppsData, ThrowOnError>): RequestResult<ListExecutionConnectedAppsResponses, ListExecutionConnectedAppsErrors, ThrowOnError> {
         return (options.client ?? this.client).get<ListExecutionConnectedAppsResponses, ListExecutionConnectedAppsErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}/code-executions/{execution_id}/connected-apps', ...options });
     }
-
+    
     /**
      * Search the connectable app catalog, or inspect one app's tools and connection status.
      */
@@ -447,7 +447,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Add a custom MCP server to the execution account's connections.
      */
@@ -461,14 +461,14 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Find tools across the agent's connected apps by keywords.
      */
     public searchConnectedAppTools<ThrowOnError extends boolean = false>(options: Options<SearchConnectedAppToolsData, ThrowOnError>): RequestResult<SearchConnectedAppToolsResponses, SearchConnectedAppToolsErrors, ThrowOnError> {
         return (options.client ?? this.client).get<SearchConnectedAppToolsResponses, SearchConnectedAppToolsErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}/code-executions/{execution_id}/connected-apps/tools', ...options });
     }
-
+    
     /**
      * Call one tool of a connected app as the execution's account.
      */
@@ -482,21 +482,21 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * List the tools one connected app serves.
      */
     public listConnectedAppTools<ThrowOnError extends boolean = false>(options: Options<ListConnectedAppToolsData, ThrowOnError>): RequestResult<ListConnectedAppToolsResponses, ListConnectedAppToolsErrors, ThrowOnError> {
         return (options.client ?? this.client).get<ListConnectedAppToolsResponses, ListConnectedAppToolsErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}/code-executions/{execution_id}/connected-apps/{kind}/{key}/tools', ...options });
     }
-
+    
     /**
      * List blocks created during an execution, including interrupted executions.
      */
     public listExecutionReviews<ThrowOnError extends boolean = false>(options: Options<ListExecutionReviewsData, ThrowOnError>): RequestResult<ListExecutionReviewsResponses, ListExecutionReviewsErrors, ThrowOnError> {
         return (options.client ?? this.client).get<ListExecutionReviewsResponses, ListExecutionReviewsErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}/code-executions/{execution_id}/reviews', ...options });
     }
-
+    
     /**
      * Perform a control operation on a live agent session.
      *
@@ -517,7 +517,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * The raw protocol log of one agent session.
      *
@@ -531,7 +531,7 @@ export class Sdk extends HeyApiClient {
     public getAgentSessionLog<ThrowOnError extends boolean = false>(options: Options<GetAgentSessionLogData, ThrowOnError>): RequestResult<GetAgentSessionLogResponses, GetAgentSessionLogErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetAgentSessionLogResponses, GetAgentSessionLogErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}/log', ...options });
     }
-
+    
     /**
      * One agent session's history folded into renderable messages: the same
      * fold the web client runs over [`get_agent_session_log_handler`]'s frames.
@@ -542,7 +542,7 @@ export class Sdk extends HeyApiClient {
     public getAgentSessionFoldedLog<ThrowOnError extends boolean = false>(options: Options<GetAgentSessionFoldedLogData, ThrowOnError>): RequestResult<GetAgentSessionFoldedLogResponses, GetAgentSessionFoldedLogErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetAgentSessionFoldedLogResponses, GetAgentSessionFoldedLogErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}/log/folded', ...options });
     }
-
+    
     /**
      * Rename an agent session.
      */
@@ -556,14 +556,14 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Read sharing settings for a session the caller can view.
      */
     public getAgentSessionPermissions<ThrowOnError extends boolean = false>(options: Options<GetAgentSessionPermissionsData, ThrowOnError>): RequestResult<GetAgentSessionPermissionsResponses, GetAgentSessionPermissionsErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetAgentSessionPermissionsResponses, GetAgentSessionPermissionsErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}/permissions', ...options });
     }
-
+    
     /**
      * Update link, channel, or team sharing after owner authorization.
      */
@@ -577,7 +577,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Unlink a pull request a person linked to a session the caller can edit. The pull request
      * the session's agent opened stays linked.
@@ -585,14 +585,14 @@ export class Sdk extends HeyApiClient {
     public unlinkAgentSessionPullRequest<ThrowOnError extends boolean = false>(options: Options<UnlinkAgentSessionPullRequestData, ThrowOnError>): RequestResult<UnlinkAgentSessionPullRequestResponses, UnlinkAgentSessionPullRequestErrors, ThrowOnError> {
         return (options.client ?? this.client).delete<UnlinkAgentSessionPullRequestResponses, UnlinkAgentSessionPullRequestErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}/pull-requests', ...options });
     }
-
+    
     /**
      * List the pull requests associated with a session the caller can view.
      */
     public listAgentSessionPullRequests<ThrowOnError extends boolean = false>(options: Options<ListAgentSessionPullRequestsData, ThrowOnError>): RequestResult<ListAgentSessionPullRequestsResponses, ListAgentSessionPullRequestsErrors, ThrowOnError> {
         return (options.client ?? this.client).get<ListAgentSessionPullRequestsResponses, ListAgentSessionPullRequestsErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}/pull-requests', ...options });
     }
-
+    
     /**
      * Link a pull request to a session the caller can edit.
      */
@@ -606,14 +606,14 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * The actions waiting to dispatch in this session, oldest first.
      */
     public getAgentSessionQueue<ThrowOnError extends boolean = false>(options: Options<GetAgentSessionQueueData, ThrowOnError>): RequestResult<GetAgentSessionQueueResponses, GetAgentSessionQueueErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetAgentSessionQueueResponses, GetAgentSessionQueueErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}/queue', ...options });
     }
-
+    
     /**
      * Remove a queued action before it dispatches. There is no un-sending: an
      * action that already went out answers 404.
@@ -621,7 +621,7 @@ export class Sdk extends HeyApiClient {
     public removeQueuedAction<ThrowOnError extends boolean = false>(options: Options<RemoveQueuedActionData, ThrowOnError>): RequestResult<RemoveQueuedActionResponses, RemoveQueuedActionErrors, ThrowOnError> {
         return (options.client ?? this.client).delete<RemoveQueuedActionResponses, RemoveQueuedActionErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}/queue/{action_id}', ...options });
     }
-
+    
     /**
      * Replace a queued prompt's text before it dispatches.
      */
@@ -635,7 +635,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Run a queued action next. Moves it ahead of the rest of the queue and
      * cancels the turn in flight, so this entry dispatches when that turn ends.
@@ -643,7 +643,7 @@ export class Sdk extends HeyApiClient {
     public steerQueuedAction<ThrowOnError extends boolean = false>(options: Options<SteerQueuedActionData, ThrowOnError>): RequestResult<SteerQueuedActionResponses, SteerQueuedActionErrors, ThrowOnError> {
         return (options.client ?? this.client).post<SteerQueuedActionResponses, SteerQueuedActionErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}/queue/{action_id}/steer', ...options });
     }
-
+    
     /**
      * Persist a review without keeping the agent turn blocked.
      */
@@ -657,14 +657,14 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Read a persisted interactive block.
      */
     public getSessionReview<ThrowOnError extends boolean = false>(options: Options<GetSessionReviewData, ThrowOnError>): RequestResult<GetSessionReviewResponses, GetSessionReviewErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetSessionReviewResponses, GetSessionReviewErrors, ThrowOnError>({ url: '/agent-sessions/{session_id}/reviews/{review_id}', ...options });
     }
-
+    
     /**
      * Save edits or atomically claim the exact draft revision the user submitted.
      */
@@ -678,7 +678,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Resize this session's sandbox and remember the size as the owner's default.
      */
@@ -692,7 +692,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Link a session the caller owns to a task they can view, replacing any earlier link. The
      * session's pull request, now or later, is linked to the task.
@@ -707,7 +707,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Answer a tool call the agent made in a turn somebody other than the
      * session's owner prompted. Approve and deny are the owner's; cancel is
@@ -723,7 +723,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Open an item in a new pane of the app tab the person who prompted the
      * running turn typed in. Only a running execution of the session's current
@@ -739,7 +739,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Present a view in the session: a review with nothing saved.
      */
@@ -753,7 +753,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * List the coding agents the caller can start a session as: the same
      * personas the `ListCodingAgents` tool offers, including built-in ones whose
@@ -766,7 +766,7 @@ export class Sdk extends HeyApiClient {
             ...options
         });
     }
-
+    
     /**
      * Read this agent teammate's server events after a seq, waiting for one
      * when there is none yet.
@@ -774,7 +774,7 @@ export class Sdk extends HeyApiClient {
     public listTeammateEvents<ThrowOnError extends boolean = false>(options?: Options<ListTeammateEventsData, ThrowOnError>): RequestResult<ListTeammateEventsResponses, ListTeammateEventsErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<ListTeammateEventsResponses, ListTeammateEventsErrors, ThrowOnError>({ url: '/computers/agents/me/events', ...options });
     }
-
+    
     /**
      * Ack this agent teammate's server events up to a seq.
      */
@@ -788,7 +788,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Tell Macro when this agent teammate next has something scheduled, so its
      * computer is awake for it.
@@ -803,7 +803,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Issue a ticket to watch, or drive, a computer's screen.
      */
@@ -817,21 +817,21 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * How Claude Code on the computer is paid for.
      */
     public getClaudeMode<ThrowOnError extends boolean = false>(options: Options<GetClaudeModeData, ThrowOnError>): RequestResult<GetClaudeModeResponses, GetClaudeModeErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetClaudeModeResponses, GetClaudeModeErrors, ThrowOnError>({ url: '/harnesses/{harness_id}/claude-mode', ...options });
     }
-
+    
     /**
      * Start a Claude sign-in on the computer and return its URL.
      */
     public startClaudeSignIn<ThrowOnError extends boolean = false>(options: Options<StartClaudeSignInData, ThrowOnError>): RequestResult<StartClaudeSignInResponses, StartClaudeSignInErrors, ThrowOnError> {
         return (options.client ?? this.client).post<StartClaudeSignInResponses, StartClaudeSignInErrors, ThrowOnError>({ url: '/harnesses/{harness_id}/claude-sign-in', ...options });
     }
-
+    
     /**
      * Finish the Claude sign-in with what the user pasted.
      */
@@ -845,14 +845,14 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Forget the computer's Claude credential and return it to Macro credits.
      */
     public claudeSignOut<ThrowOnError extends boolean = false>(options: Options<ClaudeSignOutData, ThrowOnError>): RequestResult<ClaudeSignOutResponses, ClaudeSignOutErrors, ThrowOnError> {
         return (options.client ?? this.client).post<ClaudeSignOutResponses, ClaudeSignOutErrors, ThrowOnError>({ url: '/harnesses/{harness_id}/claude-sign-out', ...options });
     }
-
+    
     /**
      * An agent's browser network events, newest first: when it leased a
      * residential IP, moved to another, lost one, or browsed directly for
@@ -861,21 +861,21 @@ export class Sdk extends HeyApiClient {
     public listTeamAgentBrowserNetworkEvents<ThrowOnError extends boolean = false>(options: Options<ListTeamAgentBrowserNetworkEventsData, ThrowOnError>): RequestResult<ListTeamAgentBrowserNetworkEventsResponses, ListTeamAgentBrowserNetworkEventsErrors, ThrowOnError> {
         return (options.client ?? this.client).get<ListTeamAgentBrowserNetworkEventsResponses, ListTeamAgentBrowserNetworkEventsErrors, ThrowOnError>({ url: '/team_agents/{agent_user_id}/browser_network/events', ...options });
     }
-
+    
     /**
      * The connected apps and custom MCP servers the calling teammate has.
      */
     public listOwnConnectedApps<ThrowOnError extends boolean = false>(options?: Options<ListOwnConnectedAppsData, ThrowOnError>): RequestResult<ListOwnConnectedAppsResponses, ListOwnConnectedAppsErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<ListOwnConnectedAppsResponses, ListOwnConnectedAppsErrors, ThrowOnError>({ url: '/teammates/me/connected-apps', ...options });
     }
-
+    
     /**
      * Find tools across the calling teammate's connected apps by keywords.
      */
     public searchOwnConnectedAppTools<ThrowOnError extends boolean = false>(options: Options<SearchOwnConnectedAppToolsData, ThrowOnError>): RequestResult<SearchOwnConnectedAppToolsResponses, SearchOwnConnectedAppToolsErrors, ThrowOnError> {
         return (options.client ?? this.client).get<SearchOwnConnectedAppToolsResponses, SearchOwnConnectedAppToolsErrors, ThrowOnError>({ url: '/teammates/me/connected-apps/tools', ...options });
     }
-
+    
     /**
      * Call one tool of the calling teammate's connected app, as the teammate.
      */
@@ -889,14 +889,14 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * The tools one of the calling teammate's connected apps serves.
      */
     public listOwnConnectedAppTools<ThrowOnError extends boolean = false>(options: Options<ListOwnConnectedAppToolsData, ThrowOnError>): RequestResult<ListOwnConnectedAppToolsResponses, ListOwnConnectedAppToolsErrors, ThrowOnError> {
         return (options.client ?? this.client).get<ListOwnConnectedAppToolsResponses, ListOwnConnectedAppToolsErrors, ThrowOnError>({ url: '/teammates/me/connected-apps/{kind}/{key}/tools', ...options });
     }
-
+    
     /**
      * Everyone an agent teammate knows, with how it feels about each, worked
      * out by its computer now. Only its owner (the person who invited it,
@@ -907,7 +907,7 @@ export class Sdk extends HeyApiClient {
     public listTeammatePeople<ThrowOnError extends boolean = false>(options: Options<ListTeammatePeopleData, ThrowOnError>): RequestResult<ListTeammatePeopleResponses, ListTeammatePeopleErrors, ThrowOnError> {
         return (options.client ?? this.client).get<ListTeammatePeopleResponses, ListTeammatePeopleErrors, ThrowOnError>({ url: '/teammates/{agent_user_id}/people', ...options });
     }
-
+    
     /**
      * One person an agent teammate knows: its feeling over time, the notable
      * things they did (a private one without its note), and its shared words
@@ -917,7 +917,7 @@ export class Sdk extends HeyApiClient {
     public getTeammatePerson<ThrowOnError extends boolean = false>(options: Options<GetTeammatePersonData, ThrowOnError>): RequestResult<GetTeammatePersonResponses, GetTeammatePersonErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetTeammatePersonResponses, GetTeammatePersonErrors, ThrowOnError>({ url: '/teammates/{agent_user_id}/people/{person_key}', ...options });
     }
-
+    
     /**
      * Classify a draft for the authenticated user.
      */
@@ -931,7 +931,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * Extract editable fields for the authenticated user.
      */
@@ -945,7 +945,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-
+    
     /**
      * The voices an agent teammate can speak with on calls. Team admins, and
      * agent teammates choosing their own; anyone else is refused (403).
@@ -953,7 +953,7 @@ export class Sdk extends HeyApiClient {
     public getAgentVoices<ThrowOnError extends boolean = false>(options?: Options<GetAgentVoicesData, ThrowOnError>): RequestResult<GetAgentVoicesResponses, GetAgentVoicesErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<GetAgentVoicesResponses, GetAgentVoicesErrors, ThrowOnError>({ url: '/voices', ...options });
     }
-
+    
     /**
      * A catalog voice saying a fixed line, as WAV. Team admins, and agent
      * teammates choosing their own; the first play of each voice is billed to

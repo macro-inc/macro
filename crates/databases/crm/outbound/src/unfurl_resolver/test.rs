@@ -77,6 +77,11 @@ async fn company_logo_import_uses_the_proxy_and_copies_bytes_under_the_callers_o
         matchers::{body_bytes, header, method, path, query_param},
     };
 
+    let mut encoded = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(2, 2)
+        .write_to(&mut encoded, image::ImageFormat::Png)
+        .unwrap();
+    let png = encoded.into_inner();
     let proxy = MockServer::start().await;
     let storage = MockServer::start().await;
     Mock::given(method("GET"))
@@ -84,7 +89,7 @@ async fn company_logo_import_uses_the_proxy_and_copies_bytes_under_the_callers_o
         .and(query_param("url", "https://example.com/logo.png"))
         .respond_with(
             ResponseTemplate::new(200)
-                .set_body_bytes(b"image bytes")
+                .set_body_bytes(png.clone())
                 .insert_header("content-type", "image/png"),
         )
         .expect(1)
@@ -104,7 +109,7 @@ async fn company_logo_import_uses_the_proxy_and_copies_bytes_under_the_callers_o
     Mock::given(method("PUT"))
         .and(path("/upload"))
         .and(header("content-type", "image/png"))
-        .and(body_bytes(b"image bytes"))
+        .and(body_bytes(png))
         .respond_with(ResponseTemplate::new(200))
         .expect(1)
         .mount(&storage)
@@ -136,6 +141,12 @@ async fn company_logo_import_rejects_failed_empty_active_or_oversized_images_bef
 
     let storage = MockServer::start().await;
     for response in [
+        ResponseTemplate::new(200)
+            .set_body_bytes(b"<html>not an image</html>")
+            .insert_header("content-type", "image/png"),
+        ResponseTemplate::new(200)
+            .set_body_bytes(b"\x89PNG\r\n\x1a\n")
+            .insert_header("content-type", "image/png"),
         ResponseTemplate::new(403),
         ResponseTemplate::new(302).insert_header("location", "http://127.0.0.1:9/private"),
         ResponseTemplate::new(200).insert_header("content-type", "image/png"),

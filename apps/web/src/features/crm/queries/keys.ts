@@ -40,6 +40,10 @@ export const crmKeys = createQueryKeys('crm', {
     recordId,
   ],
   company: (companyId: string) => [companyId],
+  companyByDomain: (account: string | undefined, domain: string) => [
+    account,
+    domain,
+  ],
   // A company's Team list pages; the archive state and search follow the id.
   companyContacts: (companyId: string) => [companyId],
   contact: (contactId: string) => [contactId],

@@ -26,6 +26,7 @@ import { idToEmail } from '@core/user/util';
 import { openFilePicker } from '@core/util/filePicker';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazy } from '@core/util/lazy';
+import { resolveUploadContentType } from '@core/util/uploadContentType';
 import { createUserScopedStorage } from '@core/util/userScopedStorage';
 import type { EntityData } from '@entity';
 import { useAllProperties } from '@property/editor/hooks/useAllProperties';
@@ -502,7 +503,7 @@ export function createAppCrmContext(): CrmContext {
           if (!file) return;
           if (
             !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(
-              file.type
+              resolveUploadContentType(file) ?? ''
             ) ||
             !file.size ||
             file.size > 16 * 1000 * 1000

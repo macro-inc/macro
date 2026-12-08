@@ -8361,6 +8361,7 @@ dependencies = [
  "feature_flags_core",
  "filter_ast",
  "futures",
+ "image",
  "item_filters",
  "macro_db_migrator",
  "macro_event_broker_core",

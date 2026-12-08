@@ -11079,7 +11079,7 @@ type GraphqlSoupCrmCompany implements GraphqlSoupEntity {
 	"""
 	description: String
 	"""
-	Logo URL resolved from the company's primary domain.
+	Effective logo URL: the custom static image, or the primary domain's resolved logo.
 	"""
 	iconUrl: String
 	"""

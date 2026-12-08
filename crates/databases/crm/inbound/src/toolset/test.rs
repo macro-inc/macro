@@ -105,3 +105,25 @@ fn list_companies_search_matches_a_pasted_website_by_its_host() {
         );
     }
 }
+
+#[test]
+fn company_logo_request_schema_and_parser_reject_extra_fields() {
+    use crate::company_logo::SetCompanyLogoRequest;
+    use utoipa::PartialSchema;
+    let schema = serde_json::to_value(SetCompanyLogoRequest::schema()).unwrap();
+    let variants = schema["oneOf"].as_array().unwrap();
+    assert_eq!(variants.len(), 3);
+    for variant in variants {
+        assert_eq!(variant["additionalProperties"], false);
+    }
+    for request in [
+        serde_json::json!({"source": "file", "fileId": "00000000-0000-0000-0000-000000000077"}),
+        serde_json::json!({"source": "public_url", "url": "https://example.com/logo.png"}),
+        serde_json::json!({"source": "automatic"}),
+    ] {
+        assert!(serde_json::from_value::<SetCompanyLogoRequest>(request.clone()).is_ok());
+        let mut invalid = request;
+        invalid["unexpected"] = serde_json::json!(true);
+        assert!(serde_json::from_value::<SetCompanyLogoRequest>(invalid).is_err());
+    }
+}

@@ -1190,7 +1190,7 @@ async fn company_logos_follow_the_primary_domain_in_every_list_sort(
         }
     }
     let custom = Uuid::from_u128(77);
-    repo.set_company_custom_logo(&team, &logo, Some(custom), false)
+    repo.set_company_custom_logo(&team, &logo, Some(custom), VIEWER, false)
         .await?;
     for sort in ALL_SORTS {
         let records = repo
@@ -1216,7 +1216,7 @@ async fn company_logos_follow_the_primary_domain_in_every_list_sort(
             .unwrap()
             .ends_with(&format!("/file/{custom}"))
     );
-    repo.set_company_custom_logo(&team, &logo, None, false)
+    repo.set_company_custom_logo(&team, &logo, None, VIEWER, false)
         .await?;
     let automatic = repo
         .get_company_for_team(&team, &logo, false, false)

@@ -107,7 +107,13 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> CrmServiceImpl<CR, R> 
             return Err(CrmError::AccessDenied);
         }
         self.companies_repository
-            .set_company_custom_logo(&team_id, &company_id, file_id, access.include_hidden())
+            .set_company_custom_logo(
+                &team_id,
+                &company_id,
+                file_id,
+                actor.as_ref(),
+                access.include_hidden(),
+            )
             .await
     }
 }
