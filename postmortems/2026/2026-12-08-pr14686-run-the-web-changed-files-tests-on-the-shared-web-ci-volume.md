@@ -41,7 +41,9 @@ profile was already shared.
 
 The job runs on `web-ci`. On a rare empty volume it restores `/nix` from the Nix
 seed and both wasm packages from the HTTP cache, as the other web PR checks do,
-and the Vitest step runs without the remote cache's token.
+and the Vitest step runs without the remote cache's token: it is cleared from
+the job environment, and the sccache server a wasm build started, which keeps
+it in memory, is stopped.
 
 ## How it was found
 

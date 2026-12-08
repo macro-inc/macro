@@ -752,7 +752,8 @@ fn web_checks_share_the_web_ci_volume() {
 }
 
 /// The empty-volume fallback for wasm packages needs the remote cache's
-/// credentials before the builds, and the Vitest run gets no token.
+/// credentials before the builds, and the Vitest run gets no token, nor a
+/// running sccache server that holds it.
 #[test]
 fn changed_tests_restore_wasm_from_the_http_cache_without_exposing_the_token() {
     let yaml = web_app_check_main().to_string().expect("workflow yaml");
@@ -765,6 +766,12 @@ fn changed_tests_restore_wasm_from_the_http_cache_without_exposing_the_token() {
     assert_eq!(job.matches("WASM_PKG_HTTP_CACHE: '1'").count(), 2, "{job}");
     assert!(position("Build natural-time WASM") < position("Drop the remote cache token"));
     assert!(position("Drop the remote cache token") < position("Test changed files"));
+    let drop = &job[position("Drop the remote cache token")..position("Test changed files")];
+    assert!(
+        drop.contains(r#"echo "SCCACHE_WEBDAV_TOKEN=" >> "$GITHUB_ENV""#),
+        "{drop}"
+    );
+    assert!(drop.contains("sccache --stop-server || true"), "{drop}");
 }
 
 /// Typecheck and Biome build no wasm, so a manifest or toolchain change alone

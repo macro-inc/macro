@@ -485,9 +485,15 @@ fn test_changed() -> Job {
 
 /// Only the wasm builds need the remote cache's token, a workspace-wide write
 /// token; the Vitest run executes the pull request's code and its whole
-/// dependency tree, so it runs without it.
+/// dependency tree, so it runs without it. The sccache server a wasm build
+/// started keeps the token in memory and would still write to the remote cache
+/// for any later compile, so it stops here too (none runs when neither build
+/// compiled).
 fn drop_remote_cache_token() -> Step<Run> {
-    Step::new("Drop the remote cache token").run(r#"echo "SCCACHE_WEBDAV_TOKEN=" >> "$GITHUB_ENV""#)
+    Step::new("Drop the remote cache token").run(indoc::indoc! {r#"
+        echo "SCCACHE_WEBDAV_TOKEN=" >> "$GITHUB_ENV"
+        sccache --stop-server || true
+    "#})
 }
 
 /// [`run_tests`] over the files [`test_changed`] picks, with the pull

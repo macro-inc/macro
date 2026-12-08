@@ -1372,7 +1372,9 @@ jobs:
         timeout-minutes: 15
         working-directory: apps/web
       - name: Drop the remote cache token
-        run: echo "SCCACHE_WEBDAV_TOKEN=" >> "$GITHUB_ENV"
+        run: |
+          echo "SCCACHE_WEBDAV_TOKEN=" >> "$GITHUB_ENV"
+          sccache --stop-server || true
       - name: Test changed files
         run: bun run test --changed origin/main --passWithNoTests --silent=passed-only
         env:
