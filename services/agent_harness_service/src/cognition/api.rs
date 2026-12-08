@@ -198,12 +198,10 @@ fn api_router(api_context: ApiContext) -> Router {
 
     // The connector pushes its grant events here (RFC 8935); each is a JWS
     // checked against its pinned keys.
-    let app = match api_context.connector_events.clone() {
+    match api_context.connector_events.clone() {
         Some(events) => {
             app.merge(connectors_inbound::connector_events::connector_events_router(events))
         }
         None => app,
-    };
-
-    app
+    }
 }

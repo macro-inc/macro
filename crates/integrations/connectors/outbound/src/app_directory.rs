@@ -1,9 +1,12 @@
 //! The native and connector catalog, gated by the rollout flag.
 
-use connectors_core::discovery::{AppDirectory, AppTool, CatalogApp, CatalogPage};
-use connectors_core::models::ConnectorId;
-use macro_user_id::user_id::MacroUserIdStr;
-use rootcause::Report;
+#[cfg(any(test, feature = "test-fakes"))]
+use {
+    connectors_core::discovery::{AppDirectory, AppTool, CatalogApp, CatalogPage},
+    connectors_core::models::ConnectorId,
+    macro_user_id::user_id::MacroUserIdStr,
+    rootcause::Report,
+};
 
 pub(crate) mod native;
 
