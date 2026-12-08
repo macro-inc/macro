@@ -1,0 +1,31 @@
+crates/ai/sessions/agent_session/outbound/src/postgres/session_project.rs
+  s_ccd962cf7952bc::t_181df25a0c656d 4,12,31-37
+crates/ai/sessions/agent_harness/core/src/model/coding_preferences/create_tasks.md
+  s_ccd962cf7952bc::t_395574ff3db344 9
+crates/ai/sessions/agent_harness/core/src/model/coding_preferences/test.rs
+  s_ccd962cf7952bc::t_395574ff3db344 68
+crates/ai/sessions/agent_session/outbound/src/postgres/test/session_task.rs
+  s_ccd962cf7952bc::t_9c57453b2e165b 3,144-152,154-160
+services/agent_harness_service/src/internal_mcp/test.rs
+  s_ccd962cf7952bc::t_395574ff3db344 469,481
+crates/ai/sessions/agent_session/core/src/session_project.rs
+  s_ccd962cf7952bc::t_181df25a0c656d 113-115,121
+crates/ai/sessions/agent_session/core/src/session_project/test.rs
+  s_ccd962cf7952bc::t_181df25a0c656d 41,44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c6577f96167248b305101c136d4f35fd41c56d1d",
+  "prompts": {},
+  "sessions": {
+    "s_ccd962cf7952bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "42d506a4-16fc-4eac-8c8e-17f906ecc439",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
