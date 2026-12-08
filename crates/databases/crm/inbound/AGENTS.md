@@ -9,7 +9,7 @@ The inbound adapters: HTTP routes, AI tools, workers and listeners that drive th
 - `call_archived`: Kafka consumer linking archived calls to CRM records.
 - `toolset`: Toolset inbound adapter for the CRM domain.
 - `pipelines`: Pipeline routes.
-- `pipeline_workflows`: Pipeline entry, field and CSV routes addressed by name.
+- `pipeline_workflows`: Pipeline entry, field, saved-view sort and CSV routes addressed by name.
 - `record_merge`: Merge review and commit routes.
 - `mailbox_removal`: Removing what one mailbox alone added, and the CRM Trash.
 

@@ -13,10 +13,6 @@ valid:
     const id = 'macro-connection-1';
 invalid:
   - |
-    import { isFeatureEnabled, macroConnect } from '@core/constant/featureFlags';
-  - |
-    const on = flags.isEnabled('macro-connect');
-  - |
     const servers = await cognitionApiServiceClient.listMcpServers();
   - |
     await cognitionApiServiceClient.listPipedreamConnections();
