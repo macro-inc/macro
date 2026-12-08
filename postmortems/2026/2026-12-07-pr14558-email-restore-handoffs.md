@@ -6,6 +6,7 @@ area: "email"
 crates:
   - "web"
 paths:
+  - "apps/web/src/lib/graphql-cache/generated/entity-resolver-schema.ts"
   - "apps/web/src/lib/queries/soup/graphql/create-soup-live-query.ts"
   - "apps/web/src/lib/queries/soup/graphql/items.test.ts"
   - "apps/web/src/lib/queries/soup/graphql/email-restore-rows.ts"
@@ -39,7 +40,7 @@ Fixture-only browser rechecks recorded row membership, scroll position, server r
 
 ## Prevention
 
-The list-query regressions block evaluation across persistence and across first mount, verify continuous restored membership, preserve unrelated removals/new-page ordering, and then verify a later coherent negative evaluation removes the row. Simultaneous restores retain local exclusions, and mixed-source rows remain ineligible as cache restore snapshots. An N/2N call-site regression bounds reads to the same visible window. The backend-free browser harness records every DOM membership transition with the real cache worker. The recording continues through completed local settlement, including final ordering and cache errors. Successive-page regressions cover positive, negative, and incomplete cache answers plus hold release; mixed-row pagination keeps background failures non-blocking. Existing restore and stale-server regressions remain required.
+The list-query regressions block evaluation across persistence and across first mount, verify continuous restored membership, preserve unrelated removals/new-page ordering, and then verify a later coherent negative evaluation removes the row. Simultaneous restores retain local exclusions, and mixed-source rows remain ineligible as cache restore snapshots, including an older incomplete projection held for another pending Undo. An N/2N call-site regression bounds reads to the same visible window. The backend-free browser harness records every DOM membership transition with the real cache worker. The recording continues through completed local settlement, including final ordering and cache errors. Successive-page regressions cover positive, negative, and incomplete cache answers plus hold release; mixed-row pagination keeps background failures non-blocking. Existing restore and stale-server regressions remain required.
 
 ## Prior art
 

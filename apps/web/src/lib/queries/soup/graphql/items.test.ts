@@ -8352,64 +8352,85 @@ describe('email restore holds', () => {
     }
   );
 
-  it('expires incomplete restore evidence even while another hold keeps an older projection', async () => {
-    const f = fixture();
-    const first = hold('restored thread');
-    const second = hold('other thread', { unqueued: true });
-    const evaluation = deferred<void>();
-    const started = deferred<void>();
-    try {
-      f.serve(['two']);
-      await f.cache('2', 'two');
-      const evaluate = entityFilterMock.getMockImplementation()!;
-      const select = readRecordsByKeysMock.getMockImplementation()!;
-      entityFilterMock.mockImplementation(async () => {
-        started.resolve();
-        await evaluation.promise;
-        const result = await evaluate();
-        return { ...result, retainedKeys: [threadKey('one')] };
-      });
-      readRecordsByKeysMock.mockImplementation(async (...args) => {
-        const result = await select(...args);
-        return {
-          ...result,
-          records: result.records.filter(
-            ({ recordKey }: { recordKey: string }) =>
-              recordKey !== threadKey('one')
-          ),
-        };
-      });
-      const write = deferred<string | undefined>();
-      f.read();
-      f.serve(['one', 'two'], write.promise);
-      write.resolve('3');
-      f.push('4', 'one', 'three', 'two');
-      await started.promise;
-      const replacement = deferred<string | undefined>();
-      f.read();
-      f.serve(['two'], replacement.promise);
-      replacement.resolve('4');
-      f.push('5', 'one', 'three', 'two');
-      evaluation.resolve();
-      await localRowsPublishedAt('5');
-      expect(f.ids()).toEqual(['one', 'three', 'two']);
-      expect(f.source.cacheMaintained()).toBe(false);
+  it.each([
+    { newerComplete: false, replaced: true },
+    { newerComplete: true, replaced: true },
+    { newerComplete: false, replaced: false },
+    { newerComplete: true, replaced: false },
+  ])(
+    'keeps retained rows out of snapshots with complete=$newerComplete and replaced=$replaced',
+    async ({ newerComplete, replaced }) => {
+      const f = fixture();
+      const first = hold('restored thread');
+      const second = hold('other thread', { unqueued: true });
+      const evaluation = deferred<void>();
+      const started = deferred<void>();
+      let complete = false;
+      try {
+        f.serve(['two']);
+        await f.cache('2', 'two');
+        const evaluate = entityFilterMock.getMockImplementation()!;
+        const select = readRecordsByKeysMock.getMockImplementation()!;
+        entityFilterMock.mockImplementation(async () => {
+          started.resolve();
+          await evaluation.promise;
+          const result = await evaluate();
+          return {
+            ...result,
+            retainedKeys: complete ? [] : [threadKey('one')],
+          };
+        });
+        readRecordsByKeysMock.mockImplementation(async (...args) => {
+          const result = await select(...args);
+          return {
+            ...result,
+            records: result.records.filter(
+              ({ recordKey }: { recordKey: string }) =>
+                recordKey !== threadKey('one')
+            ),
+          };
+        });
+        const write = deferred<string | undefined>();
+        f.read();
+        f.serve(['one', 'two'], write.promise);
+        write.resolve('3');
+        f.push('4', 'one', 'three', 'two');
+        await started.promise;
+        if (replaced) {
+          const replacement = deferred<string | undefined>();
+          f.read();
+          f.serve(['two'], replacement.promise);
+          replacement.resolve('4');
+        }
+        f.push('5', 'one', 'three', 'two');
+        evaluation.resolve();
+        await localRowsPublishedAt('5');
+        expect(f.ids()).toEqual(['one', 'three', 'two']);
+        expect(f.source.cacheMaintained()).toBe(false);
 
-      // The second restore has not queued, so its earlier positive projection
-      // stays visible over this newer evaluation that omits it.
-      await f.cache('6', 'one', 'two');
-      expect(f.ids()).toEqual(['one', 'three', 'two']);
-      first.release();
-      expect(f.ids()).toEqual(['three', 'two']);
-      second.release();
-      expect(f.ids()).toEqual(['two']);
-    } finally {
-      evaluation.resolve();
-      first.release();
-      second.release();
-      f.dispose();
+        // The second restore has not queued, so its earlier positive projection
+        // stays visible over this newer evaluation that omits it.
+        complete = newerComplete;
+        await f.cache('6', ...(complete ? ['two'] : ['one', 'two']));
+        expect(f.ids()).toEqual(['one', 'three', 'two']);
+        expect(f.source.cacheMaintained()).toBe(false);
+        expect(f.source.cachedMail()).toBe(!replaced);
+        first.release();
+        expect(f.ids()).toEqual(
+          replaced ? ['three', 'two'] : ['one', 'three', 'two']
+        );
+        second.release();
+        expect(f.ids()).toEqual(
+          !replaced && !newerComplete ? ['one', 'two'] : ['two']
+        );
+      } finally {
+        evaluation.resolve();
+        first.release();
+        second.release();
+        f.dispose();
+      }
     }
-  });
+  );
 
   it('preserves local restores and exclusions while a second restore returns from the server', async () => {
     const f = fixture();

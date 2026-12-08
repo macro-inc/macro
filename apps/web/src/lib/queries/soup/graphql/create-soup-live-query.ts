@@ -421,6 +421,8 @@ export function createSoupLiveQuery(
       nextCursor: string | null;
       revision: CacheRevision;
       optimistic: boolean;
+      /** This projection contains no rows retained on server evidence alone. */
+      complete: boolean;
       /** Position of the page's last row; null when the engine reports none. */
       edge: string | null;
     };
@@ -1068,8 +1070,9 @@ export function createSoupLiveQuery(
     if (localSource()?.mailView)
       return (
         localMailCurrent() &&
-        displayLocalProjection() !== undefined &&
-        !mailWithServerRestores()
+        displayLocalProjection()?.mail?.complete === true &&
+        !mailWithServerRestores() &&
+        !hasRetainedRestoreRows()
       );
     // A folder list keeps its email rows from the server, and a maintained
     // query still loading leaves the server page on screen. A CRM contact
@@ -1374,6 +1377,7 @@ export function createSoupLiveQuery(
                         nextCursor: result.nextCursor,
                         revision: result.revision,
                         optimistic: result.optimistic,
+                        complete: result.retainedKeys?.length === 0,
                         edge: result.endCursor ?? null,
                       },
                     }
@@ -1687,8 +1691,20 @@ export function createSoupLiveQuery(
   // owns pagination and its background server continuation is non-blocking.
   const localMailPagination = () =>
     !networkIsAuthoritative() && Boolean(displayLocalProjection()?.mail);
+  const hasRetainedRestoreRows = () => {
+    const local = displayLocalProjection();
+    return Boolean(
+      local?.retainedRestoreKeys &&
+        [...local.retainedRestoreKeys].some((key) =>
+          local.displayedKeys.has(key)
+        )
+    );
+  };
   const cachedMail = createMemo(
-    () => !mailWithServerRestores() && localMailPagination()
+    () =>
+      !mailWithServerRestores() &&
+      !hasRetainedRestoreRows() &&
+      localMailPagination()
   );
   const error = (): CombinedError | undefined => {
     const error = activeQueryError();
@@ -1921,6 +1937,9 @@ export function createSoupLiveQuery(
               // Pending writes shown on earlier pages are still pending.
               optimistic:
                 (local.mail?.optimistic ?? false) || result.optimistic,
+              complete:
+                (Boolean(reconcile) || local.mail?.complete === true) &&
+                result.retainedKeys?.length === 0,
               edge,
             },
             records,
