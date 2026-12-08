@@ -78,3 +78,25 @@ fn granola_connects_through_its_api() {
 fn an_app_no_provider_serves_is_unsupported() {
     assert_eq!(surfaces(&app("slack"), &[]), None);
 }
+
+/// Apps Macro imports from keep a connection that gives their API: through
+/// the connector's REST provider, or Pipedream while the connector has none.
+#[test]
+fn an_app_macro_imports_from_needs_the_connectors_api() {
+    let catalog = [
+        provider("hubspot-mcp", ProviderKind::Mcp),
+        provider("attio-mcp", ProviderKind::Mcp),
+        provider("clickup-mcp", ProviderKind::Mcp),
+        provider("jira-mcp", ProviderKind::Mcp),
+        provider("jira", ProviderKind::Api),
+    ];
+    for app_slug in ["hubspot", "attio", "clickup"] {
+        assert_eq!(surfaces(&app(app_slug), &catalog), None, "{app_slug}");
+        assert!(connect_provider(&app(app_slug), &catalog).is_none());
+    }
+    assert_eq!(connect_provider(&app("jira"), &catalog).unwrap().id, "jira");
+    assert_eq!(
+        surfaces(&app("jira"), &catalog),
+        Some(Surfaces::new(false, true))
+    );
+}

@@ -43,9 +43,11 @@ pub(crate) fn api_mcp_server(provider: &str, catalog: &[Provider]) -> Option<url
         .and_then(|listed| listed.mcp_url.clone())
 }
 
-/// Apps whose connect goes through a provider other than the default (the
-/// MCP provider named like the app): Granola's sync reads its REST API.
-const CONNECT_PROVIDERS: &[(&str, &str)] = &[("granola", "granola")];
+/// Apps whose connection must give their REST API, because Macro's
+/// importers (or Granola's sync) read it: the connector serves one of these
+/// only through a REST provider, and not at all while it lists none (so the
+/// app stays with Pipedream until the connector gives it an API).
+const API_FIRST_APPS: &[&str] = &["attio", "clickup", "granola", "hubspot", "jira"];
 
 /// The app `provider` serves, or `None` when its id reads as no app slug.
 pub(crate) fn app_of(provider: &str) -> Option<ConnectorId> {
@@ -95,20 +97,22 @@ pub(crate) fn surfaces(app: &ConnectorId, catalog: &[Provider]) -> Option<Surfac
     connect_provider(app, catalog).map(|provider| surfaces_of(&provider.id, catalog))
 }
 
-/// The provider a user connecting `app` goes through: the app's configured
-/// one, else its MCP provider named like the app, else any MCP provider,
-/// else its REST API. Ties go by id.
+/// The provider a user connecting `app` goes through: for an app whose API
+/// Macro reads ([`API_FIRST_APPS`]) its REST provider, or none; otherwise
+/// its MCP provider named like the app, else any MCP provider, else its
+/// REST API. Ties go by id.
 pub(crate) fn connect_provider<'a>(
     app: &ConnectorId,
     catalog: &'a [Provider],
 ) -> Option<&'a Provider> {
     let serving = serving(app, catalog);
-    if let Some((_, configured)) = CONNECT_PROVIDERS
-        .iter()
-        .find(|(configured_app, _)| *configured_app == app.as_str())
-        && let Some(provider) = serving.iter().find(|provider| provider.id == *configured)
-    {
-        return Some(provider);
+    if API_FIRST_APPS.contains(&app.as_str()) {
+        let api = |provider: &&&Provider| provider.kind == ProviderKind::Api;
+        return serving
+            .iter()
+            .find(|provider| api(provider) && plain_slug(&provider.id) == app.as_str())
+            .or_else(|| serving.iter().find(api))
+            .copied();
     }
     let mcp = |provider: &&&Provider| provider.kind == ProviderKind::Mcp;
     serving
