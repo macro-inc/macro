@@ -597,11 +597,10 @@ describe('deleted tasks currently shown in parked tabs', () => {
       expect(app.router.panes()).toEqual([active]);
       expect(app.router.retainedPanes()).toContain(app.pane);
       expect(app.history()).toEqual([expected]);
-      if (prefix.includes('/projects/'))
-        expect(
-          app.router.entry(app.pane)?.location.route.matches.at(-1)?.params
-            .projectId
-        ).toBe(other);
+      expect(
+        app.router.entry(app.pane)?.location.route.matches.at(-1)?.params
+          .projectId
+      ).toBe(prefix.includes('/projects/') ? other : undefined);
       await app.router.showLayout([app.pane]);
       expect(app.shown()).toEqual([expected]);
       expect(app.router.canGo(app.pane, -1)).toBe(false);
