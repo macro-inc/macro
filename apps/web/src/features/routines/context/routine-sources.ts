@@ -1,5 +1,6 @@
 import type { RoutineEntity } from '@entity/types/entity';
 import type { Accessor } from 'solid-js';
+import type { RunChain } from '../core/cascade';
 import type { CodeReview } from '../core/code-review';
 import type { ScheduleDraft } from '../core/draft';
 import type { HistoryRecord } from '../core/history';
@@ -27,6 +28,15 @@ export type RoutineDetailSource = {
   historyLoading: Accessor<boolean>;
   historyError: Accessor<boolean>;
   refreshHistory(): Promise<unknown>;
+  /**
+   * One of the viewer's routines' names, by id, from what the page has read;
+   * undefined for another person's routine or one that's gone.
+   */
+  routineName(id: string): string | undefined;
+  /** The chain of routines of one of this routine's runs, by the run's id. */
+  createRunChain(
+    runId: Accessor<string | undefined>
+  ): Accessor<RunChain | undefined>;
   /** The routine is paused until its owner reviews its code for a new SDK. */
   codeReview: Accessor<CodeReview | undefined>;
   /** Save the proposed code update and resume the routine. */

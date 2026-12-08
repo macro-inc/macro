@@ -306,6 +306,8 @@ function Created(props: { draft: ScheduleDraft }) {
         historyLoading: idle,
         historyError: idle,
         refreshHistory: async () => undefined,
+        routineName: () => undefined,
+        createRunChain: () => () => undefined,
         codeReview: () => undefined,
         approveCodeUpdate: async () => {},
         codeUpdatePending: idle,

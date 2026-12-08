@@ -32,6 +32,7 @@ export default {
   failedAt: 'Failed {{at}}',
   stoppedAt: 'Stopped {{at}}',
   skippedAt: 'Skipped {{at}}',
+  notStartedAt: 'Not started {{at}}',
   runningNow: 'Running now',
   stop: 'Stop',
   stopName: 'Stop the run of {{name}}',
