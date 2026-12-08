@@ -85,10 +85,19 @@ export class Comment extends MacroEntity<MessageRecord> {
   /**
    * Reply in this comment's thread.
    *
+   * @param opts.silent - Send no push, email or inbox entry to anyone; the
+   *   reply still appears in the thread.
+   *
    * @write
    */
-  async reply(body: string | RichMessage): Promise<Comment> {
-    return this.document().comment(body, { threadId: await this.threadId() });
+  async reply(
+    body: string | RichMessage,
+    opts?: { silent?: boolean },
+  ): Promise<Comment> {
+    return this.document().comment(body, {
+      threadId: await this.threadId(),
+      silent: opts?.silent,
+    });
   }
 
   /**
