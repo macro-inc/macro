@@ -6,7 +6,6 @@ area: "calendar"
 crates:
   - "web"
 paths:
-  - "apps/web/src/features/calendar/browser-test/turn-off-focus.browser.e2e.ts"
   - "apps/web/src/features/calendar/components/TurnOffCalendarDialog.tsx"
   - "docs/agent-guide/calendar.md"
   - "postmortems/2026/2026-12-07-pr14449-give-the-keyboard-back-after-the-turn-off-confirmation.md"
@@ -48,10 +47,10 @@ A keyboard walk of Settings → Calendar on dev.
 
 ## Prevention
 
-`turn-off-focus.browser.e2e.ts` in the calendar browser suite opens the real
-confirmation from Settings → Calendar's Disconnect by keyboard and mouse and
-from the phone page's Turn off, closes it with Escape and Cancel, and checks
-the opener holds focus each time. The desktop case failed before the fix.
+The PR added a browser test in the calendar fixture suite, which #14544
+removed the same day as a stubbed suite; the test was dropped after merge
+because nothing ran it and its helpers were gone. A keyboard walk on dev of
+each entry point (Escape, Cancel, mouse, phone) checks the opener holds focus.
 
 ## Prior art
 
