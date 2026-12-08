@@ -1,0 +1,44 @@
+apps/web/src/lib/i18n/locales/en/routines-list.ts
+  s_3aaf761c975ba5::t_adb101617e2709 35
+apps/web/src/features/routines/context/routine-sources.ts
+  s_3aaf761c975ba5::t_797eaef0a6b1c7 3,31-39
+apps/web/src/features/routines/components/routine-run-detail.tsx
+  s_3aaf761c975ba5::t_18ad6dbe6eb9ad 9
+  s_3aaf761c975ba5::t_5478a42a2898b7 5,31,201-204,250,307,323-371
+  s_3aaf761c975ba5::t_e89f13374452f4 372-375
+apps/web/src/features/routines/views/routine-history.tsx
+  s_3aaf761c975ba5::t_204c037f9c43c5 47,51-52
+  s_3aaf761c975ba5::t_f61d08eb90757d 357,361-362
+  s_3aaf761c975ba5::t_c9098f57fe4c0d 6,21-36,38,77-91,94-98,112-114,352-356,358-360,363-364,421-444,447-450,456,464-468,479,498-501,575,591-620,646-692,715-736,738-758
+apps/web/src/features/routines/components/routine-run-chain.tsx
+  s_3aaf761c975ba5::t_f573b4dba04ba5 1-47,49-222
+  s_3aaf761c975ba5::t_adb101617e2709 48
+apps/web/src/features/routines/components/routine-card.tsx
+  s_3aaf761c975ba5::t_adb101617e2709 32
+apps/web/src/features/routines/views/routine-detail.tsx
+  s_3aaf761c975ba5::t_797eaef0a6b1c7 171-172,514-517,523
+  s_3aaf761c975ba5::t_0297edff3ea4fd 513
+  s_3aaf761c975ba5::t_18ad6dbe6eb9ad 173
+apps/web/src/features/routines/browser-test/templates.tsx
+  s_3aaf761c975ba5::t_f6d54e6bc01c0c 309-310
+apps/web/src/features/routines/queries/routine-sources.ts
+  s_3aaf761c975ba5::t_18ad6dbe6eb9ad 43
+  s_3aaf761c975ba5::t_0297edff3ea4fd 233,235-236
+  s_3aaf761c975ba5::t_797eaef0a6b1c7 231-232,234,237-245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "49946783f5f44f4bc14a5e9358f1b2fe2d56c33b",
+  "prompts": {},
+  "sessions": {
+    "s_3aaf761c975ba5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86844763-c312-4f06-a4f8-160ac0faed68",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
