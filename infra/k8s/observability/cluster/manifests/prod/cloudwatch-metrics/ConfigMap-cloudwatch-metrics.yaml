@@ -45,7 +45,7 @@ data:
       discovery {
         type = "AWS/ApplicationELB"
         regions = ["us-east-1"]
-        search_tags = { environment = "^prod$", project = "^(authentication-service|calendar-service|macro-connect|preview-gateway)$" }
+        search_tags = { environment = "^prod$", project = "^(authentication-service|calendar-service|preview-gateway)$" }
         dimension_name_requirements = ["LoadBalancer", "TargetGroup"]
         period = "5m"
         length = "5m"
@@ -105,7 +105,7 @@ data:
       discovery {
         type = "AWS/ApplicationELB"
         regions = ["us-east-1"]
-        search_tags = { environment = "^prod$", project = "^(lexical-service|contacts|unfurl-service)$" }
+        search_tags = { environment = "^prod$", project = "^(lexical-service|macro-connect|contacts|unfurl-service)$" }
         dimension_name_requirements = ["LoadBalancer", "TargetGroup"]
         period = "5m"
         length = "5m"
