@@ -56,3 +56,20 @@ export function leaveAgentCreator(options: {
     }
   }
 }
+
+/**
+ * Dismisses a sidebar draft row and leaves the Agents route when that draft
+ * was the one currently displayed. Captures the displayed channel before
+ * dismissing because `knownDm` is reactive and returns `undefined` as soon as
+ * the draft is removed from memory.
+ */
+export function dismissSidebarAgentDraft(options: {
+  draftId: string;
+  displayedChannelId: () => string | undefined;
+  dismissDraft: (draftId: string) => void;
+  leaveAgents: () => void;
+}): void {
+  const wasDisplayed = options.displayedChannelId() === options.draftId;
+  options.dismissDraft(options.draftId);
+  if (wasDisplayed) options.leaveAgents();
+}

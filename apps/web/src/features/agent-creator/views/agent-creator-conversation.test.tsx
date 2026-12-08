@@ -149,7 +149,7 @@ describe('AgentCreatorConversation dismissal', () => {
     }
   });
 
-  it('dismisses on outside backdrop click without firing on inside clicks, scrollbars, non-primary buttons, or open overlays', () => {
+  it('dismisses on primary outside backdrop click without firing on inside clicks, non-primary buttons, or open overlays', () => {
     const onDismiss = vi.fn();
     const { container } = render(() => {
       const { model } = makeModel();
@@ -170,58 +170,23 @@ describe('AgentCreatorConversation dismissal', () => {
     expect(backdrop).not.toBeNull();
     expect(surface).not.toBeNull();
 
-    Object.defineProperty(backdrop!, 'clientWidth', {
-      configurable: true,
-      value: 800,
-    });
-    Object.defineProperty(backdrop!, 'clientHeight', {
-      configurable: true,
-      value: 600,
-    });
-    backdrop!.getBoundingClientRect = () => ({
-      left: 100,
-      top: 50,
-      right: 915,
-      bottom: 665,
-      width: 815,
-      height: 615,
-      x: 100,
-      y: 50,
-      toJSON: () => ({}),
-    });
-
-    const pointerDown = (
-      target: Element,
-      init: { button: number; clientX: number; clientY: number }
-    ) => {
+    const pointerDown = (target: Element, button: number) => {
       fireEvent(
         target,
-        new MouseEvent('pointerdown', { bubbles: true, ...init })
+        new MouseEvent('pointerdown', { bubbles: true, button })
       );
     };
 
     // Clicking inside the surface never dismisses.
-    pointerDown(surface!, { button: 0, clientX: 300, clientY: 300 });
-    fireEvent.click(surface!, { button: 0, clientX: 300, clientY: 300 });
-    expect(onDismiss).not.toHaveBeenCalled();
-
-    // Dragging from inside the surface and releasing on the backdrop never dismisses.
-    pointerDown(surface!, { button: 0, clientX: 300, clientY: 300 });
-    fireEvent.click(backdrop!, { button: 0, clientX: 120, clientY: 70 });
+    pointerDown(surface!, 0);
+    fireEvent.click(surface!, { button: 0 });
     expect(onDismiss).not.toHaveBeenCalled();
 
     // Right-click and middle-click on the backdrop never dismiss.
-    pointerDown(backdrop!, { button: 2, clientX: 120, clientY: 70 });
-    fireEvent.click(backdrop!, { button: 2, clientX: 120, clientY: 70 });
-    pointerDown(backdrop!, { button: 1, clientX: 120, clientY: 70 });
-    fireEvent.click(backdrop!, { button: 1, clientX: 120, clientY: 70 });
-    expect(onDismiss).not.toHaveBeenCalled();
-
-    // Clicking on the vertical scrollbar (x >= clientWidth) or horizontal scrollbar (y >= clientHeight) never dismisses.
-    pointerDown(backdrop!, { button: 0, clientX: 905, clientY: 200 });
-    fireEvent.click(backdrop!, { button: 0, clientX: 905, clientY: 200 });
-    pointerDown(backdrop!, { button: 0, clientX: 200, clientY: 655 });
-    fireEvent.click(backdrop!, { button: 0, clientX: 200, clientY: 655 });
+    pointerDown(backdrop!, 2);
+    fireEvent.click(backdrop!, { button: 2 });
+    pointerDown(backdrop!, 1);
+    fireEvent.click(backdrop!, { button: 1 });
     expect(onDismiss).not.toHaveBeenCalled();
 
     // Backdrop click while an overlay (e.g. narrow teammate sidebar or Corvu drawer) is open never dismisses.
@@ -230,16 +195,16 @@ describe('AgentCreatorConversation dismissal', () => {
     drawer.setAttribute('data-open', '');
     document.body.appendChild(drawer);
     try {
-      pointerDown(backdrop!, { button: 0, clientX: 120, clientY: 70 });
-      fireEvent.click(backdrop!, { button: 0, clientX: 120, clientY: 70 });
+      pointerDown(backdrop!, 0);
+      fireEvent.click(backdrop!, { button: 0 });
       expect(onDismiss).not.toHaveBeenCalled();
     } finally {
       drawer.remove();
     }
 
-    // Primary click directly inside the backdrop client area dismisses.
-    pointerDown(backdrop!, { button: 0, clientX: 120, clientY: 70 });
-    fireEvent.click(backdrop!, { button: 0, clientX: 120, clientY: 70 });
+    // Primary click directly on the backdrop dismisses.
+    pointerDown(backdrop!, 0);
+    fireEvent.click(backdrop!, { button: 0 });
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 

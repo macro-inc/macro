@@ -54,13 +54,21 @@ export function shouldDismissOnEscape(
   return !hasBlockingOverlay(event.target);
 }
 
+export type BackdropClientMetrics = {
+  clientLeft: number;
+  clientTop: number;
+  clientWidth: number;
+  clientHeight: number;
+  getBoundingClientRect: () => Pick<DOMRectReadOnly, 'left' | 'top'>;
+};
+
 /**
  * Whether pointer coordinates fall inside the backdrop's scrollable client area
  * rather than on its vertical or horizontal scrollbars.
  */
 export function isInsideBackdropClientArea(
   event: Pick<MouseEvent, 'clientX' | 'clientY'>,
-  element: HTMLElement
+  element: BackdropClientMetrics
 ): boolean {
   if (element.clientWidth === 0 && element.clientHeight === 0) {
     return true;

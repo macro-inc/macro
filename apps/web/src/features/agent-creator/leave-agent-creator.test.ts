@@ -3,9 +3,16 @@ import type { SplitContent } from '@components/app/split-layout/layoutManager';
 import { describe, expect, it, vi } from 'vitest';
 import { canDismissAgentCreator } from './core/add-state';
 import {
+  dismissSidebarAgentDraft,
   leaveAgentCreator,
   shouldCaptureAgentsRoute,
 } from './leave-agent-creator';
+import {
+  agentDraft,
+  dismissAgentDraft,
+  openAgentDraftId,
+} from './primitives/agent-drafts';
+import { isInsideBackdropClientArea } from './views/shared/dismiss-guards';
 
 function fakeHandle(canGoBack: boolean) {
   return {
@@ -164,5 +171,88 @@ describe('leaveAgentCreator', () => {
     expect(handle.goBack).not.toHaveBeenCalled();
     expect(handle.close).not.toHaveBeenCalled();
     expect(leaveAgents).not.toHaveBeenCalled();
+  });
+});
+
+describe('dismissSidebarAgentDraft', () => {
+  it('leaves the Agents route even when displayedChannelId reactively clears on dismiss', () => {
+    const draftId = openAgentDraftId();
+    const leaveAgents = vi.fn();
+    // Mirrors AgentsView's knownDm(props.dmChannelId), which returns undefined
+    // as soon as dismissAgentDraft removes the draft from memory.
+    const displayedChannelId = () =>
+      agentDraft(draftId) ? draftId : undefined;
+
+    dismissSidebarAgentDraft({
+      draftId,
+      displayedChannelId,
+      dismissDraft: dismissAgentDraft,
+      leaveAgents,
+    });
+
+    expect(agentDraft(draftId)).toBeUndefined();
+    expect(displayedChannelId()).toBeUndefined();
+    expect(leaveAgents).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the current route unchanged when dismissing a different draft', () => {
+    const draftId = openAgentDraftId();
+    const leaveAgents = vi.fn();
+
+    dismissSidebarAgentDraft({
+      draftId,
+      displayedChannelId: () => 'channel-other-dm',
+      dismissDraft: dismissAgentDraft,
+      leaveAgents,
+    });
+
+    expect(agentDraft(draftId)).toBeUndefined();
+    expect(leaveAgents).not.toHaveBeenCalled();
+  });
+});
+
+describe('isInsideBackdropClientArea', () => {
+  const backdrop = {
+    clientLeft: 1,
+    clientTop: 1,
+    clientWidth: 800,
+    clientHeight: 600,
+    getBoundingClientRect: () => ({ left: 100, top: 50 }),
+  };
+
+  it('returns true inside the client box and false on scrollbars or borders', () => {
+    expect(
+      isInsideBackdropClientArea({ clientX: 120, clientY: 70 }, backdrop)
+    ).toBe(true);
+    // Vertical scrollbar on the right edge (x = 905 - 100 - 1 = 804 >= 800).
+    expect(
+      isInsideBackdropClientArea({ clientX: 905, clientY: 200 }, backdrop)
+    ).toBe(false);
+    // Horizontal scrollbar on the bottom edge (y = 655 - 50 - 1 = 604 >= 600).
+    expect(
+      isInsideBackdropClientArea({ clientX: 200, clientY: 655 }, backdrop)
+    ).toBe(false);
+    // Left border / RTL left scrollbar (x < 0) and top border (y < 0).
+    expect(
+      isInsideBackdropClientArea({ clientX: 100, clientY: 200 }, backdrop)
+    ).toBe(false);
+    expect(
+      isInsideBackdropClientArea({ clientX: 200, clientY: 50 }, backdrop)
+    ).toBe(false);
+  });
+
+  it('allows clicks when the element has unmeasured zero dimensions', () => {
+    expect(
+      isInsideBackdropClientArea(
+        { clientX: 0, clientY: 0 },
+        {
+          clientLeft: 0,
+          clientTop: 0,
+          clientWidth: 0,
+          clientHeight: 0,
+          getBoundingClientRect: () => ({ left: 0, top: 0 }),
+        }
+      )
+    ).toBe(true);
   });
 });

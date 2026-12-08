@@ -52,6 +52,7 @@ import {
 import { RoutinesPage } from '../../routines/routines-page';
 import '../agents-view.css';
 
+import { dismissSidebarAgentDraft } from '@app/features/agent-creator/leave-agent-creator';
 import {
   agentDraft,
   dismissAgentDraft,
@@ -609,10 +610,14 @@ function AgentsWorkspace(props: AgentsViewProps) {
           onOpenChannel={teammateDm.show}
           // The creator is the new teammate's DM, beside the sidebar.
           onInvite={() => teammateDm.show(openAgentDraftId())}
-          onDismissDraft={(draftId) => {
-            dismissAgentDraft(draftId);
-            if (props.dmChannelId === draftId) leaveAgentsPage(panel.handle);
-          }}
+          onDismissDraft={(draftId) =>
+            dismissSidebarAgentDraft({
+              draftId,
+              displayedChannelId: () => props.dmChannelId,
+              dismissDraft: dismissAgentDraft,
+              leaveAgents: () => leaveAgentsPage(panel.handle),
+            })
+          }
           onOpenTeammate={teammateDm.openTeammate}
         />
       }
