@@ -6,7 +6,9 @@ area: "soup"
 crates:
   - "soup"
 paths:
+  - "crates/search/soup/soup/AGENTS.md"
   - "crates/search/soup/soup/outbound/src/pg_soup_repo/expanded/dynamic.rs"
+  - "crates/search/soup/soup/outbound/src/pg_soup_repo/expanded/dynamic/property_filter.rs"
   - "crates/search/soup/soup/outbound/src/pg_soup_repo/expanded/dynamic/property_filter/test.rs"
   - "crates/search/soup/soup/outbound/src/pg_soup_repo/expanded/dynamic/test/option_filter.rs"
   - "postmortems/2026/2026-12-08-pr14849-probe-a-lone-select-option-per-candidate.md"
@@ -20,9 +22,13 @@ source: written
 
 ## Symptom
 
-A polled Tasks list filtered to one status went from ~0.1 s to 5–20 s per call
-for about 21 hours, reading 250k–790k buffers instead of ~60k, with the same
-rows returned.
+One Soup query shape (tasks created since a date, one status, newest first)
+went from ~0.1 s to 5–20 s per call for about 21 hours, reading 250k–790k
+buffers instead of ~60k, with the same rows returned. It comes from API callers
+using `macro.workspace.query` with `sortBy: 'recently_created'`, at a flat ~92
+calls an hour: scheduled code routines and scripts on user API keys. The slow
+calls in that window came mostly from one code routine run every 15 minutes
+and on each incoming email, and one external script on a 10-minute schedule.
 
 ## Root cause
 
@@ -34,21 +40,26 @@ in the database. #10915 fenced only OR'ed options.
 
 ## Fix
 
-Probe every `SelectOption` literal per candidate (`OFFSET 0`) on every arm, so
-its cost is bounded by the arm's candidates, not by the option's rows. Locally,
-the stale-statistics plan dropped from 560k to 143k buffers.
+Probe every `SelectOption` literal per candidate on every arm, so its cost is
+bounded by the arm's candidates, not by the option's rows. Each per-candidate
+probe reads the candidate's property row by its key behind an `OFFSET 0` fence
+and only then tests the value: fenced after the test alone, an overestimated
+table let Postgres answer it from the status GIN index once per candidate.
+Locally, the underestimated-statistics plan dropped from 560k to 143k buffers,
+and a 3,000-task project page under overestimated statistics from 11.2 s to
+0.12 s.
 
 ## How it was found
 
-Investigating slow task sorts: database query metrics showed one Tasks query
+Investigating slow task sorts: database query metrics showed one query
 signature's buffers per call jump at a statistics refresh, with no deploy of
-Soup code.
+Soup code; request traces tied the slow calls to the API callers above.
 
 ## Prevention
 
-`statuses_probe_each_task_of_a_broad_list` now asserts the single-status plan
-probes `entity_properties` only inside a subplan; the SQL-shape tests expect the
-fence on lone options.
+`statuses_probe_each_task_of_a_broad_list` asserts the single-status plan
+probes `entity_properties` only inside a subplan; the SQL-shape tests expect
+every option probe to read its row behind the fence before testing the value.
 
 ## Prior art
 
