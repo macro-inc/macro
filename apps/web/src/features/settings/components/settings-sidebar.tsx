@@ -1,4 +1,8 @@
-import { SearchBar, ViewSidebar } from '@app/components/view-shell';
+import {
+  SearchBar,
+  useViewShell,
+  ViewSidebar,
+} from '@app/components/view-shell';
 import { t } from '@app/lib/i18n';
 import type { SettingsTab } from '@core/constant/SettingsState';
 import type { SettingsTabGroup } from '@core/constant/settingsTabsConfig';
@@ -27,6 +31,10 @@ export function SettingsSidebar(props: {
   onSelect: (tab: SettingsTab) => void;
   action?: JSX.Element;
 }) {
+  const shell = useViewShell();
+  const closeOverlay = () => {
+    if (shell.aside.isOverlay()) shell.aside.collapse();
+  };
   const action = children(() => props.action);
   let root: HTMLDivElement | undefined;
   return (
@@ -85,7 +93,10 @@ export function SettingsSidebar(props: {
             <SettingsSearchResults
               results={props.results}
               selectedId={props.selectedResultId}
-              onSelect={props.onSelectResult}
+              onSelect={(result) => {
+                closeOverlay();
+                props.onSelectResult(result);
+              }}
             />
           }
         >
@@ -115,7 +126,10 @@ export function SettingsSidebar(props: {
                         <ViewSidebar.Item
                           active={props.isItemActive(item.tab)}
                           class="text-ink"
-                          {...pressHandlers(() => props.onSelect(item.tab))}
+                          {...pressHandlers(() => {
+                            closeOverlay();
+                            props.onSelect(item.tab);
+                          })}
                         >
                           <ViewSidebar.Icon>
                             <Dynamic component={item.icon} class="size-4" />

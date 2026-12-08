@@ -529,7 +529,9 @@ pills. Above 720px, **Hide navigation** beside the title collapses the sidebar;
 of the page, with no collapse control and no section pills. Below 720px the
 sidebar becomes an overlay that starts closed; narrow touch panes switch
 sections from pills at the top, led by **Show navigation**. `Cmd .` also
-toggles navigation. Escape closes a
+toggles navigation. Choosing a section or search result closes the narrow
+navigation overlay so the selected page is ready to use; docked navigation
+stays open. Escape closes a
 settings split that shares the layout, or steps back to the previous view when
 it is the only split (Home when there is none). Leave settings by picking any
 other rail item; there is no separate back or fullscreen control.
