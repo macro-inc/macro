@@ -181,9 +181,7 @@ describe('ConnectorClient', () => {
         values: ['connector-grant'],
       },
     ] as never);
-    expect(sealing?.principals[0].identifiers).toContain(
-      DOCUMENT_STORAGE_ROLE
-    );
+    expect(sealing?.principals[0].identifiers).toContain(DOCUMENT_STORAGE_ROLE);
   });
 
   test('the endpoint takes only subnets in the service zones', async () => {
@@ -213,7 +211,10 @@ describe('ConnectorClient', () => {
     expect(
       created('aws:route53/zone:Zone', 'connector-client-false')
     ).toHaveLength(1);
-    const record = created('aws:route53/record:Record', 'connector-client-false');
+    const record = created(
+      'aws:route53/record:Record',
+      'connector-client-false'
+    );
     expect(record[0].inputs.name).toBe('api.connect.dev.macro.com');
     expect(record[0].inputs.aliases[0].name).toBe(
       'vpce-1.vpce-svc.amazonaws.com'
@@ -224,7 +225,10 @@ describe('ConnectorClient', () => {
   });
 
   test('writes the harness values but never the switch', () => {
-    const names = created('doppler:index/secret:Secret', 'connector-client-false')
+    const names = created(
+      'doppler:index/secret:Secret',
+      'connector-client-false'
+    )
       .filter((secret) => secret.inputs.config === 'dev')
       .map((secret) => secret.inputs.name);
     expect(new Set(names)).toEqual(

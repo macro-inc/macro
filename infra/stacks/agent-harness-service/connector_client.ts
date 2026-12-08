@@ -117,8 +117,10 @@ export class ConnectorClient extends pulumi.ComponentResource {
     const { stack, tags } = args;
     const harnessRoleArn = args.harness.role.arn;
     const documentStorageRoleArn = args.documentStorage.roleArn;
-    const accountId = aws.getCallerIdentityOutput({}, { parent: this })
-      .accountId;
+    const accountId = aws.getCallerIdentityOutput(
+      {},
+      { parent: this }
+    ).accountId;
     const accountRootArn = pulumi.interpolate`arn:aws:iam::${accountId}:root`;
     // Deleting a key loses what it signed for or sealed; prod keeps them.
     const protect = stack === 'prod';
@@ -350,10 +352,13 @@ export class ConnectorClient extends pulumi.ComponentResource {
       .all([
         endpointService.availabilityZones,
         pulumi.all(
-          args.subnetIds.map(
-            (id) => aws.ec2.getSubnetOutput({ id }, { parent: this }).apply(
-              (subnet) => ({ id: subnet.id, zone: subnet.availabilityZone })
-            )
+          args.subnetIds.map((id) =>
+            aws.ec2
+              .getSubnetOutput({ id }, { parent: this })
+              .apply((subnet) => ({
+                id: subnet.id,
+                zone: subnet.availabilityZone,
+              }))
           )
         ),
       ])
