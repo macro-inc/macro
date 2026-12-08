@@ -20537,6 +20537,16 @@
       "crates/clients/vendors/macro_redis",
       "crates/workspace_hack"
     ],
+    "macro_rpc": [
+      "crates/platform/http/macro_rpc",
+      "crates/platform/http/macro_tower_layers",
+      "crates/platform/http/pinned_tls",
+      "crates/workspace_hack"
+    ],
+    "macro_rpc_build": [
+      "crates/platform/http/macro_rpc_build",
+      "crates/workspace_hack"
+    ],
     "macro_sha_count_client": [
       "crates/clients/services/macro_sha_count_client",
       "crates/types/ids/bot_id",
