@@ -31,6 +31,11 @@ export type ProjectRowMenuHost = {
   onChangeIcon?(project: ProjectRowData['project']): void;
   /** Omit where the host cannot show the project's Share menu. */
   onShare?(id: string): void;
+  /** Omit where the host cannot favorite projects. */
+  favorite?: {
+    isFavorited(project: ProjectRowData['project']): boolean;
+    toggle(projects: readonly ProjectRowData['project'][]): void;
+  };
 };
 
 /**
@@ -158,6 +163,14 @@ export function createProjectRowMenus(options: {
         onCopyLink={(row) => host.onCopyLink(row.project.id)}
         onCopyId={(row) => host.onCopyId(row.project.id)}
         onShare={host.onShare && ((row) => host.onShare?.(row.project.id))}
+        favorite={
+          host.favorite && {
+            isFavorited: (row) =>
+              host.favorite?.isFavorited(row.project) ?? false,
+            toggle: (rows) =>
+              host.favorite?.toggle(rows.map((row) => row.project)),
+          }
+        }
         onDelete={(rows) => setDeleting({ rows })}
         onOpenChange={(open) => {
           if (!open || !menu.rowId) return;

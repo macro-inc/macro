@@ -34,6 +34,8 @@ export function favoriteEntityType(
       return 'chat';
     case 'project':
       return 'project';
+    case 'initiative':
+      return 'initiative';
     case 'email':
       return 'email_thread';
     case 'channel':

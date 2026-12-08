@@ -8,6 +8,7 @@ export type ProjectMenuItem =
   | 'change-icon'
   | 'status'
   | 'priority'
+  | 'favorite'
   | 'copy-link'
   | 'copy-id'
   | 'share'
@@ -27,6 +28,7 @@ export function projectMenuGroups(
     status: boolean;
     priority: boolean;
     appearance?: boolean;
+    favorite?: boolean;
   }
 ): ProjectMenuItem[][] {
   if (projects.length === 0) return [];
@@ -47,9 +49,12 @@ export function projectMenuGroups(
           ...(surface.priority ? (['priority'] as const) : []),
         ]
       : [],
-    single
-      ? ['copy-link', 'copy-id', ...(surface.share ? (['share'] as const) : [])]
-      : [],
+    [
+      // Favoriting needs only view access, so it acts on a whole selection.
+      ...(surface.favorite ? (['favorite'] as const) : []),
+      ...(single ? (['copy-link', 'copy-id'] as const) : []),
+      ...(single && surface.share ? (['share'] as const) : []),
+    ],
     projects.every(canDeleteProject) ? ['delete'] : [],
   ];
   return groups.filter((group) => group.length > 0);

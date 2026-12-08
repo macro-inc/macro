@@ -61,6 +61,17 @@ describe('projectMenuGroups', () => {
     ).toEqual([]);
   });
 
+  it('lets any access favorite one project or a selection', () => {
+    const favorite = { ...surface, favorite: true };
+    expect(projectMenuGroups([{ access: 'view' }], favorite)).toEqual([
+      ['open-in-split'],
+      ['favorite', 'copy-link', 'copy-id', 'share'],
+    ]);
+    expect(
+      projectMenuGroups([{ access: 'owner' }, { access: 'view' }], favorite)
+    ).toEqual([['favorite']]);
+  });
+
   it('omits entries the surface cannot offer without leaving empty groups', () => {
     const limited = {
       splits: false,
