@@ -890,6 +890,20 @@ the current browser, separately for each pipeline. Choose a sort from **Sort**
 or a table column's menu, leave through Home and reopen Customers, then reload:
 the property and direction stay selected. Another pipeline keeps its own settings.
 Named table and board views retain their shared settings through the same walk.
+Ask Macro's `ListPipelines` includes saved view IDs, names and current sort keys.
+`EditPipeline.viewSort` replaces one named view's sort using existing field names;
+`sort: []` clears it. A sort-only edit preserves filters, layout and board grouping.
+Deleting fields or options in the same edit still cleans their references; sorting
+by a field being deleted is refused before any changes. Only a pipeline editor
+can make this shared change. A concurrent table change is refused
+so an older filter cannot overwrite a newer one; reread before retrying.
+All records has no server-side saved-view ID. A null `viewId` is refused with a
+message to choose or create a named view in the app; the agent must explain that
+it cannot change the browser's personal setting. Verify the returned saved sort,
+reopen the named view, and check both the order and its unchanged filter.
+
+For SDK/code-mode calls, list `(await pipeline.table()).views()`, read each view's `detail()` to choose the named view, and call `pipeline.setViewSort(view, [{ field: "Stage", direction: "descending" }])`. Pass `[]` to clear it; read `view.detail()` afterwards to confirm. All records is a personal browser preference and has no saved view handle.
+
 A board can move a
 card to another group from its card menu or by dragging, which sets the row's
 grouping cell. Stored boards restore card order after a reload and keep each

@@ -53,7 +53,9 @@ vi.mock('./team-agents', () => ({
     state.agentsPending ? { isPending: true, data: undefined } : state.agents,
 }));
 
-const { useAgentOwner, useAgentOwnerId } = await import('./agent-owner');
+const { resolveAgentOwnerId, useAgentOwner, useAgentOwnerId } = await import(
+  './agent-owner'
+);
 
 function ownerOf(userId: string | undefined) {
   return createRoot((dispose) => {
@@ -112,5 +114,27 @@ describe('useAgentOwner', () => {
       ownerId: 'macro|maker@example.com',
       loading: false,
     });
+  });
+});
+
+describe('resolveAgentOwnerId', () => {
+  const team = {
+    ownerId: 'macro|owner@example.com',
+    memberIds: new Set(['macro|owner@example.com', 'macro|maker@example.com']),
+  };
+
+  it('returns the creator while they are on the team and falls back to the team owner otherwise', () => {
+    expect(
+      resolveAgentOwnerId({ createdBy: 'macro|maker@example.com' }, team)
+    ).toBe('macro|maker@example.com');
+    expect(resolveAgentOwnerId({ createdBy: null }, team)).toBe(
+      'macro|owner@example.com'
+    );
+    expect(
+      resolveAgentOwnerId({ createdBy: 'macro|gone@example.com' }, team)
+    ).toBe('macro|owner@example.com');
+    expect(
+      resolveAgentOwnerId({ createdBy: 'macro|maker@example.com' }, undefined)
+    ).toBeUndefined();
   });
 });
