@@ -90,6 +90,12 @@ rather than a stopped turn. Claude Code's exit confirmation, left by a second
 Ctrl-C while background work runs, is dismissed with Escape ("Stay") before the
 prompt is typed.
 
+A Macro prompt that arrives while an earlier Macro prompt to the same session
+is still unanswered (Macro lost that turn on its side, for example when its
+session actor restarted) waits behind it in order instead of failing, and is
+typed once the earlier one is answered. A Stop drops the prompts waiting this
+way, each failing with a `prompt_not_delivered` notice.
+
 New and reloaded sessions advertise `/compact`, `/init`, and `/fast` in Macro;
 Codex also advertises `/ultrafast`. Speed controls are delivered unchanged to
 the native TUI. Macro acknowledges delivery without claiming the setting

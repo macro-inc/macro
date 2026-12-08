@@ -1494,3 +1494,68 @@ async fn a_session_with_an_unreadable_mcp_server_is_refused() {
     assert_eq!(error.code, ErrorCode::InvalidParams);
     assert!(lock(&adapter.sessions).is_empty());
 }
+
+#[tokio::test]
+async fn a_prompt_sent_before_the_last_one_was_answered_waits_for_it() {
+    let root = tempfile::tempdir().unwrap();
+    let id = uuid::Uuid::new_v4().to_string();
+    save_transcript(root.path(), &id);
+    let (adapter, _output) = test_adapter(root.path());
+    adapter
+        .load_session(
+            serde_json::from_value(json!({"sessionId":id,"cwd":root.path(),"mcpServers":[]}))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let session = adapter.session(&SessionId::new(id)).unwrap();
+
+    let first = session.hold_prompt().await.unwrap();
+    assert!(session.prompt_pending.load(Ordering::SeqCst));
+    let (held, mut second_held) = tokio::sync::oneshot::channel();
+    let second = tokio::spawn({
+        let session = session.clone();
+        async move {
+            let pending = session.hold_prompt().await;
+            let _ = held.send(pending.is_some());
+            pending.is_some() && session.prompt_pending.load(Ordering::SeqCst)
+        }
+    });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(second_held.try_recv().is_err());
+
+    drop(first);
+    assert!(second.await.unwrap());
+    assert!(!session.prompt_pending.load(Ordering::SeqCst));
+}
+
+#[tokio::test]
+async fn a_stop_drops_the_prompts_waiting_behind_the_running_one() {
+    let root = tempfile::tempdir().unwrap();
+    let id = uuid::Uuid::new_v4().to_string();
+    save_transcript(root.path(), &id);
+    let (adapter, _output) = test_adapter(root.path());
+    adapter
+        .load_session(
+            serde_json::from_value(json!({"sessionId":id,"cwd":root.path(),"mcpServers":[]}))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let session_id = SessionId::new(id);
+    let session = adapter.session(&session_id).unwrap();
+
+    let running = session.hold_prompt().await.unwrap();
+    let waiting = tokio::spawn({
+        let session = session.clone();
+        async move { session.hold_prompt().await.is_some() }
+    });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    adapter.cancel(&session_id);
+    assert!(!waiting.await.unwrap());
+    assert!(session.prompt_pending.load(Ordering::SeqCst));
+
+    // A prompt after the stop still runs once the running one is answered.
+    drop(running);
+    assert!(session.hold_prompt().await.is_some());
+}

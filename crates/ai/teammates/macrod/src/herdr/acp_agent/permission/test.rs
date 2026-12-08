@@ -42,19 +42,12 @@ fn codex_adapter(
 }
 
 fn session(root: &Path) -> Session {
-    Session {
-        id: "s1".to_owned(),
-        cwd: root.to_owned(),
-        mcp_servers: Vec::new(),
-        model: Mutex::new(DEFAULT_MODEL.to_owned()),
-        effort: Mutex::new(None),
-        native_id: Mutex::new(None),
-        prompt_pending: AtomicBool::new(false),
-        credential_stale: AtomicBool::new(false),
-        live: tokio::sync::Mutex::new(None),
-        cancel: Mutex::new(None),
-        always_allowed: Mutex::new(std::collections::HashSet::new()),
-    }
+    Session::new(
+        "s1".to_owned(),
+        root.to_owned(),
+        Vec::new(),
+        DEFAULT_MODEL.to_owned(),
+    )
 }
 
 /// Answer the next permission request with `option`, returning the request.

@@ -310,16 +310,16 @@ pub async fn run(options: AdapterOptions) -> rootcause::Result<()> {
                         .then(|| <PromptRequest as serde::Deserialize>::deserialize(&params).ok())
                         .flatten()
                         .and_then(|request| adapter.session(&request.session_id).ok());
-                    if prompt_session
-                        .as_ref()
-                        .is_some_and(|session| session.prompt_pending.swap(true, Ordering::SeqCst))
-                    {
-                        adapter.respond(id, Err(invalid_params("a prompt is already in progress")));
-                        return;
-                    }
-                    let _pending = prompt_session
-                        .as_ref()
-                        .map(|session| PromptPending(&session.prompt_pending));
+                    let _pending = match &prompt_session {
+                        Some(session) => match session.hold_prompt().await {
+                            Some(held) => Some(held),
+                            None => {
+                                adapter.respond(id, Err(not_delivered()));
+                                return;
+                            }
+                        },
+                        None => None,
+                    };
                     adapter.respond_to_request(id, &method, params).await;
                 });
             }
@@ -376,6 +376,14 @@ struct Session {
     effort: Mutex<Option<String>>,
     native_id: Mutex<Option<String>>,
     prompt_pending: AtomicBool,
+    /// Taken by each Macro prompt for as long as it runs. Macro sends a
+    /// prompt while an earlier one is still unanswered when its side of the
+    /// session lost that turn (its actor or replica restarted): the newer
+    /// prompt waits here, in order, like one typed into the TUI mid-turn.
+    prompt_gate: tokio::sync::Mutex<()>,
+    /// Cancelled by a Stop, so the prompts waiting at the gate are dropped
+    /// with it; replaced by a fresh token for the prompts after it.
+    prompt_waiters: Mutex<CancellationToken>,
     /// The running native agent holds a Macro credential the session has
     /// replaced since it launched; the next Macro prompt relaunches it.
     credential_stale: AtomicBool,
@@ -393,12 +401,60 @@ impl Drop for PermissionEpoch {
     }
 }
 
-/// Holds [`Session::prompt_pending`] for one Macro prompt.
-struct PromptPending<'a>(&'a AtomicBool);
+impl Session {
+    fn new(id: String, cwd: PathBuf, mcp_servers: Vec<McpServer>, model: String) -> Self {
+        Self {
+            id,
+            cwd,
+            mcp_servers,
+            model: Mutex::new(model),
+            effort: Mutex::new(None),
+            native_id: Mutex::new(None),
+            prompt_pending: AtomicBool::new(false),
+            prompt_gate: tokio::sync::Mutex::new(()),
+            prompt_waiters: Mutex::new(CancellationToken::new()),
+            credential_stale: AtomicBool::new(false),
+            live: tokio::sync::Mutex::new(None),
+            cancel: Mutex::new(None),
+            always_allowed: Mutex::new(std::collections::HashSet::new()),
+        }
+    }
+
+    /// Wait for every earlier Macro prompt of this session to be answered,
+    /// then hold [`Session::prompt_pending`] for this one. `None` when a
+    /// Stop arrived first: the prompt was never typed in.
+    async fn hold_prompt(&self) -> Option<PromptPending<'_>> {
+        let stopped = lock(&self.prompt_waiters).clone();
+        let gate = tokio::select! {
+            biased;
+            () = stopped.cancelled() => return None,
+            gate = self.prompt_gate.lock() => gate,
+        };
+        self.prompt_pending.store(true, Ordering::SeqCst);
+        Some(PromptPending {
+            pending: &self.prompt_pending,
+            _gate: gate,
+        })
+    }
+
+    /// Drop the Macro prompts waiting behind the running one.
+    fn stop_waiting_prompts(&self) {
+        let mut waiters = lock(&self.prompt_waiters);
+        waiters.cancel();
+        *waiters = CancellationToken::new();
+    }
+}
+
+/// Holds [`Session::prompt_pending`] and the session's prompt gate for one
+/// Macro prompt. The flag clears before the gate opens for the next prompt.
+struct PromptPending<'a> {
+    pending: &'a AtomicBool,
+    _gate: tokio::sync::MutexGuard<'a, ()>,
+}
 
 impl Drop for PromptPending<'_> {
     fn drop(&mut self) {
-        self.0.store(false, Ordering::SeqCst);
+        self.pending.store(false, Ordering::SeqCst);
     }
 }
 
@@ -534,6 +590,7 @@ impl Adapter {
         let Ok(session) = self.session(session) else {
             return;
         };
+        session.stop_waiting_prompts();
         if let Some(cancel) = lock(&session.cancel).as_ref() {
             cancel.cancel();
             return;
@@ -681,24 +738,15 @@ impl Adapter {
 
     fn new_session(self: &Arc<Self>, request: NewSessionRequest) -> Result<Value, Error> {
         let id = uuid::Uuid::new_v4().to_string();
-        let session = Arc::new(Session {
-            id: id.clone(),
-            cwd: request.cwd,
-            mcp_servers: request.mcp_servers,
-            model: Mutex::new(
-                self.options
-                    .model
-                    .clone()
-                    .unwrap_or_else(|| DEFAULT_MODEL.to_owned()),
-            ),
-            native_id: Mutex::new(None),
-            effort: Mutex::new(None),
-            prompt_pending: AtomicBool::new(false),
-            credential_stale: AtomicBool::new(false),
-            live: tokio::sync::Mutex::new(None),
-            cancel: Mutex::new(None),
-            always_allowed: Mutex::new(std::collections::HashSet::new()),
-        });
+        let session = Arc::new(Session::new(
+            id.clone(),
+            request.cwd,
+            request.mcp_servers,
+            self.options
+                .model
+                .clone()
+                .unwrap_or_else(|| DEFAULT_MODEL.to_owned()),
+        ));
         self.save(&session, None)?;
         lock(&self.sessions).insert(id.clone(), session.clone());
         self.observe(&session);
@@ -763,19 +811,13 @@ impl Adapter {
         if live.path.is_none() {
             live.path = self.locate(&live, record.native_id.as_deref());
         }
-        let session = Arc::new(Session {
-            id: id.to_owned(),
-            cwd: record.cwd,
-            mcp_servers: request.mcp_servers,
-            model: Mutex::new(record.model.clone()),
-            effort: Mutex::new(None),
-            native_id: Mutex::new(record.native_id),
-            prompt_pending: AtomicBool::new(false),
-            credential_stale: AtomicBool::new(false),
-            live: tokio::sync::Mutex::new(None),
-            cancel: Mutex::new(None),
-            always_allowed: Mutex::new(std::collections::HashSet::new()),
-        });
+        let session = Arc::new(Session::new(
+            id.to_owned(),
+            record.cwd,
+            request.mcp_servers,
+            record.model.clone(),
+        ));
+        *lock(&session.native_id) = record.native_id;
         // ACP load stages this complete history until our successful response.
         self.catch_up(&session, &mut live)?;
         self.sync_model(&session, &live).await;
