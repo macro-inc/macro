@@ -89,7 +89,7 @@ export function SavedViewLeaveGuard(props: {
     {
       search: Object.keys(props.selection),
       descendants: true,
-      protectsWork: props.creation.dirty,
+      protectsWork: () => props.creation.dirty(),
     }
   );
 

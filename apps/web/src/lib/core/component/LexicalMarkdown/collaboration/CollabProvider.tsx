@@ -120,6 +120,20 @@ export const CODE_HIGHLIGHT_IDS_TAG = 'code-highlight-ids-tag';
 export const FORCE_SYNC_COMMAND = createCommand<void>('FORCE_SYNC_COMMAND');
 
 /**
+ * Whether a document's mirror holds remote reads: only while its tab is
+ * parked, and only when this user can't edit it. An editable document's
+ * editor can write while parked (background updates: a renamed mention, a
+ * finished upload), and a write is the editor's whole state, so an editor
+ * behind the doc would delete the remote edits it hadn't read.
+ */
+export function holdsRemoteReads(editor: {
+  live: boolean;
+  canEdit: boolean;
+}): boolean {
+  return !editor.live && !editor.canEdit;
+}
+
+/**
  * Wires a Lexical editor to a Loro sync session, in both directions:
  * remote state is reconciled onto the live Lexical tree by stable node id,
  * and local updates are diffed into Loro via the sync engine (with WAL
@@ -129,20 +143,6 @@ export const FORCE_SYNC_COMMAND = createCommand<void>('FORCE_SYNC_COMMAND');
  * standalone collab surface — via `syncSource`/`sourceReady`/`canEdit`
  * accessors instead of block-scoped signals.
  */
-/**
- * Whether a document's mirror holds remote reads: only while its tab is
- * parked, and only when this user can't edit it. An editable document's
- * editor can write while parked (background updates: a renamed mention, a
- * finished upload), and a write is the editor's whole state, so an editor
- * behind the doc would delete the remote edits it hadn't read.
- */
-export function holdsRemoteReads(document: {
-  live: boolean;
-  canEdit: boolean;
-}): boolean {
-  return !document.live && !document.canEdit;
-}
-
 export function CollabProvider(props: CollabProviderProps) {
   const [didFirstSync, setDidFirstSync] = createSignal(false);
   const loroManager = props.loroManager;

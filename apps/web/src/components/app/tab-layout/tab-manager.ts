@@ -288,9 +288,11 @@ export function createTabManager(options: TabManagerOptions) {
   const evictParkedTabs = (): number => {
     const parked = parkedTabs();
     const excess = parked.length - MAX_PARKED_TABS;
+    // Past the cap too, a tab with running or unsaved work stays mounted.
     const oldest =
       excess > 0
-        ? [...parked]
+        ? parked
+            .filter((tab) => !isKeptMounted(tab))
             .sort(
               (a, b) => (lastUsed.get(a.id) ?? 0) - (lastUsed.get(b.id) ?? 0)
             )

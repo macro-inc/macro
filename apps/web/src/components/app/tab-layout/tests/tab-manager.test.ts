@@ -379,6 +379,23 @@ describe('desktop tab manager', () => {
     vi.useRealTimers();
   });
 
+  it('keeps a tab with unsaved work mounted past the parked-tab cap', async () => {
+    const { router, tabManager } = track(setup('/mail/t1'));
+    const [first] = tabManager.tabs();
+    const [pane] = router.panes();
+    router.registerGuard(pane!, 0, () => true, { protectsWork: () => true });
+
+    for (let i = 0; i <= MAX_PARKED_TABS; i += 1) {
+      tabManager.newTab();
+      await flush(router);
+    }
+
+    // The next least recently used tab went instead.
+    expect(tabManager.tabs()[0]!.id).toBe(first!.id);
+    expect(tabManager.tabs()[0]!.stored.kind).toBe('parked');
+    expect(tabManager.tabs()[1]!.stored.kind).toBe('snapshot');
+  });
+
   it('keeps idle parked tabs mounted while the suspend flag is off', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     const { router, tabManager } = track(setup('/mail/t1'));

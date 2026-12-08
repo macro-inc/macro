@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { keepPaneMounted } from '@components/app/split-layout/pane-activity';
 import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { createAutomaticReloadHold } from '@core/util/reloadForNewerBuild';
@@ -38,12 +39,15 @@ export function ImportDialog(props: {
   const importing = () => step().step === 'importing';
   // The parsed export and the chosen options live only in memory, so an
   // automatic reload waits from the file pick until the import ends.
-  createAutomaticReloadHold(() => {
+  const holdsImport = () => {
     const current = step().step;
     return (
       current === 'parsing' || current === 'preview' || current === 'importing'
     );
-  });
+  };
+  createAutomaticReloadHold(holdsImport);
+  // Nor may a background tab discard it for sitting idle.
+  keepPaneMounted(holdsImport);
   // Leaving the page mid-import stops it: ask first, only while it runs.
   createEffect(() => {
     if (!importing()) return;
