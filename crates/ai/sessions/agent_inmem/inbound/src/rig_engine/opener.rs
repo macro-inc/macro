@@ -362,7 +362,6 @@ pub(super) async fn forward_turn(
                                 break;
                             }
                             Step::Hold => {}
-                            Step::Silent => break,
                         },
                         Ok(None) => {
                             finished = true;
@@ -469,29 +468,43 @@ enum FirstTurnRace {
     Opening(Result<FirstTurnStart, tokio::time::error::Elapsed>),
 }
 
-/// Collect a follow-up opener's short line. Exits early on `skip|`; otherwise
-/// waits for EOF and structurally refuses `|true`.
+/// Collect a follow-up opener's short line. Exits early on `skip|` or as soon
+/// as a newline terminates the first line; otherwise waits for EOF and
+/// structurally refuses `|true`.
 pub(super) async fn collect_follow_up(lines: &mut mpsc::Receiver<String>) -> FollowUpOutcome {
     let mut text = String::new();
     while let Some(delta) = lines.recv().await {
         text.push_str(&delta);
-        if text.trim_start().starts_with("skip|") {
+        let trimmed = text.trim_start();
+        if trimmed.starts_with("skip|") {
             return FollowUpOutcome::Silent;
         }
+        if let Some(newline) = trimmed.find(['\n', '\r']) {
+            return parse_follow_up_line(&trimmed[..newline]);
+        }
     }
-    let Some(first_line) = text.trim_start().lines().next() else {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
         return FollowUpOutcome::NoVerdict;
-    };
-    let Some((line, verdict)) = first_line.trim().rsplit_once('|') else {
+    }
+    parse_follow_up_line(trimmed)
+}
+
+fn parse_follow_up_line(line: &str) -> FollowUpOutcome {
+    let trimmed = line.trim();
+    if trimmed.starts_with("skip|") {
+        return FollowUpOutcome::Silent;
+    }
+    let Some((prose, verdict)) = trimmed.rsplit_once('|') else {
         return FollowUpOutcome::NoVerdict;
     };
     match parse_verdict_tail(verdict) {
         Some(RawVerdict::Opening) => {
-            let line = line.trim();
-            if line.is_empty() {
+            let prose = prose.trim();
+            if prose.is_empty() {
                 FollowUpOutcome::NoVerdict
             } else {
-                FollowUpOutcome::Opening(line.to_owned())
+                FollowUpOutcome::Opening(prose.to_owned())
             }
         }
         Some(RawVerdict::Complete) => FollowUpOutcome::RefusedComplete,
@@ -509,7 +522,6 @@ async fn first_turn_start(
             Step::Emit(text) => return FirstTurnStart::Stream(text),
             Step::Done(tail, verdict) => return FirstTurnStart::Finished(tail, verdict),
             Step::Hold => {}
-            Step::Silent => return FirstTurnStart::Silent,
         }
     }
     let (_, verdict) = buf.take_finish();
@@ -520,9 +532,8 @@ async fn first_turn_start(
 }
 
 /// Incrementally yields prose before a trailing `|true` / `|false` / `|skip`
-/// suffix while holding back any bytes that could still turn into a delimiter
-/// (or a leading `skip|`), so no delimiter character ever leaks across chunk
-/// boundaries.
+/// suffix while holding back any bytes that could still turn into a delimiter,
+/// so no delimiter character ever leaks across chunk boundaries.
 #[derive(Default)]
 pub(super) struct SuffixBuffer {
     buf: String,
@@ -537,7 +548,6 @@ pub(super) enum Step {
     /// after `|true\n...` or `|false\n...` never leak.
     Done(String, RawVerdict),
     Hold,
-    Silent,
 }
 
 impl SuffixBuffer {
@@ -553,13 +563,6 @@ impl SuffixBuffer {
                 self.buf.drain(..self.buf.len() - trimmed_len);
             }
             if self.buf.is_empty() {
-                return Step::Hold;
-            }
-            if self.buf.starts_with("skip|") {
-                self.buf.clear();
-                return Step::Silent;
-            }
-            if "skip|".starts_with(&self.buf) {
                 return Step::Hold;
             }
         }
@@ -602,12 +605,6 @@ impl SuffixBuffer {
     /// the parsed trailing verdict without leaking partial delimiters.
     pub(super) fn take_finish(&mut self) -> (String, Option<RawVerdict>) {
         let buf = std::mem::take(&mut self.buf);
-        if !self.emitted {
-            let trimmed = buf.trim_start();
-            if trimmed.starts_with("skip|") {
-                return (String::new(), Some(RawVerdict::Silent));
-            }
-        }
         if let Some(pipe) = buf.rfind('|') {
             let before = buf[..pipe].trim_end();
             let after = &buf[pipe + 1..];
@@ -620,26 +617,28 @@ impl SuffixBuffer {
             }
         }
         if !self.emitted {
-            // Never emit a short held fragment like `skip` that had no verdict.
             return (String::new(), None);
         }
         (buf.trim_end().to_owned(), None)
     }
 }
 
-/// Returns `Some(verdict)` when `after_pipe` starts with a complete verdict
-/// word (`true`, `false`, `skip`, optionally followed by `.` or horizontal
-/// spaces) and then a newline (`\n` or `\r`).
+/// Returns `Some(verdict)` when `after_pipe` starts on the same line with a
+/// complete verdict word (`true`, `false`, `skip`, optionally followed by `.`
+/// or horizontal spaces) and then a newline (`\n` or `\r`).
 fn newline_terminated_verdict(after_pipe: &str) -> Option<RawVerdict> {
     let newline = after_pipe.find(['\n', '\r'])?;
     parse_verdict_tail(&after_pipe[..newline])
 }
 
-/// Whether `after_pipe` could still become `true`, `false`, or `skip` (with
-/// optional surrounding whitespace and optional trailing `.`) as more chunks
-/// arrive.
+/// Whether `after_pipe` could still become a same-line `true`, `false`, or
+/// `skip` verdict (with optional horizontal whitespace before the word, optional
+/// trailing `.`, and optional trailing whitespace after) as more chunks arrive.
 fn may_be_verdict_tail(after_pipe: &str) -> bool {
-    let trimmed_start = after_pipe.trim_start();
+    let trimmed_start = after_pipe.trim_start_matches([' ', '\t']);
+    if trimmed_start.starts_with(['\n', '\r']) {
+        return false;
+    }
     if trimmed_start.is_empty() {
         return true;
     }
@@ -654,8 +653,15 @@ fn may_be_verdict_tail(after_pipe: &str) -> bool {
         .any(|verdict| verdict.starts_with(trimmed_start))
 }
 
+/// Parse a completed verdict tail. Rejects line breaks between `|` and the
+/// verdict word (so `Hi!|\ntrue` is not accepted as a verdict), while allowing
+/// trailing whitespace or a trailing newline after the word (`Hi!|true\n`).
 fn parse_verdict_tail(after_pipe: &str) -> Option<RawVerdict> {
-    match after_pipe.trim().trim_end_matches('.') {
+    let trimmed_start = after_pipe.trim_start_matches([' ', '\t']);
+    if trimmed_start.starts_with(['\n', '\r']) {
+        return None;
+    }
+    match trimmed_start.trim_end().trim_end_matches('.') {
         "true" => Some(RawVerdict::Complete),
         "false" => Some(RawVerdict::Opening),
         "skip" => Some(RawVerdict::Silent),

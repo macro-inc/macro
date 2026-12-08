@@ -541,9 +541,10 @@ fn receiver_stream<T>(rx: mpsc::Receiver<T>) -> impl futures::Stream<Item = T> {
 
 #[tokio::test]
 async fn turn_one_complete_verdict_streams_without_leaking_delimiter_and_cancels_main_model() {
-    for chunks in [
-        &["Hi", "!", "|", "tr", "ue"][..],
-        &["Hi!", "|true\n", "How can I help?"][..],
+    for (chunks, expected) in [
+        (&["Hi", "!", "|", "tr", "ue"][..], "Hi!"),
+        (&["Hi!", "|true\n", "How can I help?"][..], "Hi!"),
+        (&["skip", "|true"][..], "skip"),
     ] {
         let (lines_tx, lines_rx) = mpsc::channel(16);
         for delta in chunks {
@@ -577,7 +578,7 @@ async fn turn_one_complete_verdict_streams_without_leaking_delimiter_and_cancels
                 emitted.push_str(&text);
             }
         }
-        assert_eq!(emitted, "Hi!", "chunks={chunks:?}");
+        assert_eq!(emitted, expected, "chunks={chunks:?}");
     }
 }
 
@@ -696,7 +697,7 @@ async fn turn_one_malformed_empty_or_truncated_openers_never_cancel_or_leak_deli
         ),
         (&["Check ", "|", "f"][..], "Check\n\n"),
         (&["A ", "|"][..], "A\n\n"),
-        (&["skip"][..], ""),
+        (&["|skip"][..], ""),
     ] {
         let (lines_tx, lines_rx) = mpsc::channel(16);
         for chunk in chunks {
@@ -860,6 +861,63 @@ async fn follow_up_opening_and_skip_behave_without_leaking_delimiters() {
         opener::collect_follow_up(&mut plain_rx).await,
         opener::FollowUpOutcome::NoVerdict
     );
+
+    // A newline-terminated follow-up resolves immediately without waiting for EOF.
+    let (nl_tx, mut nl_rx) = mpsc::channel(8);
+    nl_tx
+        .send("Let me move it.|false\n".to_owned())
+        .await
+        .unwrap();
+    assert_eq!(
+        opener::collect_follow_up(&mut nl_rx).await,
+        opener::FollowUpOutcome::Opening("Let me move it.".to_owned())
+    );
+    drop(nl_tx);
+
+    let (refuse_nl_tx, mut refuse_nl_rx) = mpsc::channel(8);
+    refuse_nl_tx.send("Yes.|true\n".to_owned()).await.unwrap();
+    assert_eq!(
+        opener::collect_follow_up(&mut refuse_nl_rx).await,
+        opener::FollowUpOutcome::RefusedComplete
+    );
+    drop(refuse_nl_tx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn turn_one_verdict_after_line_break_never_cancels_main_model() {
+    let (lines_tx, lines_rx) = mpsc::channel(8);
+    lines_tx.send("Hi!|\ntrue".to_owned()).await.unwrap();
+    drop(lines_tx);
+
+    let main_stream = futures::stream::once(async {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        Ok(StreamPart::Content("Main answer.".to_owned()))
+    });
+
+    let (parts_tx, mut parts_rx) = mpsc::channel(16);
+    let cancel = CancellationToken::new();
+    opener::forward_turn(
+        main_stream,
+        lines_rx,
+        false,
+        tokio::time::Instant::now(),
+        &tracing::Span::none(),
+        None,
+        &cancel,
+        &parts_tx,
+    )
+    .await
+    .unwrap();
+    drop(parts_tx);
+
+    assert!(!cancel.is_cancelled());
+    let mut emitted = String::new();
+    while let Some(part) = parts_rx.recv().await {
+        if let Ok(StreamPart::Content(text)) = part {
+            emitted.push_str(&text);
+        }
+    }
+    assert!(emitted.ends_with("\n\nMain answer."));
 }
 
 #[tokio::test]
