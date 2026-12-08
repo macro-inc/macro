@@ -14,7 +14,10 @@ import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { toast } from '@core/component/Toast/Toast';
-import { enableCrmLists } from '@core/constant/featureFlags';
+import {
+  enableCrmLists,
+  enableCrmPhoneNumbers,
+} from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { useProfilePictureUrl } from '@core/signal/profilePicture';
 import { emailToMacroId, getInitialsFromName } from '@core/user';
@@ -252,6 +255,7 @@ export function createAppCrmContext(): CrmContext {
   const createSettings = () => useTeamCrmConfig(deps);
   return {
     canAccess: crmAccessAuthority.allowed,
+    phoneNumbers: useFeatureFlag(enableCrmPhoneNumbers),
     accessState: crmAccessState,
     retryAccess: crmAccessAuthority.refresh,
     createEmailPolicy: () => {

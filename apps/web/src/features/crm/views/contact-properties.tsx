@@ -1,6 +1,4 @@
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
-import { enableCrmPhoneNumbers } from '@core/constant/featureFlags';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import { For, Show } from 'solid-js';
@@ -130,7 +128,7 @@ export function ContactPhonesField(props: {
   surface: ContactPropertySurface;
 }) {
   const mutation = useCrmContext().editContactPhones();
-  const enabled = useFeatureFlag(enableCrmPhoneNumbers);
+  const enabled = useCrmContext().phoneNumbers;
   return (
     <Show when={props.contact.id} keyed>
       {(contactId) => (

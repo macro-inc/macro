@@ -74,6 +74,7 @@ export type CrmShareRecord = {
 export type CrmContext = {
   /** Admitted record data; pending/error stay gated. Pipeline grants are separate. */
   canAccess: Accessor<boolean>;
+  phoneNumbers: Accessor<{ enabled: boolean; loading: boolean }>;
   accessState: Accessor<'pending' | 'allowed' | 'denied' | 'error'>;
   retryAccess(): Promise<unknown>;
   createEmailPolicy(): EmailPolicySource;

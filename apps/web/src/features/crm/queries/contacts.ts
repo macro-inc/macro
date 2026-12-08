@@ -18,6 +18,10 @@ import {
   useQuery,
 } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
+import {
+  createKeyedSerializer,
+  type KeyedSerializer,
+} from '../../database/core/keyed-serializer';
 import { contactEmails } from '../core/contact';
 import type { CrmRecordDependencies } from './dependencies';
 import { crmKeys } from './keys';
@@ -328,6 +332,8 @@ export function useSetContactLinkedinMutation(deps: CrmRecordDependencies) {
   );
 }
 
+const PHONE_SAVES = new WeakMap<QueryClient, KeyedSerializer>();
+
 export async function saveContactPhones(
   deps: {
     client: QueryClient;
@@ -338,52 +344,61 @@ export async function saveContactPhones(
   append = false
 ): Promise<CrmContactResponse> {
   const canCache = captureQueryAuthorization();
-  const operation = startUiOperation('crm.contact_phones', {
-    attributes: {
-      'crm.record_id': contactId,
-      'crm.phone_count': phones.length,
-    },
-  });
-  const span = operation.span;
-  try {
-    // Never trace the numbers.
-    const contact = await span.span('crm.contact_phones.save', () =>
-      throwOnErr(() =>
-        deps.storage.setContactPhones({
-          contactId,
-          phones,
-          ...(append ? { append: true } : {}),
-        })
-      )
-    );
-    // A read sent before the write would put the old numbers back. A first
-    // address lookup is cancelled too and asked again after the write.
-    const shows = showsContactDetails(contactId);
-    const unresolved = deps.client
-      .getQueryCache()
-      .findAll({ predicate: unresolvedLookupsOf(contact) });
-    await deps.client.cancelQueries({
-      predicate: (query) => shows(query) || unresolved.includes(query),
-    });
-    if (canCache()) publishContactPhones(deps.client, contact);
-    fireAndForget(
-      span.run(() =>
-        deps.client.refetchQueries({
-          predicate: (query) =>
-            unresolved.includes(query) ||
-            (shows(query) && query.state.data === undefined),
-          type: 'active',
-        })
-      ),
-      'crm'
-    );
-    operation.afterPaint();
-    return contact;
-  } catch (error) {
-    span.error('CRM phone save failed');
-    operation.finish('error');
-    throw error;
+  let saves = PHONE_SAVES.get(deps.client);
+  if (!saves) {
+    saves = createKeyedSerializer();
+    PHONE_SAVES.set(deps.client, saves);
   }
+  return saves.run(contactId, async () => {
+    if (!canCache())
+      throw new Error('CRM access changed before the phone save');
+    const operation = startUiOperation('crm.contact_phones', {
+      attributes: {
+        'crm.record_id': contactId,
+        'crm.phone_count': phones.length,
+      },
+    });
+    const span = operation.span;
+    try {
+      // Never trace the numbers.
+      const contact = await span.span('crm.contact_phones.save', () =>
+        throwOnErr(() =>
+          deps.storage.setContactPhones({
+            contactId,
+            phones,
+            ...(append ? { append: true } : {}),
+          })
+        )
+      );
+      // A read sent before the write would put the old numbers back. A first
+      // address lookup is cancelled too and asked again after the write.
+      const shows = showsContactDetails(contactId);
+      const unresolved = deps.client
+        .getQueryCache()
+        .findAll({ predicate: unresolvedLookupsOf(contact) });
+      await deps.client.cancelQueries({
+        predicate: (query) => shows(query) || unresolved.includes(query),
+      });
+      if (canCache()) publishContactPhones(deps.client, contact);
+      fireAndForget(
+        span.run(() =>
+          deps.client.refetchQueries({
+            predicate: (query) =>
+              unresolved.includes(query) ||
+              (shows(query) && query.state.data === undefined),
+            type: 'active',
+          })
+        ),
+        'crm'
+      );
+      operation.afterPaint();
+      return contact;
+    } catch (error) {
+      span.error('CRM phone save failed');
+      operation.finish('error');
+      throw error;
+    }
+  });
 }
 
 /**

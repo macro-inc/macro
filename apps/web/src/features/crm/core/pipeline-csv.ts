@@ -252,7 +252,7 @@ export function planPipelineImport(
   if (keyIndex < 0) return err({ kind: 'no-record-column', recordType });
   const nameIndex = header(NAME_HEADERS[recordType]);
   const phoneColumns = new Set(
-    csv.columns.flatMap((name, index) =>
+    (csv.originalColumns ?? csv.columns).flatMap((name, index) =>
       pipeline.phoneNumbersEnabled &&
       recordType === 'contact' &&
       PHONE_HEADERS.has(name.trim().toLowerCase())
@@ -409,7 +409,7 @@ export function companyPipelineCsv(
   );
   if (!rows.length) return undefined;
   return {
-    csv: { columns: csv.columns, rows },
+    csv: { ...csv, rows },
     fields: fields.map((index) => csv.columns[index].trim()),
   };
 }
@@ -449,9 +449,10 @@ export async function importContactPhones(
         }
       } catch (error) {
         stopped.abort(error);
-        throw error;
+        // Drain dispatched writes before a retry can publish newer numbers.
       }
     });
+    stopped.signal.throwIfAborted();
   } finally {
     signal.removeEventListener('abort', cancel);
   }

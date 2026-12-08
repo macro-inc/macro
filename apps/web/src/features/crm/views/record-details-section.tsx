@@ -1,8 +1,7 @@
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { SidePanel } from '@components/app/side-panel';
-import { enableCrmPhoneNumbers } from '@core/constant/featureFlags';
 import { Show } from 'solid-js';
+import { useCrmContext } from '../context/crm-context';
 import type { CrmCompany } from '../core/company';
 import type { CrmContact } from '../core/contact';
 import { RECORD_PANEL_ORDER } from '../core/record';
@@ -22,7 +21,7 @@ export function RecordDetailsSection(props: {
   contact?: CrmContact;
   onOpenCompany?: (id: string) => boolean;
 }) {
-  const phoneNumbers = useFeatureFlag(enableCrmPhoneNumbers);
+  const phoneNumbers = useCrmContext().phoneNumbers;
   return (
     <SidePanel.Section
       id="crm-record-details"

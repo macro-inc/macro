@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers/promises';
 import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
 import type { CrmContactResponse } from '@service-storage/generated/schemas/crmContactResponse';
 import { QueryClient, QueryObserver } from '@tanstack/solid-query';
@@ -472,3 +473,41 @@ it.each(['cached email miss', 'cold contact detail'] as const)(
     client.clear();
   }
 );
+
+it('serializes a removal and an overlapping import before publishing their answers', async () => {
+  const client = new QueryClient();
+  const key = crmKeys.contact(before.id).queryKey;
+  const removed = { ...before, phones: [] };
+  const added = {
+    ...before,
+    phones: [{ phone: '+12025550143', formatted: '+1 202-555-0143' }],
+  };
+  client.setQueryData(key, before);
+  const removalStarted = Promise.withResolvers<void>();
+  const removalResponse = Promise.withResolvers<void>();
+  let appended = false;
+  const deps = {
+    client,
+    storage: {
+      setContactPhones: async ({ append }: { append?: boolean }) => {
+        if (append) {
+          appended = true;
+          return ok(added);
+        }
+        removalStarted.resolve();
+        await removalResponse.promise;
+        return ok(removed);
+      },
+    },
+  };
+  const removal = saveContactPhones(deps, before.id, []);
+  await removalStarted.promise;
+  const addition = saveContactPhones(deps, before.id, ['+12025550143'], true);
+  await setImmediate();
+  const appendedBeforeRemoval = appended;
+  removalResponse.resolve();
+  await Promise.all([removal, addition]);
+  expect(appendedBeforeRemoval).toBe(false);
+  expect(client.getQueryData(key)).toEqual(added);
+  client.clear();
+});

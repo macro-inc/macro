@@ -1298,7 +1298,8 @@ the pushed row and its name must disappear and stay absent after a fresh respons
 
 ### Phone rollout
 
-`enable-crm-phone-numbers` starts off in every environment. The app hides phone
+`enable-crm-phone-numbers` starts off in deployed environments. The local IMAP
+lab profile enables it for verification. The app hides phone
 controls while off; web and agent CSV imports keep phone columns as ordinary
 pipeline fields.
 Backend replace, append, and CSV phone writes evaluate the same key using the

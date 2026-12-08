@@ -469,9 +469,43 @@ it('stops other phone workers before dispatching another batch after a fatal err
     },
     new AbortController().signal
   );
-  await expect(imported).rejects.toBe(failure);
-  held.resolve();
-  // The already dispatched write may complete; no following batch may start.
+  let settled = false;
+  const outcome = imported.catch((error: unknown) => {
+    settled = true;
+    return error;
+  });
   await setImmediate();
+  const settledBeforeDrain = settled;
+  held.resolve();
+  expect(await outcome).toBe(failure);
+  expect(settledBeforeDrain).toBe(false);
   expect(stored).toEqual(phones.slice(0, 10));
+});
+
+it('recognizes duplicate phone headers without treating a literal numbered field as a phone', () => {
+  const plan = planPipelineImport(
+    parseDatabaseCsv(
+      'Email,Phone,Phone,Phone 2\nperson@example.com,+12025550143,+12025550144,desk'
+    )._unsafeUnwrap(),
+    {
+      recordType: 'contact',
+      primaryColumnId: 'person',
+      phoneNumbersEnabled: true,
+      columns: [
+        {
+          id: 'custom',
+          name: 'Phone 2 2',
+          dataType: 'STRING',
+          isMultiSelect: false,
+          options: [],
+          writable: true,
+        },
+      ],
+    }
+  )._unsafeUnwrap();
+  expect(plan.rows[0].record.phones).toEqual(['+12025550143', '+12025550144']);
+  expect(plan.rows[0].cells).toEqual([
+    { column: 'custom', value: { type: 'text', value: 'desk' } },
+  ]);
+  expect(plan.invalidCells).toBe(0);
 });
