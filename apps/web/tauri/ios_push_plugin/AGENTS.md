@@ -1,6 +1,6 @@
 # iOS push notifications
 
-Local iOS replacement for the shared notifications plugin: it keeps the
+Local iOS replacement for the shared notifications plugin: keeps the
 `notifications` command namespace and APNs registration API, and delivers
 notification taps durably across cold launches and WebView reloads.
 
@@ -34,15 +34,13 @@ notification taps durably across cold launches and WebView reloads.
   Provisional reports `granted` with `provisional: true`, so the frontend
   still offers the full-alert prompt.
 - Gate new frontend commands on `__MACRO_IOS_NOTIFICATION_LAUNCH__` and pass
-  `launchAware: true` when watching, so older binaries and bundles keep the
-  legacy delivery.
+  `launchAware: true` when watching
+  ([handoff compatibility](../../.agents/native-releases.md#notification-launch-handoff-compatibility)).
 
 ## Checks
 
 - `swift test --package-path apps/web/tauri/ios_push_plugin/store`
-- `nix develop .#tauri-linux --command cargo check --manifest-path apps/web/tauri/Cargo.toml -p tauri-plugin-notifications`
-- On a device: warm resume, terminated launch, WebContent eviction, rapid taps,
-  and the app switcher over the app. A `--no-sign` simulator build gets no
-  APNs token.
-
-See the [iOS release guide](../../.agents/native-releases.md).
+- `nix develop .#tauri-linux --command cargo check --manifest-path
+  apps/web/tauri/Cargo.toml -p tauri-plugin-notifications`
+- Device scenarios: the handoff section above. A `--no-sign` simulator build
+  gets no APNs token.

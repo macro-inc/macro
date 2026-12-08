@@ -4,19 +4,11 @@ Reusable named view definitions shared by Tasks, Projects, and Email. Config
 agnostic: consumers (`tasks-view`, `projects`, `email-view`) own encoding,
 defaults, and filter semantics. Don't migrate CRM's legacy views here.
 
-## Start here
-
-- `core/saved-view.ts`: resource vocabulary, no transport or UI types.
-- `context/saved-views-source.ts`: independent list and detail read contracts.
-- `queries/saved-views.ts` + `saved-view-actions.ts`: cursor-paged reads,
-  mutations, and `saved_views_changed` push revalidation.
-- `primitives/create-saved-view-draft.ts`: revision-aware baseline and draft
-  reconciliation; `create-saved-view-creation.ts`: the draft lifecycle.
-
 ## Boundaries
 
 - Definitions share view configuration, never entity access: the backend owns
   authorization. Icon and color sit on the definition outside consumer config.
+- `core/` holds resource vocabulary only, no transport or UI types.
 - Keep list and detail hooks independent; resolve the shared GraphQL client
   inside hooks, never a feature-local `UrqlProvider`.
 
@@ -33,8 +25,8 @@ defaults, and filter semantics. Don't migrate CRM's legacy views here.
 - Dirty new drafts confirm leaving via `useBeforeLeave` and browser unload;
   clean drafts and existing views never prompt, and the prompt never saves.
 - Pass `variant="ghost" size="icon-xs"` when `Dropdown.Trigger` renders
-  `ViewSidebar.Control`. Dialog fields add no nested scroll areas, and rows
-  create no drag items (the desktop list owns the drag provider).
+  `ViewSidebar.Control`. Rows create no drag items (the desktop list owns the
+  drag provider).
 
 ## Checks
 

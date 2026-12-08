@@ -4,14 +4,13 @@ Source-agnostic date and rule choices shared by property dates and template
 date editors. Callers own parsing, saved values, calendar content, and commit
 timing.
 
-## Start here
+## Scope
 
-- `date-selector.tsx`: options, search, current value, calendar and clear
-  actions, focus, and keyboard navigation.
-- `../../features/property/editors/selectors/PropertyDateSelector.tsx`: the
-  `useDateSearch` adapter and calendar.
-- `../../features/templates/`: the fixed/relative rule source and template
-  popover and sheet hosts.
+- Owns: options, search, current value, calendar and clear actions, focus,
+  and keyboard navigation (`date-selector.tsx`).
+- Not here: the `useDateSearch` adapter, calendar, full suggestion list and
+  its delayed focus → `features/property/editors/selectors/PropertyDateSelector.tsx`;
+  fixed/relative rules and popover/sheet hosts → `features/templates/`.
 
 ## Gotchas
 
@@ -29,11 +28,8 @@ timing.
   cancelling; a sized sheet uses `fillHeight` and keeps the list's scrolling.
 - Pin Custom date and Clear date outside the scrolling choices, keeping their
   keyboard indices.
-- The complete property-date suggestion list and its delayed focus stay in the
-  property wrapper.
 
 ## Checks
 
-From `apps/web`:
-
 - `bun run test src/components/date-selector src/features/templates src/features/property src/lib/core/util/dateSearch`
+  (from `apps/web`)

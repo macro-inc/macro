@@ -8,17 +8,15 @@ only templates; ordinary task creation and pinning stay on.
 
 - `../templates/core/contents.ts` + `dates.ts`: fill-blank application,
   fixed/relative date rules, and default capture.
-- `views/task-template-controls.tsx` (and `views/mobile/`, `views/shared/`):
-  host picker wiring and dialog lifetimes.
-- `primitives/template-controls.ts`: selection, permissions, and deletion.
 - `../task-composer/primitives/template-workflow.ts`: the isolated editor and
   durable retry identities.
 
 ## Boundaries
 
-- Authorization, persistence, and wire types live in `crates/projects/templates/task_templates`;
-  use the generated API types. Team templates: creator and team admins edit;
-  ownership is fixed after creation.
+- Authorization, persistence, and wire types live in
+  `crates/projects/templates/task_templates`; use the generated API types.
+  Team templates: creator and team admins edit; ownership is fixed after
+  creation.
 - Inject `TASK_TEMPLATE_CONTEXTUAL_PROPERTY_IDS` from the composer boundary so
   pure template helpers stay free of system IDs.
 
@@ -40,8 +38,6 @@ only templates; ordinary task creation and pinning stay on.
   property definitions load.
 
 ## Checks
-
-From `apps/web`:
 
 - `bun run test src/features/task-templates src/features/task-composer`
 

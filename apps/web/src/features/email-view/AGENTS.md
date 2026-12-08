@@ -26,17 +26,12 @@ the Soup-backed thread list, mail search, and `kind: "email"` saved views.
 - Label reads can return an empty page with a cursor: `emptyListPages` advances
   up to 50 pages while showing loading, never the empty state. Gate loading UI
   on both `isLoading` and `showsPreviousRows`.
-- Mounted lists refetch their first page after missed Soup updates
-  (`revalidateMailListsAfterMissedUpdates`).
-- Never treat a server page's row as cached (`shownRecord`): Undo shows a thread
-  at once only if `restorePoint.listed` has it and it is predicted back.
 - Build participant and subject ORs as balanced trees: flat ORs exceed the
   ingress depth limit.
-- Defer `setFocused(false)` and `registerSearchField` cleanup to a microtask so
-  unmounting Mail doesn't re-run disposing computations. Save reading-pane
-  drags via `onWidthChangeEnd` so resizes don't snap back.
-- Pass `photo_url` to `InboxAvatar`: inbox addresses often lack Macro profiles.
-  Unread dots use presence in a tiny first unread page, never counts.
+- Never treat a server page's row as cached (`shownRecord`): Undo shows a thread
+  at once only if `restorePoint.listed` has it and it is predicted back.
+- Save reading-pane drags via `onWidthChangeEnd` so resizes don't snap back.
+- Unread dots use presence in a tiny first unread page, never counts.
 - `Cmd+F` yields to browser find while a thread or compose replaces the list
   header; `/` stays global Search.
 
@@ -46,4 +41,7 @@ From `apps/web`:
 
 - `bun run test src/features/email-view src/features/saved-views`
 
-Docs: `docs/agent-guide/email.md`, `docs/design/saved-views.md`.
+## Related
+
+- [Mail walkthrough](../../../../../docs/agent-guide/email.md) ·
+  [saved views design](../../../../../docs/design/saved-views.md)

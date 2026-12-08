@@ -6,17 +6,15 @@ starter-task blueprints. Projects are initiatives, never Drive folders.
 ## Start here
 
 - `context/project-templates.ts`: capabilities production composition supplies.
-- `core/template.ts`: editor models, fill-blank application, and reordering.
 - `queries/templates.ts`: scoped reads, capture, and revision-guarded saves;
   `queries/application.ts`: cleared fields and stable application identities.
-- `views/project-template-controls.tsx`: picker and editor dialogs.
 - `../projects/views/create-project.tsx`: the form shared by creation and
   template authoring.
 
 ## Boundaries
 
-- Reuse `../templates/` for picker, identity, contents, and date rules. Keep
-  service calls in query adapters and permission policy in the backend.
+- Reuse [shared template UI](../templates/AGENTS.md) for picker, identity,
+  ownership, contents, and date rules.
 - Gate every entry point and query with `enable-project-templates`.
 - Load the full writable property catalog only from a picker, editor, or
   capture; collection and identity mounts never trigger it.
@@ -35,11 +33,10 @@ starter-task blueprints. Projects are initiatives, never Drive folders.
   date-rule state, and launch presets; recovery retries the admitted input
   even after rollout or template removal.
 - Preserve hidden starter blueprints and inline fallbacks on save; their editor
-  (`views/starter-tasks-editor.tsx`) stays unmounted until redesigned.
+  (`views/starter-tasks-editor.tsx`) stays unmounted.
 - Starter dates resolve from project start, or the apply day without one. Cap
-  starter tasks at 100 and keep blueprint identities stable while reordering.
-- New-template visibility comes from the footer ownership switch; existing
-  ownership is locked and the created project keeps its sharing choice.
+  starter tasks at `MAX_STARTER_TASKS` and keep blueprint identities stable
+  while reordering.
 
 ## Checks
 

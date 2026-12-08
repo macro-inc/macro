@@ -1,15 +1,9 @@
 # apps/web/tests/channels-e2e
 
 End-to-end suite for channels: the built web app in Chromium against a whole
-local stack, four seeded people per parallel worker, each in its own browser
-profile. [README.md](README.md) covers running and extending it. Unit and
-component tests of channel code live beside it in `src/features/channel`.
-
-## Start here
-
-- `harness/fixtures.ts`: the fixtures every test gets.
-- `harness/channel.ts`: the page object for an open channel.
-- `ledger/inventory.tsv`: what channels do and which tests cover it.
+local stack, four seeded people per parallel worker. [README.md](README.md)
+covers running, the harness, the ledger, and CI. Unit and component tests of
+channel code live in `src/features/channel`.
 
 ## Gotchas
 
@@ -21,12 +15,8 @@ component tests of channel code live beside it in `src/features/channel`.
   and a row is drawn a moment before its text.
 - Rows left by earlier runs (DMs last for the stack's life) can make a test
   pass that fails for a new account; check it with a fresh cast.
-- A known defect is `knownDefect()` plus a row in `ledger/known-defects.tsv`,
-  never a weakened assertion. One that shows only sometimes, or on one machine
-  and not another, wraps its check in `failsSometimes` and is listed in
-  `ledger/intermittent-defects.tsv`.
-- For a change that must reach another open page live, use `arrivesLive`,
-  which also requires it after a reload.
+- Record a defect in the ledger (`knownDefect()`, `failsSometimes`,
+  `arrivesLive`), never with a weakened assertion.
 - Make bulk history in `harness/history.ts` before the run; posting hundreds
   of messages during tests stalls their authors' pages.
 - The mark on a link's target message lasts one second; observe it first.
@@ -41,4 +31,5 @@ component tests of channel code live beside it in `src/features/channel`.
   with `seed/scenarios/channels-e2e.json`.
 - `bun tests/channels-e2e/ledger/check.ts` after adding, renaming, or removing
   a test.
-- CI runs `channels_e2e.yml` on `main` and nightly, not in PR CI.
+- Not in PR CI: run `gh workflow run channels_e2e.yml --ref <branch>` before
+  merging a channels or suite change.

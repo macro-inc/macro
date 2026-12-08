@@ -15,11 +15,3 @@ primitives; agent-session runtime behavior stays in `features/block-agent`.
 - Append drop context at the draft end whatever the caret; keep the source
   selection and reject unknown block names.
 - Disabled, read-only, and dictation surfaces never accept drops.
-
-## Calendar drafts
-
-Keep the desktop calendar draft composer on menu-surface at Layer depth 3; retain the mobile inline Card frame instead of adding a floating shadow or composer-specific outline.
-
-## Checks
-
-From `apps/web`: `bun run test src/lib/core/component/AI`.

@@ -6,13 +6,14 @@ Route: `../calendar-view/`; legacy: `../block-calendar/`.
 
 - `context/calendar-navigation-context.tsx` + `core/page-range.ts`: ranges and
   navigation; `hooks/use-calendar-occurrence-data.ts`: occurrence reads.
-- `primitives/create-calendar-composer.ts` + `components/composer/rows/`: composer.
-- `components/call/` + `core/calendar-call.ts`: call rows.
+- `primitives/create-calendar-composer.ts`: composer; `components/call/` +
+  `core/calendar-call.ts`: call rows.
 
 ## Gotchas
 
-- Gate desktop task drops with `useCalendarSessionsFlag`; `core/task-drop-question.ts` cancels, `createTaskDropQueue` orders cross-mount reads/saves, and due drops need no session read.
-- Reuse `lib/queries/calendar` as the event cache.
+- Gate desktop task drops with `useCalendarSessionsFlag`;
+  `core/task-drop-question.ts` cancels, `createTaskDropQueue` orders
+  cross-mount reads/saves, and due drops need no session read.
 - Agenda stays on the navigation contract and phone Month on `MonthGrid`, never
   a (hidden) FullCalendar view.
 - Carry event ID + occurrence key (a series ID is not one). Provider ends are
@@ -29,18 +30,20 @@ Route: `../calendar-view/`; legacy: `../block-calendar/`.
   rebuilds on any event change.
 - Pass `onPointerDownOutside={closeMenuWithoutCreatingEvent}` on every popover
   over the grid, so dismissing a menu never creates an event.
-- Keep composers/details at depth 3; use `MenuLayer` for raw menus. Preserve
-  FullCalendar's layerless base and Month surface-3 override.
-- Share one cache startup read across ranges (`CACHE_READ_DEADLINE_MS`) and
-  reread cache updates from cache alone (`waitForCache`); never show another
-  range's retained events during an initial load.
+- Keep composers/details at layer depth 3; keep FullCalendar's layerless base
+  and Month surface-3 override.
+- `lib/queries/calendar` is the event cache. Share one startup read across
+  ranges (`CACHE_READ_DEADLINE_MS`), reread updates from cache alone
+  (`waitForCache`), and never show another range's events on initial load.
 - Task due flags and `task-session:`/`task-logged:` blocks stay out of event
-  selection, colors and chips; blocks write only via `createPlannedSessionWrites`.
+  selection, colors and chips; blocks write only via
+  `createPlannedSessionWrites`.
 - Banners go before the grid on every device (`CalendarGridColumn`): the phone
   bottom bar floats over the column's end.
-- Seed async defaults only into untouched drafts. Calendar/Settings use interface
-  language (`utils/time-format.ts`); `inEnglishWhen`/`InEnglish`, `formatDuration`
-  with `english`, and `formatClockTime` without locale (incl. `time-options.ts`) stay English.
+- Seed async defaults only into untouched drafts.
+- Calendar and Settings use the interface language (`utils/time-format.ts`);
+  `inEnglishWhen`/`InEnglish`, `formatDuration` with `english`, and
+  `formatClockTime` without locale (incl. `time-options.ts`) stay English.
 
 ## Checks (from `apps/web`)
 

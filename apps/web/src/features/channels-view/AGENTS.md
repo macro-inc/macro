@@ -9,10 +9,6 @@ projections, and routed conversation detail.
   channel pool, and view composition.
 - `components/rail/ChannelsRail.tsx` (legacy) and `components/rail/next/`
   (`enable-chat-sidebar-sections`): sections, favorites, on-screen windowing.
-- `queries/channel-list-search-pool.ts`: adapts `useChannelDirectory` for seed,
-  search, and mobile pins.
-- `core/member-discovery.ts`: forward-cursor discovery of uncached section
-  members (25 at a time, Load more after 100 misses).
 
 ## Gotchas
 
@@ -35,8 +31,9 @@ projections, and routed conversation detail.
   `channel.teamId`; rail and title menus keep `CHANNEL_ACTION_VIEW_CONTEXT`.
 - Open Live rows via `openChannelCallTab` with the call ID for pre-join (omit
   it only when already joined).
-- Give `rail/next/` section rows a scroll root only once `section-rows-scroll.ts`
-  reads their start (the virtualizer holds their height): a guessed start mounts rows it drops.
+- Give `rail/next/` section rows a scroll root only once
+  `section-rows-scroll.ts` reads their start (the virtualizer holds their
+  height): a guessed start mounts rows it drops.
 
 ## Checks
 
@@ -44,5 +41,7 @@ From `apps/web`:
 
 - `bun run test src/features/channels-view src/lib/queries/channel src/lib/queries/soup/graphql/items.test.ts`
 
-Docs: `docs/agent-guide/channels.md`,
-[channels e2e guide](../../../tests/channels-e2e/AGENTS.md).
+## Related
+
+- [Chat walkthrough](../../../../../docs/agent-guide/channels.md) ·
+  [channels e2e guide](../../../tests/channels-e2e/AGENTS.md)

@@ -1,28 +1,31 @@
 # apps/web/tauri
 
-Tauri native wrapper (`src-tauri/` for iOS, Android, Linux, Windows, macOS
-backend; `desktop-cef/` for shipped macOS Chromium; native plugins).
+Tauri native shells: `src-tauri/` (iOS, Android, Linux, Windows, and the wry
+macOS backend), `desktop-cef/` (the shipped macOS Chromium app), and native
+plugins.
 
 ## Gotchas
 
-- **Command parity & OTA floors:** Keep `native-commands.json` aligned with
-  Tauri handlers — raise `min-native-build.json` or handle
-  `Command … not found` for older native binaries.
-- **Desktop capabilities & drag-drop:** Keep desktop-only Tauri permissions in
-  `src-tauri/capabilities/desktop.json`, never `default.json` (which trips
-  mobile native release gates). Keep `dragDropEnabled: false` in wry
-  macOS/Windows configs (`desktop-cef` enables it).
-- **WASM & web-hosted media:** Register new `src/lib/core/build-*-wasm`
-  packages in `nix/tauri-desktop.nix` `coreWasmPackages`. Route video imports
-  through `webHostedUrl` (`dist/web-hosted/` is stripped from native bundles;
-  pinned by `scripts/web-hosted.test.ts`).
+- Keep `../native-commands.json` aligned with the Tauri handlers; raise
+  `../min-native-build.json` or handle `Command … not found` for older
+  binaries ([Tauri IPC](../.agents/native.md#tauri-ipc-fe-56)).
+- Desktop-only permissions go in `src-tauri/capabilities/desktop.json`, never
+  `default.json` (which trips the mobile native release gates).
+- Keep `dragDropEnabled: false` in the wry macOS and Windows configs;
+  `desktop-cef` enables it.
+- Register each new `just build-*-wasm` package in `nix/tauri-desktop.nix`
+  `coreWasmPackages`, or the desktop bundle can't open that file type.
+- Route video imports through `webHostedUrl`: `dist/web-hosted/` is stripped
+  from native bundles (pinned by `../scripts/web-hosted.test.ts`).
 
 ## Checks
 
-- Native cache plugin tests (Linux, from repo root):
-  `nix develop .#tauri-linux --command cargo test --manifest-path apps/web/tauri/Cargo.toml -p graphql_cache_plugin`
+- Plugin tests on Linux, from the repo root: `nix develop .#tauri-linux
+  --command cargo test --manifest-path apps/web/tauri/Cargo.toml -p <crate>`
 
 ## Related
 
-- [`src-tauri/README.md`](src-tauri/README.md) · [`desktop-cef/AGENTS.md`](desktop-cef/AGENTS.md)
-- [iOS releases](../.agents/native-releases.md) · [native gotchas](../.agents/native.md)
+- [`src-tauri/README.md`](src-tauri/README.md) ·
+  [`desktop-cef/AGENTS.md`](desktop-cef/AGENTS.md)
+- [Native gotchas](../.agents/native.md) ·
+  [native releases](../.agents/native-releases.md)

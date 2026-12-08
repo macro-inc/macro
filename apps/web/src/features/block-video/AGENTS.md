@@ -1,8 +1,8 @@
 # block-video
 
 The review player video files open in, in the `video` block and Drive's detail
-pane. People comment at a moment, on a region of a paused frame, or on the whole
-video, through Macro's shared comments (`video` thread anchor: `timeMs`,
+pane. Comments anchor at a moment, a region of a paused frame, or the whole
+video through Macro's shared comments (`video` thread anchor: `timeMs`,
 optional `region`). Not here: thread and composer UI (`lib/core/messages`,
 `features/channel/Input`); anchor validation (`crates/comms/messages`).
 
@@ -16,8 +16,9 @@ optional `region`). Not here: thread and composer UI (`lib/core/messages`,
 
 ## Gotchas
 
-- Only `video-block.tsx` reads block state: Drive mounts the same review
-  without a `<Block>`, so everything below takes props or the store.
+- `video-review.tsx` and everything below it take props or the store, never
+  block state: Drive mounts the review without a `<Block>`. Only
+  `video-block.tsx` and the headers it renders read the block.
 - On touch the review pads for the pane's floating header and bottom bar
   (`--mobile-content-inset-top`/`-bottom`) and zeroes them inside, so a host
   never pads for them.
@@ -40,9 +41,3 @@ optional `region`). Not here: thread and composer UI (`lib/core/messages`,
   container unpadded.
 - Playback is `block-call`'s `createRecordingPlayback`; it accepts only
   `RECORDING_PLAYBACK_RATES`.
-
-## Checks
-
-From `apps/web`:
-
-- `bun run test -- src/features/block-video`

@@ -2,37 +2,34 @@
 
 ## What it is
 
-The shared file download controls use this optional iOS bridge to open UIKit's
+Optional iOS bridge the shared file download controls use to open UIKit's
 save picker or share sheet after loading authenticated file bytes.
 
-## Boundaries
+## Scope
 
-- Owns bounded temporary-file staging and native chooser lifecycle; receives
-  bytes already authorized by existing web service clients, never arbitrary paths.
-- `src/lib.rs` registers the Swift package; `build.rs` generates IPC permissions.
-- `ios/Sources/FileExportPlugin.swift` owns the serial staging queue and the
-  main-thread picker. All completion/cancellation paths settle once.
-- `src/lib/core/mobile/nativeFileExport.ts` (relative to `apps/web`) sends
-  256 KiB chunks, checks cancellation, and discards staging in `finally`.
-
-## Checks
-
-- From the repo root: `nix develop .#tauri-linux --command cargo test
-  --manifest-path apps/web/tauri/Cargo.toml -p tauri-plugin-file-export`.
-- The host check covers Rust registration only. Build the iOS app on macOS and
-  exercise save, share, cancellation, background/foreground, and iPad popovers.
-- Run the `iosFiles.test.ts` and `createFileDownload.test.ts` suites in `apps/web`.
+- Owns bounded temporary-file staging and the native chooser lifecycle. It
+  receives bytes the web service clients already authorized, never arbitrary
+  paths.
+- `ios/Sources/FileExportPlugin.swift`: serial staging queue and main-thread
+  picker; every completion and cancellation path settles once.
+- `src/lib/core/mobile/nativeFileExport.ts` (from `apps/web`) sends 256 KiB
+  chunks, checks cancellation, and discards staging in `finally`.
 
 ## Gotchas
 
-- `available` is an optional capability probe; older installed binaries reject
-  it and retain Web Share. Do not remove that compatibility before raising the
-  native build floor through the iOS release workflow.
-- Native exports cap each file at 500 MB and four staged transfers, matching
-  Android's bounded transfer design. Successful shared files survive 24 hours
-  for asynchronous recipients; other completed/cancelled staging is removed.
-  Incomplete transfers expire after five idle minutes on the next export, so
-  WebContent reloads cannot permanently exhaust the staging slots.
-- Native changes need an App Store binary to reach devices. This additive bridge
-  leaves the existing native/web contract working, so the PR can use
-  `skip-ios-update`; shipping the picker still requires a later authorized release.
+- `available` is an optional capability probe: older binaries reject it and
+  keep Web Share. Keep that fallback until the native floor is raised
+  ([optional plugins](../../.agents/native-releases.md#optional-native-plugins-that-do-not-raise-the-floor)).
+- Each export caps at 500 MB and four staged transfers, as on Android. Shared
+  files survive 24 hours for asynchronous recipients; other finished staging
+  is removed. Incomplete transfers expire after five idle minutes on the next
+  export, so WebContent reloads can't exhaust the staging slots.
+
+## Checks
+
+- Rust registration only, from the repo root: `nix develop .#tauri-linux
+  --command cargo test --manifest-path apps/web/tauri/Cargo.toml -p
+  tauri-plugin-file-export`.
+- From `apps/web`: `bun run test src/lib/core/mobile/iosFiles.test.ts
+  src/lib/core/util/createFileDownload.test.ts`.
+- On an iOS build: save, share, cancel, background/foreground, iPad popovers.

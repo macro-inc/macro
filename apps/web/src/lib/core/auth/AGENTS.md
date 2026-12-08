@@ -1,7 +1,7 @@
 # Web auth & reload lifecycle
 
 Browser and native sign-in, session logout, login storage hints, and OTA reload
-holds (`src/lib/core/auth/`, `src/lib/core/util/reloadForNewerBuild.ts`).
+holds (with `src/lib/core/util/reloadForNewerBuild.ts`).
 
 ## Gotchas
 

@@ -1,30 +1,28 @@
 # Shared Changes viewer
 
-## Start here
-
-- `README.md`: host contracts, layout ownership, and lifecycle boundaries.
-- `changes.tsx`: shared provider and pane exports.
-- `agent-session-changes.tsx`: production agent-session adapter.
-- `context/changes-context.ts`: injected source and host capabilities.
-- `primitives/create-changes.ts`: controller construction.
+Reusable changes controller and the agent-session sliding pane. Read
+[`README.md`](README.md) first: host contracts, layout ownership, and
+animation and drawer lifetimes.
 
 ## Scope
 
-- Owns the reusable changes controller and agent-session sliding pane.
-- PR-specific Overview/Changes tabs belong to `features/block-pr`; do not change
+- `changes.tsx` exports the provider and pane; `agent-session-changes.tsx` is
+  the production adapter; hosts inject capabilities through
+  `context/changes-context.ts`.
+- PR-only Overview/Changes tabs belong to `features/block-pr`; don't change
   the agent-session pane to implement PR-only layout.
-- Keep diff rendering and annotations in `components/diff-view`.
+- Diff rendering and annotations stay in `src/components/diff-view`.
 
 ## Gotchas
 
-- Keep host scope keys stable so layout, collapse choices, and notes stay isolated.
-- Preserve displayed patches and diff owners through pane exit and layout changes.
-- Do not infer missing GitHub totals from captured patch totals.
-- Preserve createPaneViewState's push-history default; only hosts opting into in-page tabs, such as phone PRs, pass replace.
-- Read `README.md` before changing animation or drawer lifetime boundaries.
+- Keep host scope keys stable so layout, collapse choices, and notes stay
+  isolated.
+- Preserve displayed patches and diff owners through pane exit and layout
+  changes.
+- Never infer missing GitHub totals from captured patch totals.
+- `createPaneViewState` pushes history by default; only hosts with in-page
+  tabs (phone PRs) pass `'replace'`.
 
 ## Checks
 
-- From `apps/web`, run `bun run test -- src/features/changes src/features/block-pr`.
-- Run `just check`; run `just check full` before a PR.
-- Keep browser checks delegated when the user requests no browser automation.
+- From `apps/web`: `bun run test -- src/features/changes src/features/block-pr`

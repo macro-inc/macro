@@ -8,13 +8,10 @@ External shell (`features/external-view`).
 
 ## Start here
 
-- `core/`: chat models, edit eligibility, and `MessageData` mapping.
-- `providers/index.ts` + `providers/identity.ts`: the provider registry;
-  `identity.ts` stays light for sidebar and icons. Add one under
-  `providers/<name>/`.
-- `primitives/conversation.ts`: optimistic sends, idempotency keys, quiet
-  retries, uploads, and read state.
-- `external-chat-entry.tsx`: the `enable-whatsapp-linked` route gate.
+- Add a provider under `providers/<name>/` and register it in
+  `providers/index.ts`; `providers/identity.ts` stays light for sidebar and
+  icons.
+- `external-chat-entry.tsx` is the `enable-whatsapp-linked` route gate.
 
 ## Gotchas
 
@@ -41,8 +38,7 @@ External shell (`features/external-view`).
 
 From `apps/web`:
 
-- `bunx vitest run --project app src/features/external-chat src/features/whatsapp-linked src/features/external-view`
-- `bunx vitest run src/features/channel` (shared rows and composer)
+- `bun run test src/features/external-chat src/features/whatsapp-linked src/features/external-view src/features/channel`
 - `bun run test:functional -- 'whatsapp-linked.spec.ts$'`
 
 Docs: `docs/architecture/external-chats.md`, `docs/agent-guide/external.md`.

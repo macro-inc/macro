@@ -3,15 +3,7 @@
 Task projects (`initiative`/`INITIATIVE`, `TOKENS.create.initiative`; `project`
 is legacy Drive folders): collections, saved views, detail pages (Overview,
 Tasks, Files, Time), and creation from task pickers in the Tasks workspace.
-
-## Start here
-
-- `projects.tsx`: authorized source composition.
-- `core/project.ts` + `core/project-saved-view.ts`: identity, scopes, and the
-  saved-view codec.
-- `views/projects-collection.tsx`: collection state, list and Gantt rows.
-- `project-detail.tsx` + `project-title-menu.tsx`: the detail host.
-- `project-property-creation.ts`: inline create from a task's Project picker.
+Inline create from a task's Project picker: `project-property-creation.ts`.
 
 ## Gotchas
 
@@ -27,13 +19,14 @@ Tasks, Files, Time), and creation from task pickers in the Tasks workspace.
 - Template creation goes through the application ledger. Failed assignment
   picks stay selected; stale completions are rejected.
 - `commands.delete` resolves on server reply, drops the cache record
-  (`deleteRecords`, <=1 s), and holds the shown view (`createShownProjectDeleteHold`)
-  until `leaveDeletedProject` clears Back/Forward (closing its split beside others
-  when nothing came before it); title menu captures callbacks first (`primitives/delete-shown-project.ts`).
+  (`deleteRecords`), and holds the shown view (`createShownProjectDeleteHold`)
+  until `leaveDeletedProject` clears Back/Forward (closing its split beside
+  others when nothing came before it). The title menu captures callbacks first
+  (`primitives/delete-shown-project.ts`).
 - Rename and delete use owner-bound imperative dialogs; recheck edit rights.
-- Under `enable-project-folders`, `projectSections` adds `files` (`project-files-tab.tsx`
-  via `ensureInitiativeFolder`), phones render `project-files-section.tsx`, and
-  Drive placement uses `project-location-picker.tsx`.
+- `enable-project-folders` adds the `files` section (`projectSections`,
+  `ensureInitiativeFolder`) and Drive placement
+  (`components/project-location-picker.tsx`).
 
 ## Checks
 

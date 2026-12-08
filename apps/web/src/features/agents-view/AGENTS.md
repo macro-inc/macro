@@ -14,8 +14,8 @@ model selector. Transcripts and runtime live in `features/block-agent`.
 ## Gotchas
 
 - Reuse Soup entity actions and session archive mutations; no parallel action
-  or cache paths. Legacy `components/AgentsSidebar.tsx`, `AgentSessionRow.tsx`
-  and `views/AgentSessionListItem.tsx` stay for Home; keep `connections` routable.
+  or cache paths. Home also renders `views/AgentSessionListItem.tsx`. Keep the
+  `connections` page routable.
 - Scope `agents-view.css` with `:where(.agents-scope)` and put `agents-scope`
   on every container (`.agents-view`, `.agents-view-portal`) to avoid root-walk
   restyles.
@@ -37,8 +37,6 @@ model selector. Transcripts and runtime live in `features/block-agent`.
   [AI composer guide](../../lib/core/component/AI/AGENTS.md).
 - Suppress the mobile dock only in active session hosts, via an empty
   `FloatRegion`; mark drawer destinations `referredFrom: 'agents'`.
-- Omit `SplitHeaderScope.TopBar.leading` when a mobile Routines header owns
-  navigation: a hidden placeholder still renders an empty island.
 
 ## Checks
 
@@ -46,4 +44,6 @@ From `apps/web`:
 
 - `bun run test --project app src/features/agents-view`
 
-Docs: [AI chat walkthrough](../../../../../docs/agent-guide/ai-chat.md).
+## Related
+
+- [AI chat walkthrough](../../../../../docs/agent-guide/ai-chat.md)

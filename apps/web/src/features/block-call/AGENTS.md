@@ -1,18 +1,19 @@
 # Saved call detail
 
-Saved call recordings, transcripts, summary Markdown, and read-only discussion.
-Live call UI lives in `features/channel/Call`.
+Saved call recordings, transcripts, summary Markdown, and read-only
+discussion. Live call UI lives in `features/channel/Call`; product behavior is
+in the [calls guide](../../../../../docs/agent-guide/calls.md).
 
 ## Start here
 
-- `views/CallDetailView.tsx`: route hosts, query, header, and loading states;
+- `views/CallDetailView.tsx`: route hosts, query, header, loading states;
   `component/CallBlockAdapter.tsx` switches desktop and touch headers.
 - `component/CallRecording/CallRecordingBody.tsx`: playback, transcript,
   responsive composition, and the floating `SidePanel.Layout`.
-- `core/recording-parts.ts` + `primitives/recording-timeline.ts`: playable
+- `core/recording-parts.ts`, `primitives/recording-timeline.ts`: playable
   parts, pause gaps, and timeline offsets.
 
-## Boundaries
+## Scope
 
 - Read records via `useCallRecordQuery` (composite recording only; historical
   camera tracks and captions are not exposed) and discussion via
@@ -22,9 +23,9 @@ Live call UI lives in `features/channel/Call`.
 
 ## Gotchas
 
-- Keep one `<video>` and one mounted transcript across the summary, transcript
-  and chat tabs and across the 1108px desktop split, so playback position, idle
-  controls, and transcript follow state survive.
+- Keep one `<video>` and one mounted transcript across the summary,
+  transcript, and chat tabs and across the 1108px desktop split, so playback
+  position, idle controls, and transcript follow state survive.
 - Play stopped and resumed `recordingParts` in that single element on one
   continuous clock from part 1, with gaps as `Recording paused` rows.
 - Fullscreen the whole recording workspace (video + transcript on desktop;
@@ -37,8 +38,5 @@ Live call UI lives in `features/channel/Call`.
 
 ## Checks
 
-From `apps/web`:
-
-- `bun run test -- src/features/block-call src/components/ui/components/ProgressPill.test.ts --maxWorkers=1`
-
-Docs: `docs/agent-guide/calls.md`.
+- From `apps/web`: `bun run test -- src/features/block-call
+  src/components/ui/components/ProgressPill.test.ts --maxWorkers=1`

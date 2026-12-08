@@ -6,13 +6,11 @@ template-kind labels.
 
 ## Start here
 
-- `components/template-picker.tsx`: desktop choices and touch picker sheets.
 - `components/template-ownership-toggle.tsx`: the only ownership control.
 - `core/contents.ts` + `queries/configuration.ts`: blank-field application,
   field capture, wire and default conversion, unavailable-field retention.
 - `core/dates.ts` + `primitives/date-defaults.ts`: calendar labels, whole-day
   offsets, live date rules, direct-edit detachment, and apply anchors.
-- `template-date-editor.tsx` + `template-selector.tsx`: the device boundaries.
 - `views/shared/template-discard.ts`: owner-bound discard confirmation.
 
 ## Gotchas
@@ -27,10 +25,8 @@ template-kind labels.
 - Legacy property dates stay fixed when no tagged date configuration exists.
 - Template triggers don't depend on query data; loaded rows stay disabled until
   definitions are ready, and suspension stays inside menu content.
-- Pagination props are optional so task templates stay unchanged.
-- Date menus reuse `components/date-selector/`; don't restore a Current row,
-  tabs, or a numeric Apply form. Custom date and Clear date stay pinned below
-  the scrolling options.
+- Date menus reuse the
+  [date selector](../../components/date-selector/AGENTS.md).
 - Touch selections stay tentative until Done; Cancel and an unchanged Done
   never rewrite legacy fixed timestamps.
 - Confirm dirty dismissal from Close, Cancel, Escape, and outside interaction;

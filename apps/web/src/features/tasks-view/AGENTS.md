@@ -2,16 +2,7 @@
 
 Main Tasks workspace and reusable task-list hosts. Projects and CRM embed
 `TasksViewProvider`; only `TasksView` mounts saved-view sources, through the
-shared app GraphQL provider.
-
-## Start here
-
-- `tasks-view.tsx` + `tasks-view-context.tsx`: composition, filters, saved-view
-  selection, and routing (`s0.tasks.savedView`).
-- `queries/use-tasks-query.ts`: list, board, Gantt, and search ([query guide](queries/README.md)).
-- `filters/task-saved-view.ts`: strict capture and permissive decoding over
-  `features/saved-views/`.
-- `core/task-due-date.ts`: date buckets and midnight or time zone restarts.
+shared app GraphQL provider. Queries: [query guide](queries/README.md).
 
 ## Boundaries
 
@@ -21,10 +12,15 @@ shared app GraphQL provider.
 - `views`, `projects`, and `time` (`enable-time-tracking`) are separate sidebar
   sections with independent route restoration keys.
 - Filter Assignee uses `features/soup/assignee-picker.tsx`: roster and agents,
-  selected outsiders kept and one `Me` row; preserve stored fixed-self identities.
+  selected outsiders kept and one `Me` row; preserve stored fixed-self
+  identities.
+- Saved-view capture is strict and decoding permissive
+  (`filters/task-saved-view.ts` over `features/saved-views/`).
 
 ## Gotchas
 
+- Due-date buckets refresh after midnight, time zone changes, and resume
+  (`primitives/create-date-bucket-boundaries.ts`); derive buckets from it.
 - While text search keeps service order (`sortsSearchResults: false`), never
   mutate the stored sort. Local `sortTasks` matches the server's `name` order
   (`compareSoupNames`) so revalidation doesn't move rows.
@@ -40,9 +36,3 @@ shared app GraphQL provider.
   and fences completions by account, navigation, and filter edits.
 - Mark row opens via `features/notifications/mark-row-seen.ts`. Close menus
   before opening mobile action dialogs (`onCloseAutoFocus`).
-
-## Checks
-
-From `apps/web`:
-
-- `bun run test src/features/tasks-view`
