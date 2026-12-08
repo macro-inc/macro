@@ -292,8 +292,9 @@ keep the same rules as this package's code.
   A hosted agent's credentials are its enrollment's and can't be `set`.
 - **Managed Macro account tokens stay in the agent's own process**
   (`capabilities/account-manager/`): claimed tokens are stored under
-  `state/run/account-manager/tokens` (gitignored and masked by `bwrap --tmpfs`
-  in `behavior/context/startup.ts`'s `hiding()`), scrubbed from committed
+  `state/run/account-manager/tokens` (gitignored, with `state` and `state/run`
+  bind-pinned and `state/run/account-manager` overlaid by `bwrap --tmpfs` in
+  `behavior/context/startup.ts`'s `hiding()`), scrubbed from committed
   transcripts (`heldSecrets`), and never returned to scripts. The relay blocks
   direct `POST .../account-managers/<id>/token` calls from scripts, and
   `managedMacro` proxies SDK requests through

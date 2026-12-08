@@ -30,9 +30,10 @@ import { SdkApiErrorSchema } from '../wire.ts';
 const owner = MacroUserId.parse('macro|owner@example.com');
 const colleague = MacroUserId.parse('macro|colleague@example.com');
 const agent = MacroUserId.parse('macro|agent@example.com');
-const secretToken = 'mak_super_secret_account_manager_token_0123456789abcdef';
+const secretToken =
+  'mak_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 const secondSecretToken =
-  'mak_second_account_manager_token_fedcba9876543210abcd';
+  'mak_fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210';
 
 const sha256 = (value: string): string =>
   createHash('sha256').update(value).digest('hex');
@@ -57,6 +58,7 @@ const makeHarness = (
     readonly hosts?: Readonly<Record<string, string>>;
     readonly send?: (request: Request) => Promise<Response>;
     readonly claimError?: (grantId: string) => Error | undefined;
+    readonly failByIdAfterClaim?: boolean;
   } = {}
 ) => {
   const context = fakeContext({ start: '2026-12-01T10:00:00Z' });
@@ -66,6 +68,7 @@ const makeHarness = (
   const logs: AccountManagerLogEntry[] = [];
   const calls: string[] = [];
   let nextId = grants.size + 1;
+  let claimedOnce = false;
   const tokens: Record<string, string> = {
     'grant-1': secretToken,
     ...(over.tokens ?? {}),
@@ -109,23 +112,21 @@ const makeHarness = (
     },
     byId: async (grantId) => {
       calls.push(`byId:${grantId}`);
+      if (over.failByIdAfterClaim === true && claimedOnce)
+        throw new Error('transient 503 after claim');
       return grants.get(grantId);
     },
     approve: async (grantId) => {
       calls.push(`approve:${grantId}`);
       const current = grants.get(grantId);
       if (current === undefined) throw new Error('not found');
-      const updated: GrantSnapshot = { ...current, status: 'approved' };
-      grants.set(grantId, updated);
-      return updated;
+      grants.set(grantId, { ...current, status: 'approved' });
     },
     decline: async (grantId) => {
       calls.push(`decline:${grantId}`);
       const current = grants.get(grantId);
       if (current === undefined) throw new Error('not found');
-      const updated: GrantSnapshot = { ...current, status: 'declined' };
-      grants.set(grantId, updated);
-      return updated;
+      grants.set(grantId, { ...current, status: 'declined' });
     },
     claimToken: async (grantId) => {
       calls.push(`claimToken:${grantId}`);
@@ -134,25 +135,21 @@ const makeHarness = (
       const current = grants.get(grantId);
       if (current === undefined || current.status !== 'approved')
         throw new Error('conflict: cannot claim');
-      const updated: GrantSnapshot = {
+      claimedOnce = true;
+      grants.set(grantId, {
         ...current,
         status: 'active',
         claimedAt: '2026-12-01T10:05:00Z',
-      };
-      grants.set(grantId, updated);
-      return {
-        grant: updated,
-        token: tokens[grantId] ?? secretToken,
-      };
+      });
+      return tokens[grantId] ?? secretToken;
     },
     revoke: async (grantId) => {
       calls.push(`revoke:${grantId}`);
       const current = grants.get(grantId);
       if (current === undefined || current.status === 'revoked')
         return 'already_ended';
-      const updated: GrantSnapshot = { ...current, status: 'revoked' };
-      grants.set(grantId, updated);
-      return updated;
+      grants.set(grantId, { ...current, status: 'revoked' });
+      return 'revoked';
     },
   };
 
@@ -279,7 +276,7 @@ describe('accountManager capability: Flow (a) owner-initiated request', () => {
       {
         person: owner,
         grantId: 'grant-owner-ask',
-        claimedAt: '2026-12-01T10:05:00Z',
+        claimedAt: '2026-12-01T10:00:00Z',
       },
     ]);
     expect(JSON.stringify(listed)).not.toContain(secretToken);
@@ -451,11 +448,10 @@ describe('accountManager capability: revoke & store security', () => {
     expect(scrubbed.redactions).toBe(1);
   });
 
-  test('masks raw tokens even if a backend error message includes one', async () => {
+  test('masks unlabelled real mak_<64-hex> tokens even if a backend error includes one', async () => {
     const { needs, logs } = makeHarness({
       initial: [baseGrant({ status: 'approved' })],
-      claimError: () =>
-        new Error(`upstream rejected x-macro-user-api-key: ${secretToken}`),
+      claimError: () => new Error(`failed with ${secretToken}`),
     });
 
     const thrown = await claimAccountAccess(needs, {
@@ -464,7 +460,33 @@ describe('accountManager capability: revoke & store security', () => {
       error instanceof Error ? error.message : String(error)
     );
     expect(thrown).not.toContain(secretToken);
+    expect(thrown).toContain('…[redacted ACCOUNT_MANAGER_TOKEN]');
     expect(JSON.stringify(logs)).not.toContain(secretToken);
+  });
+
+  test('persists the one-time token immediately even if a post-claim refresh GET fails', async () => {
+    const { needs, store } = makeHarness({
+      initial: [baseGrant({ status: 'approved', requestedBy: 'manager' })],
+      failByIdAfterClaim: true,
+    });
+
+    const claimed = await claimAccountAccess(needs, { grantId: 'grant-1' });
+    expect(claimed.status).toBe('active');
+    expect(claimed.ready).toBe(true);
+    expect((await store.get(owner))?.token).toBe(secretToken);
+  });
+
+  test('revoke does not rely on a post-revoke GET before dropping the local token', async () => {
+    const { needs, store, calls } = makeHarness({
+      initial: [baseGrant({ status: 'approved' })],
+    });
+    await claimAccountAccess(needs, { person: owner });
+    calls.length = 0;
+
+    const revoked = await revokeAccountAccess(needs, { person: owner });
+    expect(revoked.tokenRemoved).toBe(true);
+    expect(await store.get(owner)).toBeUndefined();
+    expect(calls).toEqual([`between:${owner}`, 'revoke:grant-1']);
   });
 });
 
@@ -671,6 +693,130 @@ describe('accountManager relay & managedMacro end-to-end', () => {
       const refreshed = await managedMacro(scriptNeeds, { person: owner });
       expect((await refreshed.users.me()).id).toBe(owner);
       expect(upstreamRequests.at(-1)?.apiKey).toBe(secondSecretToken);
+    } finally {
+      relay.stop();
+      fakeMacroServer.stop(true);
+    }
+  });
+
+  test('handles gzipped binary/JSON without ZlibError, scrubs headers and non-JSON bodies, and preserves 204 null bodies', async () => {
+    const binaryPayload = new Uint8Array([0, 1, 2, 3, 255, 128, 64, 32]);
+    const gzippedBinary = Bun.gzipSync(binaryPayload);
+    const gzippedJson = Bun.gzipSync(
+      new TextEncoder().encode(JSON.stringify({ leaked: secretToken }))
+    );
+
+    const fakeMacroServer = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: (request) => {
+        const { pathname } = new URL(request.url);
+        if (pathname === '/dss/gzip-binary')
+          return new Response(gzippedBinary, {
+            status: 200,
+            headers: {
+              'content-type': 'application/octet-stream',
+              'content-encoding': 'gzip',
+              'x-leaked': `key=${secretToken}`,
+            },
+          });
+        if (pathname === '/dss/gzip-json')
+          return new Response(gzippedJson, {
+            status: 200,
+            headers: {
+              'content-type': 'application/json',
+              'content-encoding': 'gzip',
+              location: `https://example.test/?t=${secretToken}`,
+            },
+          });
+        if (pathname === '/dss/no-content-type')
+          return new Response(`plain ${secretToken}`, {
+            status: 200,
+            headers: { 'www-authenticate': `Bearer ${secretToken}` },
+          });
+        if (pathname === '/dss/xml')
+          return new Response(`<doc>${secretToken}</doc>`, {
+            status: 200,
+            headers: { 'content-type': 'application/xml' },
+          });
+        if (pathname === '/dss/svg')
+          return new Response(`<svg>${secretToken}</svg>`, {
+            status: 200,
+            headers: { 'content-type': 'image/svg+xml' },
+          });
+        if (pathname === '/dss/form')
+          return new Response(`token=${secretToken}`, {
+            status: 200,
+            headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          });
+        if (pathname === '/dss/empty')
+          return new Response(null, {
+            status: 204,
+            headers: { 'x-token-echo': secretToken },
+          });
+        return Response.json({ ok: true });
+      },
+    });
+
+    const upstreamBase = `http://127.0.0.1:${fakeMacroServer.port}`;
+    const harness = makeHarness({
+      hosts: { storage: `${upstreamBase}/dss` },
+      send: (request) => fetch(request),
+    });
+    await harness.store.put({
+      grantId: 'grant-1',
+      person: owner,
+      token: secretToken,
+      claimedAt: '2026-12-01T10:00:00Z',
+    });
+
+    const served = new Map([
+      [routeName, accountManagerHandler(harness.runtime)],
+    ]);
+    const relay = startRelay({
+      targets: { storage: `${upstreamBase}/dss` },
+      speech: `${upstreamBase}/speech`,
+      apiKey: 'mak_agent_own_key_0123456789abcdef0123456789',
+      local: (name) => served.get(name),
+      gate: async () => undefined,
+    });
+
+    try {
+      const proxyBase = `${relay.url}/local/${routeName}/as/${encodeURIComponent(owner)}/storage`;
+      const headers = { [keyHeader]: relay.token };
+
+      // Gzipped binary: no ZlibError, exact bytes preserved, leaked header scrubbed.
+      const binRes = await fetch(`${proxyBase}/gzip-binary`, { headers });
+      expect(binRes.status).toBe(200);
+      expect(new Uint8Array(await binRes.arrayBuffer())).toEqual(binaryPayload);
+      expect(binRes.headers.get('x-leaked')).not.toContain(secretToken);
+      expect(binRes.headers.get('x-leaked')).toContain(
+        '[redacted ACCOUNT_MANAGER_TOKEN]'
+      );
+
+      // Gzipped JSON: no ZlibError, body and Location header scrubbed.
+      const jsonRes = await fetch(`${proxyBase}/gzip-json`, { headers });
+      expect(jsonRes.status).toBe(200);
+      expect(await jsonRes.text()).not.toContain(secretToken);
+      expect(jsonRes.headers.get('location')).not.toContain(secretToken);
+
+      // Missing content-type, XML, SVG, and form-urlencoded bodies and headers are all scrubbed.
+      for (const path of ['/no-content-type', '/xml', '/svg', '/form']) {
+        const res = await fetch(`${proxyBase}${path}`, { headers });
+        expect(res.status).toBe(200);
+        const text = await res.text();
+        expect(text).not.toContain(secretToken);
+        expect(text).toContain('…[redacted ACCOUNT_MANAGER_TOKEN]');
+        expect(res.headers.get('www-authenticate') ?? '').not.toContain(
+          secretToken
+        );
+      }
+
+      // 204 No Content: succeeds cleanly with null body and scrubbed header.
+      const emptyRes = await fetch(`${proxyBase}/empty`, { headers });
+      expect(emptyRes.status).toBe(204);
+      expect(await emptyRes.text()).toBe('');
+      expect(emptyRes.headers.get('x-token-echo')).not.toContain(secretToken);
     } finally {
       relay.stop();
       fakeMacroServer.stop(true);

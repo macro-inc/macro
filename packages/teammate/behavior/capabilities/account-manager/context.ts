@@ -102,29 +102,21 @@ export const sdkAccountManagerBackend = (
   },
   approve: async (grantId) => {
     const client = await macro();
-    const grant = client.accountManagers.byId(grantId);
-    await grant.approve();
-    return snapshotOf(grant);
+    await client.accountManagers.byId(grantId).approve();
   },
   decline: async (grantId) => {
     const client = await macro();
-    const grant = client.accountManagers.byId(grantId);
-    await grant.decline();
-    return snapshotOf(grant);
+    await client.accountManagers.byId(grantId).decline();
   },
   claimToken: async (grantId) => {
     const client = await macro();
-    const grant = client.accountManagers.byId(grantId);
-    const token = await grant.claimToken();
-    const snapshot = await snapshotOf(grant);
-    return { grant: snapshot, token };
+    return client.accountManagers.byId(grantId).claimToken();
   },
   revoke: async (grantId) => {
     const client = await macro();
-    const grant = client.accountManagers.byId(grantId);
     try {
-      await grant.revoke();
-      return await snapshotOf(grant);
+      await client.accountManagers.byId(grantId).revoke();
+      return 'revoked';
     } catch (error) {
       if (statusOf(error) === 409) return 'already_ended';
       throw error;

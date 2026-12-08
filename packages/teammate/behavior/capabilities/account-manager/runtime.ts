@@ -5,7 +5,7 @@
  * Claimed tokens never leave the agent's own process: they are persisted only
  * in `TokenStore` (`state/run/account-manager/tokens`, hidden from sandboxed
  * children and gitignored), never returned to scripts or the LLM, never logged,
- * and scrubbed from any text error or text/JSON proxy response.
+ * and scrubbed from response headers, non-binary proxy responses, and errors.
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { isoText } from '@macro-inc/muppet/utilities/time';
@@ -46,15 +46,11 @@ export type AccountManagerBackend = {
   readonly askToManage: (person: string) => Promise<GrantSnapshot>;
   readonly between: (person: string) => Promise<GrantSnapshot | undefined>;
   readonly byId: (grantId: string) => Promise<GrantSnapshot | undefined>;
-  readonly approve: (grantId: string) => Promise<GrantSnapshot>;
-  readonly decline: (grantId: string) => Promise<GrantSnapshot>;
-  readonly claimToken: (grantId: string) => Promise<{
-    readonly grant: GrantSnapshot;
-    readonly token: string;
-  }>;
-  readonly revoke: (
-    grantId: string
-  ) => Promise<GrantSnapshot | 'already_ended'>;
+  readonly approve: (grantId: string) => Promise<void>;
+  readonly decline: (grantId: string) => Promise<void>;
+  /** Claims and returns the one-time token directly without a second round-trip. */
+  readonly claimToken: (grantId: string) => Promise<string>;
+  readonly revoke: (grantId: string) => Promise<'revoked' | 'already_ended'>;
 };
 
 /** One line in the account-manager log: opaque ids and outcomes only, never a token. */
@@ -90,21 +86,70 @@ const droppedHeaders = new Set([
   credentialDeliveryHeader,
 ]);
 const botHeaderPrefix = 'x-macro-bot-';
+/**
+ * Transport headers stripped when re-wrapping upstream responses: `fetch()`
+ * decompresses bodies transparently, so keeping `content-encoding` would cause
+ * double-decompression (`ZlibError`) in clients, and body scrubbing changes length.
+ */
+const strippedResponseHeaders = new Set([
+  'content-encoding',
+  'content-length',
+  'transfer-encoding',
+]);
 const tokenReplacement = '…[redacted ACCOUNT_MANAGER_TOKEN]';
+/** ASCII-only mask for HTTP header values, which Fetch `Headers` restricts to ByteString (<= 0xFF). */
+const headerTokenReplacement = '[redacted ACCOUNT_MANAGER_TOKEN]';
+/** Matches Macro user API keys (`mak_` + 16+ hex/token chars), even without a secret label. */
+const macroApiKeyPattern = /\bmak_[A-Za-z0-9_-]{16,}\b/g;
 
-/** Replaces every literal occurrence of `token` in `text`, so a raw token can never echo back. */
-export const scrubToken = (text: string, token: string): string =>
-  token === '' ? text : text.split(token).join(tokenReplacement);
+/** Replaces literal `token` (if given) and any `mak_...` key shape in `text`. */
+export const scrubToken = (
+  text: string,
+  token?: string,
+  replacement: string = tokenReplacement
+): string => {
+  const withoutKnown =
+    token === undefined || token === ''
+      ? text
+      : text.split(token).join(replacement);
+  return withoutKnown.replace(macroApiKeyPattern, replacement);
+};
 
-/** Whether a content-type holds text or JSON that can be inspected for an echoed token. */
-const isTextualContentType = (contentType: string): boolean => {
+/** Scrubs known tokens, unlabelled `mak_` keys, and general secret shapes from error text. */
+export const scrubErrorText = (text: string, token?: string): string =>
+  maskSecrets(scrubToken(text, token)).value;
+
+/** Whether a content-type is opaque binary that should stream untouched (headers are still scrubbed). */
+const isBinaryContentType = (contentType: string): boolean => {
   const media = contentType.split(';', 1)[0]?.trim().toLowerCase() ?? '';
+  if (media === '') return false;
+  if (
+    media === 'image/svg+xml' ||
+    media.endsWith('+xml') ||
+    media.endsWith('+json')
+  )
+    return false;
   return (
-    media.startsWith('text/') ||
-    media === 'application/json' ||
-    media.endsWith('+json') ||
-    media === 'application/javascript'
+    media.startsWith('image/') ||
+    media.startsWith('audio/') ||
+    media.startsWith('video/') ||
+    media.startsWith('font/') ||
+    media === 'application/octet-stream' ||
+    media === 'application/pdf' ||
+    media === 'application/zip' ||
+    media === 'application/gzip' ||
+    media === 'application/wasm'
   );
+};
+
+/** Copies upstream response headers without transport framing headers and scrubs any token echoes. */
+const scrubbedResponseHeaders = (upstream: Headers, token: string): Headers => {
+  const out = new Headers();
+  for (const [name, value] of upstream) {
+    if (strippedResponseHeaders.has(name.toLowerCase())) continue;
+    out.append(name, scrubToken(value, token, headerTokenReplacement));
+  }
+  return out;
 };
 
 /** Whether a grant status is terminal and any locally stored token for it is stale. */
@@ -132,9 +177,7 @@ const toView = (grant: GrantSnapshot, ready: boolean): ManagedAccountGrant => ({
 
 const safeError = (error: unknown, token?: string): Error => {
   const raw = error instanceof Error ? error.message : String(error);
-  const withoutToken = token === undefined ? raw : scrubToken(raw, token);
-  const masked = maskSecrets(withoutToken).value;
-  return new Error(masked);
+  return new Error(scrubErrorText(raw, token));
 };
 
 export type AccountManagerRuntime = {
@@ -211,35 +254,43 @@ export const accountManagerRuntime = ({
     return grant.status === 'active' && stored?.grantId === grant.id;
   };
 
-  /** Claims the one-time token for an approved grant and stores it privately; never returns the token. */
+  /**
+   * Claims the one-time token for an approved grant and persists it immediately
+   * before any optional refresh, so a transient post-claim GET error can never
+   * discard a consumed one-time token. Never returns the token.
+   */
   const claimAndStore = async (
-    grantId: string,
+    grant: GrantSnapshot,
     op: 'approve_and_claim' | 'claim'
   ): Promise<ManagedAccountGrant> => {
     let token: string | undefined;
     try {
-      const claimed = await backend.claimToken(grantId);
-      token = claimed.token;
-      const claimedAt = claimed.grant.claimedAt ?? isoText(clock.now());
-      const managedPerson = checkPerson(claimed.grant.managedUserId);
+      token = await backend.claimToken(grant.id);
+      const claimedAt = isoText(clock.now());
+      const managedPerson = checkPerson(grant.managedUserId);
       await store.put({
-        grantId: claimed.grant.id,
+        grantId: grant.id,
         person: managedPerson,
-        token: claimed.token,
+        token,
         claimedAt,
       });
+      const refreshed = await backend.byId(grant.id).catch(() => undefined);
+      const active: GrantSnapshot =
+        refreshed === undefined
+          ? { ...grant, status: 'active', claimedAt }
+          : { ...refreshed, status: 'active' };
       log({
         op,
-        person: claimed.grant.managedUserId,
-        grantId: claimed.grant.id,
-        status: claimed.grant.status,
+        person: active.managedUserId,
+        grantId: active.id,
+        status: active.status,
         outcome: 'claimed',
       });
-      return toView({ ...claimed.grant, status: 'active', claimedAt }, true);
+      return toView(active, true);
     } catch (error) {
       log({
         op,
-        grantId,
+        grantId: grant.id,
         outcome: 'failed',
         error: errorClass(error),
       });
@@ -347,9 +398,12 @@ export const accountManagerRuntime = ({
               });
               throw safeError(error);
             }
-            return claimAndStore(grant.id, 'approve_and_claim');
+            return claimAndStore(
+              { ...grant, status: 'approved' },
+              'approve_and_claim'
+            );
           })
-          .with('approved', () => claimAndStore(grant.id, 'approve_and_claim'))
+          .with('approved', () => claimAndStore(grant, 'approve_and_claim'))
           .with('active', async () => {
             const ready = await readyFor(grant);
             if (ready) {
@@ -390,7 +444,7 @@ export const accountManagerRuntime = ({
           throw new Error('no account-manager grant found');
         span.set('account_manager.grant_id', grant.id);
         return match(grant.status)
-          .with('approved', () => claimAndStore(grant.id, 'claim'))
+          .with('approved', () => claimAndStore(grant, 'claim'))
           .with('active', async () => {
             const ready = await readyFor(grant);
             if (ready) {
@@ -448,8 +502,13 @@ export const accountManagerRuntime = ({
             `you sent this request (grant ${grant.id}); use revokeAccountAccess to withdraw it`
           );
         try {
-          const declined = await backend.decline(grant.id);
+          await backend.decline(grant.id);
           await store.removeByGrantId(grant.id);
+          const refreshed = await backend.byId(grant.id).catch(() => undefined);
+          const declined: GrantSnapshot = refreshed ?? {
+            ...grant,
+            status: 'declined',
+          };
           log({
             op: 'decline',
             person: declined.managedUserId,
@@ -648,13 +707,29 @@ export const accountManagerRuntime = ({
           );
         }
         span.set('account_manager.outcome', 'ok');
+        const responseHeaders = scrubbedResponseHeaders(
+          upstream.headers,
+          stored.token
+        );
+        const isNullBody =
+          incoming.method === 'HEAD' ||
+          upstream.status === 204 ||
+          upstream.status === 205 ||
+          upstream.status === 304;
+        if (isNullBody)
+          return new Response(null, {
+            status: upstream.status,
+            statusText: upstream.statusText,
+            headers: responseHeaders,
+          });
         const contentType = upstream.headers.get('content-type') ?? '';
-        if (!isTextualContentType(contentType)) return upstream;
-        // Scrub any literal echo of the managed token from text/JSON answers.
+        if (isBinaryContentType(contentType))
+          return new Response(upstream.body, {
+            status: upstream.status,
+            statusText: upstream.statusText,
+            headers: responseHeaders,
+          });
         const body = scrubToken(await upstream.text(), stored.token);
-        const responseHeaders = new Headers(upstream.headers);
-        responseHeaders.delete('content-encoding');
-        responseHeaders.delete('content-length');
         return new Response(body, {
           status: upstream.status,
           statusText: upstream.statusText,

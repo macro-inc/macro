@@ -1,8 +1,5 @@
 import { z } from 'zod';
-import {
-  owner as accountManagerOwner,
-  tokensDirectory as accountManagerTokens,
-} from '../capabilities/account-manager/config.ts';
+import { owner as accountManagerOwner } from '../capabilities/account-manager/config.ts';
 
 /**
  * What the agent's process is told as it starts, all from its environment
@@ -188,7 +185,9 @@ export const hiding = (
   workspace: string
 ): readonly string[] => {
   const git = `${workspace}/.git`;
-  const managedTokens = `${workspace}/state/run/${accountManagerOwner}/${accountManagerTokens}`;
+  const state = `${workspace}/state`;
+  const stateRun = `${state}/run`;
+  const accountManager = `${stateRun}/${accountManagerOwner}`;
   return [
     'bwrap',
     '--dev-bind',
@@ -199,8 +198,17 @@ export const hiding = (
     '--bind',
     workspace,
     workspace,
+    // Pin every ancestor along state/run/account-manager so a sandboxed child
+    // cannot rename a parent directory to move the tmpfs mount aside and
+    // uncover newly written tokens on the host filesystem.
+    '--bind',
+    state,
+    state,
+    '--bind',
+    stateRun,
+    stateRun,
     '--tmpfs',
-    managedTokens,
+    accountManager,
     '--bind',
     git,
     git,

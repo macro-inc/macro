@@ -4,7 +4,7 @@
  * be run against a fake disk, clock, shell or Macro.
  */
 
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import {
   appendFile,
   mkdir,
@@ -34,6 +34,7 @@ import {
 import { guards } from '../agent/guards/index.ts';
 import { roles, rolesOverrideFile } from '../agent/roles.ts';
 import type { Trace } from '../agent/trace.ts';
+import { owner as accountManagerOwner } from '../capabilities/account-manager/config.ts';
 import {
   ledgerDirectory,
   limits as mcpLimits,
@@ -498,6 +499,9 @@ export const base = (
   const found = source(startup);
   if (found.kind === 'invalid') return found;
   const { credentials, addresses, relay: given } = found.value;
+  // Ensure the host mountpoints exist before any sandboxed child runs `hiding()`.
+  if (given === undefined && startup.sandbox.length > 0)
+    mkdirSync(state.run(accountManagerOwner), { recursive: true });
   let macro: Promise<Macro> | undefined;
   let relay: Promise<Relayed> | undefined;
   // The sessions of this process's runs in flight, which scripts record their side effects in.

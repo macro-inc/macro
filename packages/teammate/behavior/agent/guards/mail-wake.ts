@@ -191,12 +191,13 @@ const deniedPorts: ReadonlySet<string> = new Set([
   'secrets',
   'credentials',
   'accountManager',
+  'accountManagers',
   'schedules',
   'calls',
   'mailbox',
 ]);
 const portsReason =
-  "a mail run calls capabilities by name, never your context's raw ports (chat, secrets, credentials, accountManager, schedules, calls, mailbox)";
+  "a mail run calls capabilities by name, never your context's raw ports (chat, secrets, credentials, accountManager, accountManagers, schedules, calls, mailbox)";
 const hiddenReason =
   'a mail run imports the functions it calls by name: no `import *`, `import()` or `require`';
 const execReason =
@@ -223,7 +224,7 @@ const sdkReason =
  * `leave` are left out (an array's `join` reads the same).
  */
 const sdkWrite =
-  /^(send|post|reply|create|delete|remove|update|edit|share|unshare|invite|add($|[A-Z])|set[A-Z]|move|rename|archive|upload|accept|decline|restore|revoke|submit|cancel|mark[A-Z]|transfer|publish|startCall|trash)/;
+  /^(send|post|reply|create|delete|remove|update|edit|share|unshare|invite|add($|[A-Z])|set[A-Z]|move|rename|archive|upload|accept|approve|ask[A-Z]|claim($|[A-Z])|decline|restore|revoke|submit|cancel|mark[A-Z]|transfer|publish|startCall|trash)/;
 
 /** Connected apps reach other people: `call` from the mcp area. */
 const mcpModule = 'capabilities/mcp';

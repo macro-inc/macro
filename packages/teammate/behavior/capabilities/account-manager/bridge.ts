@@ -12,9 +12,8 @@ import { z } from 'zod';
 import type { Trace } from '../../agent/trace.ts';
 import { allServices, type Hosts } from '../../context/addresses.ts';
 import { MacroUserId } from '../../context/user-id.ts';
-import { maskSecrets } from '../../redaction/index.ts';
 import { routeName } from './config.ts';
-import type { AccountManagerRuntime } from './runtime.ts';
+import { type AccountManagerRuntime, scrubErrorText } from './runtime.ts';
 import {
   checkPerson,
   type GrantTarget,
@@ -60,7 +59,7 @@ const json = (status: number, body: unknown): Response =>
 
 const failed = (error: unknown): Response => {
   const message = error instanceof Error ? error.message : String(error);
-  return json(200, { ok: false, error: maskSecrets(message).value });
+  return json(200, { ok: false, error: scrubErrorText(message) });
 };
 
 /** Builds SDK service host URLs pointing every Macro service through this agent's managed-account proxy. */
