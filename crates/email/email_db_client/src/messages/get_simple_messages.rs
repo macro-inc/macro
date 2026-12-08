@@ -1,5 +1,5 @@
-use crate::parse::db_to_service::map_db_message_to_simple_message;
 use email_types::db;
+use email_types::parse::db_to_service::map_db_message_to_simple_message;
 use email_types::service::message;
 use sqlx::types::Uuid;
 use sqlx::{Executor, PgPool, Postgres};

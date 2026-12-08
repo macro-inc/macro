@@ -1,7 +1,7 @@
-use email_types::email::db::attachment;
-use email_types::email::service::{message, thread};
-use email_types::email::{db, service};
-use email_types::service::message::MessageToSend;
+use crate::email::db::attachment;
+use crate::email::service::{message, thread};
+use crate::email::{db, service};
+use crate::service::message::MessageToSend;
 
 // Logic for parsing db-layer structs into service-layer structs.
 

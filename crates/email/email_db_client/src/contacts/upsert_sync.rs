@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod test;
 
-use crate::parse::service_to_db::map_new_contact_to_db;
 use email_types::db;
+use email_types::parse::service_to_db::map_new_contact_to_db;
 use email_types::service::contact::Contact;
 use sqlx::PgPool;
 use sqlx::types::Uuid;

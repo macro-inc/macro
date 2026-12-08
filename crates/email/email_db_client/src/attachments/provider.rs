@@ -3,9 +3,9 @@ mod test;
 pub mod upload;
 pub mod upload_filters;
 
-use crate::parse::db_to_service::map_db_attachment_to_service;
-use crate::parse::service_to_db::map_service_attachments_to_db;
 use email_types::db::attachment;
+use email_types::parse::db_to_service::map_db_attachment_to_service;
+use email_types::parse::service_to_db::map_service_attachments_to_db;
 use email_types::{db, service};
 use sqlx::types::Uuid;
 use sqlx::{Executor, PgPool, Pool, Postgres};

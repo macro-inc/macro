@@ -1,12 +1,12 @@
-use crate::parse::{column_limits, nul_characters};
+use super::{column_limits, nul_characters};
+use crate::email::db::{address, attachment};
+use crate::email::service::{message, thread};
+use crate::email::{db, service};
+use crate::service::contact::Contact;
+use crate::service::message::HasContactInfo;
 use chrono::Utc;
-use email_types::email::db::{address, attachment};
-use email_types::email::service::{message, thread};
-use email_types::email::{db, service};
-use email_types::service::contact::Contact;
-use email_types::service::message::HasContactInfo;
-use sqlx::types::Uuid;
 use std::mem;
+use uuid::Uuid;
 
 /// A provider value as its `varchar` column can hold it: without NUL
 /// characters, then clamped to the column's width.

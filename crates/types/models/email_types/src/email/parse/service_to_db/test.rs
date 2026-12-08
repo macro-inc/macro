@@ -1,7 +1,7 @@
 use super::*;
-use email_types::email::service::address::ContactInfo;
+use crate::email::service::address::ContactInfo;
 
-/// The shape that wedged mwatts42's backfill: a one-click-unsubscribe `To:`
+/// The shape that wedged a backfill: a one-click-unsubscribe `To:`
 /// address far past what `email_contacts.email_address` can hold.
 fn oversized_address() -> String {
     format!(

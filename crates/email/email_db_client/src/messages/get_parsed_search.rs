@@ -1,5 +1,5 @@
-use crate::parse::db_to_service;
 use crate::{contacts, labels};
+use email_types::parse::db_to_service;
 
 use chrono::{DateTime, Utc};
 use email_types::db;

@@ -31,7 +31,7 @@ impl PgMailboxSync {
             .provider_thread_id
             .as_ref()
             .ok_or(MailboxError::Persistence)?;
-        let addresses = email_db_client::parse::service_to_db::addresses_from_message(&message);
+        let addresses = email_types::parse::service_to_db::addresses_from_message(&message);
         let recipients =
             email_db_client::contacts::upsert_message::parse_and_upsert_message_contacts(
                 &self.db,
@@ -116,7 +116,7 @@ impl PgMailboxSync {
                 .execute(&mut *tx).await.map_err(db_error)?;
             let mut remote =
                 serde_json::to_value(&message).map_err(|_| MailboxError::Persistence)?;
-            email_db_client::parse::nul_characters::remove_from_json(
+            email_types::parse::nul_characters::remove_from_json(
                 &mut remote,
                 "email_mailbox_drafts.remote_snapshot",
             );
@@ -304,7 +304,7 @@ impl PgMailboxSync {
             "labels_gained":labels_gained,"traceparent":email_core::trace_context::current(),
         });
         // Calendar part file names come from the sender.
-        email_db_client::parse::nul_characters::remove_from_json(
+        email_types::parse::nul_characters::remove_from_json(
             &mut payload,
             "email_projection_outbox.payload",
         );
