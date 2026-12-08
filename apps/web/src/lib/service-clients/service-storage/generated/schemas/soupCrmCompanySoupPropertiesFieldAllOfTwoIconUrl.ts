@@ -6,6 +6,6 @@
  */
 
 /**
- * Logo URL resolved from the primary domain directory entry.
+ * Effective logo URL: custom static image, otherwise the primary domain logo.
  */
 export type SoupCrmCompanySoupPropertiesFieldAllOfTwoIconUrl = string | null;

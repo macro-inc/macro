@@ -326,7 +326,7 @@ where
     operation_id = "remove_managed_connector",
     params(ManagedConnectorPath),
     responses(
-        (status = 204),
+        (status = 200, body = crate::dto::RemovedResponse),
         (status = 400, body = ErrorResponse),
         (status = 401, body = String),
         (status = 403, body = ErrorResponse, description = "Not a person in the app"),
@@ -341,7 +341,7 @@ pub async fn remove_managed_connector<S, C, Auth>(
     authorization: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     headers: HeaderMap,
     Path(path): Path<ManagedConnectorPath>,
-) -> Result<StatusCode, ConnectorsHttpError>
+) -> Result<Json<crate::dto::RemovedResponse>, ConnectorsHttpError>
 where
     S: ConnectionManagementService,
     C: ConnectorCatalogService,

@@ -2122,3 +2122,127 @@ export async function main({ macro, knobs }: any) {
     );
     service.shutdown().await;
 }
+
+#[tokio::test]
+#[ignore = "requires pinned Deno runtime"]
+async fn real_sdk_company_logo_upload_runs_without_timers() {
+    let (_root, service) = setup(Limits::default()).await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let mut server = tokio::spawn(async move {
+        // 1. Reserve static file upload URL.
+        let (mut reserve, _) = listener.accept().await.unwrap();
+        let reserve_req = read_request(&mut reserve).await;
+        assert!(reserve_req.starts_with("PUT /api/file "), "{reserve_req}");
+        respond(
+            &mut reserve,
+            &format!(
+                r#"{{"id":"logo-1","upload_url":"http://{address}/upload/logo-1","file_location":"http://{address}/file/logo-1"}}"#
+            ),
+        )
+        .await;
+
+        // 2. Direct S3 PUT of the image bytes.
+        let (mut upload, _) = listener.accept().await.unwrap();
+        let mut raw = Vec::new();
+        loop {
+            let mut buf = [0u8; 4096];
+            let n = upload.read(&mut buf).await.unwrap();
+            assert_ne!(n, 0);
+            raw.extend_from_slice(&buf[..n]);
+            if let Some(end) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                let headers = String::from_utf8_lossy(&raw[..end]);
+                let length = headers
+                    .lines()
+                    .find_map(|line| {
+                        let (name, value) = line.split_once(':')?;
+                        name.eq_ignore_ascii_case("content-length")
+                            .then(|| value.trim().parse::<usize>().unwrap())
+                    })
+                    .unwrap_or_default();
+                if raw.len() >= end + 4 + length {
+                    assert!(headers.starts_with("PUT /upload/logo-1 "), "{headers}");
+                    assert_eq!(&raw[end + 4..end + 4 + length], &[0x89, 0x50, 0x4e, 0x47]);
+                    break;
+                }
+            }
+        }
+        upload
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .await
+            .unwrap();
+
+        // 3. Company.setLogo sends PUT /crm/companies/{id}/logo directly without polling metadata.
+        let (mut set_logo, _) = listener.accept().await.unwrap();
+        let set_logo_req = read_request(&mut set_logo).await;
+        assert!(
+            set_logo_req.starts_with("PUT /crm/companies/company-1/logo "),
+            "{set_logo_req}"
+        );
+        assert!(
+            set_logo_req.ends_with(r#"{"source":"file","fileId":"logo-1"}"#),
+            "{set_logo_req}"
+        );
+        set_logo
+            .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+            .await
+            .unwrap();
+    });
+    let environment = RunEnvironment {
+        token: "fixture-run-token".into(),
+        trace_headers: BTreeMap::new(),
+        session_id: Some(uuid::Uuid::from_u128(1)),
+        execution_id: Some(uuid::Uuid::from_u128(2)),
+        endpoints: SdkEndpoints {
+            hosts: BTreeMap::from([
+                ("static-files".into(), format!("http://{address}")),
+                ("storage".into(), format!("http://{address}")),
+            ]),
+            web_app_url: "https://app.example.test".into(),
+        },
+        unattended: None,
+        egress: Egress::Direct,
+    };
+    let source = r#"
+export async function main({ macro }) {
+  const image = await macro.images.upload(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+    fileName: 'logo.png',
+    contentType: 'image/png',
+  });
+  await macro.crm.companyById('company-1').setLogo(image);
+  return { data: { uploadedId: image.id } };
+}
+"#;
+    let (_, outcome) = collect(
+        service
+            .execute(
+                ExecuteRequest {
+                    source: source.into(),
+                    timeout_ms: 5000,
+                },
+                environment,
+            )
+            .unwrap(),
+    )
+    .await;
+    let Outcome::Succeeded { value } = outcome else {
+        server.abort();
+        let _ = server.await;
+        service.shutdown().await;
+        panic!("expected ExecuteCode logo upload to succeed without timers, got {outcome:?}");
+    };
+    match tokio::time::timeout(Duration::from_secs(5), &mut server).await {
+        Ok(result) => result.unwrap(),
+        Err(_) => {
+            server.abort();
+            let _ = server.await;
+            service.shutdown().await;
+            panic!("mock upload server did not finish within 5s");
+        }
+    }
+    assert_eq!(
+        value,
+        serde_json::json!({ "data": { "uploadedId": "logo-1" } })
+    );
+    service.shutdown().await;
+}

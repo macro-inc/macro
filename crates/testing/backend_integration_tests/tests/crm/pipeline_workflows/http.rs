@@ -775,3 +775,90 @@ async fn http_routes_add_find_update_remove_edit_and_move_csv_by_name(pool: PgPo
     assert_eq!(status, StatusCode::OK, "{read}");
     assert_eq!(read["name"], "Enterprise");
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn saved_view_lock_timeout_is_retryable_and_keeps_the_stored_sort(pool: PgPool) {
+    let Fixture {
+        workflows,
+        pipelines,
+        access,
+        ..
+    } = fixture(&pool).await;
+    let sales = sales(&workflows, PipelineSharing::Private).await;
+    let pipeline = &sales.pipeline.pipeline;
+    let id = pipeline.id;
+    let authorization = MacroAuthorizationState::new(Arc::new(MacroAuthorizationServiceImpl::new(
+        OwnerToken,
+        InternalAuthConfig {
+            api_key: "test-only".into(),
+            default_user_id: None,
+        },
+        NoBotAuthorizer,
+        NoUserApiKeyAuthorizer,
+    )));
+    let app = Router::new().nest(
+        "/crm/pipelines",
+        pipelines::router(PipelineRouterState {
+            service: pipelines,
+            access,
+            authorization,
+        }),
+    );
+    let view = Uuid::now_v7();
+    let original = json!({"filter": null, "sort": [{"column": pipeline.primary_column_id, "direction": "ascending"}]});
+    let desired = json!({"filter": null, "sort": [{"column": pipeline.primary_column_id, "direction": "descending"}]});
+    let path = format!("/crm/pipelines/{id}/ops");
+    let (status, created) = call(
+        &app,
+        "POST",
+        &path,
+        Some(json!({"ops": [{
+            "kind": "view", "table": pipeline.table_id, "view": view,
+            "change": {"kind": "create", "view": {
+                "name": "Saved order", "query": original, "layout": {"kind": "table", "columns": []}
+            }}
+        }]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    let update = json!({"ops": [{
+        "kind": "view", "table": pipeline.table_id, "view": view,
+        "change": {"kind": "update", "query": desired}
+    }]});
+
+    // A long-running reader holds the same lifecycle lock as a pipeline read.
+    // Keep it through the request: the real five-second lock timeout must fire.
+    let mut holder = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT id FROM crm_pipeline_entities WHERE id = $1 AND trashed_at IS NULL FOR SHARE",
+        id
+    )
+    .fetch_one(&mut *holder)
+    .await
+    .unwrap();
+    let (status, failure) = call(&app, "POST", &path, Some(update.clone())).await;
+    holder.rollback().await.unwrap();
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{failure}");
+    assert_eq!(failure["message"], "crm records are busy; retry later");
+    let (status, unchanged) = call(&app, "GET", &format!("/crm/pipelines/{id}/table"), None).await;
+    assert_eq!(status, StatusCode::OK, "{unchanged}");
+    let stored = unchanged["views"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == json!(view))
+        .unwrap();
+    assert_eq!(stored["query"], original);
+
+    let (status, saved) = call(&app, "POST", &path, Some(update)).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let (status, reopened) = call(&app, "GET", &format!("/crm/pipelines/{id}/table"), None).await;
+    assert_eq!(status, StatusCode::OK, "{reopened}");
+    let stored = reopened["views"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == json!(view))
+        .unwrap();
+    assert_eq!(stored["query"], desired);
+}

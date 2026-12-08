@@ -167,6 +167,12 @@ pub struct ApiContext {
     pub web_rate_limiter: WebRateLimiter,
     pub connectors_state: DcsConnectorsRouterState,
     pub callbacks_state: DcsCallbacksState,
+    /// The connector service's pushed grant events, when this process is its
+    /// client.
+    pub connector_events: Option<connectors_outbound::connector::ConnectorEvents>,
+    /// The public keys Macro publishes as the connector's client
+    /// (`GET /connectors/jwks.json`); `None` answers 404.
+    pub client_jwks: Option<connectors_outbound::composition::ClientJwks>,
     /// The process's connections, already decided by the rules: chat loads
     /// a user's MCP tools through them.
     pub connectors: connectors_outbound::composition::Connectors,

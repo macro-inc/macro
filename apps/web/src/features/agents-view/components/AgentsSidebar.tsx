@@ -8,7 +8,6 @@ import {
   useViewControlHotkeys,
   ViewSidebar,
 } from '@app/components/view-shell';
-import { CreateMenuItem } from '@app/components/view-shell/CreateMenuItem';
 import { ViewCreateButton } from '@app/components/view-shell/ViewCreateButton';
 import { toEntityActionListState } from '@app/features/next-soup/actions';
 import { SidebarRoutineSuggestions } from '@app/features/routine-suggestions/routine-suggestions';
@@ -617,7 +616,7 @@ export function AgentCreateMenu(props: {
         aria-label="New conversation or agent"
       />
       <Dropdown.Content
-        class="w-80 max-w-[calc(100vw-2rem)]"
+        class="min-w-[max(12rem,var(--kb-popper-anchor-width))] max-w-[min(22rem,calc(100vw-2rem))]"
         onCloseAutoFocus={(event) => {
           if (!chosen) return;
           event.preventDefault();
@@ -626,38 +625,44 @@ export function AgentCreateMenu(props: {
         }}
       >
         <Dropdown.Group>
-          <CreateMenuItem
-            icon={AgentIcon}
-            title={t('create.conversationLabel')}
-            description={t('create.guideConversation')}
+          <Dropdown.Item
             onSelect={() => {
               chosen = props.onConversation;
             }}
-          />
-          <CreateMenuItem
-            icon={AgentIcon}
-            title={t('create.workAgentLabel')}
-            description={t('create.guideWorkAgent')}
+          >
+            <AgentIcon class="size-4 shrink-0" aria-hidden="true" />
+            <Dropdown.ItemLabel>
+              {t('create.conversationLabel')}
+            </Dropdown.ItemLabel>
+          </Dropdown.Item>
+          <Dropdown.Item
             onSelect={() => {
               chosen = () => props.onCreate('agent');
             }}
-          />
-          <CreateMenuItem
-            icon={CodeIcon}
-            title={t('create.codingAgentLabel')}
-            description={t('create.guideCodingAgent')}
+          >
+            <AgentIcon class="size-4 shrink-0" aria-hidden="true" />
+            <Dropdown.ItemLabel>
+              {t('create.workAgentLabel')}
+            </Dropdown.ItemLabel>
+          </Dropdown.Item>
+          <Dropdown.Item
             onSelect={() => {
               chosen = () => props.onCreate('coder');
             }}
-          />
-          <CreateMenuItem
-            icon={RoutineIcon}
-            title={t('create.routineLabel')}
-            description={t('create.guideRoutine')}
+          >
+            <CodeIcon class="size-4 shrink-0" aria-hidden="true" />
+            <Dropdown.ItemLabel>
+              {t('create.codingAgentLabel')}
+            </Dropdown.ItemLabel>
+          </Dropdown.Item>
+          <Dropdown.Item
             onSelect={() => {
               chosen = props.onRoutine;
             }}
-          />
+          >
+            <RoutineIcon class="size-4 shrink-0" aria-hidden="true" />
+            <Dropdown.ItemLabel>{t('create.routineLabel')}</Dropdown.ItemLabel>
+          </Dropdown.Item>
         </Dropdown.Group>
       </Dropdown.Content>
     </Dropdown>

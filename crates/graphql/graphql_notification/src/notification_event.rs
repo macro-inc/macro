@@ -26,6 +26,9 @@ pub use password_access_request::GraphqlPasswordAccessRequestedMetadata;
 mod channel_access_request;
 pub use channel_access_request::GraphqlChannelAccessRequestedMetadata;
 
+mod team_member_joined;
+pub use team_member_joined::GraphqlTeamMemberJoinedMetadata;
+
 use async_graphql::{Enum, ID, Object, Union};
 use model_notifications::{
     AgentProvider, AgentSessionMentionedMetadata, AgentSessionNotificationRef,
@@ -1632,6 +1635,8 @@ pub enum GraphqlNotifEvent {
     WhatsappGroupMessage(GraphqlWhatsappGroupMessageMetadata),
     /// Removed runtime access that stopped the recipient's agents.
     RuntimeAccessRemoved(GraphqlRuntimeAccessRemovedMetadata),
+    /// A new member joined the recipient's team.
+    TeamMemberJoined(GraphqlTeamMemberJoinedMetadata),
 }
 
 impl From<NotifEvent> for GraphqlNotifEvent {
@@ -1705,6 +1710,7 @@ impl From<NotifEvent> for GraphqlNotifEvent {
             NotifEvent::RuntimeAccessRemoved(metadata) => {
                 Self::RuntimeAccessRemoved(GraphqlRuntimeAccessRemovedMetadata(metadata))
             }
+            NotifEvent::TeamMemberJoined(metadata) => Self::TeamMemberJoined(metadata.into()),
             NotifEvent::InboxReauthRequired(metadata) => {
                 Self::InboxReauthRequired(GraphqlInboxReauthRequiredMetadata(metadata))
             }

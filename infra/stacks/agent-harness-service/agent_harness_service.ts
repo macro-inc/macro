@@ -74,6 +74,16 @@ type Args = {
    * role's Session Manager channels. Stack config `operator_exec`.
    */
   operatorExec: boolean;
+  /**
+   * The KMS keys (ARNs) whose public halves the service publishes as the
+   * connector service's client keys at `/connectors/jwks.json`
+   * (`CONNECTOR_CLIENT_JWKS_KMS_KEY_IDS` in Doppler names the same keys):
+   * every key allowed to sign as Macro's client, including any being rotated
+   * in or out. The task role may read their public halves
+   * (`kms:GetPublicKey`) and nothing else; each key's own policy must allow
+   * the role too. Stack config `connector_client_jwks_kms_key_arns`.
+   */
+  connectorClientJwksKmsKeyArns: string[];
 };
 
 /**
@@ -394,6 +404,9 @@ export class AgentHarnessService extends pulumi.ComponentResource {
     );
 
     const mcpOauthKms = this.createMcpOauthKmsKey(tags);
+    const connectorClientJwks = this.allowConnectorClientJwks(
+      args.connectorClientJwksKmsKeyArns
+    );
 
     const image = new EcrImage(
       `${BASE_NAME}-ecr-image-${stack}`,
@@ -683,6 +696,7 @@ export class AgentHarnessService extends pulumi.ComponentResource {
           ...repoStorage.mountTargets,
           ...args.configurationSecrets,
           ...mcpOauthKms,
+          ...connectorClientJwks,
           gatewayTargetGroup.listener_rule,
           ...publicHostRules,
           ...sharedApiRules,
@@ -791,6 +805,37 @@ export class AgentHarnessService extends pulumi.ComponentResource {
       { parent: this }
     );
     return [rolePolicy, dopplerKeyId];
+  }
+
+  /**
+   * Let the task role read the public halves of the connector client keys
+   * the service publishes, so it can build `/connectors/jwks.json` at
+   * startup (it refuses to start when a listed key can't be read). Nothing
+   * when none are listed.
+   */
+  private allowConnectorClientJwks(keyArns: string[]) {
+    if (keyArns.length === 0) {
+      return [];
+    }
+    return [
+      new aws.iam.RolePolicy(
+        `${BASE_NAME}-connector-client-jwks-policy`,
+        {
+          role: this.role.id,
+          policy: {
+            Version: '2012-10-17',
+            Statement: [
+              {
+                Action: ['kms:GetPublicKey'],
+                Resource: keyArns,
+                Effect: 'Allow',
+              },
+            ],
+          },
+        },
+        { parent: this }
+      ),
+    ];
   }
 
   private initializeSecurityGroups({

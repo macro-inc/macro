@@ -418,11 +418,6 @@ export default {
     guideProject: 'Grupper relaterte oppgaver rundt et felles mål.',
     guideTag:
       'Merk arbeid med etiketter så du kan organisere og filtrere det på tvers av prosjekter.',
-    guideConversation: 'Start en chat med en eksisterende agent.',
-    guideWorkAgent:
-      'Opprett en assistent med instruksjoner og tilgang til Macro-arbeidsområdet ditt.',
-    guideCodingAgent: 'Opprett en agent som jobber i et tilkoblet kodemiljø.',
-    guideRoutine: 'La en agent kjøre etter en gjentakende tidsplan.',
     guideCompany:
       'Følg en organisasjon, personene der og forholdet ditt til den.',
     guideContact:

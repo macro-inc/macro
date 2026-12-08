@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            u.id,\n            u.email,\n            u.\"organizationId\" AS \"organization_id?\",\n            u.macro_user_id,\n            m.signup_confirmed\n        FROM \"User\" u\n        INNER JOIN macro_user m ON m.id = u.macro_user_id\n        WHERE u.\"email\" = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "email",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "organization_id?",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "macro_user_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "signup_confirmed",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "5e4a393f5b27d659dd924faabac48935b6a4eeae165b56e1cb832f2184f15d1f"
+}

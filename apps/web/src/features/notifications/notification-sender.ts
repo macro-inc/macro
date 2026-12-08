@@ -1,4 +1,5 @@
 import { match } from 'ts-pattern';
+import { joinedMemberName } from './team-member-joined';
 import type { UnifiedNotification } from './types';
 
 type MetadataAgent = { name: string; avatarUrl?: string | null };
@@ -36,6 +37,9 @@ export const UNKNOWN_SENDER_NAME = 'Someone';
 export function getNotificationSenderFallbackName(
   notification: UnifiedNotification
 ): string | undefined {
+  const metadata = notification.notification_metadata;
+  if (metadata.tag === 'team_member_joined')
+    return joinedMemberName(metadata.content);
   const content = senderContent(notification);
 
   return match(notification.notification_metadata.tag)

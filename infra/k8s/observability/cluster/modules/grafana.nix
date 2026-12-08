@@ -428,36 +428,36 @@ let
       )
     ]
     ++ (
-        let
-          newest = ''max by (pod, component_id) (prometheus_remote_storage_highest_timestamp_in_seconds{job="observability/alloy"})'';
-          sent = ''max by (pod, component_id) (prometheus_remote_storage_queue_highest_sent_timestamp_seconds{job="observability/alloy"})'';
-        in
-        [
-          (lossRule {
-            uid = "cluster-alloy-remote-write-behind";
-            title = "Alloy remote write falling behind (observability cluster)";
-            # Normally under 40 s. The sent timestamp starts at 0 and moves on
-            # a queue's first completed send, so a queue that hasn't sent yet
-            # (a new pod) is left to the rule below rather than read as 56
-            # years behind (2026-12-01, the CloudWatch publisher's first
-            # minutes).
-            expr = "${newest} - (${sent} > 0)";
-            threshold = 300;
-            summary = "{{ $labels.pod }}'s {{ $labels.component_id }} is {{ with $values.B }}{{ printf \"%.0f\" .Value }}{{ end }} s behind.";
-            description = "The newest sample it sent to Mimir is more than five minutes older than the newest it has: it is retrying or its queue is backed up, and what it can't send in time is lost. For the samplers this is the span metrics.";
-          })
-          (lossRule {
-            uid = "cluster-alloy-remote-write-never-sent";
-            title = "Alloy remote write has sent nothing (observability cluster)";
-            # A queue with samples whose first send hasn't completed. The
-            # CloudWatch publisher stamps samples 10-15 minutes old, so a
-            # healthy first send can take a few scrapes.
-            expr = "${newest} > 0 and on (pod, component_id) ${sent} == 0";
-            for = "15m";
-            summary = "{{ $labels.pod }}'s {{ $labels.component_id }} has samples but hasn't completed a send to Mimir.";
-            description = "Its queue's newest sent timestamp is still 0 after 15 minutes with samples: every send since the pod started is failing or retrying. Check the pod's remote_write errors.";
-          })
-        ]
+      let
+        newest = ''max by (pod, component_id) (prometheus_remote_storage_highest_timestamp_in_seconds{job="observability/alloy"})'';
+        sent = ''max by (pod, component_id) (prometheus_remote_storage_queue_highest_sent_timestamp_seconds{job="observability/alloy"})'';
+      in
+      [
+        (lossRule {
+          uid = "cluster-alloy-remote-write-behind";
+          title = "Alloy remote write falling behind (observability cluster)";
+          # Normally under 40 s. The sent timestamp starts at 0 and moves on
+          # a queue's first completed send, so a queue that hasn't sent yet
+          # (a new pod) is left to the rule below rather than read as 56
+          # years behind (2026-12-01, the CloudWatch publisher's first
+          # minutes).
+          expr = "${newest} - (${sent} > 0)";
+          threshold = 300;
+          summary = "{{ $labels.pod }}'s {{ $labels.component_id }} is {{ with $values.B }}{{ printf \"%.0f\" .Value }}{{ end }} s behind.";
+          description = "The newest sample it sent to Mimir is more than five minutes older than the newest it has: it is retrying or its queue is backed up, and what it can't send in time is lost. For the samplers this is the span metrics.";
+        })
+        (lossRule {
+          uid = "cluster-alloy-remote-write-never-sent";
+          title = "Alloy remote write has sent nothing (observability cluster)";
+          # A queue with samples whose first send hasn't completed. The
+          # CloudWatch publisher stamps samples 10-15 minutes old, so a
+          # healthy first send can take a few scrapes.
+          expr = "${newest} > 0 and on (pod, component_id) ${sent} == 0";
+          for = "15m";
+          summary = "{{ $labels.pod }}'s {{ $labels.component_id }} has samples but hasn't completed a send to Mimir.";
+          description = "Its queue's newest sent timestamp is still 0 after 15 minutes with samples: every send since the pod started is failing or retrying. Check the pod's remote_write errors.";
+        })
+      ]
     );
   };
   inherit (provisioning.alerting) muteAlways;
@@ -492,10 +492,13 @@ let
       ];
     };
     "rules.yaml" = provisioning.alerting.rules // {
-      groups = provisioning.alerting.rules.groups ++ [
-        watchdog.group
-        clusterGroup
-      ];
+      groups =
+        provisioning.alerting.rules.groups
+        ++ [
+          watchdog.group
+          clusterGroup
+        ]
+        ++ cfg.ruleGroups;
     };
   };
 
@@ -691,6 +694,15 @@ in
         Whether contact points send. False mutes every route except the
         watchdog heartbeat: only one Grafana may notify, and until the switch
         that is the host's.
+      '';
+    };
+    ruleGroups = mkOption {
+      type = types.listOf types.attrs;
+      default = [ ];
+      description = ''
+        Alert rule groups (Grafana provisioning format) of what else runs on
+        the cluster, such as Forgejo's (forgejo.nix). Like the cluster's own,
+        they go to GoAlert notify: severity critical, `pages = "false"`.
       '';
     };
     alertTopicArn = mkOption {

@@ -9,6 +9,7 @@ import {
   getChannelNotificationParams,
   type UnifiedNotification,
 } from '@notifications';
+import { joinedTeamId } from '@notifications/team-member-joined';
 import { projectRouteId } from '../../projects/core/route';
 import type { EntityData } from '../types/entity';
 
@@ -89,7 +90,10 @@ function notificationUrl(
     if (notification.entity_type !== 'email_thread') return undefined;
     return buildSimpleEntityUrl({ type: 'email', id: notification.entity_id });
   }
-  // A runtime or team has no page of its own to link to.
+  const teamId = joinedTeamId(notification);
+  if (teamId)
+    return `${getWebOrigin()}/app/settings/team-members/${encodeURIComponent(teamId)}`;
+  // Other runtime and team notices have no page of their own to link to.
   if (
     notification.entity_type === 'harness' ||
     notification.entity_type === 'team'

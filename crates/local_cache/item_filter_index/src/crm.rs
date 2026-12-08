@@ -221,11 +221,14 @@ fn any_id(ids: &[Uuid]) -> PredicateExpr {
 
 /// The server reads a company filter as a set of IDs plus one `hidden` value:
 /// IDs anywhere under `And`, or under an `Or` of IDs alone, are one ID list,
-/// and a `Not` or conflicting `hidden` values make it list no companies. The
-/// result is those IDs, if any, with `hidden` equal to the value (false when
-/// absent). Shapes it reads as "no companies" stay on the network path, and so
-/// do hidden companies, which the server lists only for team admins.
+/// and a `Not` or conflicting `hidden` values make it list no companies. Pure
+/// ID-only trees (`Id` or `Or` of `Id`s, without `hidden`) resolve archived
+/// companies for team admins on the server, so they stay on the network path
+/// just like `contact_ids_only` and `hidden = true`.
 fn company_predicate(expr: Option<&Expr<CrmCompanyLiteral>>) -> Option<PredicateExpr> {
+    if expr.is_some_and(company_ids_only) {
+        return None;
+    }
     let mut ids = Vec::new();
     let mut hidden_value = None;
     if let Some(expr) = expr {
@@ -245,6 +248,14 @@ fn company_predicate(expr: Option<&Expr<CrmCompanyLiteral>>) -> Option<Predicate
         Box::new(any_id(&ids)),
         Box::new(visibility),
     ))
+}
+
+fn company_ids_only(expr: &Expr<CrmCompanyLiteral>) -> bool {
+    match expr {
+        Expr::Literal(CrmCompanyLiteral::Id(_)) => true,
+        Expr::Or(left, right) => company_ids_only(left) && company_ids_only(right),
+        _ => false,
+    }
 }
 
 fn company_terms(

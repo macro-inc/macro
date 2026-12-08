@@ -1,6 +1,6 @@
 //! App identity: the slug aliases (rule 4), the overlay lookup that decides
-//! when a native server is an app (rule 5), and which apps Macro Connect
-//! serves.
+//! when a native server is an app (rule 5), and which apps the connector
+//! service (ConnectV2) serves.
 
 use crate::models::{ConnectorId, ServerUrl, Surfaces};
 use std::collections::{BTreeSet, HashMap};
@@ -78,22 +78,23 @@ impl Overlays {
     }
 }
 
-/// The apps Macro Connect serves, with the surfaces its catalog lists for
-/// each. An app missing here is one Connect does not support.
+/// The apps the connector service (ConnectV2) serves, with the surfaces its
+/// catalog lists for each. An app missing here is one it does not serve.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct ConnectSupport {
+pub(crate) struct ConnectorSupport {
     apps: HashMap<ConnectorId, Surfaces>,
 }
 
-impl ConnectSupport {
-    /// Connect's catalog, as far as it is known.
+impl ConnectorSupport {
+    /// The connector's catalog, as far as it is known.
     pub(crate) fn new(entries: impl IntoIterator<Item = (ConnectorId, Surfaces)>) -> Self {
         Self {
             apps: entries.into_iter().collect(),
         }
     }
 
-    /// What Connect provides for `app`, or `None` when it does not serve it.
+    /// What the connector provides for `app`, or `None` when it does not
+    /// serve it.
     pub(crate) fn surfaces(&self, app: &ConnectorId) -> Option<Surfaces> {
         self.apps.get(app).copied()
     }
