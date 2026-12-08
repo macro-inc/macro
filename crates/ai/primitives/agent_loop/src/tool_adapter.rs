@@ -277,22 +277,36 @@ impl DynToolSetAdapter {
                 let request_context = request_context.clone();
                 let tool_name = tool_name.clone();
                 Box::pin(async move {
-                    let ctx = (*context).clone();
-                    let req_ctx = request_context
-                        .read()
-                        .expect("request_context lock poisoned")
-                        .clone();
-                    match toolset.try_tool_call(ctx, req_ctx, &tool_name, &args).await {
-                        Ok(Ok(value)) => crate::tool_media::model_output(value),
-                        Ok(Err(e)) => {
-                            log_tool_error("tool error", &e.internal_error);
-                            Err(ToolExecutionError::other(e.description))
-                        }
-                        Err(e) => Err(ToolExecutionError::other(e.to_string())),
-                    }
+                    call_toolset(&toolset, &context, &request_context, &tool_name, &args).await
                 })
             },
         )
+    }
+}
+
+/// Runs the tool `tool_name` of `toolset` with `args`, as the model reads it.
+pub(crate) async fn call_toolset<Context>(
+    toolset: &Arc<dyn AiToolSet<Context> + Send + Sync>,
+    context: &Arc<Context>,
+    request_context: &Arc<RwLock<RequestContext>>,
+    tool_name: &str,
+    args: &serde_json::Value,
+) -> Result<rig_agent::tool::ToolOutput, ToolExecutionError>
+where
+    Context: Clone + Send + Sync + 'static,
+{
+    let ctx = (**context).clone();
+    let req_ctx = request_context
+        .read()
+        .expect("request_context lock poisoned")
+        .clone();
+    match toolset.try_tool_call(ctx, req_ctx, tool_name, args).await {
+        Ok(Ok(value)) => crate::tool_media::model_output(value),
+        Ok(Err(e)) => {
+            log_tool_error("tool error", &e.internal_error);
+            Err(ToolExecutionError::other(e.description))
+        }
+        Err(e) => Err(ToolExecutionError::other(e.to_string())),
     }
 }
 

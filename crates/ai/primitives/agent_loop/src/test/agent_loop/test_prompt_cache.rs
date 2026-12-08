@@ -22,7 +22,7 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use rig_core::http_client::HttpClientExt;
 use rig_core::http_client::{self, LazyBody, MultipartForm, Request, Response, StreamingResponse};
-use rig_core::providers::{anthropic, openai};
+use rig_core::providers::{anthropic, gemini, openai};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -151,7 +151,7 @@ impl AsyncTool<()> for LoadToolsStandIn {
             .filter(|tool| self.names.contains(&tool.name))
             .cloned()
             .collect();
-        let loaded = matched.iter().map(ToolMatch::of).collect();
+        let loaded = matched.iter().map(ToolMatch::loaded).collect();
         if let Some(loader) = request_context.tool_loader.as_ref() {
             loader.load(matched);
         }
@@ -162,9 +162,30 @@ impl AsyncTool<()> for LoadToolsStandIn {
     }
 }
 
-/// `LoadTools` upfront, `EditPresentation` in the catalog.
+/// `LoadTools` upfront, and a catalog: `EditPresentation`, unless its
+/// integration is unavailable.
 struct DeferringToolSet {
     eager: AsyncToolCollection<()>,
+    catalog: Vec<SearchableTool>,
+}
+
+fn editor_catalog() -> Vec<SearchableTool> {
+    vec![SearchableTool {
+        name: "EditPresentation".to_owned(),
+        description: "Edit a presentation.".to_owned(),
+        schema: serde_json::from_value(json!({
+            "type": "object",
+            "properties": {"id": {"type": "string"}}
+        }))
+        .unwrap(),
+    }]
+}
+
+fn deferring_toolset(catalog: Vec<SearchableTool>) -> DeferringToolSet {
+    DeferringToolSet {
+        eager: AsyncToolCollection::<()>::new().add_tool::<LoadToolsStandIn, ()>(),
+        catalog,
+    }
 }
 
 impl AiToolSet<()> for DeferringToolSet {
@@ -187,15 +208,7 @@ impl AiToolSet<()> for DeferringToolSet {
     }
 
     fn searchable_catalog(&self) -> Vec<SearchableTool> {
-        vec![SearchableTool {
-            name: "EditPresentation".to_owned(),
-            description: "Edit a presentation.".to_owned(),
-            schema: serde_json::from_value(json!({
-                "type": "object",
-                "properties": {"id": {"type": "string"}}
-            }))
-            .unwrap(),
-        }]
+        self.catalog.clone()
     }
 }
 
@@ -210,7 +223,19 @@ fn router(transport: &ScriptedProvider) -> ModelRouter<ScriptedProvider> {
         .http_client(transport.clone())
         .build()
         .unwrap();
+    let gemini = gemini::Client::builder()
+        .api_key("test-google-key")
+        .http_client(transport.clone())
+        .build()
+        .unwrap();
+    let fireworks = openai::CompletionsClient::builder()
+        .api_key("test-fireworks-key")
+        .http_client(transport.clone())
+        .build()
+        .unwrap();
     ModelRouter::new(anthropic, openai)
+        .with_gemini_client(gemini)
+        .with_openai_client("fireworks", fireworks)
 }
 
 /// Run one session of `model` over `transport`: what it sent, and what it
@@ -221,9 +246,8 @@ async fn run_session(
     system_prompt: impl Into<SystemPrompt>,
     prompt: &str,
 ) -> (Vec<Value>, util::Collected) {
-    let toolset: Arc<dyn AiToolSet<()> + Send + Sync> = Arc::new(DeferringToolSet {
-        eager: AsyncToolCollection::<()>::new().add_tool::<LoadToolsStandIn, ()>(),
-    });
+    let toolset: Arc<dyn AiToolSet<()> + Send + Sync> =
+        Arc::new(deferring_toolset(editor_catalog()));
     let before = transport.bodies().len();
     let mut session = util::test_loop()
         .with_streamed_tool_calls()
@@ -273,7 +297,11 @@ async fn loading_a_tool_keeps_every_request_prefix() {
             "LoadTools",
             json!({"names": ["EditPresentation"]}),
         ),
-        tool_use_response("toolu_edit", "EditPresentation", json!({"id": "deck"})),
+        tool_use_response(
+            "toolu_edit",
+            "CallLoadedTool",
+            json!({"name": "EditPresentation", "arguments": {"id": "deck"}}),
+        ),
         text_response("done"),
     ]);
     let (bodies, collected) = run_session(
@@ -287,8 +315,7 @@ async fn loading_a_tool_keeps_every_request_prefix() {
     assert!(edited(&collected), "{:?}", collected.tool_responses());
     assert_eq!(bodies.len(), 3);
 
-    // The catalog is declared deferred from the first request, so loading
-    // never changes `tools`.
+    // `tools` holds no catalog tool, so loading one never changes it.
     let tools = json!([
         {
             "name": "LoadTools",
@@ -299,13 +326,12 @@ async fn loading_a_tool_keeps_every_request_prefix() {
                 "type": "object",
                 "properties": {"names": {"type": "array", "items": {"type": "string"}}},
             },
-            "cache_control": {"type": "ephemeral"},
         },
         {
-            "name": "EditPresentation",
-            "description": "Edit a presentation.",
-            "input_schema": {"type": "object", "properties": {"id": {"type": "string"}}},
-            "defer_loading": true,
+            "name": "CallLoadedTool",
+            "description": crate::loaded_tool_call::DESCRIPTION,
+            "input_schema": crate::loaded_tool_call::parameters(),
+            "cache_control": {"type": "ephemeral"},
         },
     ]);
     let system = json!([
@@ -327,14 +353,12 @@ async fn loading_a_tool_keeps_every_request_prefix() {
         let later = pair[1]["messages"].as_array().unwrap();
         assert_eq!(&later[..earlier.len()], earlier.as_slice());
     }
+    // The loading result carries the loaded tool's parameters.
     assert_eq!(
-        bodies[1]["messages"][2],
-        json!({"role": "user", "content": [
-            {"type": "tool_result", "tool_use_id": "toolu_load", "content": [
-                {"type": "tool_reference", "tool_name": "EditPresentation"},
-            ]},
-            {"type": "text", "text": "<tool_result_text tool_use_id=\"toolu_load\">{\"loaded\":[{\"name\":\"EditPresentation\",\"description\":\"Edit a presentation.\"}],\"not_found\":[]}</tool_result_text>"},
-        ]})
+        bodies[1]["messages"][2]["content"][0]["content"][0]["text"],
+        json!(
+            "{\"loaded\":[{\"name\":\"EditPresentation\",\"description\":\"Edit a presentation.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}}}}],\"not_found\":[]}"
+        )
     );
 }
 
@@ -368,8 +392,7 @@ async fn sessions_with_different_instructions_share_the_shared_system_block() {
 }
 
 /// The next turn replays this one from its persisted parts. It must send the
-/// same bytes the live requests did, tool call ids included and the tools a
-/// `LoadTools` call loaded still referenced from its result, or the cache
+/// same bytes the live requests did, tool call ids included, or the cache
 /// misses from the first tool call on.
 #[tokio::test]
 async fn a_replayed_turn_repeats_its_live_requests() {
@@ -412,9 +435,8 @@ async fn a_replayed_turn_repeats_its_live_requests() {
         },
     ];
 
-    let toolset: Arc<dyn AiToolSet<()> + Send + Sync> = Arc::new(DeferringToolSet {
-        eager: AsyncToolCollection::<()>::new().add_tool::<LoadToolsStandIn, ()>(),
-    });
+    let toolset: Arc<dyn AiToolSet<()> + Send + Sync> =
+        Arc::new(deferring_toolset(editor_catalog()));
     let mut session = util::test_loop()
         .with_streamed_tool_calls()
         .with_model("anthropic/claude-opus-4-8")
@@ -464,11 +486,18 @@ async fn recorded_turn_text_stays_out_of_the_prompt() {
     );
 }
 
+/// A catalog tool called by name before it was loaded is loaded by the retry
+/// feedback, and the retried call goes through `CallLoadedTool`: `tools`
+/// never changes.
 #[tokio::test]
-async fn a_deferred_tool_called_before_loading_is_loaded_from_its_retry() {
+async fn a_catalog_tool_called_before_loading_is_loaded_from_its_retry() {
     let transport = ScriptedProvider::new([
         tool_use_response("toolu_early", "EditPresentation", json!({"id": "deck"})),
-        tool_use_response("toolu_edit", "EditPresentation", json!({"id": "deck"})),
+        tool_use_response(
+            "toolu_edit",
+            "CallLoadedTool",
+            json!({"name": "EditPresentation", "arguments": {"id": "deck"}}),
+        ),
         text_response("done"),
     ]);
     let (bodies, collected) = run_session(
@@ -482,24 +511,15 @@ async fn a_deferred_tool_called_before_loading_is_loaded_from_its_retry() {
     assert!(edited(&collected), "{:?}", collected.tool_responses());
 
     assert_eq!(bodies[0]["tools"], bodies[1]["tools"]);
-    let retry = &bodies[1]["messages"][2]["content"];
-    assert_eq!(
-        retry[0],
-        json!({"type": "tool_result", "tool_use_id": "toolu_early", "content": [
-            {"type": "tool_reference", "tool_name": "EditPresentation"},
-        ]})
-    );
-    assert!(
-        retry[1]["text"]
-            .as_str()
-            .unwrap()
-            .starts_with("<tool_result_text tool_use_id=\"toolu_early\">"),
-        "{retry}"
-    );
+    assert_eq!(bodies[1]["tools"], bodies[2]["tools"]);
+    let wire = serde_json::to_string(&bodies).unwrap();
+    assert!(!wire.contains("defer_loading") && !wire.contains("tool_reference"));
 }
 
+/// Every Claude model calls loaded tools through `CallLoadedTool`, as the
+/// other providers do, so its `tools` stay fixed.
 #[tokio::test]
-async fn a_model_without_tool_references_loads_by_registering() {
+async fn a_model_without_tool_references_calls_loaded_tools_through_the_dispatcher() {
     let transport = ScriptedProvider::new([
         tool_use_response(
             "toolu_load",
@@ -517,16 +537,8 @@ async fn a_model_without_tool_references_loads_by_registering() {
     .await;
     assert!(collected.error.is_none(), "{:?}", collected.error);
 
-    let names = |body: &Value| -> Vec<String> {
-        body["tools"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|tool| tool["name"].as_str().unwrap().to_owned())
-            .collect()
-    };
-    assert_eq!(names(&bodies[0]), ["LoadTools"]);
-    assert_eq!(names(&bodies[1]), ["LoadTools", "EditPresentation"]);
+    assert_eq!(tool_names(&bodies[0]), ["LoadTools", "CallLoadedTool"]);
+    assert_eq!(tool_names(&bodies[1]), ["LoadTools", "CallLoadedTool"]);
     let wire = serde_json::to_string(&bodies).unwrap();
     assert!(!wire.contains("defer_loading") && !wire.contains("tool_reference"));
     // The system prompt is still cached in two parts.
@@ -697,4 +709,396 @@ async fn openai_sibling_sessions_share_the_system_prompt_prefix() {
     assert!(text(&first[0]).starts_with(shared), "{}", first[0]);
     assert!(text(&second[0]).starts_with(shared), "{}", second[0]);
     assert_ne!(text(&first[0]), text(&second[0]));
+}
+
+/// A Responses stream with one function call and no reasoning item, so a
+/// replayed history can repeat it whole (reasoning is not replayed yet).
+fn responses_call(call_id: &str, name: &str, arguments: Value) -> String {
+    responses_sse(&[json!({
+        "type": "function_call",
+        "id": format!("fc_{call_id}"),
+        "call_id": call_id,
+        "name": name,
+        "arguments": arguments.to_string(),
+        "status": "completed",
+    })])
+}
+
+fn tool_names(body: &Value) -> Vec<String> {
+    body["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// Every request's `input` begins with the one before it.
+fn assert_each_extends_the_last(bodies: &[Value]) {
+    for pair in bodies.windows(2) {
+        let earlier = pair[0]["input"].as_array().unwrap();
+        let later = pair[1]["input"].as_array().unwrap();
+        assert_eq!(&later[..earlier.len()], earlier.as_slice(), "{later:#?}");
+    }
+}
+
+/// Loading a tool on the Responses API never changes `tools`: the model calls
+/// it through `CallLoadedTool`, with the parameters the load result gave, and
+/// the stream reports the call under the loaded tool's own name.
+#[tokio::test]
+async fn openai_loading_a_tool_keeps_tools_and_every_request_prefix() {
+    let transport = ScriptedProvider::new([
+        responses_call(
+            "call_load",
+            "LoadTools",
+            json!({"names": ["EditPresentation"]}),
+        ),
+        responses_call(
+            "call_edit",
+            "CallLoadedTool",
+            json!({"arguments": {"id": "deck"}, "name": "EditPresentation"}),
+        ),
+        responses_text("done"),
+    ]);
+    let (bodies, collected) = run_session(
+        &transport,
+        OPENAI_MODEL,
+        split_prompt("task A"),
+        "edit my deck",
+    )
+    .await;
+    assert!(collected.error.is_none(), "{:?}", collected.error);
+    assert!(edited(&collected), "{:?}", collected.tool_responses());
+    let edit = collected.tool_calls()[1];
+    assert_eq!(
+        (edit.name.as_str(), &edit.json),
+        ("EditPresentation", &json!({"id": "deck"}))
+    );
+    assert_eq!(bodies.len(), 3);
+
+    for body in &bodies {
+        assert_eq!(tool_names(body), ["LoadTools", "CallLoadedTool"]);
+        assert_eq!(body["tools"], bodies[0]["tools"]);
+    }
+    assert_each_extends_the_last(&bodies);
+    let load_result: Value = serde_json::from_str(
+        bodies[1]["input"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["type"] == "function_call_output")
+            .unwrap()["output"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        load_result["loaded"][0]["parameters"],
+        json!({"type": "object", "properties": {"id": {"type": "string"}}})
+    );
+    // The call is written name first, whatever order the model used.
+    let call = &bodies[2]["input"].as_array().unwrap()[4];
+    assert_eq!(
+        (&call["name"], &call["arguments"]),
+        (
+            &json!("CallLoadedTool"),
+            &json!(r#"{"name":"EditPresentation","arguments":{"id":"deck"}}"#)
+        )
+    );
+}
+
+/// What one OpenAI session sent, with each function call's item id dropped:
+/// OpenAI caches past it (a replayed call carries `fc_` + its `call_id`).
+fn without_item_ids(input: &Value) -> Vec<Value> {
+    input
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| {
+            let mut item = item.clone();
+            if item["type"] == "function_call" {
+                item.as_object_mut().unwrap().remove("id");
+            }
+            item
+        })
+        .collect()
+}
+
+/// Run a session over `history` and return its first request.
+async fn replay(
+    transport: &ScriptedProvider,
+    model: &str,
+    toolset: DeferringToolSet,
+    history: &[ChatMessage],
+) -> Value {
+    let before = transport.bodies().len();
+    let mut session = util::test_loop()
+        .with_streamed_tool_calls()
+        .with_model(model)
+        .test_routed_session(
+            &router(transport),
+            Arc::new(toolset),
+            Arc::new(()),
+            split_prompt("task A"),
+            util::usage_ctx(),
+        )
+        .await;
+    let stream = session
+        .send_message(crate::to_rig_messages(history))
+        .await
+        .unwrap();
+    let replayed = util::collect(stream).await;
+    assert!(replayed.error.is_none(), "{:?}", replayed.error);
+    transport.bodies()[before].clone()
+}
+
+/// The history of one finished turn, and the next prompt.
+fn next_turn(prompt: &str, collected: util::Collected, next: &str) -> Vec<ChatMessage> {
+    let mut accumulator = crate::StreamAccumulator::new();
+    for part in collected.parts {
+        accumulator.push(part);
+    }
+    [
+        ChatMessageContent::Text(prompt.to_owned()),
+        ChatMessageContent::AssistantMessageParts(accumulator.into_parts()),
+        ChatMessageContent::Text(next.to_owned()),
+    ]
+    .into_iter()
+    .zip([Role::User, Role::Assistant, Role::User])
+    .map(|(content, role)| ChatMessage {
+        content,
+        role,
+        attachments: None,
+    })
+    .collect()
+}
+
+/// The next turn replays this one: same `tools`, and its input repeats the
+/// live requests, the loaded tool's call still written as `CallLoadedTool`.
+/// That holds even when the turn starts without the loaded tool in the
+/// catalog (its integration is unavailable): the loaded set no longer shapes
+/// the request.
+#[tokio::test]
+async fn openai_a_replayed_turn_repeats_its_live_requests_whatever_the_catalog_holds() {
+    for catalog in [editor_catalog(), Vec::new()] {
+        let transport = ScriptedProvider::new([
+            responses_call(
+                "call_load",
+                "LoadTools",
+                json!({"names": ["EditPresentation"]}),
+            ),
+            responses_call(
+                "call_edit",
+                "CallLoadedTool",
+                json!({"name": "EditPresentation", "arguments": {"id": "deck"}}),
+            ),
+            responses_text("done"),
+            responses_text("again"),
+        ]);
+        let (live, collected) = run_session(
+            &transport,
+            OPENAI_MODEL,
+            split_prompt("task A"),
+            "edit my deck",
+        )
+        .await;
+        assert!(collected.error.is_none(), "{:?}", collected.error);
+        let history = next_turn("edit my deck", collected, "and again");
+
+        let replayed = replay(
+            &transport,
+            OPENAI_MODEL,
+            deferring_toolset(catalog),
+            &history,
+        )
+        .await;
+        let last = live.last().unwrap();
+        assert_eq!(replayed["tools"], last["tools"]);
+        // Every live item is replayed with the same bytes. (Their order is
+        // the history conversion's: a replayed turn's rounds are merged.)
+        let earlier = without_item_ids(&last["input"]);
+        let later = without_item_ids(&replayed["input"]);
+        for item in &earlier {
+            assert!(later.contains(item), "{item} not replayed in {later:?}");
+        }
+    }
+}
+
+/// A model that calls a loaded tool by its own name still runs it, and the
+/// next request writes that call as `CallLoadedTool`, as every later one will.
+#[tokio::test]
+async fn openai_a_loaded_tool_called_by_name_runs_and_stays_out_of_tools() {
+    let transport = ScriptedProvider::new([
+        responses_call(
+            "call_load",
+            "LoadTools",
+            json!({"names": ["EditPresentation"]}),
+        ),
+        responses_call("call_edit", "EditPresentation", json!({"id": "deck"})),
+        responses_text("done"),
+    ]);
+    let (bodies, collected) = run_session(
+        &transport,
+        OPENAI_MODEL,
+        split_prompt("task A"),
+        "edit my deck",
+    )
+    .await;
+    assert!(collected.error.is_none(), "{:?}", collected.error);
+    assert!(edited(&collected), "{:?}", collected.tool_responses());
+    for body in &bodies {
+        assert_eq!(tool_names(body), ["LoadTools", "CallLoadedTool"]);
+    }
+    assert_each_extends_the_last(&bodies);
+    assert_eq!(bodies[2]["input"][4]["name"], json!("CallLoadedTool"));
+}
+
+fn chat_completions_sse(delta: Value, finish_reason: &str) -> String {
+    let chunk = json!({
+        "id": "chatcmpl_1",
+        "object": "chat.completion.chunk",
+        "created": 0,
+        "model": "kimi-k3",
+        "choices": [{"index": 0, "delta": delta, "finish_reason": finish_reason}],
+    });
+    format!("data: {chunk}\n\ndata: [DONE]\n\n")
+}
+
+fn chat_completions_call(id: &str, name: &str, arguments: Value) -> String {
+    chat_completions_sse(
+        json!({"role": "assistant", "tool_calls": [{"index": 0, "id": id, "type": "function",
+            "function": {"name": name, "arguments": arguments.to_string()}}]}),
+        "tool_calls",
+    )
+}
+
+fn gemini_sse(parts: Value) -> String {
+    let event = json!({
+        "responseId": "gem_1",
+        "candidates": [{"content": {"role": "model", "parts": parts}, "finishReason": "STOP"}],
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 2},
+    });
+    format!("data: {event}\n\n")
+}
+
+/// Chat Completions and Gemini keep `tools` fixed across loading a tool and
+/// across a turn-start catalog shrink (F4), and Gemini pairs `functionResponse`
+/// under `CallLoadedTool`.
+#[tokio::test]
+async fn chat_completions_and_gemini_keep_tools_fixed_across_load_and_reload() {
+    let cc = ScriptedProvider::new([
+        chat_completions_call(
+            "call_load",
+            "LoadTools",
+            json!({"names": ["EditPresentation"]}),
+        ),
+        chat_completions_call(
+            "call_edit",
+            "CallLoadedTool",
+            json!({"name": "EditPresentation", "arguments": {"id": "deck"}}),
+        ),
+        chat_completions_sse(json!({"role": "assistant", "content": "done"}), "stop"),
+        chat_completions_sse(json!({"role": "assistant", "content": "again"}), "stop"),
+    ]);
+    let (live, collected) = run_session(
+        &cc,
+        "fireworks/kimi-k3",
+        split_prompt("task A"),
+        "edit my deck",
+    )
+    .await;
+    assert!(collected.error.is_none(), "{:?}", collected.error);
+    assert!(edited(&collected), "{:?}", collected.tool_responses());
+    let replayed = replay(
+        &cc,
+        "fireworks/kimi-k3",
+        deferring_toolset(Vec::new()),
+        &next_turn("edit my deck", collected, "and again"),
+    )
+    .await;
+    for body in live.iter().chain([&replayed]) {
+        let names: Vec<_> = body["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["function"]["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, ["LoadTools", "CallLoadedTool"]);
+        assert_eq!(body["tools"], live[0]["tools"]);
+    }
+
+    let gem = ScriptedProvider::new([
+        gemini_sse(
+            json!([{"functionCall": {"name": "LoadTools", "args": {"names": ["EditPresentation"]}}}]),
+        ),
+        gemini_sse(json!([{"functionCall": {"name": "CallLoadedTool",
+            "args": {"name": "EditPresentation", "arguments": {"id": "deck"}}}}])),
+        gemini_sse(json!([{"text": "done"}])),
+        gemini_sse(json!([{"text": "again"}])),
+    ]);
+    let (live, collected) = run_session(
+        &gem,
+        "google/gemini-4-hydrogen",
+        split_prompt("task A"),
+        "edit my deck",
+    )
+    .await;
+    assert!(collected.error.is_none(), "{:?}", collected.error);
+    assert!(edited(&collected), "{:?}", collected.tool_responses());
+    let replayed = replay(
+        &gem,
+        "google/gemini-4-hydrogen",
+        deferring_toolset(Vec::new()),
+        &next_turn("edit my deck", collected, "and again"),
+    )
+    .await;
+    for body in live.iter().chain([&replayed]) {
+        let decls = body["tools"][0]["functionDeclarations"].as_array().unwrap();
+        let names: Vec<_> = decls.iter().map(|d| d["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["LoadTools", "CallLoadedTool"]);
+        assert_eq!(body["tools"], live[0]["tools"]);
+    }
+    assert_eq!(
+        live[2]["contents"][4]["parts"][0]["functionResponse"]["name"],
+        json!("CallLoadedTool")
+    );
+    assert_eq!(
+        replayed["contents"][2]["parts"][1]["functionResponse"]["name"],
+        json!("CallLoadedTool")
+    );
+}
+
+/// Connecting an integration mid-session (catalog grows from empty to populated
+/// on turn 2) leaves `tools` identical for every provider.
+#[tokio::test]
+async fn connecting_an_integration_mid_session_keeps_tools_fixed() {
+    let cases = [
+        ("anthropic/claude-opus-4-8", text_response("ok")),
+        (OPENAI_MODEL, responses_text("ok")),
+        (
+            "fireworks/kimi-k3",
+            chat_completions_sse(json!({"role": "assistant", "content": "ok"}), "stop"),
+        ),
+        (
+            "google/gemini-4-hydrogen",
+            gemini_sse(json!([{"text": "ok"}])),
+        ),
+    ];
+    for (model, reply) in cases {
+        let transport = ScriptedProvider::new([reply.clone(), reply]);
+        let prompt = [ChatMessage {
+            content: ChatMessageContent::Text("hi".to_owned()),
+            role: Role::User,
+            attachments: None,
+        }];
+        let before = replay(&transport, model, deferring_toolset(Vec::new()), &prompt).await;
+        let after = replay(
+            &transport,
+            model,
+            deferring_toolset(editor_catalog()),
+            &prompt,
+        )
+        .await;
+        assert_eq!(before["tools"], after["tools"], "{model}");
+    }
 }

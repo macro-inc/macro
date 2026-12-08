@@ -517,3 +517,56 @@ fn feedback_the_loop_adds_mid_turn_keeps_the_turn_signed() {
     assert_eq!(retry["contents"][4]["parts"], call);
     assert_eq!(retry["contents"][6]["parts"], text_call);
 }
+
+/// A loaded tool's call goes out as `CallLoadedTool` and is persisted under
+/// the loaded tool's own name: the persisted turn still lines up with its
+/// state, and the next request, which writes the call as `CallLoadedTool`
+/// again, gets its signature back.
+#[test]
+fn a_call_through_call_loaded_tool_replays_signed() {
+    let id = "call-edit";
+    let saved = saved(
+        HYDROGEN,
+        &json!([{
+            "functionCall": {
+                "id": id,
+                "name": "CallLoadedTool",
+                "args": {"arguments": {"id": "deck"}, "name": "EditPresentation"},
+            },
+            "thoughtSignature": "Y2FsbA==",
+        }]),
+    );
+    let persisted = [
+        AssistantMessagePart::ToolCall {
+            name: "EditPresentation".into(),
+            json: json!({"id": "deck"}),
+            id: id.into(),
+        },
+        AssistantMessagePart::ToolCallResponseJson {
+            name: "EditPresentation".into(),
+            json: json!({"edited": true}),
+            id: id.into(),
+        },
+    ];
+    assert!(saved.assistant_rounds(&persisted).is_some());
+
+    let (session, _) = started(HYDROGEN, vec![Some(saved)]);
+    let alias = call_alias(id);
+    let mut body = json!({"contents": [
+        {"role": "user", "parts": [{"text": "edit my deck"}]},
+        {"role": "model", "parts": [{"functionCall": {
+            "id": alias,
+            "name": "CallLoadedTool",
+            "args": {"name": "EditPresentation", "arguments": {"id": "deck"}},
+        }}]},
+        {"role": "user", "parts": [{"functionResponse": {
+            "id": alias, "name": "CallLoadedTool", "response": {"result": "ok"},
+        }}]},
+        {"role": "user", "parts": [{"text": "again"}]},
+    ]});
+    assert_eq!(session.apply(&mut body).restored, 1);
+    assert_eq!(
+        body["contents"][1]["parts"][0]["thoughtSignature"],
+        json!("Y2FsbA==")
+    );
+}

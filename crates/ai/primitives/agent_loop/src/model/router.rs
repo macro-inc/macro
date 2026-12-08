@@ -35,8 +35,9 @@ use service_urls::GoogleGenerativeAiApiUrl;
 use tracing::Instrument as _;
 use {ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 
-use super::anthropic::{AnthropicModel, DeferredTools, LaidOutModel, SessionLayout};
+use super::anthropic::{AnthropicModel, LaidOutModel, SessionLayout};
 use super::anthropic_prompt_layout::AnthropicPromptLayout;
+use super::fixed_tools::FixedToolsModel;
 use super::gemini::{GeminiCompletionModel, GeminiModel, requires_gemini_4_client};
 use super::gemini_replay::GeminiReplaySession;
 use super::metering::{MeteringContext, WireProtocol};
@@ -129,10 +130,9 @@ impl<'a, H: HttpClientExt + Clone + Default + std::fmt::Debug + 'static> RoutedM
     /// Build the rig agent for this model, applying provider-specific thinking
     /// config. Pure construction — no model call is made here.
     ///
-    /// Anthropic caches a split system prompt's shared part on its own, and a
-    /// model that loads tools by reference declares the whole catalog upfront.
-    /// Every other provider receives the prompt joined and loads tools by
-    /// registering them.
+    /// Anthropic caches a split system prompt's shared part on its own; every
+    /// other provider receives the prompt joined. Every provider calls loaded
+    /// tools through `CallLoadedTool`, so loading never changes its `tools`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn into_agent(
         self,
@@ -167,24 +167,16 @@ impl<'a, H: HttpClientExt + Clone + Default + std::fmt::Debug + 'static> RoutedM
                 let thinking = Some(params);
                 let layout = SessionLayout {
                     shared_system: system_prompt.shared().is_some(),
-                    deferred: (m.loads_tools_by_reference() && !tool_search.catalog.is_empty())
-                        .then(|| {
-                            DeferredTools::new(&tool_search.catalog, tool_search.loads.clone())
-                        }),
                 };
+                let model =
+                    FixedToolsModel::new(LaidOutModel::new(m.completion(), layout), tool_search);
                 let (preamble, session_system) = match system_prompt.shared() {
                     Some(shared) => (shared, Some(system_prompt.rest())),
                     None => (system_prompt_text, None),
                 };
                 ProviderAgent::Anthropic(AnthropicAgent {
                     agent: build_agent(
-                        LaidOutModel::new(m.completion(), layout),
-                        thinking,
-                        handle,
-                        preamble,
-                        max_turns,
-                        max_tokens,
-                        telemetry,
+                        model, thinking, handle, preamble, max_turns, max_tokens, telemetry,
                     ),
                     session_system,
                 })
@@ -192,7 +184,7 @@ impl<'a, H: HttpClientExt + Clone + Default + std::fmt::Debug + 'static> RoutedM
             RoutedModel::Gemini(m) => {
                 let thinking = m.thinking_params();
                 ProviderAgent::Gemini(build_agent(
-                    m.completion(),
+                    FixedToolsModel::new(m.completion(), tool_search),
                     thinking,
                     handle,
                     system_prompt_text,
@@ -208,7 +200,7 @@ impl<'a, H: HttpClientExt + Clone + Default + std::fmt::Debug + 'static> RoutedM
                 speed.apply(&m.model().to_string(), &mut params);
                 let thinking = Some(params);
                 ProviderAgent::OpenAiChatCompletions(build_agent(
-                    m.completion(),
+                    FixedToolsModel::new(m.completion(), tool_search),
                     thinking,
                     handle,
                     system_prompt_text,
@@ -224,7 +216,7 @@ impl<'a, H: HttpClientExt + Clone + Default + std::fmt::Debug + 'static> RoutedM
                 speed.apply(&m.model().to_string(), &mut params);
                 let thinking = Some(params);
                 ProviderAgent::OpenAiResponses(build_agent(
-                    m.completion(),
+                    FixedToolsModel::new(m.completion(), tool_search),
                     thinking,
                     handle,
                     system_prompt_text,
@@ -249,11 +241,13 @@ pub(crate) enum ProviderAgent<
     /// An agent over Anthropic's native completion model.
     Anthropic(AnthropicAgent<H>),
     /// An agent over Gemini's native GenerateContent model.
-    Gemini(Agent<TracedModel<GeminiCompletionModel<H>>>),
+    Gemini(Agent<TracedModel<FixedToolsModel<GeminiCompletionModel<H>>>>),
     /// An agent over the OpenAI Chat Completions model.
-    OpenAiChatCompletions(Agent<TracedModel<CompatibleCompletionModel<H>>>),
+    OpenAiChatCompletions(Agent<TracedModel<FixedToolsModel<CompatibleCompletionModel<H>>>>),
     /// An agent over the OpenAI Responses model.
-    OpenAiResponses(Agent<TracedModel<openai::responses_api::ResponsesCompletionModel<H>>>),
+    OpenAiResponses(
+        Agent<TracedModel<FixedToolsModel<openai::responses_api::ResponsesCompletionModel<H>>>>,
+    ),
     /// No provisioned client serves the requested model.
     Unavailable,
     /// A test-only agent over an arbitrary completion model (e.g. a scripted
@@ -374,12 +368,13 @@ impl<H: HttpClientExt + Clone + Default + std::fmt::Debug + 'static> ProviderAge
     }
 }
 
+type AnthropicCompletion<H> =
+    FixedToolsModel<LaidOutModel<anthropic::completion::CompletionModel<AnthropicPromptLayout<H>>>>;
+
 /// The Anthropic arm of [`ProviderAgent`]: the agent, whose preamble is the
 /// system prompt's shared part when it is split, and the per-session rest.
 pub(crate) struct AnthropicAgent<H: HttpClientExt + Clone + Default + std::fmt::Debug + 'static> {
-    agent: Agent<
-        TracedModel<LaidOutModel<anthropic::completion::CompletionModel<AnthropicPromptLayout<H>>>>,
-    >,
+    agent: Agent<TracedModel<AnthropicCompletion<H>>>,
     session_system: Option<String>,
 }
 

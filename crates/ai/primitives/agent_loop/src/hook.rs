@@ -4,6 +4,7 @@ use crate::AgentError;
 use crate::stream::{McpInfo, StreamPart, ToolCall, ToolCallStart, ToolResponse, Usage};
 use crate::text_tool_call::{TextCallGuard, is_text_tool_call};
 use crate::tool_result_limit::ToolResultLimit;
+use ai_toolset::tool_search::CALL_LOADED_TOOL;
 use ai_toolset::{SearchableTool, ToolInfo};
 use genai_telemetry::{GenAiSpanExt as _, attr, current_span_is_named};
 use rig_agent::agent::hook::{
@@ -74,73 +75,6 @@ pub type UserToolFinisher = Arc<
         + Sync,
 >;
 
-/// Which call loaded which catalog tools this session, in load order.
-///
-/// The Anthropic request planner references a loaded tool from the result of
-/// the call that loaded it, so loading never changes the request's `tools`.
-#[derive(Clone, Default)]
-pub struct ToolLoads(Arc<Mutex<Vec<Load>>>);
-
-/// One call's loading of catalog tools.
-struct Load {
-    call: LoadingCall,
-    tools: Vec<String>,
-}
-
-/// A call as the history shows it. Rig hands a tool's result hook no provider
-/// call id, so an executed call is known by its name and arguments; an invalid
-/// one arrives with its id.
-#[derive(Clone, Debug, PartialEq)]
-enum LoadingCall {
-    Id(String),
-    Arguments {
-        tool_name: String,
-        arguments: serde_json::Value,
-    },
-}
-
-impl ToolLoads {
-    fn record(&self, call: LoadingCall, tools: &[SearchableTool]) {
-        self.0.lock().expect("tool_loads poisoned").push(Load {
-            call,
-            tools: tools.iter().map(|tool| tool.name.clone()).collect(),
-        });
-    }
-
-    /// Records that the call `call_id` loaded `tools`, as an earlier turn's
-    /// history shows it.
-    pub(crate) fn record_call(&self, call_id: &str, tools: &[SearchableTool]) {
-        self.record(LoadingCall::Id(call_id.to_owned()), tools);
-    }
-
-    /// The tools `call` loaded.
-    pub(crate) fn loaded_by(&self, call: &rig_core::message::ToolCall) -> Vec<String> {
-        self.0
-            .lock()
-            .expect("tool_loads poisoned")
-            .iter()
-            .filter(|load| match &load.call {
-                LoadingCall::Id(id) => *id == call.id,
-                LoadingCall::Arguments {
-                    tool_name,
-                    arguments,
-                } => *tool_name == call.function.name && *arguments == call.function.arguments,
-            })
-            .flat_map(|load| load.tools.iter().cloned())
-            .collect()
-    }
-
-    /// Every tool loaded this session.
-    pub(crate) fn loaded(&self) -> Vec<String> {
-        self.0
-            .lock()
-            .expect("tool_loads poisoned")
-            .iter()
-            .flat_map(|load| load.tools.iter().cloned())
-            .collect()
-    }
-}
-
 /// Everything the session hands the stream bridge besides the request context.
 #[derive(Clone)]
 pub struct BridgeInputs {
@@ -150,8 +84,6 @@ pub struct BridgeInputs {
     pub loaded_buffer: Arc<Mutex<Vec<SearchableTool>>>,
     /// Registers loaded tools with the live tool server.
     pub register_loaded: RegisterFn,
-    /// Records which result loaded which tools.
-    pub tool_loads: ToolLoads,
     /// Finishes user tools mid-turn, when the host can.
     pub user_tool_finisher: Option<UserToolFinisher>,
     /// Cuts results too long for the model to read whole, when the host
@@ -223,8 +155,6 @@ pub struct StreamBridge {
     loaded_buffer: Arc<Mutex<Vec<SearchableTool>>>,
     /// Registers drained tools with the live tool server.
     register_loaded: RegisterFn,
-    /// Records which result loaded which tools.
-    tool_loads: ToolLoads,
     /// The session's full searchable catalog. Read by
     /// [`Self::on_invalid_tool_call`] to recover calls to tools the model
     /// discovered but never loaded.
@@ -275,7 +205,6 @@ impl StreamBridge {
             routing,
             loaded_buffer,
             register_loaded,
-            tool_loads,
             user_tool_finisher,
             stream_tool_calls,
             result_limit,
@@ -288,7 +217,6 @@ impl StreamBridge {
                 routing,
                 loaded_buffer,
                 register_loaded,
-                tool_loads,
                 searchable_catalog,
                 unknown_tool_call_retries: Arc::default(),
                 user_tool_finisher,
@@ -408,11 +336,8 @@ impl StreamBridge {
     pub(crate) async fn handle_invalid_tool_call(
         &self,
         tool_name: &str,
-        tool_call_id: Option<&str>,
     ) -> Option<InvalidToolCallAction> {
-        let action = self
-            .recover_invalid_tool_call(tool_name, tool_call_id)
-            .await;
+        let action = self.recover_invalid_tool_call(tool_name).await;
         if matches!(action, Some(InvalidToolCallAction::Retry { .. })) {
             self.drop_started_calls();
             // Rig abandons the reply without asking whether it stands, so
@@ -443,32 +368,24 @@ impl StreamBridge {
         }
     }
 
-    async fn recover_invalid_tool_call(
-        &self,
-        tool_name: &str,
-        tool_call_id: Option<&str>,
-    ) -> Option<InvalidToolCallAction> {
+    async fn recover_invalid_tool_call(&self, tool_name: &str) -> Option<InvalidToolCallAction> {
         match self
             .searchable_catalog
             .iter()
             .find(|tool| tool.name == tool_name)
         {
             Some(tool) => {
-                let tools = vec![tool.clone()];
-                // The retry feedback answers this call, so it loads the tool.
-                if let Some(id) = tool_call_id {
-                    self.tool_loads
-                        .record(LoadingCall::Id(id.to_owned()), &tools);
-                }
-                (self.register_loaded)(tools).await;
+                (self.register_loaded)(vec![tool.clone()]).await;
                 tracing::info!(
                     tool = %tool_name,
                     "auto-loaded searchable tool the model called without loading"
                 );
+                let parameters = serde_json::to_string(&tool.schema).unwrap_or_default();
                 Some(InvalidToolCallAction::retry(format!(
                     "The tool `{tool_name}` exists but was not loaded when you called it. \
-                     It is loaded now and its parameters are in your tool list: call it \
-                     again, checking your arguments against them."
+                     It is loaded now: call it again, by name if it is in your tool list and \
+                     otherwise through `{CALL_LOADED_TOOL}`, checking your arguments against \
+                     its parameters: {parameters}"
                 )))
             }
             None => {
@@ -532,6 +449,11 @@ impl StreamBridge {
         let Some(streamed) = &self.streamed else {
             return ObservationAction::Continue;
         };
+        // Its name and arguments are the loaded tool's, known only once the
+        // call is whole: it is reported then, under that name.
+        if tool_name == Some(CALL_LOADED_TOOL) {
+            return ObservationAction::Continue;
+        }
         let mut streamed = streamed.lock().expect("streamed calls poisoned");
         let known = streamed
             .started
@@ -579,12 +501,14 @@ impl StreamBridge {
             .ok()
             .filter(serde_json::Value::is_object)
             .unwrap_or_else(|| serde_json::json!({}));
+        let (name, json) = crate::loaded_tool_call::unwrap(tool_name, &json)
+            .unwrap_or_else(|| (tool_name.to_owned(), json));
         let id = self.finished_call_id(tool_call_id, internal_call_id);
         let _ = self.tx.send(Ok(StreamPart::ToolCall(ToolCall {
             id,
-            name: tool_name.to_owned(),
+            mcp: self.mcp_info(&name),
+            name,
             json,
-            mcp: self.mcp_info(tool_name),
         })));
         ToolCallAction::Run
     }
@@ -660,17 +584,17 @@ impl StreamBridge {
             std::mem::take(&mut *buf)
         };
         if !pending.is_empty() {
-            self.tool_loads.record(
-                LoadingCall::Arguments {
-                    tool_name: tool_name.to_owned(),
-                    arguments: serde_json::from_str(args).unwrap_or(serde_json::Value::Null),
-                },
-                &pending,
-            );
             (self.register_loaded)(pending).await;
         }
 
         let id = self.result_id(tool_call_id, internal_call_id);
+        // A loaded tool called through `CallLoadedTool` answers under its own
+        // name, as its call was reported.
+        let arguments: serde_json::Value =
+            serde_json::from_str(args).unwrap_or(serde_json::Value::Null);
+        let (tool_name, arguments) = crate::loaded_tool_call::unwrap(tool_name, &arguments)
+            .unwrap_or_else(|| (tool_name.to_owned(), arguments));
+        let tool_name = tool_name.as_str();
         let json = if is_success {
             presentation_json(presentation)
         } else {
@@ -686,7 +610,7 @@ impl StreamBridge {
             let call = PendingUserTool {
                 tool_name: tool_name.to_owned(),
                 tool_call_id: id.clone(),
-                args: serde_json::from_str(args).unwrap_or(serde_json::Value::Null),
+                args: arguments,
             };
             match finisher(call).await {
                 Some(FinishedUserTool::Result(result)) => {
@@ -792,8 +716,7 @@ impl AgentHook for StreamBridge {
         _ctx: &HookContext,
         event: &InvalidToolCallContext,
     ) -> Option<InvalidToolCallAction> {
-        self.handle_invalid_tool_call(&event.tool_name, event.tool_call_id.as_deref())
-            .await
+        self.handle_invalid_tool_call(&event.tool_name).await
     }
 
     async fn on_tool_call(

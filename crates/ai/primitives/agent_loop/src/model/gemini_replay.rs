@@ -621,7 +621,8 @@ fn capture_parts(parts: &[Value]) -> Option<(ReplayResponse, Vec<CapturedCall>)>
 }
 
 // Rig coalesces text deltas and places text before calls. Match both streams
-// independently before restoring the original interleaving. Call IDs are
+// independently before restoring the original interleaving. A call through
+// `CallLoadedTool` is matched as the loaded tool's own call. Call IDs are
 // checked when restoring, since Rig's replayed IDs differ from the provider's.
 fn visible_parts(parts: &[Value]) -> Option<(String, Vec<Value>)> {
     let mut text = String::new();
@@ -633,7 +634,16 @@ fn visible_parts(parts: &[Value]) -> Option<(String, Vec<Value>)> {
         if let Some(delta) = part["text"].as_str() {
             text.push_str(delta);
         } else if let Some(call) = part.get("functionCall") {
-            let mut call = json!({ "name": call.get("name")?, "args": call.get("args")? });
+            let (name, args) = (call.get("name")?, call.get("args")?);
+            // The stream reports a `CallLoadedTool` call under the loaded
+            // tool's name, and so the turn persists it.
+            let mut call = match name
+                .as_str()
+                .and_then(|name| crate::loaded_tool_call::unwrap(name, args))
+            {
+                Some((name, args)) => json!({ "name": name, "args": args }),
+                None => json!({ "name": name, "args": args }),
+            };
             call.sort_all_objects();
             calls.push(call);
         } else {

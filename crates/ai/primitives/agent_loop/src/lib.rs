@@ -9,6 +9,7 @@ mod connected_toolsets;
 mod convert;
 mod error;
 mod hook;
+mod loaded_tool_call;
 mod model;
 mod stream;
 /// Structured output via prompted JSON generation.

@@ -43,7 +43,6 @@ fn inputs(
         routing: Arc::new(|_| None),
         loaded_buffer,
         register_loaded: register,
-        tool_loads: ToolLoads::default(),
         user_tool_finisher,
         stream_tool_calls: false,
         result_limit: None,
@@ -200,24 +199,14 @@ async fn invalid_call_to_searchable_tool_loads_it_and_retries() {
     let (register, registered) = recording_register();
     let catalog = Arc::new(vec![searchable("mcp__linear__create_issue")]);
     let bridge_inputs = inputs(Arc::new(Mutex::new(Vec::new())), register, None);
-    let tool_loads = bridge_inputs.tool_loads.clone();
     let (bridge, _rx) = StreamBridge::channel(bridge_inputs, catalog, CancellationToken::new());
 
     let action = bridge
-        .handle_invalid_tool_call("mcp__linear__create_issue", Some("toolu_1"))
+        .handle_invalid_tool_call("mcp__linear__create_issue")
         .await;
 
-    // The unloaded-but-searchable tool was registered and the turn retries,
-    // the retry's result being the one that loaded it.
+    // The unloaded-but-searchable tool was registered and the turn retries.
     assert_eq!(&*registered.lock().unwrap(), &["mcp__linear__create_issue"]);
-    let call = rig_core::message::ToolCall::new(
-        "toolu_1".to_owned(),
-        rig_core::message::ToolFunction::new(
-            "mcp__linear__create_issue".to_owned(),
-            serde_json::json!({}),
-        ),
-    );
-    assert_eq!(tool_loads.loaded_by(&call), ["mcp__linear__create_issue"]);
     let Some(InvalidToolCallAction::Retry { feedback }) = action else {
         panic!("expected retry, got {action:?}");
     };
@@ -235,7 +224,7 @@ async fn invalid_call_to_unknown_tool_retries_with_feedback_without_loading() {
     );
 
     let action = bridge
-        .handle_invalid_tool_call("mcp__nope__hallucinated", Some("toolu_1"))
+        .handle_invalid_tool_call("mcp__nope__hallucinated")
         .await;
 
     // Nothing exists to load; the model gets corrective feedback instead of
@@ -270,7 +259,7 @@ async fn a_retry_drops_the_calls_its_reply_announced() {
         "{\"source\":",
     );
     let action = bridge
-        .handle_invalid_tool_call("mcp__github__pull_request_read", Some("toolu_read"))
+        .handle_invalid_tool_call("mcp__github__pull_request_read")
         .await;
     assert!(
         matches!(action, Some(InvalidToolCallAction::Retry { .. })),
@@ -296,7 +285,7 @@ async fn a_retry_drops_the_calls_its_reply_announced() {
     bridge.handle_tool_call_delta("toolu_run2", "internal-run2", Some("ExecuteCode"), "{}");
     bridge.handle_tool_call("ExecuteCode", Some("toolu_run2"), "internal-run2", "{}");
     bridge
-        .handle_invalid_tool_call("mcp__github__pull_request_read", Some("toolu_read2"))
+        .handle_invalid_tool_call("mcp__github__pull_request_read")
         .await;
     let parts = drain(&mut rx);
     assert!(
