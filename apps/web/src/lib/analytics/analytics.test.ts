@@ -217,19 +217,24 @@ describe('PostHog flag environment', () => {
 
 describe('PostHog session replay', () => {
   it.each([
-    ['ios', true],
-    ['android', true],
-    ['desktop', false],
-    ['web', false],
-  ] as const)('on %s, disabled is %s', async (platform, disabled) => {
-    mocks.platform = platform;
-    vi.stubEnv('VITE_POSTHOG_API_KEY', 'test-key');
-    await import('./analytics');
+    ['ios', false, true],
+    ['android', false, true],
+    ['desktop', false, false],
+    ['web', false, false],
+    ['web', true, false],
+  ] as const)(
+    'on %s (touch %s), disabled is %s',
+    async (platform, touch, disabled) => {
+      mocks.platform = platform;
+      mocks.touch = touch;
+      vi.stubEnv('VITE_POSTHOG_API_KEY', 'test-key');
+      await import('./analytics');
 
-    expect(mocks.init.mock.calls[0][1].disable_session_recording).toBe(
-      disabled
-    );
-  });
+      expect(mocks.init.mock.calls[0][1].disable_session_recording).toBe(
+        disabled
+      );
+    }
+  );
 });
 
 describe('PostHog exception frames', () => {
