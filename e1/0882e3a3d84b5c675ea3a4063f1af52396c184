@@ -1,0 +1,19 @@
+apps/web/src/features/agents-view/views/NewChatPage.test.tsx
+  s_ec78ebbeaf507a::t_daee42abc9f3ff 63-66,493
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e10882e3a3d84b5c675ea3a4063f1af52396c184",
+  "prompts": {},
+  "sessions": {
+    "s_ec78ebbeaf507a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58ef3185-f8df-419f-bfdf-d1df8ef992ac",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
