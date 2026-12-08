@@ -2992,9 +2992,7 @@ navigation and page reload,
 that a single draft has no stack controls, that a batch's picker finds drafts,
 that chat remains usable, and that another account cannot submit. Sending an email or
 creating an event is a real action, including from a local app connected to dev.
-The backend-free browser regression for polling, announced revisions,
-presentation, and typing during a save is `bunx playwright test --config src/features/email-compose/browser-test/playwright.app.config.ts agent-review`
-(from `apps/web`).
+
 ## Agent reasoning effort
 
 Open the unified Agents card to change Thinking or Speed, or press its model
