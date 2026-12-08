@@ -374,7 +374,8 @@ pub trait DraftReplyStore: Send + Sync + 'static {
         settings: &DraftReplySettings,
     ) -> impl Future<Output = Result<(), Report>> + Send;
     /// The thread with its newest [`CONTEXT_MESSAGES`] messages, when it is
-    /// in one of the person's own inboxes: not shared with them, not delegated.
+    /// in one of the person's own inboxes (direct or attached via
+    /// `macro_user_links`), never shared with them.
     fn owned_thread(
         &self,
         user: &MacroUserIdStr<'_>,

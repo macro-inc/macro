@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                t.link_id,\n                l.email_address,\n                EXISTS (\n                    SELECT 1 FROM email_messages d\n                    WHERE d.thread_id = t.id\n                      AND d.is_draft\n                      AND NOT d.is_sent\n                      AND NOT COALESCE((d.mailbox_state->>'provider_missing')::boolean, false)\n                      AND NOT EXISTS (\n                          SELECT 1 FROM email_mailbox_drafts md\n                          WHERE md.message_id = d.id AND md.delete_requested\n                      )\n                ) AS \"has_unsent_draft!\"\n            FROM email_threads t\n            JOIN email_links l ON l.id = t.link_id\n            LEFT JOIN LATERAL (\n                SELECT 1 AS ok\n                FROM macro_user_links u\n                WHERE l.macro_id <> $2\n                  AND u.link_id = l.id\n                  AND u.primary_macro_id = $2\n                LIMIT 1\n            ) delegated ON true\n            WHERE t.id = $1\n              AND (l.macro_id = $2 OR delegated.ok IS NOT NULL)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "link_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "email_address",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 2,
+        "name": "has_unsent_draft!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "c2b8732cbb5e147526e32eafa228088efff3dc1608f13c90a23958d385391603"
+}

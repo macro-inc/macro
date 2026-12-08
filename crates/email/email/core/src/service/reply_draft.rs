@@ -58,10 +58,12 @@ where
             .inboxes_for_macro_id(owner.clone())
             .await
             .map_err(|error| internal(anyhow::Error::from(error)))?;
-        // The person's own inbox only: a delegated inbox is someone else's mail.
+        // One of the person's own inboxes (direct or attached via
+        // macro_user_links); `inboxes_for_macro_id` excludes shares and other
+        // people's inboxes.
         let link = inboxes
             .iter()
-            .find(|link| link.id == draft.link_id && link.macro_id == *owner)
+            .find(|link| link.id == draft.link_id)
             .ok_or_else(|| internal(EmailErr::InboxNotFound))?
             .clone();
 

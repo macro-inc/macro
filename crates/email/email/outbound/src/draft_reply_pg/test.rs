@@ -1,14 +1,26 @@
 use super::*;
 use crate::EmailPgRepo;
 use chrono::{DateTime, TimeDelta, Utc};
+use crm_core::service::NoOpCrmService;
 use email_core::draft_reply::{
-    AHEAD_DRAFTS_PER_DAY, MacroDraftInsert, MacroDraftOrigin, WRITE_CLAIM_SECONDS,
+    AHEAD_DRAFTS_PER_DAY, DraftReplyError, DraftReplyInput, DraftReplyOutcome, DraftReplyRollout,
+    DraftReplyService, MacroDraftInsert, MacroDraftOrigin, ReplyRequest, ReplyWriteError,
+    ReplyWriter, WRITE_CLAIM_SECONDS, WrittenReply,
 };
 use email_core::models::{ResolvedDraftInput, UpsertedContacts};
-use email_core::ports::EmailRepo;
+use email_core::ports::{EmailRepo, NoOpEnqueuer};
+use email_core::service::EmailServiceImpl;
+use email_core::shared_thread_replies::NoSharedThreadReplies;
+use entity_access_management_core::models::EntityAccessManagementError;
+use entity_access_management_core::ports::EntityAccessManagementService;
+use entity_kind::EntityType;
+use frecency_core::services::FrecencyQueryServiceImpl;
+use frecency_outbound::postgres::FrecencyPgStorage;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use macro_event_broker_core::NoopMacroEventBroker;
 use macro_user_id::cowlike::CowLike;
 use sqlx::{Pool, Postgres};
+use std::sync::{Arc, Mutex};
 
 const LINK: &str = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 const OWNER: &str = "macro|owner@example.com";
@@ -455,4 +467,450 @@ async fn an_ahead_draft_is_not_saved_beside_the_persons_draft_in_the_thread(pool
         .await
         .unwrap();
     assert!(matches!(click, MacroDraftInsert::Inserted(_)), "{click:?}");
+}
+
+#[derive(Clone)]
+struct RecordingWriter(Arc<Mutex<Vec<(String, ReplyRequest)>>>);
+
+impl RecordingWriter {
+    fn new() -> Self {
+        Self(Arc::new(Mutex::new(Vec::new())))
+    }
+}
+
+impl ReplyWriter for RecordingWriter {
+    async fn write(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        request: &ReplyRequest,
+    ) -> Result<WrittenReply, ReplyWriteError> {
+        self.0
+            .lock()
+            .unwrap()
+            .push((owner.as_ref().to_owned(), request.clone()));
+        Ok(WrittenReply {
+            text: if request.input.current_draft.is_some() {
+                "Shortened reply.".to_owned()
+            } else {
+                "Sounds good, see you then.".to_owned()
+            },
+            model: request
+                .model
+                .as_ref()
+                .map_or("google/gemini-4-hydrogen", DraftModelId::as_str)
+                .to_owned(),
+        })
+    }
+}
+
+#[derive(Clone)]
+struct UnusedProjectAccess;
+
+impl EntityAccessManagementService for UnusedProjectAccess {
+    async fn add_entity_to_project(
+        &self,
+        _: &Uuid,
+        _: EntityType,
+        _: &Uuid,
+    ) -> Result<(), EntityAccessManagementError> {
+        unreachable!()
+    }
+
+    async fn remove_entity_from_project(
+        &self,
+        _: &Uuid,
+        _: EntityType,
+        _: &Uuid,
+    ) -> Result<(), EntityAccessManagementError> {
+        unreachable!()
+    }
+
+    async fn move_project(
+        &self,
+        _: &Uuid,
+        _: Option<&Uuid>,
+        _: Option<&Uuid>,
+    ) -> Result<(), EntityAccessManagementError> {
+        unreachable!()
+    }
+}
+
+struct AlwaysEnabled;
+
+impl DraftReplyRollout for AlwaysEnabled {
+    async fn enabled(&self, _: &MacroUserIdStr<'_>) -> bool {
+        true
+    }
+}
+
+async fn insert_user(pool: &Pool<Postgres>, macro_user_uuid: &str, macro_id: &str, email: &str) {
+    let uid = id(macro_user_uuid);
+    let stripe_id = format!("draft-reply-test-{macro_user_uuid}");
+    sqlx::query!(
+        "INSERT INTO macro_user (id, username, email, stripe_customer_id)
+         VALUES ($1, $2, $3, $4)",
+        uid,
+        email,
+        email,
+        stripe_id,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $2, $3)"#,
+        macro_id,
+        email,
+        uid,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+fn email_service(
+    pool: Pool<Postgres>,
+) -> Arc<
+    EmailServiceImpl<
+        EmailPgRepo,
+        FrecencyQueryServiceImpl<FrecencyPgStorage>,
+        NoOpEnqueuer,
+        NoOpCrmService,
+        UnusedProjectAccess,
+    >,
+> {
+    Arc::new(EmailServiceImpl::from(
+        email_core::service::EmailServiceParts {
+            sender_provider: Arc::new(email_core::senders::UnavailableEmailSenderProvider),
+            shared_thread_replies: Arc::new(NoSharedThreadReplies),
+            email_repo: EmailPgRepo::new(
+                pool.clone(),
+                Arc::new(entity_access_outbound::PgAccessRepository::new(
+                    pool.clone(),
+                )),
+            ),
+            frecency_service: FrecencyQueryServiceImpl::new(FrecencyPgStorage::new(pool)),
+            enqueuer: NoOpEnqueuer,
+            crm_service: NoOpCrmService,
+            entity_access_management_service: UnusedProjectAccess,
+            macro_event_broker: NoopMacroEventBroker,
+            sent_undo_delay_secs: 5,
+        },
+    ))
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("email_draft"))
+)]
+async fn click_and_rewrite_succeed_on_an_additional_inbox_and_refuse_others(pool: Pool<Postgres>) {
+    own_fixture_inbox(&pool).await;
+    create_owner(&pool).await;
+
+    let primary = "macro|primary@example.com";
+    let other_primary = "macro|other-primary@example.com";
+    let stranger = "macro|stranger@example.com";
+    insert_user(
+        &pool,
+        "00000000-0000-4000-8000-000000006885",
+        primary,
+        "primary@example.com",
+    )
+    .await;
+    insert_user(
+        &pool,
+        "00000000-0000-4000-8000-000000006886",
+        other_primary,
+        "other-primary@example.com",
+    )
+    .await;
+    insert_user(
+        &pool,
+        "00000000-0000-4000-8000-000000006887",
+        stranger,
+        "stranger@example.com",
+    )
+    .await;
+
+    // Attach the fixture Gmail inbox (OWNER) to PRIMARY as an additional inbox.
+    sqlx::query!(
+        "INSERT INTO macro_user_links (primary_macro_id, child_macro_id, link_id)
+         VALUES ($1, $2, $3)",
+        primary,
+        OWNER,
+        id(LINK),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Create a second additional inbox (Outlook) attached to PRIMARY, to verify
+    // mailbox draft snapshots and FOR SHARE authorization on an additional inbox.
+    let outlook_link = id("77777777-7777-4000-8000-000000000001");
+    let outlook_thread = id("77777777-7777-4000-8000-000000000002");
+    let outlook_msg = id("77777777-7777-4000-8000-000000000003");
+    let outlook_contact = id("77777777-7777-4000-8000-000000000004");
+    sqlx::query!(
+        "INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider, is_sync_active, created_at, updated_at)
+         VALUES ($1, $2, 'fa-outlook-extra', 'extra-outlook@example.com', 'OUTLOOK', true, NOW(), NOW())",
+        outlook_link,
+        OWNER,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO macro_user_links (primary_macro_id, child_macro_id, link_id)
+         VALUES ($1, $2, $3)",
+        primary,
+        OWNER,
+        outlook_link,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO email_contacts (id, link_id, email_address, name, created_at, updated_at)
+         VALUES ($1, $2, 'sender@example.com', 'Sender', NOW(), NOW())",
+        outlook_contact,
+        outlook_link,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO email_threads (id, provider_id, link_id, inbox_visible, is_read, created_at, updated_at)
+         VALUES ($1, 'provider-outlook-thread', $2, true, false, NOW(), NOW())",
+        outlook_thread,
+        outlook_link,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO email_messages (id, provider_id, thread_id, provider_thread_id, link_id, from_contact_id, subject, snippet, body_text, is_read, is_sent, is_draft, has_attachments, internal_date_ts, created_at, updated_at)
+         VALUES ($1, 'provider-outlook-msg', $2, 'provider-outlook-thread', $3, $4, 'Outlook invite', 'Can you join?', 'Can you join tomorrow?', false, false, false, false, NOW(), NOW(), NOW())",
+        outlook_msg,
+        outlook_thread,
+        outlook_link,
+        outlook_contact,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Create a third additional inbox attached to OTHER_PRIMARY (not PRIMARY),
+    // and share its thread with PRIMARY to ensure shares stay refused.
+    let other_link = id("88888888-8888-4000-8000-000000000001");
+    let other_thread = id("88888888-8888-4000-8000-000000000002");
+    sqlx::query!(
+        "INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider, is_sync_active, created_at, updated_at)
+         VALUES ($1, $2, 'fa-other-extra', 'other-extra@example.com', 'GMAIL', true, NOW(), NOW())",
+        other_link,
+        OWNER,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO macro_user_links (primary_macro_id, child_macro_id, link_id)
+         VALUES ($1, $2, $3)",
+        other_primary,
+        OWNER,
+        other_link,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO email_threads (id, provider_id, link_id, inbox_visible, is_read, created_at, updated_at)
+         VALUES ($1, 'provider-other-thread', $2, true, false, NOW(), NOW())",
+        other_thread,
+        other_link,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Share THREAD with STRANGER at edit access, and share other_thread with PRIMARY.
+    sqlx::query!(
+        "INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level)
+         VALUES ($1, 'email_thread', $2, 'user', 'edit'),
+                ($3, 'email_thread', $4, 'user', 'edit')",
+        id(THREAD),
+        stranger,
+        other_thread,
+        primary,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let store = DraftReplyPg::new(pool.clone());
+    let writer = RecordingWriter::new();
+    let saver = email_service(pool.clone());
+    let service = DraftReplyService::new(store.clone(), writer.clone(), saver, AlwaysEnabled);
+
+    // PRIMARY configures a custom click model; OWNER stays on the default.
+    let chosen_model = DraftModelId::try_from("anthropic/claude-sonnet-5-5".to_owned()).unwrap();
+    store
+        .save_settings(
+            &user(primary),
+            &DraftReplySettings {
+                click_model: Some(chosen_model.clone()),
+                ahead_enabled: false,
+                ahead_model: None,
+            },
+        )
+        .await
+        .unwrap();
+
+    // 1. Click on Gmail additional inbox succeeds: uses PRIMARY's settings/identity
+    // and saves the draft into the additional inbox's thread.
+    let clicked = service
+        .draft(
+            user(primary),
+            id(THREAD),
+            DraftReplyTrigger::Click,
+            Utc::now(),
+            DraftReplyInput {
+                instruction: Some("respond hey".to_owned()),
+                current_draft: None,
+            },
+        )
+        .await
+        .unwrap();
+    let DraftReplyOutcome::Created(saved) = clicked else {
+        panic!("expected Created, got {clicked:?}");
+    };
+    assert_eq!(saved.thread_id, id(THREAD));
+
+    let saved_row = sqlx::query!(
+        "SELECT m.link_id, m.thread_id, m.replying_to_id, m.is_draft, m.is_sent, c.email_address AS from_email
+         FROM email_messages m
+         JOIN email_contacts c ON c.id = m.from_contact_id
+         WHERE m.id = $1",
+        saved.draft_id,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(saved_row.link_id, id(LINK));
+    assert_eq!(saved_row.thread_id, id(THREAD));
+    assert_eq!(saved_row.replying_to_id, Some(id(RECEIVED)));
+    assert!(saved_row.is_draft);
+    assert!(!saved_row.is_sent);
+    assert_eq!(saved_row.from_email, OWNER_EMAIL);
+
+    let origins = store.origins(&user(primary), id(THREAD)).await.unwrap();
+    assert_eq!(
+        origins,
+        [DraftReplyOrigin {
+            draft_id: saved.draft_id,
+            trigger: DraftReplyTrigger::Click,
+        }]
+    );
+
+    let write_row = sqlx::query!(
+        "SELECT user_id, finished_at FROM email_draft_reply_writes WHERE replying_to_id = $1",
+        id(RECEIVED),
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(write_row.user_id, primary);
+    assert!(write_row.finished_at.is_some());
+
+    // 2. Rewrite on Gmail additional inbox succeeds as PRIMARY with PRIMARY's model.
+    let rewritten = service
+        .draft(
+            user(primary),
+            id(THREAD),
+            DraftReplyTrigger::Click,
+            Utc::now(),
+            DraftReplyInput {
+                instruction: Some("make it shorter".to_owned()),
+                current_draft: Some("Sounds good, see you then.".to_owned()),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        rewritten,
+        DraftReplyOutcome::Rewritten("Shortened reply.".to_owned())
+    );
+
+    // 3. Click on Outlook additional inbox succeeds and snapshots the mailbox draft
+    // with PRIMARY as the authorized actor.
+    let outlook_clicked = service
+        .draft(
+            user(primary),
+            outlook_thread,
+            DraftReplyTrigger::Click,
+            Utc::now(),
+            DraftReplyInput::default(),
+        )
+        .await
+        .unwrap();
+    let DraftReplyOutcome::Created(outlook_saved) = outlook_clicked else {
+        panic!("expected Created on Outlook additional inbox, got {outlook_clicked:?}");
+    };
+    let mailbox_draft = sqlx::query!(
+        "SELECT link_id, actor_id FROM email_mailbox_drafts WHERE message_id = $1",
+        outlook_saved.draft_id,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(mailbox_draft.link_id, outlook_link);
+    assert_eq!(mailbox_draft.actor_id, primary);
+
+    // Verify the writer was always called as PRIMARY with PRIMARY's click_model.
+    {
+        let calls = writer.0.lock().unwrap();
+        assert_eq!(calls.len(), 3);
+        for (actor, request) in calls.iter() {
+            assert_eq!(actor, primary);
+            assert_eq!(request.model.as_ref(), Some(&chosen_model));
+        }
+    }
+
+    // 4. Someone else's inbox, a shared thread, and an additional inbox attached
+    // to a different primary are all refused with ThreadNotFound for click and rewrite.
+    let refused_cases = [
+        // Shared thread (STRANGER has edit access on THREAD)
+        (stranger, id(THREAD)),
+        // Someone else's inbox (STRANGER has no access on THREAD_WITH_DRAFT)
+        (stranger, id(THREAD_WITH_DRAFT)),
+        // Additional inbox attached to PRIMARY, requested by OTHER_PRIMARY
+        (other_primary, id(THREAD)),
+        // Additional inbox attached to OTHER_PRIMARY (even though shared with PRIMARY)
+        (primary, other_thread),
+    ];
+    let calls_before = writer.0.lock().unwrap().len();
+    for (caller, thread_id) in refused_cases {
+        for input in [
+            DraftReplyInput::default(),
+            DraftReplyInput {
+                instruction: Some("shorter".to_owned()),
+                current_draft: Some("existing draft".to_owned()),
+            },
+        ] {
+            let err = service
+                .draft(
+                    user(caller),
+                    thread_id,
+                    DraftReplyTrigger::Click,
+                    Utc::now(),
+                    input,
+                )
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(err, DraftReplyError::ThreadNotFound),
+                "expected ThreadNotFound for {caller} on {thread_id}, got {err:?}"
+            );
+        }
+    }
+    assert_eq!(writer.0.lock().unwrap().len(), calls_before);
 }
