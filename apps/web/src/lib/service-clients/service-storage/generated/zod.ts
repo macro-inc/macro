@@ -8321,6 +8321,12 @@ export const createCrmCompanyResponse = zod
       .describe(
         'All domains associated with this company, ordered by creation\ntime ascending (primary first).'
       ),
+    emailBlocked: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether a team domain exclusion or legacy company veto blocks its mail.'
+      ),
     emailSync: zod
       .boolean()
       .describe('Whether email sync is enabled for this company.'),
@@ -8498,6 +8504,12 @@ export const getCompanyByDomainResponse = zod
               )
               .describe(
                 'All domains associated with this company, ordered by creation\ntime ascending (primary first).'
+              ),
+            emailBlocked: zod
+              .boolean()
+              .optional()
+              .describe(
+                'Whether a team domain exclusion or legacy company veto blocks its mail.'
               ),
             emailSync: zod
               .boolean()
@@ -8825,6 +8837,12 @@ export const getCompanyResponse = zod
       )
       .describe(
         'All domains associated with this company, ordered by creation\ntime ascending (primary first).'
+      ),
+    emailBlocked: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether a team domain exclusion or legacy company veto blocks its mail.'
       ),
     emailSync: zod
       .boolean()
@@ -9353,6 +9371,12 @@ export const addCrmCompanyDomainResponse = zod
       .describe(
         'All domains associated with this company, ordered by creation\ntime ascending (primary first).'
       ),
+    emailBlocked: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether a team domain exclusion or legacy company veto blocks its mail.'
+      ),
     emailSync: zod
       .boolean()
       .describe('Whether email sync is enabled for this company.'),
@@ -9526,6 +9550,12 @@ export const removeCrmCompanyDomainResponse = zod
       )
       .describe(
         'All domains associated with this company, ordered by creation\ntime ascending (primary first).'
+      ),
+    emailBlocked: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether a team domain exclusion or legacy company veto blocks its mail.'
       ),
     emailSync: zod
       .boolean()

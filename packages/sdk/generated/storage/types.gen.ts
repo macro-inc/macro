@@ -7368,6 +7368,10 @@ export type CrmCompanyResponse = {
      */
     domains: Array<CrmDomainResponse>;
     /**
+     * Whether a team domain exclusion or legacy company veto blocks its mail.
+     */
+    emailBlocked?: boolean;
+    /**
      * Whether email sync is enabled for this company.
      */
     emailSync: boolean;

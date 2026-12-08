@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO crm_blocked_domains (team_id, domain)\n                   SELECT $1, lower(d.domain)\n                   FROM (SELECT id, team_id, hidden FROM crm_companies\n                         WHERE id = $2 OFFSET 0) c\n                   JOIN crm_domains d ON d.company_id = c.id\n                   WHERE c.team_id = $1 AND NOT c.hidden\n                   ON CONFLICT (team_id, domain) DO UPDATE SET archive_company_id = NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "be7be08843f78ef2fb857a793dbc408ae56bda0008faa04f93276b357f082da8"
+}

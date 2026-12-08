@@ -10,10 +10,11 @@ import {
 } from '@entity';
 import ClockIcon from '@icon/system/regular/clock.svg';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
-import { Tooltip } from '@ui';
+import { Button, Tooltip } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { createEffect, createSignal, onMount, Show } from 'solid-js';
 import { AddToPipeline } from '../add-to-pipeline';
+import { useCrmContext } from '../context/crm-context';
 import { CompanyDomainField } from './company-domain-field';
 import { CompanyVisibilityButton } from './company-visibility-button';
 import { CompanyHeadingActions } from './record-actions';
@@ -95,6 +96,7 @@ function LastInteracted(props: { at: DateValue }) {
  * team last heard from it. Rows sit an even 16px apart.
  */
 export function CompanyHeader(props: { company?: CrmCompanyEntity }) {
+  const context = useCrmContext();
   return (
     <div class="flex flex-col gap-4">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -164,6 +166,18 @@ export function CompanyHeader(props: { company?: CrmCompanyEntity }) {
             />
           </div>
         )}
+      </Show>
+      <Show
+        when={props.company?.emailBlocked || props.company?.emailSync === false}
+      >
+        <Button
+          variant="link"
+          size="sm"
+          class="self-start"
+          onClick={() => context.openBlockedDomains()}
+        >
+          {t('crmRecord.emailBlocked')}
+        </Button>
       </Show>
       <Show when={props.company?.description}>
         {(description) => <Description text={description()} />}

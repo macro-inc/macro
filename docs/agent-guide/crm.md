@@ -431,7 +431,9 @@ Each domain row has **Remove** (on hover or focus on desktop, always on touch).
 Removing deletes no contact or mail; new mail
 from the domain is then filed as before it was added. The domain the company is
 named after can't be removed until the company is renamed, and only a team
-admin can remove a domain from a company whose email sync is off. The SDK
+admin can remove a domain from a company whose email sync is off. Removing a
+company domain leaves its **Blocked domains** entry in place until an admin
+removes that entry in CRM settings. The SDK
 (`company.addDomain`, `company.removeDomain`), `PUT`/`DELETE
 /crm/companies/{id}/domains` and the `AddCompanyDomain` and
 `RemoveCompanyDomain` agent tools do the same.
@@ -972,7 +974,7 @@ the default stages and Email sync.
 
 Company and person overview headers show **Team**, using the sharing dialog’s
 visibility badge. It describes record access, not email contribution; archived
-records also retain their separate **Archived** status.
+records also retain their separate **Archived** status. A company’s **Email blocked** action opens CRM settings when a team domain block or legacy veto applies. A person whose company has the legacy sync veto shows **Email blocked**; a personal-address veto never blocks other senders on the same provider.
 
 CRM access does not require contributing email. The banner **Your emails aren’t
 contributing to CRM** opens **Review and opt in**. The dialog's **Your email
