@@ -13669,6 +13669,44 @@ export const createCrmPipelineWithFieldsResponse = zod
           "Its fields in column order; a tracked pipeline's first names its record."
         ),
       version: zod.number().describe("Its table's version when read."),
+      views: zod
+        .array(
+          zod
+            .object({
+              id: zod
+                .uuid()
+                .describe("Pass as viewId when changing this view's sort."),
+              name: zod.string().describe('Its name.'),
+              sort: zod
+                .array(
+                  zod
+                    .object({
+                      direction: zod
+                        .enum(['ascending', 'descending'])
+                        .describe(
+                          'A sort direction. Empty cells sort last either way.'
+                        ),
+                      field: zod
+                        .string()
+                        .describe(
+                          "An existing field name from the pipeline's fields, ignoring case."
+                        ),
+                    })
+                    .describe(
+                      "One field in a saved view's sort, first key first."
+                    )
+                )
+                .describe(
+                  "Its current sort keys, first key first; empty uses the table's order."
+                ),
+            })
+            .describe(
+              "A named view the pipeline's editors can sort for everyone using it."
+            )
+        )
+        .describe(
+          'Named views and their current sort; All records is browser-local.'
+        ),
     })
   )
   .describe('A pipeline with its fields.');
@@ -13812,6 +13850,44 @@ export const listCrmPipelineDetailsResponseItem = zod
           "Its fields in column order; a tracked pipeline's first names its record."
         ),
       version: zod.number().describe("Its table's version when read."),
+      views: zod
+        .array(
+          zod
+            .object({
+              id: zod
+                .uuid()
+                .describe("Pass as viewId when changing this view's sort."),
+              name: zod.string().describe('Its name.'),
+              sort: zod
+                .array(
+                  zod
+                    .object({
+                      direction: zod
+                        .enum(['ascending', 'descending'])
+                        .describe(
+                          'A sort direction. Empty cells sort last either way.'
+                        ),
+                      field: zod
+                        .string()
+                        .describe(
+                          "An existing field name from the pipeline's fields, ignoring case."
+                        ),
+                    })
+                    .describe(
+                      "One field in a saved view's sort, first key first."
+                    )
+                )
+                .describe(
+                  "Its current sort keys, first key first; empty uses the table's order."
+                ),
+            })
+            .describe(
+              "A named view the pipeline's editors can sort for everyone using it."
+            )
+        )
+        .describe(
+          'Named views and their current sort; All records is browser-local.'
+        ),
     })
   )
   .describe('A pipeline with its fields.');
@@ -14457,9 +14533,48 @@ export const editCrmPipelineBody = zod
           ),
       ])
       .optional(),
+    viewSort: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            sort: zod
+              .array(
+                zod
+                  .object({
+                    direction: zod
+                      .enum(['ascending', 'descending'])
+                      .describe(
+                        'A sort direction. Empty cells sort last either way.'
+                      ),
+                    field: zod
+                      .string()
+                      .describe(
+                        "An existing field name from the pipeline's fields, ignoring case."
+                      ),
+                  })
+                  .describe(
+                    "One field in a saved view's sort, first key first."
+                  )
+              )
+              .describe(
+                'The complete sort, first key first. An empty list clears it.'
+              ),
+            viewId: zod
+              .uuid()
+              .nullish()
+              .describe(
+                "A saved view id from the pipeline's views. Null means All records,\nwhich is browser-local and is refused with instructions to choose a named view."
+              ),
+          })
+          .describe(
+            "Replace a saved view's sort; filters and layout stay as they are."
+          ),
+      ])
+      .optional(),
   })
   .describe(
-    "Changes to a pipeline's name, sharing, fields and options, applied\ntogether."
+    "Changes to a pipeline's name, sharing, fields, options and saved-view sort, applied\ntogether."
   );
 
 export const editCrmPipelineResponse = zod
@@ -14596,6 +14711,44 @@ export const editCrmPipelineResponse = zod
           "Its fields in column order; a tracked pipeline's first names its record."
         ),
       version: zod.number().describe("Its table's version when read."),
+      views: zod
+        .array(
+          zod
+            .object({
+              id: zod
+                .uuid()
+                .describe("Pass as viewId when changing this view's sort."),
+              name: zod.string().describe('Its name.'),
+              sort: zod
+                .array(
+                  zod
+                    .object({
+                      direction: zod
+                        .enum(['ascending', 'descending'])
+                        .describe(
+                          'A sort direction. Empty cells sort last either way.'
+                        ),
+                      field: zod
+                        .string()
+                        .describe(
+                          "An existing field name from the pipeline's fields, ignoring case."
+                        ),
+                    })
+                    .describe(
+                      "One field in a saved view's sort, first key first."
+                    )
+                )
+                .describe(
+                  "Its current sort keys, first key first; empty uses the table's order."
+                ),
+            })
+            .describe(
+              "A named view the pipeline's editors can sort for everyone using it."
+            )
+        )
+        .describe(
+          'Named views and their current sort; All records is browser-local.'
+        ),
     })
   )
   .describe('A pipeline with its fields.');
@@ -15506,6 +15659,44 @@ export const findCrmPipelineEntriesResponse = zod
               "Its fields in column order; a tracked pipeline's first names its record."
             ),
           version: zod.number().describe("Its table's version when read."),
+          views: zod
+            .array(
+              zod
+                .object({
+                  id: zod
+                    .uuid()
+                    .describe("Pass as viewId when changing this view's sort."),
+                  name: zod.string().describe('Its name.'),
+                  sort: zod
+                    .array(
+                      zod
+                        .object({
+                          direction: zod
+                            .enum(['ascending', 'descending'])
+                            .describe(
+                              'A sort direction. Empty cells sort last either way.'
+                            ),
+                          field: zod
+                            .string()
+                            .describe(
+                              "An existing field name from the pipeline's fields, ignoring case."
+                            ),
+                        })
+                        .describe(
+                          "One field in a saved view's sort, first key first."
+                        )
+                    )
+                    .describe(
+                      "Its current sort keys, first key first; empty uses the table's order."
+                    ),
+                })
+                .describe(
+                  "A named view the pipeline's editors can sort for everyone using it."
+                )
+            )
+            .describe(
+              'Named views and their current sort; All records is browser-local.'
+            ),
         })
       )
       .describe('A pipeline with its fields.'),
@@ -53719,6 +53910,22 @@ export const getGithubPullRequestChangesPatchResponse = zod
   .describe(
     'Response body for `GET \/github_pull_requests\/{id}\/changes\/patch`.\n\nClients deserialize this, so both derives are used.'
   );
+
+/**
+ * @summary Get an attachment image of the pull request behind a foreign entity record the caller can
+view.
+ */
+export const getGithubPullRequestImageParams = zod.object({
+  id: zod
+    .uuid()
+    .describe("The caller's foreign entity record for the pull request"),
+});
+
+export const getGithubPullRequestImageQueryParams = zod.object({
+  url: zod
+    .string()
+    .describe("The attachment URL as the pull request's Markdown writes it"),
+});
 
 /**
  * Unauthenticated by design: the daemon has no credential yet - obtaining one
