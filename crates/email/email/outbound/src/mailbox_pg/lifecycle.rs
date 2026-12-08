@@ -15,8 +15,9 @@ const REMOVAL_SCAN_LIMIT: i64 = 1_000;
 /// The `kind` of every [`InboxLifecycleEffect`] this binary can run. A newer
 /// binary can queue kinds this one does not know: it never leases them, and a
 /// mailbox delete waits until they are gone.
-const UNDERSTOOD_EFFECT_KINDS: [&str; 7] = [
+const UNDERSTOOD_EFFECT_KINDS: [&str; 8] = [
     "gmail_history",
+    "gmail_history_batch",
     "cleanup_microsoft_watches",
     "revoke_microsoft_grant",
     "disconnect_imap",
@@ -187,7 +188,7 @@ impl InboxLifecycleRepository for PgMailboxSync {
                     .await?;
                 }
                 // Frozen Gmail work cannot publish stale changes after disconnect.
-                sqlx::query!("DELETE FROM email_mailbox_lifecycle_outbox WHERE link_id=$1 AND payload->>'kind' IN ('gmail_history','gmail_backfill')",link)
+                sqlx::query!("DELETE FROM email_mailbox_lifecycle_outbox WHERE link_id=$1 AND payload->>'kind' IN ('gmail_history','gmail_history_batch','gmail_backfill')",link)
                     .execute(&mut *tx).await.map_err(failed)?;
                 sqlx::query!(
                     "DELETE FROM email_mailbox_custodians WHERE link_id = $1",

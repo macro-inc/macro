@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE connector_grants\n            SET refresh_token_ciphertext = $3,\n                kms_key_id = $4,\n                encryption_version = $5,\n                updated_at = NOW()\n            WHERE grant_id = $1 AND user_id = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Bytea",
+        "Text",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0e9cf0711ae9ce6d3505662c9e17bb84165a17d0b77013f69057b42fcb2a8de0"
+}

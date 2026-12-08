@@ -77,7 +77,15 @@ Restore uses
 the strict form, so contention or validation failure cannot commit half a restore.
 
 Property reads hide a company value only when the ledger proves its current value
-was copied; stage labels must still match the copy, including legacy mappings.
+was copied. Stage resolution follows the copy: the company's direct team Stage
+wins, then its legacy mapping, then a case-insensitive match among the team's
+options; only a team without customized stages uses the system label directly.
+When a direct Stage supersedes the system value, that direct value must also
+match its ledger snapshot. The resolved label must still match the recorded
+label (ignoring case/outer whitespace): a rename is not proved by an unchanged
+option id. A null recorded label never proves Stage was copied, even when the
+same ledger records copied Owner or Revenue. These read checks do not relax
+cleanup's stricter deletion proof below.
 Other entity types are never hidden by company retirement. Company definition
 listings use the ids recorded in `crm_retired_company_deal_definitions`, not a
 property's display name. A same-name custom field absent from that record stays

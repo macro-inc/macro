@@ -36,6 +36,7 @@ import { CombinedError } from '@urql/core';
 import { type Accessor, batch, createMemo } from 'solid-js';
 import { propertiesServiceClient } from '../../service-clients/service-properties/client';
 import type { EntityType } from '../../service-clients/service-properties/generated/schemas/entityType';
+import type { PropertyOwner } from '../../service-clients/service-properties/generated/schemas/propertyOwner';
 import type { PropertyTargetEntityType } from '../../service-clients/service-properties/generated/schemas/propertyTargetEntityType';
 import { queryClient } from '../client';
 import { bumpSoupEntityTouchedAt } from '../soup/cache';
@@ -163,10 +164,14 @@ export function useEntityPropertiesQuery(
     () => queryClient
   );
 
-  // GraphQL properties carry a select's option IDs only, and REST ones carry
-  // its options. Custom selects take theirs from every definition the viewer
-  // can see, the list the app's item actions keep loaded, held back until its
-  // first answer so no ID shows meanwhile.
+  // GraphQL properties carry a select's option IDs without its options or
+  // definition owner, whereas REST carries both. Take options and owners from
+  // every definition the viewer can see (the list item actions keep loaded),
+  // held back until its first answer so neither option IDs nor wrong ownership
+  // show meanwhile. If the catalog read fails with nothing cached, non-system
+  // properties keep GraphQL's placeholder `{ scope: 'system' }` owner so
+  // ownership stays unresolved (and company Deal Stage stays read-only) until
+  // the catalog confirms team or user ownership.
   const needsOptions = createMemo(() =>
     (graphqlQuery.result.data ?? []).some(needsDefinitionOptions)
   );
@@ -174,21 +179,24 @@ export function useEntityPropertiesQuery(
     () => ({ scope: 'all', includeOptions: true }),
     () => usesGraphql() && needsOptions()
   );
-  const optionsByDefinition = createMemo(() => {
+  const definitionsById = createMemo(() => {
     const options = new Map<string, PropertyOption[]>();
-    if (definitionsQuery.isPending) return options;
+    const owners = new Map<string, PropertyOwner>();
+    if (definitionsQuery.isPending) return { options, owners };
     for (const item of definitionsQuery.data ?? []) {
       if ('definition' in item) {
         options.set(item.definition.id, item.property_options);
+        if (item.definition.owner) {
+          owners.set(item.definition.id, item.definition.owner);
+        }
       }
     }
-    return options;
+    return { options, owners };
   });
   const graphqlProperties = createMemo(() => {
     const properties = graphqlQuery.result.data;
-    return (
-      properties && withDefinitionOptions(properties, optionsByDefinition())
-    );
+    const { options, owners } = definitionsById();
+    return properties && withDefinitionOptions(properties, options, owners);
   });
   const awaitsOptions = () => needsOptions() && definitionsQuery.isLoading;
 

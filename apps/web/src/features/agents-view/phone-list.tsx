@@ -86,7 +86,7 @@ export function PhoneAgentsList(props: {
   onFocusComposer: () => void;
   scrollTop?: number;
   onScrollTopChange?: (top: number) => void;
-  /** The team's agent teammates, above the conversations. */
+  /** The viewer's owned agent teammates, above the conversations. */
   teammates?: JSX.Element;
 }) {
   const teammates = children(() => props.teammates);

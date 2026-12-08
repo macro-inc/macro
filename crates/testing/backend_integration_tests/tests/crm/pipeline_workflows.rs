@@ -1138,6 +1138,9 @@ async fn updating_writable_fields_succeeds_when_activity_lookup_fails(pool: PgPo
 #[path = "pipeline_workflows/http.rs"]
 mod http;
 
+#[path = "pipeline_workflows/sort_race.rs"]
+mod sort_race;
+
 #[path = "pipeline_workflows/member_access.rs"]
 mod member_access;
 

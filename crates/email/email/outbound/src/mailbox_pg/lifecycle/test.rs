@@ -893,13 +893,23 @@ async fn effect_claims_take_due_mailbox_effects_before_gmail_history_and_skip_ba
             provider_id: "history-due".into(),
         },
     };
+    let batch = InboxLifecycleEffect::GmailHistoryBatch {
+        work: vec![email_core::mailbox::gmail_history::HistoryWork::Upsert {
+            provider_id: "batch-due".into(),
+        }],
+    };
     let later = InboxLifecycleEffect::AccessRemoved {
         viewer: "later".into(),
     };
     let due = InboxLifecycleEffect::AccessRemoved {
         viewer: "due".into(),
     };
-    for (effect, delay) in [(later, 3600.0), (history, -120.0), (due, -60.0)] {
+    for (effect, delay) in [
+        (later, 3600.0),
+        (history, -120.0),
+        (batch, -90.0),
+        (due, -60.0),
+    ] {
         sqlx::query!("INSERT INTO email_mailbox_lifecycle_outbox(id,link_id,payload,available_at) VALUES($1,$2,$3,now() + make_interval(secs => $4))",Uuid::now_v7(),link,serde_json::to_value(effect).unwrap(),delay).execute(&db).await.unwrap();
     }
     let mut claimed = Vec::new();
@@ -907,10 +917,11 @@ async fn effect_claims_take_due_mailbox_effects_before_gmail_history_and_skip_ba
         claimed.push(match lease.effect {
             InboxLifecycleEffect::AccessRemoved { viewer } => viewer,
             InboxLifecycleEffect::GmailHistory { .. } => "history".into(),
+            InboxLifecycleEffect::GmailHistoryBatch { .. } => "history_batch".into(),
             other => panic!("unexpected effect {other:?}"),
         });
     }
-    assert_eq!(claimed, ["due", "history"]);
+    assert_eq!(claimed, ["due", "history", "history_batch"]);
 }
 
 #[test]
@@ -920,6 +931,11 @@ fn every_effect_kind_is_understood() {
             work: email_core::mailbox::gmail_history::HistoryWork::Delete {
                 provider_id: "message".into(),
             },
+        },
+        InboxLifecycleEffect::GmailHistoryBatch {
+            work: vec![email_core::mailbox::gmail_history::HistoryWork::Delete {
+                provider_id: "message".into(),
+            }],
         },
         InboxLifecycleEffect::CleanupMicrosoftWatches {
             grant_generation: 1,
@@ -951,6 +967,7 @@ fn every_effect_kind_is_understood() {
     fn named(effect: &InboxLifecycleEffect) -> &'static str {
         match effect {
             InboxLifecycleEffect::GmailHistory { .. } => "gmail_history",
+            InboxLifecycleEffect::GmailHistoryBatch { .. } => "gmail_history_batch",
             InboxLifecycleEffect::CleanupMicrosoftWatches { .. } => "cleanup_microsoft_watches",
             InboxLifecycleEffect::RevokeMicrosoftGrant { .. } => "revoke_microsoft_grant",
             InboxLifecycleEffect::DisconnectImap { .. } => "disconnect_imap",
@@ -1263,6 +1280,14 @@ async fn disconnect_imap_blocks_mailbox_delete_while_non_blocking_effects_do_not
             true,
         ),
         (
+            InboxLifecycleEffect::GmailHistoryBatch {
+                work: vec![email_core::mailbox::gmail_history::HistoryWork::Delete {
+                    provider_id: "history-batch".into(),
+                }],
+            },
+            true,
+        ),
+        (
             InboxLifecycleEffect::GmailBackfill {
                 job_id: Uuid::now_v7(),
             },
@@ -1408,13 +1433,17 @@ async fn effect_claim_and_delete_readiness_stay_index_backed_under_a_gmail_histo
     .await
     .unwrap();
 
-    // Bulk insert 5,000 gmail_history rows without ANALYZE (stale statistics first).
+    // Bulk insert 5,000 mixed gmail_history_batch and legacy gmail_history rows
+    // without ANALYZE (stale statistics first).
     let ids: Vec<Uuid> = (0..5000).map(|_| Uuid::now_v7()).collect();
     sqlx::query!(
         r#"
         INSERT INTO email_mailbox_lifecycle_outbox (id, link_id, payload, available_at)
         SELECT id, $1,
-            jsonb_build_object('kind', 'gmail_history', 'work', jsonb_build_object('operation', 'delete', 'provider_id', 'm-' || ord)),
+            CASE WHEN ord % 10 = 0
+                THEN jsonb_build_object('kind', 'gmail_history', 'work', jsonb_build_object('operation', 'delete', 'provider_id', 'm-' || ord))
+                ELSE jsonb_build_object('kind', 'gmail_history_batch', 'work', jsonb_build_array(jsonb_build_object('operation', 'delete', 'provider_id', 'b-' || ord)))
+            END,
             now() - interval '1 minute' + make_interval(secs => ord * 0.001)
         FROM unnest($2::uuid[]) WITH ORDINALITY AS t(id, ord)
         "#,
@@ -1479,8 +1508,8 @@ async fn effect_claim_and_delete_readiness_stay_index_backed_under_a_gmail_histo
                 "claim_effect fell back to unfiltered link_id index (fresh={fresh}, mode={mode}): {claim_plan}"
             );
             assert!(
-                uses_index(claim_root, "email_mailbox_lifecycle_outbox_claim"),
-                "claim_effect did not use claim index (fresh={fresh}, mode={mode}): {claim_plan}"
+                uses_index(claim_root, "email_mailbox_lifecycle_outbox_claim_v2"),
+                "claim_effect did not use v2 claim index (fresh={fresh}, mode={mode}): {claim_plan}"
             );
             let claim_touched = outbox_rows_touched(claim_root);
             assert!(
@@ -1506,9 +1535,9 @@ async fn effect_claim_and_delete_readiness_stay_index_backed_under_a_gmail_histo
             assert!(
                 uses_index(
                     ready_root,
-                    "email_mailbox_lifecycle_outbox_prerequisite_links"
-                ) || uses_index(ready_root, "email_mailbox_lifecycle_outbox_claim"),
-                "ready_for_delete did not use a history-excluding index (fresh={fresh}, mode={mode}): {ready_plan}"
+                    "email_mailbox_lifecycle_outbox_prerequisite_links_v2"
+                ) || uses_index(ready_root, "email_mailbox_lifecycle_outbox_claim_v2"),
+                "ready_for_delete did not use a v2 history-excluding index (fresh={fresh}, mode={mode}): {ready_plan}"
             );
             let ready_touched = outbox_rows_touched(ready_root);
             assert!(
@@ -1676,6 +1705,150 @@ async fn effect_claim_sets_bounded_timeouts_and_keeps_lease_on_decode_error(db: 
     .unwrap();
     assert_eq!((leased.lease_id, leased.attempts), (Some(bad_lease_id), 1));
     assert!(leased.lease_until.is_some());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn gmail_history_batch_is_skipped_by_older_builds_claimed_by_new_and_cleared_on_disconnect(
+    db: PgPool,
+) {
+    use email_core::mailbox::gmail_history::HistoryWork;
+
+    let (repo, link) =
+        super::super::test::fixture_for_provider(&db, email_core::models::UserProvider::Gmail)
+            .await;
+
+    let batch_work = vec![
+        HistoryWork::Upsert {
+            provider_id: "batch-1".into(),
+        },
+        HistoryWork::Delete {
+            provider_id: "batch-2".into(),
+        },
+    ];
+    let batch_id = Uuid::now_v7();
+    let legacy_id = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO email_mailbox_lifecycle_outbox (id, link_id, payload, available_at) VALUES ($1, $2, $3, now() - interval '2 minutes')",
+        batch_id,
+        link,
+        serde_json::to_value(InboxLifecycleEffect::GmailHistoryBatch {
+            work: batch_work.clone(),
+        })
+        .unwrap()
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO email_mailbox_lifecycle_outbox (id, link_id, payload, available_at) VALUES ($1, $2, $3, now() - interval '1 minute')",
+        legacy_id,
+        link,
+        serde_json::to_value(InboxLifecycleEffect::GmailHistory {
+            work: HistoryWork::Labels {
+                provider_id: "legacy-1".into(),
+            },
+        })
+        .unwrap()
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    // An older build's UNDERSTOOD_EFFECT_KINDS omits gmail_history_batch: it claims
+    // the legacy row and leaves gmail_history_batch unleased instead of losing it.
+    let older_kinds: [&str; 7] = [
+        "gmail_history",
+        "cleanup_microsoft_watches",
+        "revoke_microsoft_grant",
+        "disconnect_imap",
+        "delete_mailbox",
+        "gmail_backfill",
+        "access_removed",
+    ];
+    let old_claim = sqlx::query_file!(
+        "src/mailbox_pg/lifecycle/claim_effect.sql",
+        Uuid::now_v7(),
+        &older_kinds as &[&str],
+    )
+    .fetch_optional(&db)
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(old_claim.id, legacy_id);
+    let old_second = sqlx::query_file!(
+        "src/mailbox_pg/lifecycle/claim_effect.sql",
+        Uuid::now_v7(),
+        &older_kinds as &[&str],
+    )
+    .fetch_optional(&db)
+    .await
+    .unwrap();
+    assert!(old_second.is_none());
+    let untouched = sqlx::query!(
+        "SELECT lease_id, attempts FROM email_mailbox_lifecycle_outbox WHERE id = $1",
+        batch_id
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!((untouched.lease_id, untouched.attempts), (None, 0));
+
+    // The new build claims and decodes the batch cleanly.
+    let lease = repo.claim_effect(Uuid::now_v7()).await.unwrap().unwrap();
+    assert_eq!(lease.id, batch_id);
+    assert!(
+        matches!(lease.effect, InboxLifecycleEffect::GmailHistoryBatch { ref work } if work == &batch_work)
+    );
+    repo.finish_effect(&lease, EffectOutcome::Done)
+        .await
+        .unwrap();
+
+    // Disconnect deletes both legacy gmail_history and batched gmail_history_batch rows.
+    for effect in [
+        InboxLifecycleEffect::GmailHistory {
+            work: HistoryWork::Delete {
+                provider_id: "frozen-legacy".into(),
+            },
+        },
+        InboxLifecycleEffect::GmailHistoryBatch {
+            work: vec![HistoryWork::Delete {
+                provider_id: "frozen-batch".into(),
+            }],
+        },
+    ] {
+        sqlx::query!(
+            "INSERT INTO email_mailbox_lifecycle_outbox (id, link_id, payload) VALUES ($1, $2, $3)",
+            Uuid::now_v7(),
+            link,
+            serde_json::to_value(effect).unwrap(),
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+    }
+
+    let snapshot = repo.snapshot(link).await.unwrap();
+    let owner_actor = InboxActor {
+        macro_id: macro_user_id::user_id::MacroUserIdStr::try_from(snapshot.owner.clone()).unwrap(),
+        credential_owner: snapshot.credential_owner.clone(),
+    };
+    repo.remove(
+        &owner_actor,
+        &snapshot,
+        &InboxRemoval::Disconnect,
+        DeletionReason::ManuallyDisabled,
+    )
+    .await
+    .unwrap();
+
+    let remaining_history = sqlx::query_scalar!(
+        "SELECT count(*) FROM email_mailbox_lifecycle_outbox WHERE link_id = $1 AND payload ->> 'kind' IN ('gmail_history', 'gmail_history_batch')",
+        link
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(remaining_history, Some(0));
 }
 
 mod recovery;
