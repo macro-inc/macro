@@ -105,7 +105,7 @@ const REVIEW_SCOPE_TABS: PillTabItem<ReviewsScope>[] = REVIEWS_SCOPES.map(
 /** The board's status filter: open pull requests on their way, and merged ones. */
 const BOARD_STATUSES = ['open', 'merged'];
 /** How long typing pauses before the list asks the server for the search. */
-const REVIEWS_SEARCH_DEBOUNCE_MS = 300;
+const REVIEWS_SEARCH_DEBOUNCE_MS = 150;
 
 /** The status toggle above the list, for touch layouts and a hidden sidebar. */
 function ReviewsHeaderStatusTabs(props: { children: JSX.Element }) {
