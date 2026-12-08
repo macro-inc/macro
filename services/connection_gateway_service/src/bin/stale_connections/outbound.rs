@@ -102,9 +102,10 @@ impl ResolvedTarget {
                     self.environment
                 );
 
-                // Keep operator credentials and region while dropping any
-                // service profile provider that could override the DynamoDB endpoint.
-                macro_aws_config::SdkConfig::builder()
+                // Keep operator credentials, region, and retry policy while
+                // dropping any service profile provider that could override the
+                // DynamoDB endpoint.
+                let mut builder = macro_aws_config::SdkConfig::builder()
                     .region(aws.region().cloned())
                     .behavior_version(
                         aws.behavior_version()
@@ -113,8 +114,9 @@ impl ResolvedTarget {
                     .credentials_provider(
                         aws.credentials_provider()
                             .ok_or_else(|| anyhow::anyhow!("missing AWS credentials provider"))?,
-                    )
-                    .build()
+                    );
+                builder.set_retry_config(aws.retry_config().cloned());
+                builder.build()
             }
         };
 
