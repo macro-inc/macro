@@ -1,6 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
-import type { ContactEmailChange } from '../core/contact';
+import { type ContactEmailChange, orderPrimaryFirst } from '../core/contact';
 import { ContactEmailRow } from './contact-email-row';
 import { RecordValueEditor } from './record-value-editor';
 import type { ValueChange } from './value-change';
@@ -24,6 +24,7 @@ export function ContactEmailEditor(props: {
   request: ValueChange<ContactEmailChange>;
   onClose(): void;
 }) {
+  const emails = () => orderPrimaryFirst(props.emails, props.primary);
   const run = async (
     email: string,
     kind: 'remove' | 'primary',
@@ -34,8 +35,8 @@ export function ContactEmailEditor(props: {
 
   return (
     <RecordValueEditor
-      values={props.emails}
-      canAdd={props.manageable || props.emails.length === 0}
+      values={emails()}
+      canAdd={props.manageable || emails().length === 0}
       field={{
         label: t('crm.email'),
         formLabel: t('crm.addEmail'),

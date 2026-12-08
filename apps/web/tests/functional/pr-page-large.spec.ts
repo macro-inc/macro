@@ -192,4 +192,82 @@ test.describe('large pull request', () => {
       )
       .toBe(true);
   });
+
+  test('highlights a long excerpt in a worker without blocking the page', async ({
+    page,
+  }) => {
+    let workers = 0;
+    page.on('worker', () => {
+      workers += 1;
+    });
+    await page.addInitScript(() => {
+      const tasks: number[] = [];
+      Object.assign(window, { longTasks: tasks });
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) tasks.push(entry.duration);
+      }).observe({ type: 'longtask', buffered: true });
+    });
+    await openFixture(page);
+    // Opening Changes loads the diffs the discussion's excerpts crop.
+    await openChanges(page);
+    await pick(page, 'Changes', 'Overview');
+    // The excerpt pool starts with the first long excerpt; workers the app
+    // started earlier do not count.
+    workers = 0;
+    const since = await page.evaluate(
+      () => (window as unknown as { longTasks: number[] }).longTasks.length
+    );
+    const excerpt = page
+      .locator('[data-pager-swipe-ignore]')
+      .filter({ hasText: `${HUGE_PATH}:3000` });
+    await scroller(page).evaluate(
+      (element, label) =>
+        new Promise<void>((resolve) => {
+          const tick = () => {
+            const found = [
+              ...document.querySelectorAll('[data-pager-swipe-ignore]'),
+            ].find((node) => node.textContent?.includes(label));
+            if (found) {
+              found.scrollIntoView({ block: 'center' });
+              resolve();
+            } else {
+              element.scrollTop += 600;
+              requestAnimationFrame(tick);
+            }
+          };
+          requestAnimationFrame(tick);
+        }),
+      `${HUGE_PATH}:3000`
+    );
+    // Its rows show at once; the tokens follow from the worker.
+    await expect
+      .poll(
+        () =>
+          excerpt
+            .locator('diffs-container')
+            .first()
+            .evaluate(
+              (host) =>
+                host.shadowRoot?.querySelector(
+                  '[data-line] span[style*="--diffs"]'
+                ) != null
+            ),
+        { timeout: 30_000 }
+      )
+      .toBe(true);
+    expect(workers).toBeGreaterThan(0);
+    // Plain rows carry no token colours, so the poll above saw the worker's.
+    // On the main thread one such excerpt was a multi-second task.
+    const longest = await page.evaluate(
+      (from) =>
+        Math.max(
+          0,
+          ...(window as unknown as { longTasks: number[] }).longTasks.slice(
+            from
+          )
+        ),
+      since
+    );
+    expect(longest).toBeLessThan(1_500);
+  });
 });

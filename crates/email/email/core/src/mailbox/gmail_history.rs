@@ -4,7 +4,9 @@ use super::*;
 use email_api_client_core::models::ChangeBatch;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+pub const GMAIL_HISTORY_BATCH_SIZE: usize = 200;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "operation", rename_all = "snake_case")]
 pub enum HistoryWork {
     Upsert { provider_id: String },
