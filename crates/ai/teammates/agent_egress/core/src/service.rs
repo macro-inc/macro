@@ -774,6 +774,7 @@ async fn sign_and_send<F: Forwarder + ?Sized>(
         outgoing.headers_mut().extend(signed);
         outgoing.extensions_mut().insert(ConnectorCall);
         let response = forward.forward(outgoing).await?;
+        signer.answered(response.status(), response.headers()).await;
         if retried || response.status() != http::StatusCode::UNAUTHORIZED {
             return Ok(response);
         }

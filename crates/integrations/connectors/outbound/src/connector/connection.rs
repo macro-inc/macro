@@ -3,6 +3,7 @@
 //! root and for the app's REST API through the proxy.
 
 use super::access::{ConnectorAccess, GrantTokenError};
+use super::grants::GrantStatus;
 use crate::signed_mcp::SignedHttpClient;
 use bytes::Bytes;
 use connector_client::{Actor, Error as ClientError, GrantId};
@@ -90,6 +91,18 @@ impl GrantConnection {
             )
     }
 
+    /// Mark the grant as needing reauthorization and stop using its token.
+    async fn mark_needs_reauth(&self) {
+        self.access.drop_token(&self.grant_id);
+        let _ = self
+            .access
+            .grants()
+            .set_status(&self.grant_id, GrantStatus::NeedsReauth, None)
+            .await
+            .inspect_err(|error| tracing::warn!(error = ?error, "could not mark a grant as needing reauthorization"));
+        tracing::info!(grant_id = %self.grant_id, "the connector says the grant needs reauthorizing");
+    }
+
     async fn proxy_root(&self) -> Result<Url, Report> {
         Ok(self.access.client().await?.proxy_root())
     }
@@ -119,6 +132,27 @@ impl RequestSigner for GrantConnection {
         headers.insert(header::AUTHORIZATION, authorization);
         headers.insert("dpop", proof);
         Ok(headers)
+    }
+
+    /// The connector naming this grant as needing reauthorization (its
+    /// `connector-error: needs_reauth` answer) marks it so, so the user is
+    /// asked to reconnect instead of meeting a failure each call.
+    async fn answered(&self, _status: http::StatusCode, headers: &HeaderMap) {
+        let needs_reauth = headers
+            .get(connector_client::wire::ERROR_HEADER)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|kind| kind.eq_ignore_ascii_case("needs_reauth"));
+        if needs_reauth {
+            self.mark_needs_reauth().await;
+        }
+    }
+
+    /// An MCP request that failed unseen: ask the connector for the grant's
+    /// status (Grant Management) and mark it if it needs reauthorizing.
+    async fn failed(&self) {
+        if let Ok(Some(GrantStatus::NeedsReauth)) = self.access.grant_status(&self.grant_id).await {
+            self.mark_needs_reauth().await;
+        }
     }
 
     /// A nonce demand: probe for the nonce (rmcp keeps the refusal's
@@ -222,6 +256,7 @@ impl ApiConnection for ConnectorApp {
                     retried = true;
                 }
                 Err(ClientError::NeedsReauth) => {
+                    self.0.mark_needs_reauth().await;
                     return Err(
                         Report::new(SourceRefusal::NeedsReauth(self.0.key.clone())).into_dynamic()
                     );

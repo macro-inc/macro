@@ -394,3 +394,91 @@ async fn slacks_connector_served_mcp_is_addressed_through_the_proxy(pool: PgPool
         "https://slack.connector.invalid"
     );
 }
+
+async fn linear_grant_state(source: &ConnectorSource) -> GrantState {
+    source.connections(&user(USER)).await.unwrap()[0].grant
+}
+
+/// The connector naming a grant as needing reauthorization on the proxy
+/// marks it so: the app reads as needing a reconnect, not connected.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn a_proxy_answer_that_the_grant_needs_reauth_marks_it(pool: PgPool) {
+    let (server, upstream) = rest_grant_upstream(&pool, "linear", "linear").await;
+    let (source, _) = source(&pool, &server);
+    assert_eq!(linear_grant_state(&source).await, GrantState::Working);
+
+    let signer = upstream.signer().unwrap();
+    // A vendor's own 409 says nothing about the grant.
+    signer
+        .answered(http::StatusCode::CONFLICT, &http::HeaderMap::new())
+        .await;
+    assert_eq!(linear_grant_state(&source).await, GrantState::Working);
+
+    let mut headers = http::HeaderMap::new();
+    headers.insert(
+        "connector-error",
+        http::HeaderValue::from_static("needs_reauth"),
+    );
+    signer.answered(http::StatusCode::CONFLICT, &headers).await;
+    assert_eq!(linear_grant_state(&source).await, GrantState::Dead);
+}
+
+/// An API call the proxy refuses as needing reauthorization marks the grant.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn an_api_call_refused_as_needing_reauth_marks_the_grant(pool: PgPool) {
+    let (server, _) = rest_grant_upstream(&pool, "linear", "linear").await;
+    Mock::given(method("POST"))
+        .and(path("/proxy/graphql"))
+        .respond_with(
+            ResponseTemplate::new(409)
+                .insert_header("connector-error", "needs_reauth")
+                .set_body_json(json!({"NeedsReauth": "g-rest"})),
+        )
+        .mount(&server)
+        .await;
+    let (source, _) = source(&pool, &server);
+    let connection = source.connections(&user(USER)).await.unwrap().remove(0);
+    let refused = connection
+        .api
+        .unwrap()
+        .call(connectors_core::models::ApiRequest {
+            method: http::Method::POST,
+            url: "https://api.linear.app/graphql".to_owned(),
+            headers: http::HeaderMap::new(),
+            body: Some(json!({"query": "{ viewer { id } }"})),
+        })
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        refused.downcast_current_context::<SourceRefusal>(),
+        Some(SourceRefusal::NeedsReauth(_))
+    ));
+    assert_eq!(linear_grant_state(&source).await, GrantState::Dead);
+}
+
+/// An MCP request that failed unseen asks the connector for the grant's
+/// status, and marks it when the connector says it needs reauthorizing.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn a_failed_mcp_request_checks_the_grant(pool: PgPool) {
+    let (server, upstream) = rest_grant_upstream(&pool, "linear", "linear").await;
+    Mock::given(method("GET"))
+        .and(path("/grants/g-rest"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "grant_id": "g-rest", "status": "needs_reauth", "scopes": [],
+            "authorization_details": [], "created_at": 1, "last_updated_at": 2,
+        })))
+        .mount(&server)
+        .await;
+    let (source, _) = source(&pool, &server);
+    upstream.signer().unwrap().failed().await;
+    assert_eq!(linear_grant_state(&source).await, GrantState::Dead);
+}

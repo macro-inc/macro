@@ -13,6 +13,7 @@ const CONNECTOR: &str = "http://connector:8080";
 struct CountingSigner {
     signed: AtomicUsize,
     recovered: Mutex<Vec<String>>,
+    answered: Mutex<Vec<StatusCode>>,
 }
 
 #[async_trait::async_trait]
@@ -35,6 +36,10 @@ impl RequestSigner for CountingSigner {
             .expect("lock")
             .push(www_authenticate.to_owned());
         www_authenticate.starts_with("DPoP")
+    }
+
+    async fn answered(&self, status: StatusCode, _headers: &HeaderMap) {
+        self.answered.lock().expect("lock").push(status);
     }
 }
 
@@ -137,6 +142,8 @@ async fn an_agents_call_to_a_connector_app_is_signed_as_it_is_sent() {
     assert_eq!(headers["dpop"], "proof-1");
     assert!(marked, "sent through the connector client");
     assert_eq!(body.as_ref(), CALL.as_bytes());
+    // The signer hears every answer, so a grant the connector refuses is marked.
+    assert_eq!(*signer.answered.lock().expect("lock"), [StatusCode::OK]);
 }
 
 /// A nonce demand is answered once, with the same body and a new proof.

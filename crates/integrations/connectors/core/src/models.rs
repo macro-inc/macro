@@ -828,6 +828,15 @@ pub trait RequestSigner: Send + Sync {
     /// signed anew, may succeed (a fresh nonce is in hand, or the refused
     /// token was dropped).
     async fn recover(&self, url: &Url, www_authenticate: &str) -> bool;
+
+    /// Every answer a signed request got, so the signer can learn what it
+    /// says about its credential (the connector naming a grant that needs
+    /// reauthorizing). Never fails the request.
+    async fn answered(&self, _status: http::StatusCode, _headers: &http::HeaderMap) {}
+
+    /// A signed request failed where its answer couldn't be read (an MCP
+    /// client hides it), so the signer may check its credential itself.
+    async fn failed(&self) {}
 }
 
 impl Upstream {

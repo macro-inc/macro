@@ -18,6 +18,7 @@ use rmcp::transport::streamable_http_client::{
 use sse_stream::Sse;
 use std::collections::HashMap;
 use std::sync::Arc;
+use tracing::Instrument as _;
 use url::Url;
 
 /// `inner`, with every request signed by `signer`.
@@ -98,6 +99,12 @@ macro_rules! with_retry {
             let $signed = $self.signed(&$method, &$uri, $headers.clone()).await?;
             let result = $send;
             let Some(challenge) = challenge(&result).filter(|_| !retried) else {
+                if result.is_err() {
+                    // The answer is out of reach here (and can't be held
+                    // across an await): let the signer check its credential.
+                    let signer = $self.signer.clone();
+                    tokio::spawn(async move { signer.failed().await }.in_current_span());
+                }
                 return result;
             };
             drop(result);

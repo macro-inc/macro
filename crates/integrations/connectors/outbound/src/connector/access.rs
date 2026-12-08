@@ -213,6 +213,24 @@ impl ConnectorAccess {
 }
 
 impl ConnectorAccess {
+    /// The grant's status at the connector (Grant Management), `None` for a
+    /// grant it no longer has.
+    #[tracing::instrument(name = "connector.grant_status", skip(self), err)]
+    pub(crate) async fn grant_status(
+        &self,
+        grant_id: &GrantId,
+    ) -> Result<Option<GrantStatus>, Report> {
+        let token = self.service_token(GRANT_MANAGEMENT_SCOPE).await?;
+        match self.client().await?.grant(&token, grant_id).await {
+            Ok(grant) => Ok(Some(match grant.status {
+                connector_client::wire::GrantStatus::Active => GrantStatus::Active,
+                connector_client::wire::GrantStatus::NeedsReauth => GrantStatus::NeedsReauth,
+            })),
+            Err(ClientError::NotFound) => Ok(None),
+            Err(error) => Err(client_error(error)),
+        }
+    }
+
     /// Delete the grant at the connector (Grant Management), then Macro's
     /// copy, and answer what the connector did at the vendor. An id that is
     /// no grant (an old Macro Connect row's app id) or a grant the connector
