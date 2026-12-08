@@ -667,6 +667,19 @@ enum SeriesOutcome {
     Malformed,
 }
 
+/// Whether a held-occurrence refresh drops a series whose live occurrences all
+/// fall outside the calendar's materialized window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum HeldWindowPolicy {
+    /// Sync keeps held occurrences only when at least one overlaps the window.
+    #[default]
+    InWindowOnly,
+    /// An RSVP readback keeps live held occurrences even if the organizer moved
+    /// them outside the window, returning zero materialized occurrences rather
+    /// than reporting a landed answer as gone.
+    KeepOutOfWindow,
+}
+
 /// What a caller already holds of a series it refreshes.
 #[derive(Debug, Default)]
 struct SeriesLead {
@@ -676,6 +689,8 @@ struct SeriesLead {
     /// invited to only some occurrences holds no master, so this is how
     /// the occurrences it does hold are found.
     ical_uid: Option<String>,
+    /// How to handle held occurrences that fall outside the requested window.
+    window_policy: HeldWindowPolicy,
 }
 
 impl SeriesLead {
@@ -683,6 +698,7 @@ impl SeriesLead {
         Self {
             master: None,
             ical_uid: known_ical_uid(occurrence),
+            window_policy: HeldWindowPolicy::InWindowOnly,
         }
     }
 }
@@ -754,6 +770,7 @@ impl<G: GoogleRequestGate> GoogleCalendarClient<G> {
         let SeriesLead {
             master,
             mut ical_uid,
+            window_policy,
         } = lead;
         let mut series_id = series_id.to_owned();
         let mut master = match master {
@@ -769,8 +786,11 @@ impl<G: GoogleRequestGate> GoogleCalendarClient<G> {
             }
         };
         // The id stored for an occurrence standing in for its master names
-        // that occurrence; the series is its parent.
-        if let Some(occurrence) = master.as_ref().filter(|event| is_live(event))
+        // that occurrence; the series is its parent. Google returns a cancelled
+        // occurrence with both its `recurringEventId` and `iCalUID`, so even an
+        // uninvited stand-in resolves to its series and any remaining held
+        // occurrences.
+        if let Some(occurrence) = master.as_ref()
             && let Some(parent) = occurrence.recurring_event_id.clone()
         {
             ical_uid = known_ical_uid(occurrence).or(ical_uid);
@@ -787,8 +807,14 @@ impl<G: GoogleRequestGate> GoogleCalendarClient<G> {
         match master.filter(is_live) {
             Some(master) => self.refresh_from_master(access_token, target, master).await,
             None => {
-                self.refresh_held_occurrences(access_token, target, &series_id, ical_uid)
-                    .await
+                self.refresh_held_occurrences(
+                    access_token,
+                    target,
+                    &series_id,
+                    ical_uid,
+                    window_policy,
+                )
+                .await
             }
         }
     }
@@ -803,6 +829,7 @@ impl<G: GoogleRequestGate> GoogleCalendarClient<G> {
         target: &ProviderCalendarTarget,
         series_id: &str,
         ical_uid: Option<String>,
+        window_policy: HeldWindowPolicy,
     ) -> Result<SeriesOutcome, CalendarProviderError> {
         let Some(ical_uid) = ical_uid else {
             return Ok(SeriesOutcome::Gone);
@@ -811,7 +838,7 @@ impl<G: GoogleRequestGate> GoogleCalendarClient<G> {
             .held_occurrences(access_token, target, series_id, &ical_uid)
             .await?;
         let held_count = held.len();
-        match map_held_occurrences(target, held) {
+        match map_held_occurrences(target, held, window_policy) {
             Ok(Some(upsert)) => {
                 tracing::info!(
                     calendar_id = %target.calendar_id,
@@ -1056,7 +1083,7 @@ impl<G: GoogleRequestGate> GoogleCalendarClient<G> {
             let master_id = event.id.clone();
             let lead = SeriesLead {
                 master: Some(event),
-                ical_uid: None,
+                ..SeriesLead::default()
             };
             self.refresh_series(access_token, target, &master_id, lead)
                 .await?
@@ -1827,18 +1854,24 @@ impl<G: GoogleRequestGate> GoogleCalendarClient<G> {
         };
         let mut wrote = false;
         for occurrence in chosen {
-            match self
+            let patch = self
                 .patch_actor_response(access_token, target, &occurrence.id, actor, response)
-                .await?
-            {
+                .await;
+            let patch = if wrote {
+                patch.map_err(non_retryable_after_write)?
+            } else {
+                patch?
+            };
+            match patch {
                 RsvpPatch::Applied => wrote = true,
-                RsvpPatch::NotAttendee => return Ok(ProviderRsvpOutcome::NotAttendee),
-                RsvpPatch::Gone => {}
+                RsvpPatch::NotAttendee if !wrote => return Ok(ProviderRsvpOutcome::NotAttendee),
+                RsvpPatch::NotAttendee | RsvpPatch::Gone => {}
             }
         }
         let lead = SeriesLead {
             master: None,
             ical_uid: held.ical_uid,
+            window_policy: HeldWindowPolicy::KeepOutOfWindow,
         };
         let refreshed = self
             .refresh_series(access_token, target, series_id, lead)
@@ -2009,6 +2042,11 @@ impl<G: GoogleRequestGate> GoogleCalendarClient<G> {
         else {
             return Ok(RsvpPatch::Gone);
         };
+        // Google returns an uninvited or deleted occurrence as 200 with
+        // status "cancelled" and no attendees rather than 404.
+        if !is_live(&current) {
+            return Ok(RsvpPatch::Gone);
+        }
         let attendees: Vec<GoogleAttendee> = current.attendees.clone().unwrap_or_default();
         let Some(actor_attendee) = find_actor_attendee(&attendees, actor) else {
             return Ok(RsvpPatch::NotAttendee);
@@ -2669,10 +2707,11 @@ fn stand_in_for_absent_master(occurrences: &[GoogleEvent]) -> Option<&GoogleEven
 }
 
 /// The series record of a calendar holding only `held` occurrences of it,
-/// or `None` when none of them falls in the materialized window.
+/// or `None` when none qualifies under `window_policy`.
 fn map_held_occurrences(
     target: &ProviderCalendarTarget,
     held: Vec<GoogleEvent>,
+    window_policy: HeldWindowPolicy,
 ) -> Result<Option<CalendarEventUpsert>, Report> {
     let mut in_window = Vec::new();
     for occurrence in &held {
@@ -2680,7 +2719,11 @@ fn map_held_occurrences(
             in_window.push(occurrence.clone());
         }
     }
-    let Some(stand_in) = stand_in_for_absent_master(&in_window).cloned() else {
+    let stand_in = stand_in_for_absent_master(&in_window).or_else(|| match window_policy {
+        HeldWindowPolicy::InWindowOnly => None,
+        HeldWindowPolicy::KeepOutOfWindow => stand_in_for_absent_master(&held),
+    });
+    let Some(stand_in) = stand_in.cloned() else {
         return Ok(None);
     };
     map_upsert(target, stand_in, held, in_window).map(Some)

@@ -712,7 +712,8 @@ fn exception_changes_refresh_their_series() {
         classified.refresh_masters.get("master"),
         Some(SeriesLead {
             master: None,
-            ical_uid: None
+            ical_uid: None,
+            ..
         })
     ));
     assert!(matches!(
@@ -720,6 +721,7 @@ fn exception_changes_refresh_their_series() {
         Some(SeriesLead {
             master: None,
             ical_uid: Some(uid),
+            ..
         }) if uid == "other@example.com"
     ));
 }

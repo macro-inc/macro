@@ -1059,6 +1059,31 @@ impl CalendarRepository for PgCalendarRepository {
             ),
         };
 
+        // A delayed sync read of a stand-in must not replace a newer master
+        // committed in the meantime: because the master's write retired the
+        // stand-in's source key, `persist_source`'s per-key freshness guard
+        // would otherwise see a fresh insert and retire the master.
+        if let CalendarEventSource::Google(google) = &upsert.source
+            && google.provider_recurring_event_id.is_some()
+            && has_newer_google_master(
+                &mut tx,
+                event_id,
+                google.calendar_id,
+                upsert.event.updated_at,
+            )
+            .await?
+        {
+            tx.commit().await.map_err(report)?;
+            ScheduleWrite::StaleCopy.record();
+            return Ok(CalendarEventWriteOutcome {
+                event_id,
+                owner_id: upsert.event.owner_id.clone(),
+                change: CalendarEventChange::Unchanged,
+                team_ooo_changed: false,
+                aligned_copies: Vec::new(),
+            });
+        }
+
         // The source row carries this copy's own content under its own
         // freshness guard. A stale copy changes nothing at all.
         let Some(source_id) = persist_source(&mut tx, event_id, &upsert).await? else {
@@ -1075,8 +1100,10 @@ impl CalendarRepository for PgCalendarRepository {
         if provider_sync {
             source_access::invalidate_account_freshness(&mut tx, source.account_id).await?;
         }
+        let mut replaced_schedule = false;
         if let CalendarEventSource::Google(google) = &upsert.source {
-            retire_replaced_google_copy(&mut tx, event_id, source_id, google).await?;
+            replaced_schedule =
+                retire_replaced_google_copy(&mut tx, event_id, source_id, google).await?;
         }
 
         // Content follows the canonical copy. The schedule follows whichever
@@ -1130,9 +1157,9 @@ impl CalendarRepository for PgCalendarRepository {
         let owns_schedule = schedule.source_id == Some(source_id);
         let as_fresh = upsert.event.updated_at >= schedule.updated_at;
         let schedule_write = if is_canonical {
-            if !takes_meeting_content {
+            if !takes_meeting_content && !replaced_schedule {
                 ScheduleWrite::KeptByOwner
-            } else if owns_schedule || copy_advanced || as_fresh {
+            } else if owns_schedule || replaced_schedule || copy_advanced || as_fresh {
                 ScheduleWrite::Written
             } else {
                 ScheduleWrite::OlderThanSchedule
@@ -4018,6 +4045,35 @@ async fn retry_failed_backfills_tx(
     Ok(jobs)
 }
 
+/// Whether this calendar already holds a strictly newer Google master for the
+/// same meeting, fencing a delayed read of an earlier stand-in.
+async fn has_newer_google_master(
+    tx: &mut Transaction<'_, Postgres>,
+    event_id: Uuid,
+    calendar_id: Uuid,
+    updated_at: DateTime<Utc>,
+) -> Result<bool, Report> {
+    sqlx::query_scalar!(
+        r#"
+        SELECT EXISTS (
+            SELECT 1
+            FROM calendar_event_sources source
+            WHERE source.event_id = $1
+              AND source.calendar_id = $2
+              AND source.source_kind = 'google'
+              AND source.provider_recurring_event_id IS NULL
+              AND source.source_updated_at > $3
+        ) AS "exists!"
+        "#,
+        event_id,
+        calendar_id,
+        updated_at,
+    )
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(report)
+}
+
 /// A Google calendar holds one copy of a meeting. A calendar invited to
 /// only some occurrences of a series has no master, and an occurrence stands
 /// in for it (`provider_recurring_event_id` names the series). When the
@@ -4025,13 +4081,14 @@ async fn retry_failed_backfills_tx(
 /// stand-in's place, the row just written replaces the earlier one, which
 /// would otherwise keep ranking as the meeting's copy on that calendar. As
 /// for any retired copy, a schedule the earlier row wrote goes back to the
-/// canonical copy.
+/// canonical copy; returns `true` when the row just written is itself that
+/// canonical copy and must project the now-orphaned schedule below.
 async fn retire_replaced_google_copy(
     tx: &mut Transaction<'_, Postgres>,
     event_id: Uuid,
     source_id: Uuid,
     source: &ProviderEventSource,
-) -> Result<(), Report> {
+) -> Result<bool, Report> {
     let replaced = sqlx::query!(
         r#"
         DELETE FROM calendar_event_sources source
@@ -4055,24 +4112,24 @@ async fn retire_replaced_google_copy(
     .await
     .map_err(report)?;
     if replaced.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
     let held_schedule = replaced.iter().any(|copy| copy.held_schedule);
-    // The row just written is new to Macro, so as the canonical copy it
-    // takes the schedule itself.
-    if held_schedule
-        && let Some(canonical) = canonical_copy(tx, event_id).await?
-        && canonical.id != source_id
-    {
-        apply_canonical_projection(
-            tx,
-            event_id,
-            canonical.id,
-            &canonical.projection,
-            &canonical.source_kind,
-            canonical.calendar_id,
-        )
-        .await?;
+    let mut incoming_takes_orphaned_schedule = false;
+    if held_schedule && let Some(canonical) = canonical_copy(tx, event_id).await? {
+        if canonical.id != source_id {
+            apply_canonical_projection(
+                tx,
+                event_id,
+                canonical.id,
+                &canonical.projection,
+                &canonical.source_kind,
+                canonical.calendar_id,
+            )
+            .await?;
+        } else {
+            incoming_takes_orphaned_schedule = true;
+        }
     }
     tracing::info!(
         %event_id,
@@ -4082,7 +4139,7 @@ async fn retire_replaced_google_copy(
         held_schedule,
         "a Google copy replaced the calendar's earlier copy of its series"
     );
-    Ok(())
+    Ok(incoming_takes_orphaned_schedule)
 }
 
 /// Record one provider copy with its own content. Returns the source row's

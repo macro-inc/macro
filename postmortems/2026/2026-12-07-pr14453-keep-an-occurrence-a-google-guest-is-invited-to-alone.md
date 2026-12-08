@@ -64,11 +64,14 @@ the invitation stored nothing.
 
 ## Prevention
 
-Adapter tests over a stubbed guest calendar cover the invitation, an
-uninvited occurrence, keeping a second occurrence, the synced window, the
-snapshot and refresh picking the same stand-in, and answers to held and
-unheld occurrences; repository tests cover the series replacing a stand-in
-and back, and a replaced stand-in handing its schedule back.
+Adapter tests modeled on captured Google Calendar responses cover the
+invitation, uninviting one or all occurrences (including Google's 200 cancelled
+tombstones and stripped `iCalUID` listing tombstones), keeping a second held
+occurrence, the synced window, the snapshot and refresh picking the same
+stand-in, and answers (both accepted and declined) to held, moved, cancelled,
+unheld, and master-backed occurrences; repository tests cover the series
+replacing a stand-in and back, fencing a delayed stand-in against a newer
+master, and restoring the schedule when a stand-in is replaced.
 
 ## Prior art
 
