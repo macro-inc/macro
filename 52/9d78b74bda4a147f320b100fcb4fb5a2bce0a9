@@ -1,0 +1,43 @@
+crates/ai/routines/scheduled_action/core/src/suggestions.rs
+  s_0a398f243662fa::t_9949cdaa441b1f 336
+crates/ai/routines/scheduled_action/core/src/suggestions/decode.rs
+  s_0a398f243662fa::t_45c5f565d8c377 131-133
+crates/ai/routines/scheduled_action/core/src/suggestions/model.rs
+  s_760d554dec9577::t_caf9464f053264 67,129,189
+crates/ai/routines/scheduled_action/core/src/suggestions/test.rs
+  s_94b8e738286365::t_3513ea96773b27 175,439,513,677,734-736,746-748,753-755,816-822
+crates/ai/routines/scheduled_action/outbound/src/pg_suggestion_repo/test.rs
+  s_94b8e738286365::t_1e57273816c6f9 38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "529d78b74bda4a147f320b100fcb4fb5a2bce0a9",
+  "prompts": {},
+  "sessions": {
+    "s_0a398f243662fa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "195a3a08-2294-4a84-ba5c-2da3e52f98b8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_760d554dec9577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a253dd-6899-7ef0-afac-6357d0e70b64",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_94b8e738286365": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "358dbfe3-33a9-4c57-8eed-138602059a4f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
