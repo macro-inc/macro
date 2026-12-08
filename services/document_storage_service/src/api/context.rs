@@ -126,11 +126,14 @@ use github_outbound::connection_gateway_realtime::ConnectionGatewayGithubRealtim
 use github_outbound::github_sync_client::GithubSyncClientImpl;
 use github_outbound::pg_github_sync_repo::PgGithubSyncRepo;
 use github_outbound::pull_request_diff::GithubPullRequestDiffClient;
+use github_outbound::pull_request_images::GithubPullRequestImageClient;
 use github_pull_requests_core::service::GithubPullRequestChangesServiceImpl;
 use github_pull_requests_core::service::GithubPullRequestChangesetStore;
+use github_pull_requests_core::service::GithubPullRequestImagesServiceImpl;
 use github_pull_requests_core::service::GithubPullRequestServiceImpl;
 use github_pull_requests_inbound::axum_router::GithubPullRequestRouterState;
 use github_pull_requests_inbound::changes_router::GithubPullRequestChangesRouterState;
+use github_pull_requests_inbound::images_router::GithubPullRequestImagesRouterState;
 use github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo;
 use github_pull_requests_outbound::s3_patch_store::S3GithubPullRequestPatchStore;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
@@ -1022,6 +1025,16 @@ pub(crate) type DssGithubPullRequestChangesState = GithubPullRequestChangesRoute
     AuthorizationService,
 >;
 
+/// Type alias for the GitHub pull request image router state.
+pub(crate) type DssGithubPullRequestImagesState = GithubPullRequestImagesRouterState<
+    GithubPullRequestImagesServiceImpl<
+        GithubPullRequestServiceType,
+        GithubPullRequestImageClient<PgGithubSyncRepo, GithubSyncClientImpl>,
+    >,
+    EntityAccessService,
+    AuthorizationService,
+>;
+
 /// Type alias for the github sync service.
 pub(crate) type GithubSyncServiceType = GithubSyncServiceImpl<
     DocumentService,
@@ -1136,6 +1149,7 @@ pub(crate) struct ApiContext {
     pub github_pull_request_index_state: DssGithubPullRequestIndexState,
     pub github_pull_request_state: DssGithubPullRequestState,
     pub github_pull_request_changes_state: DssGithubPullRequestChangesState,
+    pub github_pull_request_images_state: DssGithubPullRequestImagesState,
     pub dynamodb_client: Arc<DynamodbClient>,
     pub dynamo_db: aws_sdk_dynamodb::Client,
     pub soup_router_state: DssSoupState,

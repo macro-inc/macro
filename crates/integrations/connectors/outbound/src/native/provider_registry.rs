@@ -1,8 +1,6 @@
 //! Some providers don't support dynamic client registration.
 //! They are configured on a per-provider basis and config loaded here
 
-/// Slack MCP server URL.
-const SLACK_SERVER_URL: &str = "https://mcp.slack.com/mcp";
 use super::models::GITHUB_MCP_SERVER_URL as GITHUB_SERVER_URL;
 const LINEAR_SERVER_URL: &str = "https://mcp.linear.app/mcp";
 
@@ -10,27 +8,11 @@ macro_env_var::env_var! {
     /// Environment variables for pre-registered MCP providers.
     #[allow(missing_docs)]
     pub struct ProviderEnvVars {
-        /// Slack MCP OAuth client ID (`SLACK_MCP_CLIENT_ID`).
-        pub SlackMcpClientId,
-        /// Slack MCP OAuth client secret (`SLACK_MCP_CLIENT_SECRET`).
-        pub SlackMcpClientSecret,
         /// GitHub OAuth client ID (`GITHUB_CLIENT_ID`).
         pub GithubClientId,
         /// GitHub OAuth client secret (`GITHUB_CLIENT_SECRET`).
         pub GithubClientSecret,
     }
-}
-
-fn slack_scopes() -> Vec<String> {
-    let manifest: serde_json::Value =
-        serde_json::from_str(include_str!("provider_registry/slack/manifest.json"))
-            .expect("valid slack manifest");
-    manifest["oauth_config"]["scopes"]["user"]
-        .as_array()
-        .expect("manifest missing oauth_config.scopes.user")
-        .iter()
-        .map(|v| v.as_str().expect("scope must be a string").to_owned())
-        .collect()
 }
 
 /// Pre-registered OAuth credentials for an MCP server that doesn't support DCR.
@@ -73,11 +55,6 @@ impl PreRegisteredProviders {
     pub(crate) fn get(&self, server_url: &str) -> Option<PreRegisteredCredentials> {
         let env = self.env.as_ref()?;
         match server_url.trim_end_matches('/') {
-            SLACK_SERVER_URL => Some(PreRegisteredCredentials {
-                client_id: env.slack_mcp_client_id.to_string(),
-                client_secret: env.slack_mcp_client_secret.to_string(),
-                scopes: slack_scopes(),
-            }),
             GITHUB_SERVER_URL => Some(PreRegisteredCredentials {
                 client_id: env.github_client_id.to_string(),
                 client_secret: env.github_client_secret.to_string(),
