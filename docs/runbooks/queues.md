@@ -76,7 +76,9 @@ topic from its start, such as a new `Earliest` group, can have far less.
   autoscaling floor and ceiling in its stack. Most consumers' autoscaling follows
   CPU, not lag (the search indexer's also follows its backlog age), and a deploy can
   reset the desired count to the floor. A group spreads a topic
-  over at most six tasks, one per partition; more do no extra work.
+  over at most six tasks, one per partition; more do no extra work on that
+  topic. Search processing uses round-robin assignment so extra tasks can own
+  other live topics; see [Adding tasks](search-freshness.md#adding-tasks).
 - Check for a hot key: the dashboard's most-behind-partition graph
   (`aws.kafka.max_offset_lag`) close to the topic's whole lag means one
   partition holds the backlog, so one task is slow on one key or stuck on one
@@ -96,7 +98,7 @@ topic from its start, such as a new `Earliest` group, can have far less.
   muting that group is for the owners.
 - Do not read `aws.kafka.estimated_max_time_lag` as event age: it divides
   lag by the current consumption rate and reads years when a consumer slows.
-- Levers: scale the consumer up to six tasks if what it writes to has
+- Levers: scale the consumer up to six tasks for that topic if what it writes to has
   headroom, and fix a stuck task or hot key. Catch up before a backlog nears
   7 days; changing retention or a group's offsets is a decision for the
   service's owners.
