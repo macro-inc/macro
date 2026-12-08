@@ -372,3 +372,54 @@ it('preserves a committed board layout when a queued rename fails afterwards', a
   expect((await queuedRename).isErr()).toBe(true);
   expect(cached()?.[0]).toEqual(boardView);
 });
+
+it('replaces a stale reinserted view with the confirmed view when a queued removal fails', async () => {
+  const initial = stored({ name: 'Pipeline' });
+  const sorted: DatabaseView = {
+    ...initial,
+    query: {
+      ...initial.query,
+      sort: [{ column: 'revenue', direction: 'descending' }],
+    },
+  };
+  const { client, views, applyCrmPipelineOps, cached } = setup([initial]);
+  const sortWrite = Promise.withResolvers<AppliedOps>();
+  const deleteWrite = Promise.withResolvers<void>();
+  applyCrmPipelineOps
+    .mockReturnValueOnce(ResultAsync.fromSafePromise(sortWrite.promise))
+    .mockReturnValueOnce(
+      ResultAsync.fromSafePromise(deleteWrite.promise).andThen(() =>
+        errAsync([
+          { code: 'CONTENDED', message: 'Pipeline is busy', refusal: null },
+        ])
+      )
+    );
+
+  const sortUpdate = views.update(initial, { query: sorted.query });
+  const queuedRemoval = views.remove(sorted);
+  expect(cached()).toEqual([]);
+
+  sortWrite.resolve({
+    results: [
+      {
+        kind: 'view',
+        table: 'records',
+        view: initial.id,
+        tableVersion: 2,
+        change: { kind: 'updated', view: sorted },
+      },
+    ],
+    changes: [],
+  });
+  expect((await sortUpdate).isOk()).toBe(true);
+
+  // An overlapping table read reinserts the stale pre-sort row before removal settles.
+  client.setQueryData<TableDetail>(
+    crmKeys.pipelineTable(pipeline.id).queryKey,
+    (detail) => detail && { ...detail, views: [initial] }
+  );
+
+  deleteWrite.resolve();
+  expect((await queuedRemoval).isErr()).toBe(true);
+  expect(cached()).toEqual([sorted]);
+});

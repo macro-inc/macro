@@ -350,7 +350,10 @@ export function createPipelineViews(
         confirmedViews.delete(view.id);
         if (!canCache() || !saved) return;
         patchViews((views) => {
-          if (views.some((existing) => existing.id === saved.id)) return views;
+          if (views.some((existing) => existing.id === saved.id))
+            return views.map((existing) =>
+              existing.id === saved.id ? saved : existing
+            );
           const next = [...views];
           const at = next.findIndex(
             (existing) => compareViews(saved, existing) < 0
