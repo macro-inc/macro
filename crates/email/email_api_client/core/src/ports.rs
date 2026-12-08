@@ -166,6 +166,24 @@ pub trait MailboxSendRecoveryClient: Send + Sync + 'static {
         access_token: &AccessToken,
         message_id: &str,
     ) -> impl Future<Output = Result<Option<SentIds>, EmailApiError>> + Send;
+
+    /// Lists one page of messages sent shortly after `sent_after` (Unix
+    /// seconds), newest first; `page_token` continues a previous page.
+    fn list_sent_messages(
+        &self,
+        access_token: &AccessToken,
+        sent_after: i64,
+        page_token: Option<&str>,
+    ) -> impl Future<Output = Result<MessageIdPage, EmailApiError>> + Send;
+
+    /// Returns one message's identifiers if its delivery header carries
+    /// `message_id`.
+    fn match_sent_message(
+        &self,
+        access_token: &AccessToken,
+        provider_message_id: &str,
+        message_id: &str,
+    ) -> impl Future<Output = Result<Option<SentIds>, EmailApiError>> + Send;
 }
 
 /// Mailbox label management capabilities.
@@ -527,6 +545,24 @@ impl MailboxSendRecoveryClient for NoOpMailboxClient {
     async fn find_sent_message(
         &self,
         _: &AccessToken,
+        _: &str,
+    ) -> Result<Option<SentIds>, EmailApiError> {
+        Err(unavailable())
+    }
+
+    async fn list_sent_messages(
+        &self,
+        _: &AccessToken,
+        _: i64,
+        _: Option<&str>,
+    ) -> Result<MessageIdPage, EmailApiError> {
+        Err(unavailable())
+    }
+
+    async fn match_sent_message(
+        &self,
+        _: &AccessToken,
+        _: &str,
         _: &str,
     ) -> Result<Option<SentIds>, EmailApiError> {
         Err(unavailable())

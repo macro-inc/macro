@@ -1,7 +1,8 @@
 use uuid::Uuid;
 
 use super::super::models::{
-    EmailApiError, PreparedSendMessage, SendRequest, SentIds, TokenFreshness, validate_message_id,
+    EmailApiError, MessageIdPage, PreparedSendMessage, SendRequest, SentIds, TokenFreshness,
+    validate_message_id,
 };
 use super::super::ports::{
     MailboxSendClient, MailboxSendRecoveryClient, ProviderRequestGate, ProviderTokenSource,
@@ -47,7 +48,9 @@ where
         request: &SendRequest,
         provider_thread_id: Option<&str>,
     ) -> Result<PreparedSendMessage, EmailApiError> {
-        let mime = request.build_mime().inspect_err(log_operation_error)?;
+        let mime = request
+            .build_recoverable_mime()
+            .inspect_err(log_operation_error)?;
         let permit = self.admit(link_id, ApiOperationKind::SendMessage).await?;
         let access_token = match self
             .get_access_token(link_id, TokenFreshness::Cached)
@@ -90,18 +93,97 @@ where
     }
 
     /// Checks sent mail for a stable delivery identifier without sending again.
+    /// Gmail replaces the Message-ID of a message it sends, so when `sent_after`
+    /// (Unix seconds) is known, mail sent around then is also matched by its
+    /// delivery header.
     #[tracing::instrument(skip(self, message_id), fields(retry_count = tracing::field::Empty, gate_in_flight = tracing::field::Empty, gate_cap = tracing::field::Empty))]
     pub async fn find_sent_message(
         &self,
         link_id: Uuid,
         message_id: &str,
+        sent_after: Option<i64>,
     ) -> Result<Option<SentIds>, EmailApiError> {
         validate_message_id(message_id).inspect_err(log_operation_error)?;
+        let found = self
+            .read_with_token(
+                link_id,
+                ApiOperationKind::ListMessages,
+                |token| async move { self.repository.find_sent_message(&token, message_id).await },
+            )
+            .await?;
+        match (found, sent_after) {
+            (None, Some(sent_after)) => {
+                self.find_sent_by_delivery_header(link_id, message_id, sent_after)
+                    .await
+            }
+            (found, _) => Ok(found),
+        }
+    }
+
+    /// Scans mail sent around `sent_after` for the delivery header. Each request
+    /// is its own admitted provider call, and a refusal ends the scan.
+    async fn find_sent_by_delivery_header(
+        &self,
+        link_id: Uuid,
+        message_id: &str,
+        sent_after: i64,
+    ) -> Result<Option<SentIds>, EmailApiError> {
+        let mut found = None;
+        let mut page_token: Option<String> = None;
+        loop {
+            let page = self
+                .list_sent_messages(link_id, sent_after, page_token.as_deref())
+                .await?;
+            for provider_message_id in &page.ids {
+                // Results are newest first, so the last match is the original send;
+                // a later copy (e.g. a resend that kept the header) is not it.
+                if let Some(sent) = self
+                    .match_sent_message(link_id, provider_message_id, message_id)
+                    .await?
+                {
+                    found = Some(sent);
+                }
+            }
+            match page.next_page_token {
+                Some(token) => page_token = Some(token),
+                None => return Ok(found),
+            }
+        }
+    }
+
+    /// One page of [`Self::find_sent_by_delivery_header`].
+    #[tracing::instrument(skip(self, page_token), fields(retry_count = tracing::field::Empty, gate_in_flight = tracing::field::Empty, gate_cap = tracing::field::Empty))]
+    async fn list_sent_messages(
+        &self,
+        link_id: Uuid,
+        sent_after: i64,
+        page_token: Option<&str>,
+    ) -> Result<MessageIdPage, EmailApiError> {
         self.read_with_token(
             link_id,
             ApiOperationKind::ListMessages,
-            |token| async move { self.repository.find_sent_message(&token, message_id).await },
+            |token| async move {
+                self.repository
+                    .list_sent_messages(&token, sent_after, page_token)
+                    .await
+            },
         )
+        .await
+    }
+
+    /// One candidate of [`Self::find_sent_by_delivery_header`].
+    #[tracing::instrument(skip(self, message_id), fields(retry_count = tracing::field::Empty, gate_in_flight = tracing::field::Empty, gate_cap = tracing::field::Empty))]
+    async fn match_sent_message(
+        &self,
+        link_id: Uuid,
+        provider_message_id: &str,
+        message_id: &str,
+    ) -> Result<Option<SentIds>, EmailApiError> {
+        self.read_with_token(link_id, ApiOperationKind::GetMessage, |token| async move {
+            self.repository
+                .match_sent_message(&token, provider_message_id, message_id)
+                .await
+        })
         .await
     }
 }
