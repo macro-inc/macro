@@ -5,6 +5,7 @@
 //! |---|---|---|---|
 //! | GitHub | the account link | the account link | the account link |
 //! | An overlaid app | native | native | native |
+//! | Slack (overlaid) | native | Connect | native |
 //! | Any other catalog app | unavailable | Connect | unavailable |
 //! | A server added by URL | its own row | its own row | its own row |
 //!
@@ -25,6 +26,10 @@ use std::collections::BTreeMap;
 
 #[cfg(test)]
 mod test;
+
+/// Overlaid apps the connector takes over for a user on its rollout when it
+/// serves them; every other overlaid app stays native.
+pub(crate) const CONNECTOR_OVERLAID_APPS: &[&str] = &["slack"];
 
 /// The Macro Connect rollout flag, as the rules see it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,16 +184,19 @@ pub(crate) fn counted_source(
     overlays: &Overlays,
     connect: &ConnectSupport,
 ) -> Option<SourceKind> {
-    // Macro's own integrations stay Macro's: the GitHub account link and
-    // the overlaid apps Macro signs in to natively never move to Connect.
+    // Macro's own integrations stay Macro's: the GitHub account link always,
+    // and the overlaid apps Macro signs in to natively, except those the
+    // connector takes over (`CONNECTOR_OVERLAID_APPS`).
+    let on_connect =
+        macro_connect_enabled == MacroConnectEnabledFlag::On && connect.surfaces(app).is_some();
     if *app == ConnectorId::github() {
         Some(SourceKind::GithubLink)
-    } else if overlays.is_overlaid(app) {
-        Some(SourceKind::Native)
-    } else if macro_connect_enabled == MacroConnectEnabledFlag::On
-        && connect.surfaces(app).is_some()
+    } else if on_connect
+        && (!overlays.is_overlaid(app) || CONNECTOR_OVERLAID_APPS.contains(&app.as_str()))
     {
         Some(SourceKind::Connect)
+    } else if overlays.is_overlaid(app) {
+        Some(SourceKind::Native)
     } else {
         None
     }

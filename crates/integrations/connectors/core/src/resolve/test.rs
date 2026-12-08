@@ -324,6 +324,45 @@ fn rule4_an_overlay_under_the_alias_is_the_app() {
     assert_eq!(resolution.mcp.status(&app_key("slack")), Status::Connected);
 }
 
+/// Slack is overlaid but the connector takes it over: with the flag on its
+/// Connect connection counts and the native row does not; with the flag off
+/// the native row counts as today.
+#[test]
+fn slack_moves_to_connect_with_the_flag_on_and_stays_native_off() {
+    let overlays = Overlays::new([(
+        app("slack"),
+        ServerUrl::parse("https://mcp.slack.com/mcp").unwrap(),
+    )]);
+    let connections = vec![
+        held(SourceKind::Native, server_key("https://mcp.slack.com/mcp")),
+        held(SourceKind::Connect, app_key("slack")),
+    ];
+
+    let on = resolve(
+        &user(),
+        MacroConnectEnabledFlag::On,
+        &overlays,
+        &connect(),
+        connections.clone(),
+    );
+    assert_eq!(
+        handle_name(&on, &app_key("slack")).as_deref(),
+        Some("Connect")
+    );
+
+    let off = resolve(
+        &user(),
+        MacroConnectEnabledFlag::Off,
+        &overlays,
+        &connect(),
+        connections,
+    );
+    assert_eq!(
+        handle_name(&off, &app_key("slack")).as_deref(),
+        Some("Native")
+    );
+}
+
 // Rule 5: a native row is an app only at that app's overlay URL.
 
 #[test]

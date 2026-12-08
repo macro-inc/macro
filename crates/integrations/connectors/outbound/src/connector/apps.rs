@@ -49,15 +49,14 @@ pub(crate) fn api_mcp_server(provider: &str, catalog: &[Provider]) -> Option<url
 const API_FIRST_APPS: &[&str] = &["attio", "clickup", "granola", "hubspot", "jira"];
 
 /// Apps Macro connects with its own registered OAuth clients (the GitHub
-/// account link, email and calendar, Slack's MCP sign-in): they stay
-/// Macro's, so the connector never serves them, whatever it lists.
+/// account link, email and calendar): they stay Macro's, so the connector
+/// never serves them, whatever it lists.
 pub(crate) const MACRO_OWNED_APPS: &[&str] = &[
     "github",
     "gmail",
     "google_calendar",
     "microsoft_outlook",
     "microsoft_outlook_calendar",
-    "slack",
 ];
 
 /// The app `provider` serves, or `None` when its id reads as no app slug.
