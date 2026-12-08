@@ -892,7 +892,9 @@ the property and direction stay selected. Another pipeline keeps its own setting
 Named table and board views retain their shared settings through the same walk.
 A saved-view change blocked by a busy pipeline uses the existing failure toast:
 **This view is busy. Try again in a moment.** The view restores its saved settings
-and reloads; choose the setting again to retry. Verify that the rejected change
+and reloads; choose the setting again to retry. A failed view delete reports through
+the same failure toast (not a duplicate inline error), restores the view, and
+returns selection to it unless you switched views. Verify that the rejected change
 leaves the stored sort untouched and that the same change saves once the pipeline
 is available.
 Ask Macro's `ListPipelines` includes saved view IDs, names and current sort keys.
@@ -1008,7 +1010,7 @@ the default stages and Email sync.
 
 Company and person overview headers show **Team**, using the sharing dialog’s
 visibility badge. It describes record access, not email contribution; archived
-records also retain their separate **Archived** status. A company’s **Email blocked** action opens CRM settings when a team domain block or legacy veto applies. A person whose company has the legacy sync veto shows **Email blocked**; a personal-address veto never blocks other senders on the same provider.
+records also retain their separate **Archived** status. A company’s **Email blocked** action opens the Blocked domains section in CRM settings and focuses its add field when a team domain block or legacy veto applies. A person whose company has the legacy sync veto shows **Email blocked**; a personal-address veto never blocks other senders on the same provider.
 
 CRM access does not require contributing email. The banner **Your emails aren’t
 contributing to CRM** opens **Review and opt in**. The dialog's **Your email
