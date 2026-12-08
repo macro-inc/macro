@@ -56,6 +56,22 @@ describe('tasksToReparent', () => {
     expect(tasksToReparent([other, child], 'child', loaded)).toEqual([]);
   });
 
+  it('moves only the top task of a dragged subtree, so its subtasks stay under it', () => {
+    expect(tasksToReparent([child, grandchild], 'other', loaded)).toEqual([
+      child,
+    ]);
+    expect(tasksToReparent([grandchild, root], 'other', loaded)).toEqual([
+      root,
+    ]);
+    // Two dragged tasks under one parent that is not dragged both move.
+    const sibling = task('sibling', 'root');
+    const withSibling = new Map([...loaded, ['sibling', sibling]]);
+    expect(tasksToReparent([child, sibling], 'other', withSibling)).toEqual([
+      child,
+      sibling,
+    ]);
+  });
+
   it('leaves out an entity that is not a task', () => {
     const note: EntityData = {
       type: 'document',

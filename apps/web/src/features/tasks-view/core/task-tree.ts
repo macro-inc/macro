@@ -123,25 +123,37 @@ export function visibleTaskTree<T>(
 }
 
 /**
- * Whether `ancestorId` is on `taskId`'s parent chain. The chain is read from
- * `tasksById` only and ends at a task that is missing from it. A task is
- * never its own descendant, even in a parent loop.
+ * The tasks on `taskId`'s parent chain, nearest first. The chain is read from
+ * `tasksById` only and ends at a task that is missing from it. In a parent
+ * loop it ends before it comes back to `taskId`.
+ */
+export function taskAncestorIds(
+  taskId: string,
+  tasksById: ReadonlyMap<string, TaskEntityWithProperties>
+): string[] {
+  const parentOf = (id: string) => {
+    const task = tasksById.get(id);
+    return task && taskParentId(task);
+  };
+  const ancestorIds: string[] = [];
+  const seen = new Set([taskId]);
+  let current = parentOf(taskId);
+  while (current !== undefined && !seen.has(current)) {
+    ancestorIds.push(current);
+    seen.add(current);
+    current = parentOf(current);
+  }
+  return ancestorIds;
+}
+
+/**
+ * Whether `ancestorId` is on `taskId`'s parent chain, as `taskAncestorIds`
+ * reads it. A task is never its own descendant, even in a parent loop.
  */
 export function isTaskDescendant(
   taskId: string,
   ancestorId: string,
   tasksById: ReadonlyMap<string, TaskEntityWithProperties>
 ): boolean {
-  const parentOf = (id: string) => {
-    const task = tasksById.get(id);
-    return task && taskParentId(task);
-  };
-  const seen = new Set([taskId]);
-  let current = parentOf(taskId);
-  while (current !== undefined && !seen.has(current)) {
-    if (current === ancestorId) return true;
-    seen.add(current);
-    current = parentOf(current);
-  }
-  return false;
+  return taskAncestorIds(taskId, tasksById).includes(ancestorId);
 }
