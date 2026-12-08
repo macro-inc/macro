@@ -41,7 +41,9 @@ async function slot(page: Page, date: string, time: string) {
   await row.scrollIntoViewIfNeeded();
   const lane = await row.boundingBox();
   if (!column || !lane) throw new Error(`no slot at ${date} ${time}`);
-  return { x: column.x + column.width / 2, y: lane.y + lane.height / 2 };
+  // A lane is half an hour and the grid snaps to quarter hours: aim at the
+  // middle of the lane's first quarter hour.
+  return { x: column.x + column.width / 2, y: lane.y + lane.height / 4 };
 }
 
 async function dragTo(
@@ -795,4 +797,30 @@ test.describe('planned and logged time on a phone', () => {
     }
     await shoot(page, 'phone-details');
   });
+});
+
+test('a newly added undated sidebar task still asks Plan time or Due date when dragged', async ({
+  page,
+}) => {
+  await openSessions(page, '?addTask');
+  const row = page.locator('[data-calendar-task="task-offsite"]');
+  await expect(row).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add a task', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Search tasks' }).fill('offsite');
+  await page
+    .getByRole('option', { name: 'Plan the offsite', exact: true })
+    .click();
+  await expect(row).toBeVisible();
+  expect(await recorded(page, 'planned')).toEqual([]);
+  expect(await recorded(page, 'due')).toEqual([]);
+  await dragTo(page, row, await slot(page, '2030-01-03', '14:30:00'));
+  await expect(
+    dropQuestion(page).getByRole('radio', { name: 'Plan time' })
+  ).toBeChecked();
+  await expect(
+    dropQuestion(page).getByRole('radio', { name: 'Due date' })
+  ).toBeVisible();
+  expect(await recorded(page, 'planned')).toEqual([]);
+  expect(await recorded(page, 'due')).toEqual([]);
+  await page.keyboard.press('Escape');
 });

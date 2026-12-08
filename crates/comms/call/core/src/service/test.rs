@@ -9,7 +9,7 @@ use connection_core::ports::ConnectionService;
 use entity_access_core::models::{
     EditAccessLevel, EntityAccessReceipt, EntityType, OwnerAccessLevel, ViewAccessLevel,
 };
-use entity_access_core::ports::NoOpEntityAccessService;
+use entity_access_core::ports::{EntityAccessService, NoOpEntityAccessService};
 use entity_mutation_core::{DeleteEntityPermanently, UpdateEntitySharePolicy};
 use macro_event_broker_core::{EventBrokerError, MacroEvent, MacroEventBroker};
 use macro_user_id::cowlike::CowLike;
@@ -432,11 +432,26 @@ struct SentChannelMessage {
 #[derive(Clone, Default)]
 struct RecordingConnectionService {
     messages: Arc<Mutex<Vec<SentChannelMessage>>>,
+    received: Arc<tokio::sync::Notify>,
 }
 
 impl RecordingConnectionService {
     fn messages(&self) -> Vec<SentChannelMessage> {
         self.messages.lock().unwrap().clone()
+    }
+
+    async fn wait_for_messages(&self, count: usize) -> Vec<SentChannelMessage> {
+        tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                let messages = self.messages();
+                if messages.len() >= count {
+                    return messages;
+                }
+                self.received.notified().await;
+            }
+        })
+        .await
+        .expect("gateway messages should arrive")
     }
 }
 
@@ -459,6 +474,7 @@ impl ConnectionService for RecordingConnectionService {
             message_type: message_type.to_string(),
             message,
         });
+        self.received.notify_one();
         Ok(())
     }
 }
@@ -1243,6 +1259,36 @@ async fn reconcile_marks_disconnected_people_left_and_archives_the_empty_call() 
 }
 
 #[tokio::test]
+async fn reconcile_publishes_a_committed_departure_when_a_later_write_fails() {
+    let mut repo = reconcile_repo(minutes_ago(10));
+    repo.expect_remove_participant()
+        .once()
+        .returning(|_, _| Box::pin(async { Ok(()) }));
+    repo.expect_reconcile_guest().once().returning(|_, _, _| {
+        Box::pin(async { Err(CallError::Internal(anyhow::anyhow!("guest write failed"))) })
+    });
+    let gateway = RecordingConnectionService::default();
+    let service = CallServiceImpl::<_, _, _, _, _, _, NoopCallSummarizer>::new(
+        repo,
+        MockRtcClient::new(),
+        gateway.clone(),
+        access::TeamAccessService {
+            channel_users: vec![user("viewer@example.com")],
+            ..Default::default()
+        },
+        StubNotificationIngress,
+        StubRecordingStorage,
+        "wss://livekit.example.com",
+    );
+
+    service.reconcile_stale_calls().await.unwrap();
+
+    let events = gateway.wait_for_messages(1).await;
+    assert_eq!(events[0].message_type, "call_participant_left");
+    assert_eq!(events[0].message, json!({ "call_id": RECONCILED_CALL_ID }));
+}
+
+#[tokio::test]
 async fn reconcile_keeps_people_still_connected_to_the_room() {
     let mut repo = reconcile_repo(minutes_ago(10));
     repo.expect_get_participant_count()
@@ -1375,11 +1421,11 @@ fn webhook_rtc_client(
     rtc_client
 }
 
-type BaseWebhookCallService<Cn> = CallServiceImpl<
+type BaseWebhookCallService<Cn, E = NoOpEntityAccessService> = CallServiceImpl<
     MockCallRepository,
     MockCallRtcClient,
     Cn,
-    NoOpEntityAccessService,
+    E,
     StubNotificationIngress,
     StubRecordingStorage,
     NoopCallSummarizer,
@@ -1390,22 +1436,29 @@ fn build_webhook_service(
     rtc_client: MockCallRtcClient,
     event_broker: RecordingEventBroker,
 ) -> impl CallService + messages_core::service::guest_chat::GuestCallAuthorizer {
-    build_webhook_service_with_connection(repo, rtc_client, StubConnectionService, event_broker)
+    build_webhook_service_with_connection(
+        repo,
+        rtc_client,
+        StubConnectionService,
+        NoOpEntityAccessService,
+        event_broker,
+    )
 }
 
-fn build_webhook_service_with_connection<Cn: ConnectionService>(
+fn build_webhook_service_with_connection<Cn: ConnectionService, E: EntityAccessService>(
     mut repo: MockCallRepository,
     rtc_client: MockCallRtcClient,
     connection_service: Cn,
+    entity_access: E,
     event_broker: RecordingEventBroker,
 ) -> impl CallService + messages_core::service::guest_chat::GuestCallAuthorizer {
     repo.expect_archive_call_if_program_only()
         .returning(|_, _| Box::pin(async { Ok(None) }));
-    let service: BaseWebhookCallService<Cn> = CallServiceImpl::new(
+    let service: BaseWebhookCallService<Cn, E> = CallServiceImpl::new(
         repo,
         rtc_client,
         connection_service,
-        NoOpEntityAccessService,
+        entity_access,
         StubNotificationIngress,
         StubRecordingStorage,
         "wss://livekit.example.com",
@@ -1619,7 +1672,7 @@ async fn malformed_archived_creator_skips_event_without_undoing_archival() {
 }
 
 #[tokio::test]
-async fn participant_joined_webhook_sends_call_answered_to_answering_user() {
+async fn participant_joined_webhook_notifies_answering_user_and_call_viewers() {
     let active_call = active_call_for_archived_event(ARCHIVED_EVENT_CREATOR, None);
     let mut repo = MockCallRepository::new();
     repo.expect_get_call_by_room_name()
@@ -1652,6 +1705,12 @@ async fn participant_joined_webhook_sends_call_answered_to_answering_user() {
         repo,
         rtc_client,
         connection_service.clone(),
+        access::TeamAccessService {
+            channel_users: vec![
+                MacroUserIdStr::parse_from_str(ARCHIVED_EVENT_JOINER).expect("valid viewer"),
+            ],
+            ..Default::default()
+        },
         RecordingEventBroker::default(),
     );
 
@@ -1660,10 +1719,16 @@ async fn participant_joined_webhook_sends_call_answered_to_answering_user() {
         .await
         .expect("participant-joined webhook succeeds");
 
-    let messages = connection_service.messages();
-    let [message] = messages.as_slice() else {
-        panic!("expected exactly one channel message")
+    let messages = connection_service.wait_for_messages(2).await;
+    let [message, joined] = messages.as_slice() else {
+        panic!(
+            "expected answer and participant events, got {}",
+            messages.len()
+        )
     };
+    assert_eq!(joined.message_type, "call_participant_joined");
+    assert_eq!(joined.users, vec![ARCHIVED_EVENT_JOINER.to_string()]);
+    assert_eq!(joined.message, json!({ "call_id": ARCHIVED_EVENT_CALL_ID }));
     assert_eq!(message.message_type, "call_answered");
     assert_eq!(
         message.users,
@@ -1698,6 +1763,7 @@ async fn participant_joined_webhook_skips_call_answered_on_state_drift() {
         repo,
         rtc_client,
         connection_service.clone(),
+        NoOpEntityAccessService,
         RecordingEventBroker::default(),
     );
 

@@ -1,6 +1,7 @@
 //! Service implementation for properties.
 
 mod activity_visibility;
+mod agent_assignees;
 mod helpers;
 mod options;
 mod start_and_due;
@@ -36,6 +37,7 @@ use properties_types::service::property_value::PropertyValue;
 use properties_types::{DataType, PropertyOwner};
 use properties_types::{EntityReference, EntityType};
 use system_properties_core::model::{StatusOption, SystemPropertyKey};
+use tracing::Instrument;
 use uuid::Uuid;
 
 use super::error::{InvalidStoredPropertyValue, PropertiesErr};
@@ -54,7 +56,8 @@ use super::model::{
     UpdatePropertyOptionOutcome, ViewReceipt,
 };
 use super::ports::{
-    InitiativeAssigneeService, NotificationService, PermissionService, PropertiesRepo,
+    AgentAssignees, InitiativeAssigneeService, NotificationService, PermissionService,
+    PropertiesRepo,
 };
 use super::service::{PropertiesService, TeamReceipt, team_id_from_receipt};
 
@@ -80,7 +83,9 @@ struct PublishedEventActors {
     actor_user_id: Option<MacroUserIdStr<'static>>,
 }
 
-fn published_event_actors(access: &EditReceipt) -> PublishedEventActors {
+fn published_event_actors<T: RequiredPermission>(
+    access: &EntityAccessReceipt<T>,
+) -> PublishedEventActors {
     match access.auth() {
         EntityAccessAuth::Authenticated(user) => PublishedEventActors {
             actor: None,
@@ -136,6 +141,7 @@ where
     notification_service: Option<N>,
     event_broker: B,
     initiative_assignees: Option<Arc<dyn InitiativeAssigneeService>>,
+    agent_assignees: Option<Arc<dyn AgentAssignees>>,
 }
 
 impl<R, P, N> PropertiesServiceImpl<R, P, N>
@@ -156,6 +162,7 @@ where
             notification_service,
             event_broker: NoopMacroEventBroker,
             initiative_assignees: None,
+            agent_assignees: None,
         }
     }
 }
@@ -178,6 +185,7 @@ where
             notification_service: self.notification_service,
             event_broker,
             initiative_assignees: self.initiative_assignees,
+            agent_assignees: self.agent_assignees,
         }
     }
 
@@ -187,6 +195,13 @@ where
         initiative_assignees: Arc<dyn InitiativeAssigneeService>,
     ) -> Self {
         self.initiative_assignees = Some(initiative_assignees);
+        self
+    }
+
+    /// Supply the bots domain's agent facts, which an Assignees write that
+    /// adds an agent needs to check the writer may assign it.
+    pub fn with_agent_assignees(mut self, agent_assignees: Arc<dyn AgentAssignees>) -> Self {
+        self.agent_assignees = Some(agent_assignees);
         self
     }
 
@@ -265,11 +280,11 @@ where
     }
 
     /// Build an entity-property update event from committed persistence state.
-    fn entity_property_updated_event(
+    fn entity_property_updated_event<T: RequiredPermission>(
         property: &EntityProperty,
         value: &Option<PropertyValue>,
         previous_value: &Option<PropertyValue>,
-        access: &EditReceipt,
+        access: &EntityAccessReceipt<T>,
         source: Option<&PropertyChangeSource>,
         inherited_from_project: Option<Uuid>,
     ) -> PropertyMacroEvent {
@@ -876,6 +891,173 @@ where
         value: Option<SetPropertyValue>,
         source: Option<PropertyChangeSource>,
     ) -> Result<EntityPropertyWithDefinition, PropertiesErr> {
+        Ok(self
+            .set_entity_property_with_effects(access, property_definition_id, value, source)
+            .await?
+            .property)
+    }
+
+    #[tracing::instrument(skip_all, fields(task_id = %access.entity_id(), has_value = value.is_some()), err)]
+    async fn set_task_blocking_with_effects(
+        &self,
+        access: &ViewReceipt,
+        value: Option<SetPropertyValue>,
+        source: Option<PropertyChangeSource>,
+    ) -> Result<super::model::EntityPropertyMutation, PropertiesErr> {
+        let subject = self.resolve_subject(access).await?;
+        if subject.storage_entity_type != EntityType::Task {
+            return Err(PropertiesErr::Validation(
+                "Blocking must target a task".into(),
+            ));
+        }
+        let definition = self
+            .repository
+            .get_property_definition(SystemPropertyKey::BLOCKING_UUID)
+            .await
+            .map_err(anyhow::Error::from)?
+            .ok_or_else(|| {
+                PropertiesErr::Validation("Blocking property definition not found".into())
+            })?;
+        if let Some(value) = &value {
+            value
+                .validate_compatibility(&definition.data_type, definition.is_multi_select)
+                .map_err(|error| PropertiesErr::Validation(error.to_string()))?;
+        }
+        let change = self
+            .handle_task_dependency_property(
+                task_properties::TaskDependencyWrite::Blocking(access),
+                value,
+            )
+            .await?;
+        let mut affected_task_ids = change
+            .reciprocal
+            .iter()
+            .filter_map(|snapshot| Uuid::parse_str(&snapshot.property.entity_id).ok())
+            .collect::<Vec<_>>();
+        affected_task_ids.extend(Uuid::parse_str(access.entity_id()).ok());
+        affected_task_ids.sort_unstable();
+        affected_task_ids.dedup();
+        for reciprocal in &change.reciprocal {
+            self.publish_property_event(Self::entity_property_updated_event(
+                &reciprocal.property,
+                &reciprocal.value,
+                &reciprocal.previous_value,
+                access,
+                source.as_ref(),
+                None,
+            ));
+        }
+        self.publish_property_event(Self::entity_property_updated_event(
+            &change.property,
+            &change.value,
+            &change.previous_value,
+            access,
+            source.as_ref(),
+            None,
+        ));
+        Ok(super::model::EntityPropertyMutation {
+            property: EntityPropertyWithDefinition {
+                property: change.property,
+                definition,
+                value: change.value,
+                options: None,
+            },
+            affected_task_ids,
+        })
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn apply_task_dependency_delta(
+        &self,
+        access: &ViewReceipt,
+        primary_edit: Option<&EditReceipt>,
+        property_definition_id: Uuid,
+        delta: super::model::TaskDependencyDelta,
+        source: Option<PropertyChangeSource>,
+    ) -> Result<super::model::EntityPropertyMutation, PropertiesErr> {
+        let subject = self.resolve_subject(access).await?;
+        if subject.storage_entity_type != EntityType::Task
+            || !matches!(
+                property_definition_id,
+                SystemPropertyKey::DEPENDS_ON_UUID | SystemPropertyKey::BLOCKING_UUID
+            )
+        {
+            return Err(PropertiesErr::Validation(
+                "Blocking must target a task".into(),
+            ));
+        }
+        let definition = self
+            .repository
+            .get_property_definition(property_definition_id)
+            .await
+            .map_err(anyhow::Error::from)?
+            .ok_or_else(|| {
+                PropertiesErr::Validation("Blocking property definition not found".into())
+            })?;
+
+        let change = if property_definition_id == SystemPropertyKey::BLOCKING_UUID {
+            self.handle_task_dependency_delta(
+                task_properties::TaskDependencyWrite::Blocking(access),
+                delta,
+            )
+            .await?
+        } else {
+            let edit = primary_edit.ok_or(PropertiesErr::PermissionDenied)?;
+            if edit.entity() != access.entity() || edit.acting_user_id() != access.acting_user_id()
+            {
+                return Err(PropertiesErr::PermissionDenied);
+            }
+            self.handle_task_dependency_delta(
+                task_properties::TaskDependencyWrite::BlockedBy(edit),
+                delta,
+            )
+            .await?
+        };
+        let mut affected_task_ids = change
+            .reciprocal
+            .iter()
+            .filter_map(|snapshot| Uuid::parse_str(&snapshot.property.entity_id).ok())
+            .collect::<Vec<_>>();
+        affected_task_ids.extend(Uuid::parse_str(access.entity_id()).ok());
+        affected_task_ids.sort_unstable();
+        affected_task_ids.dedup();
+        for reciprocal in &change.reciprocal {
+            self.publish_property_event(Self::entity_property_updated_event(
+                &reciprocal.property,
+                &reciprocal.value,
+                &reciprocal.previous_value,
+                access,
+                source.as_ref(),
+                None,
+            ));
+        }
+        self.publish_property_event(Self::entity_property_updated_event(
+            &change.property,
+            &change.value,
+            &change.previous_value,
+            access,
+            source.as_ref(),
+            None,
+        ));
+        Ok(super::model::EntityPropertyMutation {
+            property: EntityPropertyWithDefinition {
+                property: change.property,
+                definition,
+                value: change.value,
+                options: None,
+            },
+            affected_task_ids,
+        })
+    }
+
+    #[tracing::instrument(skip_all)]
+    async fn set_entity_property_with_effects(
+        &self,
+        access: &EditReceipt,
+        property_definition_id: Uuid,
+        value: Option<SetPropertyValue>,
+        source: Option<PropertyChangeSource>,
+    ) -> Result<super::model::EntityPropertyMutation, PropertiesErr> {
         reject_derived_property(property_definition_id)?;
         require_generic_property_target(access.entity_type())?;
         let subject = self.resolve_subject(access).await?;
@@ -965,28 +1147,62 @@ where
         // primary entity's canonical assignment from that transaction.
         if matches!(
             property_definition_id,
-            SystemPropertyKey::PARENT_TASK_UUID | SystemPropertyKey::SUBTASKS_UUID
+            SystemPropertyKey::PARENT_TASK_UUID
+                | SystemPropertyKey::SUBTASKS_UUID
+                | SystemPropertyKey::DEPENDS_ON_UUID
+                | SystemPropertyKey::BLOCKING_UUID
         ) && entity_type == EntityType::Task
         {
-            let property = self
-                .handle_task_relationship_property(access, property_definition_id, value)
-                .await?;
+            // Keep this large relationship future out of the generic setter's
+            // state machine, which also owns date ordering and derived writes.
+            let change = Box::pin(self.handle_task_relationship_property(
+                access,
+                property_definition_id,
+                value,
+            ))
+            .await?;
+            let mut affected_task_ids = change
+                .reciprocal
+                .iter()
+                .filter_map(|snapshot| Uuid::parse_str(&snapshot.property.entity_id).ok())
+                .collect::<Vec<_>>();
+            affected_task_ids.extend(Uuid::parse_str(entity_id).ok());
+            affected_task_ids.sort_unstable();
+            affected_task_ids.dedup();
+            for reciprocal in &change.reciprocal {
+                self.publish_property_event(Self::entity_property_updated_event(
+                    &reciprocal.property,
+                    &reciprocal.value,
+                    &reciprocal.previous_value,
+                    access,
+                    source.as_ref(),
+                    None,
+                ));
+            }
             self.publish_property_event(Self::entity_property_updated_event(
-                &property,
-                &property_value,
-                // The relationship transaction doesn't capture the pre-write
-                // value; the activity transition simply omits its "from" side.
-                &None,
+                &change.property,
+                &change.value,
+                &change.previous_value,
                 access,
                 source.as_ref(),
                 None,
             ));
-            return Ok(EntityPropertyWithDefinition {
-                property,
-                definition: property_definition,
-                value: property_value,
-                options: None,
+            return Ok(super::model::EntityPropertyMutation {
+                property: EntityPropertyWithDefinition {
+                    property: change.property,
+                    definition: property_definition,
+                    value: change.value,
+                    options: None,
+                },
+                affected_task_ids,
             });
+        }
+
+        if property_definition_id == SystemPropertyKey::ASSIGNEES_UUID
+            && matches!(entity_type, EntityType::Task | EntityType::Initiative)
+        {
+            self.check_agent_assignees(access, entity_type, property_value.as_ref())
+                .await?;
         }
 
         if property_definition_id == SystemPropertyKey::ASSIGNEES_UUID
@@ -1022,6 +1238,16 @@ where
             )
             .await?;
 
+        // Completion admission and persistence share the storage transaction,
+        // including legacy writers protected by the database invariant.
+        let completing_task = entity_type == EntityType::Task
+            && property_definition_id == SystemPropertyKey::STATUS_UUID
+            && matches!(&property_value, Some(PropertyValue::SelectOption(options)) if options.contains(&StatusOption::Completed.uuid()));
+        let completion_span = if completing_task {
+            tracing::info_span!("tasks.completion.check", task_id = entity_id)
+        } else {
+            tracing::Span::none()
+        };
         let snapshot = self
             .repository
             .upsert_entity_property(
@@ -1030,6 +1256,7 @@ where
                 property_definition_id,
                 property_value.clone(),
             )
+            .instrument(completion_span)
             .await
             .map_err(anyhow::Error::from)?;
 
@@ -1042,12 +1269,82 @@ where
             None,
         ));
 
-        Ok(EntityPropertyWithDefinition {
-            property: snapshot.property,
-            definition: property_definition,
-            value: property_value,
-            options: None,
+        Ok(super::model::EntityPropertyMutation {
+            property: EntityPropertyWithDefinition {
+                property: snapshot.property,
+                definition: property_definition,
+                value: property_value,
+                options: None,
+            },
+            affected_task_ids: Vec::new(),
         })
+    }
+
+    #[tracing::instrument(skip(self, acting_user, value), err)]
+    async fn check_new_entity_assignees(
+        &self,
+        acting_user: Option<&MacroUserIdStr<'static>>,
+        entity_type: EntityType,
+        value: &SetPropertyValue,
+    ) -> Result<(), PropertiesErr> {
+        value
+            .validate_compatibility(&DataType::Entity, true)
+            .map_err(|error| {
+                PropertiesErr::Validation(format!("Property value validation failed: {error}"))
+            })?;
+        let value = convert_set_property_value_to_property_value(value);
+        self.check_new_agent_assignees(acting_user, entity_type, Some(&value))
+            .await
+    }
+
+    #[tracing::instrument(
+        skip(self, access),
+        fields(
+            entity_id = %access.entity_id(),
+            entity_type = ?access.entity_type(),
+            property_definition_id = %property_definition_id,
+            attached = tracing::field::Empty
+        ),
+        err
+    )]
+    async fn attach_entity_property(
+        &self,
+        access: &EditReceipt,
+        property_definition_id: Uuid,
+    ) -> Result<(), PropertiesErr> {
+        reject_derived_property(property_definition_id)?;
+        require_generic_property_target(access.entity_type())?;
+        let subject = self.resolve_subject(access).await?;
+        let property_definition = self
+            .repository
+            .get_property_definition(property_definition_id)
+            .await
+            .map_err(anyhow::Error::from)?
+            .ok_or_else(|| {
+                PropertiesErr::Validation(format!(
+                    "Property definition not found: {}",
+                    property_definition_id
+                ))
+            })?;
+        reject_company_deal_field(&property_definition)?;
+        self.require_definition_access(access.auth(), &property_definition)
+            .await?;
+        if !is_property_applicable_to(property_definition_id, subject.storage_entity_type) {
+            return Err(PropertiesErr::Validation(
+                "This property cannot be attached to this entity type".to_string(),
+            ));
+        }
+        let attached = self
+            .repository
+            .attach_entity_property_if_absent(
+                access.entity_id(),
+                subject.storage_entity_type,
+                property_definition_id,
+            )
+            .await
+            .map_err(anyhow::Error::from)?;
+        tracing::Span::current().record("attached", attached);
+        Ok(())
     }
 
     #[tracing::instrument(skip_all, err)]
@@ -1086,27 +1383,29 @@ where
         else {
             return Ok(());
         };
-        let agents = references
-            .into_iter()
-            .filter(|reference| {
-                reference.entity_type == EntityType::User
-                    && BotIdStr::parse_from_str(&reference.entity_id).is_ok()
-            })
-            .collect::<Vec<_>>();
-        if agents.is_empty() {
+        // A project holds one agent; one saved before that rule may hold
+        // several, and then the last listed is passed on.
+        let Some(agent) = references.into_iter().rev().find(|reference| {
+            reference.entity_type == EntityType::User
+                && BotIdStr::parse_from_str(&reference.entity_id).is_ok()
+        }) else {
             return Ok(());
-        }
+        };
 
-        let mutation = self
+        // A task that already has an agent keeps it.
+        let Some(mutation) = self
             .repository
-            .add_entity_property_references(
+            .add_agent_assignee_unless_assigned(
                 task.entity_id(),
                 EntityType::Task,
                 SystemPropertyKey::ASSIGNEES_UUID,
-                agents,
+                agent,
             )
             .await
-            .map_err(|error| inheritance_error(anyhow::Error::from(error).into()))?;
+            .map_err(|error| inheritance_error(anyhow::Error::from(error).into()))?
+        else {
+            return Ok(());
+        };
         if mutation.value != mutation.previous_value {
             self.publish_property_event(Self::entity_property_updated_event(
                 &mutation.property,
@@ -1256,6 +1555,14 @@ where
         access: &EditReceipt,
         updates: Vec<EntityPropertyOptionUpdate>,
     ) -> Result<Vec<EntityPropertyOptionSelection>, PropertiesErr> {
+        if updates.iter().any(|update| {
+            matches!(
+                update.property_definition_id,
+                SystemPropertyKey::DEPENDS_ON_UUID | SystemPropertyKey::BLOCKING_UUID
+            )
+        }) {
+            return Err(PropertiesErr::DependencyOptionDeltaUnsupported);
+        }
         for update in &updates {
             reject_derived_property(update.property_definition_id)?;
         }
@@ -1343,6 +1650,12 @@ where
         add_option_ids: Vec<Uuid>,
         remove_option_ids: Vec<Uuid>,
     ) -> Result<Vec<EntityOptionUpdateOutcome>, PropertiesErr> {
+        if matches!(
+            property_definition_id,
+            SystemPropertyKey::DEPENDS_ON_UUID | SystemPropertyKey::BLOCKING_UUID
+        ) {
+            return Err(PropertiesErr::DependencyOptionDeltaUnsupported);
+        }
         if access.is_empty() {
             return Ok(Vec::new());
         }
@@ -2431,10 +2744,22 @@ where
         let subject = self.resolve_subject(access).await?;
         let entity_reference =
             EntityReference::new(access.entity_id().to_string(), subject.storage_entity_type);
-        self.repository
+        let reciprocal = self
+            .repository
             .delete_entity_properties(&entity_reference)
             .await
             .map_err(anyhow::Error::from)?;
+
+        for change in reciprocal {
+            self.publish_property_event(Self::entity_property_updated_event(
+                &change.property,
+                &change.value,
+                &change.previous_value,
+                access,
+                None,
+                None,
+            ));
+        }
 
         let PublishedEventActors {
             actor,

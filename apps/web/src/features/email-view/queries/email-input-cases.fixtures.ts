@@ -156,7 +156,7 @@ export function emailInputCases(): Record<string, EmailInputCase> {
     }),
     limit: 20,
   };
-  // `usePresenceUnread` reads Signal's unread threads.
+  // Signal's unread threads, which the navigation's presence dots once read.
   cases['email.presence-unread'] = {
     context: context({ tab: 'important', facets: { read: ['unread'] } }),
   };

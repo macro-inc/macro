@@ -496,6 +496,9 @@ async fn run_server() -> anyhow::Result<()> {
         config.environment,
     )
     .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
+    // Read once here and fixed for this task's lifetime; a flip reaches the
+    // listings at the next start.
+    let soup_source_items_enabled = crate::soup_source_items::read_at_startup(&flags).await;
     let sync_stream_switch = Arc::new(
         crate::api::graphql_soup::stream::switch::SyncStreamSwitch::new(
             config.environment,
@@ -651,10 +654,17 @@ async fn run_server() -> anyhow::Result<()> {
             Some(notification_service),
         )
         .with_event_broker(macro_event_broker.clone())
+        .with_agent_assignees(Arc::new(
+            bots_core::assignee_agents::BotRepoAgentAssignees::new(PgBotsRepo::new(db.clone())),
+        ))
         .with_initiative_assignees(Arc::new(
             project_outbound::InitiativeAssigneeAdapter::new(PgInitiativeRepo::new(db.clone())),
         )),
     );
+    let task_dependency_repository =
+        properties_outbound::task_dependency_state::PgTaskDependencyStateRepository::new(
+            db.clone(),
+        );
 
     // Create the channel list service used by soup.
     // Create the legacy channel list router state for routes mounted under /comms.
@@ -1551,6 +1561,7 @@ async fn run_server() -> anyhow::Result<()> {
         messages_outbound::entity_access_audience::EntityAccessMessageAudience(
             (*entity_access_service).clone(),
         ),
+        crate::service::activity::ChannelParticipants(PgChannelsRepo::new(db.clone())),
     );
     consumer_tracker.spawn({
         let cancellation_token = consumer_cancellation_token.clone();
@@ -2390,7 +2401,7 @@ async fn run_server() -> anyhow::Result<()> {
     let primary_entity_soup = Arc::new(
         SoupImpl::new(
             PgSoupRepo::new(readonly_pool::ReadOnlyPool(db.clone()))
-                .with_source_items_enabled(config.soup_source_items_enabled),
+                .with_source_items_enabled(soup_source_items_enabled),
             frecency_service.clone(),
             service::email_previews::ConsistentEmailPreviewReader::new(
                 ReadonlyEmailPreviewAdapter(email_service.clone()),
@@ -2475,7 +2486,7 @@ async fn run_server() -> anyhow::Result<()> {
         Arc::new(
             SoupImpl::new(
                 PgSoupRepo::new(readonly_pool::ReadOnlyPool(replica.clone()))
-                    .with_source_items_enabled(config.soup_source_items_enabled),
+                    .with_source_items_enabled(soup_source_items_enabled),
                 frecency_service.clone(),
                 service::email_previews::ConsistentEmailPreviewReader::new(
                     ReadonlyEmailPreviewAdapter(email_service.clone()),
@@ -2839,6 +2850,10 @@ async fn run_server() -> anyhow::Result<()> {
             db.clone(),
             owned_entity_registrar.clone(),
         );
+        let dependency_neighbors =
+            soup_realtime_outbound::task_dependency_neighbors::PropertiesTaskDependencyNeighbors(
+                task_dependency_repository.clone(),
+            );
         let brokers = config.kafka_brokers.as_ref().to_string();
         let entity_access_service = entity_access_service.as_ref().clone();
         let macro_event_broker = macro_event_broker.clone();
@@ -2861,6 +2876,7 @@ async fn run_server() -> anyhow::Result<()> {
                     &soup_realtime_outbound::agent_sessions::AgentSessionPullRequestLookup(
                         session_repo.clone(),
                     ),
+                    &dependency_neighbors,
                     cancellation_token.cancelled(),
                 )
                 .await;
@@ -3466,6 +3482,13 @@ async fn run_server() -> anyhow::Result<()> {
         sync_service_client: sync_service_client.clone(),
         system_properties_service: system_properties_service.clone(),
         properties_service: properties_service.clone(),
+        task_settings_state: properties_inbound::task_settings::TaskSettingsRouterState {
+            service: Arc::new(properties_core::task_settings::TaskSettingsService::new(
+                properties_outbound::task_settings::PgTaskSettingsRepository::new(db.clone()),
+            )),
+            authorization: authorization_state.clone(),
+        },
+        task_dependency_repository,
         opensearch_client: Arc::new(opensearch_client),
         passwords_state,
         passwords_agent_state,

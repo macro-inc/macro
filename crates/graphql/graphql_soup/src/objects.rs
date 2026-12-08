@@ -92,6 +92,21 @@ pub trait SoupEntityEdges: ObjectType + Clone + Send + Sync + 'static {
     /// GraphQL activity event object supplied by the activity adapter.
     type ActivityEvent: OutputType;
 
+    /// Task-only dependency facts supplied by the properties adapter.
+    type TaskDependencyState: OutputType;
+
+    /// Resolve batched dependency facts for one task document.
+    fn resolve_task_dependencies(
+        ctx: &Context<'_>,
+        task_id: Uuid,
+    ) -> impl Future<Output = async_graphql::Result<Option<Self::TaskDependencyState>>> + Send;
+
+    /// Resolve one authorized hop of dependents for a task document.
+    fn resolve_dependent_tasks(
+        ctx: &Context<'_>,
+        task_id: Uuid,
+    ) -> impl Future<Output = async_graphql::Result<Vec<Self::TaskDependencyState>>> + Send;
+
     /// Construct the common/global edge object for a Soup entity.
     /// This is for edges that apply to all soup entities, e.g. notifications
     fn from_entity(entity: entity_kind::Entity<'static>) -> Self;
@@ -930,6 +945,28 @@ where
         self.0.appearance.clone().map(Json)
     }
 
+    /// Dependency facts for tasks; ordinary documents do not have dependency state.
+    async fn task_dependencies(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<Option<E::TaskDependencyState>> {
+        if !matches!(self.0.sub_type, Some(SoupDocumentSubType::Task { .. })) {
+            return Ok(None);
+        }
+        E::resolve_task_dependencies(ctx, self.0.id).await
+    }
+
+    /// One hop of authorized dependent states; ordinary documents return no states.
+    async fn dependent_tasks(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<Vec<E::TaskDependencyState>> {
+        if !matches!(self.0.sub_type, Some(SoupDocumentSubType::Task { .. })) {
+            return Ok(vec![]);
+        }
+        E::resolve_dependent_tasks(ctx, self.0.id).await
+    }
+
     /// User-visible display name.
     async fn display_name(&self) -> Option<String> {
         Some(self.0.name.clone())
@@ -1227,12 +1264,25 @@ impl<E: SoupEntityEdges> GraphqlSoupInitiative<E> {
         GraphqlEntityMetadata {
             owner_id: Some(self.0.owner_id.principal_id()),
             owner_type: Some(self.0.owner_id.owner_type().into()),
-            parent: None,
+            parent: self
+                .0
+                .parent_folder_id
+                .map(|id| graphql_entity(entity_kind::EntityType::Project, id)),
             created_at: Some(self.0.created_at.to_rfc3339()),
             updated_at: Some(self.0.updated_at.to_rfc3339()),
             viewed_at: self.0.viewed_at.map(|ts| ts.to_rfc3339()),
             deleted_at: None,
         }
+    }
+
+    /// Backing Drive folder identifier storing files and subfolders for this project.
+    async fn folder_id(&self) -> Option<ID> {
+        self.0.folder_id.map(|id| ID(id.to_string()))
+    }
+
+    /// Immediate parent Drive folder identifier when this project is nested in Drive.
+    async fn parent_folder_id(&self) -> Option<ID> {
+        self.0.parent_folder_id.map(|id| ID(id.to_string()))
     }
 
     /// Always null: project descriptions are collaborative surfaces (#7193),
@@ -2049,6 +2099,16 @@ where
     /// The identifier of the parent.
     async fn parent_id(&self) -> Option<ID> {
         self.0.parent_id.map(|id| ID(id.to_string()))
+    }
+
+    /// Linked user-facing project (initiative) identifier when this folder backs a project.
+    async fn initiative_id(&self) -> Option<ID> {
+        self.0.initiative_id.map(|id| ID(id.to_string()))
+    }
+
+    /// Entity-owned icon and color overrides, populated from the linked project for backing folders.
+    async fn appearance(&self) -> Option<Json<entity_kind::EntityAppearance>> {
+        self.0.appearance.clone().map(Json)
     }
 
     /// The created timestamp in RFC 3339 format.

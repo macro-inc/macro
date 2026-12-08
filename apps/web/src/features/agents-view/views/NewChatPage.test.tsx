@@ -144,7 +144,11 @@ vi.mock('../components/AgentGlyph', async (importOriginal) => ({
 
 // AI usage reads the billing summary; it has its own browser coverage.
 vi.mock('../../usage/chat-usage', () => ({
-  createChatUsage: () => ({ meter: () => null, notice: () => null }),
+  createChatUsage: () => ({
+    meter: () => null,
+    notice: () => null,
+    open: () => false,
+  }),
 }));
 vi.mock('@queries/auth/ai-billing', () => ({
   invalidateAiBillingSummary: async () => {},

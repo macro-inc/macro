@@ -30,6 +30,22 @@ use super::model::{
     UpdatePropertyOptionOutcome, ViewReceipt,
 };
 
+/// Outcome of an atomic task dependency replacement.
+#[derive(Debug)]
+pub enum TaskDependencyLinkOutcome {
+    /// The requested property now reflects the persisted edges.
+    Updated(
+        EntityPropertyMutationSnapshot,
+        Vec<EntityPropertyMutationSnapshot>,
+    ),
+    /// The relationship changed after authorization; retry with fresh permissions.
+    Stale,
+    /// The requested edge forms a dependency cycle.
+    Cycle,
+    /// An endpoint lacks its required task property assignment.
+    MissingTask,
+}
+
 /// Repository trait for property operations.
 ///
 /// This trait abstracts the database layer, allowing for different implementations
@@ -297,6 +313,8 @@ pub trait PropertiesRepo: Send + Sync + 'static {
     /// If the property doesn't exist, it will be created and attached to the entity.
     /// If it exists, the value will be updated. Returns the persisted
     /// assignment together with the pre-write value.
+    /// Task completion must reject unfinished dependencies when the owning team's
+    /// completion policy is enabled, in the same transaction as persistence.
     fn upsert_entity_property(
         &self,
         entity_id: &str,
@@ -305,15 +323,26 @@ pub trait PropertiesRepo: Send + Sync + 'static {
         value: Option<PropertyValue>,
     ) -> impl Future<Output = Result<EntityPropertyMutationSnapshot, Self::Err>> + Send;
 
-    /// Append entity references atomically while preserving current references.
-    /// Duplicates are ignored and the snapshot captures the locked previous value.
-    fn add_entity_property_references(
+    /// Attach a property to an entity without a value, only where the entity
+    /// lacks it. Answers whether it was attached; a stored value is untouched.
+    fn attach_entity_property_if_absent(
         &self,
         entity_id: &str,
         entity_type: EntityType,
         property_definition_id: Uuid,
-        references: Vec<EntityReference>,
-    ) -> impl Future<Output = Result<EntityPropertyMutationSnapshot, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
+    /// Append `agent` to an Assignees value atomically, preserving the
+    /// references already there, unless the value already holds an agent
+    /// (a `bot|` user): then nothing is written and the answer is `None`.
+    /// The snapshot captures the locked previous value.
+    fn add_agent_assignee_unless_assigned(
+        &self,
+        entity_id: &str,
+        entity_type: EntityType,
+        property_definition_id: Uuid,
+        agent: EntityReference,
+    ) -> impl Future<Output = Result<Option<EntityPropertyMutationSnapshot>, Self::Err>> + Send;
 
     /// Atomically add one option to a multi-select entity property value,
     /// attaching the property if needed. Re-adding a present option is deduped.
@@ -378,6 +407,37 @@ pub trait PropertiesRepo: Send + Sync + 'static {
         task_id: Uuid,
         subtask_ids: Vec<Uuid>,
     ) -> impl Future<Output = Result<Option<EntityProperty>, Self::Err>> + Send;
+
+    /// Keep only desired task IDs that still have a task assignment.
+    fn existing_task_dependency_targets(
+        &self,
+        task_ids: &[Uuid],
+    ) -> impl Future<Output = Result<Vec<Uuid>, Self::Err>> + Send;
+
+    /// Read current endpoints for snapshot validation and changed-endpoint authorization.
+    fn task_dependency_targets(
+        &self,
+        task_id: Uuid,
+        property_definition_id: Uuid,
+    ) -> impl Future<Output = Result<Vec<Uuid>, Self::Err>> + Send;
+
+    /// Replace a task's dependencies or dependents using the complete expected snapshot.
+    /// The repository serializes writers and checks the snapshot and cycles.
+    fn link_task_dependencies(
+        &self,
+        task_id: Uuid,
+        property_definition_id: Uuid,
+        expected: Vec<Uuid>,
+        desired: Vec<Uuid>,
+    ) -> impl Future<Output = Result<TaskDependencyLinkOutcome, Self::Err>> + Send;
+
+    /// Apply requested edge changes to the current graph under endpoint locks.
+    fn apply_task_dependency_delta(
+        &self,
+        task_id: Uuid,
+        property_definition_id: Uuid,
+        delta: super::model::TaskDependencyDelta,
+    ) -> impl Future<Output = Result<TaskDependencyLinkOutcome, Self::Err>> + Send;
 
     /// Get a property value for a specific entity and property definition.
     /// Returns `None` if the property is not attached to the entity.
@@ -464,7 +524,7 @@ pub trait PropertiesRepo: Send + Sync + 'static {
     fn delete_entity_properties(
         &self,
         entity_reference: &EntityReference,
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+    ) -> impl Future<Output = Result<Vec<crate::model::EntityPropertyMutationSnapshot>, Self::Err>> + Send;
 
     /// Resolve document subtype facts in one batch.
     ///
@@ -533,6 +593,21 @@ pub trait PermissionService: Send + Sync + 'static {
         entity_type: AccessEntityType,
     ) -> impl Future<Output = Result<EditReceipt, Self::Err>> + Send;
 
+    /// Mint view receipts for every document, retaining actual permission levels.
+    /// Errors if any requested document is missing or inaccessible.
+    fn mint_document_view_receipts<'a>(
+        &self,
+        user_id: &MacroUserIdStr<'a>,
+        document_ids: &[Uuid],
+    ) -> impl Future<Output = Result<Vec<ViewReceipt>, Self::Err>> + Send;
+    /// Mint edit receipts for every document, preserving each actual permission level.
+    /// Errors if any document is omitted or lacks edit access.
+    fn mint_document_edit_receipts<'a>(
+        &self,
+        user_id: &MacroUserIdStr<'a>,
+        document_ids: &[Uuid],
+    ) -> impl Future<Output = Result<Vec<EditReceipt>, Self::Err>> + Send;
+
     /// Grant edit permissions to users for a task.
     /// This is used when task assignees are updated to ensure they can edit the task.
     fn grant_permissions_to_task<'a>(
@@ -569,6 +644,29 @@ pub trait InitiativeAssigneeService: std::fmt::Debug + Send + Sync + 'static {
         access: &'a EditReceipt,
         user_ids: Vec<MacroUserIdStr<'static>>,
     ) -> Pin<Box<dyn Future<Output = Result<(), super::error::PropertiesErr>> + Send + 'a>>;
+}
+
+/// An agent named in an Assignees write, as the person making the write sees it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssigneeAgent {
+    /// The agent's display name, for messages.
+    pub name: String,
+    /// Whether the person may assign it: a system agent that runs sessions,
+    /// or an active agent they own or share through their team.
+    pub assignable: bool,
+}
+
+/// Agent facts the bots domain owns, needed to accept an agent in Assignees.
+/// Hosts hold it as `Arc<dyn AgentAssignees>`, hence the boxed futures.
+pub trait AgentAssignees: std::fmt::Debug + Send + Sync + 'static {
+    /// The active agent `bot_id`, with whether `user` may assign it (always
+    /// false without a user), or `None` when there is no such active agent:
+    /// deleted, never existed, or a bot that runs no sessions.
+    fn agent<'a>(
+        &'a self,
+        user: Option<&'a MacroUserIdStr<'static>>,
+        bot_id: bot_id::BotId,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<AssigneeAgent>, anyhow::Error>> + Send + 'a>>;
 }
 
 /// Whether a user's dates without a time are written and read as calendar

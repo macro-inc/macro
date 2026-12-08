@@ -768,6 +768,54 @@ async fn cancellation_that_wins_before_submission_prevents_delivery(db: PgPool) 
     ));
 }
 
+async fn unfinished_upload(db: &PgPool, draft: Uuid) {
+    sqlx::query!("INSERT INTO email_attachments_drafts (id,draft_id,file_name,content_type,sha,size,s3_key,upload_pending,upload_expires_at) VALUES ($1,$2,'notes.txt','text/plain','sha',5,'draft/notes',true,now() + interval '1 day')",
+        Uuid::now_v7(),draft).execute(db).await.unwrap();
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_save_while_a_file_still_uploads_waits_instead_of_being_refused(db: PgPool) {
+    let (sync, _, input, _) = setup(&db, true).await;
+    unfinished_upload(&db, input.db_id).await;
+    let lease = sync
+        .claim_draft(Uuid::now_v7(), DraftClaimMode::All)
+        .await
+        .unwrap()
+        .into_lease()
+        .unwrap();
+    let cp = checkpoint(&lease, DraftStage::Submitting);
+    assert!(matches!(
+        sync.start_delivery(&lease, &cp).await.unwrap(),
+        DeliveryStart::NotDue
+    ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_due_delivery_with_a_file_still_uploading_is_refused_unclaimed(db: PgPool) {
+    let (sync, _, input, link) = setup(&db, true).await;
+    sqlx::query!("INSERT INTO email_scheduled_messages (link_id,message_id,send_time,actor_id) VALUES ($1,$2,now() - interval '1 second',$3)",link,input.db_id,ACTOR).execute(&db).await.unwrap();
+    unfinished_upload(&db, input.db_id).await;
+    let lease = sync
+        .claim_draft(Uuid::now_v7(), DraftClaimMode::All)
+        .await
+        .unwrap()
+        .into_lease()
+        .unwrap();
+    let cp = checkpoint(&lease, DraftStage::Submitting);
+    assert!(matches!(
+        sync.start_delivery(&lease, &cp).await.unwrap(),
+        DeliveryStart::Denied
+    ));
+    let processing = sqlx::query_scalar!(
+        "SELECT processing FROM email_scheduled_messages WHERE message_id = $1",
+        input.db_id
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(!processing);
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn deletion_retains_a_fenced_remote_cleanup_intent(db: PgPool) {
     let (sync, repo, input, link) = setup(&db, true).await;

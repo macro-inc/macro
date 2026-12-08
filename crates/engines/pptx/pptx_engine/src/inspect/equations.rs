@@ -9,6 +9,7 @@ use serde::Serialize;
 /// An equation in a paragraph (it counts as one character, U+FFFC in the
 /// paragraph's text).
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct EquationOutline {
     /// Character index in the paragraph (what `setEquation` takes).
@@ -21,6 +22,7 @@ pub struct EquationOutline {
 
 /// An equation as laid out, for selecting and editing it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct EquationLayout {
     /// Paragraph index.

@@ -1,8 +1,8 @@
 # agent_session
 
-The agent session entity every harness consumer talks to: lifecycle, control,
-sharing, the session log and queue, naming, archiving. Runtimes live in
-`agent_harness`/`agent_inmem`, the log fold in `crates/ai/folds/agent_fold`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md), [`cli`](cli/AGENTS.md).
+Agent session lifecycle, control, sharing, log, queue, naming and archiving.
+Runtimes: `agent_harness`/`agent_inmem`. Log fold: `crates/ai/folds/agent_fold`.
+Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md), [`cli`](cli/AGENTS.md).
 
 ## Gotchas
 
@@ -27,12 +27,10 @@ sharing, the session log and queue, naming, archiving. Runtimes live in
 - `modified_at` is list recency: bump it for user-visible work, requested
   metadata changes and warm claims, never runtime claims, recovery or system
   events. Wrap new list-field publishers in `SessionListRealtime`.
-- The harness publishes `opened` before provisioning the sandbox, so the
-  session reaches Home at once.
+- The harness publishes `opened` before provisioning, so Home shows it at once.
 - The search indexing lease's `granted_at` is the database clock and versions
   every index write; never use a process clock.
-- `ReadAgentSession` folds the full history; raw log limits break replay and
-  turn numbering.
+- `ReadAgentSession` folds the full history; raw log limits break replay.
 - `source` and `visibility` decide behavior; origin is descriptive. Only
   `agent_trigger`'s teammate depth limit reads `depth`.
 - Following never grants access; a non-billable session never claims a warm
@@ -40,9 +38,11 @@ sharing, the session log and queue, naming, archiving. Runtimes live in
   cleared.
 - Persist `AcpReady` through the fenced log before opening or restoring on an
   already-initialized shared runtime.
-- Session activity hides whole property events without current definition access.
+- Activity hides property events without current definition access.
+- A merged CRM record's old-id rows check as its survivor (`visible_crm_history`).
 - Activity summaries read only reader-visible labels;
   `disable-agent-activity-summary` is the kill switch.
+- An agent without HTTP MCP refusing its servers reopens without them.
 
 Docs: [notifications](../../../../docs/design/agent-session-notifications.md),
 [alerts runbook](../../../../docs/runbooks/agent-sessions.md).

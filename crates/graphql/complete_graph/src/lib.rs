@@ -7,6 +7,8 @@
 #![deny(missing_docs)]
 #![deny(clippy::missing_docs_in_private_items)]
 
+/// Per-entity access inheritance queries and mutations.
+mod access_inheritance;
 /// Cross-domain fields composed onto Soup entities.
 mod edges;
 /// Property mutations whose normalized reply spans the Soup and properties adapters.
@@ -19,6 +21,7 @@ mod schema;
 #[cfg(test)]
 mod sdl_test;
 
+pub use access_inheritance::{AccessInheritanceGraphqlContext, GraphqlAccessInheritanceState};
 pub use edges::{
     AgentSessionBotDataLoader, AgentSessionBotLoader, GraphqlSessionBot, SoupAgentSessionEdges,
     SoupEdges, SoupEmailThreadEdges, agent_session_bot_loader, agent_session_log_loader,
@@ -79,7 +82,7 @@ pub use graphql_permission::{
 pub use graphql_properties::{
     EntityPropertiesLoader, EntityPropertyReader, EntityPropertyWriter, NoOpEntityPropertyReader,
     PropertiesEntityPropertyReader, PropertiesEntityPropertyWriter, PropertiesMutationRoot,
-    entity_properties_loader,
+    PropertiesTaskDependencyReader, entity_properties_loader, task_dependency_loader,
 };
 pub use graphql_work_feed::{WorkFeedGraphqlContext, WorkFeedGraphqlService};
 pub use mail_cache_profile::{MAIL_CACHE_PROFILE_HEADER, MailCacheProfile};

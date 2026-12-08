@@ -19,7 +19,7 @@ const stub = (name: string) => `${directory}stubs/${name}`;
 // The app's shell, replaced by its real file path so relative imports of
 // these modules are caught too: the account, feature flags, the query
 // client's persistence, and the contexts a mounted calendar provides.
-const STUBS: Record<string, string> = {
+export const STUBS: Record<string, string> = {
   [source('components/app/split-layout/split-router/mention-links.ts')]:
     stub('mention-links.ts'),
   [source('lib/queries/client.ts')]: stub('query-client.ts'),
@@ -48,11 +48,14 @@ const STUBS: Record<string, string> = {
   [source('features/calendar/hooks/use-composer-task-search.ts')]: stub(
     'composer-task-search.ts'
   ),
+  [source('features/calendar-view/views/shared/calendar-tasks-list.tsx')]: stub(
+    'calendar-tasks-list.tsx'
+  ),
 };
 
 // Sidebar sections these pages never mount: each listed export renders
 // nothing, and the module's other exports are inert placeholders.
-const EMPTY_COMPONENTS: Record<string, string[]> = {
+export const EMPTY_COMPONENTS: Record<string, string[]> = {
   [source('features/calendar/availability/CopyAvailabilityButton.tsx')]: [
     'CopyAvailabilityButton',
   ],
@@ -62,9 +65,6 @@ const EMPTY_COMPONENTS: Record<string, string[]> = {
   [source('features/video-tutorials/index.ts')]: ['TutorialSidebarItem'],
   [source('features/calendar-view/calendar-call-sidebar.tsx')]: [
     'CalendarCallSidebar',
-  ],
-  [source('features/calendar-view/views/shared/calendar-tasks-list.tsx')]: [
-    'CalendarTasksList',
   ],
   [source('features/calendar-view/components/CalendarCreateItems.tsx')]: [
     'CalendarCreateBookingLinkItem',

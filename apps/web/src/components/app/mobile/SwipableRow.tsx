@@ -53,6 +53,8 @@ type TriggerBehavior = 'fly-out' | 'spring-back';
 type SwipableRowState = {
   direction: SwipeDirection;
   phase: RowPhase;
+  /** Sliding open after `expandRow`: the surface keeps its zero minimum. */
+  unfolding?: boolean;
 };
 
 type RowElements = {
@@ -241,22 +243,68 @@ export function SwipableRowProvider(
     });
   };
 
-  // Unfolds a collapsed row the list kept, and slides its content back.
+  // The unfold each opening row is waiting on; a newer unfold aborts it.
+  const unfolds = new Map<string, AbortController>();
+  // Unfolds a collapsed row the list kept, and slides its content back. The
+  // surface keeps its zero minimum until the row's grid has finished opening,
+  // or the row would jump to full height instead of sliding open. A row that
+  // isn't folded, or has no transition (reduced motion), is open at once; a
+  // row already opening (even under a finger) keeps opening.
   const expandRow = (entityId: string) => {
     if (!mountedRows.has(entityId)) return;
-    const contentEl = props
+    const current = stateById()[entityId];
+    const folded = isAtLeastPhase(current?.phase ?? 'idle', 'collapsing');
+    if (current?.unfolding && !folded) return;
+    const rowEl = props
       .container()
-      ?.querySelector(
-        `[data-swipe-row][data-swipe-id="${CSS.escape(entityId)}"] [data-swipe-content]`
+      ?.querySelector<HTMLElement>(
+        `[data-swipe-row][data-swipe-id="${CSS.escape(entityId)}"]`
       );
-    if (contentEl instanceof HTMLElement) {
+    const contentEl = rowEl?.querySelector<HTMLElement>('[data-swipe-content]');
+    if (contentEl) {
       contentEl.style.transition = `transform ${SPRING_BACK_SPEED}ms ease-out`;
       contentEl.style.transform = 'translateX(0px)';
       setTimeout(() => {
         contentEl.style.transition = '';
       }, SPRING_BACK_SPEED);
     }
-    clearState(entityId);
+    if (
+      !rowEl ||
+      !folded ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      clearState(entityId);
+      return;
+    }
+    setState(entityId, { phase: 'idle', direction: null, unfolding: true });
+    unfolds.get(entityId)?.abort();
+    const unfolded = new AbortController();
+    unfolds.set(entityId, unfolded);
+    const endUnfold = () => {
+      if (unfolded.signal.aborted) return;
+      unfolded.abort();
+      unfolds.delete(entityId);
+      const state = stateById()[entityId];
+      if (!state?.unfolding) return;
+      if (state.phase === 'idle') clearState(entityId);
+      else setState(entityId, { unfolding: false });
+    };
+    // The content's spring-back ends here too; only the grid's own counts.
+    rowEl.addEventListener(
+      'transitionend',
+      (event) => {
+        if (
+          event.target === rowEl &&
+          event.propertyName === 'grid-template-rows'
+        ) {
+          endUnfold();
+        }
+      },
+      { signal: unfolded.signal }
+    );
+    // Backstop for a transition that never ends: a hidden row, or one folded
+    // again before it opened.
+    setTimeout(endUnfold, COLLAPSE_SPEED * 2);
   };
 
   // Register/unregister the row-collapse hook with our parent (e.g. UnifiedListView).
@@ -611,6 +659,9 @@ export function SwipableRow(
   const swipePhase = () => rowState().phase;
   const swipeDirection = () => rowState().direction;
   const isSwipeInteracting = () => isAtLeastPhase(swipePhase(), 'dragging');
+  // From the start of a fold until the row has slid open again.
+  const isFolding = () =>
+    isAtLeastPhase(swipePhase(), 'collapsing') || rowState().unfolding === true;
 
   return (
     <div
@@ -670,10 +721,17 @@ export function SwipableRow(
         </div>
       </div>
 
-      {/* Swipe Surface */}
+      {/* Swipe Surface. It lets the row's track shrink below its content
+          (`min-h-0`) only from the start of a fold until the row has slid open
+          again: WebKit keeps a grid item with a zero minimum at its old height
+          when the row narrows (a rotation, a pane resize), and the content,
+          centered in it, loses its top and bottom. */}
       <div
         data-swipe-surface
-        class="relative min-h-0 size-full z-annotation-layer select-none [touch-action:pan-y]"
+        class={cn(
+          'relative size-full z-annotation-layer select-none [touch-action:pan-y]',
+          { 'min-h-0': isFolding() }
+        )}
       >
         {/* Swipe Content */}
         <div

@@ -38,9 +38,10 @@ use crate::workflows::actions::{
     CallCargoDeny, CallCargoWorkspaceDependencyCheck, CallCheckDeployNixSources,
     CallCheckGenerated, CallCheckNodeModulesNix, CallCheckTauriLockfiles,
     CallCheckTeammateRuntimeVersion, CallCodeCheckAnalyticsProxy, CallCodeCheckCloudStorage,
-    CallCodeCheckConventions, CallCodeCheckInfra, CallCodeCheckTranscription, CallDesktopCheck,
-    CallObservabilityAws, CallObservabilityCluster, CallObservabilityImage, CallSdkCheck,
-    CallTestMacroBoxVm, CallTestMacrodUpdate, CallWebAppCheckMain, DornyPathsFilter,
+    CallCodeCheckConventions, CallCodeCheckInfra, CallCodeCheckRepository,
+    CallCodeCheckTranscription, CallDesktopCheck, CallObservabilityAws, CallObservabilityCluster,
+    CallObservabilityImage, CallSdkCheck, CallTestMacroBoxVm, CallTestMacrodUpdate,
+    CallWebAppCheckMain, DornyPathsFilter,
 };
 use crate::workflows::{
     cargo_deny, cargo_workspace_dependency_check, check_deploy_nix_sources, check_generated,
@@ -140,6 +141,13 @@ const CALLS: &[Call] = &[
         name: "Infra",
         workflow: || CallCodeCheckInfra::new().job().inherit_secrets(),
         paths: Some(code_check_infra::PATHS),
+        gating: true,
+    },
+    Call {
+        id: "repository-checks",
+        name: "Repository checks",
+        workflow: || CallCodeCheckRepository::new().job(),
+        paths: None,
         gating: true,
     },
     Call {

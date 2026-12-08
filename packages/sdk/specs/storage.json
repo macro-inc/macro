@@ -46074,6 +46074,11 @@
             "type": "string",
             "description": "Display name."
           },
+          "parentFolderId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Optional Drive folder (`\"Project\".id`) to nest this project inside on create."
+          },
           "propertyValues": {
             "type": "array",
             "items": {
@@ -49501,6 +49506,10 @@
                 "description": "Requested file type change; `None` when unchanged."
               }
             ]
+          },
+          "is_task": {
+            "type": ["boolean", "null"],
+            "description": "Task discriminator for neighbor fanout; absent on older publishers."
           },
           "on_behalf_of": {
             "oneOf": [
@@ -61172,6 +61181,11 @@
             "format": "date-time",
             "description": "When the initiative was created."
           },
+          "folderId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Backing folder (`\"Project\".id`) storing files and subfolders for this project."
+          },
           "id": {
             "$ref": "#/components/schemas/InitiativeId",
             "description": "Opaque identifier."
@@ -61190,6 +61204,11 @@
           "ownerId": {
             "$ref": "#/components/schemas/MacroUserIdStr",
             "description": "Owner of the initiative."
+          },
+          "parentFolderId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Parent Drive folder (`\"Project\".id`) containing this project, if nested."
           },
           "sharePermission": {
             "$ref": "#/components/schemas/SharePermissionV2",
@@ -63140,6 +63159,10 @@
             "type": ["string", "null"],
             "format": "uuid",
             "description": "Root identifier for a reply; absent for a root."
+          },
+          "triggered_by": {
+            "type": ["string", "null"],
+            "description": "User whose invocation produced a bot's attachments: the message's\n`triggered_by` when its own bot sender added them."
           }
         }
       },
@@ -63530,6 +63553,10 @@
             "type": ["string", "null"],
             "format": "uuid",
             "description": "Root identifier for a reply; absent for a root."
+          },
+          "triggered_by": {
+            "type": ["string", "null"],
+            "description": "User whose invocation produced a bot's post; absent for a person's\npost, an autonomous bot's, and facts published before it was added."
           }
         }
       },
@@ -63810,6 +63837,10 @@
           "sender": {
             "$ref": "#/components/schemas/ChannelSender",
             "description": "Author, including bot principals."
+          },
+          "silent": {
+            "type": "boolean",
+            "description": "Posted without notifying anyone (`PostMessageNotificationPolicy::Silent`).\nAn agent's silent post is not news yet: a placeholder or a step on the\nway, whose finished reply arrives later as `completed_reply`."
           },
           "thread_id": {
             "type": ["string", "null"],
@@ -67224,7 +67255,7 @@
       },
       "PasswordPermission": {
         "type": "string",
-        "description": "Grant capability.",
+        "description": "Grant capability; stored and sent as its snake_case name.",
         "enum": ["view", "edit"]
       },
       "PasswordRevealBody": {
@@ -69551,6 +69582,11 @@
           "id": {
             "type": "string",
             "description": "The id of the project"
+          },
+          "initiativeId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The user-facing project (`initiative.id`) backed by this folder, if any."
           },
           "name": {
             "type": "string",
@@ -76055,6 +76091,11 @@
                 "format": "date-time",
                 "description": "Creation timestamp."
               },
+              "folderId": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "Backing Drive folder id (`\"Project\".id`), when provisioned."
+              },
               "id": {
                 "type": "string",
                 "format": "uuid",
@@ -76067,6 +76108,11 @@
               "ownerId": {
                 "type": "string",
                 "description": "Initiative owner."
+              },
+              "parentFolderId": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "Immediate parent Drive folder id (`\"Project\".parentId`), when nested."
               },
               "updatedAt": {
                 "type": "string",
@@ -76523,6 +76569,17 @@
             "type": "object",
             "required": ["id", "name", "ownerId", "createdAt", "updatedAt"],
             "properties": {
+              "appearance": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EntityAppearance",
+                    "description": "Entity-owned icon and color overrides (populated from the linked initiative for backing folders)."
+                  }
+                ]
+              },
               "createdAt": {
                 "type": "string",
                 "format": "date-time",
@@ -76537,6 +76594,11 @@
                 "type": "string",
                 "format": "uuid",
                 "description": "The id of the project"
+              },
+              "initiativeId": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "Linked initiative (user-facing Project) id when this folder backs a Project."
               },
               "name": {
                 "type": "string",
@@ -81886,6 +81948,11 @@
           "name": {
             "type": ["string", "null"],
             "description": "Replacement name."
+          },
+          "parentFolderId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Optional parent folder update. Omitted leaves location unchanged; `Some(None)` moves to\nDrive root; `Some(Some(id))` moves into the target folder. Only the owner may send this."
           },
           "sharePermission": {
             "oneOf": [

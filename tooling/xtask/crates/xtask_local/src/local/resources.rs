@@ -364,10 +364,6 @@ pub const BUCKETS: &[Bucket] = &[
         env_key: "AGENT_SESSION_CHANGES_BUCKET",
     },
     Bucket {
-        name: TEAMMATE_RUNTIME_BUCKET,
-        env_key: "TEAMMATE_RUNTIME_BUCKET",
-    },
-    Bucket {
         // The patch behind each pull request's Changes pane, shared with the
         // agent sessions that work on that pull request.
         name: "github-pull-request-patches",

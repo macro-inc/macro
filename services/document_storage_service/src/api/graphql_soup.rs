@@ -259,6 +259,14 @@ fn insert_graphql_context_data(
         state.properties_service.clone(),
         read_access.clone(),
     );
+    data.insert(complete_graph::task_dependency_loader(
+        macro_user_id.clone(),
+        complete_graph::PropertiesTaskDependencyReader::new(
+            state.task_dependency_repository.clone(),
+            state.properties_service.clone(),
+            state.entity_access_service.clone(),
+        ),
+    ));
     let property_writer = complete_graph::PropertiesEntityPropertyWriter::new(
         state.properties_service.clone(),
         state.entity_access_service.clone(),
@@ -284,9 +292,14 @@ fn insert_graphql_context_data(
     data.insert(state.graphql_entity_mutation_service.clone());
     data.insert(state.favorites_mutation_service.clone());
     data.insert(state.favorites_service.clone());
-    data.insert(graphql_soup::FoldersQuery::new(DssFoldersQueryReader(
-        state.projects_state.service.clone(),
-    )));
+    data.insert(graphql_soup::FoldersQuery::new(DssFoldersQueryReader {
+        projects: state.projects_state.service.clone(),
+        readonly_db: state.readonly_db.0.clone(),
+    }));
+    data.insert(complete_graph::AccessInheritanceGraphqlContext::new(
+        std::sync::Arc::new(state.entity_access_management_service.clone()),
+        state.entity_access_service.clone(),
+    ));
     data.insert(state.channel_service.clone());
     data.insert(complete_graph::ChannelQueryContext::new(
         state.channel_service.clone(),
