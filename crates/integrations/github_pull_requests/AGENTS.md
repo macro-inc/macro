@@ -37,11 +37,8 @@ changeset/diff path (`changes`). GitHub App auth, webhooks and account linking â
 - Listing hydrates review and stack metadata only after pagination, in batches of at most
   100, caching member-id maps per stack and source across the page; stacks are hidden
   from viewers outside the source. Keep access and cursor behavior intact.
-- Exact id-only filters take the private id-driven query, not the general scan; measure
-  generic and stale-statistics plans before changing it.
-- The general scan reads every visible record on each page and matches Soup's PR literals,
-  search included, as a per-row jsonpath over typed columns; it runs under a 15 s
-  `statement_timeout` because the read replica's pool sets none.
+- Exact id-only filters use the id query; the general scan reads every visible record
+  per page. Measure generic and stale-statistics plans first.
 - `linkedMacroUsers` comes from current GitHub links in one lookup scoped to the record's
   source (`linked_macro_users.sql`, fenced against stale statistics). Outsiders get no
   team identities, personal records only their owner; the viewer wins a shared GitHub
