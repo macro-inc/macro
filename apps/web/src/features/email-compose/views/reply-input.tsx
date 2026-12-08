@@ -62,6 +62,7 @@ import { plainTextToHtml } from '../core/plain-text-to-html';
 import { registerCcBccHotkeys } from '../primitives/cc-bcc-hotkeys';
 import { registerDraftActionHotkeys } from '../primitives/draft-action-hotkeys';
 import { createDraftLoadRetry } from '../primitives/draft-load-retry';
+import { serverDraftSeedId } from '../primitives/draft-session';
 import { createDraftSyncStatus } from '../primitives/draft-sync-status';
 import { getScheduleSelection } from '../primitives/email-send-schedule';
 import { EMAIL_FORMAT_SHORTCUTS } from '../primitives/format-shortcuts';
@@ -117,12 +118,7 @@ export function ReplyInputView(props: ReplyInputViewProps) {
     async (id) => await read!(id)
   );
   const retry = createDraftLoadRetry(refetch);
-  const initialSavedDraftId = () => {
-    const initial = saved();
-    return initial?.persistence === 'committed'
-      ? initial.draft?.db_id
-      : undefined;
-  };
+  const initialSavedDraftId = () => serverDraftSeedId(initialId, saved());
   const restoredHtml = () => {
     const draft = saved()?.draft;
     if (!draft) return props.preloadedHtml;
