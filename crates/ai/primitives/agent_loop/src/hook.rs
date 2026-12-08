@@ -501,8 +501,13 @@ impl StreamBridge {
             .ok()
             .filter(serde_json::Value::is_object)
             .unwrap_or_else(|| serde_json::json!({}));
-        let (name, json) = crate::loaded_tool_call::unwrap(tool_name, &json)
-            .unwrap_or_else(|| (tool_name.to_owned(), json));
+        let (name, json) =
+            crate::loaded_tool_call::unwrap_and_coerce(&self.searchable_catalog, tool_name, &json)
+                .map(|(name, json)| {
+                    crate::loaded_tool_call::attribute_execute_tool_span(&name);
+                    (name, json)
+                })
+                .unwrap_or_else(|| (tool_name.to_owned(), json));
         let id = self.finished_call_id(tool_call_id, internal_call_id);
         let _ = self.tx.send(Ok(StreamPart::ToolCall(ToolCall {
             id,
@@ -592,8 +597,12 @@ impl StreamBridge {
         // name, as its call was reported.
         let arguments: serde_json::Value =
             serde_json::from_str(args).unwrap_or(serde_json::Value::Null);
-        let (tool_name, arguments) = crate::loaded_tool_call::unwrap(tool_name, &arguments)
-            .unwrap_or_else(|| (tool_name.to_owned(), arguments));
+        let (tool_name, arguments) = crate::loaded_tool_call::unwrap_and_coerce(
+            &self.searchable_catalog,
+            tool_name,
+            &arguments,
+        )
+        .unwrap_or_else(|| (tool_name.to_owned(), arguments));
         let tool_name = tool_name.as_str();
         let json = if is_success {
             presentation_json(presentation)

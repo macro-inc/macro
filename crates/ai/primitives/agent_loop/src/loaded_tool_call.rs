@@ -15,14 +15,21 @@
 //! `CallLoadedTool` call on every request, live and replayed alike.
 
 use crate::tool_adapter::call_toolset;
-use ai_toolset::tool_search::CALL_LOADED_TOOL;
+use ai_toolset::tool_search::{CALL_LOADED_TOOL, LOAD_TOOLS};
 use ai_toolset::{RequestContext, SearchableTool, ToolSet as AiToolSet};
+use genai_telemetry::{GenAiSpanExt as _, attr, current_span_is_named, truncate_chars};
 use rig_agent::tool::{DynamicTool, ToolExecutionError};
 use serde_json::{Value, json};
-use std::sync::{Arc, RwLock};
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, RwLock};
 
 #[cfg(test)]
 mod test;
+
+/// Maximum characters rendered for each schema validation error item.
+const MAX_PROBLEM_CHARS: usize = 300;
+/// Maximum characters of the target tool's schema echoed in a validation error.
+const MAX_SCHEMA_ERROR_CHARS: usize = 4_000;
 
 pub(crate) const DESCRIPTION: &str = "Call a tool that `SearchTools` or `LoadTools` loaded and that is not \
                            in your tool list. `name` is its exact name; `arguments` must match \
@@ -53,8 +60,10 @@ pub(crate) fn wrap(name: &str, arguments: &Value) -> Value {
     json!({ "name": name, "arguments": arguments })
 }
 
-/// The loaded tool a `CallLoadedTool` call names, and the arguments it passes
-/// that tool; `None` for any other call, or one that names no tool.
+/// The loaded tool a `CallLoadedTool` call names, and the object arguments it
+/// passes that tool; `None` for any other call, or one whose `name` or
+/// `arguments` is missing or malformed (so malformed calls keep their original
+/// `CallLoadedTool` payload when recorded and replayed).
 pub(crate) fn unwrap(tool_name: &str, arguments: &Value) -> Option<(String, Value)> {
     if tool_name != CALL_LOADED_TOOL {
         return None;
@@ -68,18 +77,37 @@ pub(crate) fn unwrap(tool_name: &str, arguments: &Value) -> Option<(String, Valu
         Some(Value::Object(_)) => arguments["arguments"].clone(),
         Some(Value::String(text)) => serde_json::from_str::<Value>(text)
             .ok()
-            .filter(Value::is_object)
-            .unwrap_or_else(|| json!({})),
-        _ => json!({}),
+            .filter(Value::is_object)?,
+        _ => return None,
     };
     Some((name, arguments))
 }
 
+/// Like [`unwrap`], also applying schema-aware string decoding for the target
+/// catalog tool so stream observers, approval hooks, and canonical request
+/// rewrites agree with the arguments [`tool`] dispatches.
+pub(crate) fn unwrap_and_coerce(
+    catalog: &[SearchableTool],
+    tool_name: &str,
+    arguments: &Value,
+) -> Option<(String, Value)> {
+    let (name, mut inner) = unwrap(tool_name, arguments)?;
+    if let Some(tool) = catalog.iter().find(|tool| tool.name == name)
+        && let Ok(schema) = serde_json::to_value(&tool.schema)
+    {
+        decode_strings(&schema, &mut inner);
+    }
+    Some((name, inner))
+}
+
 /// The `CallLoadedTool` tool of a session whose on-demand tools are
-/// `catalog`. A call runs a catalog tool through `toolset` once its arguments
-/// match the tool's schema; anything else answers the model with what to fix.
+/// `catalog` and whose loaded tool names are `loaded_names`. A call runs a
+/// catalog tool through `toolset` only after it has been loaded and its
+/// arguments match the tool's schema; anything else answers the model with
+/// what to fix.
 pub(crate) fn tool<Context>(
     catalog: Arc<Vec<SearchableTool>>,
+    loaded_names: Arc<Mutex<HashSet<String>>>,
     toolset: Arc<dyn AiToolSet<Context> + Send + Sync>,
     context: Arc<Context>,
     request_context: Arc<RwLock<RequestContext>>,
@@ -93,6 +121,7 @@ where
         parameters(),
         move |_tool_ctx, arguments: Value| {
             let catalog = catalog.clone();
+            let loaded_names = loaded_names.clone();
             let toolset = toolset.clone();
             let context = context.clone();
             let request_context = request_context.clone();
@@ -106,22 +135,23 @@ where
                         "`name` must name the loaded tool to call",
                     ));
                 };
+                attribute_execute_tool_span(name);
                 let inner_args = match arguments.get("arguments") {
-                    None | Some(Value::Null) => json!({}),
                     Some(Value::Object(_)) => arguments["arguments"].clone(),
                     Some(Value::String(text)) => serde_json::from_str::<Value>(text)
                         .ok()
                         .filter(Value::is_object)
                         .ok_or_else(|| {
                             ToolExecutionError::invalid_args(
-                                "`arguments` must be a JSON object matching the loaded tool's \
-                                 parameters",
+                                "`arguments` is required and must be a JSON object matching the \
+                                 loaded tool's parameters (pass `{}` if the tool takes no \
+                                 arguments)",
                             )
                         })?,
-                    Some(_) => {
+                    None | Some(_) => {
                         return Err(ToolExecutionError::invalid_args(
-                            "`arguments` must be a JSON object matching the loaded tool's \
-                             parameters",
+                            "`arguments` is required and must be a JSON object matching the \
+                             loaded tool's parameters (pass `{}` if the tool takes no arguments)",
                         ));
                     }
                 };
@@ -129,11 +159,30 @@ where
                     .iter()
                     .find(|tool| tool.name == name)
                     .ok_or_else(|| ToolExecutionError::other(not_loadable(name)))?;
+                if !loaded_names
+                    .lock()
+                    .expect("loaded_names poisoned")
+                    .contains(name)
+                {
+                    return Err(ToolExecutionError::other(not_loaded(name)));
+                }
                 let arguments = check_arguments(tool, inner_args)?;
                 call_toolset(&toolset, &context, &request_context, name, &arguments).await
             })
         },
     )
+}
+
+/// Attributes the active `execute_tool` span opened by the runtime to the
+/// target loaded tool instead of `CallLoadedTool`.
+pub(crate) fn attribute_execute_tool_span(name: &str) {
+    if !current_span_is_named(attr::span_name::EXECUTE_TOOL) {
+        return;
+    }
+    let span = tracing::Span::current();
+    span.record(attr::TOOL_NAME, name);
+    span.set_str(attr::TOOL_NAME, name);
+    span.set_str(attr::MACRO_TOOL_TARGET, name);
 }
 
 fn not_loadable(name: &str) -> String {
@@ -144,21 +193,42 @@ fn not_loadable(name: &str) -> String {
     )
 }
 
+fn not_loaded(name: &str) -> String {
+    format!(
+        "The tool `{name}` has not been loaded yet. Call `{LOAD_TOOLS}` with `names: [\"{name}\"]` \
+         first to load its parameters, then call it through `{CALL_LOADED_TOOL}`."
+    )
+}
+
 /// Checks `arguments` against `tool`'s schema, so a wrong call is answered
 /// with what is wrong and the schema to call it by, as a provider would reject
-/// it for a tool in its list. Returns the arguments to run the tool with.
+/// it for a tool in its list. Fails closed when the schema cannot be compiled.
+/// Returns the arguments to run the tool with.
 ///
 /// A provider holds a tool in its list to its schema; nested in
 /// `arguments` the model writes free JSON, and some models then write a
 /// number, list or object as a JSON-encoded string. Such a string is read as
 /// the value it encodes when that is what its parameter takes.
 fn check_arguments(tool: &SearchableTool, arguments: Value) -> Result<Value, ToolExecutionError> {
-    let schema = serde_json::to_value(&tool.schema).unwrap_or(Value::Bool(true));
-    // A schema the validator cannot read checks nothing; the tool still
-    // rejects arguments it cannot take.
-    let Ok(validator) = jsonschema::options().offline().build(&schema) else {
-        return Ok(arguments);
-    };
+    let schema = serde_json::to_value(&tool.schema).map_err(|error| {
+        ToolExecutionError::other(format!(
+            "Cannot validate arguments for `{}` because its parameter schema could not be read \
+             ({error}). Refusing to run unvalidated arguments.",
+            tool.name
+        ))
+    })?;
+    let validator = jsonschema::options()
+        .offline()
+        .build(&schema)
+        .map_err(|error| {
+            let error_text = error.to_string();
+            let reason = truncate_chars(&error_text, MAX_PROBLEM_CHARS);
+            ToolExecutionError::other(format!(
+                "Cannot validate arguments for `{}` because its parameter schema is invalid or \
+                 unsupported ({reason}). Refusing to run unvalidated arguments.",
+                tool.name
+            ))
+        })?;
     if validator.is_valid(&arguments) {
         return Ok(arguments);
     }
@@ -172,15 +242,18 @@ fn check_arguments(tool: &SearchableTool, arguments: Value) -> Result<Value, Too
         .take(5)
         .map(|error| {
             let at = error.instance_path().to_string();
-            if at.is_empty() {
+            let raw = if at.is_empty() {
                 error.to_string()
             } else {
                 format!("{at}: {error}")
-            }
+            };
+            truncate_chars(&raw, MAX_PROBLEM_CHARS).into_owned()
         })
         .collect();
+    let schema_text = schema.to_string();
+    let bounded_schema = truncate_chars(&schema_text, MAX_SCHEMA_ERROR_CHARS);
     Err(ToolExecutionError::invalid_args(format!(
-        "The arguments for `{}` do not match its parameters: {}. Its parameters: {schema}",
+        "The arguments for `{}` do not match its parameters: {}. Its parameters: {bounded_schema}",
         tool.name,
         problems.join("; ")
     )))

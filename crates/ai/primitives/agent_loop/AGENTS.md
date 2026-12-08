@@ -8,18 +8,18 @@ Add or change models with the `upgrade-model` skill; pricing is in `ai_usage`.
 
 - A `Session` lives one turn and reloads catalog tools via
   `ai_toolset::tool_search::tools_loaded_by`; change those response types there.
-- A request's `tools` (front of every provider's cache prefix) never holds
-  catalog tools: every provider declares fixed `CallLoadedTool`
-  (`src/loaded_tool_call.rs`, schema-validated), and `src/model/fixed_tools.rs`
-  rewrites loaded-tool calls as `CallLoadedTool` live and replayed. Streams
-  still report the loaded tool's own name.
+- In on-demand sessions (catalog non-empty, or `SearchTools`/`LoadTools` eager),
+  `tools` never holds catalog tools: every provider declares fixed
+  `CallLoadedTool` (`src/loaded_tool_call.rs`, fails closed on bad schemas), and
+  `src/model/fixed_tools.rs` rewrites loaded calls live and replayed. Eager-only
+  sessions send requests unchanged; streams still report the loaded tool name.
 - `rig-core`/`rig-agent` are pinned exact versions; bump both together and
   check the `test-utils` feature.
 - OpenAI Responses sends the system prompt as the first `system` input item,
   never `instructions` (billed uncached on some models).
 - `AgentLoop::with_provider_api_key` rekeys only the loop's own model calls;
-  call it after `with_model`, using `with_agent_api_key()` so billing errors
-  don't page on-call.
+  call it after `with_model`. The router applies `with_agent_api_key()` for
+  Anthropic and OpenAI so billing errors don't page on-call.
 - Gemini interim chunks lack cache reads, so `MeteredHttpClient` strips their
   usage (`src/model/metering_http/interim_usage.rs`); trust `ai_usage` over
   spans for billed Gemini usage.
@@ -37,8 +37,9 @@ Add or change models with the `upgrade-model` skill; pricing is in `ai_usage`.
   live; stored/streamed results keep `imagesShownOnce`, and replay explains
   images are not kept (`src/convert.rs`).
 - Replayed history names every MCP call `mcp__<service>__<tool>`
-  (`types::mcp_tool_name`), never bare: Gemini reading undeclared names in
-  unsigned history writes calls as text or invents tool names.
+  (`types::mcp_tool_name`) before `FixedToolsModel` rewrites loaded calls to
+  `CallLoadedTool` (keeping the mangled `name`); eager MCP calls keep it
+  directly. Never send bare names (Gemini writes calls as text).
 - A text-only tool call is retried with feedback up to
   `MAX_TEXT_TOOL_CALL_RETRIES` times (`src/text_tool_call.rs`); the stream
   holds such lines back. Gemini replay treats post-history prompts as current.

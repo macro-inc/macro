@@ -914,13 +914,28 @@ async fn openai_a_replayed_turn_repeats_its_live_requests_whatever_the_catalog_h
         .await;
         let last = live.last().unwrap();
         assert_eq!(replayed["tools"], last["tools"]);
-        // Every live item is replayed with the same bytes. (Their order is
-        // the history conversion's: a replayed turn's rounds are merged.)
+        // Every live item is replayed with identical bytes: system + user
+        // prefix matches in order, and calls and results keep their respective
+        // relative order (`convert.rs` groups a replayed turn's calls before
+        // their outputs).
         let earlier = without_item_ids(&last["input"]);
         let later = without_item_ids(&replayed["input"]);
-        for item in &earlier {
-            assert!(later.contains(item), "{item} not replayed in {later:?}");
-        }
+        assert_eq!(&later[..2], &earlier[..2]);
+        let of_type = |items: &[Value], kind: &str| -> Vec<Value> {
+            items
+                .iter()
+                .filter(|item| item["type"] == kind)
+                .cloned()
+                .collect()
+        };
+        assert_eq!(
+            of_type(&later, "function_call"),
+            of_type(&earlier, "function_call")
+        );
+        assert_eq!(
+            of_type(&later, "function_call_output"),
+            of_type(&earlier, "function_call_output")
+        );
     }
 }
 

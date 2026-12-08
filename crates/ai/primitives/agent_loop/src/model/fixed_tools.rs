@@ -7,7 +7,8 @@
 //! such a call (see [`crate::loaded_tool_call`]).
 
 use crate::agent_loop::ToolSearch;
-use crate::loaded_tool_call::{unwrap, wrap};
+use crate::loaded_tool_call::{unwrap_and_coerce, wrap};
+use ai_toolset::SearchableTool;
 use ai_toolset::tool_search::CALL_LOADED_TOOL;
 use rig_core::completion::{
     CompletionError, CompletionModel, CompletionRequest, CompletionResponse,
@@ -24,6 +25,9 @@ pub(crate) struct FixedToolsModel<M> {
     inner: M,
     /// The session's eager tool names; `None` sends requests as they are.
     eager: Option<Arc<HashSet<String>>>,
+    /// The session's searchable catalog, used to normalize coerced arguments
+    /// consistently across live and replayed requests.
+    catalog: Arc<Vec<SearchableTool>>,
 }
 
 impl<M> FixedToolsModel<M> {
@@ -35,12 +39,17 @@ impl<M> FixedToolsModel<M> {
             eager: tool_search
                 .loads_on_demand()
                 .then(|| tool_search.eager.clone()),
+            catalog: tool_search.catalog.clone(),
         }
     }
 
     /// Requests sent as they are: the provider loads tools another way.
     pub(crate) fn unchanged(inner: M) -> Self {
-        Self { inner, eager: None }
+        Self {
+            inner,
+            eager: None,
+            catalog: Arc::default(),
+        }
     }
 
     fn lay_out(&self, mut request: CompletionRequest) -> CompletionRequest {
@@ -59,8 +68,11 @@ impl<M> FixedToolsModel<M> {
                 let AssistantContent::ToolCall(call) = content else {
                     continue;
                 };
-                let (name, arguments) = match unwrap(&call.function.name, &call.function.arguments)
-                {
+                let (name, arguments) = match unwrap_and_coerce(
+                    &self.catalog,
+                    &call.function.name,
+                    &call.function.arguments,
+                ) {
                     Some(loaded) => loaded,
                     None if !declared(&call.function.name) => {
                         (call.function.name.clone(), call.function.arguments.clone())

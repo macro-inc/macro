@@ -8,9 +8,11 @@
 //!   cargo test -p agent_loop live_cache -- --ignored --nocapture
 //! ```
 //!
-//! `LIVE_CACHE_MODEL` also takes a `google/…` model, with
-//! `GOOGLE_GENERATIVE_AI_API_KEY`. It prints one row per model call: the
-//! turn, the prompt tokens and the tokens read from the cache.
+//! `LIVE_CACHE_MODEL` also takes a shared-client `google/…` model (not
+//! `gemini-4-neon` or `gemini-4-carbon`, which require the dedicated client),
+//! with `GOOGLE_GENERATIVE_AI_API_KEY`; Gemini runs here measure unsigned
+//! history replay. It prints one row per model call: the turn, the prompt
+//! tokens and the tokens read from the cache.
 
 use super::util;
 use crate::model::anthropic_prompt_layout::AnthropicPromptLayout;
@@ -268,18 +270,24 @@ impl AsyncTool<()> for LoadToolsStandIn {
         _: ServiceContext<()>,
         request_context: RequestContext,
     ) -> ToolResult<Self::Output> {
-        let tools: Vec<SearchableTool> = request_context
-            .searchable_tools
-            .iter()
-            .filter(|tool| self.names.contains(&tool.name))
-            .cloned()
-            .collect();
+        let mut tools = Vec::new();
+        let mut not_found = Vec::new();
+        for name in &self.names {
+            match request_context
+                .searchable_tools
+                .iter()
+                .find(|tool| &tool.name == name)
+            {
+                Some(tool) => tools.push(tool.clone()),
+                None => not_found.push(name.clone()),
+            }
+        }
         if let Some(loader) = &request_context.tool_loader {
             loader.load(tools.clone());
         }
         Ok(LoadToolsResponse {
             loaded: tools.iter().map(ToolMatch::loaded).collect(),
-            not_found: Vec::new(),
+            not_found,
         })
     }
 }
@@ -372,6 +380,11 @@ fn router(tap: &UsageTap) -> ModelRouter<UsageTap> {
 #[ignore = "calls a provider with a dev key; see the module docs"]
 async fn live_cache_reads_over_a_tool_loading_session() {
     let model = env("LIVE_CACHE_MODEL").unwrap_or_else(|| "openai/gpt-6.2-sol".to_owned());
+    assert!(
+        !crate::model::gemini::requires_gemini_4_client(&model),
+        "{model} requires the dedicated Gemini 4 client, which this shared-client test does not \
+         install"
+    );
     let tap = UsageTap::default();
     let turns = [
         "Find the analytics tool that runs a saved insight, run insight 'signups7' from \
@@ -424,6 +437,23 @@ async fn live_cache_reads_over_a_tool_loading_session() {
             .iter()
             .map(|call| call.name.clone())
             .collect();
+        let succeeded = |name: &str| {
+            collected.tool_responses().into_iter().any(|response| {
+                matches!(response, crate::stream::ToolResponse::Json { name: n, .. } if n == name)
+            })
+        };
+        assert!(
+            succeeded("mcp__analytics__query_insight"),
+            "turn {} did not succeed calling query_insight: calls={calls:?}, responses={:?}",
+            turn + 1,
+            collected.tool_responses()
+        );
+        if turn == 0 {
+            assert!(
+                succeeded("SearchTools") || succeeded("LoadTools"),
+                "turn 1 did not load tools before calling them: {calls:?}"
+            );
+        }
         eprintln!("turn {}: called {calls:?}", turn + 1);
         let mut accumulator = StreamAccumulator::new();
         for part in collected.parts {

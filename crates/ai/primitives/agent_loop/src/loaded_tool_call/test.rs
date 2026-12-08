@@ -32,30 +32,47 @@ impl AiToolSet<()> for Recording {
 }
 
 fn catalog() -> Arc<Vec<SearchableTool>> {
-    Arc::new(vec![SearchableTool {
-        name: "mcp__analytics__query_insight".to_owned(),
-        description: "Run an insight.".to_owned(),
-        schema: serde_json::from_value(json!({
-            "type": "object",
-            "properties": {
-                "insight_id": {"type": "string"},
-                "limit": {"type": "integer"},
-                "offset": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
-                "labels": {"type": "array", "items": {"type": "string"}},
-            },
-            "required": ["insight_id"],
-            "additionalProperties": false,
-        }))
-        .unwrap(),
-    }])
+    Arc::new(vec![
+        SearchableTool {
+            name: "mcp__analytics__query_insight".to_owned(),
+            description: "Run an insight.".to_owned(),
+            schema: serde_json::from_value(json!({
+                "type": "object",
+                "properties": {
+                    "insight_id": {"type": "string"},
+                    "limit": {"type": "integer"},
+                    "offset": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+                    "labels": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["insight_id"],
+                "additionalProperties": false,
+            }))
+            .unwrap(),
+        },
+        SearchableTool {
+            name: "mcp__analytics__ping".to_owned(),
+            description: "Ping analytics.".to_owned(),
+            schema: serde_json::from_value(json!({
+                "type": "object",
+                "properties": {},
+            }))
+            .unwrap(),
+        },
+    ])
 }
 
-async fn call(toolset: &Arc<Recording>, arguments: Value) -> Result<Value, String> {
+async fn call_with(
+    catalog: Arc<Vec<SearchableTool>>,
+    loaded: HashSet<String>,
+    toolset: &Arc<Recording>,
+    arguments: Value,
+) -> Result<Value, String> {
     let request_context =
-        RequestContext::new(MacroUserIdStr::try_from_email("test@macro.com").unwrap());
+        RequestContext::new(MacroUserIdStr::try_from_email("user@example.com").unwrap());
     let handle = rig_agent::tool::server::ToolServer::new()
         .dynamic_tool(tool(
-            catalog(),
+            catalog,
+            Arc::new(Mutex::new(loaded)),
             toolset.clone(),
             Arc::new(()),
             Arc::new(RwLock::new(request_context)),
@@ -76,6 +93,14 @@ async fn call(toolset: &Arc<Recording>, arguments: Value) -> Result<Value, Strin
     }
 }
 
+async fn call(toolset: &Arc<Recording>, arguments: Value) -> Result<Value, String> {
+    let loaded = HashSet::from([
+        "mcp__analytics__query_insight".to_owned(),
+        "mcp__analytics__ping".to_owned(),
+    ]);
+    call_with(catalog(), loaded, toolset, arguments).await
+}
+
 #[test]
 fn a_call_is_written_name_first_and_read_back() {
     let wrapped = wrap("mcp__a__b", &json!({"x": 1}));
@@ -91,7 +116,28 @@ fn a_call_is_written_name_first_and_read_back() {
     assert_eq!(unwrap(CALL_LOADED_TOOL, &json!({"arguments": {}})), None);
     assert_eq!(
         unwrap(CALL_LOADED_TOOL, &json!({"name": "mcp__a__b"})),
-        Some(("mcp__a__b".to_owned(), json!({})))
+        None
+    );
+    assert_eq!(
+        unwrap(
+            CALL_LOADED_TOOL,
+            &json!({"name": "mcp__a__b", "arguments": [1, 2]})
+        ),
+        None
+    );
+    assert_eq!(
+        unwrap(
+            CALL_LOADED_TOOL,
+            &json!({"name": "mcp__a__b", "arguments": "not-json"})
+        ),
+        None
+    );
+    assert_eq!(
+        unwrap(
+            CALL_LOADED_TOOL,
+            &json!({"name": "mcp__a__b", "arguments": r#"{"x":1}"#})
+        ),
+        Some(("mcp__a__b".to_owned(), json!({"x": 1})))
     );
 }
 
@@ -214,4 +260,171 @@ async fn rejects_missing_name_non_object_arguments_and_unknown_properties() {
     assert!(extra.contains("do not match its parameters"), "{extra}");
     assert!(extra.contains("bogus"), "{extra}");
     assert!(toolset.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn an_unloaded_catalog_tool_is_rejected_until_loaded() {
+    let toolset = Arc::new(Recording::default());
+    let args = json!({"name": "mcp__analytics__query_insight", "arguments": {"insight_id": "a1"}});
+
+    let err = call_with(catalog(), HashSet::new(), &toolset, args.clone())
+        .await
+        .unwrap_err();
+    assert!(err.contains("has not been loaded yet"), "{err}");
+    assert!(err.contains(LOAD_TOOLS), "{err}");
+    assert!(toolset.calls.lock().unwrap().is_empty());
+
+    let loaded = HashSet::from(["mcp__analytics__query_insight".to_owned()]);
+    let ok = call_with(catalog(), loaded, &toolset, args).await;
+    assert_eq!(ok, Ok(json!({"ran": "mcp__analytics__query_insight"})));
+}
+
+#[tokio::test]
+async fn missing_or_null_arguments_are_rejected_even_for_zero_arg_tools() {
+    let toolset = Arc::new(Recording::default());
+
+    for invalid in [
+        json!({"name": "mcp__analytics__ping"}),
+        json!({"name": "mcp__analytics__ping", "arguments": null}),
+    ] {
+        let err = call(&toolset, invalid).await.unwrap_err();
+        assert!(err.contains("`arguments` is required"), "{err}");
+    }
+    assert!(toolset.calls.lock().unwrap().is_empty());
+
+    let ok = call(
+        &toolset,
+        json!({"name": "mcp__analytics__ping", "arguments": {}}),
+    )
+    .await;
+    assert_eq!(ok, Ok(json!({"ran": "mcp__analytics__ping"})));
+}
+
+#[tokio::test]
+async fn invalid_schema_fails_closed_without_dispatch() {
+    let toolset = Arc::new(Recording::default());
+    let broken_catalog = Arc::new(vec![SearchableTool {
+        name: "mcp__broken__tool".to_owned(),
+        description: "Broken schema.".to_owned(),
+        schema: serde_json::from_value(json!({
+            "$ref": "https://example.com/unresolvable.json",
+        }))
+        .unwrap(),
+    }]);
+    let loaded = HashSet::from(["mcp__broken__tool".to_owned()]);
+
+    let err = call_with(
+        broken_catalog,
+        loaded,
+        &toolset,
+        json!({"name": "mcp__broken__tool", "arguments": {}}),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        err.contains("Refusing to run unvalidated arguments"),
+        "{err}"
+    );
+    assert!(toolset.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn oversized_schema_validation_error_is_bounded() {
+    let toolset = Arc::new(Recording::default());
+    let long_desc = "x".repeat(MAX_SCHEMA_ERROR_CHARS * 3);
+    let huge_catalog = Arc::new(vec![SearchableTool {
+        name: "mcp__huge__tool".to_owned(),
+        description: "Huge schema.".to_owned(),
+        schema: serde_json::from_value(json!({
+            "type": "object",
+            "properties": {"id": {"type": "string", "description": long_desc}},
+            "required": ["id"],
+        }))
+        .unwrap(),
+    }]);
+    let loaded = HashSet::from(["mcp__huge__tool".to_owned()]);
+
+    let err = call_with(
+        huge_catalog,
+        loaded,
+        &toolset,
+        json!({"name": "mcp__huge__tool", "arguments": {}}),
+    )
+    .await
+    .unwrap_err();
+    assert!(err.contains("do not match its parameters"), "{err}");
+    assert!(
+        err.chars().count() < MAX_SCHEMA_ERROR_CHARS + 1_000,
+        "error should stay bounded, got {} chars",
+        err.chars().count()
+    );
+}
+
+#[tokio::test]
+async fn execute_tool_span_is_attributed_to_target_tool() {
+    use opentelemetry::trace::TracerProvider as _;
+    use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
+    use tracing::Instrument as _;
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    let exporter = InMemorySpanExporter::default();
+    let provider = SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    let layer = tracing_opentelemetry::layer().with_tracer(provider.tracer("test"));
+    let _guard = tracing::subscriber::set_default(tracing_subscriber::registry().with(layer));
+    tracing::callsite::rebuild_interest_cache();
+
+    let toolset = Arc::new(Recording::default());
+    let loaded = HashSet::from(["mcp__analytics__query_insight".to_owned()]);
+    let request_context =
+        RequestContext::new(MacroUserIdStr::try_from_email("user@example.com").unwrap());
+    let rig_tools = rig_agent::tool::ToolSet::from_dynamic_tools(vec![tool(
+        catalog(),
+        Arc::new(Mutex::new(loaded)),
+        toolset.clone(),
+        Arc::new(()),
+        Arc::new(RwLock::new(request_context)),
+    )]);
+    let outer = tracing::info_span!(
+        "execute_tool",
+        gen_ai.operation.name = "execute_tool",
+        gen_ai.tool.type = "function",
+        gen_ai.tool.name = tracing::field::Empty,
+    );
+    outer.record("gen_ai.tool.name", CALL_LOADED_TOOL);
+    let args = json!({"name": "mcp__analytics__query_insight", "arguments": {"insight_id": "a1"}})
+        .to_string();
+    let result = rig_tools
+        .execute(
+            CALL_LOADED_TOOL,
+            &args,
+            &mut rig_agent::tool::ToolContext::new(),
+        )
+        .instrument(outer)
+        .await;
+    assert!(result.is_success(), "{}", result.output().render());
+    provider.force_flush().unwrap();
+
+    let spans = exporter.get_finished_spans().unwrap();
+    let span = spans
+        .iter()
+        .find(|span| {
+            span.attributes.iter().any(|kv| {
+                kv.key.as_str() == "gen_ai.operation.name" && kv.value.as_str() == "execute_tool"
+            })
+        })
+        .expect("execute_tool span");
+    let tool_name = span
+        .attributes
+        .iter()
+        .rfind(|kv| kv.key.as_str() == attr::TOOL_NAME)
+        .map(|kv| kv.value.as_str().into_owned());
+    let target = span
+        .attributes
+        .iter()
+        .find(|kv| kv.key.as_str() == attr::MACRO_TOOL_TARGET)
+        .map(|kv| kv.value.as_str().into_owned());
+    assert_eq!(tool_name.as_deref(), Some("mcp__analytics__query_insight"));
+    assert_eq!(target.as_deref(), Some("mcp__analytics__query_insight"));
 }

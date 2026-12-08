@@ -140,6 +140,9 @@ pub const MACRO_TOOL_RESULT_BYTES: &str = "macro.genai.tool.result_bytes";
 /// Macro-specific: whether the model read only the beginning of a tool's
 /// result because the whole of it was too long.
 pub const MACRO_TOOL_RESULT_CUT: &str = "macro.genai.tool.result_cut";
+/// Macro-specific: the loaded catalog tool actually dispatched when the model
+/// called it through `CallLoadedTool`.
+pub const MACRO_TOOL_TARGET: &str = "macro.genai.tool.target";
 /// Macro-specific: the MCP server a tool was reached through, when it was.
 pub const MACRO_MCP_SERVER: &str = "macro.genai.mcp.server";
 

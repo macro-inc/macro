@@ -625,3 +625,72 @@ async fn a_bridge_without_streaming_still_preserves_anthropic_provider_ids() {
     );
     assert_eq!(parts.len(), 2);
 }
+
+#[tokio::test]
+async fn call_loaded_tool_hooks_and_user_finisher_receive_coerced_arguments() {
+    let catalog = Arc::new(vec![SearchableTool {
+        name: "mcp__analytics__query_insight".to_owned(),
+        description: "Run an insight.".to_owned(),
+        schema: serde_json::from_value(serde_json::json!({
+            "type": "object",
+            "properties": {
+                "insight_id": {"type": "string"},
+                "limit": {"type": "integer"},
+                "labels": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["insight_id"],
+        }))
+        .unwrap(),
+    }]);
+    let (register, _) = recording_register();
+    let (finisher, finished_calls) = recording_finisher(Some(FinishedUserTool::Result(
+        serde_json::json!({"approved": true}),
+    )));
+    let (bridge, mut rx) = StreamBridge::channel(
+        inputs(Arc::new(Mutex::new(Vec::new())), register, Some(finisher)),
+        catalog,
+        CancellationToken::new(),
+    );
+
+    let raw_args = serde_json::json!({
+        "name": "mcp__analytics__query_insight",
+        "arguments": {
+            "insight_id": "a1",
+            "limit": "50",
+            "labels": "[\"bug\",\"auth\"]",
+        },
+    })
+    .to_string();
+    let expected = serde_json::json!({
+        "insight_id": "a1",
+        "limit": 50,
+        "labels": ["bug", "auth"],
+    });
+
+    assert!(matches!(
+        bridge.handle_tool_call("CallLoadedTool", Some("call-1"), "internal-1", &raw_args),
+        ToolCallAction::Run
+    ));
+    let action = bridge
+        .handle_tool_result(
+            "CallLoadedTool",
+            Some("call-1"),
+            "internal-1",
+            &raw_args,
+            &ToolOutput::json(serde_json::json!("PendingUserExecution")),
+            true,
+        )
+        .await;
+    assert!(matches!(action, ToolResultAction::Rewrite(_)));
+
+    let parts = drain(&mut rx);
+    assert!(matches!(
+        &parts[0],
+        StreamPart::ToolCall(call)
+            if call.name == "mcp__analytics__query_insight" && call.json == expected
+    ));
+    let calls = finished_calls.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].tool_name, "mcp__analytics__query_insight");
+    assert_eq!(calls[0].args, expected);
+}

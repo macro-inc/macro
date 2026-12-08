@@ -383,6 +383,11 @@ impl AgentLoop {
         for adapter in adapters {
             handle.add_dynamic_tool(adapter).await;
         }
+        // Names already loaded this session, so repeated searches don't register
+        // a tool twice (which would send a duplicate tool definition and 400)
+        // and `CallLoadedTool` only dispatches tools the session has loaded.
+        let loaded_names: Arc<Mutex<std::collections::HashSet<String>>> =
+            Arc::new(Mutex::new(std::collections::HashSet::new()));
         // Declared from the first request, so the request's `tools` stay the
         // same however many catalog tools the session loads (see
         // `crate::loaded_tool_call`).
@@ -390,6 +395,7 @@ impl AgentLoop {
             handle
                 .add_dynamic_tool(crate::loaded_tool_call::tool(
                     catalog.clone(),
+                    loaded_names.clone(),
                     toolset.clone(),
                     context.clone(),
                     request_context_rw.clone(),
@@ -404,10 +410,6 @@ impl AgentLoop {
         // strong refs to the session's shared state but is itself only held by
         // the bridge/session — nothing the handle owns points back to it, so no
         // reference cycle.
-        // Names already loaded this session, so repeated searches don't register
-        // a tool twice (which would send a duplicate tool definition and 400).
-        let loaded_names: Arc<Mutex<std::collections::HashSet<String>>> =
-            Arc::new(Mutex::new(std::collections::HashSet::new()));
         let register_loaded: RegisterFn = {
             let handle = handle.clone();
             let toolset = toolset.clone();
