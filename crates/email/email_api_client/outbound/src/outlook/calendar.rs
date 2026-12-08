@@ -991,6 +991,7 @@ impl CalendarMutationProvider for OutlookApiClientRepository {
         token: &str,
         target: &ProviderCalendarTarget,
         id: &str,
+        _stand_in_provider_event_id: Option<&str>,
         actor: &ActorInboxes,
         response: AttendeeResponseStatus,
         scope: &CalendarRsvpScope,

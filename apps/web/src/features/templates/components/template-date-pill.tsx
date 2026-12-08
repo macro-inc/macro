@@ -1,5 +1,4 @@
 import { formatLocale, t } from '@app/lib/i18n';
-import FlagIcon from '@icon/system/regular/flag.svg';
 import { Property } from '@property/property';
 import type { DateProperty } from '@property/types';
 import { Tooltip } from '@ui';
@@ -53,29 +52,34 @@ export function TemplateDatePill(props: TemplateDatePillProps) {
       ? templateDateCompactLabel(value, anchor())
       : templateDateRuleLabel(value, anchor(), timeZone);
   };
+  // The face of the composer's date pills (`PropertyValuePill`, secondary
+  // xs with a Start or Due prefix); the tooltip explains the date's rule.
+  const prefix = () =>
+    props.field === 'start' ? t('taskDates.start') : t('taskDates.due');
   return (
     <Property.Root property={props.property} canEdit={!props.disabled}>
       <Tooltip label={fullLabel()} disabled={!fullLabel()}>
-        <Property.Pill variant="outline" size="xs">
+        <Property.Pill variant="secondary" size="xs">
           <span class="inline-flex min-w-0 items-center gap-1">
             <Show
               when={rule() || props.property.value}
               fallback={
                 <Property.Empty
                   propertyDefinitionId={props.property.propertyDefinitionId}
-                  label={props.property.displayName}
+                  label={prefix()}
+                  iconClass="size-3 touch:size-4 shrink-0"
                 />
               }
             >
-              <Show
-                when={props.field === 'due'}
-                fallback={<Property.Icon property={props.property} />}
-              >
-                <FlagIcon class="size-3 shrink-0" />
-              </Show>
+              <Property.Icon
+                property={props.property}
+                class="size-3 touch:size-4 shrink-0"
+              />
+              <span class="shrink-0 text-ink-muted">{prefix()}</span>
               <Property.Text
                 property={props.property}
                 text={valueLabel() || undefined}
+                class="min-w-0 max-w-60"
                 hideIcon
               />
             </Show>

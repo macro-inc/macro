@@ -512,7 +512,8 @@ export function AddPipelineRecordDialog(
               fireAndForget(submit(), 'crm');
             }}
           >
-            <EntityComposer.Root class="gap-0 p-0">
+            {/* In the dialog's depth-0 Panel: nested layers measure from a split's depth. */}
+            <EntityComposer.Root depth={1} class="gap-0 p-0">
               <EntityComposer.Header class="border-b border-edge-muted/60 px-5 py-3">
                 <Dialog.Title class="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
                   {submitLabel}

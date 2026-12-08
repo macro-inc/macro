@@ -1140,3 +1140,67 @@ async fn search_keeps_each_sort_and_its_paging(pool: PgPool) -> anyhow::Result<(
     }
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn company_logos_follow_the_primary_domain_in_every_list_sort(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    seed_team(&pool, team, VIEWER).await?;
+    let logo = insert_company(
+        &pool,
+        team,
+        true,
+        &["logo.example.com", "secondary.example.com"],
+    )
+    .await?;
+    let missing = insert_company(&pool, team, true, &["missing.example.com"]).await?;
+    let no_domain = insert_company(&pool, team, true, &[]).await?;
+    sqlx::query!(
+        "INSERT INTO crm_domain_directory (domain, icon_url) VALUES
+         ('logo.example.com', 'https://example.com/primary.png'),
+         ('secondary.example.com', 'https://example.com/secondary.png')"
+    )
+    .execute(&pool)
+    .await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    for sort in ALL_SORTS {
+        let records = repo
+            .list_companies_for_soup(&team, VIEWER, &[], None, None, sort, None, 100)
+            .await?;
+        assert_eq!(records.len(), 3);
+        assert_eq!(
+            records
+                .iter()
+                .find(|c| c.company.id == logo)
+                .unwrap()
+                .icon_url
+                .as_deref(),
+            Some("https://example.com/primary.png")
+        );
+        for id in [missing, no_domain] {
+            assert_eq!(
+                records
+                    .iter()
+                    .find(|c| c.company.id == id)
+                    .unwrap()
+                    .icon_url,
+                None
+            );
+        }
+    }
+    // A secondary domain's logo must not fill a missing primary-domain logo.
+    sqlx::query!(
+        "UPDATE crm_domain_directory SET icon_url = NULL WHERE domain = 'logo.example.com'"
+    )
+    .execute(&pool)
+    .await?;
+    for sort in ALL_SORTS {
+        let records = repo
+            .list_companies_for_soup(&team, VIEWER, &[logo], None, None, sort, None, 100)
+            .await?;
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].icon_url, None);
+    }
+    Ok(())
+}
