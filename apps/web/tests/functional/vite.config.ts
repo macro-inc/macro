@@ -44,6 +44,10 @@ export default defineConfig(async (environment) => {
       rolldownOptions: {
         input: {
           emailDraftReply: resolve(directory, 'email-draft-reply/index.html'),
+          pipelineViewSettings: resolve(
+            directory,
+            'pipeline-view-settings/index.html'
+          ),
           optimisticMutations: resolve(
             directory,
             'optimistic-mutations/index.html'
