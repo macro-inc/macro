@@ -63,6 +63,10 @@ export function databaseOpMessage(
         .with('INVALID_OP', () => error.refusal?.message ?? error.message)
         .with('FORBIDDEN', () => `You can’t change ${subject}.`)
         .with(
+          'CONTENDED',
+          () => `${capitalized(subject)} is busy. Try again in a moment.`
+        )
+        .with(
           'NOT_FOUND',
           'GONE',
           () => `${capitalized(subject)} is no longer available.`
@@ -148,6 +152,7 @@ export function databaseWriteMessage(failure: DatabaseWriteFailure): string {
       match(error.code)
         .with('INVALID_OP', () => error.message)
         .with('FORBIDDEN', () => 'You can’t edit this table.')
+        .with('CONTENDED', () => 'This table is busy. Try again in a moment.')
         .with('CONFLICT', () => 'This table changed. Refresh and try again.')
         .with('NOT_FOUND', 'GONE', () => 'This table is no longer available.')
         .with(

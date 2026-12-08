@@ -875,6 +875,10 @@ the current browser, separately for each pipeline. Choose a sort from **Sort**
 or a table column's menu, leave through Home and reopen Customers, then reload:
 the property and direction stay selected. Another pipeline keeps its own settings.
 Named table and board views retain their shared settings through the same walk.
+A saved-view change blocked by a busy pipeline uses the existing failure toast:
+**This view is busy. Try again in a moment.** The view reloads its saved settings;
+choose the setting again to retry. Verify that the rejected change leaves the stored
+sort untouched and that the same change saves once the pipeline is available.
 A board can move a
 card to another group from its card menu or by dragging, which sets the row's
 grouping cell. Stored boards restore card order after a reload and keep each
