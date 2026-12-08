@@ -134,6 +134,9 @@ pub enum Port {
     CapsolverEmulator = 8484,
     /// `event_stream_service`: the live event streams behind `/dss/events`.
     EventStream = 8113,
+    /// The local connector service's public pages (`MACRO_LOCAL_CONNECTOR`):
+    /// its issuer, where the browser consents.
+    Connector = 8485,
 }
 
 impl Port {
