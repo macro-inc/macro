@@ -1,6 +1,6 @@
 //! gRPC composition and adapter for DSS account and team lifecycle operations.
 
-use std::{future::Future, sync::Arc, time::Duration};
+use std::{future::Future, net::SocketAddr, sync::Arc, time::Duration};
 
 use anyhow::Context;
 use document_storage_rpc::{
@@ -65,7 +65,7 @@ pub(crate) async fn serve(
     .build()
     .await
     .context("failed to build DSS RPC server")?;
-    let listener = TcpListener::bind(([0, 0, 0, 0], port))
+    let listener = TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port)))
         .await
         .context("failed to bind DSS RPC listener")?;
     let bound_port = listener.local_addr()?.port();
