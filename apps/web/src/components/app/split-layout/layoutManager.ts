@@ -385,11 +385,20 @@ export type SplitManager = {
   readonly events: Accessor<SplitEventWithType | undefined>;
 
   // methods
+  settled: () => Promise<void>;
   /** Get a split by its split id */
   getSplit: (id: SplitId) => SplitHandle | undefined;
 
   /** Remove a split by its split id */
   removeSplit: (id: SplitId) => void;
+
+  /**
+   * An Undo brought back what splits' `removeFromHistory(predicate)` removed:
+   * the browser's Back and Forward reach it again.
+   */
+  releaseHistoryRemoval: (
+    predicate: (content: SplitContent) => boolean
+  ) => void;
 
   /** Swap a split with its immediate neighbor in the requested direction. */
   swapSplit: (id: SplitId, direction: 'left' | 'right') => void;
@@ -552,7 +561,7 @@ export type SplitHandle<TMeta extends ComponentMeta = ComponentMeta> = {
    */
   goBackTo: (predicate: (content: SplitContent) => boolean) => boolean;
   close: () => void;
-  reset: () => void;
+  reset: (options?: { replace?: boolean }) => void;
   /** Returns the content item one step back in this split's history, without mutating. */
   previousContent: () => SplitContent | null;
   /**
@@ -1085,6 +1094,13 @@ export function createSplitLayout(
     fireAndForget(router.removeEntries(paneOf(id), matches), 'split-layout');
   }
 
+  function releaseHistoryRemoval(
+    predicate: (content: SplitContent) => boolean
+  ) {
+    const matches = entryPredicates.get(predicate);
+    if (matches) router.releaseRemoval(matches);
+  }
+
   /**
    * Replace the content of a split with the provided content. If mergeHistory is true, the current history index will be replaced with the new content.
    */
@@ -1187,11 +1203,14 @@ export function createSplitLayout(
     );
   }
 
-  function reset(id: SplitId) {
+  function reset(id: SplitId, options?: { replace?: boolean }) {
     if (!findSplitById(id))
       return console.error(`Split with id ${id} not found`);
 
-    fireAndForget(navigateSplit(id, DEFAULT_SPLIT_CONTENT), 'split-layout');
+    fireAndForget(
+      navigateSplit(id, DEFAULT_SPLIT_CONTENT, options),
+      'split-layout'
+    );
   }
 
   /** Mirrors a pane's new current entry onto its split, creating the split when the pane is new. */
@@ -1387,7 +1406,7 @@ export function createSplitLayout(
       goBack: () => back(currentSplit.id),
       goBackTo: (predicate: (content: SplitContent) => boolean) =>
         backTo(currentSplit.id, predicate),
-      reset: () => reset(currentSplit.id),
+      reset: (options) => reset(currentSplit.id, options),
       goForward: () => forward(currentSplit.id),
       replace: ({ next, mergeHistory = false, referredFrom }) =>
         replace(currentSplit.id, { next, mergeHistory, referredFrom }),
@@ -2104,6 +2123,8 @@ export function createSplitLayout(
       }
     },
     removeSplit,
+    releaseHistoryRemoval,
+    settled: () => router.settled(),
     swapSplit,
     canSwapSplit,
     adjacentSplit,

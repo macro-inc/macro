@@ -1,3 +1,4 @@
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { ActivityEventFieldsFragment } from '@service-storage/graphql/generated/graphql';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -5,7 +6,7 @@ import { revalidateActivityQueries } from '../../../lib/queries/activity/push-re
 import { createMockGraphql } from '../tests/mock-graphql';
 import { feedPage, overviewPage } from '../tests/wire';
 import { ACTIVITY_FEED_PAGE_LIMIT, createMyActivityQuery } from './feed-query';
-import { createdEvent } from './fixtures';
+import { createdEvent, recordMergedEvent } from './fixtures';
 import {
   createMyActivityOverviewQuery,
   OVERVIEW_PUSH_THROTTLE_MS,
@@ -356,3 +357,27 @@ describe('activity pushes', () => {
     await refresh;
   });
 });
+
+for (const scope of ['mine', 'team'] as const) {
+  it(`drops loaded ${scope} CRM activity and pushed merge names on a denial in the same tab`, async () => {
+    const graphql = createMockGraphql();
+    const feed = createRoot((dispose) => {
+      disposals.push(dispose);
+      return createMyActivityQuery(
+        { graphql: () => graphql.client, currentUserId: () => VIEWER },
+        { scope, enabled: () => true }
+      );
+    });
+    graphql.latest('MyActivity').resolve(feedPage([recordMergedEvent]));
+    expect(feed.data?.map((event) => event.id)).toEqual(['evt-merge']);
+    if (scope === 'mine') {
+      const pushed = { ...recordMergedEvent, id: 'pushed-merge' };
+      await revalidateActivityQueries(graphql.client, new Set(), [pushed]);
+      expect(feed.data?.map((event) => event.id)).toContain('pushed-merge');
+    }
+    await cacheSessionGeneration.transition(async () => {});
+    expect(feed.data).toBeUndefined();
+    graphql.latest('MyActivity').resolve(feedPage([]));
+    expect(feed.data).toEqual([]);
+  });
+}

@@ -20,6 +20,10 @@ type Setting = {
   eventType?: string;
   /** Listed only with `enable-whatsapp-linked` on. */
   whatsappLinked?: true;
+  /** Listed only while Settings › Calendar keeps a time zone. */
+  calendarTimeZone?: true;
+  /** Listed only while Settings › Calendar offers team sharing. */
+  calendarTeamSharing?: true;
 };
 export type SettingsSearchResult = Setting & {
   id: string;
@@ -33,15 +37,15 @@ export type SettingsSearchResult = Setting & {
 const SETTINGS: Setting[] = [
   {
     tab: 'CRM',
-    title: 'Stages',
-    target: 'Stages',
+    title: 'Default stages for new pipelines',
+    target: 'Default stages for new pipelines',
     keywords: 'company deal pipeline reorder rename status sales',
   },
   {
     tab: 'CRM',
-    title: 'Team CRM',
-    target: 'Team CRM',
-    keywords: 'enable disable customers contacts companies team',
+    title: 'Blocked domains',
+    target: 'Blocked domains',
+    keywords: 'email sharing privacy exclude customers contacts companies team',
   },
   {
     tab: 'Shortcuts',
@@ -99,16 +103,51 @@ const SETTINGS: Setting[] = [
   },
   {
     tab: 'Calendar',
+    title: 'Calendar accounts',
+    target: 'Calendar accounts',
+    keywords:
+      'connect add another account google gmail personal turn off disconnect remove enable',
+  },
+  {
+    tab: 'Calendar',
     title: 'Connected calendars',
     target: 'Connected calendars',
     keywords:
-      'google gmail connect accounts visibility show hide color colour subcalendar',
+      'google gmail connect accounts visibility show hide color colour subcalendar subscription',
+  },
+  {
+    tab: 'Calendar',
+    title: 'Busy calendars',
+    target: 'Connected calendars',
+    keywords: 'busy free availability booking block time',
+  },
+  {
+    tab: 'Calendar',
+    title: 'Your time zone',
+    target: 'Your time zone',
+    keywords: 'timezone default agents routines new events clock',
+    calendarTimeZone: true,
+  },
+  {
+    tab: 'Calendar',
+    title: 'Ask when this device is in another time zone',
+    target: 'Ask when this device is in another time zone',
+    keywords: 'timezone travel prompt switch update',
+    calendarTimeZone: true,
   },
   {
     tab: 'Calendar',
     title: 'Next meeting countdown',
     target: 'Next meeting countdown',
     keywords: 'sidebar badge upcoming meeting minutes now timer hide',
+  },
+  {
+    tab: 'Calendar',
+    title: 'Team sharing',
+    target: 'Team sharing',
+    keywords:
+      'share with teammates colleagues busy blocks event details nothing time off out of office agents',
+    calendarTeamSharing: true,
   },
   {
     tab: 'Agents',
@@ -452,6 +491,10 @@ export function searchSettings(
     agentNotifications?: boolean;
     /** Whether search lists settings for linked WhatsApp. */
     whatsappLinked?: boolean;
+    /** Whether Settings › Calendar keeps a time zone. */
+    calendarTimeZone?: boolean;
+    /** Whether Settings › Calendar offers team sharing. */
+    calendarTeamSharing?: boolean;
   } = {}
 ): SettingsSearchResult[] {
   const tokens = words(query);
@@ -479,7 +522,9 @@ export function searchSettings(
           setting.title !== 'Download the desktop app') &&
         (options.agentNotifications !== false ||
           setting.eventType !== AGENT_PINGS_EVENT_TYPE) &&
-        (options.whatsappLinked !== false || !setting.whatsappLinked)
+        (options.whatsappLinked !== false || !setting.whatsappLinked) &&
+        (options.calendarTimeZone !== false || !setting.calendarTimeZone) &&
+        (options.calendarTeamSharing !== false || !setting.calendarTeamSharing)
     ).map((setting) => ({
       ...setting,
       target: settingsTarget(setting.target),

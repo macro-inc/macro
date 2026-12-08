@@ -19,7 +19,6 @@ const defaultPrefs = (overrides: Partial<SidebarPrefs> = {}): SidebarPrefs => ({
 
 const defaultGates = (overrides: Partial<NavItemGates> = {}): NavItemGates => ({
   showCustomers: true,
-  showNotifications: true,
   showForYou: false,
   showCalls: true,
   showReviews: true,

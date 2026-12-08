@@ -342,6 +342,7 @@ fn error_response(e: BillingError) -> Response {
         BillingError::CreditLimitExceeded { .. } | BillingError::PurchaseInProgress => {
             StatusCode::CONFLICT
         }
+        BillingError::CreditGrantPayerMismatch => StatusCode::CONFLICT,
         BillingError::Payment(_) | BillingError::Storage(_) | BillingError::Entitlement(_) => {
             tracing::error!(error = ?e, "ai billing request failed");
             StatusCode::INTERNAL_SERVER_ERROR

@@ -12,6 +12,7 @@ use agent_trigger_core::processing::process_message_event;
 use agent_trigger_core::project_assignment::ProjectAssignmentService;
 use agent_trigger_core::service::AgentTriggerService;
 use anyhow::Context as _;
+use bots_core::assignee_agents::BotRepoAgentAssignees;
 use bots_outbound::pg_bots_repo::PgBotsRepo;
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use config::Config;
@@ -188,7 +189,10 @@ async fn run() -> anyhow::Result<()> {
                     ))),
                 )),
                 None::<SilentAssignmentNotifications>,
-            ),
+            )
+            .with_agent_assignees(Arc::new(BotRepoAgentAssignees::new(
+                PgBotsRepo::new(pool.clone()),
+            ))),
         ),
         SystemPropertiesServiceImpl::new(PgSystemPropertiesRepository::new(pool.clone())),
         EntityAccessServiceImpl::new(PgAccessRepository::new(pool.clone())),
@@ -270,6 +274,9 @@ async fn run() -> anyhow::Result<()> {
             )),
             None::<SilentAssignmentNotifications>,
         )
+        .with_agent_assignees(Arc::new(BotRepoAgentAssignees::new(PgBotsRepo::new(
+            pool.clone(),
+        ))))
         .with_event_broker(publisher.clone()),
         SystemPropertiesServiceImpl::new(PgSystemPropertiesRepository::new(pool.clone())),
         EntityAccessServiceImpl::new(PgAccessRepository::new(pool.clone())),

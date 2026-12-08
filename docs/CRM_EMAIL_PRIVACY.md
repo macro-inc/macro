@@ -126,13 +126,14 @@ load once, from its source identity with fresh credentials. This includes direct
 binary reads outside active TanStack queries. It does not replay an old presigned
 URL, reload an already-open editor, or retry indefinitely through further changes.
 
-Before deleting snapshots, the owner durably records the new policy and marks
-retirement incomplete. Interrupted retirement resumes before returning cached
-content. Initial allowed/team-less proofs preserve legacy offline data and the
-existing generation. A proven denial or a change of team retires CRM records,
-derived mail/database-row families, protected properties, mixed query lists and
-projection-only orphans. This conservative cleanup can remove independently
-accessible mail or database data; fresh authorized reads restore it. Normalized
+A proven denial or change away from a known team clears the owner's normalized cache as an
+account change does, in the same transaction that records the new policy:
+every record, list, projection and Quick Access row goes, so independently
+accessible mail, documents or database data come back through fresh authorized
+reads. Queued writes stay, without their copied responses. A cleanup an earlier
+build began and an interruption left is finished the same way before cached
+content is returned. Initial allowed/team-less proofs preserve legacy offline
+data and the existing generation. Normalized
 email-thread storage and native-mobile Soup persistence remain available until
 proven denial. The legacy TanStack `email-threads` scope remains disabled, as on
 main; it is retained only to remove snapshots saved by earlier versions.
@@ -154,11 +155,10 @@ before that discard. A confirmed local settlement retry retains the original
 request generation; a fresh HTTP attempt captures a new one. A mutation waits
 only for its affected publications, so an unrelated read cannot hold its notice.
 
-Malformed persisted mutation entries can prevent retirement from completing.
-The durable marker stays incomplete and owner commands retry cleanup and fail
-until the queue is repaired. Existing queue hydration also rejects these
-entries. Isolating their copied snapshots without losing authored metadata is a
-separate recovery improvement; retirement does not delete authored commands.
+A queued write whose copied response can no longer be read does not stop a
+denial: the clear retires that copy like every other, without reading the rest
+of the entry, and keeps the write. Outside a denial, queue hydration still
+rejects such an entry.
 
 CRM routes initially show loading. A failed initial proof ends in the existing
 retry state after at most one network/stale-generation retry; the second network
@@ -200,6 +200,19 @@ already-delivered CRM comment text and may still receive a previously queued
 notification until delivery-time permission checks are added separately.
 Opening its record always requires current access. Already copied text in
 messages, documents, or agent transcripts is not retroactively redacted.
+
+## Settings and record labels
+
+Company and person headers show **Team** for their existing team visibility.
+Archive remains a separate lifecycle control. Restoring a company resumes its
+email sync unless an explicit team domain block remains; the web app has no
+separate company sync switch.
+
+CRM settings and the opt-in dialog call the team exclusions **Blocked domains**
+and the owner-only exclusions **My blocked domains**. The team list appears
+once on each surface, with any member adding and only admins or owners removing.
+Settings search targets these existing controls, not the retired team CRM switch.
+These labels do not change consent, exclusion rules, or member access.
 
 ## Consent and exclusions
 
@@ -376,6 +389,48 @@ carried through queue delivery, retries, and contact fan-out without logging
 mailbox identities or message payloads.
 
 ## Rollout
+
+### Private record foundation
+
+Companies and contacts have a `visibility` field defaulting to `team`, a nullable
+`user_id` for private ownership, and nullable `created_by` provenance. Existing
+records remain Team; migration does not infer creators. A private record must
+name an owner. The team's unique domain reservation remains unchanged. A person's
+explicit setting is separate from an inherited private company, so restoring a
+company cannot publish an independently private person.
+
+Single-record, batch and import access checks enforce private ownership before
+archive role privileges. Admins and team owners have no private-record exception.
+CRM membership and viewing access remain required even for the private owner.
+The visibility domain service reads current membership, ownership and contribution
+source facts from the primary. Creator attribution or sole contribution supplies
+eligibility; another person's retained contribution or privately owned child vetoes
+it, including mail contributed by a former team member. A legacy record with neither creator attribution nor contributed mail has no
+eligible owner. Contributor provenance remains relevant after consent withdrawal
+while the source rows remain on the record.
+
+This is a staged foundation, not an available privacy control. The server's
+authoring boundary always refuses changes, even with `enable-crm-private-records`
+enabled; no transport mutation or storage mutation port is exposed. The remote
+flag has no local/dev default. Keep authoring closed until the remaining list,
+search, reference, feed, notification, realtime, cache, mail and membership-leave
+paths are complete. Creator attribution on new writes and the Team/Private UI
+ship with that completed flow. The eventual mail rule withholds the whole thread
+when any participant belongs to a private record, across every member's CRM copy;
+ordinary ownership of one's mailbox remains independent.
+
+Alias storage is prepared separately: `crm_contact_emails.team_id` is derived
+from its contact on every insert/update, backfilled in committed 1,000-row pages,
+and checked for completeness before its scoped address index is built. This
+schema deployment changes no service reads. Private-mail readers switch to the
+team-scoped lookup only after the backfill has deployed and been verified.
+
+The initial rollout is internal only. It depends on the full cache retirement and
+generation contract, including a store build for native clients. Older installed
+mobile builds can retain downloaded rows until their next full clear; do not
+widen the rollout beyond internal users before compatible store builds ship.
+
+### Email contribution rollout
 
 The policy repository stores a server-generated `consent_incarnation` for each
 consent lifetime. Inspection is side-effect free with the rollout flag on or off:
@@ -607,22 +662,37 @@ The scan also returns the two messages and matched contacts that supply its
 dates and direction. After taking the authority guards, population validates
 those facts with primary-key probes: mailbox/thread, dates, direction, draft and
 provider-missing state, and sender/recipient address. Changed or deleted evidence
-returns `Contended`, which the worker defers as `BackfillWritesBusy`; the retry
+returns `Contended`, which the population worker retries later; the retry
 rescans without a mailbox lock. `crm.email_history_witnesses` measures this bounded
 check. It does not rescan a thread or freeze all mailbox history: messages added
 or changed outside these witnesses retain the existing asynchronous population
 and cleanup behavior.
 
-A deferred job goes back to the queue as a new message, after a jittered delay
-that doubles from one second up to a minute, and keeps its delivery budget. A
-job refused one of its team's four population slots is never held waiting for
-one: it goes back after 10 to 15 minutes, since the team is paused or busy. A
-policy history page (up to 100 contacts) is deferred whole: its cursor has not
-moved, so the retry scans every contact of the page again, and its writes are
-idempotent. Lock-wait contention already takes this path. Changed evidence adds
+A failed population (`Contended` included) is hidden on the CRM population
+queue for 30 seconds doubling to 15 minutes, with jitter. A contact with a
+pending entry is given up after six failed attempts; without one it uses a
+30-delivery limit. One refused its team's four population slots never waits
+for one: it is hidden for 5 seconds doubling to an hour, with jitter
+(`email_core::crm_population`). A policy history page (up to 100 contacts) is
+retried whole, up to 30 deliveries: its cursor has not moved, so the retry scans every contact of the
+page again, and its writes are idempotent. Lock-wait contention already takes
+this path. Changed evidence adds
 to it only when one of a contact's two witness messages changes between that
 contact's scan and its guards, so a page is not expected to repeat for the same
 contact.
+
+The six-attempt limit counts failed populations recorded on a pending entry.
+Uncoalesced requests and missing or failed pending counts use the 30-delivery
+fallback: every delivery counts, including failed lookups, pending reads and
+slot refusals. The limit is checked when population fails, so 29 refusals can
+make its first failure terminal. Lookups and pending reads use the failure
+backoff; slot errors use the team-busy backoff. Failed
+pending-entry cleanup leaves the message for redelivery. Those paths can reach
+the queue's 100-receive redrive limit. If a live request loses its merged hints,
+the consumer first recovers dates and direction from eligible stored mail, even
+when another claim has rebuilt the lost entry, then
+rechecks eligibility at the write. This never substitutes live consent for a
+historical job's original authority.
 
 Thread-exclusion controls and API writes are gated by the remote
 `enable-crm-thread-exclusions` flag, on for everyone in PostHog since

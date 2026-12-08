@@ -7,6 +7,7 @@
 
 import type { CrmCompanySearchDomain } from './crmCompanySearchDomain';
 import type { CrmCompanySearchResponseItemDescription } from './crmCompanySearchResponseItemDescription';
+import type { CrmCompanySearchResponseItemIconUrl } from './crmCompanySearchResponseItemIconUrl';
 import type { CrmCompanySearchResponseItemName } from './crmCompanySearchResponseItemName';
 import type { CrmCompanySearchResponseItemNameHighlighted } from './crmCompanySearchResponseItemNameHighlighted';
 
@@ -23,6 +24,8 @@ export interface CrmCompanySearchResponseItem {
   domains: CrmCompanySearchDomain[];
   /** Whether the company is hidden from CRM listings. */
   hidden: boolean;
+  /** Logo URL resolved from the primary domain directory entry. */
+  iconUrl?: CrmCompanySearchResponseItemIconUrl;
   /** The id of the company. */
   id: string;
   /** Display name from the primary domain's directory entry. */

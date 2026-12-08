@@ -56,7 +56,7 @@ vi.mock('./soup/graphql/active-queries', () => ({
   getUnmaintainedGraphqlSoupRevalidations: () => mock.unmaintained,
 }));
 
-import { QueuedMutationFailed } from './properties/graphql/mutation-settlements';
+import { PropertyWriteRefused } from './properties/save-refusal';
 import {
   createTask,
   groupedTaskLinks,
@@ -308,7 +308,7 @@ describe('createTask', () => {
   it('carries the reason the server refused a queued create', async () => {
     answer({}, { kind: 'queued', transactionId: 'tx' });
     mock.waitForCommit.mockRejectedValue(
-      new QueuedMutationFailed('in use', 'CONFLICT')
+      new PropertyWriteRefused('in use', 'CONFLICT')
     );
     expect((await createTask(task()))._unsafeUnwrapErr()).toEqual({
       kind: 'refused',

@@ -1,6 +1,7 @@
 import { ViewSidebar } from '@app/components/view-shell';
 import type { CreateFolderDropTarget } from '@app/features/next-soup/actions';
 import { t } from '@app/lib/i18n';
+import { EntityIcon } from '@core/component/EntityIcon';
 import { createEntityDraggable, type ProjectEntity } from '@entity';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import FolderOpenIcon from '@icon/system/regular/folder-open.svg';
@@ -81,6 +82,12 @@ function FolderTreeNodeRow(props: {
     name: props.node.name,
     ownerId: metadata()?.userId ?? props.tree.userId ?? '',
     projectId: props.node.parentId ?? undefined,
+    ...(metadata()?.initiativeId
+      ? { initiativeId: metadata()!.initiativeId! }
+      : {}),
+    ...(metadata()?.appearance !== undefined
+      ? { appearance: metadata()!.appearance }
+      : {}),
   });
 
   const attachDrag = createEntityDraggable({
@@ -135,17 +142,28 @@ function FolderTreeNodeRow(props: {
               >
                 <ViewSidebar.Icon>
                   <Show
-                    when={props.tree.sharedSection}
+                    when={metadata()?.initiativeId}
                     fallback={
                       <Show
-                        when={open() && props.node.children.length > 0}
-                        fallback={<FolderIcon class="size-4" />}
+                        when={props.tree.sharedSection}
+                        fallback={
+                          <Show
+                            when={open() && props.node.children.length > 0}
+                            fallback={<FolderIcon class="size-4" />}
+                          >
+                            <FolderOpenIcon class="size-4" />
+                          </Show>
+                        }
                       >
-                        <FolderOpenIcon class="size-4" />
+                        <FolderSimpleUserIcon class="size-4" />
                       </Show>
                     }
                   >
-                    <FolderSimpleUserIcon class="size-4" />
+                    <EntityIcon
+                      targetType="initiative"
+                      appearance={metadata()?.appearance}
+                      size="sm"
+                    />
                   </Show>
                 </ViewSidebar.Icon>
                 <span class="min-w-0 flex-1 truncate">{props.node.name}</span>

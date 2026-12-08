@@ -30,8 +30,6 @@ const GATING: &[&str] = &[
     "should_run",
     "i18n_changed",
     "database_grid_changed",
-    "calendar_details_changed",
-    "agent_screen_changed",
     "pptx_changed",
 ];
 

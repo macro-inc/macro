@@ -46,14 +46,12 @@ import {
 import { queryAccountSession } from './auth/account-scope';
 import { cachedUserId } from './auth/cached-user-id';
 import { whileWaitHolds } from './properties/catalog/settle';
-import {
-  observePropertyMutationSettlements,
-  QueuedMutationFailed,
-} from './properties/graphql/mutation-settlements';
+import { observePropertyMutationSettlements } from './properties/graphql/mutation-settlements';
 import {
   apiValuesToGraphqlPropertyValue,
   temporaryGraphqlPropertyId,
 } from './properties/graphql-optimistic';
+import { PropertyWriteRefused } from './properties/save-refusal';
 import { refetchSoupEntity } from './soup/cache';
 import {
   getActiveGraphqlSoupRevalidations,
@@ -497,7 +495,7 @@ export function createTask(
           } catch (error: unknown) {
             // A refusal reported through the queue keeps its code, so a
             // queued create the server refused as `CONFLICT` spends its id.
-            if (error instanceof QueuedMutationFailed && error.code)
+            if (error instanceof PropertyWriteRefused && error.code)
               return fail({
                 kind: 'refused',
                 code: error.code,

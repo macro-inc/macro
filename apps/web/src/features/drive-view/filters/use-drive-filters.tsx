@@ -51,8 +51,17 @@ const LEGACY_TYPE_FILTER_OPTIONS = [
   { id: 'file-other', label: 'Other', type: 'files' },
 ] as const;
 
-export function driveTypeFilterOptions() {
+export function driveTypeFilterOptions(includeProjects = false) {
   return [
+    ...(includeProjects
+      ? [
+          {
+            id: 'project',
+            label: t('drive.filterTypeProject'),
+            type: 'initiative' as const,
+          },
+        ]
+      : []),
     {
       id: 'database',
       label: t('drive.filterTypeDatabase'),
@@ -175,8 +184,9 @@ function withCreatorPresets(
  * bar. Preserves exact legacy groups and labels when `redesignEnabled` is off.
  */
 export function useDriveFilters() {
-  const { state, redesignEnabled } = useDriveView();
+  const { state, redesignEnabled, projectFoldersEnabled } = useDriveView();
   const isRedesign = () => redesignEnabled?.() ?? false;
+  const isProjectFolders = () => projectFoldersEnabled?.() ?? false;
 
   const tagGroup = useTagFilterGroup();
 
@@ -295,7 +305,7 @@ export function useDriveFilters() {
       groups.push({
         id: 'type',
         label: t('drive.filterTypeLabel'),
-        options: driveTypeFilterOptions().map((option) => ({
+        options: driveTypeFilterOptions(isProjectFolders()).map((option) => ({
           id: option.id,
           label: option.label,
           icon: () => <EntityIcon targetType={option.type} size="xs" />,

@@ -59,6 +59,21 @@ impl ToolSchemaGenerator for LegacyConversationSchemas {
                 },
                 "required":["type","id","name"]
             }));
+        // Saved CRM tool results predate person phone fields and invalid-cell counts.
+        // Only transcript decoding accepts their absence; live tool schemas stay strict.
+        for (name, field) in [
+            ("CompanyContactItem", "phones"),
+            ("ToolPipelineImport", "invalidCells"),
+            ("ImportPipelineCsvResponse", "invalidCells"),
+        ] {
+            definitions
+                .get_mut(name)
+                .expect("CRM tool response exists")
+                .get_mut("required")
+                .and_then(|value| value.as_array_mut())
+                .expect("CRM tool response required fields")
+                .retain(|value| value != field);
+        }
         Vec::new()
     }
 }

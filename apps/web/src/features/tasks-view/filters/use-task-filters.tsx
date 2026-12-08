@@ -30,6 +30,11 @@ import { useAiTaskFilterPlan } from '../queries/ai-task-filter-plan';
 import { useTasksView } from '../tasks-view-context';
 import type { AiTaskFilterCatalog } from './ai-task-filter';
 import {
+  setTaskAssigneeSelected,
+  taskAssigneeOptions,
+  taskAssigneeSelection,
+} from './task-assignee-selection';
+import {
   TASK_PRIORITY_OPTIONS,
   TASK_STATUS_OPTIONS,
   TASK_VIEWER,
@@ -76,10 +81,14 @@ export function useTaskFilters() {
     () => (state.facets.assignees ?? []).filter((id) => id !== TASK_VIEWER),
     () => true
   );
+  const includeViewer = () =>
+    !!savedViews || !!state.facets.assignees?.includes(TASK_VIEWER);
+  const assigneeSelection = (ids: readonly string[]) =>
+    taskAssigneeSelection(ids, currentUserId(), includeViewer());
   const selectedAssigneesAtViewEntry = createMemo(
-    on(assigneePicker.selectedIdsAtViewEntry, () => [
-      ...(state.facets.assignees ?? []),
-    ])
+    on(assigneePicker.selectedIdsAtViewEntry, () =>
+      assigneeSelection(state.facets.assignees ?? [])
+    )
   );
 
   const selectedPeople = createMemo(() =>
@@ -119,12 +128,19 @@ export function useTaskFilters() {
     account: account(),
   }));
 
-  const assigneeOptions = createMemo(() => [
-    ...(savedViews || state.facets.assignees?.includes(TASK_VIEWER)
-      ? [taskViewerOption(currentUserId())]
-      : []),
-    ...assigneePicker.options().filter((option) => option.id !== NO_ASSIGNEE),
-  ]);
+  const assigneeOptions = createMemo(() =>
+    taskAssigneeOptions(
+      assigneePicker.options().filter((option) => option.id !== NO_ASSIGNEE),
+      includeViewer()
+        ? taskViewerOption(
+            currentUserId(),
+            !state.facets.assignees?.includes(currentUserId() ?? '') ||
+              state.facets.assignees.includes(TASK_VIEWER)
+          )
+        : undefined,
+      currentUserId()
+    )
+  );
 
   const withUnavailable = (
     id: TaskFilterGroupId,
@@ -267,7 +283,10 @@ export function useTaskFilters() {
       return (state.dueDate?.type ?? 'any') === optionId;
     if (groupId === 'start_date')
       return (state.startDate?.type ?? 'any') === optionId;
-    return (state.facets[groupId] ?? []).includes(optionId);
+    const ids = state.facets[groupId] ?? [];
+    return (groupId === 'assignees' ? assigneeSelection(ids) : ids).includes(
+      optionId
+    );
   };
 
   const setSelected = (
@@ -315,7 +334,15 @@ export function useTaskFilters() {
     try {
       setFacets({
         ...state.facets,
-        [groupId]: update(state.facets[groupId]),
+        [groupId]:
+          groupId === 'assignees'
+            ? setTaskAssigneeSelected(
+                state.facets.assignees ?? [],
+                optionId,
+                selected,
+                currentUserId()
+              )
+            : update(state.facets[groupId]),
       });
     } finally {
       interaction.end();
@@ -323,8 +350,11 @@ export function useTaskFilters() {
   };
 
   const activeCount = () =>
-    Object.values(state.facets).reduce(
-      (count, optionIds) => count + optionIds.length,
+    Object.entries(state.facets).reduce(
+      (count, [groupId, optionIds]) =>
+        count +
+        (groupId === 'assignees' ? assigneeSelection(optionIds) : optionIds)
+          .length,
       (state.dueDate ? 1 : 0) + (state.startDate ? 1 : 0)
     );
 
@@ -400,7 +430,10 @@ export function useTaskFilters() {
     groups,
     selectedAssigneesAtViewEntry,
     isSelected,
-    selectedIds: (groupId: TaskFilterGroupId) => state.facets[groupId] ?? [],
+    selectedIds: (groupId: TaskFilterGroupId) => {
+      const ids = state.facets[groupId] ?? [];
+      return groupId === 'assignees' ? assigneeSelection(ids) : ids;
+    },
     setSelected,
   };
 }

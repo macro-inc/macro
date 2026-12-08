@@ -3,6 +3,7 @@ import type { DriveItemKind } from '../../core/drive-items';
 
 const KIND_KEYS: Record<DriveItemKind, TranslationKey> = {
   folder: 'drive.kindFolder',
+  project: 'drive.kindProject',
   markdown: 'drive.kindMarkdown',
   pdf: 'drive.kindPdf',
   image: 'drive.kindImage',
@@ -33,6 +34,8 @@ export function driveKindExtensionBadge(
     return fileType.toUpperCase();
   }
   switch (kind) {
+    case 'project':
+      return 'PROJECT';
     case 'markdown':
       return 'DOC';
     case 'spreadsheet':

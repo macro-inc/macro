@@ -3,18 +3,7 @@ import { parseProjectRoute } from '@app/features/projects/core/route';
 import { type Entry, isRecord, type PaneId } from '@app/lib/split-router';
 import { paneRoute } from '@app/routes/app-route';
 import type { SplitContent, SplitHandle } from './layoutManager';
-
-type PaneHistories = Record<
-  'goBackTo' | 'removeEntries',
-  (
-    pane: PaneId,
-    predicate: (entry: Entry) => boolean
-  ) => boolean | Promise<boolean>
-> & {
-  panes(): readonly PaneId[];
-  entry(pane: PaneId): Entry | undefined;
-  settled(): Promise<void>;
-};
+import { leaveDeletedEntry, type PaneHistories } from './leave-deleted-entry';
 
 function projectDetails(match: unknown) {
   if (!isRecord(match) || match.id !== 'tasks-project') return;
@@ -135,22 +124,17 @@ function showsProject(entry: Entry, projectId: string) {
 
 /**
  * After a project is deleted, leaves the page that still shows it the way its
- * Back does, or for the Projects list when nothing came before it, then drops
- * the project from every pane's history so neither Back nor Forward reopens it.
+ * Back does (`leaveDeletedEntry`), to the Projects list when nothing came
+ * before it and its split is alone.
  */
-export async function leaveDeletedProject(
+export function leaveDeletedProject(
   router: PaneHistories,
   projectId: string,
   page?: { pane: PaneId; openProjects(): unknown }
 ) {
-  const shows = (entry: Entry) => showsProject(entry, projectId);
-  if (page && !(await router.goBackTo(page.pane, (entry) => !shows(entry)))) {
-    // Also false when another navigation superseded the way back: let it land.
-    await router.settled();
-    const current = router.entry(page.pane);
-    if (current && shows(current)) await page.openProjects();
-  }
-  // Removing a pane's entries cancels the navigation it has in flight.
-  await router.settled();
-  for (const pane of router.panes()) await router.removeEntries(pane, shows);
+  return leaveDeletedEntry(
+    router,
+    (entry) => showsProject(entry, projectId),
+    page && { pane: page.pane, openList: () => page.openProjects() }
+  );
 }

@@ -130,19 +130,6 @@ impl Storage for ClaimFailingStorage {
             .unwrap())
     }
 
-    async fn projection_keys(
-        &self,
-        typename: &str,
-        after_id: Option<&str>,
-        limit: usize,
-    ) -> Result<Vec<EntityKey<'static>>, Self::Error> {
-        Ok(self
-            .inner
-            .projection_keys(typename, after_id, limit)
-            .await
-            .unwrap())
-    }
-
     async fn read_people_sql(
         &self,
         viewer: &str,
@@ -264,22 +251,6 @@ impl Storage for ClaimFailingStorage {
             .unwrap())
     }
 
-    async fn replace_optimistic_layers(
-        &mut self,
-        layers: &[(
-            cache_core::queue::MutationId,
-            cache_core::queue::PersistedOptimisticLayer,
-        )],
-        affected_projection_keys: &[predicate_index::RecordKey],
-        projections: &[predicate_index::EffectiveOptimisticProjection],
-    ) -> Result<(), Self::Error> {
-        self.inner
-            .replace_optimistic_layers(layers, affected_projection_keys, projections)
-            .await
-            .unwrap();
-        Ok(())
-    }
-
     async fn load_mutation_queue(&self) -> Result<Vec<QueuedMutation>, Self::Error> {
         if self.fail_next_queue_load.swap(false, Ordering::Relaxed) {
             return Err(std::io::Error::other(
@@ -363,6 +334,15 @@ impl Storage for ClaimFailingStorage {
             .reset_with_records(entries, projections)
             .await
             .unwrap();
+        Ok(())
+    }
+
+    async fn clear_keeping_queue(
+        &mut self,
+        entries: Vec<(EntityKey<'static>, Record)>,
+        keep: cache_core::queue::KeepAuthored,
+    ) -> Result<(), Self::Error> {
+        self.inner.clear_keeping_queue(entries, keep).await.unwrap();
         Ok(())
     }
 }
