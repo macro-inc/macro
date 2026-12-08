@@ -293,8 +293,7 @@ async fn two_missing_updates_log_identities_without_emitting_nulls_or_deletions(
         ..Default::default()
     };
     let responses =
-        subscription_responses(soup, vec![Patch::Updated(chat(4)), Patch::Updated(chat(5))])
-            .await;
+        subscription_responses(soup, vec![Patch::Updated(chat(4)), Patch::Updated(chat(5))]).await;
     assert!(
         responses.is_empty(),
         "a batch of misses emits no data frame"
