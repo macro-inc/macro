@@ -172,13 +172,22 @@ let
   rangeStat =
     id: title: description: legend: expr:
     withId id (
-      stat title description "short" [ (l.instant "A" legend expr) ]
+      stat title description "short" [ (l.instant "A" legend "round(${expr})") ]
       // {
         options = (stat "" "" "short" [ ]).options // {
           textMode = "value_and_name";
         };
       }
     );
+
+  # A share's axis: up to 5% unless the share is higher, so a share that is
+  # 0 throughout draws 0-5% rather than Grafana's 0-100 (0-10000%).
+  softShare =
+    panel:
+    if (panel.fieldConfig.defaults.unit or "") == "percentunit" then
+      lib.recursiveUpdate panel { fieldConfig.defaults.custom.axisSoftMax = 0.05; }
+    else
+      panel;
 
   e = "$env";
 
@@ -619,7 +628,7 @@ let
         query = "";
       }
     ];
-    panels = layout rows;
+    panels = map softShare (layout rows);
   };
 
   # ---- Alert rules ----
