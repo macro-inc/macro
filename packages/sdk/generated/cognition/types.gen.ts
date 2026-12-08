@@ -572,7 +572,9 @@ export type ConfirmedNotionWrites = {
 };
 
 /**
- * What the user must do next to connect. It never says whose flow it is.
+ * Open this page in a popup or browser tab. When it closes, call
+ * `POST /connectors/{kind}/{id}/complete`; it answers 404 until the
+ * connection exists, so it can be polled while the page is open.
  */
 export type ConnectStep = {
     type: 'openUrl';
@@ -580,20 +582,6 @@ export type ConnectStep = {
      * The page.
      */
     url: string;
-} | {
-    /**
-     * RFC 3339 expiry of the token.
-     */
-    expiresAt: string;
-    /**
-     * A page that opens the same flow in a browser tab.
-     */
-    link: string;
-    /**
-     * The token the dialog opens with.
-     */
-    token: string;
-    type: 'embeddedDialog';
 };
 
 /**

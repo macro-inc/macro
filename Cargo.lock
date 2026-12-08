@@ -7812,7 +7812,6 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "bytes",
- "chrono",
  "connector_client",
  "connectors_core",
  "feature_flags_core",
@@ -7842,7 +7841,6 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "url",
  "wiremock",
  "workspace-hack",
@@ -16406,7 +16404,6 @@ dependencies = [
 name = "import_notion_outbound"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "chrono",
  "connectors_core",
  "connectors_outbound",

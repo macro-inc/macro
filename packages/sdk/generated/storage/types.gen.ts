@@ -682,14 +682,14 @@ export type AgentMailTopicEvent = {
 };
 
 /**
- * One Pipedream app an agent lists under [`AgentMcpServers::Selected`].
+ * One connected app an agent lists under [`AgentMcpServers::Selected`].
  *
  * Only the catalog identity is stored. Whether a given person has connected
  * the app is theirs, resolved at call time by the egress proxy, never here.
  */
 export type AgentMcpServer = {
     /**
-     * Pipedream app slug, e.g. `linear`.
+     * App slug, e.g. `linear`.
      */
     app_slug: string;
     /**
@@ -699,7 +699,7 @@ export type AgentMcpServer = {
 };
 
 /**
- * Which Pipedream MCP servers an agent's sessions are handed.
+ * Which connected MCP servers an agent's sessions are handed.
  *
  * One value for the whole choice, so a selection can never travel without
  * its scope or a scope without its selection. Serialized with a `scope` tag,

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO connector_connections (user_id, app_slug, server_name, grant_id, enabled)\n            VALUES ($1, $2, $3, $4, TRUE)\n            ON CONFLICT (user_id, app_slug) DO UPDATE\n            SET grant_id = EXCLUDED.grant_id, enabled = TRUE, updated_at = NOW()\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fadb9e79d7cdbc8d3030802d53abae0e92e726ee5d8e18f7fd5d9b928547e995"
+}

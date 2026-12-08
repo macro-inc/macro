@@ -114,8 +114,6 @@ export * from './connectorTargetOneOfThreeType';
 export * from './connectorTargetOneOfType';
 export * from './connectStep';
 export * from './connectStepOneOf';
-export * from './connectStepOneOfThree';
-export * from './connectStepOneOfThreeType';
 export * from './connectStepOneOfType';
 export * from './conversationRecord';
 export * from './createChatRequest';

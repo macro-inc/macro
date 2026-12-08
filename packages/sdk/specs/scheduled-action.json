@@ -3811,12 +3811,12 @@
       },
       "AgentMcpServer": {
         "type": "object",
-        "description": "One Pipedream app an agent lists under [`AgentMcpServers::Selected`].\n\nOnly the catalog identity is stored. Whether a given person has connected\nthe app is theirs, resolved at call time by the egress proxy, never here.",
+        "description": "One connected app an agent lists under [`AgentMcpServers::Selected`].\n\nOnly the catalog identity is stored. Whether a given person has connected\nthe app is theirs, resolved at call time by the egress proxy, never here.",
         "required": ["app_slug", "server_name"],
         "properties": {
           "app_slug": {
             "type": "string",
-            "description": "Pipedream app slug, e.g. `linear`."
+            "description": "App slug, e.g. `linear`."
           },
           "server_name": {
             "type": "string",
