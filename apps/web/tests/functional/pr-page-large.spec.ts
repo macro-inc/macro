@@ -8,6 +8,16 @@ const HUGE_PATH = 'src/generated/huge_table.ts';
 
 const scroller = (page: Page) => page.locator('.pr-status-tint');
 
+/** Counts the diff highlighting workers (Pierre's worker bundle) the page starts. */
+function countDiffWorkers(page: Page) {
+  const count = { workers: 0 };
+  page.on('worker', (worker) => {
+    if (/\/worker-[\w-]+\.js$/.test(new URL(worker.url()).pathname))
+      count.workers += 1;
+  });
+  return count;
+}
+
 /** Scrolls the page scroller to its end a step per frame, as a person would. */
 async function scrollToEnd(page: Page) {
   await scroller(page).evaluate(
@@ -196,10 +206,7 @@ test.describe('large pull request', () => {
   test('highlights a long excerpt in a worker without blocking the page', async ({
     page,
   }) => {
-    let workers = 0;
-    page.on('worker', () => {
-      workers += 1;
-    });
+    const pool = countDiffWorkers(page);
     await page.addInitScript(() => {
       const tasks: number[] = [];
       Object.assign(window, { longTasks: tasks });
@@ -211,9 +218,6 @@ test.describe('large pull request', () => {
     // Opening Changes loads the diffs the discussion's excerpts crop.
     await openChanges(page);
     await pick(page, 'Changes', 'Overview');
-    // The excerpt pool starts with the first long excerpt; workers the app
-    // started earlier do not count.
-    workers = 0;
     const since = await page.evaluate(
       () => (window as unknown as { longTasks: number[] }).longTasks.length
     );
@@ -255,7 +259,7 @@ test.describe('large pull request', () => {
         { timeout: 30_000 }
       )
       .toBe(true);
-    expect(workers).toBeGreaterThan(0);
+    expect(pool.workers).toBeGreaterThan(0);
     // Plain rows carry no token colours, so the poll above saw the worker's.
     // On the main thread one such excerpt was a multi-second task.
     const longest = await page.evaluate(
@@ -267,6 +271,57 @@ test.describe('large pull request', () => {
           )
         ),
       since
+    );
+    expect(longest).toBeLessThan(1_500);
+  });
+
+  test('highlights a long file in Changes in a worker without freezing', async ({
+    page,
+  }) => {
+    const pool = countDiffWorkers(page);
+    // Wide enough for the file tree to sit beside the stack.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openFixture(page);
+    await openChanges(page);
+    const card = page.locator(`[data-path="${HUGE_PATH}"]`);
+    // Frames keep coming while the file opens: on the main thread its first
+    // highlight was one frame of seconds.
+    await page.evaluate(() => {
+      const gaps = { longest: 0 };
+      Object.assign(window, { frameGaps: gaps });
+      let last = performance.now();
+      const tick = (now: number) => {
+        gaps.longest = Math.max(gaps.longest, now - last);
+        last = now;
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page
+      .getByRole('group', { name: 'Files' })
+      .getByRole('button', { name: /^huge_table\.ts/ })
+      .click();
+    await expect
+      .poll(
+        () =>
+          card
+            .locator('diffs-container')
+            .evaluate(
+              (host) =>
+                host.shadowRoot?.querySelector(
+                  '[data-line] span[style*="--diffs"]'
+                ) != null
+            )
+            .catch(() => false),
+        { timeout: 30_000 }
+      )
+      .toBe(true);
+    await expect(card).toBeInViewport();
+    expect(pool.workers).toBeGreaterThan(0);
+    const longest = await page.evaluate(
+      () =>
+        (window as unknown as { frameGaps: { longest: number } }).frameGaps
+          .longest
     );
     expect(longest).toBeLessThan(1_500);
   });
