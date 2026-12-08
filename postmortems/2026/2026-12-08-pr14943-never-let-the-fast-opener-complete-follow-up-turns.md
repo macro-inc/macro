@@ -6,6 +6,7 @@ area: "agent-inmem"
 crates:
   - "agent_inmem"
 paths:
+  - "checks/checks/python/macro_email_domain.py"
   - "crates/ai/sessions/agent_inmem/inbound/src/rig_engine.rs"
   - "crates/ai/sessions/agent_inmem/inbound/src/rig_engine/measure_prompt_cache.rs"
   - "crates/ai/sessions/agent_inmem/inbound/src/rig_engine/opener.rs"
