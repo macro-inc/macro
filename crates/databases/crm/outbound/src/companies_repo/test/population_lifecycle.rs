@@ -115,6 +115,14 @@ async fn history_scan_rejects_a_regranted_policy_generation(pool: PgPool) -> any
     let owner = "macro|owner@example.com";
     seed_team(&pool, team, owner).await?;
     enable_crm_for_team(&pool, team).await?;
+    // Allow unfiled/personal population so `populate_unfiled_contact` runs its
+    // history scan and private veto instead of exiting early.
+    sqlx::query!(
+        "UPDATE team_crm_settings SET exclude_personal_emails = FALSE WHERE team_id = $1",
+        team
+    )
+    .execute(&pool)
+    .await?;
     let link = insert_email_link(&pool, owner, "owner@example.com").await?;
     consent_to_mailbox(&pool, team, link).await?;
     insert_interaction(&pool, link, "contact@example.com", Utc::now(), true).await?;
@@ -317,6 +325,44 @@ async fn private_records_survive_mailbox_source_removal(pool: PgPool) -> anyhow:
         assert!(private.companies.is_empty());
         assert!(private.contacts.is_empty());
     }
+    // Single-contact teardown drops the standalone private contact's source
+    // without deleting the contact, while leaving the private-company child's
+    // source for the bulk teardown check below.
+    let single = repo
+        .depopulate_contact(&team, &link, "example.com", "private@example.com")
+        .await?;
+    assert!(single.source_deleted);
+    assert!(!single.contact_deleted);
+    assert!(!single.company_deleted);
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT COUNT(*) FROM crm_contacts WHERE id = $1",
+            standalone
+        )
+        .fetch_one(&pool)
+        .await?,
+        Some(1)
+    );
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT COUNT(*) FROM crm_contact_sources WHERE contact_id = $1 AND link_id = $2",
+            standalone,
+            link
+        )
+        .fetch_one(&pool)
+        .await?,
+        Some(0)
+    );
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT COUNT(*) FROM crm_contact_sources WHERE contact_id = $1 AND link_id = $2",
+            child,
+            link
+        )
+        .fetch_one(&pool)
+        .await?,
+        Some(1)
+    );
     repo.depopulate_link_in_team(&team, &link).await?;
     let company_owner = sqlx::query_scalar!(
         "SELECT user_id FROM crm_companies WHERE id = $1 AND visibility = 'private'",
@@ -350,7 +396,13 @@ async fn private_restore_keeps_snapshot_ownership_and_defaults_legacy_rows(
         RemovalCommand, RemovalScope, SharedMailbox, service::MailboxRemovalRepository,
     };
 
-    for case in ["legacy", "private", "deleted-creator", "deleted-owner"] {
+    for case in [
+        "legacy",
+        "private",
+        "deleted-creator",
+        "deleted-owner",
+        "deleted-contact-owner",
+    ] {
         let legacy = case == "legacy";
         let email = format!("owner-{case}@example.com");
         let owner = format!("macro|{email}");
@@ -400,7 +452,12 @@ async fn private_restore_keeps_snapshot_ownership_and_defaults_legacy_rows(
         )
         .execute(&pool)
         .await?;
-        let private_owner = if case == "deleted-owner" {
+        let company_owner = if case == "deleted-owner" {
+            &deleted
+        } else {
+            &owner
+        };
+        let contact_owner = if matches!(case, "deleted-owner" | "deleted-contact-owner") {
             &deleted
         } else {
             &owner
@@ -412,7 +469,10 @@ async fn private_restore_keeps_snapshot_ownership_and_defaults_legacy_rows(
         };
         // A snapshot carries the record schema at removal time. Exercise both
         // old snapshots and ownership-bearing snapshots without enabling authoring.
-        for (kind, field) in [("company", "company"), ("contact", "contact")] {
+        for (kind, field, record_owner) in [
+            ("company", "company", company_owner),
+            ("contact", "contact", contact_owner),
+        ] {
             if legacy {
                 sqlx::query!(
                     "UPDATE crm_removed_records SET snapshot = jsonb_set(snapshot, ARRAY[$3], (snapshot->$3) - 'visibility' - 'user_id' - 'created_by') WHERE removal_id = $1 AND record_type = $2",
@@ -421,7 +481,7 @@ async fn private_restore_keeps_snapshot_ownership_and_defaults_legacy_rows(
             } else {
                 sqlx::query!(
                     "UPDATE crm_removed_records SET snapshot = jsonb_set(snapshot, ARRAY[$3], (snapshot->$3) || jsonb_build_object('visibility', 'private', 'user_id', $4::text, 'created_by', $5::text)) WHERE removal_id = $1 AND record_type = $2",
-                    removal_id, kind, field, private_owner, creator,
+                    removal_id, kind, field, record_owner, creator,
                 ).execute(&pool).await?;
             }
         }
@@ -429,10 +489,10 @@ async fn private_restore_keeps_snapshot_ownership_and_defaults_legacy_rows(
             .execute(&pool)
             .await?;
         let restored = repo.restore(&scope, removal_id, None).await;
-        if case == "deleted-owner" {
+        if matches!(case, "deleted-owner" | "deleted-contact-owner") {
             assert!(
                 restored.is_err(),
-                "missing private ownership must fail closed"
+                "{case}: missing private ownership must fail closed"
             );
             assert_eq!(
                 sqlx::query_scalar!("SELECT COUNT(*) FROM crm_companies WHERE id = $1", company)
@@ -445,6 +505,16 @@ async fn private_restore_keeps_snapshot_ownership_and_defaults_legacy_rows(
                     .fetch_one(&pool)
                     .await?,
                 Some(0)
+            );
+            assert_eq!(
+                sqlx::query_scalar!(
+                    "SELECT COUNT(*) FROM crm_removed_records WHERE removal_id = $1",
+                    removal_id
+                )
+                .fetch_one(&pool)
+                .await?,
+                Some(2),
+                "{case}: failed restore must leave snapshots in Trash"
             );
             continue;
         }
@@ -488,6 +558,14 @@ async fn private_population_reserves_domains_and_aliases_without_changing_record
     let team = Uuid::now_v7();
     seed_team(&pool, team, owner).await?;
     enable_crm_for_team(&pool, team).await?;
+    // Allow unfiled/personal population so `populate_unfiled_contact` runs its
+    // history scan and private veto instead of exiting early.
+    sqlx::query!(
+        "UPDATE team_crm_settings SET exclude_personal_emails = FALSE WHERE team_id = $1",
+        team
+    )
+    .execute(&pool)
+    .await?;
     let link = insert_email_link(&pool, owner, "owner@example.com").await?;
     consent_to_mailbox(&pool, team, link).await?;
     let company = insert_company(&pool, team, true, &["private.example.com"]).await?;
@@ -585,6 +663,36 @@ async fn private_population_reserves_domains_and_aliases_without_changing_record
         .await?,
         Some(12)
     );
+    // Positive control: an ordinary sent personal interaction on the same team
+    // and mailbox creates an unfiled contact and source.
+    let control_email = "control@personal.example.com";
+    insert_interaction(&pool, link, control_email, at, true).await?;
+    repo.populate_unfiled_contact(
+        &team,
+        &link,
+        "personal.example.com",
+        control_email,
+        Some("[dev-verify] Control"),
+    )
+    .await?;
+    let control_id = sqlx::query_scalar!(
+        "SELECT id FROM crm_contacts WHERE team_id = $1 AND email = $2 AND company_id IS NULL",
+        team,
+        control_email,
+    )
+    .fetch_optional(&pool)
+    .await?;
+    let control_id = control_id.expect("control unfiled contact should be populated");
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT COUNT(*) FROM crm_contact_sources WHERE contact_id = $1 AND link_id = $2",
+            control_id,
+            link,
+        )
+        .fetch_one(&pool)
+        .await?,
+        Some(1)
+    );
     Ok(())
 }
 
@@ -596,6 +704,14 @@ async fn private_transition_waits_for_population_and_vetoes_retry(
     let team = Uuid::now_v7();
     seed_team(&pool, team, owner).await?;
     enable_crm_for_team(&pool, team).await?;
+    // Allow unfiled/personal population so `populate_unfiled_contact` runs its
+    // history scan and private veto instead of exiting early.
+    sqlx::query!(
+        "UPDATE team_crm_settings SET exclude_personal_emails = FALSE WHERE team_id = $1",
+        team
+    )
+    .execute(&pool)
+    .await?;
     let link = insert_email_link(&pool, owner, "owner@example.com").await?;
     consent_to_mailbox(&pool, team, link).await?;
     let company = insert_company(&pool, team, true, &["client.example.com"]).await?;

@@ -1256,8 +1256,18 @@ impl CompaniesRepositoryImpl {
                         ManualContactCompany::BlockedDomain | ManualContactCompany::Hidden => None,
                     }
                 }
-                None => None,
+                None => {
+                    if let Some(domain) = domain {
+                        Self::refuse_private_company_domain(&mut tx, team_id, domain, actor)
+                            .await?;
+                    }
+                    None
+                }
             };
+
+            if let Some(email) = normalized_email.as_deref() {
+                Self::refuse_private_contact_email(&mut tx, team_id, email, actor).await?;
+            }
 
             // Each unique index covers one side only: a contact filed under the
             // company must not repeat the team's contact without a company.
@@ -1323,6 +1333,91 @@ impl CompaniesRepositoryImpl {
         }
         .await
         .map_err(lock_timeout_as_contended)
+    }
+
+    /// Refuses `normalized_domain` when another member's private company holds
+    /// it in `team_id`, without revealing the holder's identity or mail state.
+    pub(super) async fn refuse_private_company_domain(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        team_id: &Uuid,
+        normalized_domain: &str,
+        actor: Option<&str>,
+    ) -> Result<(), CrmError> {
+        let Some((holder_id, _)) =
+            Self::find_company_by_domain(tx, team_id, normalized_domain).await?
+        else {
+            return Ok(());
+        };
+        let private_owner = sqlx::query_scalar!(
+            "SELECT user_id FROM crm_companies WHERE id = $1 AND team_id = $2 AND visibility = 'private'",
+            holder_id,
+            team_id,
+        )
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?
+        .flatten();
+        if matches!(
+            crm_core::company_domains::reserved_company_conflict(private_owner.as_deref(), actor,),
+            CrmError::CompanyDomainPrivate
+        ) {
+            return Err(CrmError::CompanyDomainPrivate);
+        }
+        Ok(())
+    }
+
+    /// Refuses `normalized_email` when another member's private contact or a
+    /// contact under another member's private company holds it (primary or
+    /// alias) in `team_id`. Runs inside the caller's locked transaction.
+    async fn refuse_private_contact_email(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        team_id: &Uuid,
+        normalized_email: &str,
+        actor: Option<&str>,
+    ) -> Result<(), CrmError> {
+        let reserved = sqlx::query_scalar!(
+            r#"
+            WITH address AS MATERIALIZED (SELECT $2::text AS email)
+            SELECT EXISTS (
+                SELECT 1
+                FROM address
+                CROSS JOIN LATERAL (
+                    SELECT ce.contact_id
+                    FROM crm_contact_emails ce
+                    WHERE ce.team_id = $1 AND ce.email BETWEEN address.email AND address.email
+                    ORDER BY ce.email, ce.contact_id
+                    OFFSET 0
+                ) held
+                CROSS JOIN LATERAL (
+                    SELECT ct.team_id, ct.company_id, ct.visibility, ct.user_id
+                    FROM crm_contacts ct
+                    WHERE ct.id = held.contact_id
+                    OFFSET 0
+                ) ct
+                LEFT JOIN LATERAL (
+                    SELECT co.team_id, co.visibility, co.user_id
+                    FROM crm_companies co
+                    WHERE co.id = ct.company_id
+                    OFFSET 0
+                ) co ON TRUE
+                WHERE ct.team_id = $1
+                  AND (
+                      (ct.visibility = 'private' AND ct.user_id IS DISTINCT FROM $3)
+                      OR (co.team_id = $1 AND co.visibility = 'private' AND co.user_id IS DISTINCT FROM $3)
+                  )
+            ) AS "reserved!"
+            "#,
+            team_id,
+            normalized_email,
+            actor,
+        )
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        if reserved {
+            return Err(CrmError::ContactAlreadyExistsForTeam);
+        }
+        Ok(())
     }
 
     /// Reads one company's header, domains, directory display metadata, and
@@ -1886,6 +1981,13 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                     return Ok(contact);
                 }
                 return Err(CrmError::ContactAlreadyExistsForCompany);
+            }
+
+            if let Some(email) = normalized_email.as_deref() {
+                if let Some((_, domain)) = email.split_once('@') {
+                    Self::refuse_private_company_domain(&mut tx, team_id, domain, actor).await?;
+                }
+                Self::refuse_private_contact_email(&mut tx, team_id, email, actor).await?;
             }
 
             // New contacts inherit the company's `hidden` (matches

@@ -64,6 +64,21 @@ impl CompaniesRepositoryImpl {
         {
             return Err(CrmError::CompanyDomainPrivate);
         }
+        // An authorized owner creating a person at their own private company's
+        // domain must not fall through to an unfiled Team-visible contact when
+        // the domain is blocked or archived: keep the active private parent
+        // without changing mail eligibility, and refuse explicitly when archived.
+        if let Some(company) = &company
+            && company.private_owner.is_some()
+        {
+            if company.hidden {
+                return Err(CrmError::CompanyHidden);
+            }
+            return Ok(ManualContactCompany::Company {
+                id: company.id,
+                created: false,
+            });
+        }
         if Self::domain_blocked(tx, team_id, normalized_domain).await? {
             return Ok(ManualContactCompany::BlockedDomain);
         }
@@ -206,11 +221,26 @@ impl CompaniesRepositoryImpl {
 
         let (company_id, company_created) =
             match Self::company_for_manual_contact(&mut tx, team_id, company_domain, now, None)
-                .await?
+                .await
             {
-                ManualContactCompany::Company { id, created } => (id, created),
-                ManualContactCompany::BlockedDomain => return Ok(ContactFiling::BlockedDomain),
-                ManualContactCompany::Hidden => return Ok(ContactFiling::HiddenCompany),
+                Ok(ManualContactCompany::Company { id, created }) => (id, created),
+                Ok(ManualContactCompany::BlockedDomain) => {
+                    return Ok(ContactFiling::BlockedDomain);
+                }
+                Ok(ManualContactCompany::Hidden) => return Ok(ContactFiling::HiddenCompany),
+                Err(CrmError::CompanyDomainPrivate) => {
+                    // Actorless internal filing never joins a private company
+                    // and counts the permanent refusal as skipped rather than
+                    // retryable `failed`.
+                    return Ok(
+                        if Self::domain_blocked(&mut tx, team_id, company_domain).await? {
+                            ContactFiling::BlockedDomain
+                        } else {
+                            ContactFiling::HiddenCompany
+                        },
+                    );
+                }
+                Err(error) => return Err(error),
             };
 
         let manual = sqlx::query_scalar!(

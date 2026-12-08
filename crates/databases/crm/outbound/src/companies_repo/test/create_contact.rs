@@ -632,3 +632,338 @@ async fn a_stale_import_writer_does_not_remake_a_deleted_contact(
     assert_eq!(contacts, 0);
     Ok(())
 }
+
+async fn insert_user(pool: &PgPool, user_id: &str) -> anyhow::Result<()> {
+    let account = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO macro_user(id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $3)",
+    )
+    .bind(account)
+    .bind(user_id)
+    .bind(format!("fixture-{account}"))
+    .execute(pool)
+    .await?;
+    sqlx::query(r#"INSERT INTO "User"(id, email, macro_user_id) VALUES ($1, $1, $2)"#)
+        .bind(user_id)
+        .bind(account)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn owner_creating_contact_at_blocked_or_archived_private_domain_never_downgrades_to_team(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    let owner = "macro|owner@example.com";
+    let teammate = "macro|teammate@example.com";
+    seed_team(&pool, team, owner).await?;
+    insert_user(&pool, teammate).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let now = Utc::now();
+
+    // 1. Owner's active private company on an explicitly blocked domain.
+    let blocked_private =
+        insert_company(&pool, team, true, &["blocked-private.example.com"]).await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1",
+        blocked_private,
+        owner,
+    )
+    .execute(&pool)
+    .await?;
+    repo.block_domain(&team, "blocked-private.example.com")
+        .await?;
+
+    // Non-owner still gets generic private-domain refusal.
+    assert!(matches!(
+        repo.create_contact_for_email_domain_with_id(
+            &team,
+            "outsider@blocked-private.example.com",
+            "Teammate Attempt",
+            now,
+            ManualCreateOptions {
+                actor: Some(teammate),
+                ..Default::default()
+            },
+        )
+        .await,
+        Err(CrmError::CompanyDomainPrivate)
+    ));
+
+    // Owner keeps the private parent without lifting the mail block.
+    let kept = repo
+        .create_contact_for_email_domain_with_id(
+            &team,
+            "vip@blocked-private.example.com",
+            "Owner Contact",
+            now,
+            ManualCreateOptions {
+                actor: Some(owner),
+                ..Default::default()
+            },
+        )
+        .await?;
+    assert_eq!(kept.company_id, Some(blocked_private));
+    let still_blocked = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM crm_blocked_domains WHERE team_id = $1 AND domain = 'blocked-private.example.com') AS "exists!""#,
+        team,
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert!(still_blocked);
+
+    // 2. Owner's active private company with legacy email_sync = false.
+    let sync_off_private =
+        insert_company(&pool, team, false, &["sync-off-private.example.com"]).await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1",
+        sync_off_private,
+        owner,
+    )
+    .execute(&pool)
+    .await?;
+    let kept_sync_off = repo
+        .create_contact_for_email_domain_with_id(
+            &team,
+            "vip@sync-off-private.example.com",
+            "Sync Off Owner Contact",
+            now,
+            ManualCreateOptions {
+                actor: Some(owner),
+                ..Default::default()
+            },
+        )
+        .await?;
+    assert_eq!(kept_sync_off.company_id, Some(sync_off_private));
+
+    // 3. Owner's archived private company refuses explicitly instead of creating
+    // a Team-visible unfiled contact.
+    let archived_private =
+        insert_company(&pool, team, true, &["archived-private.example.com"]).await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET visibility = 'private', user_id = $2, hidden = TRUE WHERE id = $1",
+        archived_private,
+        owner,
+    )
+    .execute(&pool)
+    .await?;
+    assert!(matches!(
+        repo.create_contact_for_email_domain_with_id(
+            &team,
+            "vip@archived-private.example.com",
+            "Archived Attempt",
+            now,
+            ManualCreateOptions {
+                actor: Some(owner),
+                ..Default::default()
+            },
+        )
+        .await,
+        Err(CrmError::CompanyHidden)
+    ));
+    let unfiled_leaked = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "n!" FROM crm_contacts WHERE team_id = $1 AND LOWER(email) = 'vip@archived-private.example.com'"#,
+        team,
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(unfiled_leaked, 0);
+
+    // 4. Blocked Team domains keep their unfiled Team fallback.
+    repo.block_domain(&team, "blocked-team.example.com").await?;
+    let team_unfiled = repo
+        .create_contact_for_email_domain_with_id(
+            &team,
+            "person@blocked-team.example.com",
+            "Blocked Team Contact",
+            now,
+            ManualCreateOptions {
+                actor: Some(teammate),
+                ..Default::default()
+            },
+        )
+        .await?;
+    assert_eq!(team_unfiled.company_id, None);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn private_contact_aliases_and_private_domains_stay_reserved_across_manual_contact_creation(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    let owner = "macro|owner@example.com";
+    let teammate = "macro|teammate@example.com";
+    seed_team(&pool, team, owner).await?;
+    insert_user(&pool, teammate).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let now = Utc::now();
+
+    let team_company = insert_company(&pool, team, true, &["team.example.com"]).await?;
+    let private_company = insert_company(&pool, team, true, &["private.example.com"]).await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1",
+        private_company,
+        owner,
+    )
+    .execute(&pool)
+    .await?;
+
+    // Standalone private contact with an alias on the Team company's domain.
+    let standalone_private = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO crm_contacts(id, team_id, email, visibility, user_id, first_interaction, last_interaction) VALUES ($1, $2, 'solo@personal.example.com', 'private', $3, now(), now())",
+        standalone_private, team, owner,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO crm_contact_emails(contact_id, email) VALUES ($1, 'private-alias@team.example.com')",
+        standalone_private,
+    )
+    .execute(&pool)
+    .await?;
+
+    // Contact inheriting private ownership from a private company, holding a
+    // further alias on the Team company's domain.
+    let private_child = insert_contact(&pool, private_company, "child@private.example.com").await?;
+    sqlx::query!(
+        "INSERT INTO crm_contact_emails(contact_id, email) VALUES ($1, 'child-alias@team.example.com')",
+        private_child,
+    )
+    .execute(&pool)
+    .await?;
+
+    // Neither company-scoped nor team-level creation may create a Team-visible
+    // duplicate holding a private contact's alias.
+    for reserved_email in [
+        "private-alias@team.example.com",
+        "child-alias@team.example.com",
+    ] {
+        assert!(
+            matches!(
+                repo.create_contact_for_company_with_id(
+                    ContactCompanyTarget {
+                        team_id: team,
+                        company_id: team_company,
+                        include_hidden: false,
+                    },
+                    Some(reserved_email),
+                    "Duplicate Attempt",
+                    now,
+                    ManualCreateOptions {
+                        actor: Some(teammate),
+                        ..Default::default()
+                    },
+                )
+                .await,
+                Err(CrmError::ContactAlreadyExistsForTeam)
+            ),
+            "company-scoped create leaked {reserved_email}"
+        );
+        assert!(
+            matches!(
+                repo.create_contact_for_email_domain_with_id(
+                    &team,
+                    reserved_email,
+                    "Duplicate Attempt",
+                    now,
+                    ManualCreateOptions {
+                        actor: Some(teammate),
+                        ..Default::default()
+                    },
+                )
+                .await,
+                Err(CrmError::ContactAlreadyExistsForTeam)
+            ),
+            "domain create leaked {reserved_email}"
+        );
+        assert!(
+            matches!(
+                repo.create_contact_for_team_with_id(
+                    &team,
+                    Some(reserved_email),
+                    "Duplicate Attempt",
+                    now,
+                    ManualCreateOptions {
+                        actor: Some(teammate),
+                        ..Default::default()
+                    },
+                )
+                .await,
+                Err(CrmError::ContactAlreadyExistsForTeam)
+            ),
+            "unfiled create leaked {reserved_email}"
+        );
+    }
+
+    // Company-scoped creation under a Team company also refuses emails at
+    // another member's private company domain, even when blocked.
+    for blocked in [false, true] {
+        if blocked {
+            repo.block_domain(&team, "private.example.com").await?;
+        }
+        assert!(
+            matches!(
+                repo.create_contact_for_company_with_id(
+                    ContactCompanyTarget {
+                        team_id: team,
+                        company_id: team_company,
+                        include_hidden: false,
+                    },
+                    Some("unseen@private.example.com"),
+                    "Private Domain Attempt",
+                    now,
+                    ManualCreateOptions {
+                        actor: Some(teammate),
+                        ..Default::default()
+                    },
+                )
+                .await,
+                Err(CrmError::CompanyDomainPrivate)
+            ),
+            "company-scoped create must refuse private domain (blocked={blocked})"
+        );
+    }
+
+    // The private owner may still add a person at their own private domain, and
+    // teammates may still add contacts at unused addresses on Team domains.
+    let owner_added = repo
+        .create_contact_for_company_with_id(
+            ContactCompanyTarget {
+                team_id: team,
+                company_id: private_company,
+                include_hidden: false,
+            },
+            Some("owner-added@private.example.com"),
+            "Owner Added",
+            now,
+            ManualCreateOptions {
+                actor: Some(owner),
+                ..Default::default()
+            },
+        )
+        .await?;
+    assert_eq!(owner_added.company_id, Some(private_company));
+
+    let fresh = repo
+        .create_contact_for_company_with_id(
+            ContactCompanyTarget {
+                team_id: team,
+                company_id: team_company,
+                include_hidden: false,
+            },
+            Some("fresh@team.example.com"),
+            "Fresh Teammate Contact",
+            now,
+            ManualCreateOptions {
+                actor: Some(teammate),
+                ..Default::default()
+            },
+        )
+        .await?;
+    assert_eq!(fresh.company_id, Some(team_company));
+    Ok(())
+}

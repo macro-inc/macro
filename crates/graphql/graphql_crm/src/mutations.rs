@@ -526,9 +526,10 @@ fn write_error(error: CrmError) -> async_graphql::Error {
         | CrmError::CompanyDomainAdminRequired => "FORBIDDEN",
         CrmError::CompanyNotFoundForTeam | CrmError::ContactNotFoundForTeam => "NOT_FOUND",
         CrmError::InvalidRequest(_) => "BAD_REQUEST",
-        CrmError::CompanyAlreadyExistsForTeam | CrmError::ContactAlreadyExistsForCompany => {
-            "CONFLICT"
-        }
+        CrmError::CompanyAlreadyExistsForTeam
+        | CrmError::ContactAlreadyExistsForCompany
+        | CrmError::ContactAlreadyExistsForTeam => "CONFLICT",
+        CrmError::CompanyDomainPrivate => "COMPANY_DOMAIN_PRIVATE",
         CrmError::CompanyDomainTaken(holder) => {
             return coded_error(error.to_string(), "CONFLICT").extend_with(|_, extensions| {
                 if let Some(holder) = holder {
@@ -536,6 +537,10 @@ fn write_error(error: CrmError) -> async_graphql::Error {
                     extensions.set("companyName", holder.name.clone());
                 }
             });
+        }
+        CrmError::Contended => {
+            return coded_error("CRM record is busy, retry the request", "CRM_BUSY")
+                .extend_with(|_, extensions| extensions.set("retryable", true));
         }
         _ => {
             tracing::error!(?error, "CRM write failed");

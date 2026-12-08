@@ -58,9 +58,9 @@ fn refusal(error: CrmError) -> Result<Created, TransferError> {
         CrmError::CompanyDomainPrivate | CrmError::Contended => {
             Ok(Created::Refused(error.to_string()))
         }
-        CrmError::CompanyAlreadyExistsForTeam | CrmError::ContactAlreadyExistsForCompany => {
-            Ok(Created::Exists)
-        }
+        CrmError::CompanyAlreadyExistsForTeam
+        | CrmError::ContactAlreadyExistsForCompany
+        | CrmError::ContactAlreadyExistsForTeam => Ok(Created::Exists),
         CrmError::InvalidRequest(reason) => Ok(Created::Refused(reason)),
         CrmError::CompanyHidden => Ok(Created::Refused("its company is hidden".into())),
         other => Err(other.into()),

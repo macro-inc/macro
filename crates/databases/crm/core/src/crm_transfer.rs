@@ -283,6 +283,8 @@ where
     }
 
     /// The company for `domain`, created as `name` when the team lacks it.
+    /// Caches both resolved ids and refusals for the import so later passes
+    /// never retry a refused domain.
     async fn company(
         &self,
         viewer: &Viewer,
@@ -290,19 +292,25 @@ where
         name: &str,
         domain: &str,
     ) -> Result<Found, TransferError> {
-        if let Some(id) = domains.get(domain) {
-            return Ok(Ok((id, false)));
+        if let Some(outcome) = domains.get(domain) {
+            return Ok(outcome.map(|id| (id, false)));
         }
         Ok(
             match self.records.create_company(viewer, name, domain).await? {
                 Created::New(id) => {
-                    domains.insert(domain, id);
+                    domains.insert_id(domain, id);
                     Ok((id, true))
                 }
                 Created::Exists => {
-                    Err("the team already tracks this domain on a hidden company".into())
+                    let reason =
+                        "the team already tracks this domain on a hidden company".to_owned();
+                    domains.insert_refusal(domain, reason.clone());
+                    Err(reason)
                 }
-                Created::Refused(reason) => Err(reason),
+                Created::Refused(reason) => {
+                    domains.insert_refusal(domain, reason.clone());
+                    Err(reason)
+                }
             },
         )
     }
@@ -423,7 +431,7 @@ where
                         return Ok((row.key.clone(), Ok((id, false))));
                     }
                     let domain = email_domain(&row.key).unwrap_or_default();
-                    let Some(company) = domains.get(domain) else {
+                    let Some(company) = domains.get(domain).and_then(Result::ok) else {
                         let reason = refused
                             .get(domain)
                             .map_or("it could not be created", String::as_str);
@@ -864,27 +872,37 @@ where
     }
 }
 
-/// Company ids by domain, shared by the concurrent creations of one import
-/// so a company created for one row is found by the rows after it.
-struct SharedDomains(Mutex<HashMap<String, Uuid>>);
+/// Company resolutions by domain, shared across the concurrent creations and
+/// passes of one import so a created company is reused and a refused domain is
+/// never retried in the pipeline pass.
+struct SharedDomains(Mutex<HashMap<String, Result<Uuid, String>>>);
 
 impl SharedDomains {
     fn new(domains: HashMap<String, Uuid>) -> Self {
-        Self(Mutex::new(domains))
+        Self(Mutex::new(
+            domains.into_iter().map(|(k, v)| (k, Ok(v))).collect(),
+        ))
     }
 
-    fn get(&self, domain: &str) -> Option<Uuid> {
+    fn get(&self, domain: &str) -> Option<Result<Uuid, String>> {
         self.0
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(domain)
-            .copied()
+            .cloned()
     }
 
-    fn insert(&self, domain: &str, id: Uuid) {
+    fn insert_id(&self, domain: &str, id: Uuid) {
         self.0
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(domain.to_owned(), id);
+            .insert(domain.to_owned(), Ok(id));
+    }
+
+    fn insert_refusal(&self, domain: &str, reason: String) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(domain.to_owned(), Err(reason));
     }
 }

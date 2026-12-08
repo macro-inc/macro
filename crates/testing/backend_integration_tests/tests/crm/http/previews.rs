@@ -879,4 +879,77 @@ async fn private_csv_lookup_refuses_private_and_archived_domains_without_abortin
         owner_after_archive.get("private.example.com").copied(),
         Some(ids(&[101])[0])
     );
+
+    // Restore team company and verify CSV contact creation refuses an address
+    // held as a further alias on a private contact, without exposing the holder
+    // or blocking unused addresses on the same Team company.
+    sqlx::query!(
+        "UPDATE crm_companies SET hidden=false WHERE id=$1",
+        ids(&[102])[0]
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO crm_contact_emails(contact_id, email) VALUES ($1, 'private-alias@team.example.com')",
+        ids(&[1002])[0]
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    for actor in OTHER_VIEWERS {
+        let viewer = Viewer {
+            user_id: MacroUserIdStr::parse_from_str(actor).unwrap().into_owned(),
+            acting_bot: None,
+        };
+        assert_eq!(
+            records
+                .contact(&viewer, "private-alias@team.example.com")
+                .await
+                .unwrap(),
+            None
+        );
+        assert!(matches!(
+            records
+                .create_contact(
+                    &viewer,
+                    ids(&[102])[0],
+                    "[dev-verify] alias dup",
+                    "private-alias@team.example.com",
+                )
+                .await
+                .unwrap(),
+            Created::Exists
+        ));
+        assert!(matches!(
+            records
+                .create_contact(
+                    &viewer,
+                    ids(&[102])[0],
+                    "[dev-verify] private domain",
+                    "unseen@private.example.com",
+                )
+                .await
+                .unwrap(),
+            Created::Refused(_)
+        ));
+    }
+    let teammate_viewer = Viewer {
+        user_id: MacroUserIdStr::parse_from_str(OTHER_VIEWERS[2])
+            .unwrap()
+            .into_owned(),
+        acting_bot: None,
+    };
+    assert!(matches!(
+        records
+            .create_contact(
+                &teammate_viewer,
+                ids(&[102])[0],
+                "[dev-verify] unused",
+                "fresh-import@team.example.com",
+            )
+            .await
+            .unwrap(),
+        Created::New(_)
+    ));
 }

@@ -242,7 +242,7 @@ struct Records {
     ambiguous_contacts: HashSet<String>,
     unavailable_contacts: HashSet<String>,
     private_domains: HashSet<String>,
-    contended_domains: HashSet<String>,
+    contended_domains: Mutex<HashSet<String>>,
     domain_batches: Mutex<Vec<Vec<String>>>,
     companies_created: Mutex<Vec<String>>,
     contacts_created: Mutex<Vec<(Uuid, String)>>,
@@ -285,7 +285,7 @@ impl TransferRecords for Records {
         if self.private_domains.contains(domain) {
             return Ok(Created::Refused(CrmError::CompanyDomainPrivate.to_string()));
         }
-        if self.contended_domains.contains(domain) {
+        if self.contended_domains.lock().unwrap().remove(domain) {
             return Ok(Created::Refused(CrmError::Contended.to_string()));
         }
         if domain.len() > 253 {
@@ -970,18 +970,18 @@ async fn private_domain_refusal_keeps_other_csv_rows_importable() {
         Arc::new(Workflows::new(overview(PipelineRecordType::Company))),
         Records {
             private_domains: HashSet::from(["private.example.com".to_owned()]),
-            contended_domains: HashSet::from(["busy.example.com".to_owned()]),
+            contended_domains: Mutex::new(HashSet::from(["busy.example.com".to_owned()])),
             ..Records::default()
         },
         Files {
             file: Some(CsvFile {
                 name: "[dev-verify] companies".into(),
                 text: format!(
-                    "Company,Domains\n\
-                     [dev-verify] withheld,private.example.com\n\
-                     [dev-verify] overlong,{overlong}\n\
-                     [dev-verify] busy,busy.example.com\n\
-                     [dev-verify] visible,team.example.com\n"
+                    "Company,Domains,Stage\n\
+                     [dev-verify] withheld,private.example.com,Lead\n\
+                     [dev-verify] overlong,{overlong},Lead\n\
+                     [dev-verify] busy,busy.example.com,Lead\n\
+                     [dev-verify] visible,team.example.com,Qualified\n"
                 ),
             }),
             ..Files::default()
@@ -1002,4 +1002,8 @@ async fn private_domain_refusal_keeps_other_csv_rows_importable() {
         ["team.example.com"]
     );
     assert_eq!(service.records.domain_batches.lock().unwrap().len(), 1);
+    let pipeline = result.pipeline.expect("valid row should fill pipeline");
+    assert_eq!(pipeline.added, 1);
+    let unresolved_keys: Vec<&str> = pipeline.unresolved.iter().map(|r| r.key.as_str()).collect();
+    assert_eq!(unresolved_keys, failed_keys);
 }
