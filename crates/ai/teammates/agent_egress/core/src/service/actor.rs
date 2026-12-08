@@ -231,17 +231,13 @@ where
         };
         Ok(match resolution {
             McpResolution::Connected(call) => Reach::Upstream(call),
-            // Lists the app's real tools; a call waits for a connection.
-            McpResolution::Unconnected(call) if listing => Reach::Upstream(call),
             McpResolution::NotConnected if listing => {
                 Reach::Listed(connect_prompt_listing(&name()))
             }
-            McpResolution::Unconnected(_) | McpResolution::NotConnected => {
-                Reach::Refused(match destination {
-                    McpDestination::Connected(slug) => not_connected_text(slug, &name()),
-                    _ => "The selected actor has no connection for this tool.".into(),
-                })
-            }
+            McpResolution::NotConnected => Reach::Refused(match destination {
+                McpDestination::Connected(slug) => not_connected_text(slug, &name()),
+                _ => "The selected actor has no connection for this tool.".into(),
+            }),
             McpResolution::Disconnected { name } if listing => {
                 Reach::Listed(connect_prompt_listing(&name))
             }

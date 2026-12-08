@@ -346,7 +346,7 @@ pub fn agent_selection(servers: &AgentMcpServers) -> Selection {
 /// the name anything human-facing calls it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct McpServerListing {
-    /// Pipedream's app slug, verbatim.
+    /// The app slug, verbatim.
     pub slug: McpServerSlug,
     /// Display name, e.g. `Linear`.
     pub name: String,
@@ -396,23 +396,10 @@ impl McpCaller {
 
 /// How a destination the session may reach resolved: to a call the owner's
 /// grant backs, or to an app or server they cannot use yet.
-///
-/// An unusable app whose upstream can still address the owner (Pipedream
-/// scopes a call by user id and app slug alone) is [`Self::Unconnected`]:
-/// its handshake and listing are forwarded, so the session sees the app's
-/// real tools from the start, and only a tool call is answered here. The
-/// other unusable cases have no upstream to forward to: the proxy answers
-/// the session's MCP client itself, so the model sees how to connect. A
-/// destination the session's agent was not given is not a resolution at
-/// all but [`EgressError::OutOfScope`].
 #[derive(Clone, Debug)]
 pub enum McpResolution {
     /// The owner holds a usable connection for this destination.
     Connected(UpstreamCall),
-    /// The owner cannot use this app yet, but its upstream addresses them
-    /// anyway: everything but a tool call is forwarded, and a tool call is
-    /// answered with the connect prompt until they connect it.
-    Unconnected(UpstreamCall),
     /// The owner has no usable connection to this app: never connected,
     /// turned off, or its grant needs authorizing again. The answer is a
     /// connect prompt.
@@ -717,9 +704,9 @@ impl fmt::Display for RepoSlug {
 }
 
 /// The identifier a sandbox calls one of its owner's connected MCP servers by:
-/// the Pipedream `app_slug`, verbatim.
+/// the app slug, verbatim.
 ///
-/// Not derived from anything. Pipedream's app slug is already a stable,
+/// Not derived from anything. The app slug is already a stable,
 /// URL-safe machine identifier (`google_drive`, `datadog`), so both ends use
 /// it as-is: the provisioner advertises it in the session's server list and
 /// the credential resolver matches it against the owner's rows by equality.
@@ -733,7 +720,7 @@ impl McpServerSlug {
     /// Rejects rather than repairs: the path-segment side of this is chosen
     /// by code the model wrote, and a slug that gets "cleaned up" into a
     /// different valid slug is a way to ask for a server other than the one
-    /// named. The charset is Pipedream's own for app slugs.
+    /// named. The charset matches catalog app slugs.
     pub fn parse(segment: &str) -> Option<Self> {
         let valid = !segment.is_empty()
             && segment.chars().all(|character| {
@@ -981,10 +968,9 @@ impl McpDestination {
 /// A resolved destination and the credential to reach it with.
 ///
 /// The fields are private and the constructors validate, so a credential
-/// paired with a destination nobody checked cannot be built. Both upstreams
-/// here are reached over the public internet, and one of the two URLs -
-/// Pipedream's MCP endpoint - is deployment configuration, so "https" is not
-/// an assumption this crate is entitled to make.
+/// paired with a destination nobody checked cannot be built. Upstream URLs
+/// come from connection data or deployment configuration, so their transport
+/// security must be checked when the call is built.
 #[derive(Clone, Debug)]
 pub struct UpstreamCall {
     url: Url,
@@ -1093,10 +1079,8 @@ impl UpstreamCall {
     /// newline is unrepresentable as a `HeaderValue`, refused wherever the
     /// adapter built it.
     ///
-    /// Scoping headers are part of the credential story, not decoration:
-    /// Pipedream decides *whose* connected account a request spends from
-    /// `x-pd-external-user-id` alone, so these pairs must come from the same
-    /// resolution that produced the token - never from the request.
+    /// These headers come from the same resolution that produced the
+    /// credential, never from the request.
     #[must_use]
     pub fn scoped_by(mut self, headers: HeaderMap) -> Self {
         self.scope.extend(
@@ -1198,18 +1182,6 @@ const STRIPPED_RESPONSE_HEADERS: &[HeaderName] = &[
     header::SET_COOKIE,
 ];
 
-/// The prefix of Pipedream's scoping headers, all of which are stripped in
-/// both directions.
-///
-/// These headers *are* the authorization: `x-pd-external-user-id` alone
-/// decides whose connected account a request spends. The ones this proxy
-/// stamps would overwrite a sandbox's copy anyway; the prefix strip is for
-/// the ones it does not stamp, so a scoping header Pipedream understands and
-/// we have never heard of cannot ride through from model-authored code - and,
-/// on the way back, so an upstream that echoes its scoping metadata does not
-/// report it to the sandbox.
-const STRIPPED_SCOPING_PREFIX: &str = "x-pd-";
-
 /// Drop everything the upstream must not see.
 ///
 /// Everything MCP needs to work across a proxy survives: `mcp-session-id`
@@ -1217,7 +1189,6 @@ const STRIPPED_SCOPING_PREFIX: &str = "x-pd-";
 /// stream, and `accept` is how a client asks for one.
 pub fn sanitize_request_headers(headers: &mut HeaderMap) {
     strip(headers, STRIPPED_REQUEST_HEADERS);
-    strip_scoping(headers);
     // Where the connector sends a grant's call; only the resolved call sets
     // it, as a scoping header, never the sandbox.
     headers.remove(BASE_URL_OVERRIDE);
@@ -1226,16 +1197,6 @@ pub fn sanitize_request_headers(headers: &mut HeaderMap) {
 /// Drop everything the sandbox must not see.
 pub fn sanitize_response_headers(headers: &mut HeaderMap) {
     strip(headers, STRIPPED_RESPONSE_HEADERS);
-    strip_scoping(headers);
-}
-
-fn strip_scoping(headers: &mut HeaderMap) {
-    let scoping: Vec<HeaderName> = headers
-        .keys()
-        .filter(|name| name.as_str().starts_with(STRIPPED_SCOPING_PREFIX))
-        .cloned()
-        .collect();
-    strip(headers, &scoping);
 }
 
 fn strip(headers: &mut HeaderMap, stripped: &[HeaderName]) {

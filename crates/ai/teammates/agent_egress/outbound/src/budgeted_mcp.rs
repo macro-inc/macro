@@ -76,7 +76,7 @@ pub struct BudgetLane {
     /// The account whose quota the calls spend.
     pub account: MacroUserIdStr<'static>,
     /// The upstream's URL and the scope headers that name the app behind a
-    /// shared endpoint (Pipedream's app slug), never its credential.
+    /// shared endpoint (the app slug), never its credential.
     pub upstream: String,
     /// The upstream's host, the only part recorded on spans.
     pub host: String,

@@ -18,7 +18,7 @@ socket. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outb
   overlay table here.
 - The session's selected app list is a permission: anything outside it is
   `EgressError::OutOfScope` (403). An in-scope app the owner hasn't connected
-  is answered locally (`how_to_connect`) or forwarded unconnected, never with
+  is answered locally (`how_to_connect`), never with
   another account's credential.
 - Account-using calls carry `acting_as: requester | owner`, resolved before
   credentials and stripped before dispatch; approval is needed only when the

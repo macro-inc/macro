@@ -260,8 +260,8 @@ fn token_expiry(token: &str) -> Result<DateTime<Utc>, EgressError> {
 /// one signature over facts this process can read itself, the shared
 /// `macro_auth` vocabulary exists exactly so key-holders sign locally (the
 /// document-permission JWT follows the same pattern), and this process is
-/// already the credential concentrator - it holds the GitHub App key and the
-/// Pipedream project token on the same terms. The key can act as any user
+/// already the credential concentrator: it holds the GitHub App key on the
+/// same terms. The key can act as any user
 /// wherever Macro API tokens are accepted, which is why everything minted
 /// here is short-lived and names only the one owner the grant did.
 pub struct MacroApiTokenSigner {
