@@ -128,7 +128,6 @@ fn source(pool: &PgPool, server: &MockServer) -> (ConnectorSource, Arc<MemoryFlo
         client_id: CLIENT.to_owned(),
         signer: Arc::new(LocalSigner::generate("test-macro").unwrap()),
         redirect_uri: Url::parse("http://localhost:3000/app/connectors/callback").unwrap(),
-        events_jwks: None,
         grant_cipher: cipher(),
         authorize_origin: None,
     };

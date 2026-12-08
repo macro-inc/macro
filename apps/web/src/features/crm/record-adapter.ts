@@ -18,7 +18,7 @@ import {
   crmAccessAllowed,
   crmAccessAuthority,
 } from '@service-storage/crm-access-authority';
-import { useQueryClient } from '@tanstack/solid-query';
+import { useQuery, useQueryClient } from '@tanstack/solid-query';
 import { errAsync, type ResultAsync } from 'neverthrow';
 import { type Accessor, createMemo } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -26,6 +26,8 @@ import type { CrmRecordTarget } from './core/record';
 import {
   type CrmContactMention,
   type CrmMentionLookupError,
+  crmMentionAddress,
+  crmMentionRecord,
   findCrmMentionRecordByAddress,
 } from './mention-record';
 import { createContactDiscovery } from './primitives/contact-discovery';
@@ -33,7 +35,10 @@ import { useSetCompanyHiddenMutation as createHiddenMutation } from './queries/c
 import { useCrmContactsQuery } from './queries/contact-suggestions';
 import { useCrmContactByEmailQuery as createContactByEmailQuery } from './queries/contacts';
 import { toCrmContactEntity } from './queries/graphql';
-import { crmMentionLookup } from './queries/mention-lookup';
+import {
+  companyMentionQueryOptions,
+  crmMentionLookup,
+} from './queries/mention-lookup';
 
 /** CRM record capabilities used by app-wide entity actions and user cards. */
 export function useSetCompanyHiddenMutation() {
@@ -53,6 +58,33 @@ export function useCrmContactByEmailQuery(
     email,
     () => enabled() && crmAccessAllowed()
   );
+}
+
+/** Resolve legacy company chips silently; the logo still uses the shared GraphQL preview. */
+export function useCompanyMentionRecordId(
+  mention: Accessor<CrmContactMention>
+) {
+  const address = () =>
+    crmMentionAddress(mention())?.replace(/^@/, '').toLowerCase() ?? '';
+  const query = useQuery(() =>
+    companyMentionQueryOptions({
+      account: crmAccessAuthority.account(),
+      domain: address(),
+      enabled:
+        crmAccessAllowed() &&
+        mention().isCompany &&
+        !crmMentionRecord(mention()) &&
+        !!address(),
+      isAllowed: crmAccessAllowed,
+      lookup: findContactMentionRecord,
+    })
+  );
+  return () => {
+    if (!crmAccessAllowed()) return undefined;
+    const attached = crmMentionRecord(mention())?.id;
+    if (attached) return attached;
+    return queryReadyGate(query) ? (query.data ?? undefined) : undefined;
+  };
 }
 
 const CRM_MENTION_LOOKUP_TIMEOUT_MS = 8_000;

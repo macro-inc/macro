@@ -4,17 +4,17 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 
 ## Map
 
-- `call_link`: Postgres links from archived call records to CRM records
+- `call_link`: Postgres links from archived calls to CRM records
 - `companies_repo`: Postgres storage; live hint recovery and history jobs share
   eligibility reads, with write-time revalidation and distinct authority.
 - `email_policy`: Remote rollout gate for selective contribution authoring.
 - `lookup`: Postgres CRM parent reader for the message store
-- `no_op_resolver`: Resolver stub for binaries that skip CRM population
+- `no_op_resolver`: Resolver stub for binaries without CRM population
 - `search_repo`: Postgres CRM search repository
-- `phone_rollout`: Default-off global gate shared by manual and CSV phone writes.
-- `thread_exclusions`: Remote rollout gate for owner-managed thread-exclusion writes.
-- `record_visibility`: Primary-backed owner/provenance facts and private-record rollout gate.
-- `unfurl_resolver`: Unfurl-backed company metadata resolver
+- `phone_rollout`: Default-off global gate for manual and CSV phone writes.
+- `thread_exclusions`: Remote rollout gate for owner thread-exclusion writes.
+- `record_visibility`: Primary-backed owner/provenance facts and visibility gate.
+- `unfurl_resolver`, `company_logo_images`: Metadata resolver and logo uploads/proxy imports.
 - `crm_trash`: The CRM Trash's expiry.
 - `record_merge`: Merges across every owner of rows that name the merged records.
 - `pipelines`: Atomic pipeline storage over the databases domain writer.

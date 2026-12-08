@@ -742,6 +742,10 @@ type CompleteMutationRoot {
 	"""
 	renameCrmCompany(input: RenameCrmCompanyInput!): CrmCompanyEditPayload!
 	"""
+	Set or reset a CRM company's custom logo.
+	"""
+	setCrmCompanyLogo(input: SetCrmCompanyLogoInput!): CrmCompanyEditPayload!
+	"""
 	Add or remove a website domain from a CRM company.
 	"""
 	editCrmCompanyDomain(input: EditCrmCompanyDomainInput!): CrmCompanyEditPayload!
@@ -11080,9 +11084,13 @@ type GraphqlSoupCrmCompany implements GraphqlSoupEntity {
 	"""
 	description: String
 	"""
-	Logo URL resolved from the company's primary domain.
+	Effective logo URL: the custom static image, or the primary domain's resolved logo.
 	"""
 	iconUrl: String
+	"""
+	Custom static image id; absent when using the automatic domain logo.
+	"""
+	customLogoFileId: ID
 	"""
 	Whether email sync is enabled for this company.
 	"""
@@ -16030,6 +16038,20 @@ input SetCalendarColorInput {
 	`#rrggbb`, or `null` to show the provider's color again.
 	"""
 	color: String
+}
+
+"""
+Set a custom image, or reset to automatic when fileId is null.
+"""
+input SetCrmCompanyLogoInput {
+	"""
+	The company whose logo changes.
+	"""
+	companyId: ID!
+	"""
+	A completed caller-owned static image upload, or null for automatic.
+	"""
+	fileId: ID
 }
 
 """

@@ -416,12 +416,6 @@ export default {
     guideSubtask: 'Chọn công việc mẹ và chia nhỏ thành một bước nhỏ hơn.',
     guideProject: 'Gom các công việc liên quan quanh một mục tiêu chung.',
     guideTag: 'Gắn thẻ công việc để sắp xếp và lọc trên mọi dự án.',
-    guideConversation: 'Bắt đầu trò chuyện với một tác nhân có sẵn.',
-    guideWorkAgent:
-      'Tạo trợ lý có hướng dẫn và quyền truy cập không gian làm việc Macro của bạn.',
-    guideCodingAgent:
-      'Tạo tác nhân làm việc trong môi trường lập trình đã kết nối.',
-    guideRoutine: 'Thiết lập tác nhân chạy theo lịch định kỳ.',
     guideCompany:
       'Theo dõi một tổ chức, những người trong đó và mối quan hệ của bạn với họ.',
     guideContact:

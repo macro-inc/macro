@@ -24,12 +24,15 @@ pub(super) struct CompanySoupRow {
     pub(super) display_name: Option<String>,
     pub(super) dir_description: Option<String>,
     pub(super) dir_icon_url: Option<String>,
+    pub(super) custom_logo_file_id: Option<Uuid>,
     pub(super) viewed_at: Option<DateTime<Utc>>,
 }
 
 /// The first row of each company carries the primary domain's directory
 /// metadata; the rest only add to its domains.
-pub(super) fn fold_company_soup_rows(rows: Vec<CompanySoupRow>) -> Vec<CrmCompanyForSoup> {
+pub(super) fn fold_company_soup_rows(
+    rows: Vec<CompanySoupRow>,
+) -> Result<Vec<CrmCompanyForSoup>, CrmError> {
     let mut result: Vec<CrmCompanyForSoup> = Vec::new();
     for row in rows {
         let company_id = row.company_id;
@@ -46,7 +49,8 @@ pub(super) fn fold_company_soup_rows(rows: Vec<CompanySoupRow>) -> Vec<CrmCompan
                 },
                 name: row.display_name,
                 description: row.dir_description,
-                icon_url: row.dir_icon_url,
+                icon_url: super::company_logo_url(row.custom_logo_file_id, row.dir_icon_url)?,
+                custom_logo_file_id: row.custom_logo_file_id,
                 viewed_at: row.viewed_at,
             });
         }
@@ -66,7 +70,7 @@ pub(super) fn fold_company_soup_rows(rows: Vec<CompanySoupRow>) -> Vec<CrmCompan
             });
         }
     }
-    result
+    Ok(result)
 }
 
 impl CompaniesRepositoryImpl {
@@ -120,6 +124,6 @@ impl CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
-        Ok(fold_company_soup_rows(rows))
+        fold_company_soup_rows(rows)
     }
 }

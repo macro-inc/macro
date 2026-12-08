@@ -103,6 +103,8 @@ pub async fn connectors_config_from_env(
         pipedream,
         connector: connector_config(environment).await?,
         connect_v2_local_rollout: connect_v2_local_rollout(environment)?,
+        // Only the agent harness publishes the client's keys.
+        client_jwks: None,
         feature_flags: feature_flags_config(
             value!(posthog_api_key).as_deref(),
             value!(posthog_host).as_deref(),
@@ -219,15 +221,18 @@ maybe_env_var! {
         ConnectorSigningKey,
         /// The KMS key that seals each grant's refresh token.
         ConnectorGrantKmsKeyId,
-        /// The connector's event signing keys (a JWKS), pinned. Unset: its
-        /// pushed events are refused.
-        ConnectorEventsJwks,
         /// Local stacks only: where the browser reaches the connector's
         /// authorize page when it poses as dev's host.
         ConnectorAuthorizeOrigin,
         /// Local stacks only: `true` puts every user on ConnectV2, PostHog
         /// unread.
         ConnectV2LocalRollout,
+        /// The KMS keys (ids or ARNs, comma-separated) whose public halves
+        /// Macro publishes as the connector's client at
+        /// `/connectors/jwks.json`: every key allowed to sign as the client,
+        /// each service's current one and any being rotated in or out. Unset:
+        /// nothing is published (the route answers 404).
+        ConnectorClientJwksKmsKeyIds,
     }
 }
 
@@ -277,10 +282,6 @@ pub async fn connector_config(environment: Environment) -> anyhow::Result<Option
     let grant_cipher = connectors_outbound::connector::grant_cipher(grant_key)
         .await
         .map_err(|error| anyhow::anyhow!("the connector grant key is unusable: {error:?}"))?;
-    let events_jwks = value!(connector_events_jwks)
-        .map(|jwks| serde_json::from_str(&jwks))
-        .transpose()
-        .context("CONNECTOR_EVENTS_JWKS is not a JWKS")?;
     let authorize_origin = value!(connector_authorize_origin)
         .filter(|_| matches!(environment, Environment::Local))
         .map(|origin| url::Url::parse(&origin))
@@ -298,7 +299,6 @@ pub async fn connector_config(environment: Environment) -> anyhow::Result<Option
         signer,
         redirect_uri: connectors_outbound::connector::redirect_uri(&app_origin()?)
             .context("the connector redirect URI is not a URL")?,
-        events_jwks,
         grant_cipher,
         authorize_origin,
     }))
@@ -318,4 +318,33 @@ pub fn connect_v2_local_rollout(environment: Environment) -> anyhow::Result<bool
         anyhow::bail!("CONNECT_V2_LOCAL_ROLLOUT is for local stacks only");
     }
     Ok(on)
+}
+
+/// The public keys to publish as the connector's client
+/// (`CONNECTOR_CLIENT_JWKS_KMS_KEY_IDS`), each read from KMS; `None` when
+/// unset. A listed key that can't be read fails startup: a partial set
+/// would let the connector refuse a key Macro signs with.
+pub async fn connector_client_jwks()
+-> anyhow::Result<Option<connectors_outbound::composition::ClientJwks>> {
+    let env = ConnectorEnv::new();
+    let Some(listed) = connector_value(
+        env.connector_client_jwks_kms_key_ids
+            .as_ref()
+            .and_then(|value| value.value()),
+    ) else {
+        return Ok(None);
+    };
+    let key_ids: Vec<String> = listed
+        .split(',')
+        .map(|id| id.trim().to_owned())
+        .filter(|id| !id.is_empty())
+        .collect();
+    let jwks = connectors_outbound::composition::client_jwks_from_kms(&key_ids)
+        .await
+        .map_err(|error| {
+            anyhow::anyhow!(
+                "CONNECTOR_CLIENT_JWKS_KMS_KEY_IDS names a key that can't be published: {error:?}"
+            )
+        })?;
+    Ok(Some(jwks))
 }

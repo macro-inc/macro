@@ -841,6 +841,66 @@ describe('cached history views', () => {
     }
   });
 
+  it('stamps a pre-upgrade cached company that has no logo fields', async () => {
+    const stored: Record<string, unknown> = {
+      __typename: 'GraphqlSoupCrmCompany',
+      name: 'Acme',
+      teamId: 'team-1',
+      hidden: false,
+      domains: ['acme.example'],
+      createdAt: '2025-01-01T00:00:00Z',
+      updatedAt: '2025-01-01T00:00:00Z',
+      viewedAt: null,
+    };
+    const host: Pick<CacheHost, 'readRecordsByKeys' | 'writeQuery'> = {
+      async readRecordsByKeys({ keys, document }) {
+        const body = document.slice(
+          document.indexOf('{') + 1,
+          document.lastIndexOf('}')
+        );
+        const fields = body
+          .split(/\s+/)
+          .filter((token) => /^[a-zA-Z_]\w*$/.test(token));
+        const missing = fields.some((field) => !(field in stored));
+        if (missing) {
+          return { revision: INITIAL_CACHE_REVISION, records: [] };
+        }
+        const projected = Object.fromEntries(
+          fields.map((field) => [field, stored[field]])
+        );
+        return {
+          revision: INITIAL_CACHE_REVISION,
+          records: keys.map((recordKey) => ({
+            recordKey,
+            record: projected,
+          })),
+        };
+      },
+      async writeQuery(args) {
+        const update = (
+          args.data as { soupUpdates: Array<{ item: { viewedAt: string } }> }
+        ).soupUpdates[0];
+        stored.viewedAt = update.item.viewedAt;
+        return {
+          revision: INITIAL_CACHE_REVISION,
+          revisionAdvanced: true,
+          changed: [],
+          affectedOps: [],
+          reset: false,
+        };
+      },
+    };
+
+    await expect(
+      stampCachedCrmView(host, {
+        itemId: 'legacy-company',
+        itemType: 'crm_company',
+        viewedAt,
+      })
+    ).resolves.toBe(true);
+    expect(stored.viewedAt).toBe(viewedAt);
+  });
+
   it('leaves CRM records the cache does not hold, and other types, alone', async () => {
     const { host, writeQuery } = viewHost(() => false);
     await expect(

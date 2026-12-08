@@ -428,6 +428,7 @@ fragment SoupItemPreviewFields on GraphqlSoupEntity {
 		crmTeamId: teamId
 		crmCompanyName: name
 		iconUrl
+		customLogoFileId
 		description
 		emailSync
 		hidden

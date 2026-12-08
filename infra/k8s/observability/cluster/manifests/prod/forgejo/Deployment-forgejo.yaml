@@ -14,7 +14,7 @@ metadata:
   name: forgejo
   namespace: forgejo
 spec:
-  replicas: 0
+  replicas: 1
   selector:
     matchLabels:
       app.kubernetes.io/instance: forgejo
@@ -24,7 +24,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: a1fbaf9ad8e78b2071ebce109aec5f5cb91e4de3f880a391b51ea5230e3c66f3
+        checksum/config: b4a4c24c6dec5801c034180f59760fe96822a261cffcda2b5e546773dd289e3c
         checksum/oauth_0: 5ac6fa9689fae86bcb0103943036e9e49863179e61c942dde576b9396276b15e
         checksum/rds-ca: d46e1bdfda05c8e7644e50930806a19b139a222542bf0348082fb59ece2b5fa5
       labels:
@@ -161,6 +161,41 @@ spec:
               value: /data
             - name: GITEA_TEMP
               value: /tmp/gitea
+            - name: FORGEJO__DATABASE__USER
+              valueFrom:
+                secretKeyRef:
+                  key: username
+                  name: forgejo-db
+            - name: FORGEJO__DATABASE__PASSWD
+              valueFrom:
+                secretKeyRef:
+                  key: password
+                  name: forgejo-db
+            - name: FORGEJO__SECURITY__SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: token
+                  name: forgejo-secret-key
+            - name: FORGEJO__SECURITY__INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  key: token
+                  name: forgejo-internal-token
+            - name: FORGEJO__OAUTH2__JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  key: token
+                  name: forgejo-jwt-secret
+            - name: FORGEJO__SERVER__LFS_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  key: token
+                  name: forgejo-lfs-jwt-secret
+            - name: FORGEJO__METRICS__TOKEN
+              valueFrom:
+                secretKeyRef:
+                  key: token
+                  name: forgejo-metrics-token
           image: code.forgejo.org/forgejo/forgejo:17.0.2-rootless@sha256:39362ab93a94c0c9b8b330d2a877ddbb3f02fa8c0cba1b8d686d437b39f36a04
           imagePullPolicy: IfNotPresent
           name: init-app-ini

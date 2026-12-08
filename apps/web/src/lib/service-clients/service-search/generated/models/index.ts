@@ -130,6 +130,7 @@ export * from './crmCompanyFilters';
 export * from './crmCompanyFiltersHidden';
 export * from './crmCompanySearchDomain';
 export * from './crmCompanySearchResponseItem';
+export * from './crmCompanySearchResponseItemCustomLogoFileId';
 export * from './crmCompanySearchResponseItemDescription';
 export * from './crmCompanySearchResponseItemIconUrl';
 export * from './crmCompanySearchResponseItemName';
