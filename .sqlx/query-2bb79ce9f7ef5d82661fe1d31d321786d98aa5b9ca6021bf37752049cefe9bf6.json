@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE crm_email_consent SET active_rule_revision = $4, updated_at = NOW()\n                   WHERE team_id = $1 AND link_id = $2 AND user_id = $3 AND active_rule_revision = $5\n                   RETURNING link_id, consent_incarnation, policy_version",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "link_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "consent_incarnation",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "policy_version",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "2bb79ce9f7ef5d82661fe1d31d321786d98aa5b9ca6021bf37752049cefe9bf6"
+}

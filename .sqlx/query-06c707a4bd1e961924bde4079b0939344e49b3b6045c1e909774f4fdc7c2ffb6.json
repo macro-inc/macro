@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT link_id FROM macro_user_links\n                           WHERE link_id = $1 AND child_macro_id = $2 AND primary_macro_id = $3\n                           FOR SHARE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "link_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "06c707a4bd1e961924bde4079b0939344e49b3b6045c1e909774f4fdc7c2ffb6"
+}

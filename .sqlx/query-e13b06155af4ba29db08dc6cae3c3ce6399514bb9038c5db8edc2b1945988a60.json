@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH orphaned AS (\n                   UPDATE crm_email_consent c\n                   SET enabled = FALSE, selected_enabled = FALSE, updated_at = now()\n                   WHERE c.link_id = $1\n                     AND c.owner_kind = 'shared'\n                     AND (c.enabled OR c.selected_enabled)\n                     AND NOT EXISTS (\n                         SELECT 1 FROM macro_user_links mul\n                         JOIN team_user tu\n                           ON tu.team_id = c.team_id AND tu.user_id = mul.primary_macro_id\n                         WHERE mul.link_id = c.link_id AND mul.child_macro_id = c.user_id\n                     )\n                   RETURNING c.team_id, c.link_id\n               ),\n               cleared_outbox AS (\n                   DELETE FROM crm_email_backfill_outbox o\n                   USING orphaned\n                   WHERE o.team_id = orphaned.team_id AND o.mailbox_link_id = orphaned.link_id\n               ),\n               cleared_work AS (\n                   DELETE FROM crm_email_policy_work w\n                   USING orphaned\n                   WHERE w.team_id = orphaned.team_id AND w.link_id = orphaned.link_id\n               )\n               UPDATE crm_email_policy_previews p\n               SET status = 'stale'\n               FROM orphaned\n               WHERE p.team_id = orphaned.team_id\n                 AND p.request_hash IS NOT NULL\n                 AND p.status IN ('pending', 'running', 'complete', 'partial')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e13b06155af4ba29db08dc6cae3c3ce6399514bb9038c5db8edc2b1945988a60"
+}

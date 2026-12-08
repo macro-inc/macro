@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT actor.team_role IN ('admin','owner') AS \"admin!\"\n               FROM team_user actor\n               WHERE actor.team_id=$1 AND actor.user_id=$4\n                 AND actor.team_role IN ('admin','owner')\n                 AND EXISTS(\n                     SELECT 1 FROM email_links l\n                     JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id\n                     WHERE l.id=$3 AND l.macro_id=$2\n                 )\n                 AND EXISTS(\n                     SELECT 1 FROM macro_user_links mul\n                     WHERE mul.link_id=$3 AND mul.child_macro_id=$2 AND mul.primary_macro_id=$4\n                 )",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "admin!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e53376cd74f20ebcbded15f0e9dc80e6c04ab9d86a2f5d172427594099aaff73"
+}

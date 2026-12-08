@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.id AS link_id, l.email_address\n                   FROM email_links l\n                   JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id\n                   WHERE l.id = $1 AND l.macro_id = $2 AND l.deleting_at IS NULL\n                     AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth\n                     AND EXISTS (\n                         SELECT 1 FROM macro_user_links mul\n                         JOIN team_user tu\n                           ON tu.team_id = $3 AND tu.user_id = mul.primary_macro_id\n                         WHERE mul.link_id = l.id AND mul.child_macro_id = l.macro_id\n                     )",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "link_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "email_address",
+        "type_info": "Varchar"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "a910acdc4bade5b9580236de2918c513f7593f5a41f8fb3f90f64c8b07e7e258"
+}
