@@ -19,7 +19,7 @@ use hosted_runtimes_core::ids::{ComputerId, HostId};
 use macro_user_id::user_id::MacroUserIdStr;
 use teammates_control_core::{AdminCommand, AdminOutcome};
 
-use crate::cli::{Context, Exit, Failure, Outcome};
+use crate::cli::{Context, Exit, Failure, Outcome, parse_user_id};
 use crate::confirm;
 use crate::control_plane::ControlPlane;
 use crate::table;
@@ -41,8 +41,8 @@ pub enum ComputerCommandLine {
         #[arg(long)]
         team: Option<uuid::Uuid>,
         /// Running this agent teammate (`macro|<agent email>`).
-        #[arg(long)]
-        agent: Option<String>,
+        #[arg(long, value_parser = parse_user_id)]
+        agent: Option<MacroUserIdStr<'static>>,
         /// Only hibernated (`true`) or only awake (`false`) computers.
         #[arg(long)]
         hibernated: Option<bool>,
@@ -99,7 +99,11 @@ pub enum ComputerCommandLine {
     /// Wake an agent teammate's computer now.
     Wake {
         /// The agent teammate's user id (`macro|<agent email>`).
-        agent: String,
+        #[arg(value_parser = parse_user_id)]
+        agent: MacroUserIdStr<'static>,
+        /// Skip the typed confirmation.
+        #[arg(long)]
+        yes: bool,
     },
 }
 
@@ -116,10 +120,10 @@ impl FromStr for Teammate {
     type Err = String;
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
-        if let Ok(computer) = value.parse::<uuid::Uuid>() {
-            return Ok(Self::Computer(ComputerId::new_from_uuid(computer)));
+        if let Ok(computer) = value.parse::<ComputerId>() {
+            return Ok(Self::Computer(computer));
         }
-        MacroUserIdStr::try_from(value.to_owned())
+        parse_user_id(value)
             .map(Self::Agent)
             .map_err(|_| "neither a computer id nor an agent user id".to_owned())
     }
@@ -158,7 +162,7 @@ pub async fn run(command: ComputerCommandLine, context: Context) -> Outcome {
             search: ComputerSearch {
                 host,
                 team,
-                agent,
+                agent: agent.map(Into::into),
                 hibernated,
                 limit: Some(limit),
             },
@@ -171,6 +175,7 @@ pub async fn run(command: ComputerCommandLine, context: Context) -> Outcome {
             yes,
         } => {
             confirm::confirmed(
+                context.env,
                 yes,
                 &format!("Move computer {computer} to host {to_host}"),
                 &computer.to_string(),
@@ -183,6 +188,7 @@ pub async fn run(command: ComputerCommandLine, context: Context) -> Outcome {
         }
         ComputerCommandLine::Retry { computer, yes } => {
             confirm::confirmed(
+                context.env,
                 yes,
                 &format!("Retry computer {computer}"),
                 &computer.to_string(),
@@ -195,13 +201,24 @@ pub async fn run(command: ComputerCommandLine, context: Context) -> Outcome {
         ComputerCommandLine::Redeliver { agent, yes } => {
             let typed = TeammateRef::from(agent.clone()).typed();
             let confirm = confirm::confirmed(
+                context.env,
                 yes,
                 "This issues the agent fresh credentials and restarts it",
                 &typed,
             )?;
             redeliver(agent, confirm)
         }
-        ComputerCommandLine::Wake { agent } => ComputerCommand::Wake { user_id: agent },
+        ComputerCommandLine::Wake { agent, yes } => {
+            confirm::confirmed(
+                context.env,
+                yes,
+                "Wake this agent's computer",
+                agent.as_ref(),
+            )?;
+            ComputerCommand::Wake {
+                user_id: agent.into(),
+            }
+        }
     };
     let outcome = match control_plane.run(&AdminCommand::Computers(command)).await? {
         AdminOutcome::Computers(outcome) => outcome,

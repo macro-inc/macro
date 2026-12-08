@@ -6,5 +6,5 @@
 SOURCE_SHA=$(git rev-parse HEAD)
 build_runtime_bundle
 mv "$work/runtime.tar" "$work/runtime.tar.zst" "$ARTIFACT_DIR/"
-"$CLI_DIR/teammates_admin" runtime publish --source "$SOURCE_SHA" \
-  --drv "$DRV" --template-contract "$CONTRACT" --bundle "$ARTIFACT_DIR"
+"$CLI_DIR/teammates_admin" --env prod runtime publish --source "$SOURCE_SHA" \
+  --drv "$DRV" --template-contract "$CONTRACT" --bundle "$ARTIFACT_DIR" --yes

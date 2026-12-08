@@ -532,7 +532,7 @@ jobs:
           unset DOPPLER_TOKEN
           export TEAMMATES_OPERATOR_KEY=$operator_key
 
-          "$bin" --env "$ENVIRONMENT" images publish --version "$IMAGE_VERSION" --manifest "$files" --by "$RUN_URL" \
+          "$bin" --env "$ENVIRONMENT" images publish --version "$IMAGE_VERSION" --manifest "$files" --by "$RUN_URL" --yes \
             | tee -a "$GITHUB_STEP_SUMMARY"
           # Staging downloads the files on every host and builds the goldens; under the
           # job's timeout, so a failed wait still reports.
