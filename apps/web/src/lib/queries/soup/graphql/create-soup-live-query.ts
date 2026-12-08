@@ -514,6 +514,8 @@ export function createSoupLiveQuery(
   // The server page fetched only to keep the server pages as deep as a local
   // Mail list (fetchNextPage). It never takes over from that list.
   let inStepPageIndex: number | undefined;
+  let explicitServerNextPageInFlight = 0;
+  let backgroundServerNextPageInFlight = 0;
   let staleFallbackStartedAt: number | undefined;
 
   const recordAuthority = (
@@ -892,6 +894,61 @@ export function createSoupLiveQuery(
         setErrorInputKey(nextError ? untrack(inputKey) : undefined);
       }
     )
+  );
+  // Classify server continuation failures as background catch-up vs explicit
+  // Load More. Background ownership stays sticky across live re-executions and
+  // first-page refreshes while the failed continuation persists, and keeps its
+  // stale error hidden while a subsequent explicit retry is still in flight.
+  const backgroundNextPageFailure = createMemo<{
+    owned: boolean;
+    staleError?: CombinedError;
+  }>(
+    (previous) => {
+      const nextError = query.error;
+      const isNextPageError = query.isFetchNextPageError;
+      const fetchingNext = query.isFetchingNextPage;
+
+      if (!nextError) {
+        return {
+          owned:
+            fetchingNext &&
+            explicitServerNextPageInFlight === 0 &&
+            backgroundServerNextPageInFlight > 0,
+        };
+      }
+
+      if (isNextPageError) {
+        if (explicitServerNextPageInFlight > 0) return { owned: false };
+        if (backgroundServerNextPageInFlight > 0 || previous.owned) {
+          return { owned: true, staleError: nextError };
+        }
+        return { owned: false };
+      }
+
+      if (fetchingNext) {
+        if (
+          previous.owned &&
+          previous.staleError === nextError &&
+          explicitServerNextPageInFlight > 0
+        ) {
+          return previous;
+        }
+        if (
+          explicitServerNextPageInFlight === 0 &&
+          backgroundServerNextPageInFlight > 0
+        ) {
+          return { owned: true, staleError: nextError };
+        }
+        return { owned: false };
+      }
+
+      return { owned: false };
+    },
+    { owned: false },
+    {
+      equals: (prev, next) =>
+        prev.owned === next.owned && prev.staleError === next.staleError,
+    }
   );
 
   const activeQueryError = (): CombinedError | undefined => {
@@ -1696,7 +1753,9 @@ export function createSoupLiveQuery(
     return undefined;
   };
   /** Asks for the next server page; false when it was skipped. */
-  const fetchServerNextPage = async (): Promise<boolean> => {
+  const fetchServerNextPage = async (
+    origin: 'explicit' | 'background'
+  ): Promise<boolean> => {
     const skip = untrack(nextPageSkip);
     if (skip) {
       cacheReadSummary.record(untrack(byId.surface), {
@@ -1705,7 +1764,14 @@ export function createSoupLiveQuery(
       });
       return false;
     }
-    await query.fetchNextPage();
+    if (origin === 'explicit') explicitServerNextPageInFlight += 1;
+    else backgroundServerNextPageInFlight += 1;
+    try {
+      await query.fetchNextPage();
+    } finally {
+      if (origin === 'explicit') explicitServerNextPageInFlight -= 1;
+      else backgroundServerNextPageInFlight -= 1;
+    }
     return true;
   };
 
@@ -1721,6 +1787,7 @@ export function createSoupLiveQuery(
       (async () => {
         try {
           while (
+            serverCatchUp === catchUp &&
             catchUp.generation === pagingGeneration &&
             query.hasNextPage &&
             !offline() &&
@@ -1728,7 +1795,7 @@ export function createSoupLiveQuery(
           ) {
             const pages = query.data?.pageParams.length ?? 0;
             inStepPageIndex = pages;
-            if (!(await fetchServerNextPage())) return;
+            if (!(await fetchServerNextPage('background'))) return;
             if ((query.data?.pageParams.length ?? 0) <= pages) return;
           }
         } finally {
@@ -1768,7 +1835,8 @@ export function createSoupLiveQuery(
     const error = activeQueryError();
     // A local Mail list pages from the cache; the server page kept in step
     // behind it is retried on the next scroll and must not replace the list.
-    if (query.isFetchNextPageError && localMailPagination()) return undefined;
+    if (error && localMailPagination() && backgroundNextPageFailure().owned)
+      return undefined;
     // A background transport failure must not replace usable current-query
     // cache results (including an empty result) with the full-screen error state.
     // A normalized page is usable before local reconciliation finishes. Keep
@@ -1889,10 +1957,11 @@ export function createSoupLiveQuery(
       const local = displayLocalProjection();
       if (!local?.mail || !localMailPagination() || serverMailContinuation()) {
         inStepPageIndex = undefined;
+        serverCatchUp = undefined;
         // Only explicit Load More owns this spinner; background catch-up does not.
         setFetchingMailPage(serverMailContinuation());
         try {
-          await fetchServerNextPage();
+          await fetchServerNextPage('explicit');
         } finally {
           setFetchingMailPage(false);
         }
