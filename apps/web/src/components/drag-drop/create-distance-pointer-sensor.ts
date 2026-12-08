@@ -42,6 +42,14 @@ export function createDistancePointerSensor(
     }
   };
   const move = (event: MouseEvent) => {
+    // A release over an iframe or outside the window never reaches mouseup
+    // here, so a move with no button held ends the press or drag instead of
+    // leaving it for the next click to drop. Synthetic moves can omit buttons,
+    // so before activation only real input is checked.
+    if (event.buttons === 0 && (isActive() || event.isTrusted)) {
+      cancel(true);
+      return;
+    }
     if (cancelled) return;
     const coordinates = { x: event.clientX, y: event.clientY };
     if (!state.active.sensor && pendingId !== undefined) {
@@ -64,6 +72,7 @@ export function createDistancePointerSensor(
     }
   };
   const up = (event: MouseEvent) => {
+    if (event.button !== 0) return;
     const active = isActive();
     detach();
     if (active) {

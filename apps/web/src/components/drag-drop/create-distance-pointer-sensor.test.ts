@@ -70,17 +70,18 @@ function setup(
       new MouseEvent('mousedown', { clientX: x, clientY: y, button }),
       'item'
     );
-  const move = (x: number, y: number) => {
+  const move = (x: number, y: number, buttons = 1) => {
     const event = new MouseEvent('mousemove', {
       clientX: x,
       clientY: y,
+      buttons,
       cancelable: true,
     });
     document.dispatchEvent(event);
     return event;
   };
-  const up = () => {
-    const event = new MouseEvent('mouseup', { cancelable: true });
+  const up = (button = 0) => {
+    const event = new MouseEvent('mouseup', { button, cancelable: true });
     document.dispatchEvent(event);
     return event;
   };
@@ -191,6 +192,25 @@ describe('distance-only mouse sensor', () => {
     expect(mock.actions.dragEnd).toHaveBeenCalledTimes(1);
     up();
     expect(mock.actions.sensorEnd).toHaveBeenCalledTimes(1);
+    press();
+    move(100, 100);
+    expect(mock.actions.dragStart).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a drag through other buttons and cancels it once no button is held', () => {
+    const { press, move, up } = setup();
+    press();
+    move(100, 100);
+    up(2);
+    expect(mock.actions.dragEnd).not.toHaveBeenCalled();
+    expect(mock.actions.sensorEnd).not.toHaveBeenCalled();
+    // The primary release happened outside the document, so no mouseup came.
+    move(120, 120, 0);
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(mock.actions.dragEnd).toHaveBeenCalledOnce();
+    expect(mock.actions.sensorEnd).toHaveBeenCalledOnce();
+    up();
+    expect(mock.actions.dragEnd).toHaveBeenCalledOnce();
     press();
     move(100, 100);
     expect(mock.actions.dragStart).toHaveBeenCalledTimes(2);
