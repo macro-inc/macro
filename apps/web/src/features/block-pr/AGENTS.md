@@ -14,7 +14,7 @@ components unrouted and agent-session Changes behavior independent.
 ## Invariants
 
 - Soup is authoritative for PR metadata, reviews, and stored stacks; `sourceContext` supplies only linked identities and never gates or caches the stack.
-- REST writes stay pending and account/target-fenced, with accepted-operation recovery; confirmed records arrive through `soupUpdates`, never optimistic writes or PR-record refetches.
+- REST writes stay pending and account/target-fenced, with accepted-operation recovery; confirmed records arrive through Soup updates, never optimistic writes or PR-record refetches.
 - Open stored stack IDs directly, with cached-only provider fallback; never use the unbounded by-source lookup.
 - Fence completion by account, page, intent, and lifetime.
 - Synthetic fixtures stay in the gallery and tests: never switch routed data or actions through URLs or storage, or fake absent backend capabilities.
