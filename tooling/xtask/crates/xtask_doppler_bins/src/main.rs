@@ -18,9 +18,13 @@
 //! (typically `git diff --name-only ...`). Output is the affected bin names, one
 //! per line, sorted and deduplicated.
 //!
-//! With `--validate-rpc`, validates the affected deployments' internal RPC
-//! credentials against their Doppler configs, using the `internal_rpc`
-//! ownership declarations in `.github/services-config.json`.
+//! With `--check-rpc-ownership`, runs the offline internal RPC ownership checks
+//! against `.github/services-config.json` and the Cargo workspace (no
+//! `DOPPLER_TOKEN` required).
+//!
+//! With `--validate-rpc`, runs those ownership checks and validates the
+//! affected deployments' internal RPC credentials against their Doppler
+//! configs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -79,6 +83,11 @@ impl ServiceConfig {
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["--check-rpc-ownership"] => {
+            let graph = build_graph(true)?;
+            let services = read_services(&graph)?;
+            rpc::check_ownership(&graph, &services)
+        }
         [changed_files_path] => {
             // Read-only: `--locked` so computing the filter never rewrites Cargo.lock.
             let graph = build_graph(true)?;
@@ -93,7 +102,9 @@ fn main() -> Result<()> {
                 .build()?
                 .block_on(rpc::validate_configs(&graph, &changed, &services))
         }
-        _ => bail!("usage: cargo x doppler-bins [--validate-rpc] <changed-files-path>"),
+        _ => bail!(
+            "usage: cargo x doppler-bins [--check-rpc-ownership | --validate-rpc <changed-files-path> | <changed-files-path>]"
+        ),
     }
 }
 

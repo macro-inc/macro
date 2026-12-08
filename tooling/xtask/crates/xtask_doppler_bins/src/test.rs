@@ -174,14 +174,20 @@ impl Drop for TempWorkspaceDir {
 }
 
 /// Build a small synthetic `guppy::PackageGraph` from `cargo metadata` JSON
-/// with a transitive `app_service -> shared_outbound -> billing_rpc` chain plus
-/// excluded crates (`macro_rpc`, `firecracker_host_rpc`) and dev-only edges.
+/// with:
+/// - `app_service -> shared_outbound -> billing_rpc` (unconditional transitive dep)
+/// - `feature_off_service -> optional_outbound` (without `rpc` feature -> `billing_rpc` disabled)
+/// - `feature_on_service -> optional_outbound[rpc] -> billing_rpc` (feature-enabled transitive dep)
+/// - `safe_service -> macro_rpc + firecracker_host_rpc` (excluded RPC crates)
+/// - `dev_only_service -> billing_rpc` (dev-dependency only)
+/// - `disabled_service` / `pending_service` -> `shared_outbound -> billing_rpc`
 fn synthetic_graph(root: &Path) -> PackageGraph {
     let root_str = root.to_str().unwrap();
     let pkg = |name: &str,
                rel_dir: &str,
                bin: Option<&str>,
-               deps: &[(&str, Option<&str>)]|
+               deps: &[(&str, Option<&str>, bool, &[&str])],
+               features: serde_json::Value|
      -> serde_json::Value {
         let manifest = format!("{root_str}/{rel_dir}/Cargo.toml");
         let id = format!("path+file://{root_str}/{rel_dir}#{name}@0.1.0");
@@ -211,16 +217,16 @@ fn synthetic_graph(root: &Path) -> PackageGraph {
         }
         let dependencies: Vec<serde_json::Value> = deps
             .iter()
-            .map(|(dep_name, kind)| {
+            .map(|(dep_name, kind, optional, dep_features)| {
                 serde_json::json!({
                     "name": dep_name,
                     "source": null,
                     "req": "*",
                     "kind": kind,
                     "rename": null,
-                    "optional": false,
+                    "optional": optional,
                     "uses_default_features": true,
-                    "features": [],
+                    "features": dep_features,
                     "target": null
                 })
             })
@@ -235,7 +241,7 @@ fn synthetic_graph(root: &Path) -> PackageGraph {
             "source": null,
             "dependencies": dependencies,
             "targets": targets,
-            "features": {},
+            "features": features,
             "manifest_path": manifest,
             "metadata": null,
             "publish": null,
@@ -262,28 +268,35 @@ fn synthetic_graph(root: &Path) -> PackageGraph {
             "dep_kinds": [{ "kind": kind, "target": null }]
         })
     };
+    let no_features = || serde_json::json!({});
 
     let metadata = serde_json::json!({
         "packages": [
-            pkg("app_service", "services/app_service", Some("app_service"), &[("shared_outbound", None)]),
-            pkg("safe_service", "services/safe_service", Some("safe_service"), &[("macro_rpc", None), ("firecracker_host_rpc", None)]),
-            pkg("dev_only_service", "services/dev_only_service", Some("dev_only_service"), &[("billing_rpc", Some("dev"))]),
-            pkg("disabled_service", "services/disabled_service", Some("disabled_service"), &[("shared_outbound", None)]),
-            pkg("pending_service", "services/pending_service", Some("pending_service"), &[("shared_outbound", None)]),
-            pkg("unrelated_service", "services/unrelated_service", Some("unrelated_service"), &[]),
-            pkg("shared_outbound", "crates/shared_outbound", None, &[("billing_rpc", None)]),
-            pkg("billing_rpc", "crates/billing_rpc", None, &[("macro_rpc", None)]),
-            pkg("macro_rpc", "crates/macro_rpc", None, &[]),
-            pkg("firecracker_host_rpc", "crates/firecracker_host_rpc", None, &[])
+            pkg("app_service", "services/app_service", Some("app_service"), &[("shared_outbound", None, false, &[])], no_features()),
+            pkg("feature_off_service", "services/feature_off_service", Some("feature_off_service"), &[("optional_outbound", None, false, &[])], no_features()),
+            pkg("feature_on_service", "services/feature_on_service", Some("feature_on_service"), &[("optional_outbound", None, false, &["rpc"])], no_features()),
+            pkg("safe_service", "services/safe_service", Some("safe_service"), &[("macro_rpc", None, false, &[]), ("firecracker_host_rpc", None, false, &[])], no_features()),
+            pkg("dev_only_service", "services/dev_only_service", Some("dev_only_service"), &[("billing_rpc", Some("dev"), false, &[])], no_features()),
+            pkg("disabled_service", "services/disabled_service", Some("disabled_service"), &[("shared_outbound", None, false, &[])], no_features()),
+            pkg("pending_service", "services/pending_service", Some("pending_service"), &[("shared_outbound", None, false, &[])], no_features()),
+            pkg("unrelated_service", "services/unrelated_service", Some("unrelated_service"), &[], no_features()),
+            pkg("shared_outbound", "crates/shared_outbound", None, &[("billing_rpc", None, false, &[])], no_features()),
+            pkg("optional_outbound", "crates/optional_outbound", None, &[("billing_rpc", None, true, &[])], serde_json::json!({ "rpc": ["dep:billing_rpc"] })),
+            pkg("billing_rpc", "crates/billing_rpc", None, &[("macro_rpc", None, false, &[])], no_features()),
+            pkg("macro_rpc", "crates/macro_rpc", None, &[], no_features()),
+            pkg("firecracker_host_rpc", "crates/firecracker_host_rpc", None, &[], no_features())
         ],
         "workspace_members": [
             pkg_id("app_service", "services/app_service"),
+            pkg_id("feature_off_service", "services/feature_off_service"),
+            pkg_id("feature_on_service", "services/feature_on_service"),
             pkg_id("safe_service", "services/safe_service"),
             pkg_id("dev_only_service", "services/dev_only_service"),
             pkg_id("disabled_service", "services/disabled_service"),
             pkg_id("pending_service", "services/pending_service"),
             pkg_id("unrelated_service", "services/unrelated_service"),
             pkg_id("shared_outbound", "crates/shared_outbound"),
+            pkg_id("optional_outbound", "crates/optional_outbound"),
             pkg_id("billing_rpc", "crates/billing_rpc"),
             pkg_id("macro_rpc", "crates/macro_rpc"),
             pkg_id("firecracker_host_rpc", "crates/firecracker_host_rpc")
@@ -294,6 +307,18 @@ fn synthetic_graph(root: &Path) -> PackageGraph {
                     "id": pkg_id("app_service", "services/app_service"),
                     "dependencies": [pkg_id("shared_outbound", "crates/shared_outbound")],
                     "deps": [resolve_dep("shared_outbound", "crates/shared_outbound", None)],
+                    "features": []
+                },
+                {
+                    "id": pkg_id("feature_off_service", "services/feature_off_service"),
+                    "dependencies": [pkg_id("optional_outbound", "crates/optional_outbound")],
+                    "deps": [resolve_dep("optional_outbound", "crates/optional_outbound", None)],
+                    "features": []
+                },
+                {
+                    "id": pkg_id("feature_on_service", "services/feature_on_service"),
+                    "dependencies": [pkg_id("optional_outbound", "crates/optional_outbound")],
+                    "deps": [resolve_dep("optional_outbound", "crates/optional_outbound", None)],
                     "features": []
                 },
                 {
@@ -337,6 +362,12 @@ fn synthetic_graph(root: &Path) -> PackageGraph {
                     "dependencies": [pkg_id("billing_rpc", "crates/billing_rpc")],
                     "deps": [resolve_dep("billing_rpc", "crates/billing_rpc", None)],
                     "features": []
+                },
+                {
+                    "id": pkg_id("optional_outbound", "crates/optional_outbound"),
+                    "dependencies": [pkg_id("billing_rpc", "crates/billing_rpc")],
+                    "deps": [resolve_dep("billing_rpc", "crates/billing_rpc", None)],
+                    "features": ["rpc"]
                 },
                 {
                     "id": pkg_id("billing_rpc", "crates/billing_rpc"),
@@ -483,6 +514,34 @@ fn inventory_validation_rejects_unknown_binaries_and_duplicate_identities() {
         .unwrap_err()
         .to_string();
     assert!(err.contains("at least one binary"), "{err}");
+
+    let cross_service_duplicate_binary: ServicesConfig =
+        serde_json::from_value(serde_json::json!({
+            "services": {
+                "service-a": {
+                    "deploy_binaries": ["app_service"],
+                    "internal_rpc": [{
+                        "identity": "service-a",
+                        "doppler_project": "service-a",
+                        "binaries": ["app_service"]
+                    }]
+                },
+                "service-b": {
+                    "deploy_binaries": ["app_service"],
+                    "internal_rpc": [{
+                        "identity": "service-b",
+                        "doppler_project": "service-b",
+                        "binaries": ["app_service"]
+                    }]
+                }
+            }
+        }))
+        .unwrap();
+    let err = rpc::validate_inventory_declarations(&graph, &cross_service_duplicate_binary)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("multiple internal_rpc identities"), "{err}");
+    assert!(err.contains("app_service"), "{err}");
 }
 
 #[test]
@@ -494,6 +553,12 @@ fn undeclared_transitive_rpc_crate_caller_fails_and_declaration_passes() {
         "services": {
             "app-service": {
                 "deploy_binaries": ["app_service"]
+            },
+            "feature-off-service": {
+                "deploy_binaries": ["feature_off_service"]
+            },
+            "feature-on-service": {
+                "deploy_binaries": ["feature_on_service"]
             },
             "safe-service": {
                 "deploy_binaries": ["safe_service"]
@@ -513,18 +578,22 @@ fn undeclared_transitive_rpc_crate_caller_fails_and_declaration_passes() {
     }))
     .unwrap();
 
-    // `app_service` reaches `billing_rpc` only transitively through `shared_outbound`.
+    // `app_service` reaches `billing_rpc` transitively via `shared_outbound`, and
+    // `feature_on_service` enables `optional_outbound/rpc`. `feature_off_service`
+    // pulls in `optional_outbound` without enabling `rpc`, so it is exempt.
     let err = rpc::validate_transitive_rpc_crate_callers(&graph, &services)
         .unwrap_err()
         .to_string();
     assert!(err.contains("app_service"), "{err}");
+    assert!(err.contains("feature_on_service"), "{err}");
     assert!(err.contains("billing_rpc"), "{err}");
+    assert!(!err.contains("feature_off_service"), "{err}");
     assert!(!err.contains("safe_service"), "{err}");
     assert!(!err.contains("dev_only_service"), "{err}");
     assert!(!err.contains("disabled_service"), "{err}");
     assert!(!err.contains("pending_service"), "{err}");
 
-    // Declaring `app_service` under `internal_rpc` satisfies the gate.
+    // Declaring `app_service` and `feature_on_service` under `internal_rpc` satisfies the gate.
     services
         .services
         .get_mut("app-service")
@@ -535,7 +604,17 @@ fn undeclared_transitive_rpc_crate_caller_fails_and_declaration_passes() {
             doppler_project: "app-service".to_owned(),
             binaries: vec!["app_service".to_owned()],
         });
-    rpc::validate_transitive_rpc_crate_callers(&graph, &services).unwrap();
+    services
+        .services
+        .get_mut("feature-on-service")
+        .unwrap()
+        .internal_rpc
+        .push(InternalRpcOwner {
+            identity: "feature-on-service".to_owned(),
+            doppler_project: "feature-on-service".to_owned(),
+            binaries: vec!["feature_on_service".to_owned()],
+        });
+    rpc::check_ownership(&graph, &services).unwrap();
 }
 
 #[test]
@@ -633,6 +712,12 @@ fn undeclared_internal_rpc_credentials_load_fails_and_ignores_tests() {
     assert!(!err.contains("disabled_service"), "{err}");
     assert!(!err.contains("pending_service"), "{err}");
 
+    // `check_ownership` catches undeclared credential usage as well as transitive deps.
+    let err = rpc::check_ownership(&graph, &services)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("app_service"), "{err}");
+
     services
         .services
         .get_mut("app-service")
@@ -643,6 +728,131 @@ fn undeclared_internal_rpc_credentials_load_fails_and_ignores_tests() {
             doppler_project: "app-service".to_owned(),
             binaries: vec!["app_service".to_owned()],
         });
+    rpc::validate_internal_rpc_credentials_usage(&graph, &services).unwrap();
+}
+
+#[test]
+fn cfg_test_on_fields_params_and_arms_does_not_hide_production_credential_loads() {
+    let cases = [
+        (
+            "struct_field",
+            r#"
+                struct Config {
+                    #[cfg(test)]
+                    override_addr: Option<String>,
+                    marker: (),
+                }
+
+                fn main() {
+                    let _ = macro_rpc::tls::InternalRpcCredentials::load();
+                }
+            "#,
+        ),
+        (
+            "fn_param",
+            r#"
+                fn init(#[cfg(test)] _fake: bool) {
+                    let _ = macro_rpc::tls::InternalRpcCredentials::load();
+                }
+
+                fn main() {}
+            "#,
+        ),
+        (
+            "match_arm",
+            r#"
+                fn init(flag: bool) {
+                    match flag {
+                        #[cfg(test)]
+                        true => {}
+                        _ => {
+                            let _ = macro_rpc::tls::InternalRpcCredentials::load();
+                        }
+                    }
+                }
+
+                fn main() {}
+            "#,
+        ),
+        (
+            "struct_literal_field",
+            r#"
+                struct Pair {
+                    #[cfg(test)]
+                    a: u8,
+                    b: (),
+                }
+
+                fn init() {
+                    let _p = Pair {
+                        #[cfg(test)]
+                        a: 1,
+                        b: {
+                            let _ = macro_rpc::tls::InternalRpcCredentials::load();
+                        },
+                    };
+                }
+
+                fn main() {}
+            "#,
+        ),
+    ];
+
+    for (label, source) in cases {
+        let dir = TempWorkspaceDir::new(&format!("cfg_test_{label}"));
+        let graph = synthetic_graph(&dir.path);
+        dir.write("services/unrelated_service/src/main.rs", source);
+
+        let services: ServicesConfig = serde_json::from_value(serde_json::json!({
+            "services": {
+                "unrelated-service": {
+                    "deploy_binaries": ["unrelated_service"]
+                }
+            }
+        }))
+        .unwrap();
+
+        let err = rpc::validate_internal_rpc_credentials_usage(&graph, &services)
+            .expect_err(&format!("{label}: expected undeclared load to be detected"))
+            .to_string();
+        assert!(
+            err.contains("unrelated_service"),
+            "{label}: unexpected error: {err}"
+        );
+    }
+
+    // Confirm a `#[cfg(test)]`-only field/param/arm referencing `InternalRpcCredentials`
+    // is still properly ignored when production code does not reference it.
+    let dir = TempWorkspaceDir::new("cfg_test_only_ignored");
+    let graph = synthetic_graph(&dir.path);
+    dir.write(
+        "services/unrelated_service/src/main.rs",
+        r#"
+            struct Config {
+                #[cfg(test)]
+                creds: Option<InternalRpcCredentials>,
+                ok: bool,
+            }
+
+            fn init(#[cfg(test)] _c: InternalRpcCredentials) {
+                match true {
+                    #[cfg(test)]
+                    true => { let _ = InternalRpcCredentials::load(); }
+                    _ => {}
+                }
+            }
+
+            fn main() {}
+        "#,
+    );
+    let services: ServicesConfig = serde_json::from_value(serde_json::json!({
+        "services": {
+            "unrelated-service": {
+                "deploy_binaries": ["unrelated_service"]
+            }
+        }
+    }))
+    .unwrap();
     rpc::validate_internal_rpc_credentials_usage(&graph, &services).unwrap();
 }
 
