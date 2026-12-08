@@ -41,7 +41,8 @@ fn list_takes_a_team_or_an_owner_never_both() {
 #[test]
 fn an_owner_is_named_by_their_email_or_their_user_id() {
     let owner_of = |typed: &str| {
-        let AgentCommandLine::List { team, owner } = parse(&["list", "--owner", typed]).unwrap()
+        let AgentCommandLine::List { team, owner } =
+            parse(&["list", "--owner", typed]).map_err(|_| ())?
         else {
             panic!("not list");
         };
@@ -83,7 +84,7 @@ fn creation(line: &[&str]) -> Result<Creation, ()> {
     else {
         panic!("not create");
     };
-    Creation::new(owner, team, name, job, reason, purchase_key).map_err(|_| ())
+    Ok(Creation::new(owner, team, name, job, reason, purchase_key))
 }
 
 #[test]
