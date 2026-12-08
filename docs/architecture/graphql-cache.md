@@ -727,7 +727,14 @@ Soup `PROPERTY` sorts reach it as an entity filter request with a
 with the viewer's UTC offset, or an option property with each option's rank
 (its `display_order`). The filter compiles as an update-time sort does, and the
 request is answered from the server while storage is still writing the facts
-the sort reads. Its server-page evidence is each row's update time
+the sort reads. Before a date sort, the host reconciles a fence query with no
+baseline (`property_sort_fence_query`: the request's partitions joined to
+`date_sort_fence`, limit 1) and answers from the server if it finds a complete
+document; a document whose projection is not complete is never read for its
+facts, as reconciliation places it by server evidence or leaves it out. A live
+query checks the fence when it is read, not on each later change, so a
+document an optimistic whole-day write fences sorts by the facts it still
+holds until the write settles. Its server-page evidence is each row's update time
 (`sortTimestamp`) and key (`sortPrimary`: the date in minutes with the same
 offset, or the lowest rank), which the adapter packs as the query does. Hosts
 that accept it say so (`CacheHost.propertySorts`); native hosts send it through

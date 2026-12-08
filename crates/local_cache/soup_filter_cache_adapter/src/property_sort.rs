@@ -4,10 +4,14 @@
 //! (`soup_outbound` `page_order`); the query compiles to a
 //! [`predicate_index::SortKey`] that orders the same way.
 
-use cache_core::predicate::{PredicateIndexStorage, reconciliation::PredicateBaselineEntry};
+use cache_core::predicate::{
+    PredicateIndexStorage,
+    reconciliation::{PredicateBaselineEntry, PredicateReconciliation},
+};
 use item_filter_index::{properties as facts, vocabulary};
 use predicate_index::{
-    ExactValue, RecordKey, SortDirection, SortKey, SortKeyPrimary, SortRank, ValidatedIndexQuery,
+    ExactValue, PredicateExpr, RecordKey, SortDirection, SortKey, SortKeyPrimary, SortRank,
+    ValidatedIndexQuery,
 };
 use serde::Deserialize;
 use uuid::Uuid;
@@ -124,6 +128,39 @@ pub fn compile_current_property_sort_request<S: PredicateIndexStorage>(
         return Ok(SoupFilterCompileOutcome::Unsupported);
     }
     Ok(SoupFilterCompileOutcome::Supported(query))
+}
+
+/// For a date sort, the query a host reconciles, with no baseline, before
+/// answering `query` locally: the complete documents `query` matches whose
+/// date facts may be missing or stale ([`facts::date_sort_fence`]). The host
+/// orders the page only when it finds none
+/// ([`property_sort_fence_clear`]); otherwise the server orders it. A
+/// document whose projection is not complete is not read for its facts:
+/// reconciliation places it by the server page's evidence or leaves it out.
+/// An option sort reads facts every build writes and has no fence.
+pub fn property_sort_fence_query(
+    query: &ValidatedIndexQuery,
+    sort: &PropertySort,
+) -> Result<Option<ValidatedIndexQuery>, SoupFilterCacheAdapterError> {
+    let PropertySort::Date { definition_id, .. } = sort else {
+        return Ok(None);
+    };
+    let fence = facts::date_sort_fence(*definition_id);
+    let mut fenced = query.as_query().clone();
+    for partition in &mut fenced.partitions {
+        let predicate = std::mem::replace(&mut partition.predicate, PredicateExpr::All);
+        partition.predicate = PredicateExpr::And(Box::new(predicate), Box::new(fence.clone()));
+    }
+    fenced.sort_key = None;
+    fenced.sort_direction = SortDirection::Desc;
+    fenced.limit = 1;
+    ValidatedIndexQuery::new(fenced).map(Some).map_err(error)
+}
+
+/// Whether reconciling a fence query found no document the local order
+/// could misplace.
+pub fn property_sort_fence_clear(fenced: &PredicateReconciliation) -> bool {
+    fenced.keys.is_empty()
 }
 
 /// Server-page evidence for a property-sorted page: the row's key (minutes

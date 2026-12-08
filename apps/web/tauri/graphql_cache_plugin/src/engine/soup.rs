@@ -205,6 +205,31 @@ pub(super) async fn filter(
         ),
     }
     .map_err(|error| error.to_string())?;
+    // A date sort is ordered here only once every matching document has
+    // current date facts; otherwise the server orders it.
+    let outcome = match (&request.property_sort, outcome) {
+        (Some(sort), SoupFilterCompileOutcome::Supported(query)) => {
+            match soup_filter_cache_adapter::property_sort::property_sort_fence_query(&query, sort)
+                .map_err(|error| error.to_string())?
+            {
+                Some(fence) => {
+                    let fenced = engine
+                        .reconcile_predicate_index(&fence, &[])
+                        .await
+                        .map_err(|error| error.to_string())?;
+                    if soup_filter_cache_adapter::property_sort::property_sort_fence_clear(
+                        &fenced.value,
+                    ) {
+                        SoupFilterCompileOutcome::Supported(query)
+                    } else {
+                        SoupFilterCompileOutcome::Unsupported
+                    }
+                }
+                None => SoupFilterCompileOutcome::Supported(query),
+            }
+        }
+        (_, outcome) => outcome,
+    };
     let property_sort = request.property_sort.is_some();
     let result = match outcome {
         SoupFilterCompileOutcome::Unsupported => PredicateFilterResult::Unsupported,

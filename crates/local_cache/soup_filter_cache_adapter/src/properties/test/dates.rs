@@ -620,3 +620,163 @@ fn date_facts_backfill_cost() {
     });
     std::fs::remove_dir_all(&directory).unwrap();
 }
+
+fn date_sort(offset_minutes: i32) -> crate::property_sort::PropertySort {
+    serde_json::from_value(json!({
+        "kind": "date", "definitionId": id(3), "offsetMinutes": offset_minutes
+    }))
+    .unwrap()
+}
+
+/// How a host answers a date-sorted first page: compiled, fenced, then read.
+async fn date_sorted<S: PredicateIndexStorage>(
+    engine: &mut Engine<S>,
+    direction: &str,
+    offset_minutes: i32,
+) -> Option<Vec<RecordKey>> {
+    let mut filter = filters(None);
+    filter["projectFilter"] = json!({"literal": {"owner": VIEWER}});
+    let sort = date_sort(offset_minutes);
+    let crate::SoupFilterCompileOutcome::Supported(query) =
+        crate::property_sort::compile_current_property_sort_request(
+            engine.storage(),
+            filter,
+            direction,
+            100,
+            &sort,
+        )
+        .unwrap()
+    else {
+        return None;
+    };
+    let fence = crate::property_sort::property_sort_fence_query(&query, &sort)
+        .unwrap()
+        .expect("a date sort is fenced");
+    let fenced = engine
+        .reconcile_predicate_index(&fence, &[])
+        .await
+        .unwrap()
+        .value;
+    if !crate::property_sort::property_sort_fence_clear(&fenced) {
+        return None;
+    }
+    match engine.query_predicate_index(&query).await.unwrap().value {
+        PredicateQueryResult::Complete(keys) => Some(keys),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A date sort orders whole days at midnight in the viewer's offset among
+/// timed values, then rows without a value by latest update, as the server
+/// does; and the cache answers it only once every matching document has
+/// current date facts.
+#[test]
+fn date_sort_orders_whole_days_in_the_viewer_offset_and_waits_for_current_facts() {
+    pollster::block_on(async {
+        let database = cache_turso::TursoMemoryDatabase::new("property-date-sort.db");
+        let mut engine = Engine::new(database.open("property-date-sort").unwrap());
+        let items = page(vec![
+            // A whole day: midnight in the viewer's zone.
+            (
+                100,
+                vec![date(3, 3001, date_value("2026-11-18T00:00:00Z", false))],
+            ),
+            (
+                101,
+                vec![date(3, 3002, date_value("2026-11-18T03:00:00Z", true))],
+            ),
+            (102, vec![date(3, 3003, Value::Null)]),
+            (103, vec![]),
+            (
+                104,
+                vec![date(3, 3004, date_value("2026-11-17T23:00:00Z", true))],
+            ),
+        ]);
+        write(&mut engine, DATES, &Map::new(), &items, VIEWER).await;
+        let keys = |numbers: &[u128]| numbers.iter().map(|n| project(*n)).collect::<Vec<_>>();
+        // Five hours west of UTC the whole day starts at 05:00Z.
+        assert_eq!(
+            date_sorted(&mut engine, "ASC", -300).await,
+            Some(keys(&[104, 101, 100, 103, 102]))
+        );
+        assert_eq!(
+            date_sorted(&mut engine, "DESC", -300).await,
+            Some(keys(&[100, 101, 104, 103, 102]))
+        );
+        // At UTC it starts at 00:00Z, before the 03:00Z value.
+        assert_eq!(
+            date_sorted(&mut engine, "ASC", 0).await,
+            Some(keys(&[104, 100, 101, 103, 102]))
+        );
+
+        // A server page with the same evidence reconciles to the same order.
+        let minutes = |micros: i64| micros.div_euclid(60_000_000);
+        let mut filter = filters(None);
+        filter["projectFilter"] = json!({"literal": {"owner": VIEWER}});
+        let crate::SoupFilterCompileOutcome::Supported(query) =
+            crate::property_sort::compile_current_property_sort_request(
+                engine.storage(),
+                filter,
+                "ASC",
+                100,
+                &date_sort(-300),
+            )
+            .unwrap()
+        else {
+            panic!("supported");
+        };
+        let baseline = [
+            (104, Some(minutes(NOV_18 - HOUR))),
+            (101, Some(minutes(NOV_18 + 3 * HOUR))),
+            (100, Some(minutes(NOV_18) + 300)),
+            (103, None),
+            (102, None),
+        ]
+        .into_iter()
+        .map(|(n, primary)| {
+            crate::property_sort::property_sort_baseline_entry(
+                project(n).as_str().to_owned(),
+                primary,
+                &format!("2025-01-0{}T00:00:00Z", n - 99),
+                "ASC",
+            )
+            .unwrap()
+        })
+        .collect::<Vec<_>>();
+        assert_eq!(
+            engine
+                .reconcile_predicate_index(&query, &baseline)
+                .await
+                .unwrap()
+                .value
+                .keys,
+            keys(&[104, 101, 100, 103, 102])
+        );
+
+        // A cache written before the facts: the server orders it until the
+        // backfill has written them.
+        let mut storage = engine.into_storage();
+        cache_turso::migration_test_hooks::forget_date_facts(&mut storage).unwrap();
+        storage.try_close().unwrap();
+        let mut engine = Engine::new(database.open("property-date-sort").unwrap());
+        assert_eq!(date_sorted(&mut engine, "ASC", -300).await, None);
+        // Whatever the backfill's progress says, the fence finds them.
+        let fence = crate::property_sort::property_sort_fence_query(&query, &date_sort(-300))
+            .unwrap()
+            .unwrap();
+        let fenced = engine
+            .reconcile_predicate_index(&fence, &[])
+            .await
+            .unwrap()
+            .value;
+        assert!(!crate::property_sort::property_sort_fence_clear(&fenced));
+        engine
+            .storage()
+            .finish_backfill(&date_day_attribute(Uuid::from_u128(3)))
+            .unwrap();
+        assert_eq!(
+            date_sorted(&mut engine, "ASC", -300).await,
+            Some(keys(&[104, 101, 100, 103, 102]))
+        );
+    });
+}
