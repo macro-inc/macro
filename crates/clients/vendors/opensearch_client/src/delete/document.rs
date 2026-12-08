@@ -27,7 +27,8 @@ pub async fn delete_document_by_id(
 #[tracing::instrument(skip_all, fields(
     document_id = %document_id, kept = node_ids.len(), routing = "document_id", refresh = tracing::field::Empty,
     elapsed_ms = tracing::field::Empty, status = tracing::field::Empty,
-    outcome = tracing::field::Empty, took = tracing::field::Empty,
+    outcome = tracing::field::Empty, failure_type = tracing::field::Empty,
+    took = tracing::field::Empty,
     total = tracing::field::Empty, deleted = tracing::field::Empty,
     batches = tracing::field::Empty, version_conflicts = tracing::field::Empty,
     timed_out = tracing::field::Empty, retries.search = tracing::field::Empty,
@@ -73,6 +74,14 @@ pub async fn delete_document_chunks_except(
             .map_err(|err| OpensearchClientError::deserialization_failed(operation, &err))?;
         let value = serde_json::from_str::<serde_json::Value>(&body).ok();
         if let Some(value) = &value {
+            let failure_type = if status.is_success() {
+                &value["failures"][0]["cause"]["type"]
+            } else {
+                &value["error"]["type"]
+            };
+            if let Some(failure_type) = failure_type.as_str() {
+                span.record("failure_type", failure_type);
+            }
             for field in [
                 "took",
                 "total",

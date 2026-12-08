@@ -39,7 +39,8 @@ are index-wide even when the delete query is routed.
 
 Route stale-chunk cleanup by document ID and rely on scheduled refreshes.
 Keep full-document and owner deletes unchanged. Record per-attempt elapsed
-and server timings, HTTP status and response counters without response bodies.
+and server timings, HTTP status, exception type and response counters without
+response bodies or reason text.
 Preserve refusal classification, dropped-connection resends, and failures on
 partial deletion or timeout. Deleted chunks may remain searchable until the
 next refresh. The existing snapshot limitation remains: a chunk added and

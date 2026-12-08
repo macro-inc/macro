@@ -576,35 +576,78 @@ async fn full_document_and_owner_deletes_still_force_refresh() {
 
 #[tokio::test]
 async fn stale_cleanup_failures_are_body_free_and_keep_refusal_classification() {
-    for (status, body, refusal) in [
+    use opentelemetry::trace::TracerProvider as _;
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    let exporter = opentelemetry_sdk::trace::InMemorySpanExporter::default();
+    let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    let _guard =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(
+            tracing_opentelemetry::layer().with_tracer(provider.tracer("cleanup-failure-test")),
+        ));
+    let (url, server) = serve_once("200 OK", r#"{"deleted":0}"#);
+    let client = crate::OpensearchClient::new(url, "".into(), "".into()).unwrap();
+    client
+        .delete_stale_document_chunks("document-1", &[], None)
+        .await
+        .unwrap();
+    server.join().unwrap();
+    tracing::callsite::rebuild_interest_cache();
+
+    for (status, body, refusal, failure_type) in [
         (
             "502 Bad Gateway",
             "<html>fixture-private-content</html>",
+            None,
             None,
         ),
         (
             "429 Too Many Requests",
             "fixture-private-content",
             Some(WriteRefusal::TooManyRequests),
+            None,
         ),
         (
             "403 Forbidden",
             r#"{"error":{"type":"cluster_block_exception","reason":"fixture-private-content"}}"#,
             Some(WriteRefusal::ClusterBlock),
+            Some("cluster_block_exception"),
+        ),
+        (
+            "409 Conflict",
+            r#"{"error":{"type":"version_conflict_engine_exception","reason":"fixture-private-content"}}"#,
+            None,
+            Some("version_conflict_engine_exception"),
         ),
         (
             "200 OK",
-            r#"{"deleted":0,"failures":[{"status":429,"cause":{"reason":"fixture-private-content"}}]}"#,
+            r#"{"deleted":0,"failures":[{"status":429,"cause":{"type":"es_rejected_execution_exception","reason":"fixture-private-content"}}]}"#,
             Some(WriteRefusal::TooManyRequests),
+            Some("es_rejected_execution_exception"),
+        ),
+        (
+            "200 OK",
+            r#"{"deleted":0,"failures":[{"status":409,"cause":{"type":"version_conflict_engine_exception","reason":"fixture-private-content"}},{"status":429,"cause":{"type":"es_rejected_execution_exception","reason":"fixture-private-content"}}]}"#,
+            Some(WriteRefusal::TooManyRequests),
+            Some("version_conflict_engine_exception"),
         ),
         (
             "200 OK",
             r#"{"deleted":0,"timed_out":true,"description":"fixture-private-content"}"#,
             None,
+            None,
         ),
-        ("200 OK", r#"{"deleted":"fixture-private-content"}"#, None),
-        ("200 OK", "fixture-private-content", None),
+        (
+            "200 OK",
+            r#"{"deleted":"fixture-private-content"}"#,
+            None,
+            None,
+        ),
+        ("200 OK", "fixture-private-content", None, None),
     ] {
+        exporter.reset();
         let (url, server) = serve_once(status, body);
         let client = crate::OpensearchClient::new(url, "".into(), "".into()).unwrap();
         let error = client
@@ -624,6 +667,18 @@ async fn stale_cleanup_failures_are_body_free_and_keep_refusal_classification() 
             ));
             assert!(error.to_string().contains("502"), "{error}");
         }
+        let spans = exporter.get_finished_spans().unwrap();
+        let cleanup = spans
+            .iter()
+            .find(|span| span.name == "delete_document_chunks_except")
+            .unwrap();
+        let recorded = cleanup
+            .attributes
+            .iter()
+            .find(|attribute| attribute.key.as_str() == "failure_type")
+            .map(|attribute| attribute.value.to_string());
+        assert_eq!(recorded.as_deref(), failure_type, "{status}");
+        assert!(!format!("{spans:?}").contains("fixture-private-content"));
     }
 }
 

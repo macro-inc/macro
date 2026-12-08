@@ -34,7 +34,10 @@ later reindex. Full-document and owner deletion still force a refresh.
 
 Each `delete_document_chunks_except` attempt is a child of the public cleanup
 span. It records `document_id`, `kept`, `routing=document_id`, `refresh=false`,
-`elapsed_ms`, HTTP `status`, and `outcome` (`success` or `failure`). Available
+`elapsed_ms`, HTTP `status`, and `outcome` (`success` or `failure`). When supplied,
+`failure_type` records the OpenSearch exception name from `error.type` for a
+non-2xx response or the first `failures[].cause.type` for a partial failure.
+Reason text, IDs inside errors, and payloads are excluded. Available
 response counters are `took` (milliseconds), `total`, `deleted`, `batches`,
 `version_conflicts`, `timed_out`, `retries.search`, `retries.bulk`, and
 `throttled_millis`. Missing counters stay absent. Response bodies and failure
