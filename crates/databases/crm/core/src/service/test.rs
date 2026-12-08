@@ -1593,9 +1593,9 @@ async fn company_search_matches_a_website_address_by_its_host() {
 
 #[derive(Debug)]
 struct LogoImages {
+    exists: bool,
     owner: &'static str,
     content_type: &'static str,
-    uploaded: bool,
     valid_bytes: bool,
     revoke_on_copy: Option<Arc<std::sync::atomic::AtomicBool>>,
 }
@@ -1606,10 +1606,12 @@ impl crate::company_logo::CompanyLogoImages for LogoImages {
         &self,
         _: uuid::Uuid,
     ) -> Result<Option<crate::company_logo::CompanyLogoFile>, CrmError> {
+        if !self.exists {
+            return Ok(None);
+        }
         Ok(Some(crate::company_logo::CompanyLogoFile {
             owner_id: self.owner.to_owned(),
             content_type: self.content_type.to_owned(),
-            uploaded: self.uploaded,
         }))
     }
 
@@ -1635,7 +1637,7 @@ impl crate::company_logo::CompanyLogoImages for LogoImages {
 }
 
 #[tokio::test]
-async fn company_logo_requires_owned_completed_raster_image_and_can_reset() {
+async fn company_logo_requires_owned_valid_raster_image_and_can_reset() {
     use crate::company_logo::CompanyLogoUpdate;
     let access = CrmCompanyReceipt::<ViewAccessLevel>::new(
         EntityAccessReceipt::try_new_authenticated_user(
@@ -1655,17 +1657,17 @@ async fn company_logo_requires_owned_completed_raster_image_and_can_reset() {
         TeamRole::Member,
     );
     let repo = StubRepo::default();
-    for (owner, content_type, uploaded, valid_bytes) in [
-        ("macro|other@example.com", "image/png", true, true),
-        ("macro|user@example.com", "image/svg+xml", true, true),
-        ("macro|user@example.com", "image/png", false, true),
-        ("macro|user@example.com", "image/png", true, false),
+    for (exists, owner, content_type, valid_bytes) in [
+        (false, "macro|user@example.com", "image/png", true),
+        (true, "macro|other@example.com", "image/png", true),
+        (true, "macro|user@example.com", "image/svg+xml", true),
+        (true, "macro|user@example.com", "image/png", false),
     ] {
         let svc = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver)
             .with_company_logo_images(Arc::new(LogoImages {
+                exists,
                 owner,
                 content_type,
-                uploaded,
                 valid_bytes,
                 revoke_on_copy: None,
             }));
@@ -1678,9 +1680,9 @@ async fn company_logo_requires_owned_completed_raster_image_and_can_reset() {
     assert!(repo.logo_writes.lock().unwrap().is_empty());
     let svc = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver)
         .with_company_logo_images(Arc::new(LogoImages {
+            exists: true,
             owner: "macro|user@example.com",
             content_type: "image/png",
-            uploaded: true,
             valid_bytes: true,
             revoke_on_copy: None,
         }));
@@ -1737,9 +1739,9 @@ async fn company_logo_rechecks_access_after_public_image_import() {
     let repo = StubRepo::default();
     let svc = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver)
         .with_company_logo_images(Arc::new(LogoImages {
+            exists: true,
             owner: "macro|user@example.com",
             content_type: "image/png",
-            uploaded: true,
             valid_bytes: true,
             revoke_on_copy: Some(repo.logo_access_denied.clone()),
         }));

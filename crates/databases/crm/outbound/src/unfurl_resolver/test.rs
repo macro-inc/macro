@@ -333,4 +333,73 @@ async fn uploaded_company_logo_validation_checks_stored_raster_bytes() {
             .collect();
         assert!(writes.is_empty());
     }
+
+    // Missing S3 bytes (e.g. a reserved file never uploaded) are rejected as unavailable.
+    let missing_storage = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(file_path.as_str()))
+        .respond_with(ResponseTemplate::new(404))
+        .expect(1)
+        .mount(&missing_storage)
+        .await;
+    let missing_images = StaticCompanyLogoImages::new(
+        StaticFileServiceClient::new("test-key".into(), missing_storage.uri()),
+        "http://127.0.0.1:9",
+    )
+    .unwrap();
+    assert!(matches!(
+        missing_images
+            .copy_uploaded_image("macro|user@example.com", file_id, "image/png")
+            .await,
+        Err(crm_core::model::CrmError::InvalidRequest(_))
+    ));
+}
+
+#[tokio::test]
+async fn logo_file_lookup_retries_transient_404_and_accepts_unconfirmed_metadata() {
+    use crate::company_logo_images::StaticCompanyLogoImages;
+    use crm_core::company_logo::CompanyLogoImages;
+    use static_file_service_client::StaticFileServiceClient;
+    use wiremock::{
+        Mock, MockServer, ResponseTemplate,
+        matchers::{method, path},
+    };
+
+    let file_id = uuid::Uuid::from_u128(0xaa);
+    let metadata_path = format!("/internal/file/metadata/{file_id}");
+    let storage = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(metadata_path.as_str()))
+        .respond_with(ResponseTemplate::new(404))
+        .up_to_n_times(1)
+        .expect(1)
+        .mount(&storage)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(metadata_path.as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "file_id": file_id.to_string(),
+            "file_name": "logo.png",
+            "content_type": "image/png",
+            "is_uploaded": false,
+            "owner_id": "macro|user@example.com",
+            "last_accessed": "2026-12-08T00:00:00Z",
+            "s3_key": format!("file/{file_id}"),
+        })))
+        .expect(1)
+        .mount(&storage)
+        .await;
+
+    let images = StaticCompanyLogoImages::new(
+        StaticFileServiceClient::new("test-key".into(), storage.uri()),
+        "http://127.0.0.1:9",
+    )
+    .unwrap();
+    let file = images
+        .file(file_id)
+        .await
+        .unwrap()
+        .expect("retried metadata");
+    assert_eq!(file.owner_id, "macro|user@example.com");
+    assert_eq!(file.content_type, "image/png");
 }

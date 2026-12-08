@@ -56,7 +56,6 @@ impl crm_core::company_logo::CompanyLogoImages for LogoImages {
         Ok(Some(crm_core::company_logo::CompanyLogoFile {
             owner_id: MEMBER.into(),
             content_type: "image/png".into(),
-            uploaded: true,
         }))
     }
     async fn copy_uploaded_image(&self, _: &str, id: Uuid, _: &str) -> Result<Uuid, CrmError> {

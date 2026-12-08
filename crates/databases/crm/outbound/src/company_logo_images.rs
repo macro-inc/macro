@@ -10,6 +10,12 @@ use uuid::Uuid;
 
 const MAX_LOGO_BYTES: usize = 2 * 1024 * 1024;
 const LOGO_IMAGE_HOST: &str = "The logo image host";
+/// Short server-side retries for an eventually-consistent DynamoDB metadata miss
+/// right after a caller reserves and uploads a static image.
+const METADATA_RETRY_DELAYS: [std::time::Duration; 2] = [
+    std::time::Duration::from_millis(50),
+    std::time::Duration::from_millis(150),
+];
 
 async fn validate_logo_image_bytes(
     bytes: bytes::Bytes,
@@ -84,15 +90,23 @@ impl StaticCompanyLogoImages {
 impl CompanyLogoImages for StaticCompanyLogoImages {
     #[tracing::instrument(name = "crm.logo.metadata", skip_all, fields(file_id = %id), err)]
     async fn file(&self, id: Uuid) -> Result<Option<CompanyLogoFile>, CrmError> {
-        Ok(self
-            .files
-            .get_file_metadata(&id.to_string())
-            .await?
-            .map(|file| CompanyLogoFile {
-                owner_id: file.owner_id,
-                content_type: file.content_type,
-                uploaded: file.is_uploaded,
-            }))
+        let id_str = id.to_string();
+        for delay in METADATA_RETRY_DELAYS
+            .into_iter()
+            .map(Some)
+            .chain(std::iter::once(None))
+        {
+            if let Some(file) = self.files.get_file_metadata(&id_str).await? {
+                return Ok(Some(CompanyLogoFile {
+                    owner_id: file.owner_id,
+                    content_type: file.content_type,
+                }));
+            }
+            if let Some(delay) = delay {
+                tokio::time::sleep(delay).await;
+            }
+        }
+        Ok(None)
     }
 
     #[tracing::instrument(name = "crm.logo.copy_upload", skip_all, fields(file_id = %id), err)]

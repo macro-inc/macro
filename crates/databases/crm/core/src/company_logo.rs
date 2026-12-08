@@ -26,8 +26,6 @@ pub struct CompanyLogoFile {
     pub owner_id: String,
     /// The stored media type.
     pub content_type: String,
-    /// Whether storage has received the file's bytes.
-    pub uploaded: bool,
 }
 
 /// Static image capabilities. Public URL reads must use the existing safe unfurl
@@ -91,7 +89,7 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> CrmServiceImpl<CR, R> 
                     .file(id)
                     .await?
                     .ok_or_else(|| CrmError::InvalidRequest("logo image is unavailable".into()))?;
-                if file.owner_id != actor.as_ref() || !file.uploaded {
+                if file.owner_id != actor.as_ref() {
                     return Err(CrmError::InvalidRequest("logo image is unavailable".into()));
                 }
                 if !company_logo_content_type(&file.content_type) {
@@ -99,8 +97,9 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> CrmServiceImpl<CR, R> 
                         "use a PNG, JPEG, GIF or WebP logo".into(),
                     ));
                 }
-                // Copy validated bytes to a fresh server-created id so the caller's still-valid
-                // presigned upload URL cannot overwrite what the company references.
+                // Validate the stored object directly (rather than waiting for asynchronous
+                // metadata upload confirmation) and copy verified bytes to a fresh server-created
+                // id so the caller's presigned upload URL cannot overwrite what the company references.
                 Some(
                     logo_images
                         .copy_uploaded_image(actor.as_ref(), id, &file.content_type)

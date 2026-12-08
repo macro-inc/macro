@@ -67,7 +67,7 @@ test('company logo changes use uploads, server URL imports and automatic reset w
       const request = input instanceof Request ? input : new Request(input);
       const path = new URL(request.url).pathname;
       if (path.startsWith('/api/file/metadata/'))
-        return Response.json({ is_uploaded: true });
+        throw new Error('setLogo must not poll static-file metadata');
       if (denied)
         return Response.json({ message: 'Forbidden' }, { status: 403 });
       if (request.method === 'PUT') {
@@ -123,53 +123,69 @@ test('company logo changes use uploads, server URL imports and automatic reset w
   await expect(macro.crm.companyById('company-2').logoUrl()).rejects.toThrow();
 });
 
-test('setLogo keeps polling when static-file metadata returns 404 before upload visibility', async () => {
-  let metadataCalls = 0;
+test('images.upload followed by Company.setLogo sends the logo write directly without timers or metadata polling', async () => {
+  const calls: string[] = [];
   const writes: unknown[] = [];
-  globalThis.fetch = Object.assign(
-    async (input: RequestInfo | URL) => {
-      const request = input instanceof Request ? input : new Request(input);
-      const path = new URL(request.url).pathname;
-      if (path.startsWith('/api/file/metadata/')) {
-        metadataCalls += 1;
-        if (metadataCalls === 1)
-          return new Response('could not find metadata by id', { status: 404 });
-        if (metadataCalls === 2) return Response.json({ is_uploaded: false });
-        return Response.json({ is_uploaded: true });
-      }
-      if (request.method === 'PUT') {
-        writes.push(await request.json());
-        return new Response(null, { status: 204 });
-      }
-      return Response.json({ message: 'unexpected' }, { status: 500 });
+  const originalSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = Object.assign(
+    (): never => {
+      throw new Error('setTimeout is unavailable in ExecuteCode');
     },
-    { preconnect: originalFetch.preconnect },
+    { __promisify__: originalSetTimeout.__promisify__ },
   );
-  const macro = new Macro({
-    token: 'token',
-    hosts: {
-      storage: 'https://storage.test',
-      'static-files': 'https://static.test',
-    },
-  });
-  await macro.crm
-    .companyById('company-1')
-    .setLogo(macro.images.byId('eventual-logo'));
-  expect(metadataCalls).toBe(3);
-  expect(writes).toEqual([{ source: 'file', fileId: 'eventual-logo' }]);
-
-  let errorCalls = 0;
-  globalThis.fetch = Object.assign(
-    async () => {
-      errorCalls += 1;
-      return new Response('internal server error', { status: 500 });
-    },
-    { preconnect: originalFetch.preconnect },
-  );
-  await expect(
-    macro.crm
-      .companyById('company-1')
-      .setLogo(macro.images.byId('broken-logo')),
-  ).rejects.toThrow();
-  expect(errorCalls).toBe(1);
+  try {
+    globalThis.fetch = Object.assign(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request =
+          input instanceof Request ? input : new Request(input, init);
+        const path = new URL(request.url).pathname;
+        calls.push(`${request.method} ${path}`);
+        if (request.method === 'PUT' && path === '/api/file') {
+          return Response.json({
+            id: 'uploaded-logo-1',
+            upload_url: 'https://static.test/upload/uploaded-logo-1',
+            file_location: 'https://static.test/file/uploaded-logo-1',
+          });
+        }
+        if (request.method === 'PUT' && path === '/upload/uploaded-logo-1') {
+          return new Response(null, { status: 200 });
+        }
+        if (
+          request.method === 'PUT' &&
+          path === '/crm/companies/company-1/logo'
+        ) {
+          writes.push(await request.json());
+          return new Response(null, { status: 204 });
+        }
+        return Response.json(
+          { message: `unexpected ${path}` },
+          { status: 500 },
+        );
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+    const macro = new Macro({
+      token: 'token',
+      hosts: {
+        storage: 'https://storage.test',
+        'static-files': 'https://static.test',
+      },
+    });
+    const image = await macro.images.upload(
+      new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+      {
+        fileName: 'logo.png',
+        contentType: 'image/png',
+      },
+    );
+    await macro.crm.companyById('company-1').setLogo(image);
+    expect(calls).toEqual([
+      'PUT /api/file',
+      'PUT /upload/uploaded-logo-1',
+      'PUT /crm/companies/company-1/logo',
+    ]);
+    expect(writes).toEqual([{ source: 'file', fileId: 'uploaded-logo-1' }]);
+  } finally {
+    globalThis.setTimeout = originalSetTimeout;
+  }
 });
