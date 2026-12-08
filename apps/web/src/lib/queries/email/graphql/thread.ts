@@ -415,20 +415,19 @@ export function createGraphqlEmailThreadQuery<TData = GraphqlEmailThreadPages>(
       const canonical = result.data?.user.emailThread?.id;
       const queried = result.operation.variables.threadId;
       const target = untrack(queryTarget);
-      if (pageIndex !== 0 || queried !== target.queried) return;
-      if (result.error || !canonical) {
-        const revoked = result.error
-          ? mapGraphqlThreadError(result.error).errors.some((entry) =>
-              STRUCTURAL_THREAD_ERROR_CODES.has(entry.code)
-            )
-          : result.data?.user.emailThread === null;
-        if (revoked) {
-          setReturnedIdentity((previous) =>
-            previous?.generation === target.generation ? undefined : previous
-          );
-        }
+      if (queried !== target.queried) return;
+      const revoked = result.error
+        ? mapGraphqlThreadError(result.error).errors.some((entry) =>
+            STRUCTURAL_THREAD_ERROR_CODES.has(entry.code)
+          )
+        : result.data?.user.emailThread === null;
+      if (revoked) {
+        setReturnedIdentity((previous) =>
+          previous?.generation === target.generation ? undefined : previous
+        );
         return;
       }
+      if (pageIndex !== 0 || result.error || !canonical) return;
       setReturnedIdentity((previous) =>
         previous?.generation === target.generation &&
         previous.canonical === canonical

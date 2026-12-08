@@ -1147,85 +1147,100 @@ it("does not retain another thread's pages when returning to an earlier route af
   }
 });
 
-it('retires retained pages after a structural access error before a late same-thread identity answer', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  initializeClientMock.mockReset();
-  executeQueryMock.mockReset();
-  cacheEnabledMock.mockReturnValue(true);
-  let answer = (_result: unknown) => {};
-  hostMock.mockReturnValue({
-    readRecordsByKeys: () =>
-      new Promise((resolve) => {
-        answer = resolve;
-      }),
-    onCacheChanged: () => () => {},
-  });
-  const executions: Array<{
-    emit(data?: EmailThreadPageQuery, error?: CombinedError): void;
-  }> = [];
-  executeQueryMock.mockImplementation(
-    (
-      request: GraphQLRequest<
-        EmailThreadPageQuery,
-        EmailThreadPageQueryVariables
-      >,
-      context: Partial<OperationContext>
-    ) => {
-      const stream = makeSubject<OperationResult<EmailThreadPageQuery>>();
-      const operation = makeOperation('query', request, {
-        url: '/graphql',
-        requestPolicy: 'cache-first',
-        ...context,
+it.each(['initial', 'continuation'] as const)(
+  'retires retained pages after a structural access error on the %s page before a late same-thread identity answer',
+  async (pageKind) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    initializeClientMock.mockReset();
+    executeQueryMock.mockReset();
+    cacheEnabledMock.mockReturnValue(true);
+    let answer = (_result: unknown) => {};
+    hostMock.mockReturnValue({
+      readRecordsByKeys: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      onCacheChanged: () => () => {},
+    });
+    const executions: Array<{
+      emit(data?: EmailThreadPageQuery, error?: CombinedError): void;
+    }> = [];
+    executeQueryMock.mockImplementation(
+      (
+        request: GraphQLRequest<
+          EmailThreadPageQuery,
+          EmailThreadPageQueryVariables
+        >,
+        context: Partial<OperationContext>
+      ) => {
+        const stream = makeSubject<OperationResult<EmailThreadPageQuery>>();
+        const operation = makeOperation('query', request, {
+          url: '/graphql',
+          requestPolicy: 'cache-first',
+          ...context,
+        });
+        executions.push({
+          emit: (data, error) =>
+            stream.next({
+              operation,
+              stale: false,
+              hasNext: false,
+              data,
+              error,
+            }),
+        });
+        return stream.source;
+      }
+    );
+    const root = createRoot((dispose) => ({
+      dispose,
+      ...createGraphqlEmailThreadQuery(
+        () => 'thread-1',
+        () => ({ enabled: true })
+      ),
+    }));
+    try {
+      await vi.advanceTimersByTimeAsync(1000);
+      executions[0].emit({
+        user: {
+          ...cachedPage.user,
+          emailThread: {
+            ...cachedPage.user.emailThread!,
+            messages: threadMessages(0, 20),
+          },
+        },
       });
-      executions.push({
-        emit: (data, error) =>
-          stream.next({
-            operation,
-            stale: false,
-            hasNext: false,
-            data,
-            error,
-          }),
-      });
-      return stream.source;
-    }
-  );
-  const root = createRoot((dispose) => ({
-    dispose,
-    ...createGraphqlEmailThreadQuery(
-      () => 'thread-1',
-      () => ({ enabled: true })
-    ),
-  }));
-  try {
-    await vi.advanceTimersByTimeAsync(1000);
-    executions[0].emit(cachedPage);
-    expect(root.query.data?.pages[0].db_id).toBe('thread-1');
+      expect(root.query.data?.pages[0].db_id).toBe('thread-1');
 
-    // Revocation before the delayed identity lookup resolves must retire
-    // retention so the replacement read never resurrects the revoked thread.
-    executions[0].emit(
-      undefined,
-      new CombinedError({
+      // Revocation before the delayed identity lookup resolves must retire
+      // retention so the replacement read never resurrects the revoked thread.
+      const forbidden = new CombinedError({
         graphQLErrors: [
           { message: 'Access denied', extensions: { code: 'FORBIDDEN' } },
         ],
-      })
-    );
-    expect(root.query.isError).toBe(true);
-    expect(mapGraphqlThreadError(root.query.error!).errors[0].code).toBe(
-      'FORBIDDEN'
-    );
+      });
+      if (pageKind === 'initial') {
+        executions[0].emit(undefined, forbidden);
+      } else {
+        const nextPage = root.query.fetchNextPage();
+        executions[1].emit(undefined, forbidden);
+        await nextPage;
+      }
+      expect(root.query.isError).toBe(true);
+      expect(mapGraphqlThreadError(root.query.error!).errors[0].code).toBe(
+        'FORBIDDEN'
+      );
 
-    answer({ revision: '1', records: [] });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(executions).toHaveLength(2);
-    expect(root.query.data).toBeUndefined();
-  } finally {
-    root.dispose();
-    vi.useRealTimers();
+      answer({ revision: '1', records: [] });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(executions).toHaveLength(pageKind === 'initial' ? 2 : 3);
+      expect(root.query.data).toBeUndefined();
+    } finally {
+      root.dispose();
+      vi.useRealTimers();
+    }
   }
-});
+);
 
 it('reads the thread from the server when the cache does not answer its identity in time', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
