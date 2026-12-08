@@ -436,11 +436,11 @@ fn explicit_rust_log_still_wins_over_the_floor() {
 }
 
 #[test]
-fn dependency_suppression_overrides_enabled_logs_without_hiding_service_logs() {
+fn dependency_and_model_output_suppression_keep_service_logs() {
     let output = SharedWriter::default();
     let subscriber = Registry::default()
         .with(tracing_subscriber::filter::filter_fn(|metadata| {
-            dependency_logs_allowed(&["russh", "rmcp"], metadata.target())
+            logs_allowed(&["russh", "rmcp"], metadata)
         }))
         .with(
             tracing_subscriber::fmt::layer()
@@ -453,11 +453,33 @@ fn dependency_suppression_overrides_enabled_logs_without_hiding_service_logs() {
         tracing::info!(target: "rmcp::service", "script containing test-only-token");
         tracing::info!(target: "preview_gateway", "gateway ready");
         tracing::info!(target: "russh_unrelated", "unrelated target");
+        // The shapes of rig 0.41's parse-failure errors, which attach the model's answer.
+        let chunk = "test-only-answer";
+        tracing::error!(target: "rig_core::providers::gemini::completion", error = "parse", body = "test-only-answer", "Failed to deserialize Gemini completion response");
+        tracing::error!(target: "rig_core::providers::gemini::streaming", error = "parse", message = chunk, "Failed to parse SSE message");
+        tracing::error!(target: "rig_core::providers::openai::completion::streaming", error = "parse", message = chunk, "Failed to parse SSE message");
+        // rig's other events and spans stay.
+        tracing::error!(target: "rig_core::providers::gemini::streaming", error = "reset", "SSE error");
+        tracing::warn!(target: "rig_core::providers::openai::completion", message = "rate limited", "provider returned an error response");
+        tracing::info_span!(target: "rig_core::providers::gemini::completion", "chat").in_scope(
+            || {
+                tracing::info!(target: "service", "inside the chat span");
+            },
+        );
+        tracing::error!(target: "service", body = "service body", "service error");
     });
     let text = output.contents();
     assert!(!text.contains("test-only-token"));
+    assert!(!text.contains("test-only-answer"), "{text}");
     assert!(text.contains("gateway ready"));
     assert!(text.contains("unrelated target"));
+    assert!(text.contains("SSE error"), "{text}");
+    assert!(text.contains("rate limited"), "{text}");
+    assert!(
+        text.contains("chat: service: inside the chat span"),
+        "{text}"
+    );
+    assert!(text.contains("service body"), "{text}");
     let entrypoint = MacroEntrypoint::default()
         .suppress_dependency_logs(&["russh"])
         .local()

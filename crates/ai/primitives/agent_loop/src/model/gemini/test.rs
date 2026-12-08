@@ -468,7 +468,7 @@ async fn gemini_4_blocks_the_sdk_request_dump_when_trace_is_enabled() {
 }
 
 /// Answers every request with a successful response carrying `body`.
-#[derive(Clone)]
+#[derive(Clone, Debug, Default)]
 struct ReplyTransport(&'static [u8]);
 
 impl HttpClientExt for ReplyTransport {
@@ -523,58 +523,122 @@ impl std::io::Write for LogBuffer {
     }
 }
 
-/// A 200 that fails to parse is logged by where and how parsing failed, never by
-/// the body or serde's message, both of which quote the model's answer.
-#[tokio::test]
-async fn an_unparseable_gemini_answer_is_logged_without_its_content() {
+/// What `run` logs at INFO and above, with or without the entrypoint's model-output filter.
+async fn logs_of<T>(filtered: bool, run: impl Future<Output = T>) -> (T, String) {
     use tracing::instrument::WithSubscriber;
+    use tracing_subscriber::{Layer, filter::LevelFilter, layer::SubscriberExt};
 
-    // serde's message for this body is `invalid type: string "private model
-    // answer", expected a sequence`.
-    let client = gemini::Client::builder()
+    let logs = LogBuffer::default();
+    let writer = logs.clone();
+    let subscriber = tracing_subscriber::registry()
+        .with(tracing_subscriber::filter::filter_fn(move |metadata| {
+            !filtered || !macro_entrypoint::carries_model_output(metadata)
+        }))
+        .with(
+            tracing_subscriber::fmt::layer()
+                .with_writer(move || writer.clone())
+                .with_ansi(false)
+                .with_filter(LevelFilter::INFO),
+        );
+    let output = run.with_subscriber(subscriber).await;
+    let logs = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
+    (output, logs)
+}
+
+/// Drains a stream and says whether any item failed.
+async fn stream_failed<R>(
+    stream: Result<
+        rig_core::streaming::StreamingCompletionResponse<R>,
+        rig_core::completion::CompletionError,
+    >,
+) -> bool
+where
+    R: Clone + Unpin + rig_core::completion::GetTokenUsage,
+{
+    let Ok(mut stream) = stream else { return true };
+    let mut failed = false;
+    while let Some(item) = stream.next().await {
+        failed |= item.is_err();
+    }
+    failed
+}
+
+/// rig logs a 200 it can't parse with the body or raw stream chunk, which is the
+/// model's answer. The entrypoint's filter drops those events from every sink.
+#[tokio::test]
+async fn an_unparseable_model_answer_never_reaches_the_logs() {
+    // serde's message for these bodies quotes "private model answer" too.
+    let gemini_client = gemini::Client::builder()
         .api_key("fixture-key")
         .http_client(ReplyTransport(br#"{"candidates":"private model answer"}"#))
         .build()
         .unwrap();
-    let model = GeminiModel::new(
+    let gemini = GeminiModel::new(
         Model::try_from("google/gemini-4-hydrogen").unwrap(),
-        Arc::new(client),
+        Arc::new(gemini_client),
     );
-    for streaming in [false, true] {
-        let logs = LogBuffer::default();
-        let writer = logs.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .with_writer(move || writer.clone())
-            .with_ansi(false)
-            .finish();
-        let failed = async {
-            let request = model.completion().completion_request("prompt");
-            if streaming {
-                match request.stream().await {
-                    Ok(mut stream) => {
-                        let mut failed = false;
-                        while let Some(item) = stream.next().await {
-                            failed |= item.is_err();
-                        }
-                        failed
-                    }
-                    Err(_) => true,
-                }
-            } else {
-                request.send().await.is_err()
-            }
+    let compatible_client = rig_core::providers::openai::CompletionsClient::builder()
+        .api_key("fixture-key")
+        .http_client(ReplyTransport(br#"{"choices":"private model answer"}"#))
+        .build()
+        .unwrap();
+    let compatible = crate::model::openai::OpenAiChatCompletionsModel::new(
+        Model::try_from("cerebras/gpt-oss-120b").unwrap(),
+        Arc::new(compatible_client),
+    );
+    for filtered in [false, true] {
+        let cases = [
+            (
+                "gemini",
+                logs_of(filtered, async {
+                    gemini
+                        .completion()
+                        .completion_request("prompt")
+                        .send()
+                        .await
+                        .is_err()
+                })
+                .await,
+            ),
+            (
+                "gemini streaming",
+                logs_of(filtered, async {
+                    stream_failed(
+                        gemini
+                            .completion()
+                            .completion_request("prompt")
+                            .stream()
+                            .await,
+                    )
+                    .await
+                })
+                .await,
+            ),
+            (
+                "openai-compatible streaming",
+                logs_of(filtered, async {
+                    // rig skips a chunk it can't parse, so this stream doesn't fail.
+                    stream_failed(
+                        compatible
+                            .completion()
+                            .completion_request("prompt")
+                            .stream()
+                            .await,
+                    )
+                    .await;
+                    true
+                })
+                .await,
+            ),
+        ];
+        for (case, (failed, logs)) in cases {
+            assert!(failed, "{case}: the answer must not parse");
+            // Unfiltered, rig really does log the answer, so the filter is what keeps it out.
+            assert_eq!(
+                logs.contains("private"),
+                !filtered,
+                "{case} (filtered: {filtered}): {logs}"
+            );
         }
-        .with_subscriber(subscriber)
-        .await;
-        assert!(failed, "the answer must not parse (streaming: {streaming})");
-        let logs = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
-        assert!(
-            logs.contains("Failed to deserialize Gemini") && logs.contains("error_kind=Data"),
-            "the failure is still logged (streaming: {streaming}): {logs}"
-        );
-        assert!(
-            !logs.contains("private"),
-            "the log quotes the answer (streaming: {streaming}): {logs}"
-        );
     }
 }

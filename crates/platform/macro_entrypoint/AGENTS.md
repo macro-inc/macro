@@ -33,3 +33,5 @@ service.
   `OTEL_RESOURCE_ATTRIBUTES`: ECS sets `service.version` there from the image
   digest, which Datadog reads as the `version` tag marking deploys. Never switch
   to `builder_empty`.
+- Every sink drops rig's Gemini/OpenAI parse-failure errors, which attach the
+  model's answer (`carries_model_output`); `agent_loop` tests it against real rig.

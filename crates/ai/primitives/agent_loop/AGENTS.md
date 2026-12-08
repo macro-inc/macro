@@ -9,7 +9,8 @@ Add or change models with the `upgrade-model` skill; pricing is in `ai_usage`.
 - A `Session` lives one turn and reloads catalog tools the history loaded via
   `ai_toolset::tool_search::tools_loaded_by`; change those response types there.
 - `rig-core`/`rig-agent` are pinned exact versions; bump both together and
-  check the `test-utils` feature.
+  check the `test-utils` feature. A bump must keep
+  `an_unparseable_model_answer_never_reaches_the_logs` passing.
 - OpenAI Responses requests carry the system prompt as the first `system` input
   item, never `instructions`, which some models bill uncached every call.
 - `AgentLoop::with_provider_api_key` rekeys only the loop's own model calls;
