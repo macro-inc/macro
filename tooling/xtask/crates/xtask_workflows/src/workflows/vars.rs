@@ -50,15 +50,13 @@ pub const MACRO_BUILD_ALERT_WEBHOOK_URL: Var = Var("MACRO_BUILD_ALERT_WEBHOOK_UR
 pub const CONNECTORS_E2E_ALERT_WEBHOOK_URL: Var = Var("CONNECTORS_E2E_ALERT_WEBHOOK_URL");
 
 /// What the connectors suite's test accounts hold, repo *variables*
-/// (`crates/testing/connectors_e2e/AGENTS.md`): an app the unflagged account
-/// connected through Pipedream, whether the unflagged account linked GitHub,
-/// an MCP server that needs no sign-in, and a Notion page to import.
-pub const CONNECTORS_E2E_PIPEDREAM_APP: Var = Var("CONNECTORS_E2E_PIPEDREAM_APP");
-/// See [`CONNECTORS_E2E_PIPEDREAM_APP`].
+/// (`crates/testing/connectors_e2e/AGENTS.md`): whether the unflagged account
+/// linked GitHub, an MCP server that needs no sign-in, and a Notion page to
+/// import.
 pub const CONNECTORS_E2E_GITHUB_LINKED: Var = Var("CONNECTORS_E2E_GITHUB_LINKED");
-/// See [`CONNECTORS_E2E_PIPEDREAM_APP`].
+/// See [`CONNECTORS_E2E_GITHUB_LINKED`].
 pub const CONNECTORS_E2E_MCP_SERVER_URL: Var = Var("CONNECTORS_E2E_MCP_SERVER_URL");
-/// See [`CONNECTORS_E2E_PIPEDREAM_APP`].
+/// See [`CONNECTORS_E2E_GITHUB_LINKED`].
 pub const CONNECTORS_E2E_NOTION_PAGE: Var = Var("CONNECTORS_E2E_NOTION_PAGE");
 
 /// Workload identity provider that lets CI authenticate to Google Play, a

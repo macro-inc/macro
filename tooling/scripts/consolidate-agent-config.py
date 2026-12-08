@@ -35,8 +35,6 @@ def main():
     suffix = "" if args.config == "prd" else "-dev"
     merged["MCP_PUBLIC_URL"] = f"https://mcp-server{suffix}.macro.com"
     merged["MCP_CLIENT_PUBLIC_URL"] = f"https://document-cognition{suffix}.macro.com"
-    if sources["document-cognition"].get("PIPEDREAM_WEBHOOK_URI"):
-        merged["PIPEDREAM_WEBHOOK_URI"] = sources["document-cognition"]["PIPEDREAM_WEBHOOK_URI"]
     # Cognition resolves this setting through Secrets Manager in deployed
     # environments. An old, unused harness PEM under the same name must not
     # override that reference; AI tools use the separate *_SECRET_NAME setting.

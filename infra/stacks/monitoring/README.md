@@ -265,10 +265,10 @@ renotify hourly, and recover when their rolling count falls below the threshold:
 | Signal | Threshold | First check |
 | --- | --- | --- |
 | Linked GitHub token lookup errors | 3 in 15 minutes | Internal auth response and the caller's resolved authentication-service key; user OAuth can succeed while this lookup fails. |
-| Native MCP token exchange/provider rejection or Pipedream connection failure | 3 in 1 hour | Provider error, redirect URL, scopes, app configuration and organization permissions. Explicit `access_denied`, `user_cancelled` and `user_canceled` codes are excluded. |
+| Native MCP token exchange/provider rejection | 3 in 1 hour | Provider error, redirect URL, scopes, app configuration and organization permissions. Explicit `access_denied`, `user_cancelled` and `user_canceled` codes are excluded. |
 | OAuth client rejection codes in `error` or `reason` | 1 in 15 minutes | Client ID/secret, app status and allowed grant types for `invalid_client`, `unauthorized_client` or `incorrect_client_credentials`. |
 
-The first two read existing logs from the `connectors` crate's native and Pipedream stacks;
+The first two read existing logs from the `connectors` crate's native stack;
 the third is provider-independent. Log samples are not included in notifications;
 follow the filtered log links for investigation. The linked-token log was
 verified in production during the internal-key failure. Ordinary unlinked or

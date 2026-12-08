@@ -54,7 +54,7 @@ email-e2e-known-bugs *args:
 # The connectors suite (crates/testing/connectors_e2e/AGENTS.md): Macro's connectors on
 # dev, as two test accounts. Skips without CONNECTORS_E2E_FLAGGED_API_KEY and
 # CONNECTORS_E2E_UNFLAGGED_API_KEY. Arguments go to nextest, e.g.
-# `just connectors-e2e pipedream` or `just connectors-e2e --run-ignored only`.
+# `just connectors-e2e --run-ignored only`.
 connectors-e2e *args:
     cargo nextest run -P connectors-e2e -p connectors_e2e {{ args }}
 

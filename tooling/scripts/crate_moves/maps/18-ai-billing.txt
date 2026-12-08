@@ -9,7 +9,6 @@ crates/jev crates/ai/jev
 crates/memory crates/ai/memory
 crates/mcp_select crates/ai/mcp_select
 crates/mcp_toolset crates/ai/mcp_toolset
-crates/pipedream_mcp crates/ai/pipedream_mcp
 crates/shown_text crates/ai/shown_text
 crates/universal_input crates/ai/universal_input
 crates/dictation crates/ai/dictation

@@ -102,9 +102,6 @@ fn emits_required_keys() {
         "REDIS_HOST",
         "MACRO_DB_URL",
         "INTERNAL_API_KEY",
-        "PIPEDREAM_CLIENT_ID",
-        "PIPEDREAM_CLIENT_SECRET",
-        "PIPEDREAM_PROJECT_ID",
         "AUTHENTICATION_SERVICE_SECRET_KEY",
         "OPENSEARCH_USERNAME",
         "OPENSEARCH_PASSWORD",
@@ -564,11 +561,7 @@ fn frontend_origin_tracks_how_the_app_is_served() {
             } else {
                 frontend::https_origin(&instance).unwrap()
             };
-            for key in [
-                "FRONTEND_ORIGIN",
-                "PIPEDREAM_ALLOWED_ORIGINS",
-                "OVERRIDE_APP_SERVICE_URL",
-            ] {
+            for key in ["FRONTEND_ORIGIN", "OVERRIDE_APP_SERVICE_URL"] {
                 assert_eq!(env[key], origin, "{key}");
             }
             assert_eq!(
