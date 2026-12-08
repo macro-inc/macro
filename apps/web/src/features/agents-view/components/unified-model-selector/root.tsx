@@ -52,7 +52,8 @@ export type UnifiedModelSelectorState = {
   showModelLabel?: boolean;
   /**
    * Open on the model and agent list instead of the card, for hosts that
-   * only choose (a saved default), with no effort or speed to set.
+   * only choose (a saved default), with no effort or speed to set. Such a
+   * list shows no Recent models, so it leads with the release channels.
    */
   openOnList?: boolean;
   recentModelIds?: readonly string[];

@@ -156,7 +156,9 @@ export function resolveConversationDefault(input: {
 function needsPlan(model: string, paidModels: readonly string[]): boolean {
   const channel = selectionChannel(model);
   if (!channel) return paidModels.includes(model);
-  return paidModels.some((paid) => channelOf({ id: paid })?.channel.id === channel);
+  return paidModels.some(
+    (paid) => channelOf({ id: paid })?.channel.id === channel
+  );
 }
 
 /**

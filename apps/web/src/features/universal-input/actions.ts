@@ -319,8 +319,7 @@ export function createInputActions(
       isChannelRef(selection) && !resolveSelection(selection, catalog.models());
     if (
       input.intent === 'ai' &&
-      (unresolved(picked) ||
-        (!catalog.available() && unresolved(fromDefault)))
+      (unresolved(picked) || (!catalog.available() && unresolved(fromDefault)))
     )
       return catalog.pending() ? 'Loading models' : 'Could not load models';
   };

@@ -272,9 +272,10 @@ describe('savedConversationDefault', () => {
       agentId: CODER,
       model: 'channel:sol',
     });
-    expect(savedConversationDefault(CODER, 'google/gemini-3.8-flash')).toEqual(
-      { agentId: CODER, model: 'channel:hydrogen' }
-    );
+    expect(savedConversationDefault(CODER, 'google/gemini-3.8-flash')).toEqual({
+      agentId: CODER,
+      model: 'channel:hydrogen',
+    });
     expect(savedConversationDefault(CODER, null)).toEqual({
       agentId: CODER,
       model: undefined,

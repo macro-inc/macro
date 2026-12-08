@@ -74,8 +74,10 @@ export function UnifiedModelSelector(props: {
     }
   };
   const state = mergeProps(() => props.state, {
+    // A saved default leads with the release channels: its picker lists no
+    // recent models above them.
     get recentModelIds() {
-      return recentModels().ids();
+      return props.state.openOnList ? [] : recentModels().ids();
     },
     get recentAgentIds() {
       return recentAgents().ids();
