@@ -221,7 +221,9 @@ fn ordered(
     read: &mut NameSearchRead<'_>,
     stage: NameStage,
 ) -> Result<bool, TursoStorageError> {
-    let (override_attribute, list_override_attribute) = if read.substitutes_dm() {
+    let (override_attribute, list_override_attribute) = if read.is_email_recipient() {
+        (names::RECIPIENT_RANK, names::LIST_RECIPIENT_RANK)
+    } else if read.substitutes_dm() {
         (names::COMMAND_RANK, names::LIST_COMMAND_RANK)
     } else {
         (names::USER_RANK, names::LIST_USER_RANK)
@@ -289,12 +291,15 @@ fn ordered_scan(
     };
     let epoch = read.epoch();
     for (attribute, prefix) in [
-        (scan.default_attribute, scan.prefix.to_vec()),
         (
             scan.override_attribute,
             [scan.prefix, epoch.as_bytes().as_slice()].concat(),
         ),
+        (scan.default_attribute, scan.prefix.to_vec()),
     ] {
+        if attribute == scan.default_attribute && read.skip_default_rank(stage, scan.group) {
+            continue;
+        }
         let mut p = Params::default();
         let attr = p.bind(text(attribute));
         let low = p.bind(Value::from_blob(prefix.clone()));

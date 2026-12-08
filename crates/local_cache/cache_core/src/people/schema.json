@@ -7,7 +7,7 @@
   "maxSqlInputBytes": 262144,
   "maxSqlRows": 500,
   "minPolicyVersion": 5,
-  "policyVersion": 8,
+  "policyVersion": 9,
   "referencePolicyVersion": 4,
   "schemas": {
     "ContactReconcile": {
@@ -417,6 +417,14 @@
               ],
               "description": "Optional command-row substitution."
             },
+            "emailFrecencyMs": {
+              "description": "Sent-mail correspondence effective timestamp (30-day half-life), used\nonly by `PeopleMode::EmailRecipient`. Omitted when absent so policy 5-8\nhosts receive compatible base facts.",
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
             "lastInteractionMs": {
               "description": "Legacy user/recipient interaction timestamp, not relationship updated_at.",
               "format": "int64",
@@ -716,6 +724,11 @@
             {
               "const": "recipient",
               "description": "Name tiers and recent-first ordering, with automated-address exclusions.",
+              "type": "string"
+            },
+            {
+              "const": "emailRecipient",
+              "description": "Email composer To/Cc/Bcc ranking: local-part matching without `@`,\npure sent-mail frecency among emailed strong matches, DM-only and\ndirectory-only bands below, and automated-address exclusions.",
               "type": "string"
             },
             {

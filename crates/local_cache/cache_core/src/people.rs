@@ -22,7 +22,19 @@ pub const MAX_PEOPLE_BATCH: usize = 500;
 /// Version 8 lets the list group decide before exact over word-prefix: among
 /// names starting with the query, the group, then exact before word-prefix,
 /// then recency. Without a list order it ranks as version 7 does.
-pub const PEOPLE_POLICY_VERSION: u32 = 8;
+/// Version 9 adds `PeopleMode::EmailRecipient` and optional
+/// `PersonFacts.email_frecency_ms`: single-term `@`-less queries match address
+/// local parts (`ExactLocalPart`, `LocalPartPrefix`), emailed strong matches
+/// rank by pure correspondence frecency, DM-only and directory-only strong
+/// matches follow (`ExactLocalPart > ExactName > Prefix`). Other modes keep
+/// policy 8 semantics unchanged.
+pub const PEOPLE_POLICY_VERSION: u32 = 9;
+/// Band offset separating emailed correspondence scores (`>= EMAIL_RANK_BAND`)
+/// from DM-only timestamps (`1..EMAIL_RANK_BAND`) and directory-only (`0`) in
+/// `RECIPIENT_RANK` keys. Kept at `2^51` so every encoded timestamp stays below
+/// `2^52 <= JS Number.MAX_SAFE_INTEGER (2^53 - 1)` when crossing the Wasm/JSON
+/// boundary (`serde_wasm_bindgen::Serializer::json_compatible()`).
+pub const EMAIL_RANK_BAND: i64 = 1_i64 << 51;
 /// Oldest suggestion policy a frontend still accepts. Native hosts (desktop,
 /// iOS, Android) compile this crate and update only with an app release, while
 /// the frontend ships over the air; their policy-5 windows differ only in order.
@@ -63,6 +75,27 @@ pub struct PersonFacts {
     pub direct_message: Option<DirectMessageFacts>,
     /// Connected secondary inboxes do not appear as recipient/person suggestions.
     pub secondary_inbox: bool,
+    /// Sent-mail correspondence effective timestamp (30-day half-life), used
+    /// only by `PeopleMode::EmailRecipient`. Omitted when absent so policy 5-8
+    /// hosts receive compatible base facts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email_frecency_ms: Option<i64>,
+}
+
+/// Encode `EmailRecipient`'s three strictly-ordered correspondence bands into
+/// one signed `RecentKey` timestamp:
+/// - Emailed (`email_frecency_ms > 0`): `EMAIL_RANK_BAND + clamped`
+/// - DM-only (`last_interaction_ms > 0`): `clamped` in `1..EMAIL_RANK_BAND`
+/// - Directory-only: `0`
+pub fn recipient_rank_timestamp(facts: &PersonFacts) -> i64 {
+    const MAX_OFFSET: i64 = EMAIL_RANK_BAND - 1;
+    if let Some(frecency) = facts.email_frecency_ms.filter(|&ms| ms > 0) {
+        EMAIL_RANK_BAND + frecency.min(MAX_OFFSET)
+    } else if let Some(dm) = facts.last_interaction_ms.filter(|&ms| ms > 0) {
+        dm.min(MAX_OFFSET)
+    } else {
+        0
+    }
 }
 
 /// One bounded, explicit fact update. The server still owns contact names/membership.
@@ -123,6 +156,10 @@ pub enum PeopleMode {
     Command,
     /// Name tiers and recent-first ordering, with automated-address exclusions.
     Recipient,
+    /// Email composer To/Cc/Bcc ranking: local-part matching without `@`,
+    /// pure sent-mail frecency among emailed strong matches, DM-only and
+    /// directory-only bands below, and automated-address exclusions.
+    EmailRecipient,
     /// Name tiers and user interaction recency for personal mentions.
     Mention,
     /// Name tiers and personal recency; empty browsing pins self.

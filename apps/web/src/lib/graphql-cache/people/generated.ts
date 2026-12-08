@@ -2,7 +2,7 @@
 
 import { z } from 'zod/v3';
 
-export const PEOPLE_POLICY_VERSION = 8;
+export const PEOPLE_POLICY_VERSION = 9;
 
 export const PEOPLE_MIN_POLICY_VERSION = 5;
 
@@ -114,6 +114,9 @@ export const PeopleContextUpdateSchema = z
                           z.null(),
                         ])
                         .optional(),
+                      emailFrecencyMs: z
+                        .union([z.number().int(), z.null()])
+                        .optional(),
                       lastInteractionMs: z
                         .union([z.number().int(), z.null()])
                         .optional(),
@@ -210,6 +213,7 @@ export const PeopleSearchSchema = z
     mode: z.union([
       z.literal('command'),
       z.literal('recipient'),
+      z.literal('emailRecipient'),
       z.literal('mention'),
       z.literal('property'),
     ]),

@@ -469,6 +469,7 @@ fn current_epoch_overrides_inboxes_and_dm_aliases_do_not_weaken_membership() {
                         name: "Shared DM".into(),
                         timestamp_ms: 200,
                     }),
+                    email_frecency_ms: None,
                 },
             });
         }
@@ -755,6 +756,7 @@ fn list_groups_match_complete_scan_with_small_groups_and_continuations() {
                 for mode in [
                     PeopleMode::Command,
                     PeopleMode::Recipient,
+                    PeopleMode::EmailRecipient,
                     PeopleMode::Mention,
                     PeopleMode::Property,
                 ] {
@@ -999,4 +1001,353 @@ fn list_group_leads_exact_over_word_prefix_on_broad_and_sparse_reads() {
             ]
         );
     });
+}
+
+#[test]
+fn email_recipient_indexed_parity_frecency_and_local_part_at_scale() {
+    block_on(async {
+        let (engine, scope) = seed(2_500).await;
+        let mut storage = engine.into_storage();
+        let mut extra = vec![
+            (
+                key("macro|teo@example.com"),
+                record("macro|teo@example.com", "Platymantis Lawtoni"),
+            ),
+            (
+                key("macro|teo+qa@example.com"),
+                record("macro|teo+qa@example.com", "Teo QA"),
+            ),
+            (
+                key("macro|jdoe@example.com"),
+                record("macro|jdoe@example.com", "Jordan Doe"),
+            ),
+            (
+                key("macro|jdo@example.com"),
+                record("macro|jdo@example.com", "Jdo Once"),
+            ),
+            (
+                key("macro|jdo.dm@example.com"),
+                record("macro|jdo.dm@example.com", "Jdo Dm"),
+            ),
+            (
+                key("macro|noreply-jdo@example.com"),
+                record("macro|noreply-jdo@example.com", "Jdo Automated"),
+            ),
+            (
+                key("macro|corp@jdo-domain.example.com"),
+                record("macro|corp@jdo-domain.example.com", "Domain Match"),
+            ),
+        ];
+        // Add 200 single-domain directory coworkers starting with "Teo" and "Jdo"
+        // so both probe and ordered-scan code paths execute.
+        for i in 0..200 {
+            let teo_id = format!("macro|teodoro{i:03}@example.com");
+            extra.push((
+                key(&teo_id),
+                record(&teo_id, &format!("Teo Colleague{i:03}")),
+            ));
+            let jdo_id = format!("macro|jdoepool{i:03}@example.com");
+            extra.push((
+                key(&jdo_id),
+                record(&jdo_id, &format!("Jdo Directory{i:03}")),
+            ));
+        }
+        storage.put_batch(extra).await.unwrap();
+        let mut engine = Engine::new(storage);
+        engine
+            .update_people_context(&ContextUpdate {
+                scope: scope.clone(),
+                epoch: EPOCH,
+                action: ContextAction::Patch {
+                    updates: vec![
+                        PersonFactPatch {
+                            user_id: "macro|jdoe@example.com".try_into().unwrap(),
+                            facts: PersonFacts {
+                                last_interaction_ms: None,
+                                direct_message: None,
+                                secondary_inbox: false,
+                                email_frecency_ms: Some(1_796_000_000_000),
+                            },
+                        },
+                        PersonFactPatch {
+                            user_id: "macro|jdo@example.com".try_into().unwrap(),
+                            facts: PersonFacts {
+                                last_interaction_ms: Some(1_795_999_999_999),
+                                direct_message: None,
+                                secondary_inbox: false,
+                                email_frecency_ms: Some(1_790_000_000_000),
+                            },
+                        },
+                        PersonFactPatch {
+                            user_id: "macro|jdo.dm@example.com".try_into().unwrap(),
+                            facts: PersonFacts {
+                                last_interaction_ms: Some(1_796_500_000_000),
+                                direct_message: None,
+                                secondary_inbox: false,
+                                email_frecency_ms: None,
+                            },
+                        },
+                        PersonFactPatch {
+                            user_id: "macro|corp@jdo-domain.example.com".try_into().unwrap(),
+                            facts: PersonFacts {
+                                last_interaction_ms: None,
+                                direct_message: None,
+                                secondary_inbox: false,
+                                email_frecency_ms: Some(1_796_999_000_000),
+                            },
+                        },
+                    ],
+                },
+            })
+            .await
+            .unwrap();
+
+        // Exact local-part match without @ ("teo") surfaces teo@example.com #1
+        // above 200+ Teo* directory matches, while PeopleMode::Recipient stays unchanged.
+        let teo_page = parity(
+            &mut engine,
+            &request(&scope, "teo", PeopleMode::EmailRecipient),
+            EPOCH,
+        )
+        .await;
+        let PeopleSearchResult::Page { people, .. } = teo_page else {
+            panic!("page");
+        };
+        assert_eq!(people[0].user_id.as_ref(), "macro|teo@example.com");
+        assert_eq!(people[0].match_rank, 4);
+        assert_eq!(people[1].user_id.as_ref(), "macro|teo+qa@example.com");
+        assert_eq!(people[1].match_rank, 3);
+
+        // Frequent correspondent typed by local-part prefix ("jdo", "j") ranks #1.
+        for q in ["jdo", "j"] {
+            let page = parity(
+                &mut engine,
+                &request(&scope, q, PeopleMode::EmailRecipient),
+                EPOCH,
+            )
+            .await;
+            let PeopleSearchResult::Page { people, .. } = page else {
+                panic!("page");
+            };
+            assert_eq!(
+                people[0].user_id.as_ref(),
+                "macro|jdoe@example.com",
+                "query={q}"
+            );
+            assert_eq!(people[0].match_rank, 8, "query={q}");
+            assert_eq!(
+                people[1].user_id.as_ref(),
+                "macro|jdo@example.com",
+                "query={q}"
+            );
+            assert_eq!(people[1].match_rank, 8, "query={q}");
+            assert_eq!(
+                people[2].user_id.as_ref(),
+                "macro|jdo.dm@example.com",
+                "query={q}"
+            );
+            assert!(
+                !people
+                    .iter()
+                    .any(|p| p.user_id.as_ref() == "macro|noreply-jdo@example.com")
+            );
+        }
+
+        // Full pagination parity across every query shape (including empty browse,
+        // local-part exact/prefix, multi-word, incomplete @, full identity, and domain).
+        for query in [
+            "",
+            "teo",
+            "jdo",
+            "j",
+            "jordan d",
+            "teo@",
+            "teo@example.com",
+            "noreply-jdo@example.com",
+            "jdo-domain",
+        ] {
+            let mut req = request(&scope, query, PeopleMode::EmailRecipient);
+            req.limit = 2;
+            for _ in 0..5 {
+                let PeopleSearchResult::Page { next_cursor, .. } =
+                    parity(&mut engine, &req, EPOCH).await
+                else {
+                    panic!("page");
+                };
+                if next_cursor.is_none() {
+                    break;
+                }
+                req.cursor = next_cursor;
+            }
+        }
+    });
+}
+
+#[test]
+fn email_recipient_sql_cost_is_bounded_at_n_and_2n() {
+    block_on(async {
+        let mut metrics = Vec::new();
+        for n in [2_000_usize, 4_000_usize] {
+            let (engine, scope) = seed(n).await;
+            let mut storage = engine.into_storage();
+            let mut rows = vec![
+                (
+                    key("macro|teo@example.com"),
+                    record("macro|teo@example.com", "Platymantis Lawtoni"),
+                ),
+                (
+                    key("macro|jdoe@example.com"),
+                    record("macro|jdoe@example.com", "Jordan Doe"),
+                ),
+            ];
+            for i in 0..300 {
+                let id = format!("macro|jcolleague{i:03}@example.com");
+                rows.push((key(&id), record(&id, &format!("Jordan Colleague{i:03}"))));
+            }
+            storage.put_batch(rows).await.unwrap();
+            let mut engine = Engine::new(storage);
+            engine
+                .update_people_context(&ContextUpdate {
+                    scope: scope.clone(),
+                    epoch: EPOCH,
+                    action: ContextAction::Patch {
+                        updates: (0..60)
+                            .map(|i| PersonFactPatch {
+                                user_id: format!("macro|jcolleague{i:03}@example.com")
+                                    .try_into()
+                                    .unwrap(),
+                                facts: PersonFacts {
+                                    last_interaction_ms: None,
+                                    direct_message: None,
+                                    secondary_inbox: false,
+                                    email_frecency_ms: Some(1_795_000_000_000 + i as i64 * 1_000),
+                                },
+                            })
+                            .chain([PersonFactPatch {
+                                user_id: "macro|jdoe@example.com".try_into().unwrap(),
+                                facts: PersonFacts {
+                                    last_interaction_ms: None,
+                                    direct_message: None,
+                                    secondary_inbox: false,
+                                    email_frecency_ms: Some(1_796_000_000_000),
+                                },
+                            }])
+                            .collect(),
+                    },
+                })
+                .await
+                .unwrap();
+
+            let conn = engine.storage().connection();
+            // 1. ExactLocalPart seed ("teo" -> email_lower prefix "teo@")
+            let teo_req = request(&scope, "teo", PeopleMode::EmailRecipient);
+            let teo_read =
+                NameSearchRead::new(&teo_req, EPOCH, engine.people_read_version()).unwrap();
+            let teo_seed = sql::seeds(&teo_read, NameStage::ExactLocalPart).remove(0);
+            let (teo_sql, teo_params) =
+                sql::candidate(&teo_read, Some(NameStage::ExactLocalPart), &teo_seed, false);
+            let teo_plan = explain_plan(&conn, &teo_sql, teo_params.clone());
+            assert!(
+                teo_plan
+                    .iter()
+                    .any(|line| line.contains("exact_facts_lookup_idx")),
+                "ExactLocalPart must seek exact_facts_lookup_idx: {teo_plan:?}"
+            );
+            let mut teo_stmt = driver::prepare(&conn, &teo_sql).unwrap();
+            let teo_rows = driver::query_prepared(&mut teo_stmt, teo_params).unwrap();
+            assert_eq!(teo_rows.len(), 1);
+            let teo_steps = teo_stmt.metrics().vm_steps;
+            assert!(
+                teo_steps < 5_000,
+                "ExactLocalPart at N={n} took {teo_steps} VM steps"
+            );
+
+            // 2. LocalPartPrefix seed ("jdo" -> email_lower prefix "jdo")
+            let jdo_req = request(&scope, "jdo", PeopleMode::EmailRecipient);
+            let jdo_read =
+                NameSearchRead::new(&jdo_req, EPOCH, engine.people_read_version()).unwrap();
+            let jdo_seed = sql::seeds(&jdo_read, NameStage::LocalPartPrefix).remove(0);
+            let (jdo_sql, jdo_params) = sql::candidate(
+                &jdo_read,
+                Some(NameStage::LocalPartPrefix),
+                &jdo_seed,
+                false,
+            );
+            let jdo_plan = explain_plan(&conn, &jdo_sql, jdo_params.clone());
+            assert!(
+                jdo_plan
+                    .iter()
+                    .any(|line| line.contains("exact_facts_lookup_idx")),
+                "LocalPartPrefix must seek exact_facts_lookup_idx: {jdo_plan:?}"
+            );
+            let mut jdo_stmt = driver::prepare(&conn, &jdo_sql).unwrap();
+            let jdo_rows = driver::query_prepared(&mut jdo_stmt, jdo_params).unwrap();
+            assert_eq!(jdo_rows.len(), 1);
+            let jdo_steps = jdo_stmt.metrics().vm_steps;
+            assert!(
+                jdo_steps < 5_000,
+                "LocalPartPrefix at N={n} took {jdo_steps} VM steps"
+            );
+
+            // 3. RECIPIENT_RANK ordered scan ("j" over emailed contacts, stopping after 51 winners)
+            let j_req = request(&scope, "j", PeopleMode::EmailRecipient);
+            let j_read = NameSearchRead::new(&j_req, EPOCH, engine.people_read_version()).unwrap();
+            let mut p = sql::Params::default();
+            let attr = p.bind(text(names::RECIPIENT_RANK));
+            let epoch_prefix = EPOCH.as_bytes().to_vec();
+            let low = p.bind(Value::from_blob(epoch_prefix.clone()));
+            let high = p.bind(Value::from_blob(prefix_end(&epoch_prefix).unwrap()));
+            let scope_sql = sql::scope(&mut p, &j_read, true);
+            let filter_sql = sql::matches(&mut p, &j_read, NameStage::LocalPartPrefix);
+            let rank_sql = crate::sql!(
+                "SELECT r.__typename,r.id,r.value,rank.value FROM exact_facts rank INDEXED BY exact_facts_lookup_idx CROSS JOIN index_documents d ON d.id=rank.document_id {join} WHERE rank.attribute={attr} AND rank.value>={low} AND rank.value<{high} AND {scope_sql} AND {filter_sql} ORDER BY rank.value LIMIT 51",
+                join = sql::RECORD_JOIN,
+                attr,
+                low,
+                high,
+                scope_sql,
+                filter_sql
+            );
+            let rank_plan = explain_plan(&conn, &rank_sql, p.values.clone());
+            assert!(
+                rank_plan
+                    .iter()
+                    .any(|line| line.contains("exact_facts_lookup_idx")),
+                "RECIPIENT_RANK ordered scan must seek exact_facts_lookup_idx: {rank_plan:?}"
+            );
+            let mut rank_stmt = driver::prepare(&conn, &rank_sql).unwrap();
+            let rank_rows = driver::query_prepared(&mut rank_stmt, p.values).unwrap();
+            assert_eq!(rank_rows.len(), 51);
+            let rank_steps = rank_stmt.metrics().vm_steps;
+            assert!(
+                rank_steps < 50_000,
+                "RECIPIENT_RANK ordered scan at N={n} took {rank_steps} VM steps"
+            );
+
+            metrics.push((n, teo_steps, jdo_steps, rank_steps));
+        }
+        eprintln!("CACHE_COST_METRICS: {metrics:?}");
+        // Work must stay O(1) (well under 2x) when background directory doubles from N to 2N.
+        assert!(
+            metrics[1].1 <= metrics[0].1 * 2,
+            "ExactLocalPart grew >2x: {metrics:?}"
+        );
+        assert!(
+            metrics[1].2 <= metrics[0].2 * 2,
+            "LocalPartPrefix grew >2x: {metrics:?}"
+        );
+        assert!(
+            metrics[1].3 <= metrics[0].3 * 2,
+            "RECIPIENT_RANK grew >2x: {metrics:?}"
+        );
+    });
+}
+
+fn explain_plan(conn: &Db, sql: &crate::sql::Sql, params: driver::Values) -> Vec<String> {
+    let explain = crate::sql!("EXPLAIN QUERY PLAN {sql}", sql);
+    driver::query(conn, &explain, params)
+        .unwrap()
+        .into_iter()
+        .map(|row| required_text(&row, 3).unwrap())
+        .collect()
 }

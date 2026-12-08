@@ -24,6 +24,8 @@ pub const DEFAULT_RANK: &str = "people_rank_default";
 pub const CONTEXT_EPOCH: &str = "people_context_epoch";
 /// Epoch-prefixed non-command activity ordering.
 pub const USER_RANK: &str = "people_rank_user";
+/// Epoch-prefixed 3-band correspondence ordering for `PeopleMode::EmailRecipient`.
+pub const RECIPIENT_RANK: &str = "people_rank_recipient";
 /// Epoch-prefixed viewed-first DM ordering for command substitution.
 pub const COMMAND_RANK: &str = "people_rank_command";
 /// Epoch-prefixed conversation identity; permits bounded alias lookups.
@@ -36,6 +38,8 @@ pub const LIST: &str = "people_list";
 pub const LIST_DEFAULT_RANK: &str = "people_list_rank_default";
 /// `USER_RANK` scoped to one list: the list prefix, then the epoch-prefixed key.
 pub const LIST_USER_RANK: &str = "people_list_rank_user";
+/// `RECIPIENT_RANK` scoped to one list: the list prefix, then the epoch-prefixed key.
+pub const LIST_RECIPIENT_RANK: &str = "people_list_rank_recipient";
 /// `COMMAND_RANK` scoped to one list: the list prefix, then the epoch-prefixed key.
 pub const LIST_COMMAND_RANK: &str = "people_list_rank_command";
 /// Malformed flags must never silently disable an exclusion.
@@ -70,7 +74,7 @@ pub(crate) fn derive(
         .into_iter()
         .map(|key| (key, list_prefix(key)))
         .collect::<Vec<_>>();
-    let mut facts = Vec::with_capacity(indexed.len() + 8 + 4 * lists.len());
+    let mut facts = Vec::with_capacity(indexed.len() + 9 + 5 * lists.len());
     facts.push(fact(NAME, normalized.as_bytes())?);
     let default_rank = RecentKey::new(None, user);
     facts.push(fact(DEFAULT_RANK, default_rank.as_bytes())?);
@@ -98,6 +102,8 @@ pub(crate) fn derive(
     };
     facts.push(fact(CONTEXT_EPOCH, context.epoch.as_bytes().as_slice())?);
     let user_rank = RecentKey::new(context.facts.last_interaction_ms, user).in_epoch(context.epoch);
+    let recipient_time = crate::people::recipient_rank_timestamp(&context.facts);
+    let recipient_rank = RecentKey::new(Some(recipient_time), user).in_epoch(context.epoch);
     let command_time = context
         .facts
         .direct_message
@@ -111,11 +117,16 @@ pub(crate) fn derive(
             [prefix.as_slice(), &user_rank].concat(),
         )?);
         facts.push(fact(
+            LIST_RECIPIENT_RANK,
+            [prefix.as_slice(), &recipient_rank].concat(),
+        )?);
+        facts.push(fact(
             LIST_COMMAND_RANK,
             [prefix.as_slice(), &command_rank].concat(),
         )?);
     }
     facts.push(fact(USER_RANK, user_rank)?);
+    facts.push(fact(RECIPIENT_RANK, recipient_rank)?);
     facts.push(fact(COMMAND_RANK, command_rank)?);
     if let Some(dm) = context.facts.direct_message {
         facts.push(fact(

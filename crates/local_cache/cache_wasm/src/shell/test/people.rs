@@ -50,6 +50,23 @@ async fn people_abi_preserves_scope_publication_and_winning_identity() {
     assert_eq!(matched["matches"][0]["complete"], true);
     let begin = serde_json::json!({"scope":scope,"epoch":epoch,"action":{"kind":"begin","previousEpoch":null}});
     resolved(engine.people_update(js(begin))).await;
+    let patch = serde_json::json!({
+        "scope": scope,
+        "epoch": epoch,
+        "action": {
+            "kind": "patch",
+            "updates": [{
+                "userId": user,
+                "facts": {
+                    "lastInteractionMs": null,
+                    "directMessage": null,
+                    "secondaryInbox": false,
+                    "emailFrecencyMs": 1_796_000_000_000_i64
+                }
+            }]
+        }
+    });
+    resolved(engine.people_update(js(patch))).await;
     let request = serde_json::json!({"scope":scope,"query":"private","mode":"command","limit":1,"excluded":[],"nowMs":0});
     let pending: serde_json::Value =
         from_js(resolved(engine.people_search(js(request.clone()))).await);
@@ -65,6 +82,12 @@ async fn people_abi_preserves_scope_publication_and_winning_identity() {
         page["people"][0]["recordKey"],
         format!("GraphqlContact:{contact}")
     );
+    let email_request = serde_json::json!({"scope":scope,"query":"pers","mode":"emailRecipient","limit":1,"excluded":[],"nowMs":0});
+    let email_page: serde_json::Value =
+        from_js(resolved(engine.people_search(js(email_request))).await);
+    assert_eq!(email_page["kind"], "page");
+    assert_eq!(email_page["people"][0]["userId"], user);
+    assert_eq!(email_page["people"][0]["matchRank"], 8);
     let snapshot: serde_json::Value = from_js(
         resolved(engine.contact_snapshot(js(
             serde_json::json!({"scope":scope,"scan":{"after":null,"limit":500}}),

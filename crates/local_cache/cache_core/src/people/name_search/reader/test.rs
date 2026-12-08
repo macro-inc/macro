@@ -38,6 +38,7 @@ fn person(
             timestamp_ms: time,
         }),
         secondary_inbox: false,
+        email_frecency_ms: None,
     };
     (
         crate::people::contact_key(&request.scope.identity, id),
@@ -623,4 +624,228 @@ fn list_priority_is_bounded_and_part_of_the_cursor() {
     request.only_listed = false;
     request.list_priority.reverse();
     assert!(NameSearchRead::new(&request, Uuid::from_u128(2), VERSION).is_err());
+}
+
+fn email_person(
+    request: &PeopleSearch,
+    id: &str,
+    name: &str,
+    dm_ms: Option<i64>,
+    email_frecency_ms: Option<i64>,
+) -> (EntityKey<'static>, Record) {
+    let facts = PersonFacts {
+        last_interaction_ms: dm_ms,
+        direct_message: None,
+        secondary_inbox: false,
+        email_frecency_ms,
+    };
+    (
+        crate::people::contact_key(&request.scope.identity, id),
+        Record {
+            fields: [
+                ("userId".into(), CacheValue::String(id.into())),
+                (
+                    "email".into(),
+                    CacheValue::String(id.strip_prefix("macro|").unwrap().into()),
+                ),
+                ("name".into(), CacheValue::String(name.into())),
+                (
+                    CONTEXT_FIELD.into(),
+                    CacheValue::opaque(
+                        &serde_json::to_value(StoredFacts {
+                            epoch: Uuid::from_u128(2),
+                            facts,
+                        })
+                        .unwrap(),
+                    ),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        },
+    )
+}
+
+#[test]
+fn email_recipient_ranks_frequent_local_part_correspondent_first_and_preserves_other_modes() {
+    let req = request("jdo", PeopleMode::EmailRecipient, 20);
+    let rows = [
+        // Frequent correspondent typed by start of local part (no @) in single-domain workspace
+        email_person(
+            &req,
+            "macro|jdoe@example.com",
+            "Jordan Doe",
+            None,
+            Some(9_000),
+        ),
+        // Less-frequent correspondent with exact local-part + exact first name
+        email_person(
+            &req,
+            "macro|jdo@example.com",
+            "Jdo Once",
+            Some(50_000),
+            Some(1_000),
+        ),
+        // Never emailed, has a newer DM channel, exact local part
+        email_person(
+            &req,
+            "macro|jdo.dm@example.com",
+            "Jdo Dm",
+            Some(99_000),
+            None,
+        ),
+        // Directory-only coworkers sharing the same domain
+        email_person(
+            &req,
+            "macro|jdo.dir@example.com",
+            "Jdo Directory",
+            None,
+            None,
+        ),
+        email_person(
+            &req,
+            "macro|other@jdo-corp.example.com",
+            "Other Corp",
+            None,
+            Some(99_999),
+        ),
+        // Automated address must stay hidden unless typed explicitly
+        email_person(
+            &req,
+            "macro|noreply-jdo@example.com",
+            "Jdo Automated",
+            None,
+            Some(99_999),
+        ),
+    ];
+
+    let mut read = NameSearchRead::new(&req, Uuid::from_u128(2), VERSION).unwrap();
+    for (k, r) in &rows {
+        read.push(k, r, None);
+    }
+    let PeopleSearchResult::Page { people, .. } = read.finish().unwrap() else {
+        panic!("expected page");
+    };
+    assert_eq!(
+        people
+            .iter()
+            .map(|p| (p.user_id.as_ref(), p.match_rank))
+            .collect::<Vec<_>>(),
+        vec![
+            // Emailed strong matches ordered by pure frecency: prefix beats exact when more frequent
+            ("macro|jdoe@example.com", 8),
+            ("macro|jdo@example.com", 8),
+            // DM-only strong match below emailed
+            ("macro|jdo.dm@example.com", 6),
+            // Directory-only strong match below DM-only
+            ("macro|jdo.dir@example.com", 3),
+            // Domain/address match stays rank 0 even when emailed
+            ("macro|other@jdo-corp.example.com", 0),
+        ]
+    );
+
+    // Non-emailed ExactLocalPart beats ExactName and Prefix in EmailRecipient,
+    // while PeopleMode::Recipient keeps policy-8 behavior unchanged (no local-part promotion).
+    let teo_email_req = request("teo", PeopleMode::EmailRecipient, 10);
+    let teo_rows = [
+        email_person(
+            &teo_email_req,
+            "macro|teo@example.com",
+            "Platymantis Lawtoni",
+            None,
+            None,
+        ),
+        email_person(
+            &teo_email_req,
+            "macro|teo+qa@example.com",
+            "Teo QA",
+            None,
+            None,
+        ),
+        email_person(
+            &teo_email_req,
+            "macro|teodoro@example.com",
+            "Teodoro Smith",
+            None,
+            None,
+        ),
+    ];
+    let mut email_read = NameSearchRead::new(&teo_email_req, Uuid::from_u128(2), VERSION).unwrap();
+    for (k, r) in &teo_rows {
+        email_read.push(k, r, None);
+    }
+    let PeopleSearchResult::Page { people, .. } = email_read.finish().unwrap() else {
+        panic!("expected page");
+    };
+    assert_eq!(
+        people
+            .iter()
+            .map(|p| (p.user_id.as_ref(), p.match_rank))
+            .collect::<Vec<_>>(),
+        vec![
+            ("macro|teo@example.com", 4),
+            ("macro|teo+qa@example.com", 3),
+            ("macro|teodoro@example.com", 2),
+        ]
+    );
+
+    let legacy_req = request("teo", PeopleMode::Recipient, 10);
+    let mut legacy_read = NameSearchRead::new(&legacy_req, Uuid::from_u128(2), VERSION).unwrap();
+    for (k, r) in &teo_rows {
+        legacy_read.push(k, r, None);
+    }
+    let PeopleSearchResult::Page { people, .. } = legacy_read.finish().unwrap() else {
+        panic!("expected page");
+    };
+    assert_eq!(
+        people
+            .iter()
+            .map(|p| (p.user_id.as_ref(), p.match_rank))
+            .collect::<Vec<_>>(),
+        vec![
+            ("macro|teo+qa@example.com", 3),
+            ("macro|teodoro@example.com", 2),
+            ("macro|teo@example.com", 0),
+        ]
+    );
+
+    // Full typed address (Identity, priority 10) always stays on top.
+    let identity_req = request("teo@example.com", PeopleMode::EmailRecipient, 10);
+    let mut id_read = NameSearchRead::new(&identity_req, Uuid::from_u128(2), VERSION).unwrap();
+    for (k, r) in &teo_rows {
+        id_read.push(k, r, None);
+    }
+    let PeopleSearchResult::Page { people, .. } = id_read.finish().unwrap() else {
+        panic!("expected page");
+    };
+    assert_eq!(people.len(), 1);
+    assert_eq!(people[0].user_id.as_ref(), "macro|teo@example.com");
+    assert_eq!(people[0].match_rank, 10);
+}
+
+#[test]
+fn recipient_rank_timestamp_fits_within_js_safe_integer_range() {
+    const JS_MAX_SAFE_INTEGER: i64 = (1_i64 << 53) - 1;
+    let none = recipient_rank_timestamp(&PersonFacts::default());
+    let dm = recipient_rank_timestamp(&PersonFacts {
+        last_interaction_ms: Some(1_796_500_000_000),
+        ..Default::default()
+    });
+    let dm_max = recipient_rank_timestamp(&PersonFacts {
+        last_interaction_ms: Some(i64::MAX),
+        ..Default::default()
+    });
+    let emailed = recipient_rank_timestamp(&PersonFacts {
+        email_frecency_ms: Some(1_796_000_000_000),
+        last_interaction_ms: Some(1_796_500_000_000),
+        ..Default::default()
+    });
+    let emailed_max = recipient_rank_timestamp(&PersonFacts {
+        email_frecency_ms: Some(i64::MAX),
+        ..Default::default()
+    });
+
+    assert_eq!(none, 0);
+    assert!(none < dm && dm < dm_max && dm_max < emailed && emailed < emailed_max);
+    assert!(emailed_max <= JS_MAX_SAFE_INTEGER);
 }

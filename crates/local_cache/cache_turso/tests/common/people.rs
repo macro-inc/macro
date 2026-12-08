@@ -172,6 +172,7 @@ pub async fn assert_policy<S: Storage>(storage: S) -> S {
                     timestamp_ms: if user == DUPLICATE { 1_000 } else { 2_000 },
                 }),
                 secondary_inbox: user == BLOCKED,
+                email_frecency_ms: None,
             },
         })
         .collect();

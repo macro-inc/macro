@@ -16,7 +16,7 @@ use uuid::Uuid;
 /// Predicate profile owned by local people SQL.
 pub const PROFILE: &str = "people-sql-v1";
 /// Disposable fact layout; changing it rebuilds only this owned profile.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 /// The record type storage projects people rows from.
 pub const TYPENAME: &str = "GraphqlContact";
 /// Fields required from a normalized contact; local ranking facts are unrelated.

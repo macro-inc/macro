@@ -115,6 +115,14 @@ pub(super) fn seeds(read: &NameSearchRead<'_>, stage: NameStage) -> Vec<Seed> {
             attribute: EMAIL,
             bounds: Bounds::Prefix(value.as_bytes().to_vec()),
         }],
+        (NameSearch::Name(q), NameStage::ExactLocalPart)
+            if !q.normalized().is_empty() && !q.normalized().contains(' ') =>
+        {
+            vec![Seed {
+                attribute: EMAIL,
+                bounds: Bounds::Prefix(format!("{}@", q.normalized()).into_bytes()),
+            }]
+        }
         (NameSearch::Name(q), NameStage::ExactName) => vec![exact_name(q.normalized())],
         (NameSearch::Name(q), NameStage::WordPrefix) => q
             .words()
@@ -123,6 +131,14 @@ pub(super) fn seeds(read: &NameSearchRead<'_>, stage: NameStage) -> Vec<Seed> {
                 bounds: Bounds::Prefix(word.as_bytes().to_vec()),
             })
             .collect(),
+        (NameSearch::Name(q), NameStage::LocalPartPrefix)
+            if !q.normalized().is_empty() && !q.normalized().contains(' ') =>
+        {
+            vec![Seed {
+                attribute: EMAIL,
+                bounds: Bounds::Prefix(q.normalized().as_bytes().to_vec()),
+            }]
+        }
         (_, NameStage::Browse) => vec![Seed {
             attribute: names::DEFAULT_RANK,
             bounds: Bounds::All,
@@ -283,7 +299,9 @@ pub(super) fn seed_filter(
         (Some(NameStage::WordPrefix), _, names::WORD_OVERFLOW, _) => crate::sql!("1"),
         (
             Some(
-                NameStage::ExactName
+                NameStage::ExactLocalPart
+                | NameStage::ExactName
+                | NameStage::LocalPartPrefix
                 | NameStage::EmailPrefix
                 | NameStage::Identity
                 | NameStage::Browse,
