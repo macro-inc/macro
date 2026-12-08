@@ -57,9 +57,10 @@ pub(super) const EXIT_CONVERSION_FAILED: i32 = 1;
 pub(super) const EXIT_LOK_INIT_FAILED: i32 = 2;
 
 /// Child exit status when LibreOffice failed to load or save while the task
-/// disk was below [`MIN_FREE_DISK_BYTES_FOR_DAMAGED`]. Recorded in the child at
-/// failure time so space freed on `_exit` or by a sibling job cannot erase the
-/// host-side disk-pressure evidence before the parent runs `statvfs`.
+/// disk had fewer than [`MIN_FREE_DISK_BYTES_FOR_DAMAGED`] free bytes or could
+/// not be measured via `statvfs`. Recorded in the child at failure time so
+/// space freed on `_exit` or by a sibling job cannot erase the host-side
+/// disk-pressure evidence before the parent runs `statvfs`.
 pub(super) const EXIT_LOW_DISK_SPACE: i32 = 3;
 
 /// Why a conversion attempt failed.
@@ -488,6 +489,10 @@ pub(super) fn available_disk_bytes(path: &Path) -> Option<u64> {
     let mut stat: nix::libc::statvfs = unsafe { std::mem::zeroed() };
     let rc = unsafe { nix::libc::statvfs(c_path.as_ptr(), &mut stat) };
     if rc != 0 {
+        tracing::warn!(
+            error = %std::io::Error::last_os_error(),
+            "statvfs failed on job folder"
+        );
         return None;
     }
     #[allow(
@@ -506,14 +511,23 @@ pub(super) fn available_disk_bytes(path: &Path) -> Option<u64> {
     Some((stat.f_bavail as u64).saturating_mul(block_size))
 }
 
+/// Returns whether `free_disk_bytes` proves at least
+/// [`MIN_FREE_DISK_BYTES_FOR_DAMAGED`] bytes are available. An unmeasured disk
+/// (`None`, when `statvfs` fails) is treated as insufficient so a host
+/// filesystem error cannot mark a valid upload `damaged`.
+pub(super) fn has_sufficient_disk_space(free_disk_bytes: Option<u64>) -> bool {
+    free_disk_bytes.is_some_and(|free| free >= MIN_FREE_DISK_BYTES_FOR_DAMAGED)
+}
+
 /// Chooses the child exit code when LibreOffice fails to load or save a
-/// document, preserving disk-exhaustion evidence captured in the child before
-/// `_exit` frees unlinked temp files or a sibling job removes its folder.
+/// document, preserving disk-exhaustion or `statvfs`-failure evidence captured
+/// in the child before `_exit` frees unlinked temp files or a sibling job
+/// removes its folder.
 pub(super) fn conversion_failure_exit_code(free_disk_bytes: Option<u64>) -> i32 {
-    if free_disk_bytes.is_some_and(|free| free < MIN_FREE_DISK_BYTES_FOR_DAMAGED) {
-        EXIT_LOW_DISK_SPACE
-    } else {
+    if has_sufficient_disk_space(free_disk_bytes) {
         EXIT_CONVERSION_FAILED
+    } else {
+        EXIT_LOW_DISK_SPACE
     }
 }
 
@@ -741,8 +755,7 @@ pub(crate) async fn run_lok_conversion(
     {
         Ok((timed_out, status)) => {
             let low_disk_space = !matches!(status, nix::sys::wait::WaitStatus::Exited(_, 0))
-                && available_disk_bytes(&job_folder)
-                    .is_some_and(|free| free < MIN_FREE_DISK_BYTES_FOR_DAMAGED);
+                && !has_sufficient_disk_space(available_disk_bytes(&job_folder));
             classify_child_status(
                 job_id,
                 child,

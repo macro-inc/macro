@@ -1287,8 +1287,9 @@ mod failed_conversion_marking {
     use crate::process::convert::{
         CONVERT_MAX_RECEIVES, ConvertError, EXIT_CONVERSION_FAILED, EXIT_LOK_INIT_FAILED,
         EXIT_LOW_DISK_SPACE, FailedDocumentStore, MIN_FREE_DISK_BYTES_FOR_DAMAGED,
-        available_disk_bytes, classify_child_status, conversion_failure_exit_code, is_last_receive,
-        process_message_with, run_lok_conversion, word_document_id_for_failure,
+        available_disk_bytes, classify_child_status, conversion_failure_exit_code,
+        has_sufficient_disk_space, is_last_receive, process_message_with, run_lok_conversion,
+        word_document_id_for_failure,
     };
 
     fn worker() -> sqs_worker::SQSWorker {
@@ -1655,8 +1656,17 @@ mod failed_conversion_marking {
         .unwrap_err();
         assert!(!init_timeout.is_conversion_failure());
 
-        // Child-side disk-exhaustion evidence (`EXIT_LOW_DISK_SPACE`) must stay
-        // `Other` even when the parent's later `statvfs` sees recovered space.
+        // Child-side disk-exhaustion or statvfs-failure evidence
+        // (`EXIT_LOW_DISK_SPACE`) must stay `Other` even when the parent's
+        // later `statvfs` sees recovered space.
+        assert!(!has_sufficient_disk_space(None));
+        assert!(!has_sufficient_disk_space(Some(0)));
+        assert!(!has_sufficient_disk_space(Some(
+            MIN_FREE_DISK_BYTES_FOR_DAMAGED - 1
+        )));
+        assert!(has_sufficient_disk_space(Some(
+            MIN_FREE_DISK_BYTES_FOR_DAMAGED
+        )));
         assert_eq!(conversion_failure_exit_code(Some(0)), EXIT_LOW_DISK_SPACE);
         assert_eq!(
             conversion_failure_exit_code(Some(MIN_FREE_DISK_BYTES_FOR_DAMAGED - 1)),
@@ -1666,7 +1676,7 @@ mod failed_conversion_marking {
             conversion_failure_exit_code(Some(MIN_FREE_DISK_BYTES_FOR_DAMAGED)),
             EXIT_CONVERSION_FAILED
         );
-        assert_eq!(conversion_failure_exit_code(None), EXIT_CONVERSION_FAILED);
+        assert_eq!(conversion_failure_exit_code(None), EXIT_LOW_DISK_SPACE);
 
         for timed_out in [false, true] {
             let child_low_disk = classify_child_status(
@@ -1709,6 +1719,9 @@ mod failed_conversion_marking {
             available_disk_bytes(dir.path()).is_some_and(|free| free > 0),
             "statvfs should report available bytes on an existing job folder"
         );
+        let missing = dir.path().join("missing-job-folder");
+        assert_eq!(available_disk_bytes(&missing), None);
+        assert!(!has_sufficient_disk_space(available_disk_bytes(&missing)));
     }
 
     #[tokio::test]
