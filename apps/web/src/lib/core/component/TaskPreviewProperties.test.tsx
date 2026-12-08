@@ -253,6 +253,34 @@ describe('task preview data ownership', () => {
     view.unmount();
   });
 
+  it('badges a blocked task with no status and never announces a hidden badge', () => {
+    const [value, setValue] = createSignal<string[] | undefined>(undefined);
+    const view = render(() => (
+      <TaskPropertiesPreview
+        taskId="task"
+        mode="status"
+        blocked
+        previewProperties={{
+          properties: [{ ...status, value: value() } as Property],
+          canEdit: true,
+          refetch: vi.fn(async () => {}),
+        }}
+      />
+    ));
+    const icon = () => view.container.querySelector('[role="img"]');
+    const blockedName = new RegExp(`, ${t('entityActions.taskBlocked')}$`);
+    expect(icon()?.getAttribute('aria-label')).toContain(
+      t('entityActions.taskBlocked')
+    );
+    expect(view.getByRole('button', { name: blockedName })).toBeTruthy();
+    setValue([PROPERTY_OPTION_IDS.STATUS.COMPLETED]);
+    expect(icon()?.getAttribute('aria-label')).not.toContain(
+      t('entityActions.taskBlocked')
+    );
+    expect(view.queryByRole('button', { name: blockedName })).toBeNull();
+    view.unmount();
+  });
+
   it('keeps the focused status control and detail chips through a fresh emission', () => {
     const priority = {
       ...status,
