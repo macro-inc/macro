@@ -1,0 +1,124 @@
+postmortems/2026/2026-08-25-pr5905-rank-hosted-connector-catalog-by-popularity-and-drop-the.md
+  s_37f29b9ddab5ce::t_184f85362c495c 1-2,4-24,26-41,43-54
+  s_37f29b9ddab5ce::t_a499992d7e7ad0 3,25,42
+postmortems/2026/2026-12-03-pr12104-retire-the-consent-tab-of-an-app-connect.md
+  s_37f29b9ddab5ce::t_a499992d7e7ad0 41
+  s_37f29b9ddab5ce::t_184f85362c495c 13,18-20
+postmortems/2026/2026-11-20-pr11602-accept-native-stack-connector-apps-without.md
+  s_37f29b9ddab5ce::t_184f85362c495c 3,18,21-24,30,34,38
+postmortems/2026/2026-10-27-pr8934-recover-hosted-connector-connections-the-connect-ui.md
+  s_37f29b9ddab5ce::t_a499992d7e7ad0 3,36,61
+  s_37f29b9ddab5ce::t_184f85362c495c 1-2,4-35,37-52,54-60,62-65
+  s_37f29b9ddab5ce::t_350041c9b416ae 53
+postmortems/2026/2026-11-22-pr11840-hand-overlaid-apps-that-refuse-macro-s-client.md
+  s_37f29b9ddab5ce::t_184f85362c495c 3,13,16-19
+docs/runbooks/media/connector-import/README.md
+  s_37f29b9ddab5ce::t_d3488861baf32b 11
+postmortems/2026/2026-12-02-pr12928-finish-every-step-of-a-teammate-s-removal.md
+  s_37f29b9ddab5ce::t_184f85362c495c 44,49-50
+  s_37f29b9ddab5ce::t_662f01eb96fced 51
+postmortems/2026/2026-12-02-pr13027-close-only-an-agent-teammate-s-account-and.md
+  s_37f29b9ddab5ce::t_184f85362c495c 30,35-36
+  s_37f29b9ddab5ce::t_23b35125edf589 37
+postmortems/2026/2026-12-01-pr12723-return-failed-inbox-connects-to-the-app.md
+  s_37f29b9ddab5ce::t_184f85362c495c 26,31-32
+  s_37f29b9ddab5ce::t_354a0ce52a2422 33
+postmortems/2026/2026-11-04-pr9496-list-connect-apps-hosted-connector-doesn-t-have.md
+  s_37f29b9ddab5ce::t_a499992d7e7ad0 38
+  s_37f29b9ddab5ce::t_184f85362c495c 1-37,39-42
+postmortems/2026/2026-08-18-pr5727-proxy-hosted-connector-catalog-icons-through-image-proxy.md
+  s_37f29b9ddab5ce::t_184f85362c495c 1-2,4-14,16-32,34-47
+  s_37f29b9ddab5ce::t_350041c9b416ae 3,15,33
+postmortems/2026/2026-08-19-pr5730-pass-allowed-origins-on-hosted-connector-connect-tokens.md
+  s_37f29b9ddab5ce::t_350041c9b416ae 3,16
+  s_37f29b9ddab5ce::t_184f85362c495c 1-2,4-15,17-45
+postmortems/2026/2026-10-08-pr6889-query-memory-leaks.md
+  s_37f29b9ddab5ce::t_184f85362c495c 98,103-104
+  s_37f29b9ddab5ce::t_117030f2a86c2a 105
+docs/development/running-locally.md
+  s_37f29b9ddab5ce::t_d3488861baf32b 684
+postmortems/2026/2026-11-25-pr12134-look-up-the-github-link-only-for-github-mcp.md
+  s_37f29b9ddab5ce::t_184f85362c495c 27,32-33
+  s_37f29b9ddab5ce::t_4781845d6a67af 34
+postmortems/2026/2026-10-15-pr8042-unify-native-and-hosted-connector-connectors.md
+  s_37f29b9ddab5ce::t_184f85362c495c 1-2,4-82,84-112
+  s_37f29b9ddab5ce::t_350041c9b416ae 3,83
+crates/README.md
+  s_37f29b9ddab5ce::t_d3488861baf32b 27
+postmortems/2026/2026-09-16-pr6511-unchud-new-sidebar-with-old-agents.md
+  s_37f29b9ddab5ce::t_184f85362c495c 19,24-25
+  s_37f29b9ddab5ce::t_aaba092e105031 26
+docs/runbooks/slack-live-channel-import.md
+  s_37f29b9ddab5ce::t_1d4ebfaa8ba8f7 6-8,10-13,15-18,20,22-24,30,53,64,105-114,120,131,157,174,215
+  s_37f29b9ddab5ce::t_ca55e7c8d530b2 141
+postmortems/2026/2026-11-04-pr9585-show-the-catalog-logo-on-connected-app-rows.md
+  s_37f29b9ddab5ce::t_184f85362c495c 14,19-20
+  s_37f29b9ddab5ce::t_bd6ae44aa1fbfb 21
+postmortems/2026/2026-10-30-pr9163-hide-linkedin-from-the-connector-catalog.md
+  s_37f29b9ddab5ce::t_184f85362c495c 13,18-20,33,41
+docs/agent-guide/ai-chat.md
+  s_37f29b9ddab5ce::t_d3488861baf32b 87-89,93-95,891
+  s_37f29b9ddab5ce::t_ca55e7c8d530b2 85-86,559-560,2742-2744
+docs/design/agent-teammates.md
+  s_37f29b9ddab5ce::t_d3488861baf32b 18
+postmortems/2026/2026-11-04-pr9500-overlays-hide-hosted-connector-grants-not-connect-s.md
+  s_37f29b9ddab5ce::t_350041c9b416ae 3,19,44
+  s_37f29b9ddab5ce::t_184f85362c495c 1-2,4-18,20-43,45-48
+postmortems/2026/2026-11-18-pr11305-load-only-the-app-s-own-origins-in-the-native.md
+  s_37f29b9ddab5ce::t_184f85362c495c 17,22-24,37
+postmortems/2026/2026-08-25-pr5921-sanitize-mangled-mcp-tool-names-for-the-provider.md
+  s_37f29b9ddab5ce::t_184f85362c495c 15,20-21
+  s_37f29b9ddab5ce::t_172f3ef8cdec8b 22
+postmortems/2026/2026-10-19-pr8178-complete-native-hosted-connector-authorization-in-the.md
+  s_37f29b9ddab5ce::t_184f85362c495c 1-2,4-19,21-28,30-44,46-49
+  s_37f29b9ddab5ce::t_350041c9b416ae 29
+  s_37f29b9ddab5ce::t_a499992d7e7ad0 3,20,45
+docs/agent-guide/settings.md
+  s_37f29b9ddab5ce::t_d3488861baf32b 958-967,1069
+docs/runbooks/media/slack-import/README.md
+  s_37f29b9ddab5ce::t_d3488861baf32b 11-12
+docs/agent-guide/navigation.md
+  s_37f29b9ddab5ce::t_d3488861baf32b 1775,1778
+postmortems/2026/2026-11-04-pr9524-stop-labeling-macro-connect-grants-as-hosted-connector.md
+  s_37f29b9ddab5ce::t_184f85362c495c 1-46
+docs/agent-guide/channels.md
+  s_37f29b9ddab5ce::t_d3488861baf32b 422,425,438
+docs/agent-guide/setup-cards.md
+  s_37f29b9ddab5ce::t_d3488861baf32b 17-21
+postmortems/2026/2026-10-06-pr7592-preserve-team-inputs-across-query-updates.md
+  s_37f29b9ddab5ce::t_184f85362c495c 19,24-25
+  s_37f29b9ddab5ce::t_0547ca324156dc 26
+postmortems/2026/2026-10-30-pr9219-delete-hosted-connector-connections-with-their-user.md
+  s_37f29b9ddab5ce::t_a499992d7e7ad0 3,15,28,32,40
+  s_37f29b9ddab5ce::t_184f85362c495c 1-2,4-14,16-27,29-31,33-39,41-44
+postmortems/2026/2026-10-14-pr8052-expose-hosted-connector-oauth-connections-in-production.md
+  s_37f29b9ddab5ce::t_184f85362c495c 1-2,4-20,22-33,35-37,39-50
+  s_37f29b9ddab5ce::t_350041c9b416ae 3,21,34,38
+docs/guides/consolidate-agent-services.md
+  s_37f29b9ddab5ce::t_d3488861baf32b 41
+postmortems/2026/2026-10-12-pr7913-restore-notion-and-linear-tools-in-agent-contexts.md
+  s_37f29b9ddab5ce::t_184f85362c495c 26,31-32
+  s_37f29b9ddab5ce::t_e52c82a05db01c 33
+postmortems/2026/2026-11-05-pr9747-turn-an-app-on-when-it-is-connected-again.md
+  s_37f29b9ddab5ce::t_a499992d7e7ad0 30,38
+  s_37f29b9ddab5ce::t_184f85362c495c 3,5,8,10,13-16,26
+postmortems/2026/2026-10-18-pr8226-let-hosted-connector-connect-load-in-its-iframe-on-macos.md
+  s_37f29b9ddab5ce::t_184f85362c495c 1-2,4-17,19-30,32-34,36-47
+  s_37f29b9ddab5ce::t_350041c9b416ae 3,18,31,35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "12d20ea1a491e62bebddaf29d9cb70c8f48a2777",
+  "prompts": {},
+  "sessions": {
+    "s_37f29b9ddab5ce": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a255ff-31a3-78d1-af80-f53fb835e059",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

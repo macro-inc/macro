@@ -1,0 +1,113 @@
+apps/web/src/features/agents-view/agents-view.css
+  s_1150ed274e46ed::t_ec423b5353d359 1306
+apps/web/src/features/block-agent/primitives/create-connector-continuation.ts
+  s_1150ed274e46ed::t_38fcc53cdf0a6b 47
+apps/web/src/features/connector-import/connector-import-dialog.tsx
+  s_1150ed274e46ed::t_ed03182d5c107c 40-41
+apps/web/src/features/connector-import/connector-import.tsx
+  s_1150ed274e46ed::t_175f39aa4075eb 26,42
+apps/web/src/features/connector-import/context/contracts.ts
+  s_1150ed274e46ed::t_e211c50956bf6a 18-19
+apps/web/src/features/connector-import/views/import-dialog.tsx
+  s_1150ed274e46ed::t_0a25d1155d682e 79-82,84
+apps/web/src/features/granola-connect/components/GranolaPromoChip.tsx
+  s_1150ed274e46ed::t_49630286c66b35 5,20
+apps/web/src/features/granola-connect/primitives/create-granola-connection.ts
+  s_1150ed274e46ed::t_422cd6845e3629 47
+apps/web/src/features/home/components/HomeChatStart.tsx
+  s_1150ed274e46ed::t_9bdbb724d09bf7 48
+apps/web/src/features/import-jobs/views/import-jobs-tray.tsx
+  s_1150ed274e46ed::t_69e0efa586c616 50
+apps/web/src/features/onboarding/core/tools.ts
+  s_1150ed274e46ed::t_fad8fbb3d8703e 31
+apps/web/src/features/onboarding/queries/tool-catalog.test.ts
+  s_1150ed274e46ed::t_6365bc7adeb0f3 23,43-46,60-63
+apps/web/src/features/onboarding/queries/tool-catalog.ts
+  s_1150ed274e46ed::t_c23b7b2ce085ed 3,5,16,19
+apps/web/src/features/onboarding/queries/tool-connect.ts
+  s_1150ed274e46ed::t_a1441a39f15988 28
+apps/web/src/features/onboarding/tests/connector-icons.json
+  s_1150ed274e46ed::t_c22162bb97acb6 2-23
+apps/web/src/features/onboarding/tests/connector-icons.ts
+  s_1150ed274e46ed::t_fc54736c6eb9cc 9
+apps/web/src/features/routines/routine-apps.tsx
+  s_1150ed274e46ed::t_7db602d78ade93 30,126
+apps/web/src/features/settings/Agents.tsx
+  s_1150ed274e46ed::t_951760c88bb380 1368
+apps/web/src/features/settings/components/agent-connection-rows.tsx
+  s_1150ed274e46ed::t_3d88a9ba7ebe4f 16
+apps/web/src/features/settings/components/agent-connections-dialog.tsx
+  s_1150ed274e46ed::t_77e515bba72425 170,323,332
+apps/web/src/features/settings/computers/views/claude-sign-in-flow.tsx
+  s_1150ed274e46ed::t_9f5bed8ff56530 3
+apps/web/src/features/settings/connections/integration-items.tsx
+  s_1150ed274e46ed::t_71afe9d3a2d055 29,471
+apps/web/src/features/settings/connections/integrations-view.test.tsx
+  s_b7310ae7140e04::t_6279df921f35b7 32,238,406,425-440,571,590
+apps/web/src/features/settings/connections/integrations-view.tsx
+  s_1150ed274e46ed::t_bc508a246adf45 58,140,235-238,272
+apps/web/src/features/settings/connections/provider-meta.tsx
+  s_1150ed274e46ed::t_d0f0e0f461f149 17-19,21-22,25
+apps/web/src/lib/core/connectors/connect-action.ts
+  s_1150ed274e46ed::t_8d8f24697c8b45 33
+apps/web/src/lib/core/connectors/oauth-popup.test.ts
+  s_1150ed274e46ed::t_7743cd9f5ae55c 8-13,20
+apps/web/src/lib/queries/agents/agents.ts
+  s_1150ed274e46ed::t_5ca34ef9759ffc 31
+apps/web/src/lib/queries/connectors/connect.test.ts
+  s_1150ed274e46ed::t_12940eb193ee49 17,85,134-155,182,187,216,224,227-228,231-232
+apps/web/src/lib/queries/connectors/connect.ts
+  s_220c9857948007::t_eac2705f22de2a 2-4,57-60,96,103,118-126,151,161,167-168,170,174-176
+apps/web/src/lib/queries/connectors/wire.test.ts
+  s_1150ed274e46ed::t_b21fb936762671 87,89
+apps/web/tauri/src-tauri/src/test.rs
+  s_1150ed274e46ed::t_fdb11a8b4a73e5 6
+apps/web/tests/email-e2e/ledger/waivers.tsv
+  s_1150ed274e46ed::t_095a534ac1a6ea 40
+apps/web/tests/ui/onboarding/README.md
+  s_1150ed274e46ed::t_f3c4735073d4a7 46-50
+packages/lexical-core/nodes/ConnectAppNode.ts
+  s_1150ed274e46ed::t_58258d042a4e1d 28-29,38,67
+packages/sdk/src/entities/agents/agent.ts
+  s_1150ed274e46ed::t_03419c8af735d0 81
+rules/ast-grep-tests/__snapshots__/ts-connection-state-through-connectors-queries-snapshot.yml
+  s_b7310ae7140e04::t_c1f73bfcb4dbae 18-24,105,107,109-111,113-114
+rules/ast-grep-tests/__snapshots__/tsx-connection-state-through-connectors-queries-snapshot.yml
+  s_b7310ae7140e04::t_863faed15f6b2e 18-24,105,107,109-111,113-114
+rules/ast-grep/ts-connection-state-through-connectors-queries.yml
+  s_1150ed274e46ed::t_4a1e7f805626b4 6,12,14-15,27,46
+rules/ast-grep/tsx-connection-state-through-connectors-queries.yml
+  s_1150ed274e46ed::t_ef503eb1e5ea72 6,12,14-15,27,46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cc7ed697512519e5fab3e777fc71b4085383b74a",
+  "prompts": {},
+  "sessions": {
+    "s_1150ed274e46ed": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e65a53fb-143f-4cc6-8ed1-54e64aa7de51",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_220c9857948007": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e33358d8-e211-434e-b35f-d5934a315e35",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_b7310ae7140e04": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "619460e2-68c8-4cce-9e56-f6f389a83eea",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

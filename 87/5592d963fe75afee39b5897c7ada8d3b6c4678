@@ -1,0 +1,45 @@
+crates/ai/teammates/agent_egress/core/src/model/test.rs
+  s_2eb10c32d391bb::t_fcce1c455832cc 19
+crates/ai/teammates/agent_egress/core/src/service/test.rs
+  s_2eb10c32d391bb::t_ce4626a1bf1033 235
+  s_2eb10c32d391bb::t_3b1a93f8e468b7 228
+  s_2eb10c32d391bb::t_fcce1c455832cc 751
+crates/ai/teammates/agent_egress/outbound/src/mcp_credentials/test.rs
+  s_2eb10c32d391bb::t_2d65599693d89f 107,109,125
+  s_2eb10c32d391bb::t_7fe12272032cb9 110-113,115-120
+crates/ai/teammates/agent_egress/outbound/src/mcp_credentials.rs
+  s_2eb10c32d391bb::t_3b1a93f8e468b7 194
+crates/ai/teammates/agent_egress/core/src/model.rs
+  s_2eb10c32d391bb::t_fcce1c455832cc 349,707,709,723,971-973
+  s_2eb10c32d391bb::t_3b1a93f8e468b7 1082-1083
+crates/ai/teammates/agent_egress/core/src/service.rs
+  s_2eb10c32d391bb::t_3b1a93f8e468b7 390-391
+crates/ai/teammates/agent_egress/AGENTS.md
+  s_2eb10c32d391bb::t_fd75f14475e4f0 21
+crates/ai/teammates/agent_egress/core/src/service/actor.rs
+  s_eaae517ffb3de2::t_ec8d4c87f3713d 237-240
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "875592d963fe75afee39b5897c7ada8d3b6c4678",
+  "prompts": {},
+  "sessions": {
+    "s_2eb10c32d391bb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a255fe-bd0a-74f3-9972-a3f98066cdbd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_eaae517ffb3de2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a255ff-2785-7963-911a-48faf5c098b2",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

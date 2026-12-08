@@ -1,0 +1,91 @@
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/appConnectedRequest.ts
+  s_3e671906bcfeef::t_b4b59dd0161f14 14
+apps/web/src/lib/service-clients/service-agent-harness/openapi.json
+  s_02b491a4e3be3f::t_bb67d578a8bd7e 6245
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/connectStep.ts
+  s_3e671906bcfeef::t_26f4f7cd62393f 12
+apps/web/src/lib/service-clients/service-cognition/generated/tools/types.ts
+  s_02b491a4e3be3f::t_a0da4a760ebb46 6462,6475,6479,8869,8873
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/agentMcpServer.ts
+  s_3e671906bcfeef::t_28948448ec3522 10,16
+apps/web/src/lib/service-clients/service-scheduled-action/openapi.json
+  s_02b491a4e3be3f::t_23a823f95ed829 3814,3819
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentMcpServer.ts
+  s_3e671906bcfeef::t_7faf10fcc3669a 9,15
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentMcpServers.ts
+  s_3e671906bcfeef::t_b3af78187f0c73 11
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_a253c09212d99d::t_f65107bd8e29d8 703,709,719,792,798,809,882,888,899,1006,1012,1022,1117,1123,1133,1237,1243,1253
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_02b491a4e3be3f::t_f755caa536d3c6 37746,37751,37791
+packages/sdk/generated/agent-harness/types.gen.ts
+  s_4edda9d7c06231::t_596bac5fd4bc02 900
+packages/sdk/generated/cognition/types.gen.ts
+  s_4edda9d7c06231::t_ecc4991efcad62 575-577
+packages/sdk/generated/scheduled-action/types.gen.ts
+  s_4edda9d7c06231::t_6dc422d7fbe69b 111,118
+packages/sdk/generated/storage/types.gen.ts
+  s_9df30e539e612c::t_42aa16b51ed065 685,692,702
+packages/sdk/specs/agent-harness.json
+  s_be7c2e24c8ab5a::t_8a5ea72cd1303a 6245
+packages/sdk/specs/scheduled-action.json
+  s_be7c2e24c8ab5a::t_26d4c78b3e69ef 3814,3819
+packages/sdk/specs/storage.json
+  s_be7c2e24c8ab5a::t_c11c1a02640778 37746,37751,37791
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b4e99c8690896d6038aa7cd5aafa1fbef9ee1433",
+  "prompts": {},
+  "sessions": {
+    "s_02b491a4e3be3f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fccfe8c9-364c-48d7-b09b-8aa6b5b4464a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_3e671906bcfeef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "34210026-1ce0-4c37-9b26-211ab1227951",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_4edda9d7c06231": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "44f5b7c1-bad0-4c45-9d08-fc8e571f5bf0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_9df30e539e612c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "407c5da2-1d95-435c-8b93-0f974d062d6b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_a253c09212d99d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe3395d8-be73-4565-87b9-495a0fd7b5b4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_be7c2e24c8ab5a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "72060990-c64b-46ba-98e3-5bae04c89653",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
