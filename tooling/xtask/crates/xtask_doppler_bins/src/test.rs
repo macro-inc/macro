@@ -138,3 +138,586 @@ fn rpc_credentials_check_identity_chain_expiry_and_private_key() {
     assert!(malformed_debug.contains("invalid RPC private key PEM"));
     assert!(!malformed_debug.contains(malformed_secret));
 }
+
+struct TempWorkspaceDir {
+    path: PathBuf,
+}
+
+impl TempWorkspaceDir {
+    fn new(label: &str) -> Self {
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "xtask_doppler_bins_{label}_{}_{}",
+            std::process::id(),
+            id
+        ));
+        std::fs::create_dir_all(&path).unwrap();
+        Self { path }
+    }
+
+    fn write(&self, rel: &str, contents: &str) {
+        let full = self.path.join(rel);
+        if let Some(parent) = full.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(full, contents).unwrap();
+    }
+}
+
+impl Drop for TempWorkspaceDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
+/// Build a small synthetic `guppy::PackageGraph` from `cargo metadata` JSON
+/// with a transitive `app_service -> shared_outbound -> billing_rpc` chain plus
+/// excluded crates (`macro_rpc`, `firecracker_host_rpc`) and dev-only edges.
+fn synthetic_graph(root: &Path) -> PackageGraph {
+    let root_str = root.to_str().unwrap();
+    let pkg = |name: &str,
+               rel_dir: &str,
+               bin: Option<&str>,
+               deps: &[(&str, Option<&str>)]|
+     -> serde_json::Value {
+        let manifest = format!("{root_str}/{rel_dir}/Cargo.toml");
+        let id = format!("path+file://{root_str}/{rel_dir}#{name}@0.1.0");
+        let mut targets = Vec::new();
+        if let Some(bin_name) = bin {
+            targets.push(serde_json::json!({
+                "kind": ["bin"],
+                "crate_types": ["bin"],
+                "name": bin_name,
+                "src_path": format!("{root_str}/{rel_dir}/src/main.rs"),
+                "edition": "2024",
+                "doc": true,
+                "doctest": false,
+                "test": true
+            }));
+        } else {
+            targets.push(serde_json::json!({
+                "kind": ["lib"],
+                "crate_types": ["lib"],
+                "name": name,
+                "src_path": format!("{root_str}/{rel_dir}/src/lib.rs"),
+                "edition": "2024",
+                "doc": true,
+                "doctest": true,
+                "test": true
+            }));
+        }
+        let dependencies: Vec<serde_json::Value> = deps
+            .iter()
+            .map(|(dep_name, kind)| {
+                serde_json::json!({
+                    "name": dep_name,
+                    "source": null,
+                    "req": "*",
+                    "kind": kind,
+                    "rename": null,
+                    "optional": false,
+                    "uses_default_features": true,
+                    "features": [],
+                    "target": null
+                })
+            })
+            .collect();
+        serde_json::json!({
+            "name": name,
+            "version": "0.1.0",
+            "id": id,
+            "license": null,
+            "license_file": null,
+            "description": null,
+            "source": null,
+            "dependencies": dependencies,
+            "targets": targets,
+            "features": {},
+            "manifest_path": manifest,
+            "metadata": null,
+            "publish": null,
+            "authors": [],
+            "categories": [],
+            "keywords": [],
+            "readme": null,
+            "repository": null,
+            "homepage": null,
+            "documentation": null,
+            "edition": "2024",
+            "links": null,
+            "default_run": null,
+            "rust_version": null
+        })
+    };
+
+    let pkg_id =
+        |name: &str, rel_dir: &str| format!("path+file://{root_str}/{rel_dir}#{name}@0.1.0");
+    let resolve_dep = |name: &str, rel_dir: &str, kind: Option<&str>| {
+        serde_json::json!({
+            "name": name,
+            "pkg": pkg_id(name, rel_dir),
+            "dep_kinds": [{ "kind": kind, "target": null }]
+        })
+    };
+
+    let metadata = serde_json::json!({
+        "packages": [
+            pkg("app_service", "services/app_service", Some("app_service"), &[("shared_outbound", None)]),
+            pkg("safe_service", "services/safe_service", Some("safe_service"), &[("macro_rpc", None), ("firecracker_host_rpc", None)]),
+            pkg("dev_only_service", "services/dev_only_service", Some("dev_only_service"), &[("billing_rpc", Some("dev"))]),
+            pkg("disabled_service", "services/disabled_service", Some("disabled_service"), &[("shared_outbound", None)]),
+            pkg("pending_service", "services/pending_service", Some("pending_service"), &[("shared_outbound", None)]),
+            pkg("unrelated_service", "services/unrelated_service", Some("unrelated_service"), &[]),
+            pkg("shared_outbound", "crates/shared_outbound", None, &[("billing_rpc", None)]),
+            pkg("billing_rpc", "crates/billing_rpc", None, &[("macro_rpc", None)]),
+            pkg("macro_rpc", "crates/macro_rpc", None, &[]),
+            pkg("firecracker_host_rpc", "crates/firecracker_host_rpc", None, &[])
+        ],
+        "workspace_members": [
+            pkg_id("app_service", "services/app_service"),
+            pkg_id("safe_service", "services/safe_service"),
+            pkg_id("dev_only_service", "services/dev_only_service"),
+            pkg_id("disabled_service", "services/disabled_service"),
+            pkg_id("pending_service", "services/pending_service"),
+            pkg_id("unrelated_service", "services/unrelated_service"),
+            pkg_id("shared_outbound", "crates/shared_outbound"),
+            pkg_id("billing_rpc", "crates/billing_rpc"),
+            pkg_id("macro_rpc", "crates/macro_rpc"),
+            pkg_id("firecracker_host_rpc", "crates/firecracker_host_rpc")
+        ],
+        "resolve": {
+            "nodes": [
+                {
+                    "id": pkg_id("app_service", "services/app_service"),
+                    "dependencies": [pkg_id("shared_outbound", "crates/shared_outbound")],
+                    "deps": [resolve_dep("shared_outbound", "crates/shared_outbound", None)],
+                    "features": []
+                },
+                {
+                    "id": pkg_id("safe_service", "services/safe_service"),
+                    "dependencies": [
+                        pkg_id("macro_rpc", "crates/macro_rpc"),
+                        pkg_id("firecracker_host_rpc", "crates/firecracker_host_rpc")
+                    ],
+                    "deps": [
+                        resolve_dep("macro_rpc", "crates/macro_rpc", None),
+                        resolve_dep("firecracker_host_rpc", "crates/firecracker_host_rpc", None)
+                    ],
+                    "features": []
+                },
+                {
+                    "id": pkg_id("dev_only_service", "services/dev_only_service"),
+                    "dependencies": [pkg_id("billing_rpc", "crates/billing_rpc")],
+                    "deps": [resolve_dep("billing_rpc", "crates/billing_rpc", Some("dev"))],
+                    "features": []
+                },
+                {
+                    "id": pkg_id("disabled_service", "services/disabled_service"),
+                    "dependencies": [pkg_id("shared_outbound", "crates/shared_outbound")],
+                    "deps": [resolve_dep("shared_outbound", "crates/shared_outbound", None)],
+                    "features": []
+                },
+                {
+                    "id": pkg_id("pending_service", "services/pending_service"),
+                    "dependencies": [pkg_id("shared_outbound", "crates/shared_outbound")],
+                    "deps": [resolve_dep("shared_outbound", "crates/shared_outbound", None)],
+                    "features": []
+                },
+                {
+                    "id": pkg_id("unrelated_service", "services/unrelated_service"),
+                    "dependencies": [],
+                    "deps": [],
+                    "features": []
+                },
+                {
+                    "id": pkg_id("shared_outbound", "crates/shared_outbound"),
+                    "dependencies": [pkg_id("billing_rpc", "crates/billing_rpc")],
+                    "deps": [resolve_dep("billing_rpc", "crates/billing_rpc", None)],
+                    "features": []
+                },
+                {
+                    "id": pkg_id("billing_rpc", "crates/billing_rpc"),
+                    "dependencies": [pkg_id("macro_rpc", "crates/macro_rpc")],
+                    "deps": [resolve_dep("macro_rpc", "crates/macro_rpc", None)],
+                    "features": []
+                },
+                {
+                    "id": pkg_id("macro_rpc", "crates/macro_rpc"),
+                    "dependencies": [],
+                    "deps": [],
+                    "features": []
+                },
+                {
+                    "id": pkg_id("firecracker_host_rpc", "crates/firecracker_host_rpc"),
+                    "dependencies": [],
+                    "deps": [],
+                    "features": []
+                }
+            ],
+            "root": null
+        },
+        "target_directory": format!("{root_str}/target"),
+        "version": 1,
+        "workspace_root": root_str,
+        "metadata": null
+    });
+
+    PackageGraph::from_json(metadata.to_string()).unwrap()
+}
+
+#[test]
+fn declared_internal_rpc_binaries_exist_in_inventory() {
+    let graph = build_graph(true).unwrap();
+    let services = read_services(&graph).unwrap();
+    rpc::validate_inventory_declarations(&graph, &services).unwrap();
+
+    let active_owners = rpc::rpc_services(&graph, &BTreeSet::new(), &services, true).unwrap();
+    assert_eq!(
+        active_owners,
+        BTreeMap::from([
+            (
+                "agent-harness-service".to_owned(),
+                "agent-harness-service".to_owned(),
+            ),
+            (
+                "authentication-service".to_owned(),
+                "authentication-service".to_owned(),
+            ),
+            ("calendar-service".to_owned(), "calendar-service".to_owned()),
+            (
+                "document-storage-service".to_owned(),
+                "cloud-storage-service".to_owned(),
+            ),
+            ("email-service".to_owned(), "email-service".to_owned()),
+        ])
+    );
+}
+
+#[test]
+fn every_binary_loading_internal_rpc_credentials_is_declared() {
+    let graph = build_graph(true).unwrap();
+    let services = read_services(&graph).unwrap();
+    rpc::validate_internal_rpc_credentials_usage(&graph, &services).unwrap();
+}
+
+#[test]
+fn every_transitive_rpc_crate_caller_is_declared() {
+    let graph = build_graph(true).unwrap();
+    let services = read_services(&graph).unwrap();
+    rpc::validate_transitive_rpc_crate_callers(&graph, &services).unwrap();
+}
+
+#[test]
+fn inventory_validation_rejects_unknown_binaries_and_duplicate_identities() {
+    let dir = TempWorkspaceDir::new("inventory_negative");
+    let graph = synthetic_graph(&dir.path);
+
+    let unknown_binary: ServicesConfig = serde_json::from_value(serde_json::json!({
+        "services": {
+            "app-service": {
+                "deploy_binaries": ["app_service"],
+                "internal_rpc": [{
+                    "identity": "app-service",
+                    "doppler_project": "app-service",
+                    "binaries": ["missing_bin"]
+                }]
+            }
+        }
+    }))
+    .unwrap();
+    let err = rpc::validate_inventory_declarations(&graph, &unknown_binary)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("missing_bin"), "{err}");
+
+    let duplicate_identity: ServicesConfig = serde_json::from_value(serde_json::json!({
+        "services": {
+            "app-service": {
+                "deploy_binaries": ["app_service"],
+                "internal_rpc": [{
+                    "identity": "shared-id",
+                    "doppler_project": "app-service",
+                    "binaries": ["app_service"]
+                }]
+            },
+            "safe-service": {
+                "deploy_binaries": ["safe_service"],
+                "internal_rpc": [{
+                    "identity": "shared-id",
+                    "doppler_project": "safe-service",
+                    "binaries": ["safe_service"]
+                }]
+            }
+        }
+    }))
+    .unwrap();
+    let err = rpc::validate_inventory_declarations(&graph, &duplicate_identity)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("duplicate internal_rpc identity"), "{err}");
+    assert!(err.contains("shared-id"), "{err}");
+
+    let empty_binaries: ServicesConfig = serde_json::from_value(serde_json::json!({
+        "services": {
+            "app-service": {
+                "deploy_binaries": ["app_service"],
+                "internal_rpc": [{
+                    "identity": "app-service",
+                    "doppler_project": "app-service",
+                    "binaries": []
+                }]
+            }
+        }
+    }))
+    .unwrap();
+    let err = rpc::validate_inventory_declarations(&graph, &empty_binaries)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("at least one binary"), "{err}");
+}
+
+#[test]
+fn undeclared_transitive_rpc_crate_caller_fails_and_declaration_passes() {
+    let dir = TempWorkspaceDir::new("transitive_rpc");
+    let graph = synthetic_graph(&dir.path);
+
+    let mut services: ServicesConfig = serde_json::from_value(serde_json::json!({
+        "services": {
+            "app-service": {
+                "deploy_binaries": ["app_service"]
+            },
+            "safe-service": {
+                "deploy_binaries": ["safe_service"]
+            },
+            "dev-only-service": {
+                "deploy_binaries": ["dev_only_service"]
+            },
+            "disabled-service": {
+                "deploy_enabled": false,
+                "deploy_binaries": ["disabled_service"]
+            },
+            "pending-service": {
+                "bootstrap_pending": "awaiting Doppler setup",
+                "deploy_binaries": ["pending_service"]
+            }
+        }
+    }))
+    .unwrap();
+
+    // `app_service` reaches `billing_rpc` only transitively through `shared_outbound`.
+    let err = rpc::validate_transitive_rpc_crate_callers(&graph, &services)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("app_service"), "{err}");
+    assert!(err.contains("billing_rpc"), "{err}");
+    assert!(!err.contains("safe_service"), "{err}");
+    assert!(!err.contains("dev_only_service"), "{err}");
+    assert!(!err.contains("disabled_service"), "{err}");
+    assert!(!err.contains("pending_service"), "{err}");
+
+    // Declaring `app_service` under `internal_rpc` satisfies the gate.
+    services
+        .services
+        .get_mut("app-service")
+        .unwrap()
+        .internal_rpc
+        .push(InternalRpcOwner {
+            identity: "app-service".to_owned(),
+            doppler_project: "app-service".to_owned(),
+            binaries: vec!["app_service".to_owned()],
+        });
+    rpc::validate_transitive_rpc_crate_callers(&graph, &services).unwrap();
+}
+
+#[test]
+fn undeclared_internal_rpc_credentials_load_fails_and_ignores_tests() {
+    let dir = TempWorkspaceDir::new("credentials_scan");
+    let graph = synthetic_graph(&dir.path);
+
+    // Only test files, #[cfg(test)] blocks, comments, and strings mention InternalRpcCredentials.
+    dir.write(
+        "services/safe_service/src/main.rs",
+        r##"
+            // InternalRpcCredentials::load() in a line comment
+            /* Nested /* block */ InternalRpcCredentials::load() */
+            const DOC: &str = "InternalRpcCredentials::load()";
+            const RAW: &str = r#"InternalRpcCredentials::load()"#;
+
+            #[cfg(test)]
+            mod tests {
+                fn helper() -> [u8; 4] {
+                    let _ = InternalRpcCredentials::load();
+                    [0; 4]
+                }
+            }
+
+            #[cfg(all(test, feature = "extra"))]
+            fn test_only() {
+                let _ = InternalRpcCredentials::load();
+            }
+
+            fn main() {}
+        "##,
+    );
+    dir.write(
+        "services/safe_service/src/test.rs",
+        "fn t() { let _ = InternalRpcCredentials::load(); }\n",
+    );
+    dir.write(
+        "services/safe_service/src/tests/fixture.rs",
+        "fn t() { let _ = InternalRpcCredentials::load(); }\n",
+    );
+
+    // Production code after a #[cfg(test)] block loads InternalRpcCredentials.
+    dir.write(
+        "services/app_service/src/main.rs",
+        r#"
+            #[cfg(test)]
+            mod tests {
+                fn ignored() {}
+            }
+
+            #[cfg(not(test))]
+            fn load_creds() {
+                let _ = macro_rpc::tls::InternalRpcCredentials::load();
+            }
+
+            fn main() { load_creds(); }
+        "#,
+    );
+
+    // Inactive services with production loads are skipped.
+    dir.write(
+        "services/disabled_service/src/main.rs",
+        "fn main() { let _ = InternalRpcCredentials::load(); }\n",
+    );
+    dir.write(
+        "services/pending_service/src/main.rs",
+        "fn main() { let _ = InternalRpcCredentials::load(); }\n",
+    );
+
+    let mut services: ServicesConfig = serde_json::from_value(serde_json::json!({
+        "services": {
+            "safe-service": {
+                "deploy_binaries": ["safe_service"]
+            },
+            "app-service": {
+                "deploy_binaries": ["app_service"]
+            },
+            "disabled-service": {
+                "deploy_enabled": false,
+                "deploy_binaries": ["disabled_service"]
+            },
+            "pending-service": {
+                "bootstrap_pending": "awaiting Doppler setup",
+                "deploy_binaries": ["pending_service"]
+            }
+        }
+    }))
+    .unwrap();
+
+    let err = rpc::validate_internal_rpc_credentials_usage(&graph, &services)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("app_service"), "{err}");
+    assert!(!err.contains("safe_service"), "{err}");
+    assert!(!err.contains("disabled_service"), "{err}");
+    assert!(!err.contains("pending_service"), "{err}");
+
+    services
+        .services
+        .get_mut("app-service")
+        .unwrap()
+        .internal_rpc
+        .push(InternalRpcOwner {
+            identity: "app-service".to_owned(),
+            doppler_project: "app-service".to_owned(),
+            binaries: vec!["app_service".to_owned()],
+        });
+    rpc::validate_internal_rpc_credentials_usage(&graph, &services).unwrap();
+}
+
+#[test]
+fn rpc_services_scopes_incrementally_across_binaries_and_transitive_deps() {
+    let dir = TempWorkspaceDir::new("incremental_scope");
+    let graph = synthetic_graph(&dir.path);
+    let services: ServicesConfig = serde_json::from_value(serde_json::json!({
+        "services": {
+            "app-service": {
+                "deploy_binaries": ["app_service"],
+                "internal_rpc": [{
+                    "identity": "app-service",
+                    "doppler_project": "app-doppler",
+                    "binaries": ["app_service"]
+                }]
+            },
+            "disabled-service": {
+                "deploy_enabled": false,
+                "deploy_binaries": ["disabled_service"],
+                "internal_rpc": [{
+                    "identity": "disabled-service",
+                    "doppler_project": "disabled-doppler",
+                    "binaries": ["disabled_service"]
+                }]
+            },
+            "pending-service": {
+                "bootstrap_pending": "pending",
+                "deploy_binaries": ["pending_service"],
+                "internal_rpc": [{
+                    "identity": "pending-service",
+                    "doppler_project": "pending-doppler",
+                    "binaries": ["pending_service"]
+                }]
+            }
+        }
+    }))
+    .unwrap();
+
+    // `check_all = true` includes active owners and skips disabled/pending services.
+    assert_eq!(
+        rpc::rpc_services(&graph, &BTreeSet::new(), &services, true).unwrap(),
+        BTreeMap::from([("app-service".to_owned(), "app-doppler".to_owned())])
+    );
+
+    // Changing a transitive workspace dependency (`billing_rpc`, two hops away) selects `app-service`.
+    let transitive_change = BTreeSet::from([dir.path.join("crates/billing_rpc/src/lib.rs")]);
+    assert_eq!(
+        rpc::rpc_services(&graph, &transitive_change, &services, false).unwrap(),
+        BTreeMap::from([("app-service".to_owned(), "app-doppler".to_owned())])
+    );
+
+    // Changing an unrelated package selects nothing.
+    let unrelated_change =
+        BTreeSet::from([dir.path.join("services/unrelated_service/src/main.rs")]);
+    assert!(
+        rpc::rpc_services(&graph, &unrelated_change, &services, false)
+            .unwrap()
+            .is_empty()
+    );
+
+    // Real workspace check: multi-binary `email-service` owner triggers when `email_focus_worker`
+    // changes, while undeclared sibling `slack_import_worker` does not trigger DSS.
+    let real_graph = build_graph(true).unwrap();
+    let real_root = real_graph.workspace().root();
+    let real_services = read_services(&real_graph).unwrap();
+
+    let focus_change = BTreeSet::from([real_root
+        .join("services/email_focus_service/src/main.rs")
+        .into_std_path_buf()]);
+    assert_eq!(
+        rpc::rpc_services(&real_graph, &focus_change, &real_services, false).unwrap(),
+        BTreeMap::from([("email-service".to_owned(), "email-service".to_owned())])
+    );
+
+    let slack_worker_change = BTreeSet::from([real_root
+        .join("services/slack_import_service/src/main.rs")
+        .into_std_path_buf()]);
+    assert!(
+        rpc::rpc_services(&real_graph, &slack_worker_change, &real_services, false)
+            .unwrap()
+            .is_empty()
+    );
+}

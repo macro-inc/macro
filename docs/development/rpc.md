@@ -55,12 +55,24 @@ including when a client stops reading responses.
 
 ## Deploy an internal service
 
-Add the service identity to the [internal PKI stack](../../infra/stacks/internal-pki/README.md)
-and to the local issuer in `xtask_local::local::internal_rpc`. A deployed service
-loads its identity at startup with `macro_rpc::tls::InternalRpcCredentials`.
-The Doppler CI job uses a direct runtime dependency on a `*_rpc` crate to find
-the credential owner and verify its leaf in both environments. A transitive
-dependency alone does not identify which binary loads credentials. For
+Add the service identity and its Doppler project to
+`infra/stacks/internal-pki/doppler-projects.ts` (see the
+[internal PKI stack](../../infra/stacks/internal-pki/README.md)), declare the
+same `(identity, doppler_project, binaries)` entry under `internal_rpc` in
+`.github/services-config.json`, and add the service to the local issuer in
+`xtask_local::local::internal_rpc`. A deployed service loads its identity at
+startup with `macro_rpc::tls::InternalRpcCredentials::load` in its composition
+root under `services/**` and injects credentials or clients into library crates
+under `crates/**` (enforced by ast-grep).
+
+The Doppler CI job validates every active `internal_rpc` owner in
+`.github/services-config.json` in both `dev` and `prd`, re-checking an owner
+whenever a change touches one of its binaries or any crate in its transitive
+normal workspace dependency closure. Offline tests in `xtask_doppler_bins`
+verify that every active binary referencing `InternalRpcCredentials` or
+transitively depending on an internal `*_rpc` crate is declared under
+`internal_rpc`, and `infra/stacks/internal-pki/certificates.test.ts` enforces
+parity between `doppler-projects.ts` and `.github/services-config.json`. For
 multi-service tests, enable `macro_rpc`'s `test-support` feature and issue each
 service a leaf from one `InternalRpcAuthority` per scenario.
 

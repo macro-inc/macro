@@ -19,7 +19,8 @@
 //! per line, sorted and deduplicated.
 //!
 //! With `--validate-rpc`, validates the affected deployments' internal RPC
-//! credentials against their Doppler configs.
+//! credentials against their Doppler configs, using the `internal_rpc`
+//! ownership declarations in `.github/services-config.json`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -46,9 +47,33 @@ struct ServicesConfig {
 struct ServiceConfig {
     bootstrap_pending: Option<String>,
     #[serde(default)]
+    deploy_enabled: Option<bool>,
+    #[serde(default)]
     deploy_binaries: Vec<String>,
     #[serde(default)]
     deploy_lambdas: Vec<String>,
+    #[serde(default)]
+    internal_rpc: Vec<InternalRpcOwner>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
+struct InternalRpcOwner {
+    identity: String,
+    doppler_project: String,
+    binaries: Vec<String>,
+}
+
+impl ServiceConfig {
+    fn is_active(&self) -> bool {
+        self.bootstrap_pending.is_none() && self.deploy_enabled != Some(false)
+    }
+
+    fn deployed_binaries(&self) -> impl Iterator<Item = &str> {
+        self.deploy_binaries
+            .iter()
+            .chain(&self.deploy_lambdas)
+            .map(String::as_str)
+    }
 }
 
 fn main() -> Result<()> {
