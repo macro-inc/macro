@@ -14,6 +14,18 @@ use super::{
     model::{CrmError, MailboxDomainConflict},
 };
 
+/// Shared with the web registry; missing flags remain off in every environment.
+pub const ENABLE_CRM_MULTI_INBOX: &str = "enable-crm-multi-inbox";
+
+/// Rollout availability for opting in secondary and promoted shared inboxes,
+/// independent of authorization. Stored grants remain readable and revocable
+/// even when this gate is off.
+#[async_trait::async_trait]
+pub trait MultiInboxEmailGate: std::fmt::Debug + Send + Sync {
+    /// Missing or unavailable flag evaluation must return false.
+    async fn enabled_for(&self, caller: macro_user_id::user_id::MacroUserIdStr<'_>) -> bool;
+}
+
 /// Rollout availability for thread-exclusion writes, independent of authorization.
 /// `async_trait` allows the service to inject this port through `Arc<dyn ThreadExclusionGate>`.
 #[async_trait::async_trait]

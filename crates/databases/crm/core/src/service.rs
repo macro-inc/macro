@@ -860,6 +860,8 @@ where
     metadata_resolver: R,
     /// Absent means thread-exclusion writes are unavailable.
     thread_exclusion_gate: Option<std::sync::Arc<dyn super::email_privacy::ThreadExclusionGate>>,
+    /// Absent or failed evaluation refuses secondary and shared-inbox opt-in.
+    multi_inbox_email_gate: Option<std::sync::Arc<dyn super::email_privacy::MultiInboxEmailGate>>,
     /// Absent or failed evaluation refuses new policy grants.
     selective_email_gate: Option<std::sync::Arc<dyn super::email_policy_api::SelectiveEmailGate>>,
     phone_rollout: Option<std::sync::Arc<dyn super::contact_phones::ContactPhonesGate>>,
@@ -875,6 +877,7 @@ where
             companies_repository: self.companies_repository.clone(),
             metadata_resolver: self.metadata_resolver.clone(),
             thread_exclusion_gate: self.thread_exclusion_gate.clone(),
+            multi_inbox_email_gate: self.multi_inbox_email_gate.clone(),
             selective_email_gate: self.selective_email_gate.clone(),
             phone_rollout: self.phone_rollout.clone(),
         }
@@ -1029,6 +1032,7 @@ where
             companies_repository,
             metadata_resolver,
             thread_exclusion_gate: None,
+            multi_inbox_email_gate: None,
             selective_email_gate: None,
             phone_rollout: Default::default(),
         }
@@ -1059,6 +1063,26 @@ where
     ) -> Self {
         self.thread_exclusion_gate = Some(gate);
         self
+    }
+
+    /// Supply the rollout gate for secondary and shared-inbox opt-in; otherwise they stay off.
+    pub fn with_multi_inbox_email_gate(
+        mut self,
+        gate: std::sync::Arc<dyn super::email_privacy::MultiInboxEmailGate>,
+    ) -> Self {
+        self.multi_inbox_email_gate = Some(gate);
+        self
+    }
+
+    /// Whether the caller may opt in secondary or promoted shared inboxes.
+    pub(super) async fn multi_inbox_email_available(
+        &self,
+        caller: macro_user_id::user_id::MacroUserIdStr<'_>,
+    ) -> bool {
+        match &self.multi_inbox_email_gate {
+            Some(gate) => gate.enabled_for(caller).await,
+            None => false,
+        }
     }
 
     /// Resolves one batch of pending `crm_domain_directory` entries

@@ -12,6 +12,8 @@ pub mod call_link;
 pub mod companies_repo;
 /// Remote rollout gate for selective contribution authoring.
 pub mod email_policy;
+/// Remote rollout gate for secondary and promoted shared-inbox opt-in.
+pub mod multi_inbox;
 /// Postgres implementation of the message store's CRM parent reader
 #[cfg(feature = "lookup")]
 pub mod lookup;
