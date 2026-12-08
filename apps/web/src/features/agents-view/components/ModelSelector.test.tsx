@@ -12,7 +12,7 @@ import { ModelSelector, SessionModelSelector } from './ModelSelector';
 
 const options = [
   { id: 'gpt-5', name: 'GPT-5', description: null, group: null },
-  { id: 'claude-sonnet-4', name: 'Sonnet 4', description: null, group: null },
+  { id: 'kimi-k3', name: 'Kimi K3', description: null, group: null },
 ];
 
 describe('shared model selector', () => {
@@ -43,13 +43,13 @@ describe('shared model selector', () => {
     ));
     const trigger = screen.getByRole('button', { name: 'Model' });
     fireEvent.keyDown(trigger, { key: 'Enter' });
-    fireEvent.keyDown(screen.getByRole('menuitem', { name: /Sonnet 4/ }), {
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: /Kimi K3/ }), {
       key: 'Enter',
     });
-    expect(select).toHaveBeenCalledWith('claude-sonnet-4');
+    expect(select).toHaveBeenCalledWith('kimi-k3');
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
-    setChangingTo('claude-sonnet-4');
-    expect(trigger.textContent).toContain('Sonnet 4');
+    setChangingTo('kimi-k3');
+    expect(trigger.textContent).toContain('Kimi K3');
     expect(trigger.hasAttribute('disabled')).toBe(true);
     expect(trigger.getAttribute('aria-busy')).toBe('true');
   });
@@ -191,10 +191,10 @@ describe('shared model selector', () => {
     );
     setCatalog(options);
     expect(screen.queryByRole('status')).toBeNull();
-    fireEvent.keyDown(screen.getByRole('menuitem', { name: /Sonnet 4/ }), {
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: /Kimi K3/ }), {
       key: 'Enter',
     });
-    expect(select).toHaveBeenCalledWith('claude-sonnet-4');
+    expect(select).toHaveBeenCalledWith('kimi-k3');
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
   });
 });

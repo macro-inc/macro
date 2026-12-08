@@ -7368,6 +7368,10 @@ export type CrmCompanyResponse = {
      */
     domains: Array<CrmDomainResponse>;
     /**
+     * Whether a team domain exclusion or legacy company veto blocks its mail.
+     */
+    emailBlocked?: boolean;
+    /**
      * Whether email sync is enabled for this company.
      */
     emailSync: boolean;
@@ -25140,6 +25144,10 @@ export type SoupCrmCompanySoupPropertiesField = {
      * these out by default.
      */
     hidden: boolean;
+    /**
+     * Logo URL resolved from the primary domain directory entry.
+     */
+    iconUrl?: string | null;
     /**
      * The id of the company.
      */

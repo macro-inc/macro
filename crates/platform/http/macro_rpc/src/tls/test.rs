@@ -350,3 +350,70 @@ fn an_empty_bundle_or_a_missing_certificate_is_refused() {
         Err(super::InvalidCaCredentials::NoCertificate)
     ));
 }
+
+#[test]
+fn internal_rpc_config_uses_doppler_names_and_redacts_credentials() {
+    let credentials: super::InternalRpcCredentials = serde_json::from_value(serde_json::json!({
+        "INTERNAL_RPC_CERTIFICATE": "test certificate",
+        "INTERNAL_RPC_PRIVATE_KEY": "test private key",
+        "INTERNAL_RPC_CA_BUNDLE": "test CA bundle",
+    }))
+    .unwrap();
+
+    assert_eq!(credentials.certificate_pem, "test certificate");
+    assert_eq!(credentials.private_key_pem.as_str(), "test private key");
+    assert_eq!(credentials.ca_bundle_pem, "test CA bundle");
+    assert_eq!(format!("{credentials:?}"), "InternalRpcCredentials { .. }");
+}
+
+#[cfg(feature = "test-support")]
+#[tokio::test]
+async fn scenario_services_can_authenticate_each_other() {
+    let authority = crate::test_support::InternalRpcAuthority::generate().unwrap();
+    let server = authority.issue(SERVER).unwrap();
+    let client = authority.issue(CLIENT).unwrap();
+    assert_mutual_tls(&server, &client).await;
+}
+
+#[tokio::test]
+#[ignore = "pipe the fake KMS provider credentials from infra/stacks/internal-pki/interop-fixture.ts"]
+async fn kms_provider_leaf_round_trip() {
+    let mut fixture: serde_json::Value = serde_json::from_reader(std::io::stdin()).unwrap();
+    let server = serde_json::from_value(fixture["server"].take()).unwrap();
+    let client = serde_json::from_value(fixture["client"].take()).unwrap();
+    assert_mutual_tls(&server, &client).await;
+}
+
+async fn assert_mutual_tls(
+    server: &super::InternalRpcCredentials,
+    client: &super::InternalRpcCredentials,
+) {
+    use std::sync::Arc;
+
+    let server_config = super::server_config(
+        &server.ca_bundle_pem,
+        &server.certificate_pem,
+        &server.private_key_pem,
+    )
+    .unwrap();
+    let client_config = super::client_config(
+        &client.ca_bundle_pem,
+        &client.certificate_pem,
+        &client.private_key_pem,
+        SERVER,
+    )
+    .unwrap();
+
+    let (server_io, client_io) = tokio::io::duplex(16_384);
+    let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(server_config));
+    let connector = tokio_rustls::TlsConnector::from(Arc::new(client_config));
+    let (accepted, connected) = tokio::join!(
+        acceptor.accept(server_io),
+        connector.connect("localhost".try_into().unwrap(), client_io),
+    );
+
+    let accepted = accepted.unwrap();
+    assert!(connected.is_ok());
+    let chain = accepted.get_ref().1.peer_certificates().unwrap();
+    assert_eq!(super::uri_names(chain[0].as_ref()), [CLIENT]);
+}

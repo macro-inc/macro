@@ -50,6 +50,7 @@ use {
     agent_session_inbound::axum_router::AgentSessionRouterState,
     agent_session_inbound::axum_router::CreateSessionState,
     agent_session_inbound::axum_router::agent_coding_preferences_router,
+    agent_session_inbound::axum_router::agent_defaults::agent_defaults_router,
     agent_session_inbound::axum_router::agent_sandbox_size_router,
     agent_session_inbound::axum_router::agent_session_control_router,
     agent_session_inbound::axum_router::agent_session_create_router,
@@ -518,7 +519,8 @@ where
         .nest("/agent-sessions", agent_sessions)
         .merge(tool_actions)
         .merge(agent_sandbox_size_router(states.read.clone()))
-        .merge(agent_coding_preferences_router(states.read))
+        .merge(agent_coding_preferences_router(states.read.clone()))
+        .merge(agent_defaults_router(states.read))
         .merge(states.auto_archive)
         .merge(agent_models_router(states.models))
         .merge(agent_repositories_router(states.repositories))

@@ -99,12 +99,12 @@ impl PipelineService for BeforeApplyPipelines {
     ) -> Result<databases_core::storage::StorageRows, PipelineError> {
         self.inner.query_rows(receipt, query).await
     }
-    async fn read_import_rows(
+    async fn read_stored_rows(
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         rows: &[databases_types::RowId],
     ) -> Result<Vec<databases_core::storage::StorageRow>, PipelineError> {
-        self.inner.read_import_rows(receipt, rows).await
+        self.inner.read_stored_rows(receipt, rows).await
     }
     async fn read_rows(
         &self,

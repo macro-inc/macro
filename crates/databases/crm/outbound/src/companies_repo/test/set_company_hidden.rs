@@ -67,7 +67,7 @@ async fn set_company_hidden_isolates_companies_across_teams(pool: PgPool) -> any
 async fn service_set_company_hidden_true_soft_hides_contacts_and_disables_email_sync(
     pool: PgPool,
 ) -> anyhow::Result<()> {
-    // Hide flips the company flag, forces email_sync = false, and
+    // This compatibility release still disables email when archiving, and
     // cascades hidden = TRUE onto every contact. Contact rows AND
     // contact_sources are preserved so un-hide can restore them.
     let team_id = Uuid::now_v7();
@@ -130,7 +130,7 @@ async fn set_company_hidden_false_cascades_contacts_visible(pool: PgPool) -> any
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn service_restore_enables_email_sync_and_schedules_consented_history(
+async fn service_legacy_restore_enables_email_sync_and_schedules_consented_history(
     pool: PgPool,
 ) -> anyhow::Result<()> {
     let team = Uuid::now_v7();
@@ -144,7 +144,12 @@ async fn service_restore_enables_email_sync_and_schedules_consented_history(
         NoOpCompanyMetadataResolver,
     );
     let access = crate::test_receipts::company::<EditAccessLevel>(company, team).await;
-    service.set_company_hidden(&access, true).await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET hidden = TRUE WHERE id = $1",
+        company
+    )
+    .execute(&pool)
+    .await?;
     sqlx::query!(
         "DELETE FROM crm_email_backfill_outbox WHERE team_id = $1",
         team
@@ -178,7 +183,7 @@ async fn service_restore_enables_email_sync_and_schedules_consented_history(
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn restore_preserves_team_domain_blocks_without_scheduling_history(
+async fn legacy_restore_preserves_team_domain_blocks_without_scheduling_history(
     pool: PgPool,
 ) -> anyhow::Result<()> {
     let team = Uuid::now_v7();
@@ -194,7 +199,13 @@ async fn restore_preserves_team_domain_blocks_without_scheduling_history(
     let link = insert_email_link(&pool, owner, "owner@example.com").await?;
     consent_to_mailbox(&pool, team, link).await?;
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    repo.set_company_hidden(&team, &company, true).await?;
+    // This row predates archive-preserves-email behavior.
+    sqlx::query!(
+        "UPDATE crm_companies SET hidden = TRUE, email_sync = FALSE WHERE id = $1",
+        company
+    )
+    .execute(&pool)
+    .await?;
     repo.block_domain(&team, "blocked.example.com").await?;
     sqlx::query!(
         "DELETE FROM crm_email_backfill_outbox WHERE team_id = $1",
@@ -223,6 +234,8 @@ async fn restore_preserves_team_domain_blocks_without_scheduling_history(
     repo.block_domain(&team, "child.blocked.example.com")
         .await?;
     repo.set_company_hidden(&team, &company, true).await?;
+    repo.set_company_hidden(&team, &company, false).await?;
+    assert_eq!(fetch_email_sync(&pool, company).await?, Some(false));
     repo.set_company_hidden(&team, &company, false).await?;
     assert_eq!(fetch_email_sync(&pool, company).await?, Some(false));
     Ok(())
@@ -263,5 +276,66 @@ async fn restore_does_not_grant_consent_or_use_another_teams_blocks(
         .await?,
         Some(0)
     );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn restore_honors_future_archive_markers_without_domains(pool: PgPool) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    seed_team(&pool, team, "macro|user@example.com").await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    for email_sync in [false, true] {
+        for repeat_archive in [false, true] {
+            let company = insert_company(&pool, team, email_sync, &[]).await?;
+            // The follow-up writes this shape only after this binary is live.
+            sqlx::query!(
+                "UPDATE crm_companies SET hidden = TRUE, archive_preserves_email = TRUE WHERE id = $1",
+                company
+            )
+            .execute(&pool)
+            .await?;
+            if repeat_archive {
+                repo.set_company_hidden(&team, &company, true).await?;
+                assert_eq!(fetch_email_sync(&pool, company).await?, Some(email_sync));
+            }
+            repo.set_company_hidden(&team, &company, false).await?;
+            assert_eq!(fetch_email_sync(&pool, company).await?, Some(email_sync));
+            repo.set_company_hidden(&team, &company, false).await?;
+            assert_eq!(fetch_email_sync(&pool, company).await?, Some(email_sync));
+        }
+    }
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn restoring_migrated_archive_keeps_explicit_overlaps(pool: PgPool) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    seed_team(&pool, team, "macro|user@example.com").await?;
+    let company = insert_company(
+        &pool,
+        team,
+        false,
+        &["derived.example.com", "explicit.example.com"],
+    )
+    .await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET hidden = TRUE WHERE id = $1",
+        company
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!("INSERT INTO crm_blocked_domains (team_id, domain, archive_company_id) VALUES ($1, 'derived.example.com', $2), ($1, 'explicit.example.com', $2)", team, company).execute(&pool).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    // The compatibility endpoint must promote sourced rows just like settings.
+    repo.block_domain(&team, "explicit.example.com").await?;
+    repo.set_company_hidden(&team, &company, false).await?;
+    let domains = sqlx::query_scalar!(
+        "SELECT domain FROM crm_blocked_domains WHERE team_id = $1",
+        team
+    )
+    .fetch_all(&pool)
+    .await?;
+    assert_eq!(domains, ["explicit.example.com"]);
+    assert_eq!(fetch_email_sync(&pool, company).await?, Some(false));
     Ok(())
 }

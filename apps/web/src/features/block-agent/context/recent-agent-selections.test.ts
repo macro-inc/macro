@@ -56,7 +56,7 @@ describe('recent agent selections', () => {
 describe('recent model selections', () => {
   it('keeps newer in-memory choices when stored history cannot be updated', () => {
     localStorage.setItem(
-      'agent-model-recent-v1:user-a',
+      'agent-model-recent-v2:user-a',
       JSON.stringify(['a', 'b', 'c', 'd', 'e'])
     );
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
@@ -88,8 +88,26 @@ describe('recent model selections', () => {
     });
   });
 
+  it('moves recents saved before channels onto their channels', () => {
+    localStorage.setItem(
+      'agent-model-recent-v1:user-a',
+      JSON.stringify([
+        'openai/gpt-6-astra',
+        'fireworks/kimi-k3',
+        'openai/gpt-6.1-astra',
+      ])
+    );
+    createRoot((dispose) => {
+      expect(createRecentModelSelections('user-a').ids()).toEqual([
+        'channel:astra',
+        'fireworks/kimi-k3',
+      ]);
+      dispose();
+    });
+  });
+
   it('preserves a newer choice when a merge write succeeds but the next write fails', () => {
-    const key = 'agent-model-recent-v1:user-a';
+    const key = 'agent-model-recent-v2:user-a';
     localStorage.setItem(key, JSON.stringify(['a', 'b', 'c', 'd', 'e']));
     createRoot((dispose) => {
       const recent = createRecentModelSelections('user-a');

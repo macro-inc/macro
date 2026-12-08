@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT EXISTS (\n            SELECT 1\n            FROM calendar_event_sources source\n            WHERE source.event_id = $1\n              AND source.calendar_id = $2\n              AND source.source_kind = 'google'\n              AND source.provider_recurring_event_id IS NULL\n              AND source.source_updated_at > $3\n        ) AS \"exists!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7f0c31e584502d2509f0c42d423dd227e95bc7953f3c4bbf37f2836b9832b974"
+}

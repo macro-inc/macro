@@ -8321,6 +8321,12 @@ export const createCrmCompanyResponse = zod
       .describe(
         'All domains associated with this company, ordered by creation\ntime ascending (primary first).'
       ),
+    emailBlocked: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether a team domain exclusion or legacy company veto blocks its mail.'
+      ),
     emailSync: zod
       .boolean()
       .describe('Whether email sync is enabled for this company.'),
@@ -8498,6 +8504,12 @@ export const getCompanyByDomainResponse = zod
               )
               .describe(
                 'All domains associated with this company, ordered by creation\ntime ascending (primary first).'
+              ),
+            emailBlocked: zod
+              .boolean()
+              .optional()
+              .describe(
+                'Whether a team domain exclusion or legacy company veto blocks its mail.'
               ),
             emailSync: zod
               .boolean()
@@ -8825,6 +8837,12 @@ export const getCompanyResponse = zod
       )
       .describe(
         'All domains associated with this company, ordered by creation\ntime ascending (primary first).'
+      ),
+    emailBlocked: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether a team domain exclusion or legacy company veto blocks its mail.'
       ),
     emailSync: zod
       .boolean()
@@ -9353,6 +9371,12 @@ export const addCrmCompanyDomainResponse = zod
       .describe(
         'All domains associated with this company, ordered by creation\ntime ascending (primary first).'
       ),
+    emailBlocked: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether a team domain exclusion or legacy company veto blocks its mail.'
+      ),
     emailSync: zod
       .boolean()
       .describe('Whether email sync is enabled for this company.'),
@@ -9526,6 +9550,12 @@ export const removeCrmCompanyDomainResponse = zod
       )
       .describe(
         'All domains associated with this company, ordered by creation\ntime ascending (primary first).'
+      ),
+    emailBlocked: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether a team domain exclusion or legacy company veto blocks its mail.'
       ),
     emailSync: zod
       .boolean()
@@ -59000,6 +59030,12 @@ export const getItemsSoupResponse = zod
                       .describe(
                         'Whether the company is hidden from CRM listings. Soup filters\nthese out by default.'
                       ),
+                    iconUrl: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'Logo URL resolved from the primary domain directory entry.'
+                      ),
                     id: zod.uuid().describe('The id of the company.'),
                     name: zod
                       .string()
@@ -65241,6 +65277,12 @@ export const postItemsSoupResponse = zod
                       .describe(
                         'Whether the company is hidden from CRM listings. Soup filters\nthese out by default.'
                       ),
+                    iconUrl: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'Logo URL resolved from the primary domain directory entry.'
+                      ),
                     id: zod.uuid().describe('The id of the company.'),
                     name: zod
                       .string()
@@ -70809,6 +70851,12 @@ export const postItemsSoupAstResponse = zod
                       .boolean()
                       .describe(
                         'Whether the company is hidden from CRM listings. Soup filters\nthese out by default.'
+                      ),
+                    iconUrl: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'Logo URL resolved from the primary domain directory entry.'
                       ),
                     id: zod.uuid().describe('The id of the company.'),
                     name: zod
@@ -76945,6 +76993,12 @@ export const postItemsSoupAstGroupedResponse = zod
                             .describe(
                               'Whether the company is hidden from CRM listings. Soup filters\nthese out by default.'
                             ),
+                          iconUrl: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              'Logo URL resolved from the primary domain directory entry.'
+                            ),
                           id: zod.uuid().describe('The id of the company.'),
                           name: zod
                             .string()
@@ -82499,6 +82553,12 @@ export const postItemsSoupAstGroupedResponse = zod
                             .boolean()
                             .describe(
                               'Whether the company is hidden from CRM listings. Soup filters\nthese out by default.'
+                            ),
+                          iconUrl: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              'Logo URL resolved from the primary domain directory entry.'
                             ),
                           id: zod.uuid().describe('The id of the company.'),
                           name: zod

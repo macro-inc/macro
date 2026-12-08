@@ -7,17 +7,25 @@ import {
 } from '@app/lib/split-router';
 
 export type PaneHistories = Record<
-  'goBackTo' | 'removeEntries',
+  'removeEntries',
   (
     pane: PaneId,
     predicate: (entry: Entry) => boolean
   ) => boolean | Promise<boolean>
 > & {
+  goBackTo(
+    pane: PaneId,
+    predicate: (entry: Entry) => boolean,
+    options?: { allowDuplicate?: boolean }
+  ): boolean | Promise<boolean>;
   panes(): readonly PaneId[];
+  retainedPanes(): readonly PaneId[];
   entry(pane: PaneId): Entry | undefined;
   settled(): Promise<void>;
   close(pane: PaneId, options: SplitCloseOptions): boolean | Promise<boolean>;
 };
+
+export type DeletedEntryPage = { pane: PaneId; openList(): unknown };
 
 /**
  * After an item is deleted, leaves the page that still shows it the way its
@@ -30,24 +38,34 @@ export type PaneHistories = Record<
 export async function leaveDeletedEntry(
   router: PaneHistories,
   shows: (entry: Entry) => boolean,
-  page?: { pane: PaneId; openList(): unknown }
+  pages?: DeletedEntryPage | readonly DeletedEntryPage[]
 ) {
-  if (page && !(await router.goBackTo(page.pane, (entry) => !shows(entry)))) {
-    // Also false when another navigation superseded the way back: let it land.
+  for (const page of !pages ? [] : 'pane' in pages ? [pages] : pages) {
     await router.settled();
-    const current = router.entry(page.pane);
-    if (current && shows(current)) {
-      const open = router.panes();
-      // Closing a parked pane (its tab in the background) would keep that tab from showing again.
-      const beside = open.includes(page.pane) && open.length > 1;
-      if (beside)
-        await router.close(page.pane, { replace: true, forget: shows });
-      else await page.openList();
+    const entry = router.entry(page.pane);
+    if (!entry || !shows(entry)) continue;
+    if (
+      !(await router.goBackTo(page.pane, (entry) => !shows(entry), {
+        allowDuplicate: !router.panes().includes(page.pane),
+      }))
+    ) {
+      // Also false when another navigation superseded the way back: let it land.
+      await router.settled();
+      const current = router.entry(page.pane);
+      if (current && shows(current)) {
+        const open = router.panes();
+        // Closing a parked pane (its tab in the background) would keep that tab from showing again.
+        const beside = open.includes(page.pane) && open.length > 1;
+        if (beside)
+          await router.close(page.pane, { replace: true, forget: shows });
+        else await page.openList();
+      }
     }
   }
   // Removing a pane's entries cancels the navigation it has in flight.
   await router.settled();
-  for (const pane of router.panes()) await router.removeEntries(pane, shows);
+  for (const pane of router.retainedPanes())
+    await router.removeEntries(pane, shows);
 }
 
 /** Whether an entry shows a document, a task included, on any route. */

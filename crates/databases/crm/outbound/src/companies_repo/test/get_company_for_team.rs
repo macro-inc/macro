@@ -469,3 +469,43 @@ async fn get_company_without_contacts_skips_the_list(pool: PgPool) -> anyhow::Re
     assert!(record.contacts.is_empty());
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn company_email_status_matches_team_parent_domains_without_lookalikes(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    seed_team(&pool, team, "macro|user@example.com").await?;
+    let company = insert_company(&pool, team, true, &["mail.example.com", "other.test"]).await?;
+    let lookalike = insert_company(&pool, team, true, &["notexample.com"]).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    repo.block_domain(&team, "example.com").await?;
+    assert!(
+        repo.get_company_for_team(&team, &company, true, false)
+            .await?
+            .unwrap()
+            .email_blocked
+    );
+    assert!(
+        !repo
+            .get_company_for_team(&team, &lookalike, true, false)
+            .await?
+            .unwrap()
+            .email_blocked
+    );
+    repo.unblock_domain(&team, "example.com").await?;
+    let legacy = insert_company(&pool, team, false, &["example.com"]).await?;
+    assert!(
+        repo.get_company_for_team(&team, &company, true, false)
+            .await?
+            .unwrap()
+            .email_blocked
+    );
+    assert!(
+        repo.get_company_for_team(&team, &legacy, true, false)
+            .await?
+            .unwrap()
+            .email_blocked
+    );
+    Ok(())
+}

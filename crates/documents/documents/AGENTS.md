@@ -37,9 +37,7 @@ Photoshop). Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`
   moving a document into a folder calls `project_grants::refuse_filing(_in)` in
   the transaction that writes `projectId`.
 - Imports keep source dates (`NewDocumentMetadata::builder(..).created_at(..).updated_at(..)`); folders widen to them.
-- Content-location backfills (`cli/src/bin/backfill_markdown_content_location.rs`,
-  `justfile` recipes) dry-run by default; a prod apply needs typed
-  confirmation.
+- [Markdown backfill](cli/AGENTS.md) uses environment-specific Just recipes.
 - The orphaned email attachment scan
   (`cli/src/bin/enqueue_orphaned_email_attachments.rs`) runs in production only
   after the released-attachment drain and bounded trash expiry ship. Dry-run
