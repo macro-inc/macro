@@ -2,9 +2,8 @@ use super::*;
 use std::sync::Arc;
 
 #[test]
-fn gemini_4_catalog_requires_explicit_enablement_and_a_dedicated_key() {
+fn gemini_4_catalog_is_on_wherever_its_dedicated_key_is_set_outside_local() {
     let mut values = config_values();
-    values["ENABLE_GEMINI_4_MODELS"] = serde_json::json!(true);
     let config: Config = serde_json::from_value(values.clone()).unwrap();
     assert!(config.gemini_4_api_key().is_none());
 
@@ -20,14 +19,6 @@ fn gemini_4_catalog_requires_explicit_enablement_and_a_dedicated_key() {
     }
 
     values["ENVIRONMENT"] = serde_json::json!("local");
-    let config: Config = serde_json::from_value(values.clone()).unwrap();
-    assert!(config.gemini_4_api_key().is_none());
-
-    values["ENVIRONMENT"] = serde_json::json!("prod");
-    values
-        .as_object_mut()
-        .unwrap()
-        .remove("ENABLE_GEMINI_4_MODELS");
     let config: Config = serde_json::from_value(values).unwrap();
     assert!(config.gemini_4_api_key().is_none());
 }

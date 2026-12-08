@@ -2793,17 +2793,17 @@ permissions before inference, including after a plan downgrade. Permission
 lookup failures prevent inference. Paid users retain the full supported catalog.
 Cursor and paired external runtimes keep their own model rules.
 
-The gated dev catalog can add **Gemini 4 Neon** and **Gemini 4 Carbon** under
+The Gemini 4 catalog adds **Gemini 4 Neon** and **Gemini 4 Carbon** under
 Google for paid Macro users. Carbon becomes eligible on December 1, 2026 UTC.
 Any conversation can switch to Neon or Carbon, including one another model
 replied in or one that was compacted. If a saved Neon or Carbon selection
 becomes unavailable, choose another model before sending.
 
-The catalog is off unless the `agent-harness-service` Doppler config sets
-both `ENABLE_GEMINI_4_MODELS=true` and `GOOGLE_GEMINI_FRONTIER_API_KEY`; it is
-always off locally. The service reads them only at startup, so restart it
-after changing either. When Neon or Carbon is missing from the picker, check
-those two values in that environment first.
+The catalog is on wherever the `agent-harness-service` Doppler config sets
+`GOOGLE_GEMINI_FRONTIER_API_KEY`, and always off locally. The service reads it
+only at startup, so restart it after changing it. When Neon or Carbon is
+missing from the picker, check that key in that environment, that the owner is
+on a paid plan, and that the agent doesn't run on its own provider key.
 
 To verify, start a Macro conversation as a free user with a previously saved
 paid-model preference: the composer should show Gemini and send that model.

@@ -1752,8 +1752,8 @@ pub async fn run() -> anyhow::Result<()> {
             brain_tasks.clone(),
         ),
     );
-    // Gemini 4 Neon only where its catalog is on, like the in-process agent,
-    // and only to Google's own host.
+    // Gemini 4 Neon only where its dedicated key is set, like the in-process
+    // agent, and only to Google's own host.
     let gemini_4_host = service_urls::GoogleGenerativeAiApiUrl::dev();
     let google_brain = brain_gateway_inbound::axum_router::google_router(
         brain_gateway_core::service::BrainGateway::new(
