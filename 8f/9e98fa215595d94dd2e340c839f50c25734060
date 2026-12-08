@@ -1,0 +1,28 @@
+services/agent_harness_service/src/lib.rs
+  s_55c563e60f8661::t_cd2fc32c711ade 1755-1756
+services/agent_harness_service/src/config.rs
+  s_55c563e60f8661::t_cd2fc32c711ade 228-229,330,332
+postmortems/2026/2026-12-08-pr14908-turn-on-the-gemini-4-catalog-wherever-its-key-is-set.md
+  s_55c563e60f8661::t_c35507c1fb38d4 1-59
+docs/agent-guide/ai-chat.md
+  s_55c563e60f8661::t_00be6bc79ffa1b 2796
+  s_55c563e60f8661::t_cd2fc32c711ade 2802-2806
+services/agent_harness_service/src/config/test.rs
+  s_55c563e60f8661::t_cd2fc32c711ade 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8f9e98fa215595d94dd2e340c839f50c25734060",
+  "prompts": {},
+  "sessions": {
+    "s_55c563e60f8661": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0e26b48-9dca-4e85-945d-4fa58f9b06f0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
