@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE action_execution_record\n            SET result = jsonb_set(result, '{blocked,count}', to_jsonb($2::int)), end_time = $3\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d11070720728961cc53798ff4f110c9e12e40a31c96d95e9e8fac17089436568"
+}

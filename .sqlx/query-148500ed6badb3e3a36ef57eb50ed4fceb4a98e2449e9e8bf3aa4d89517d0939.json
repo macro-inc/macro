@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE scheduled_action SET refusal_notified_at = now()\n        WHERE id = $1\n          AND (refusal_notified_at IS NULL OR refusal_notified_at < now() - interval '24 hours')\n        RETURNING name, owner\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "owner",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "148500ed6badb3e3a36ef57eb50ed4fceb4a98e2449e9e8bf3aa4d89517d0939"
+}

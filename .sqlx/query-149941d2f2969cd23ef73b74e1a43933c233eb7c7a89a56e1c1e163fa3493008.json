@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, owner, name, schedule, kind, timezone, task, claimed, created_at,\n                   updated_at, next_run_at, enabled, trigger_type, event_filters, trigger_config,\n                   configuration_revision, event_activated_at, run_visibility, template_id, appearance AS \"appearance: _\", suggestion_id,\n                   description, parent_id, created_by_run_id, child_key, paused_by_parent\n            FROM scheduled_action\n            WHERE id = ANY($1)\n            ",
+  "query": "\n            SELECT id, owner, name, schedule, kind, timezone, task, claimed, created_at,\n                   updated_at, next_run_at, enabled, trigger_type, event_filters,\n                   configuration_revision, event_activated_at, trigger_config, run_visibility, template_id, appearance AS \"appearance: _\", suggestion_id,\n                   description, parent_id, created_by_run_id, child_key, paused_by_parent, automated_runs, cascade\n            FROM scheduled_action\n            WHERE enabled AND trigger_type IN ('cron', 'once', 'multiple') AND next_run_at IS NOT NULL\n              AND (claimed IS NULL OR claimed < $1)\n            ORDER BY next_run_at ASC, id ASC\n            LIMIT $2\n            ",
   "describe": {
     "columns": [
       {
@@ -75,18 +75,18 @@
       },
       {
         "ordinal": 14,
-        "name": "trigger_config",
-        "type_info": "Jsonb"
-      },
-      {
-        "ordinal": 15,
         "name": "configuration_revision",
         "type_info": "Int8"
       },
       {
-        "ordinal": 16,
+        "ordinal": 15,
         "name": "event_activated_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 16,
+        "name": "trigger_config",
+        "type_info": "Jsonb"
       },
       {
         "ordinal": 17,
@@ -132,11 +132,22 @@
         "ordinal": 25,
         "name": "paused_by_parent",
         "type_info": "Bool"
+      },
+      {
+        "ordinal": 26,
+        "name": "automated_runs",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 27,
+        "name": "cascade",
+        "type_info": "Jsonb"
       }
     ],
     "parameters": {
       "Left": [
-        "UuidArray"
+        "Timestamptz",
+        "Int8"
       ]
     },
     "nullable": [
@@ -154,19 +165,21 @@
       false,
       false,
       true,
-      true,
       false,
-      true,
-      false,
-      true,
       true,
       true,
       false,
       true,
       true,
       true,
-      false
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true
     ]
   },
-  "hash": "541fa7e00773d219fb084be7c54d6e8c8dfa152c90182010e248a7ec8b291881"
+  "hash": "149941d2f2969cd23ef73b74e1a43933c233eb7c7a89a56e1c1e163fa3493008"
 }

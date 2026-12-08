@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            (SELECT id AS \"id!\", owner AS \"owner!\", name AS \"name!\", schedule, kind AS \"kind!\",\n                    timezone, task AS \"task!\", claimed, created_at AS \"created_at!\",\n                    updated_at AS \"updated_at!\", next_run_at, enabled AS \"enabled!\",\n                    trigger_type AS \"trigger_type!\", event_filters,\n                    configuration_revision AS \"configuration_revision!\", event_activated_at,\n                    trigger_config, run_visibility AS \"run_visibility!\", template_id, appearance AS \"appearance: _\",\n                    suggestion_id, description AS \"description!\", parent_id,\n                    created_by_run_id, child_key, paused_by_parent AS \"paused_by_parent!\"\n             FROM scheduled_action\n             WHERE parent_id = $1 AND parent_id IS NOT NULL\n               AND NOT (trigger_type = 'once' AND next_run_at IS NULL))\n            UNION ALL\n            (SELECT id, owner, name, schedule, kind, timezone, task, claimed, created_at,\n                    updated_at, next_run_at, enabled, trigger_type, event_filters,\n                    configuration_revision, event_activated_at, trigger_config, run_visibility,\n                    template_id, appearance, suggestion_id, description, parent_id, created_by_run_id,\n                    child_key, paused_by_parent\n             FROM scheduled_action\n             WHERE parent_id = $1 AND trigger_type = 'once' AND next_run_at IS NULL\n             ORDER BY created_by_run_id DESC\n             LIMIT $2)\n            ",
+  "query": "\n            (SELECT id AS \"id!\", owner AS \"owner!\", name AS \"name!\", schedule, kind AS \"kind!\",\n                    timezone, task AS \"task!\", claimed, created_at AS \"created_at!\",\n                    updated_at AS \"updated_at!\", next_run_at, enabled AS \"enabled!\",\n                    trigger_type AS \"trigger_type!\", event_filters,\n                    configuration_revision AS \"configuration_revision!\", event_activated_at,\n                    trigger_config, run_visibility AS \"run_visibility!\", template_id, appearance AS \"appearance: _\",\n                    suggestion_id, description AS \"description!\", parent_id,\n                    created_by_run_id, child_key, paused_by_parent AS \"paused_by_parent!\",\n                    automated_runs, cascade\n             FROM scheduled_action\n             WHERE parent_id = $1 AND parent_id IS NOT NULL\n               AND NOT (trigger_type = 'once' AND next_run_at IS NULL))\n            UNION ALL\n            (SELECT id, owner, name, schedule, kind, timezone, task, claimed, created_at,\n                    updated_at, next_run_at, enabled, trigger_type, event_filters,\n                    configuration_revision, event_activated_at, trigger_config, run_visibility,\n                    template_id, appearance, suggestion_id, description, parent_id, created_by_run_id,\n                    child_key, paused_by_parent, automated_runs, cascade\n             FROM scheduled_action\n             WHERE parent_id = $1 AND trigger_type = 'once' AND next_run_at IS NULL\n             ORDER BY created_by_run_id DESC\n             LIMIT $2)\n            ",
   "describe": {
     "columns": [
       {
@@ -132,6 +132,16 @@
         "ordinal": 25,
         "name": "paused_by_parent!",
         "type_info": "Bool"
+      },
+      {
+        "ordinal": 26,
+        "name": "automated_runs",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 27,
+        "name": "cascade",
+        "type_info": "Jsonb"
       }
     ],
     "parameters": {
@@ -166,8 +176,10 @@
       null,
       null,
       null,
+      null,
+      null,
       null
     ]
   },
-  "hash": "b55805138c9e6781f8328809bdc317c245a3843176f457f9d88a5d2ed44102bb"
+  "hash": "21e7afab28a8309c59fb0430e5a74cfc6ee30d1eab6739beee6e778837cf4df1"
 }

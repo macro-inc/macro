@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE scheduled_action\n            SET parent_id = NULL, created_by_run_id = NULL, child_key = NULL,\n                paused_by_parent = FALSE, updated_at = now()\n            WHERE id = $1 AND parent_id IS NOT NULL\n            RETURNING id, owner, name, schedule, kind, timezone, task, claimed, created_at,\n                      updated_at, next_run_at, enabled, trigger_type, event_filters,\n                      configuration_revision, event_activated_at, trigger_config, run_visibility, template_id, appearance AS \"appearance: _\", suggestion_id,\n                      description, parent_id, created_by_run_id, child_key, paused_by_parent\n            ",
+  "query": "\n            SELECT id, owner, name, schedule, kind, timezone, task, claimed, created_at,\n                   updated_at, next_run_at, enabled, trigger_type, event_filters,\n                   configuration_revision, event_activated_at, trigger_config, run_visibility, template_id, appearance AS \"appearance: _\", suggestion_id,\n                   description, parent_id, created_by_run_id, child_key, paused_by_parent, automated_runs, cascade\n            FROM scheduled_action\n            WHERE id = ANY($1) AND parent_id IS NULL\n            ",
   "describe": {
     "columns": [
       {
@@ -132,11 +132,21 @@
         "ordinal": 25,
         "name": "paused_by_parent",
         "type_info": "Bool"
+      },
+      {
+        "ordinal": 26,
+        "name": "automated_runs",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 27,
+        "name": "cascade",
+        "type_info": "Jsonb"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -165,8 +175,10 @@
       true,
       true,
       true,
-      false
+      false,
+      true,
+      true
     ]
   },
-  "hash": "6dc429dfe0ff80f3f17a7f7375b3a83ee829fe4935999e1cafed51f3cd226e9d"
+  "hash": "01f25a00da568643eb6b44757a1d3658242ff65ccaa684a8924dea08ba17e436"
 }

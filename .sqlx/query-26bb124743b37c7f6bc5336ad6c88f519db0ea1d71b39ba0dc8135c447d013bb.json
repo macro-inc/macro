@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT source.cascade_id AS \"cascade_id?\", source.cascade_run_id AS \"cascade_run_id?\",\n                   source.cascade_path AS \"cascade_path?\"\n            FROM agent_session session\n            JOIN agent_session_source source ON source.id = session.source_id\n            WHERE session.id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "cascade_id?",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "cascade_run_id?",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "cascade_path?",
+        "type_info": "UuidArray"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "26bb124743b37c7f6bc5336ad6c88f519db0ea1d71b39ba0dc8135c447d013bb"
+}

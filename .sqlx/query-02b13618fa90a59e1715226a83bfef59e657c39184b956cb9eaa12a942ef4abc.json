@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, owner, name, kind, task, created_at, updated_at, enabled, run_visibility, template_id,\n                   appearance AS \"appearance: Json<EntityAppearance>\", suggestion_id,\n                   description, parent_id, created_by_run_id, child_key, paused_by_parent,\n                   event_filters AS \"event_filters!\", event_activated_at AS \"event_activated_at!\"\n            FROM scheduled_action\n            WHERE id = $1 AND enabled AND event_filters IS NOT NULL AND configuration_revision = $2\n              AND (claimed IS NULL OR claimed < $3)\n              AND NOT EXISTS (SELECT 1 FROM scheduled_action_event_run WHERE action_id = $1 AND state = 'started')\n            ",
+  "query": "\n            SELECT id, owner, name, kind, task, created_at, updated_at, enabled, run_visibility, template_id,\n                   appearance AS \"appearance: Json<EntityAppearance>\", suggestion_id,\n                   description, parent_id, created_by_run_id, child_key, paused_by_parent,\n                   event_filters AS \"event_filters!\", event_activated_at AS \"event_activated_at!\",\n                   automated_runs\n            FROM scheduled_action\n            WHERE id = $1 AND enabled AND event_filters IS NOT NULL AND configuration_revision = $2\n              AND (claimed IS NULL OR claimed < $3)\n              AND NOT EXISTS (SELECT 1 FROM scheduled_action_event_run WHERE action_id = $1 AND state = 'started')\n            ",
   "describe": {
     "columns": [
       {
@@ -97,6 +97,11 @@
         "ordinal": 18,
         "name": "event_activated_at!",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 19,
+        "name": "automated_runs",
+        "type_info": "Jsonb"
       }
     ],
     "parameters": {
@@ -125,8 +130,9 @@
       true,
       false,
       true,
+      true,
       true
     ]
   },
-  "hash": "a5c8a4b4637493b47ae122994634dc92be4000135d6e750924aaafa7d6abfa4d"
+  "hash": "02b13618fa90a59e1715226a83bfef59e657c39184b956cb9eaa12a942ef4abc"
 }

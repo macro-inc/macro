@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, owner, name, schedule, kind, timezone, task, claimed, created_at,\n                   updated_at, next_run_at, enabled, trigger_type, event_filters,\n                   configuration_revision, event_activated_at, trigger_config, run_visibility, template_id, appearance AS \"appearance: _\", suggestion_id,\n                   description, parent_id, created_by_run_id, child_key, paused_by_parent\n            FROM scheduled_action\n            WHERE id = ANY($1) AND parent_id IS NULL\n            ",
+  "query": "\n            SELECT id, owner, name, schedule, kind, timezone, task, claimed, created_at,\n                   updated_at, next_run_at, enabled, trigger_type, event_filters,\n                   configuration_revision, event_activated_at, trigger_config, run_visibility, template_id, appearance AS \"appearance: _\", suggestion_id,\n                   description, parent_id, created_by_run_id, child_key, paused_by_parent, automated_runs, cascade\n            FROM scheduled_action\n            WHERE id = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -132,11 +132,21 @@
         "ordinal": 25,
         "name": "paused_by_parent",
         "type_info": "Bool"
+      },
+      {
+        "ordinal": 26,
+        "name": "automated_runs",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 27,
+        "name": "cascade",
+        "type_info": "Jsonb"
       }
     ],
     "parameters": {
       "Left": [
-        "UuidArray"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -165,8 +175,10 @@
       true,
       true,
       true,
-      false
+      false,
+      true,
+      true
     ]
   },
-  "hash": "72844338a0f60df55d2c490a95f2e87c7b0889295d45c0ec95058aec4b5eb168"
+  "hash": "a2a317350dfb4fd845acef78930449ac9d3c47344747953ce61de717c2f47494"
 }
