@@ -114,47 +114,61 @@ impl InboxLifecycleRepository for PgMailboxSync {
         // invert privacy/schedule lock order and could block on an in-flight
         // SQS outbox publish. Outbox, history, and preview workers recheck
         // consent + live delegates and discard/invalidate disabled slots.
-        sqlx::query!(
-            r#"WITH orphaned AS (
-                   UPDATE crm_email_consent c
-                   SET enabled = FALSE, selected_enabled = FALSE, updated_at = now()
-                   WHERE c.link_id = $1
-                     AND c.owner_kind = 'shared'
-                     AND (c.enabled OR c.selected_enabled)
-                     AND NOT EXISTS (
+        let orphaned = sqlx::query!(
+            r#"UPDATE crm_email_consent c
+               SET enabled = FALSE, selected_enabled = FALSE, updated_at = now()
+               WHERE c.link_id = $1
+                 AND c.owner_kind = 'shared'
+                 AND (c.enabled OR c.selected_enabled)
+                 AND NOT EXISTS (
+                     SELECT 1
+                     FROM (
+                         SELECT primary_macro_id
+                         FROM macro_user_links
+                         WHERE link_id = c.link_id AND child_macro_id = c.user_id
+                         OFFSET 0
+                     ) mul
+                     JOIN LATERAL (
                          SELECT 1
-                         FROM (
-                             SELECT primary_macro_id
-                             FROM macro_user_links
-                             WHERE link_id = c.link_id AND child_macro_id = c.user_id
-                             OFFSET 0
-                         ) mul
-                         JOIN LATERAL (
-                             SELECT 1
-                             FROM team_user tu
-                             WHERE tu.user_id = mul.primary_macro_id
-                               AND tu.team_id = c.team_id
-                             OFFSET 0
-                         ) tu ON TRUE
-                     )
-                   RETURNING c.team_id, c.user_id, c.link_id, c.consent_incarnation,
-                             c.policy_version, c.mode, c.active_rule_revision
-               )
-               INSERT INTO crm_email_policy_audit
-                   (team_id, user_id, owner_kind, actor_user_id, event_id, link_id,
-                    consent_incarnation, policy_version, action, actor_kind,
-                    previous_revision, next_revision, details)
-               SELECT o.team_id, o.user_id, 'shared', $2, gen_random_uuid(), o.link_id,
-                      o.consent_incarnation, o.policy_version, 'withdrawn', 'system',
-                      o.active_rule_revision, o.active_rule_revision,
-                      jsonb_build_object('mode', o.mode, 'enabled', false, 'reason', 'last_delegate_detached')
-               FROM orphaned o"#,
-            link,
-            actor.macro_id.as_ref()
+                         FROM team_user tu
+                         WHERE tu.user_id = mul.primary_macro_id
+                           AND tu.team_id = c.team_id
+                         OFFSET 0
+                     ) tu ON TRUE
+                 )
+               RETURNING c.team_id, c.user_id, c.link_id, c.consent_incarnation,
+                         c.policy_version, c.mode, c.active_rule_revision"#,
+            link
         )
-        .execute(&mut *tx)
+        .fetch_all(&mut *tx)
         .await
         .map_err(failed)?;
+        for row in orphaned {
+            let details = serde_json::json!({
+                "mode": row.mode,
+                "enabled": false,
+                "reason": "last_delegate_detached"
+            });
+            sqlx::query!(
+                r#"INSERT INTO crm_email_policy_audit
+                       (team_id, user_id, owner_kind, actor_user_id, event_id, link_id,
+                        consent_incarnation, policy_version, action, actor_kind,
+                        previous_revision, next_revision, details)
+                   VALUES ($1, $2, 'shared', $3, $4, $5, $6, $7, 'withdrawn', 'system', $8, $8, $9)"#,
+                row.team_id,
+                row.user_id,
+                actor.macro_id.as_ref(),
+                macro_uuid::generate_uuid_v7(),
+                row.link_id,
+                row.consent_incarnation,
+                row.policy_version,
+                row.active_rule_revision,
+                details
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(failed)?;
+        }
         // Emit the leaving viewer's refresh outside the link-scoped projection
         // queue, which deliberately stops processing after mailbox removal.
         enqueue(

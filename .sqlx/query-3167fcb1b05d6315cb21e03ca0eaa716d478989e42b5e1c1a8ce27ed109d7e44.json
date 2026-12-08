@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH live_primary AS (\n                       SELECT id FROM email_links\n                       WHERE macro_id = $2 AND is_primary\n                         AND deleting_at IS NULL AND disconnect_requested_at IS NULL AND NOT needs_reauth\n                       LIMIT 1\n                   ), existing_primary AS (\n                       SELECT c.link_id AS id\n                       FROM crm_email_consent c\n                       JOIN email_links l ON l.id = c.link_id AND l.is_primary\n                       WHERE NOT EXISTS (SELECT 1 FROM live_primary)\n                         AND c.team_id = $1 AND c.member_user_id = $2 AND c.user_id = $2\n                       ORDER BY (c.enabled OR c.selected_enabled) DESC, c.updated_at DESC, c.link_id DESC\n                       LIMIT 1\n                   ), target AS (\n                       SELECT id FROM live_primary\n                       UNION ALL\n                       SELECT id FROM existing_primary\n                   )\n                   SELECT l.id AS link_id, l.macro_id AS owner_id, l.email_address, l.is_primary,\n                          (l.deleting_at IS NULL AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth) AS \"connected!\",\n                          COALESCE(c.enabled OR c.selected_enabled, FALSE) AS \"actively_sharing!\",\n                          (c.link_id IS NOT NULL) AS \"has_consent_row!\"\n                   FROM target\n                   JOIN email_links l ON l.id = target.id AND l.macro_id = $2\n                   LEFT JOIN crm_email_consent c\n                     ON c.team_id = $1 AND c.link_id = l.id AND c.user_id = l.macro_id AND c.owner_kind = 'member'\n                   LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "link_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "owner_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "email_address",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 3,
+        "name": "is_primary",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 4,
+        "name": "connected!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 5,
+        "name": "actively_sharing!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 6,
+        "name": "has_consent_row!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "3167fcb1b05d6315cb21e03ca0eaa716d478989e42b5e1c1a8ce27ed109d7e44"
+}

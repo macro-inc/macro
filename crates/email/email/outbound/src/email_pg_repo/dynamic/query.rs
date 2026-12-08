@@ -220,8 +220,13 @@ fn push_source_scope(
                               AND (enabled OR selected_enabled)
                             OFFSET 0
                         ) c
-                        JOIN email_links el ON el.id = c.link_id AND el.macro_id = c.user_id
-                        JOIN promoted_shared_mailboxes p ON p.macro_id = el.macro_id
+                        CROSS JOIN LATERAL (
+                            SELECT el.id, el.macro_id
+                            FROM email_links el
+                            JOIN promoted_shared_mailboxes p ON p.macro_id = el.macro_id
+                            WHERE el.id = c.link_id AND el.macro_id = c.user_id
+                            OFFSET 0
+                        ) el
                         WHERE EXISTS (
                             SELECT 1
                             FROM (

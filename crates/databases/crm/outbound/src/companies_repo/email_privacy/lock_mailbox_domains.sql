@@ -14,16 +14,14 @@ WITH locked_members AS MATERIALIZED (
 active_secondary_links AS MATERIALIZED (
     -- Under lock_email_privacy(team, true), no concurrent writer can enable a
     -- secondary mailbox while we read the currently active set unlocked first.
-    SELECT c.link_id, c.user_id
-    FROM locked_members m
-    JOIN LATERAL (
-        SELECT link_id, user_id
-        FROM crm_email_consent
-        WHERE team_id = $1 AND owner_kind = 'member'
-          AND member_user_id = m.user_id AND user_id = m.user_id
-          AND (enabled OR selected_enabled)
-        OFFSET 0
-    ) c ON TRUE
+    -- Single team-scoped scan avoids an O(members * consents) LATERAL loop
+    -- under stale generic statistics.
+    SELECT link_id, user_id
+    FROM crm_email_consent
+    WHERE team_id = $1 AND owner_kind = 'member'
+      AND (enabled OR selected_enabled)
+      AND (NOT $3 OR member_user_id = $2)
+    OFFSET 0
 )
 SELECT mailbox.domain AS "domain!",
        COALESCE(member.user_id = $2, FALSE) AS "is_caller!"

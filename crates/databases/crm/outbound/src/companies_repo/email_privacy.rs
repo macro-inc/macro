@@ -722,10 +722,10 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                    ), existing_primary AS (
                        SELECT c.link_id AS id
                        FROM crm_email_consent c
-                       JOIN email_links l ON l.id = c.link_id
+                       JOIN email_links l ON l.id = c.link_id AND l.is_primary
                        WHERE NOT EXISTS (SELECT 1 FROM live_primary)
                          AND c.team_id = $1 AND c.member_user_id = $2 AND c.user_id = $2
-                       ORDER BY l.is_primary DESC, (c.enabled OR c.selected_enabled) DESC, c.updated_at DESC, c.link_id DESC
+                       ORDER BY (c.enabled OR c.selected_enabled) DESC, c.updated_at DESC, c.link_id DESC
                        LIMIT 1
                    ), target AS (
                        SELECT id FROM live_primary
@@ -990,9 +990,14 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                          AND (enabled OR selected_enabled)
                        OFFSET 0
                    ) c
-                   JOIN email_links l
-                     ON l.id = c.link_id AND l.macro_id = c.user_id AND l.deleting_at IS NULL
-                   JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id
+                   CROSS JOIN LATERAL (
+                       SELECT l.id, l.macro_id
+                       FROM email_links l
+                       JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id
+                       WHERE l.id = c.link_id AND l.macro_id = c.user_id
+                         AND l.deleting_at IS NULL
+                       OFFSET 0
+                   ) l
                    WHERE EXISTS (
                        SELECT 1
                        FROM (

@@ -318,9 +318,13 @@ pub(super) async fn resolve_filters_on(
                           AND (enabled OR selected_enabled)
                         OFFSET 0
                     ) consent
-                    JOIN email_links el
-                      ON el.id = consent.link_id AND el.macro_id = consent.user_id
-                    JOIN promoted_shared_mailboxes p ON p.macro_id = el.macro_id
+                    CROSS JOIN LATERAL (
+                        SELECT el.id, el.macro_id, el.deleting_at
+                        FROM email_links el
+                        JOIN promoted_shared_mailboxes p ON p.macro_id = el.macro_id
+                        WHERE el.id = consent.link_id AND el.macro_id = consent.user_id
+                        OFFSET 0
+                    ) el
                     WHERE EXISTS (
                         SELECT 1
                         FROM (

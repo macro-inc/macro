@@ -32,11 +32,15 @@ FROM (
       AND (enabled OR selected_enabled)
     OFFSET 0
 ) c
-JOIN email_links l
-  ON l.id = c.link_id AND l.macro_id = c.user_id
- AND l.deleting_at IS NULL AND l.disconnect_requested_at IS NULL
- AND NOT l.needs_reauth
-JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id
+CROSS JOIN LATERAL (
+    SELECT l.id, l.macro_id, l.email_address
+    FROM email_links l
+    JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id
+    WHERE l.id = c.link_id AND l.macro_id = c.user_id
+      AND l.deleting_at IS NULL AND l.disconnect_requested_at IS NULL
+      AND NOT l.needs_reauth
+    OFFSET 0
+) l
 WHERE EXISTS (
     SELECT 1
     FROM (

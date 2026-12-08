@@ -31,12 +31,6 @@ ALTER TABLE crm_email_policy_previews
     ADD CONSTRAINT crm_email_policy_previews_pkey
         PRIMARY KEY USING INDEX crm_email_policy_previews_team_link_uidx;
 
--- Partial index for active promoted shared inboxes per team so shared-inbox
--- reads, domain guards, discovery, and orphan checks never walk all consent rows.
-CREATE INDEX crm_email_consent_team_shared_active_idx
-    ON crm_email_consent (team_id, link_id)
-    WHERE owner_kind = 'shared' AND (enabled OR selected_enabled);
-
 CREATE OR REPLACE FUNCTION public.crm_guard_email_consent_incarnation()
 RETURNS trigger
 LANGUAGE plpgsql
