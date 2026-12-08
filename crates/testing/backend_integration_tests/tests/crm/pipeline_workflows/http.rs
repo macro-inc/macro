@@ -32,7 +32,7 @@ use {
 
 /// Signs every request in as the owner.
 #[derive(Clone)]
-struct OwnerToken;
+pub(super) struct OwnerToken;
 impl JwtValidator for OwnerToken {
     fn validate_credential(
         &self,
@@ -61,7 +61,7 @@ impl JwtValidator for OwnerToken {
 
 /// Keeps saved CSV files in memory.
 #[derive(Clone, Default)]
-struct SavedFiles(Arc<Mutex<Vec<(Uuid, String, String)>>>);
+pub(super) struct SavedFiles(Arc<Mutex<Vec<(Uuid, String, String)>>>);
 impl CsvFiles for SavedFiles {
     async fn read(&self, _: &Viewer, _: Uuid) -> Result<CsvFile, TransferError> {
         Err(TransferError::File("only CSV text is imported here".into()))
@@ -73,7 +73,12 @@ impl CsvFiles for SavedFiles {
     }
 }
 
-async fn call(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+pub(super) async fn call(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
     let request = Request::builder()
         .method(method)
         .uri(uri)
@@ -87,7 +92,12 @@ async fn call(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (St
     let body = if bytes.is_empty() {
         Value::Null
     } else {
-        serde_json::from_slice(&bytes).unwrap()
+        serde_json::from_slice(&bytes).unwrap_or_else(|error| {
+            panic!(
+                "{method} {uri}: {status}: {error}: {}",
+                String::from_utf8_lossy(&bytes)
+            )
+        })
     };
     (status, body)
 }
@@ -438,6 +448,209 @@ async fn http_routes_add_find_update_remove_edit_and_move_csv_by_name(pool: PgPo
     assert_eq!(priority["type"], "select");
     assert_eq!(priority["options"], json!(["High", "Low"]));
 
+    let (_, schema) = call(&app, "GET", &format!("/crm/pipelines/{id}/table"), None).await;
+    let columns = schema["columns"].as_array().unwrap();
+    let priority_id = &columns
+        .iter()
+        .find(|column| column["definition"]["definition"]["display_name"] == "Priority")
+        .unwrap()["column"]["id"];
+    let stage_id = &columns
+        .iter()
+        .find(|column| column["definition"]["definition"]["display_name"] == "Stage")
+        .unwrap()["column"]["id"];
+    let saved_view = Uuid::now_v7();
+    let filter = json!({"conjunction": "and", "conditions": [{
+        "kind": "condition", "column": priority_id,
+        "test": {"kind": "presence", "operator": "isNotEmpty"}
+    }]});
+    let layout = json!({
+        "kind": "board", "groupBy": stage_id, "title": columns[0]["column"]["id"],
+        "lanes": [], "cardFields": [priority_id], "hideEmptyLanes": true
+    });
+    let (status, created_view) = call(
+        &app,
+        "POST",
+        &format!("/crm/pipelines/{id}/ops"),
+        Some(json!({"ops": [{
+            "kind": "view", "table": sales.pipeline.pipeline.table_id,
+            "view": saved_view, "change": {"kind": "create", "view": {
+                "name": "Priorities", "query": {"filter": filter, "sort": []},
+                "layout": layout
+            }}
+        }]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{created_view}");
+    let desired_sort = json!([{ "field": "priority", "direction": "descending" }]);
+    let (status, sorted) = call(
+        &app,
+        "POST",
+        &format!("/crm/pipelines/{id}/edit"),
+        Some(json!({"viewSort": {"viewId": saved_view, "sort": desired_sort}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{sorted}");
+    let returned_view = sorted["views"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|view| view["id"] == json!(saved_view))
+        .unwrap();
+    assert_eq!(
+        returned_view["sort"],
+        json!([{"field": "Priority", "direction": "descending"}])
+    );
+    let (status, persisted) = call(&app, "GET", &format!("/crm/pipelines/{id}/table"), None).await;
+    assert_eq!(status, StatusCode::OK, "{persisted}");
+    let persisted_view = persisted["views"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|view| view["id"] == json!(saved_view))
+        .unwrap();
+    assert_eq!(
+        persisted_view["query"],
+        json!({
+            "filter": filter, "sort": [{"column": priority_id, "direction": "descending"}]
+        })
+    );
+    assert_eq!(persisted_view["layout"], layout);
+
+    let version_before_clear = persisted["table"]["version"].clone();
+    for refused_sort in [
+        json!({"viewId": null, "sort": desired_sort}),
+        json!({"viewId": Uuid::now_v7(), "sort": desired_sort}),
+        json!({"viewId": saved_view, "sort": [{"field": "Missing", "direction": "ascending"}]}),
+        json!({"viewId": saved_view, "sort": [
+            {"field": "Priority", "direction": "ascending"},
+            {"field": "priority", "direction": "descending"}
+        ]}),
+    ] {
+        let (status, refused) = call(
+            &app,
+            "POST",
+            &format!("/crm/pipelines/{id}/edit"),
+            Some(json!({"name": "Must not change", "viewSort": refused_sort})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+        if refused_sort["viewId"].is_null() {
+            assert!(refused.to_string().contains("All records"), "{refused}");
+            assert!(refused.to_string().contains("browser"), "{refused}");
+        }
+    }
+    let (status, cleared) = call(
+        &app,
+        "POST",
+        &format!("/crm/pipelines/{id}/edit"),
+        Some(json!({"viewSort": {"viewId": saved_view, "sort": []}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+    assert_eq!(cleared["name"], "Enterprise");
+    let (_, persisted) = call(&app, "GET", &format!("/crm/pipelines/{id}/table"), None).await;
+    let persisted_view = persisted["views"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|view| view["id"] == json!(saved_view))
+        .unwrap();
+    assert_eq!(
+        persisted_view["query"],
+        json!({"filter": filter, "sort": []})
+    );
+    assert_eq!(persisted_view["layout"], layout);
+
+    // The same operation's version precondition refuses a stale read/modify/write.
+    let mut stale_versions = serde_json::Map::new();
+    stale_versions.insert(
+        sales.pipeline.pipeline.table_id.to_string(),
+        version_before_clear,
+    );
+    let (status, stale) = call(
+        &app,
+        "POST",
+        &format!("/crm/pipelines/{id}/ops"),
+        Some(json!({"baseVersions": stale_versions, "ops": [{
+            "kind": "view", "table": sales.pipeline.pipeline.table_id,
+            "view": saved_view, "change": {"kind": "update", "query": {"filter": null, "sort": []}}
+        }]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{stale}");
+    let (_, after_stale) = call(&app, "GET", &format!("/crm/pipelines/{id}/table"), None).await;
+    let unchanged_view = after_stale["views"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|view| view["id"] == json!(saved_view))
+        .unwrap();
+    assert_eq!(
+        unchanged_view["query"],
+        json!({"filter": filter, "sort": []})
+    );
+    assert_eq!(unchanged_view["layout"], layout);
+
+    let (status, refused) = call(
+        &app,
+        "POST",
+        &format!("/crm/pipelines/{id}/edit"),
+        Some(json!({
+            "removeFields": [" Priority "],
+            "viewSort": {"viewId": saved_view, "sort": [{"field": "priority", "direction": "descending"}]}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+    assert!(
+        refused["message"]
+            .as_str()
+            .unwrap()
+            .contains("being deleted in the same edit")
+    );
+    let (status, unchanged) = call(&app, "GET", &format!("/crm/pipelines/{id}/table"), None).await;
+    assert_eq!(status, StatusCode::OK, "{unchanged}");
+    assert_eq!(unchanged["columns"], after_stale["columns"]);
+    assert_eq!(unchanged["views"], after_stale["views"]);
+
+    // Deleting a filtered field must clean the saved query after the sort edit.
+    let (status, edited) = call(
+        &app,
+        "POST",
+        &format!("/crm/pipelines/{id}/edit"),
+        Some(json!({
+            "removeFields": ["Priority"],
+            "viewSort": {"viewId": saved_view, "sort": [{"field": "Stage", "direction": "descending"}]}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert!(
+        edited["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|field| field["name"] != "Priority")
+    );
+    let (status, cleaned) = call(&app, "GET", &format!("/crm/pipelines/{id}/table"), None).await;
+    assert_eq!(status, StatusCode::OK, "{cleaned}");
+    let cleaned_view = cleaned["views"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|view| view["id"] == json!(saved_view))
+        .unwrap();
+    assert_eq!(
+        cleaned_view["query"],
+        json!({
+            "filter": null,
+            "sort": [{"column": stage_id, "direction": "descending"}]
+        })
+    );
+    let mut cleaned_layout = layout.clone();
+    cleaned_layout["cardFields"] = json!([]);
+    assert_eq!(cleaned_view["layout"], cleaned_layout);
+
     // A session that may not share edits the pipeline but not its sharing.
     let no_send = agent_attribution::context::Attribution {
         scope: Some(agent_attribution::scope::SessionScope::NoSend),
@@ -522,6 +735,19 @@ async fn http_routes_add_find_update_remove_edit_and_move_csv_by_name(pool: PgPo
     let role = fields.iter().find(|field| field["name"] == "Role").unwrap();
     assert_eq!(role["type"], "select");
     assert_eq!(role["options"], json!(["Engineer", "Designer"]));
+
+    // A saved view in another pipeline is not an editable target here.
+    let hiring_id = hiring["id"].as_str().unwrap();
+    let (status, refused) = call(
+        &app,
+        "POST",
+        &format!("/crm/pipelines/{hiring_id}/edit"),
+        Some(json!({"name": "Must not change", "viewSort": {"viewId": saved_view, "sort": []}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+    let (_, unchanged) = call(&app, "GET", &format!("/crm/pipelines/{hiring_id}"), None).await;
+    assert_eq!(unchanged["name"], "Hiring");
 
     // A field the pipeline cannot take fails after the pipeline exists, and
     // the error says so, so a caller does not retry into a duplicate.
