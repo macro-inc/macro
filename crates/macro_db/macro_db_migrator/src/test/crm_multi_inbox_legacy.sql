@@ -6,8 +6,13 @@ DECLARE
     team1 CONSTANT UUID := '11111111-1111-1111-1111-111111111111';
     u3 CONSTANT TEXT := 'macro|user-0003@example.com';
     u5 CONSTANT TEXT := 'macro|user-0005@example.com';
+    u6 CONSTANT TEXT := 'macro|user-0006@example.com';
     l3_pri CONSTANT UUID := '00000000-0000-0000-0001-000000000003';
     l5_pri CONSTANT UUID := '00000000-0000-0000-0001-000000000005';
+    l6_pri CONSTANT UUID := '00000000-0000-0000-0001-000000000006';
+    l6_old CONSTANT UUID := '00000000-0000-0000-0002-000000000006';
+    inc6 CONSTANT UUID := '00000000-0000-0000-0004-000000000006';
+    work6 CONSTANT UUID := '00000000-0000-0000-0005-000000000006';
     inc3 CONSTANT UUID := '00000000-0000-0000-0004-000000000003';
     work3 CONSTANT UUID := '00000000-0000-0000-0005-000000000003';
     prev3 CONSTANT UUID := '00000000-0000-0000-0006-000000000003';
@@ -73,8 +78,31 @@ BEGIN
     -- Simulate a mailbox purge committing between foundation (123033) and the
     -- outbox FK migration (123957): enqueue a valid outbox row for u5, then
     -- purge l5_pri before the FK exists. 123957 must prune this dangling row
-    -- under lock while keeping u1/u2/u3 intact.
+    -- under lock while keeping u1/u2/u3/u6 intact.
     INSERT INTO crm_email_backfill_outbox (team_id, user_id)
     VALUES (team1, u5);
     DELETE FROM email_links WHERE id = l5_pri;
+
+    -- Legacy upsert clearing link_id on an existing outbox row pinned to l6_old
+    -- while u6's consent still points at live primary l6_pri: the trigger must
+    -- refresh mailbox_link_id to l6_pri so purging l6_old right before 123957
+    -- leaves u6's legacy outbox work alive.
+    INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider)
+    VALUES (l6_old, u6, 'fa_old_6', 'old-6@other.example.com', 'GMAIL');
+    INSERT INTO crm_email_backfill_outbox
+        (team_id, user_id, link_id, consent_incarnation, policy_version, work_id)
+    VALUES (team1, u6, l6_old, inc6, 1, work6);
+    INSERT INTO crm_email_backfill_outbox (team_id, user_id)
+    VALUES (team1, u6)
+    ON CONFLICT (team_id, user_id) DO UPDATE
+    SET link_id = NULL, consent_incarnation = NULL, policy_version = NULL,
+        work_id = NULL, requested_at = now();
+    IF NOT EXISTS (
+        SELECT 1 FROM crm_email_backfill_outbox
+        WHERE team_id = team1 AND user_id = u6
+          AND link_id IS NULL AND mailbox_link_id = l6_pri
+    ) THEN
+        RAISE EXCEPTION 'legacy outbox upsert failed to repoint stale mailbox_link_id to live consent link';
+    END IF;
+    DELETE FROM email_links WHERE id = l6_old;
 END $$;
