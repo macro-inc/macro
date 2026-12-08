@@ -44,6 +44,7 @@ paths:
   - "crates/graphql/complete_graph/src/schema/test/crm_record.rs"
   - "crates/graphql/graphql_crm/src/mutations/pipeline_import.rs"
   - "crates/graphql/graphql_crm/src/test.rs"
+  - "crates/testing/backend_integration_tests/tests/crm/company_deal_copy.rs"
   - "crates/testing/backend_integration_tests/tests/crm/pipeline_workflows.rs"
 severity: user-facing
 source: written

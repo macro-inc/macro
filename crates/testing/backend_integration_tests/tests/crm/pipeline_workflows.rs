@@ -260,7 +260,8 @@ async fn deals_are_added_found_moved_and_removed_by_name(pool: PgPool) {
             "Outcome",
             "Owner",
             "Revenue",
-            "Revenue currency"
+            "Revenue currency",
+            "Last Interaction",
         ]
     );
 
