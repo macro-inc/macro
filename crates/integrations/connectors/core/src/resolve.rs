@@ -147,6 +147,7 @@ pub(crate) fn resolve<Server>(
             status,
             surfaces,
             mcp,
+            needs_more_access: connection.grant == GrantState::NeedsScope,
         });
     }
 
@@ -239,7 +240,8 @@ fn status<Server>(key: &ConnectorKey, connection: &SourceConnection<Server>) -> 
     }
 
     match (key, connection.grant) {
-        (_, GrantState::Working) | (ConnectorKey::Server(_), GrantState::Missing) => {
+        (_, GrantState::Working | GrantState::NeedsScope)
+        | (ConnectorKey::Server(_), GrantState::Missing) => {
             Status::Connected
         }
         (_, GrantState::Dead) | (ConnectorKey::App(_), GrantState::Missing) => Status::NeedsReauth,

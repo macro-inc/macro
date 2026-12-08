@@ -100,6 +100,10 @@ pub enum GrantState {
     /// A grant that works, as far as the source can tell without asking the
     /// vendor.
     Working,
+    /// A grant that works, but a call through it was refused for a scope it
+    /// lacks: still usable, and connecting again steps it up (merges the
+    /// scopes into the same grant).
+    NeedsScope,
     /// No grant at all: a server added by URL and never signed in to. Such a
     /// server may take anonymous requests; an app never does.
     Missing,

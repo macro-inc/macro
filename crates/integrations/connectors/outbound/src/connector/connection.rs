@@ -25,6 +25,10 @@ use url::Url;
 /// How long opening an MCP session may take.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// The `initialize` [`GrantConnection::diagnose`] sends to read why a
+/// session didn't open.
+const DIAGNOSE_INITIALIZE: &str = r#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"macro","version":"1"}}}"#;
+
 /// The largest answer an API call reads.
 const API_BODY_LIMIT: usize = 16 * 1024 * 1024;
 
@@ -78,9 +82,72 @@ impl GrantConnection {
         })
     }
 
-    /// Open an MCP session on `server`.
+    /// Open an MCP session on `server`; when it doesn't open, ask the
+    /// server once more, by hand, to read why ([`Self::diagnose`]).
     async fn open(self: &Arc<Self>, server: &str) -> Result<McpServer, Report> {
         let url = self.mcp_endpoint(server).await?;
+        let opened = self.handshake(&url).await;
+        if opened.is_err() {
+            self.diagnose(&url).await;
+        }
+        opened
+    }
+
+    /// The MCP client hides a refused handshake's answer, so send its
+    /// `initialize` again and read the connector's error: a grant lacking
+    /// the server's scopes (`missing_scope`) is marked for a step-up, one
+    /// that needs reauthorizing is marked so.
+    async fn diagnose(&self, url: &Url) {
+        let Ok(mut headers) = self.headers(&Method::POST, url).await else {
+            return;
+        };
+        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        headers.insert(
+            header::ACCEPT,
+            HeaderValue::from_static("application/json, text/event-stream"),
+        );
+        let Ok(http) = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(HANDSHAKE_TIMEOUT)
+            .build()
+        else {
+            return;
+        };
+        let Ok(response) = http
+            .post(url.clone())
+            .headers(headers)
+            .body(DIAGNOSE_INITIALIZE)
+            .send()
+            .await
+        else {
+            return;
+        };
+        let kind = response
+            .headers()
+            .get(connector_client::wire::ERROR_HEADER)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_ascii_lowercase);
+        match kind.as_deref() {
+            Some("missing_scope") => {
+                let needed = response
+                    .json::<connector_client::wire::ServiceError>()
+                    .await
+                    .ok()
+                    .and_then(|error| match error {
+                        connector_client::wire::ServiceError::MissingScope { needed } => {
+                            Some(needed)
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_default();
+                self.want_scopes(&needed).await;
+            }
+            Some("needs_reauth") => self.mark_needs_reauth().await,
+            _ => {}
+        }
+    }
+
+    async fn handshake(self: &Arc<Self>, url: &Url) -> Result<McpServer, Report> {
         let http = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .build()

@@ -733,7 +733,7 @@ async fn an_api_call_refused_for_a_missing_scope_asks_for_a_step_up(pool: PgPool
         refused.downcast_current_context::<SourceRefusal>(),
         Some(SourceRefusal::NeedsScope(_))
     ));
-    assert_eq!(linear_grant_state(&source).await, GrantState::Working);
+    assert_eq!(linear_grant_state(&source).await, GrantState::NeedsScope);
     let grants = source
         .access
         .grants()
@@ -843,4 +843,37 @@ async fn catalog_uses_the_providers_public_icon_without_rewriting(pool: PgPool) 
             .icon_url
             .is_none()
     );
+}
+
+/// An MCP server the grant lacks the scopes for is refused when its session
+/// opens; Macro reads why, records the scopes it needs, and the connection
+/// then reads as needing more access (a step-up on the next connect).
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn an_mcp_server_refused_for_a_missing_scope_asks_for_a_step_up(pool: PgPool) {
+    let (server, _) = rest_grant_upstream(&pool, "linear", "linear").await;
+    Mock::given(method("POST"))
+        .and(path("/proxy/linear/mcp/linear"))
+        .respond_with(
+            ResponseTemplate::new(403)
+                .insert_header("connector-error", "missing_scope")
+                .set_body_json(json!({"MissingScope": {"needed": ["mcp:read"]}})),
+        )
+        .mount(&server)
+        .await;
+    let (source, _) = source(&pool, &server);
+    let connection = source.connections(&user(USER)).await.unwrap().remove(0);
+    assert!(connection.mcp.unwrap().dial().await.is_err());
+
+    let grants = source
+        .access
+        .grants()
+        .of_user(&user(USER), &["g-rest".to_owned()])
+        .await
+        .unwrap();
+    assert!(grants[0].wants_step_up);
+    assert_eq!(grants[0].wanted_scopes, ["mcp:read"]);
+    assert_eq!(linear_grant_state(&source).await, GrantState::NeedsScope);
 }

@@ -265,6 +265,12 @@ pub struct ConnectorResponse {
     pub api: bool,
     /// Whether Macro can import from it through its connection.
     pub import_available: bool,
+    /// Set when a call was refused for a scope the connection's grant lacks:
+    /// connecting it again grants that access (a step-up merged into the
+    /// same grant). It stays usable meanwhile. Absent when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub needs_more_access: bool,
 }
 
 impl ConnectorResponse {
@@ -279,6 +285,7 @@ impl ConnectorResponse {
             mcp: connector.surfaces().mcp(),
             api: connector.surfaces().api(),
             import_available: importable.available(connector),
+            needs_more_access: connector.needs_more_access(),
         }
     }
 }

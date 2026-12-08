@@ -239,3 +239,35 @@ async fn a_provider_with_several_mcp_servers_gives_every_servers_tools() {
     assert!(names.iter().any(|name| name.contains("files")), "{names:?}");
     assert!(names.iter().any(|name| name.contains("docs")), "{names:?}");
 }
+
+/// A connection a call was refused a scope through stays connected and
+/// usable, says it needs more access, and connecting it again goes through
+/// the connector (a step-up there, merged into the same grant).
+#[tokio::test]
+async fn a_connection_lacking_a_scope_stays_usable_and_asks_for_more_access() {
+    let mut linear = row(SourceKind::ConnectV2, app_key("linear"));
+    linear.grant = GrantState::NeedsScope;
+    let world = World::new().holding(linear).flagged(&user());
+    let connectors = world.connectors();
+
+    let connections = connectors.connections(&user()).await.unwrap();
+    assert_eq!(connections.status(&app_key("linear")), Status::Connected);
+    assert_eq!(connections.handles().count(), 1);
+
+    let listing = connectors.list(&user()).await.unwrap();
+    let linear = listing
+        .iter()
+        .find(|connector| *connector.key() == app_key("linear"))
+        .unwrap();
+    assert!(linear.needs_more_access());
+    assert_eq!(linear.status(), Status::Connected);
+
+    let step = connectors
+        .start_connect(&user(), &app_key("linear"), ConnectingFor::Themselves)
+        .await
+        .unwrap();
+    let ConnectStep::OpenUrl(url) = step else {
+        panic!("a page to open");
+    };
+    assert_eq!(url.query(), Some("source=ConnectV2&key=linear"));
+}

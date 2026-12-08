@@ -283,6 +283,7 @@ pub struct Connector {
     status: Status,
     connectable: bool,
     surfaces: Surfaces,
+    needs_more_access: bool,
 }
 
 impl Connector {
@@ -300,7 +301,22 @@ impl Connector {
             status,
             connectable,
             surfaces,
+            needs_more_access: false,
         }
+    }
+
+    /// The same connector, marked as needing more access when `needs`: a
+    /// call was refused for a scope its grant lacks, and connecting again
+    /// steps it up. It stays usable meanwhile.
+    #[must_use]
+    pub fn needing_more_access(mut self, needs: bool) -> Self {
+        self.needs_more_access = needs;
+        self
+    }
+
+    /// Whether connecting again would grant access a call was refused for.
+    pub fn needs_more_access(&self) -> bool {
+        self.needs_more_access
     }
 
     /// The app or server.
@@ -609,6 +625,9 @@ pub(crate) struct Resolved<Server> {
     pub(crate) status: Status,
     pub(crate) surfaces: Surfaces,
     pub(crate) mcp: Option<McpHandle<Server>>,
+    /// A call was refused for a scope the grant lacks: connecting again
+    /// steps it up.
+    pub(crate) needs_more_access: bool,
 }
 
 // Clone and Debug written out so they do not require `Server: Clone + Debug`.
@@ -620,6 +639,7 @@ impl<Server> Clone for Resolved<Server> {
             status: self.status,
             surfaces: self.surfaces,
             mcp: self.mcp.clone(),
+            needs_more_access: self.needs_more_access,
         }
     }
 }
@@ -633,6 +653,7 @@ impl<Server> fmt::Debug for Resolved<Server> {
             .field("status", &self.status)
             .field("surfaces", &self.surfaces)
             .field("mcp", &self.mcp)
+            .field("needs_more_access", &self.needs_more_access)
             .finish()
     }
 }

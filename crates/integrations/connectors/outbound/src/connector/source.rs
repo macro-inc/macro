@@ -92,6 +92,7 @@ impl ConnectorSource {
         let (grant_state, provided) = match grant {
             Some(grant) => (
                 match grant.status {
+                    GrantStatus::Active if grant.wants_step_up => GrantState::NeedsScope,
                     GrantStatus::Active => GrantState::Working,
                     GrantStatus::NeedsReauth => GrantState::Dead,
                 },

@@ -601,7 +601,8 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
                     resolved.status,
                     true,
                     resolved.surfaces,
-                ),
+                )
+                .needing_more_access(resolved.needs_more_access),
             );
         }
 

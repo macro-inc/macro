@@ -109,6 +109,13 @@ impl FakeConnection {
         self
     }
 
+    /// Its grant works but a call was refused for a scope it lacks:
+    /// connecting again steps it up.
+    pub fn needing_more_access(mut self) -> Self {
+        self.grant = GrantState::NeedsScope;
+        self
+    }
+
     /// The tools its MCP server lists. Calling one answers `<name>:<tool>`.
     pub fn with_tools(mut self, tools: &[&str]) -> Self {
         self.tools = tools.iter().map(|tool| (*tool).to_owned()).collect();
