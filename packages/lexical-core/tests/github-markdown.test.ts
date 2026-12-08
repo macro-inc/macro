@@ -149,6 +149,41 @@ describe('normalizeGithubMarkdown', () => {
     );
   });
 
+  it('keeps a code span with a pipe in one HTML table cell', () => {
+    const { editor } = importMarkdown(
+      normalizeGithubMarkdown(
+        '<table><tr><th>Type</th><th>Note</th></tr><tr><td><code>string | null</code></td><td>y</td></tr></table>'
+      )
+    );
+    editor.read(() => {
+      const rows = collect($getRoot(), $isTableNode)[0]?.getChildren() ?? [];
+      expect(
+        rows.map((row) =>
+          $isElementNode(row)
+            ? row.getChildren().map((cell) => cell.getTextContent())
+            : []
+        )
+      ).toEqual([
+        ['Type', 'Note'],
+        ['string | null', 'y'],
+      ]);
+    });
+  });
+
+  it('leaves an HTML table whose cells hold blocks or a table as paragraphs', () => {
+    for (const cell of [
+      'a<hr>b',
+      '<details><summary>More</summary>x</details>',
+      '<table><tr><td>inner</td></tr></table>',
+    ]) {
+      const markdown = normalizeGithubMarkdown(
+        `<table><tr><td>${cell}</td><td>other</td></tr></table>`
+      );
+      expect(markdown).not.toMatch(/<\/?t[rdh]\b|\| --- \|.*\n.*\| --- \|/);
+      expect(markdown).toContain('other');
+    }
+  });
+
   it('keeps an HTML image whose URL holds parentheses or spaces whole', () => {
     expect(
       normalizeGithubMarkdown(
@@ -367,6 +402,31 @@ describe('GitHub images among text, in links and in tables', () => {
         constrainedWidth: 200,
       },
     ]);
+  });
+
+  it('import with pipes in their URL or alt text inside a table row', () => {
+    expect(
+      images(
+        [
+          `<table><tr><td><img alt="a|b" src="https://example.com/a.png?q=1|2"></td></tr></table>`,
+          '',
+          '| Shot |',
+          '| --- |',
+          `| ![c\\|d](${B}) |`,
+        ].join('\n')
+      ).map((image) => [image.url, image.alt, image.inCell])
+    ).toEqual([
+      ['https://example.com/a.png?q=1|2', 'a|b', true],
+      [B, 'c|d', true],
+    ]);
+  });
+
+  it('import beside text in a list item', () => {
+    expect(
+      images(`- Fixed the header ![shot](${A}) as shown`).map(
+        (image) => image.parent
+      )
+    ).toEqual(['listitem']);
   });
 
   it('export back to the tag they import from', () => {

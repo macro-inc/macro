@@ -228,6 +228,20 @@ describe('markdown images among text and in links', () => {
     expect(blockBox.style.maxWidth).toBe('1600px');
   });
 
+  it('takes at most the width it is capped to, as in a table cell', () => {
+    const view = render(() => (
+      <MarkdownImage
+        {...unsetMedia}
+        key="a"
+        url={GIF}
+        alt="A"
+        inline
+        maxWidth={350}
+      />
+    ));
+    expect(loaded(view.container, 1600, 400).style.width).toBe('350px');
+  });
+
   it('leaves a click inside a link to the link, without opening the viewer', () => {
     let followed: boolean | undefined;
     const view = render(() => (

@@ -44,7 +44,7 @@ const ALERT_LABELS: Record<string, string> = {
 
 /** Tags that only group blocks; each becomes a paragraph break. */
 const BLOCK_WRAPPER_TAGS =
-  'dl|dd|dt|div|p|center|section|article|header|footer|figure|figcaption|ul|ol|table|thead|tbody|tfoot|h[1-6]';
+  'dl|dd|dt|div|p|center|section|article|header|footer|figure|figcaption|ul|ol|table|thead|tbody|tfoot|tr|th|td|caption|h[1-6]';
 /** Tags that only style or group inline text, without a Markdown equivalent. */
 const INLINE_WRAPPER_TAGS =
   'span|small|big|font|abbr|cite|dfn|var|mark|picture|source';
@@ -167,11 +167,13 @@ function inlineImages(line: string): string {
     /!\[((?:\\.|[^\]\\])*)\]\(\s*<?([^)\s>]+)>?(?:\s+"([^"]*)")?\s*\)/g,
     (image, alt: string, src: string, title: string | undefined) => {
       if (isDecorativeSource(src)) return alt;
-      const plainAlt = alt.replace(/\\([[\]])/g, '$1');
+      // Unescape what `imageTag` and table cells escaped: a tag keeps them
+      // literal, and the table splitter does not unescape inside a tag.
+      const plainAlt = alt.replace(/\\([[\]|])/g, '$1');
       const size = titleSize(title);
       if (!imageOnly) {
         return inlineImageTag({
-          url: src,
+          url: src.replace(/\\\|/g, '|'),
           alt: plainAlt,
           constrainedWidth: size.width,
           constrainedHeight: size.height,
@@ -183,12 +185,22 @@ function inlineImages(line: string): string {
   );
 }
 
+/** Content a pipe-table cell can't hold on one line: the table stays HTML. */
+const BLOCK_CELL_CONTENT =
+  /<(?:details|summary|hr|pre|table|blockquote|h[1-6])\b|(?:^|\n)\s*\|/i;
+
 /**
  * One table cell's HTML as pipe-table cell text: its blocks and line breaks
  * become `\n`, which the table importer turns back into lines, and its pipes
- * are escaped, so the row stays on one line.
+ * are escaped, so the row stays on one line. Code spans already saved get
+ * their pipes escaped too; the splitter unescapes them inside code.
  */
-function tableCellText(content: string): string {
+function tableCellText(content: string, saved: string[]): string {
+  for (const [, index] of content.matchAll(PLACEHOLDER_PATTERN)) {
+    const span = saved[Number(index)];
+    if (span !== undefined)
+      saved[Number(index)] = span.replace(/(?<!\\)\|/g, '\\|');
+  }
   return content
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<li(?:\s[^>]*)?>/gi, '\n- ')
@@ -204,22 +216,35 @@ function tableCellText(content: string): string {
     .replace(/(?<!\\)\|/g, '\\|');
 }
 
+/** The parts of `html` after each opening `tag`, each cut at its closing tag. */
+function elementBodies(html: string, tag: string): string[] {
+  // Split, not a lazy match, so a missing closing tag costs no backtracking.
+  return html
+    .split(new RegExp(`<(?:${tag})(?:\\s[^>]*)?>`, 'i'))
+    .slice(1)
+    .map((part) => part.split(new RegExp(`</(?:${tag})\\s*>`, 'i'))[0] ?? '');
+}
+
 /**
  * An HTML `<table>` as a pipe table, so its cells, images included, import
  * as a table. The first row is the header, as GitHub draws it. A table
- * without rows is left for the block rewriting below.
+ * without rows, or with a cell holding blocks or another table, is left for
+ * the block rewriting below.
  */
-function pipeTable(content: string): string | undefined {
-  const rows = [...content.matchAll(/<tr(?:\s[^>]*)?>([\s\S]*?)<\/tr\s*>/gi)]
-    .map(([, row = '']) =>
-      [...row.matchAll(/<t([hd])(?:\s[^>]*)?>([\s\S]*?)<\/t\1\s*>/gi)].map(
-        ([, , cell = '']) => tableCellText(cell)
-      )
-    )
+function pipeTable(content: string, saved: string[]): string | undefined {
+  const rows = elementBodies(content, 'tr')
+    .map((row) => elementBodies(row, 'th|td'))
     .filter((cells) => cells.length > 0);
-  const [header, ...body] = rows;
+  if (
+    rows.some((cells) => cells.some((cell) => BLOCK_CELL_CONTENT.test(cell)))
+  ) {
+    return undefined;
+  }
+  const [header, ...body] = rows.map((cells) =>
+    cells.map((cell) => tableCellText(cell, saved))
+  );
   if (!header) return undefined;
-  const columns = Math.max(...rows.map((cells) => cells.length));
+  const columns = Math.max(header.length, ...body.map((cells) => cells.length));
   const line = (cells: string[]) =>
     `| ${Array.from({ length: columns }, (_, index) => cells[index] ?? '').join(' | ')} |`;
   return [
@@ -295,7 +320,7 @@ function convertHtml(prose: string, saved: string[]): string {
   });
   text = pairedTag(text, 'ins', (content) => `<u>${content}</u>`);
   text = pairedTag(text, 'table', (content, attributes) => {
-    const table = pipeTable(content);
+    const table = pipeTable(content, saved);
     return table
       ? `\n\n${table}\n\n`
       : `<table${attributes}>${content}</table>`;

@@ -11,7 +11,7 @@ import { displayImageUrl } from '@core/util/imageProxy';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import type { CodeNode } from '@lexical/code';
 import { PrismTokenizer } from '@lexical/code';
-import { $isAutoLinkNode, type LinkNode } from '@lexical/link';
+import { $isAutoLinkNode, $isLinkNode, type LinkNode } from '@lexical/link';
 import { $getListDepth, type ListItemNode, type ListNode } from '@lexical/list';
 import type { HeadingNode, QuoteNode } from '@lexical/rich-text';
 import type { TableCellNode, TableNode, TableRowNode } from '@lexical/table';
@@ -723,25 +723,48 @@ const INLINE_IMAGE_PARENTS = new Set([
   'link',
   'autolink',
 ]);
+/** Element types that hold text directly, beside block images too. */
+const TEXT_HOLDING_PARENTS = new Set(['listitem', 'details-summary']);
+/** A table cell's widest, as its `max-w-87.5` class sets it. */
+const TABLE_CELL_MAX_WIDTH_PX = 350;
+
+/** Whether an image renders in its line rather than as a block. */
+function isInlineImage(node: ImageNode): boolean {
+  const parentType = node.getParent()?.getType();
+  if (parentType === undefined) return false;
+  if (INLINE_IMAGE_PARENTS.has(parentType)) return true;
+  // A list item or summary holds its text directly. Text after an image there
+  // makes it mid-sentence; an image that ends the item is a block under it,
+  // as list item images import and as editors place them.
+  if (!TEXT_HOLDING_PARENTS.has(parentType)) return false;
+  return node.getNextSibling()?.isInline() === true;
+}
+
+/** The link an image is inside, when the Link renderer draws it as one. */
+function isRenderedLink(node: LexicalNode): boolean {
+  if (!$isLinkNode(node)) return false;
+  if ($isAutoLinkNode(node) && node.getIsUnlinked()) return false;
+  return isAllowedLinkUrl(node.getURL());
+}
 
 const Image: TypedRenderableEntity<ImageNode> = {
   guard: (node: LexicalNode): node is ImageNode => node.__type === 'image',
   render: (props) => {
     const image = props.node.exportComponentProps();
     // An image GitHub Markdown puts among text, in a link or in a table cell
-    // renders in the line; inside a link, a click follows the link.
-    const parentType = props.node.getParent()?.getType();
-    const inline =
-      parentType !== undefined && INLINE_IMAGE_PARENTS.has(parentType);
-    const linked = props.node
+    // renders in the line; inside a link, a click follows the link. In a
+    // cell it is capped to the cell's widest, since a table sized to its
+    // content would otherwise grow to the image.
+    const inline = isInlineImage(props.node);
+    const linked = props.node.getParents().some(isRenderedLink);
+    const maxWidth = props.node
       .getParents()
-      .some(
-        (parent) =>
-          parent.getType() === 'link' || parent.getType() === 'autolink'
-      );
+      .some((parent) => parent.getType() === 'tablecell')
+      ? TABLE_CELL_MAX_WIDTH_PX
+      : undefined;
     const imageSource = useContext(MarkdownImageSourceContext);
     if (!imageSource || image.srcType !== 'url') {
-      return ImageDecorator({ ...image, inline, linked });
+      return ImageDecorator({ ...image, inline, linked, maxWidth });
     }
     // If the surface's own source cannot serve it, the image proxy tries
     // next, then the image stays the link a reader can still follow. Each is
@@ -766,7 +789,7 @@ const Image: TypedRenderableEntity<ImageNode> = {
     const link = fallback();
     const displayUrl = imageSource(image.url);
     const proxyUrl = displayImageUrl(image.url);
-    const shown = { ...image, inline, linked, openOnClick: true };
+    const shown = { ...image, inline, linked, maxWidth, openOnClick: true };
     return ImageDecorator({
       ...shown,
       displayUrl,

@@ -578,4 +578,25 @@ describe('GitHub images in static markdown', () => {
     ]);
     rendered.unmount();
   });
+
+  it('renders an image beside list item text in the line, and one alone as a block', () => {
+    const markdown = normalizeGithubMarkdown(
+      [`- Fixed ![beside](${A}) here`, `- Shot:`, `  ![alone](${B})`].join('\n')
+    );
+    const rendered = render(() => (
+      <StaticMarkdownContext>
+        <MarkdownImageSourceContext.Provider value={(url) => url}>
+          <StaticMarkdown markdown={markdown} target="internal" lazy={false} />
+        </MarkdownImageSourceContext.Provider>
+      </StaticMarkdownContext>
+    ));
+    const boxes = [...rendered.container.querySelectorAll('img')].map(
+      (image) => image.parentElement?.className ?? ''
+    );
+    expect(boxes.map((box) => box.includes('inline-grid'))).toEqual([
+      true,
+      false,
+    ]);
+    rendered.unmount();
+  });
 });

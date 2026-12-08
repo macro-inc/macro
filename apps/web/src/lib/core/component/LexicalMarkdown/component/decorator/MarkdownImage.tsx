@@ -78,6 +78,8 @@ export function MarkdownImage(
     linked?: boolean;
     /** A click opens the viewer, for read-only surfaces. */
     openOnClick?: boolean;
+    /** The widest an inline image is shown, in pixels, such as a table cell's. */
+    maxWidth?: number;
   }
 ) {
   let imageRef!: HTMLImageElement;
@@ -302,8 +304,11 @@ export function MarkdownImage(
   const boxSize = () => {
     const width = effectiveDims()[0];
     if (props.inline) {
+      const shown = width * scale();
       return {
-        width: width ? `${width * scale()}px` : undefined,
+        width: width
+          ? `${props.maxWidth ? Math.min(shown, props.maxWidth) : shown}px`
+          : undefined,
         'max-width': '100%',
       };
     }
