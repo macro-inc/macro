@@ -82,8 +82,13 @@ function escapeLinkText(text: string): string {
   return text.replace(/[[\]]/g, '\\$&');
 }
 
+/** Percent-encodes what ends a Markdown destination; `encodeURIComponent` keeps parentheses. */
 function escapeUrl(url: string): string {
-  return url.replace(/[\s()]/g, encodeURIComponent);
+  return url.replace(
+    /[\s()]/g,
+    (char) =>
+      `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`
+  );
 }
 
 /** A positive pixel size attribute, as GitHub reads `width="600"`. */

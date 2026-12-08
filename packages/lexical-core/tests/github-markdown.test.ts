@@ -149,6 +149,16 @@ describe('normalizeGithubMarkdown', () => {
     );
   });
 
+  it('keeps an HTML image whose URL holds parentheses or spaces whole', () => {
+    expect(
+      normalizeGithubMarkdown(
+        'A <img width="200" alt="x" src="https://example.com/a (1).png?t=(b)"> b'
+      )
+    ).toBe(
+      'A <m-inline-image>{"url":"https://example.com/a%20%281%29.png?t=%28b%29","alt":"x","constrainedWidth":200}</m-inline-image> b'
+    );
+  });
+
   it('turns an HTML table into a pipe table, one row per line', () => {
     expect(
       normalizeGithubMarkdown(
