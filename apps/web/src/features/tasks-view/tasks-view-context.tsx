@@ -589,6 +589,8 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
         return kind !== 'loading' && kind !== 'unavailable';
       },
       board: () => state.layout === 'board',
+      tree: () => state.layout === 'tree',
+      isTaskCollapsed: (taskId) => state.collapsedTaskIds.includes(taskId),
       calendar,
       wholeDayZone,
     })
