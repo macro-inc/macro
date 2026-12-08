@@ -51,6 +51,7 @@ export * from './apiDraftInput';
 export * from './apiDraftInputBcc';
 export * from './apiDraftInputBodyHtml';
 export * from './apiDraftInputBodyMacro';
+export * from './apiDraftInputBodyMarkdown';
 export * from './apiDraftInputBodyText';
 export * from './apiDraftInputCc';
 export * from './apiDraftInputDbId';

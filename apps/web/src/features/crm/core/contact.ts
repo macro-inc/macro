@@ -1,7 +1,11 @@
 import { Result } from 'neverthrow';
 
 /** CRM contact values, independent of the transport schema. */
+export type CrmPhone = { phone: string; formatted: string };
+
 export type CrmContact = {
+  /** Omitted by older servers that do not support phone editing. */
+  phones?: CrmPhone[];
   id: string;
   /** Absent for a contact without a company. */
   companyId?: string | null;
@@ -98,4 +102,29 @@ const decodeSlug = Result.fromThrowable(decodeURIComponent);
 export function linkedinLinkLabel(url: string): string {
   const label = url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
   return decodeSlug(label).unwrapOr(label);
+}
+
+export type ContactCardDestination =
+  | { kind: 'contact'; id: string }
+  | { kind: 'linkedin'; url: string }
+  | { kind: 'phone'; url: string; formatted: string };
+
+/** Loaded contact data must stop exposing destinations as soon as CRM access is revoked. */
+export function contactCardDestinations(
+  contact: Pick<CrmContact, 'id' | 'linkedinUrl' | 'phones'> | null | undefined,
+  allowed: boolean
+): ContactCardDestination[] {
+  if (!allowed || !contact) return [];
+  const destinations: ContactCardDestination[] = [
+    { kind: 'contact', id: contact.id },
+  ];
+  if (contact.linkedinUrl)
+    destinations.push({ kind: 'linkedin', url: contact.linkedinUrl });
+  for (const phone of contact.phones ?? [])
+    destinations.push({
+      kind: 'phone',
+      url: `tel:${phone.phone}`,
+      formatted: phone.formatted,
+    });
+  return destinations;
 }

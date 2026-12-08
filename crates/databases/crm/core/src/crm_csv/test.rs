@@ -10,13 +10,14 @@ fn reads_a_companies_export() {
          \"Acme again\",\"ACME.com\",\"\",\"\",\"\"\r\n",
     )
     .unwrap();
-    let rows = record_rows(&table, PipelineRecordType::Company).unwrap();
+    let rows = record_rows(&table, PipelineRecordType::Company, false).unwrap();
     assert_eq!(rows.skipped, 1);
     assert_eq!(rows.other_headers, ["Stage", "Owner", "Revenue"]);
     assert_eq!(
         rows.rows,
         [
             RecordRow {
+                phones: vec![],
                 name: "Acme".into(),
                 key: "acme.com".into(),
                 values: vec![
@@ -25,11 +26,13 @@ fn reads_a_companies_export() {
                 ],
             },
             RecordRow {
+                phones: vec![],
                 name: "=Formula".into(),
                 key: "formula.co".into(),
                 values: vec![],
             },
             RecordRow {
+                phones: vec![],
                 name: "Acme again".into(),
                 key: "acme.com".into(),
                 values: vec![],
@@ -52,7 +55,7 @@ fn names_contacts_by_email() {
         "Contact,Email,Stage\nJane,JANE@Acme.com,Demo\n,raj@beta.io,\nBad,not-an-email,Lead\n",
     )
     .unwrap();
-    let rows = record_rows(&table, PipelineRecordType::Contact).unwrap();
+    let rows = record_rows(&table, PipelineRecordType::Contact, true).unwrap();
     assert_eq!(rows.skipped, 1);
     assert_eq!(
         rows.rows
@@ -67,7 +70,7 @@ fn names_contacts_by_email() {
 fn needs_the_column_that_names_each_record() {
     let table = parse_csv("Company,Stage\nAcme,Lead\n").unwrap();
     assert!(matches!(
-        record_rows(&table, PipelineRecordType::Company),
+        record_rows(&table, PipelineRecordType::Company, false),
         Err(CsvError::Invalid(message)) if message.contains("Domain column")
     ));
 }
@@ -90,7 +93,7 @@ fn round_trips_an_export() {
         "Company,Domain,Notes\n' =SUM(A1),acme.com,\"said \"\"hi\"\", twice\"\n"
     );
     let table = parse_csv(&text).unwrap();
-    let rows = record_rows(&table, PipelineRecordType::Company).unwrap();
+    let rows = record_rows(&table, PipelineRecordType::Company, false).unwrap();
     assert_eq!(rows.rows[0].name, "=SUM(A1)");
     assert_eq!(
         rows.rows[0].values,
@@ -121,4 +124,32 @@ fn accepts_only_bare_domains() {
     assert_eq!(imported_domain("localhost"), None);
     assert_eq!(imported_domain("-acme.com"), None);
     assert_eq!(imported_domain("acme.c0m"), None);
+}
+
+#[test]
+fn phone_columns_keep_people_and_valid_numbers_while_counting_invalid_cells() {
+    let table = parse_csv("Email,Name,Mobile,Work phone,Stage\nperson@example.com,Person,+1 (202) 555-0143,+12025550144,New\nother@example.com,Other,555-0143; invalid; +12025550144,+12025550143,New\nthird@example.com,No number,invalid,,New\n").unwrap();
+    let parsed = record_rows(&table, PipelineRecordType::Contact, true).unwrap();
+    assert_eq!(parsed.other_headers, ["Stage"]);
+    assert_eq!(parsed.skipped, 0);
+    assert_eq!(parsed.invalid_cells, 2);
+    assert_eq!(parsed.rows.len(), 3);
+    assert!(parsed.rows[2].phones.is_empty());
+    assert_eq!(
+        parsed.rows[0]
+            .phones
+            .iter()
+            .map(|phone| phone.as_str())
+            .collect::<Vec<_>>(),
+        ["+12025550143", "+12025550144"]
+    );
+    assert_eq!(parsed.rows[0].values, [("Stage".into(), "New".into())]);
+    assert_eq!(
+        parsed.rows[1]
+            .phones
+            .iter()
+            .map(|phone| phone.as_str())
+            .collect::<Vec<_>>(),
+        ["+12025550144", "+12025550143"]
+    );
 }

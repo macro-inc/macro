@@ -4,7 +4,6 @@ import {
   QueryClientProvider,
   QueryObserver,
 } from '@tanstack/solid-query';
-import { ok } from 'neverthrow';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CrmCreateDependencies } from './dependencies';
 
@@ -35,13 +34,10 @@ import {
   useCreateContactMutation,
   useEditCompanyDomainMutation,
   useSetCompanyNameMutation,
-  useSetEmailSyncMutation,
 } from './companies';
 import { crmKeys } from './keys';
 
-const storage = {
-  setEmailSync: vi.fn(),
-};
+const storage = {};
 let client: QueryClient;
 
 beforeEach(() => {
@@ -52,7 +48,6 @@ beforeEach(() => {
   cacheHost.mockReset();
   edits.rename.mockReset();
   edits.domain.mockReset();
-  storage.setEmailSync.mockReset();
   client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
 });
 afterEach(() => {
@@ -71,7 +66,6 @@ function mount() {
     contact: ReturnType<typeof useCreateContactMutation>;
     rename: ReturnType<typeof useSetCompanyNameMutation>;
     domain: ReturnType<typeof useEditCompanyDomainMutation>;
-    emailSync: ReturnType<typeof useSetEmailSyncMutation>;
   };
   function Probe() {
     mutations = {
@@ -79,7 +73,6 @@ function mount() {
       contact: useCreateContactMutation(deps),
       rename: useSetCompanyNameMutation(deps),
       domain: useEditCompanyDomainMutation(deps),
-      emailSync: useSetEmailSyncMutation(deps),
     };
     return null;
   }
@@ -125,10 +118,6 @@ const NO_CRM_FILTERS = { crmCompanyFilter: EXCLUDED };
 const NO_CRM = list(NO_CRM_FILTERS);
 const COMPANIES = list({ crmCompanyFilter: OTHER });
 const CONTACTS = list({ crmCompanyFilter: EXCLUDED, crmContactFilter: OTHER });
-const mail = (emailFilter: object) => list({ ...NO_CRM_FILTERS, emailFilter });
-const sentFrom = (domain: string) => ({
-  tree: { literal: { sender: { domain } } },
-});
 
 it('reads GraphQL lists that can show companies again after a create', async () => {
   creates.company.mockResolvedValue(confirmed('company-1'));
@@ -322,33 +311,47 @@ it.each(['add', 'remove'] as const)(
   }
 );
 
-it('reads the company and CRM email lists again after an email sync change', async () => {
-  storage.setEmailSync.mockResolvedValue(ok({}));
-  client.setQueryData(crmKeys.company('company-1').queryKey, {
-    id: 'company-1',
-    domains: [{ domain: 'acme.com' }],
-  });
-  const mutations = mount();
+it.each([
+  ['add', false],
+  ['remove', false],
+  ['add', true],
+  ['remove', true],
+] as const)(
+  'refreshes blocked status after domain %s (replayed: %s)',
+  async (change, replayed) => {
+    const key = crmKeys.company('company-1').queryKey;
+    const before = {
+      id: 'company-1',
+      name: 'Acme',
+      domains: [],
+      emailBlocked: change === 'remove',
+    };
+    const after = { ...before, emailBlocked: change === 'add' };
+    client.setQueryData(key, before);
+    const observer = new QueryObserver(client, {
+      queryKey: key,
+      queryFn: async () => after,
+      staleTime: Infinity,
+    });
+    const stop = observer.subscribe(() => undefined);
+    edits.domain.mockResolvedValue({
+      ...confirmed('company-1'),
+      payload: replayed ? undefined : { companyId: 'company-1', domains: [] },
+      cacheRevalidates: replayed,
+    });
 
-  await mutations.emailSync.mutateAsync({
-    companyId: 'company-1',
-    emailSync: false,
-  });
-
-  const where = refreshedLists();
-  expect(where(COMPANIES)).toBe(true);
-  expect(where(mail({ crmScope: { domains: ['acme.com'] } }))).toBe(true);
-  expect(where(mail(sentFrom('acme.com')))).toBe(true);
-  // A contact's email list and CRM activity show the company's mail too.
-  expect(where(mail({ crmScope: { addresses: ['person@example.com'] } }))).toBe(
-    true
-  );
-  expect(
-    where(list({ ...NO_CRM_FILTERS, crmAssociation: { activity: true } }))
-  ).toBe(true);
-  expect(where(mail(sentFrom('other.com')))).toBe(false);
-  expect(where(NO_CRM)).toBe(false);
-});
+    try {
+      await mount().domain.mutateAsync({
+        companyId: 'company-1',
+        domain: 'mail.example.com',
+        change,
+      });
+      expect(client.getQueryData(key)).toEqual(after);
+    } finally {
+      stop();
+    }
+  }
+);
 
 it('reports nothing when creation fails', async () => {
   creates.company.mockRejectedValue(new Error('Taken'));

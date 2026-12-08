@@ -1784,6 +1784,7 @@ export const SearchToolResponse = z.object({
                 name: z.union([z.string(), z.null()]).optional(),
                 nameHighlighted: z.union([z.string(), z.null()]).optional(),
                 description: z.union([z.string(), z.null()]).optional(),
+                iconUrl: z.union([z.string(), z.null()]).optional(),
                 hidden: z.boolean(),
                 createdAt: z.string().datetime({ offset: true }),
                 updatedAt: z.string().datetime({ offset: true }),
@@ -11201,6 +11202,7 @@ export const GetCompanyResponse = z.object({
       email: z.union([z.string(), z.null()]).optional(),
       name: z.union([z.string(), z.null()]).optional(),
       linkedinUrl: z.union([z.string(), z.null()]).optional(),
+      phones: z.array(z.string()).optional(),
       lastInteraction: z.string().datetime({ offset: true }),
     })
   ),
@@ -11453,6 +11455,7 @@ export const ImportCompaniesCsvResponse = z.object({
         invalidCount: z.number().int().gte(0),
         invalid: z.array(z.object({ key: z.string(), reason: z.string() })),
         skippedRows: z.number().int().gte(0),
+        invalidCells: z.number().int().gte(0).optional(),
         filledFields: z.array(z.string()),
         ignoredColumns: z.array(z.string()),
         addedOptions: z.array(
@@ -15045,6 +15048,7 @@ export const ImportPipelineCsvResponse = z.object({
   invalidCount: z.number().int().gte(0),
   invalid: z.array(z.object({ key: z.string(), reason: z.string() })),
   skippedRows: z.number().int().gte(0),
+  invalidCells: z.number().int().gte(0).optional(),
   filledFields: z.array(z.string()),
   ignoredColumns: z.array(z.string()),
   addedOptions: z.array(

@@ -17,7 +17,6 @@ export const useIsTeamAdmin = (
 export const useTeamCrmConfig = (
   ...args: Parameters<CrmContext['createTeamConfigSource']>
 ) => useCrmContext().createTeamConfigSource(...args);
-export const useBlockedDomains = () => useCrmContext().createBlockedDomains();
 export const useCrmPermissions = (
   ...args: Parameters<CrmContext['createCapabilities']>
 ) => useCrmContext().createCapabilities(...args);
@@ -48,9 +47,6 @@ export const useSetCompanyHiddenMutation = (
 export const useSetContactHiddenMutation = (
   ...args: Parameters<CrmContext['hideContact']>
 ) => useCrmContext().hideContact(...args);
-export const useSetEmailSyncMutation = (
-  ...args: Parameters<CrmContext['setEmailSync']>
-) => useCrmContext().setEmailSync(...args);
 
 export const useCrmUserId = () => useCrmContext().userId;
 export const useCompanyEmailsQuery = (
