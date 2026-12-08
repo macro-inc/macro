@@ -3097,6 +3097,44 @@ export const listTypedNotificationsResponse = zod
                     .describe(
                       "A runtime's owner removed the user's access to it, and agents of\ntheirs living there stopped."
                     ),
+                  zod
+                    .object({
+                      content: zod
+                        .object({
+                          joinMethod: zod
+                            .enum([
+                              'inviteAccepted',
+                              'domainAutoJoin',
+                              'inviteLink',
+                              'teamAgent',
+                            ])
+                            .describe('How a new member joined a team.'),
+                          memberId: zod
+                            .string()
+                            .describe(
+                              "The new member's Macro user identifier."
+                            ),
+                          memberName: zod
+                            .string()
+                            .nullable()
+                            .describe(
+                              "The new member's display name, when available."
+                            ),
+                          teamId: zod
+                            .uuid()
+                            .describe('The team the member joined.'),
+                          teamName: zod
+                            .string()
+                            .describe("The team's display name."),
+                        })
+                        .describe(
+                          'A new member joined a team the recipient administers.'
+                        ),
+                      tag: zod.enum(['team_member_joined']),
+                    })
+                    .describe(
+                      'A new member joined a team the recipient administers.'
+                    ),
                 ])
                 .describe(
                   'Mirrors [`model_notifications::NotificationEvent`] but uses `tag` \/ `content`\nas the serde adjacently-tagged field names so it can be deserialized from the\nshape produced by [`UserNotificationRow::into_tagged`] +\n[`UserNotificationRow::into_json`].\n\nOnly includes variants whose metadata types implement the `Notification` trait.'
@@ -5554,6 +5592,44 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                     .describe(
                       "A runtime's owner removed the user's access to it, and agents of\ntheirs living there stopped."
                     ),
+                  zod
+                    .object({
+                      content: zod
+                        .object({
+                          joinMethod: zod
+                            .enum([
+                              'inviteAccepted',
+                              'domainAutoJoin',
+                              'inviteLink',
+                              'teamAgent',
+                            ])
+                            .describe('How a new member joined a team.'),
+                          memberId: zod
+                            .string()
+                            .describe(
+                              "The new member's Macro user identifier."
+                            ),
+                          memberName: zod
+                            .string()
+                            .nullable()
+                            .describe(
+                              "The new member's display name, when available."
+                            ),
+                          teamId: zod
+                            .uuid()
+                            .describe('The team the member joined.'),
+                          teamName: zod
+                            .string()
+                            .describe("The team's display name."),
+                        })
+                        .describe(
+                          'A new member joined a team the recipient administers.'
+                        ),
+                      tag: zod.enum(['team_member_joined']),
+                    })
+                    .describe(
+                      'A new member joined a team the recipient administers.'
+                    ),
                 ])
                 .describe(
                   'Mirrors [`model_notifications::NotificationEvent`] but uses `tag` \/ `content`\nas the serde adjacently-tagged field names so it can be deserialized from the\nshape produced by [`UserNotificationRow::into_tagged`] +\n[`UserNotificationRow::into_json`].\n\nOnly includes variants whose metadata types implement the `Notification` trait.'
@@ -7961,6 +8037,44 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                     .describe(
                       "A runtime's owner removed the user's access to it, and agents of\ntheirs living there stopped."
                     ),
+                  zod
+                    .object({
+                      content: zod
+                        .object({
+                          joinMethod: zod
+                            .enum([
+                              'inviteAccepted',
+                              'domainAutoJoin',
+                              'inviteLink',
+                              'teamAgent',
+                            ])
+                            .describe('How a new member joined a team.'),
+                          memberId: zod
+                            .string()
+                            .describe(
+                              "The new member's Macro user identifier."
+                            ),
+                          memberName: zod
+                            .string()
+                            .nullable()
+                            .describe(
+                              "The new member's display name, when available."
+                            ),
+                          teamId: zod
+                            .uuid()
+                            .describe('The team the member joined.'),
+                          teamName: zod
+                            .string()
+                            .describe("The team's display name."),
+                        })
+                        .describe(
+                          'A new member joined a team the recipient administers.'
+                        ),
+                      tag: zod.enum(['team_member_joined']),
+                    })
+                    .describe(
+                      'A new member joined a team the recipient administers.'
+                    ),
                 ])
                 .describe(
                   'Mirrors [`model_notifications::NotificationEvent`] but uses `tag` \/ `content`\nas the serde adjacently-tagged field names so it can be deserialized from the\nshape produced by [`UserNotificationRow::into_tagged`] +\n[`UserNotificationRow::into_json`].\n\nOnly includes variants whose metadata types implement the `Notification` trait.'
@@ -10275,6 +10389,34 @@ export const getTypedNotificationByIdResponse = zod
             .describe(
               "A runtime's owner removed the user's access to it, and agents of\ntheirs living there stopped."
             ),
+          zod
+            .object({
+              content: zod
+                .object({
+                  joinMethod: zod
+                    .enum([
+                      'inviteAccepted',
+                      'domainAutoJoin',
+                      'inviteLink',
+                      'teamAgent',
+                    ])
+                    .describe('How a new member joined a team.'),
+                  memberId: zod
+                    .string()
+                    .describe("The new member's Macro user identifier."),
+                  memberName: zod
+                    .string()
+                    .nullable()
+                    .describe("The new member's display name, when available."),
+                  teamId: zod.uuid().describe('The team the member joined.'),
+                  teamName: zod.string().describe("The team's display name."),
+                })
+                .describe(
+                  'A new member joined a team the recipient administers.'
+                ),
+              tag: zod.enum(['team_member_joined']),
+            })
+            .describe('A new member joined a team the recipient administers.'),
         ])
         .describe(
           'Mirrors [`model_notifications::NotificationEvent`] but uses `tag` \/ `content`\nas the serde adjacently-tagged field names so it can be deserialized from the\nshape produced by [`UserNotificationRow::into_tagged`] +\n[`UserNotificationRow::into_json`].\n\nOnly includes variants whose metadata types implement the `Notification` trait.'

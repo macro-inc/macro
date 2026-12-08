@@ -28,7 +28,8 @@ channel settings combine only in `channel_delivery`. Layers: [`core`](core/AGENT
 - Features gate most adapters; a missing one drops the module silently. Crates
   on `macrod`'s path use `default-features = false` to keep librdkafka out.
 - Ingress records publication only after the queue accepts it; retries keep
-  the original ids, recipients and lifecycle state.
+  the original ids, recipients and lifecycle state. Team joins recheck current
+  owner/admin roles and ingress preferences before enqueueing a pending retry.
 - Access-request withdrawals suppress delayed ingress and queued push and
   realtime; keep tombstone checks when changing either boundary.
 - Channel join requests count in top-level and channel-feed filters; invites in

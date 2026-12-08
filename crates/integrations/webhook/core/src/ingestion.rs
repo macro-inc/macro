@@ -171,6 +171,18 @@ pub trait WebhookEventIngestionService: Clone + Send + Sync + 'static {
         &self,
         event: Event<E>,
     ) -> impl Future<Output = Result<(), WebhookEventIngestionError>> + Send;
+
+    /// Whether any webhook names an event of `topic`'s public families, so a
+    /// record of a topic ingested only through [`Self::ingest_public_event`]
+    /// can be skipped before it is decoded when none does. `true` when it
+    /// cannot tell: a topic with no registered public events, or this default.
+    fn wants_public_topic(
+        &self,
+        topic: &str,
+    ) -> impl Future<Output = Result<bool, WebhookEventIngestionError>> + Send {
+        let _ = topic;
+        async { Ok(true) }
+    }
 }
 
 /// Webhook event ingestion service implementation.
@@ -1005,6 +1017,25 @@ where
     G: GithubClaims,
     I: WebhookInterest,
 {
+    async fn wants_public_topic(&self, topic: &str) -> Result<bool, WebhookEventIngestionError> {
+        let mut names = event_stream_core::catalog::topic_events(topic).peekable();
+        if names.peek().is_none() {
+            return Ok(true);
+        }
+        for name in names {
+            // Cached per name, so this costs a map lookup per record.
+            let wanted = self
+                .interest
+                .any_webhook_names(name)
+                .await
+                .map_err(|error| WebhookEventIngestionError::Repository(error.into()))?;
+            if wanted {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     #[tracing::instrument(skip(self, event), fields(event_id = %event.event_id), err)]
     async fn ingest_document_event(
         &self,

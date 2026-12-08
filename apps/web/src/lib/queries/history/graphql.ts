@@ -11,7 +11,7 @@ import type { HistoryItemType } from '@service-storage/client';
 import {
   type GraphqlChatQuickAccessNameFragment,
   GraphqlChatQuickAccessNameFragmentDoc,
-  GraphqlCrmCompanyQuickAccessFieldsFragmentDoc,
+  GraphqlCrmCompanyCachedIdentityFragmentDoc,
   GraphqlCrmContactFieldsFragmentDoc,
   type GraphqlDocumentQuickAccessNameFragment,
   GraphqlDocumentQuickAccessNameFragmentDoc,
@@ -240,7 +240,7 @@ async function cachedCrmViewedAt(
     typename === 'GraphqlSoupCrmCompany'
       ? await readRecordsByKeys(
           cacheHost,
-          selectRecords(GraphqlCrmCompanyQuickAccessFieldsFragmentDoc),
+          selectRecords(GraphqlCrmCompanyCachedIdentityFragmentDoc),
           keys
         )
       : await readRecordsByKeys(

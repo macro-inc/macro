@@ -104,6 +104,28 @@ macro_event_broker_core::declare_topics!(
     AgentApprovalMacroEvent,
 );
 
+/// The topic events of `M` are published to.
+const fn topic_of<M: macro_event_broker_core::MacroEvent>() -> &'static str {
+    <<M as macro_event_broker_core::MacroEvent>::EventPayload as macro_event_broker_core::TopicEvent>::Topic::TOPIC_STR
+}
+
+/// The [`DeclaredMacroEvent`] topics webhook ingestion reads through a
+/// family-specific method (lifecycle, agent triggers, account facts) rather
+/// than `ingest_public_event`. Every other declared topic is ingested only as
+/// public events matched to webhooks by name, so ingestion can skip a record
+/// of one whose events no webhook names before decoding it. A topic that gets
+/// its own ingestion method joins this list.
+pub const FAMILY_INGESTED_TOPICS: &[&str] = &[
+    topic_of::<DocumentMacroEvent>(),
+    topic_of::<ChannelMacroEvent>(),
+    topic_of::<CallNotificationMacroEvent>(),
+    topic_of::<MessageMacroEvent>(),
+    topic_of::<WebhookMacroEvent>(),
+    topic_of::<AgentSessionMacroEvent>(),
+    topic_of::<AgentSessionLifecycleMacroEvent>(),
+    topic_of::<UserMacroEvent>(),
+];
+
 /// Internal topics the live stream consumer also reads because their events
 /// change access: it applies the invalidation and streams nothing.
 /// [`StreamMacroEvent`] is [`DeclaredMacroEvent`] plus these. Empty while every

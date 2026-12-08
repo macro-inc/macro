@@ -7,8 +7,9 @@
 //!
 //! A webhook created (or a filter widened) is therefore matched from at most
 //! [`INTEREST_TTL`] later. There is no in-process invalidation on webhook
-//! writes: management and ingestion run in every DSS process, so a write
-//! reaches only its own process's cache, and the bound holds either way.
+//! writes: management runs in the storage service and ingestion in the event
+//! stream service, so a write never reaches an ingesting process's cache, and
+//! the bound holds either way.
 
 #[cfg(test)]
 mod test;

@@ -455,13 +455,16 @@ export const driveSplitRoute = defineRoute({
 
 export const settingsRoute = defineRoute({
   id: 'settings',
-  path: 'settings/:tab?',
-  params: z.object({
-    tab: z
-      .string()
-      .refine((tab) => settingsSlugToTab(tab) !== undefined)
-      .default(settingsTabToSlug('Account')),
-  }),
+  path: 'settings/:tab?/:teamId?',
+  params: z
+    .object({
+      tab: z
+        .string()
+        .refine((tab) => settingsSlugToTab(tab) !== undefined)
+        .default(settingsTabToSlug('Account')),
+      teamId: z.string().uuid().optional(),
+    })
+    .refine(({ tab, teamId }) => !teamId || tab === 'team-members'),
   claim: () => ({ namespace: 'component', id: 'settings' }),
   externalSearch: ['pair', 'createAgent'],
 });

@@ -10194,6 +10194,80 @@
         }
       }
     },
+    "/crm/companies/{company_id}/logo": {
+      "put": {
+        "tags": ["crm::inbound::axum_router::set_company_logo"],
+        "summary": "Set or reset a company logo using the same checked access as company rename.",
+        "operationId": "set_crm_company_logo",
+        "parameters": [
+          {
+            "name": "company_id",
+            "in": "path",
+            "description": "The CRM company whose logo changes",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCompanyLogoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/crm/companies/{company_id}/name": {
       "put": {
         "tags": ["crm::inbound::axum_router::set_company_name"],
@@ -47346,6 +47420,11 @@
             "format": "date-time",
             "description": "Earliest known interaction with this company."
           },
+          "customLogoFileId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Custom static image id, absent for an automatic logo."
+          },
           "description": {
             "type": ["string", "null"],
             "description": "Display description from the primary domain's directory entry."
@@ -47368,6 +47447,10 @@
           "hidden": {
             "type": "boolean",
             "description": "Whether the company is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint 404s for them); admin/owner callers see\nhidden companies so they can render the right toggle state."
+          },
+          "iconUrl": {
+            "type": ["string", "null"],
+            "description": "Effective company logo URL."
           },
           "id": {
             "type": "string",
@@ -73811,6 +73894,51 @@
           }
         }
       },
+      "SetCompanyLogoRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": ["source", "fileId"],
+            "properties": {
+              "fileId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "source": {
+                "type": "string",
+                "enum": ["file"]
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": ["source", "url"],
+            "properties": {
+              "source": {
+                "type": "string",
+                "enum": ["public_url"]
+              },
+              "url": {
+                "type": "string",
+                "description": "Public HTTP(S) PNG, JPEG, GIF or WebP image, at most 2 MiB. Copied into static storage."
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": ["source"],
+            "properties": {
+              "source": {
+                "type": "string",
+                "enum": ["automatic"]
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      },
       "SetCompanyNameRequest": {
         "type": "object",
         "description": "Request body for `PUT /companies/{company_id}/name`.",
@@ -75583,6 +75711,11 @@
                 "format": "date-time",
                 "description": "When the company was created."
               },
+              "customLogoFileId": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "Custom static image id, absent for an automatic logo."
+              },
               "description": {
                 "type": ["string", "null"],
                 "description": "Display description from the primary domain's directory entry."
@@ -75604,7 +75737,7 @@
               },
               "iconUrl": {
                 "type": ["string", "null"],
-                "description": "Logo URL resolved from the primary domain directory entry."
+                "description": "Effective logo URL: custom static image, otherwise the primary domain logo."
               },
               "id": {
                 "type": "string",

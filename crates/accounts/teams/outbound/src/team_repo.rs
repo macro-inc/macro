@@ -35,6 +35,7 @@ fn type_err<E: std::fmt::Display>(e: E) -> sqlx::Error {
 }
 
 mod invite_link;
+mod join_notification;
 #[cfg(test)]
 mod test;
 
@@ -237,6 +238,21 @@ impl TeamMembersService for TeamRepositoryImpl {
 }
 
 impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
+    async fn record_member_join(
+        &self,
+        notification: &teams_core::join_notification::TeamJoinNotification,
+    ) -> Result<(), TeamError> {
+        self.insert_join_notification(notification).await
+    }
+
+    async fn confirm_member_join(&self, notification_id: uuid::Uuid) -> Result<(), TeamError> {
+        self.confirm_join_notification(notification_id).await
+    }
+
+    async fn abandon_member_join(&self, notification_id: uuid::Uuid) -> Result<(), TeamError> {
+        self.abandon_join_notification(notification_id).await
+    }
+
     #[tracing::instrument(skip(self, user_id), err)]
     async fn is_seat_included(
         &self,

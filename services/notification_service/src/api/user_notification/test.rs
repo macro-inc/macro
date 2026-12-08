@@ -548,3 +548,30 @@ fn realtime_notif_has_identical_serialization() {
 fn whatsapp_on_mobile_can_be_turned_off() {
     assert!(BLOCKABLE_NOTIFICATIONS.contains("whatsapp-mobile-notification"));
 }
+
+#[test]
+fn to_typed_row_team_member_joined_agrees_with_realtime_and_preferences() {
+    use notification_core::models::TaggedContent;
+
+    let metadata = serde_json::json!({
+        "teamId": "00000000-0000-0000-0000-000000000001",
+        "teamName": "Engineering",
+        "memberId": "macro|member@example.com",
+        "memberName": null,
+        "joinMethod": "domainAutoJoin"
+    });
+    let mut row = make_row("team_member_joined", metadata.clone());
+    row.entity = EntityType::Team.with_entity_str("00000000-0000-0000-0000-000000000001");
+    let typed = to_typed_row(row).expect("should deserialize a team join");
+    let rest = serde_json::to_value(&typed.notification_metadata).unwrap();
+    let NotifEvent::TeamMemberJoined(join) = typed.notification_metadata else {
+        panic!("expected a team join notification");
+    };
+    let realtime = serde_json::to_value(TaggedContent::new(join)).unwrap();
+    assert_eq!(rest, realtime);
+    assert_eq!(
+        rest,
+        serde_json::json!({ "tag": "team_member_joined", "content": metadata })
+    );
+    assert!(BLOCKABLE_NOTIFICATIONS.contains(rest["tag"].as_str().unwrap()));
+}

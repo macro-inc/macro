@@ -72,6 +72,30 @@ pub async fn delete_macro_user(
     Ok(())
 }
 
+/// Marks a `macro_user` as confirmed in FusionAuth once `user.create.complete`
+/// or a JWT populate confirms FusionAuth committed the account. Returns `true`
+/// if this call transitioned the row from unconfirmed to confirmed.
+#[tracing::instrument(skip_all, fields(fusionauth_user_id = %id), err)]
+pub async fn confirm_macro_user_signup(
+    db: &sqlx::Pool<sqlx::Postgres>,
+    id: &str,
+) -> anyhow::Result<bool> {
+    let id = macro_uuid::string_to_uuid(id)?;
+    let result = sqlx::query!(
+        r#"
+        UPDATE macro_user
+        SET signup_confirmed = TRUE
+        WHERE id = $1
+          AND NOT signup_confirmed
+        "#,
+        &id,
+    )
+    .execute(db)
+    .await?;
+
+    Ok(result.rows_affected() > 0)
+}
+
 #[tracing::instrument(skip(db))]
 pub async fn check_email_exists(
     db: &sqlx::Pool<sqlx::Postgres>,

@@ -1511,6 +1511,11 @@
             "format": "date-time",
             "description": "When the company was created."
           },
+          "customLogoFileId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Custom static image id, absent for an automatic logo."
+          },
           "description": {
             "type": ["string", "null"],
             "description": "Display description from the primary domain's directory entry."
@@ -1528,7 +1533,7 @@
           },
           "iconUrl": {
             "type": ["string", "null"],
-            "description": "Logo URL resolved from the primary domain directory entry."
+            "description": "Effective logo URL: custom static image, otherwise the primary domain logo."
           },
           "id": {
             "type": "string",

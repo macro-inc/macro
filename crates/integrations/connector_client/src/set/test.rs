@@ -22,14 +22,29 @@ fn claims(events: Value) -> Value {
     })
 }
 
-fn verifier(signer: &LocalSigner) -> SetVerifier {
-    SetVerifier::new(
-        JwkSet {
-            keys: vec![signer.public_jwk().clone()],
-        },
-        ISSUER,
-        CLIENT,
-    )
+/// A verifier with the connector's published set: `signer`'s key.
+struct Published {
+    verifier: SetVerifier,
+    keys: JwkSet,
+}
+
+impl Published {
+    fn verify(&self, body: &[u8]) -> Result<SecurityEvent, SetError> {
+        self.verifier.verify(&self.keys, body)
+    }
+}
+
+fn published(jwks: Value) -> JwkSet {
+    serde_json::from_value(jwks).expect("a JWK set")
+}
+
+fn verifier(signer: &LocalSigner) -> Published {
+    let mut jwk = serde_json::to_value(signer.public_jwk()).expect("a JWK");
+    jwk["alg"] = json!("ES256");
+    Published {
+        verifier: SetVerifier::new(ISSUER, CLIENT),
+        keys: published(json!({ "keys": [jwk] })),
+    }
 }
 
 async fn set(signer: &LocalSigner, header: Value, claims: Value) -> Vec<u8> {
@@ -116,4 +131,37 @@ async fn an_audience_list_naming_the_client_is_accepted() {
     listed["aud"] = json!(["other", CLIENT]);
     let body = set(&signer, header("connector-1"), listed).await;
     assert!(verifier(&signer).verify(&body).is_ok());
+}
+
+/// Only ES256 verifies: a token under another algorithm, or a published key
+/// of another type under the token's `kid`, is refused by `jsonwebtoken`.
+#[tokio::test]
+async fn another_algorithm_or_key_type_is_refused() {
+    let signer = LocalSigner::generate("connector-1").expect("a key");
+    let verifier = verifier(&signer);
+    let event = json!({ACTIVE: {"grant_id": "g1"}});
+
+    // An HS256 token whose kid names the connector's key.
+    let hs256 = jsonwebtoken::encode(
+        &jsonwebtoken::Header {
+            alg: jsonwebtoken::Algorithm::HS256,
+            typ: Some("secevent+jwt".into()),
+            kid: Some("connector-1".into()),
+            ..Default::default()
+        },
+        &claims(event.clone()),
+        &jsonwebtoken::EncodingKey::from_secret(b"guessable"),
+    )
+    .expect("a token");
+    assert_eq!(verifier.verify(hs256.as_bytes()), Err(SetError::InvalidKey));
+
+    // A symmetric key published under the kid an ES256 token names.
+    let octet = Published {
+        verifier: SetVerifier::new(ISSUER, CLIENT),
+        keys: published(
+            json!({ "keys": [{"kty": "oct", "kid": "connector-1", "k": "Z3Vlc3NhYmxl"}] }),
+        ),
+    };
+    let body = set(&signer, header("connector-1"), claims(event)).await;
+    assert_eq!(octet.verify(&body), Err(SetError::InvalidKey));
 }
