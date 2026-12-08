@@ -65,49 +65,51 @@ export function TableSelectionActionBar() {
 
   const isMultiCell = () => anchorCellKey() !== focusCellKey();
 
-  const trackSelection = createCallback(() => {
-    const currentEditor = editor();
-    if (!currentEditor) return;
-    currentEditor.read(() => {
-      const selection = $getSelection();
-      if (!$isTableSelection(selection)) {
-        setAnchorCellKey(undefined);
-        setFocusCellKey(undefined);
-        setHasMergedCell(false);
-        return;
-      }
-      // Use $getNodeByKey to avoid throws when nodes were just removed (e.g. post-merge).
-      const anchorNode = $getNodeByKey(selection.anchor.key);
-      const focusNode = $getNodeByKey(selection.focus.key);
-      if (!anchorNode || !focusNode) {
-        setAnchorCellKey(undefined);
-        setFocusCellKey(undefined);
-        setHasMergedCell(false);
-        return;
-      }
-      const anchorCell = $getTableCellNodeFromLexicalNode(anchorNode);
-      const focusCell = $getTableCellNodeFromLexicalNode(focusNode);
-      setAnchorCellKey(anchorCell?.getKey());
-      setFocusCellKey(focusCell?.getKey());
-      const cells = selection.getNodes().filter($isTableCellNode);
-      setHasMergedCell(
-        cells.some((c) => c.getColSpan() > 1 || c.getRowSpan() > 1)
-      );
-    });
+  const $trackSelection = createCallback(() => {
+    const selection = $getSelection();
+    if (!$isTableSelection(selection)) {
+      setAnchorCellKey(undefined);
+      setFocusCellKey(undefined);
+      setHasMergedCell(false);
+      return;
+    }
+    // Use $getNodeByKey to avoid throws when nodes were just removed (e.g. post-merge).
+    const anchorNode = $getNodeByKey(selection.anchor.key);
+    const focusNode = $getNodeByKey(selection.focus.key);
+    if (!anchorNode || !focusNode) {
+      setAnchorCellKey(undefined);
+      setFocusCellKey(undefined);
+      setHasMergedCell(false);
+      return;
+    }
+    const anchorCell = $getTableCellNodeFromLexicalNode(anchorNode);
+    const focusCell = $getTableCellNodeFromLexicalNode(focusNode);
+    setAnchorCellKey(anchorCell?.getKey());
+    setFocusCellKey(focusCell?.getKey());
+    const cells = selection.getNodes().filter($isTableCellNode);
+    setHasMergedCell(
+      cells.some((c) => c.getColSpan() > 1 || c.getRowSpan() > 1)
+    );
   });
 
   const removeSelectionListener = editor()?.registerCommand(
     SELECTION_CHANGE_COMMAND,
     () => {
-      trackSelection();
+      // Command listeners run inside an update, which already reads the
+      // pending selection.
+      $trackSelection();
       return false;
     },
     COMMAND_PRIORITY_LOW
   );
-  const removeUpdateListener = editor()?.registerUpdateListener(() => {
-    trackSelection();
-    bumpLayout();
-  });
+  const removeUpdateListener = editor()?.registerUpdateListener(
+    ({ editorState }) => {
+      // Not `editor.read()`: inside an update listener it would commit a
+      // pending update and run every update listener again.
+      editorState.read($trackSelection, { editor: editor() });
+      bumpLayout();
+    }
+  );
   // Tapping outside the editor blurs it without a selection change; the
   // selection the bar acted on is gone, so hide it. (Bar taps themselves
   // preventDefault pointerdown and never blur.)

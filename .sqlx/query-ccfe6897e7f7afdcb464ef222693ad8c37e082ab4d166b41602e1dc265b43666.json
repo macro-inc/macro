@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(SELECT 1 FROM email_scheduled_messages WHERE message_id=$1 AND link_id=$2 AND NOT sent AND NOT processing AND send_time<=now() AND (actor_id=$3 OR actor_id IS NULL)) AS \"due!\",\n            (EXISTS(SELECT 1 FROM email_attachments_drafts WHERE draft_id=$1 AND upload_pending)\n            OR EXISTS(SELECT 1 FROM email_draft_transfers WHERE (destination_id=$1 AND state NOT IN ('ready','retained','preparing')) OR (source_id=$1 AND state<>'preparing'))) AS \"blocked!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "due!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "blocked!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "ccfe6897e7f7afdcb464ef222693ad8c37e082ab4d166b41602e1dc265b43666"
+}

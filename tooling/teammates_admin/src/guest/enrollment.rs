@@ -134,7 +134,7 @@ struct EnrollmentFields {
 
 impl GuestEnrollment {
     /// The enrollment in `raw`, or `None` when it carries no guest secret
-    /// (a person's computer, or a harness from before the guest daemon).
+    /// (a person's computer's, which carries a harness pairing instead).
     pub fn parse(raw: &str) -> Result<Option<Self>, rootcause::Report> {
         let fields: EnrollmentFields = serde_json::from_str(raw)
             .map_err(|_| rootcause::report!("the enrollment is not valid enrollment JSON"))?;

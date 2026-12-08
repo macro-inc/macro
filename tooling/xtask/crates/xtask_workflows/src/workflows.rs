@@ -52,6 +52,7 @@ mod code_check_analytics_proxy;
 mod code_check_cloud_storage;
 mod code_check_conventions;
 mod code_check_infra;
+mod code_check_repository;
 mod code_check_transcription;
 pub mod composite;
 mod connectors_e2e;
@@ -97,7 +98,6 @@ mod observability_cluster;
 mod observability_image;
 mod path_validation;
 mod pr_ci;
-mod pr_postmortem_check;
 mod pr_privacy_check;
 mod publish_android_play;
 mod publish_sdk;
@@ -344,6 +344,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         render_yaml: || render_gh_workflow(code_check_conventions::code_check_conventions)(),
     },
     WorkflowFile {
+        slug: "code_check_repository",
+        file_name: "code_check_repository.yml",
+        render_yaml: || render_gh_workflow(code_check_repository::code_check_repository)(),
+    },
+    WorkflowFile {
         slug: "deploy_ai_editing_worker",
         file_name: "deploy_ai_editing_worker.yml",
         render_yaml: || render_gh_workflow(deploy_ai_editing_worker::deploy_ai_editing_worker)(),
@@ -449,11 +454,6 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "ci_gate_fork",
         file_name: "ci-gate-fork.yml",
         render_yaml: || render_gh_workflow(ci_gate_fork::ci_gate_fork)(),
-    },
-    WorkflowFile {
-        slug: "pr_postmortem_check",
-        file_name: "pr-postmortem-check.yml",
-        render_yaml: || render_gh_workflow(pr_postmortem_check::pr_postmortem_check)(),
     },
     WorkflowFile {
         slug: "pr_privacy_check",

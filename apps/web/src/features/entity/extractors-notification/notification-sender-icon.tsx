@@ -112,11 +112,22 @@ export function NotificationSenderIcon(props: NotificationSenderIconProps) {
   const maxShown = () => (senders().length === 2 ? 2 : 1);
   const remaining = () => Math.max(0, senders().length - maxShown());
 
+  const teamJoinSenderName = (id: string) => {
+    const metadata = props.notification?.notification_metadata;
+    if (
+      metadata?.tag === 'team_member_joined' &&
+      metadata.content.memberId === id
+    ) {
+      return metadata.content.memberName?.trim() || undefined;
+    }
+  };
+
   const renderSender = (sender: Sender) =>
     match(sender)
       .with({ kind: 'user' }, (user) => (
         <UserIcon
           id={user.id}
+          name={teamJoinSenderName(user.id)}
           size={size()}
           suppressClick
           showTooltip={false}

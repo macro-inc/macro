@@ -29,7 +29,7 @@ seed of the shared Office chart crate (MACRO-8007).
 
 - Rendering changes go through the corpus ratchet (`just pptx-loop`,
   `tests/corpus/README.md`); a move or refactor must leave every corpus
-  fingerprint unchanged (`cargo test -p pptx_engine --test corpus`).
+  fingerprint unchanged (`cargo test -p pptx_native_engine --test corpus`).
   The generated `charts-office-2016` deck holds every Office 2016 kind
   (built from `chartex/fixtures/`) with text fallbacks, so it is drawn
   natively.

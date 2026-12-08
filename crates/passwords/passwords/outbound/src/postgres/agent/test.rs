@@ -205,6 +205,135 @@ async fn one_agents_access_lists_its_grants_and_pending_requests_by_item(pool: P
     );
 }
 
+/// The text each state is stored as, as the columns' CHECKs list it.
+#[test]
+fn every_state_keeps_its_stored_text() {
+    use passwords_core::agent::{
+        credential_request::{CredentialNeed, CredentialRequestStatus},
+        ports::CredentialRequestEventKind,
+    };
+    fn text<State: Into<&'static str>>(
+        states: impl IntoIterator<Item = State>,
+    ) -> Vec<&'static str> {
+        states.into_iter().map(Into::into).collect()
+    }
+    use StoredRequestStatus as Request;
+    assert_eq!(
+        text([
+            Request::Pending,
+            Request::Approved,
+            Request::Denied,
+            Request::Revoked
+        ]),
+        ["pending", "approved", "denied", "revoked"]
+    );
+    assert_eq!(text([Permission::View, Permission::Edit]), ["view", "edit"]);
+    assert_eq!(
+        text([
+            EnrollmentState::Pending,
+            EnrollmentState::Active,
+            EnrollmentState::Retired
+        ]),
+        ["pending", "active", "retired"]
+    );
+    assert_eq!(
+        text([
+            CredentialNeed::Login,
+            CredentialNeed::Card,
+            CredentialNeed::Code,
+            CredentialNeed::ApiKey
+        ]),
+        ["login", "card", "code", "api_key"]
+    );
+    use CredentialRequestStatus as Status;
+    assert_eq!(
+        text([
+            Status::Open,
+            Status::Answered,
+            Status::PendingReview,
+            Status::Declined,
+            Status::Expired
+        ]),
+        ["open", "answered", "pending_review", "declined", "expired"]
+    );
+    assert_eq!(
+        text([
+            CredentialRequestEventKind::Created,
+            CredentialRequestEventKind::Answered
+        ]),
+        ["created", "answered"]
+    );
+    assert_eq!("pending_review".parse(), Ok(Status::PendingReview));
+    assert_eq!("api_key".parse(), Ok(CredentialNeed::ApiKey));
+    assert!("escalated".parse::<Request>().is_err());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_state_this_release_does_not_know_hides_only_its_own_row(pool: PgPool) {
+    let (repository, _owner, record) = folder_fixture(pool.clone()).await;
+    let team = record.metadata.team_id;
+    let agent = account(&pool, "macro|agent@example.test", true).await;
+    let newer = account(&pool, "macro|newer@example.test", true).await;
+    for asking in [&agent, &newer] {
+        repository
+            .request(request(&record, asking, LIMITS))
+            .await
+            .expect("request");
+    }
+    // As a newer release might write: a state no variant here names.
+    for statement in [
+        "ALTER TABLE password_agent_access DROP CONSTRAINT password_agent_access_request_status_check",
+        "ALTER TABLE password_agent_access_events DROP CONSTRAINT password_agent_access_events_status_check",
+    ] {
+        sqlx::query(statement)
+            .execute(&pool)
+            .await
+            .expect(statement);
+    }
+    sqlx::query(
+        "UPDATE password_agent_access SET request_status='escalated' WHERE agent_user_id=$1",
+    )
+    .bind(newer.as_ref())
+    .execute(&pool)
+    .await
+    .expect("newer access row");
+    sqlx::query(
+        "UPDATE password_agent_access_events SET status='escalated' WHERE agent_user_id=$1",
+    )
+    .bind(newer.as_ref())
+    .execute(&pool)
+    .await
+    .expect("newer event");
+
+    let listed = repository
+        .item_access(team, record.metadata.id, None, 10)
+        .await
+        .expect("the item's access lists");
+    let agents: Vec<String> = listed.iter().map(|(agent, _)| agent.to_string()).collect();
+    assert_eq!(agents, [agent.to_string()]);
+    assert!(
+        repository
+            .access(team, &[record.metadata.id], &newer)
+            .await
+            .expect("the newer agent's access lists")
+            .is_empty()
+    );
+
+    let events = AgentRepository::undelivered(&repository)
+        .await
+        .expect("events list");
+    let agents: Vec<String> = events.iter().map(|event| event.agent.to_string()).collect();
+    assert_eq!(agents, [agent.to_string()]);
+    let deferred: i32 = sqlx::query_scalar(
+        "SELECT attempts FROM password_agent_access_events WHERE agent_user_id=$1",
+    )
+    .bind(newer.as_ref())
+    .fetch_one(&pool)
+    .await
+    .expect("attempts");
+    assert_eq!(deferred, 1, "the undecodable event backs off");
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn approval_commits_grant_audit_and_event_together_and_is_compare_and_set(pool: PgPool) {
     let (repository, owner, record) = folder_fixture(pool.clone()).await;

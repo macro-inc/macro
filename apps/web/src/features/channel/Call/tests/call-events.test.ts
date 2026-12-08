@@ -1,21 +1,70 @@
+import {
+  createConnectionWebsocketEffect,
+  ws,
+} from '@service-connection/websocket';
+import { createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
-import { isCallEventType, parseCallEvent } from '../call-events';
+import {
+  createCallEventsEffect,
+  isCallEventType,
+  parseCallEvent,
+} from '../call-events';
 
 // `call-events` also exports the Solid websocket subscription used by the app.
 // Keep these parser tests from constructing that application-wide socket in
 // jsdom; the payload parser itself remains real and side-effect free.
 vi.mock('@service-connection/websocket', () => ({
   createConnectionWebsocketEffect: vi.fn(),
+  ws: { addEventListener: vi.fn(), removeEventListener: vi.fn() },
 }));
+
+vi.mock('@core/context/user', () => ({ useUserId: () => () => 'viewer' }));
+vi.mock('@core/constant/featureFlags', () => ({ ENABLE_CALLS: true }));
+
+it('notifies the live-record handler on gateway open and unwires it on cleanup', () => {
+  const onGatewayOpen = vi.fn();
+  const dispose = createRoot((dispose) => {
+    createCallEventsEffect({ onGatewayOpen });
+    return dispose;
+  });
+
+  expect(ws.addEventListener).toHaveBeenCalledWith(
+    'open',
+    expect.any(Function)
+  );
+  const [, reopen] = vi.mocked(ws.addEventListener).mock.calls[0];
+  reopen(ws, new Event('open'));
+  expect(onGatewayOpen).toHaveBeenCalledOnce();
+  dispose();
+  expect(ws.removeEventListener).toHaveBeenCalledWith('open', reopen);
+});
+
+it('passes the gateway traceparent to the participant handler', () => {
+  const onParticipantsChanged = vi.fn();
+  const dispose = createRoot((dispose) => {
+    createCallEventsEffect({ onParticipantsChanged });
+    return dispose;
+  });
+  const traceparent = '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01';
+  vi.mocked(createConnectionWebsocketEffect).mock.lastCall?.[0]({
+    type: 'call_participant_left',
+    data: wire({ call_id: 'call-1' }),
+    trace: { traceparent },
+  });
+  expect(onParticipantsChanged).toHaveBeenCalledWith('call-1', traceparent);
+  dispose();
+});
 
 // The connection gateway always sends `data` as a JSON string — see
 // `services/connection_gateway_service/src/model/message.rs`.
 const wire = (payload: unknown) => JSON.stringify(payload);
 
 describe('isCallEventType', () => {
-  it('accepts the five call events', () => {
+  it('accepts call events', () => {
     expect(isCallEventType('call_started')).toBe(true);
     expect(isCallEventType('call_ended')).toBe(true);
+    expect(isCallEventType('call_participant_joined')).toBe(true);
+    expect(isCallEventType('call_participant_left')).toBe(true);
     expect(isCallEventType('call_answered')).toBe(true);
     expect(isCallEventType('call_declined')).toBe(true);
     expect(isCallEventType('call_share_with_team_toggled')).toBe(true);
@@ -28,6 +77,17 @@ describe('isCallEventType', () => {
 });
 
 describe('parseCallEvent', () => {
+  it.each(['call_participant_joined', 'call_participant_left'])(
+    'parses %s with just the call ID',
+    (type) => {
+      expect(parseCallEvent(type, wire({ call_id: 'call-1' }))).toEqual({
+        type,
+        callId: 'call-1',
+      });
+      expect(parseCallEvent(type, wire({ call_id: 123 }))).toBeNull();
+    }
+  );
+
   it('parses call_started from a JSON string', () => {
     expect(
       parseCallEvent(

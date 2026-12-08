@@ -178,6 +178,7 @@ export function graphqlRecordToPreview(
         ...('properties' in record
           ? {
               documentMetadata: {
+                isBlocked: record.taskDependencies?.isBlocked,
                 properties: mapGraphqlProperties(record.properties).flatMap(
                   (property) => {
                     try {
@@ -286,6 +287,7 @@ export function graphqlRecordToPreview(
         loading: false,
         rawName: name,
         name,
+        iconUrl: record.iconUrl,
       };
     }
     default:

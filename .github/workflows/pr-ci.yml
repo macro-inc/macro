@@ -534,6 +534,7 @@ jobs:
               - '.github/workflows/code_check_transcription.yml'
             infra:
               - 'infra/**'
+              - '.github/services-config.json'
               - 'flake.nix'
               - 'flake.lock'
               - '.github/actions/setup-nix-dev-shell/**'
@@ -546,17 +547,6 @@ jobs:
               - 'apps/web/**'
               - 'packages/**'
               - 'rules/**'
-              - 'checks/**'
-              - 'CLAUDE.md'
-              - 'AGENTS.md'
-              - '**/AGENTS.md'
-              - '**/CLAUDE.md'
-              - '.agents/rules/**'
-              - 'nix/tauri-desktop.nix'
-              - '**/*compose*.yml'
-              - '**/*compose*.yaml'
-              - 'static_assets/schema.graphql'
-              - 'Cargo.toml'
               - 'sgconfig.yml'
               - '.github/actions/teardown-nix/**'
               - '.github/workflows/code_check_conventions.yml'
@@ -730,6 +720,12 @@ jobs:
     name: Infra
     uses: ./.github/workflows/code_check_infra.yml
     secrets: inherit
+  repository-checks:
+    needs:
+      - start
+    if: needs.start.outputs.run == 'true'
+    name: Repository checks
+    uses: ./.github/workflows/code_check_repository.yml
   conventions:
     needs:
       - start
@@ -841,6 +837,7 @@ jobs:
       - analytics-proxy
       - transcription
       - infra
+      - repository-checks
       - conventions
       - cargo-deny
       - workspace-dependencies

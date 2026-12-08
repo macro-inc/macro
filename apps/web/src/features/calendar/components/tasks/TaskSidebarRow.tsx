@@ -1,7 +1,9 @@
 import { ViewSidebar } from '@app/components/view-shell';
 import { t } from '@app/lib/i18n';
 import CalendarCheckIcon from '@icon/system/regular/calendar-check.svg';
+import XIcon from '@icon/system/regular/x.svg';
 import { PROPERTY_OPTION_IDS } from '@property/identifiers';
+import { Button } from '@ui';
 import { cn } from '@ui/utils/classname';
 import { Show } from 'solid-js';
 import type { CalendarTask } from '../../core/calendar-task';
@@ -25,13 +27,14 @@ export function TaskSidebarRow(props: {
   completing?: boolean;
   onComplete: () => void;
   onOpen: (event: MouseEvent) => void;
+  onRemove?: () => void;
   ref?: (element: HTMLDivElement) => void;
 }) {
   const title = () => props.task.title || t('calendar.taskListUntitledTask');
   return (
     <div
       ref={props.ref}
-      class="relative isolate min-w-0"
+      class="group/task relative isolate min-w-0"
       data-calendar-task={props.task.id}
     >
       <span class="absolute top-1/2 left-(--sidebar-item-inset) z-1 flex size-(--sidebar-icon-slot) -translate-y-1/2 items-center justify-center">
@@ -48,7 +51,10 @@ export function TaskSidebarRow(props: {
           class="size-(--sidebar-icon-size)"
         />
       </span>
-      <ViewSidebar.Item onClick={(event) => props.onOpen(event)}>
+      <ViewSidebar.Item
+        class={props.onRemove ? 'pr-9' : undefined}
+        onClick={(event) => props.onOpen(event)}
+      >
         <ViewSidebar.Icon />
         <span class="min-w-0 flex-1 truncate">{title()}</span>
         <Show when={props.planned}>
@@ -75,6 +81,19 @@ export function TaskSidebarRow(props: {
           )}
         </Show>
       </ViewSidebar.Item>
+      <Show when={props.onRemove}>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          class="absolute right-0 top-1/2 -translate-y-1/2 not-touch:opacity-0 group-hover/task:opacity-100 group-focus-within/task:opacity-100"
+          aria-label={t('calendar.removeSidebarTask', { title: title() })}
+          on:pointerdown={(event) => event.stopPropagation()}
+          on:mousedown={(event) => event.stopPropagation()}
+          onClick={() => props.onRemove?.()}
+        >
+          <XIcon class="size-3" />
+        </Button>
+      </Show>
     </div>
   );
 }

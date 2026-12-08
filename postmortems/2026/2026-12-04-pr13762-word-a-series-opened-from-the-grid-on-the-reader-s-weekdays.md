@@ -25,7 +25,7 @@ source: written
 
 # fix(calendar): word a series opened from the grid on the reader's weekdays
 
-[#13762](https://github.com/macro-inc/macro/pull/13762), merged YYYY-MM-DD.
+[#13762](https://github.com/macro-inc/macro/pull/13762), merged 2026-12-04.
 
 ## Symptom
 

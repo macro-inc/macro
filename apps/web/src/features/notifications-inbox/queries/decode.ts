@@ -46,6 +46,7 @@ export const toRowType = (
     )
     .with('ACCESS_GRANTED', () => 'access_granted' as const)
     .with('ACCESS_REMOVED', () => 'access_removed' as const)
+    .with('TEAM_MEMBER_JOINED', () => 'team_member_joined' as const)
     .with('CRM_EMAIL_SHARING_CHANGED', () => 'email_sharing_changed' as const)
     .exhaustive(() => 'other' as const);
 
@@ -97,6 +98,7 @@ const toGraphqlRowTypes = (type: InboxRowType): NotificationInboxRowType[] => {
     return ['ACCESS_REQUESTED', 'PASSWORD_ACCESS_REQUESTED'];
   return [
     match(type)
+      .with('team_member_joined', () => 'TEAM_MEMBER_JOINED' as const)
       .with('agent', () => 'AGENT' as const)
       // Also listed as email, so an older server is never sent its own kind.
       .with('email', 'email_sharing_changed', () => 'EMAIL' as const)

@@ -19,14 +19,15 @@ an agent teammate lasts until the agent reports online ([Macro computers: Observ
 | `computer.purchase.invite_phase` | authentication_service | Teammate purchases add `phase=paid_plan` for the team plan check, `phase=convert` for the reservation's conversion, and `phase=commit` for the Postgres commit after the computer row and outbox effects are staged. |
 | `computer.setup.create` | agent_harness_service | Conversion until the guest boots: outbox wait, fleet create, capacity wait (`capacity_waited`). |
 | `computer.fleet.work` → `firecracker_fleet.create` / `docker_fleet.create` → `computer.enrollment.issue` | agent_harness_service | The fleet create effect itself. |
-| `computer.setup.boot` | agent_harness_service | Guest boot until macrod first connects (boot, `macrod enroll`, harness claim, connect). |
-| `claim_pairing` | document_storage_service | macrod claiming its harness (its request carries the setup `traceparent`). |
-| `computer.macrod.connected` | agent_harness_service | The first connection being recorded. |
-| `computer.setup` | agent_harness_service | Total, reservation until macrod first connected. |
-| `run_enroll`, `macrod.enroll.claim` | macrod | Guest-side detail, exported to the enrollment's telemetry intake (`Deployment.telemetry_url`). |
-| `computer.setup.agent_handoff` | agent_harness_service | Agent teammate: macrod connected until macrod took the agent (the queued hand-off ran). |
-| `computer.agent.deliver` → `computers.agent_enrollment.issue` | agent_harness_service, authentication_service | The hand-off: the agent's environment issued and sent down macrod's socket. |
-| `macrod.agent.apply` | macrod | macrod staging the environment (and the setup `traceparent`) for the guest. |
+| `computer.setup.boot` | agent_harness_service | Guest boot until its daemon first connects: on a person's computer macrod (boot, `macrod enroll`, harness claim, connect), on an agent's the teammate guest daemon (boot, guest claim, socket). |
+| `claim_pairing` | document_storage_service | A person's macrod claiming its harness (its request carries the setup `traceparent`). |
+| `teammates.guest.claim` | agent_harness_service, teammates guest daemon | An agent's guest daemon claiming its computer credential. |
+| `computer.macrod.connected` / `computer.guest.connected` | agent_harness_service | The first connection being recorded. |
+| `computer.setup` | agent_harness_service | Total, reservation until the daemon first connected. |
+| `run_enroll`, `macrod.enroll.claim` | macrod | A person's computer's guest-side detail, exported to the enrollment's telemetry intake (`Deployment.telemetry_url`). |
+| `computer.setup.agent_handoff` | agent_harness_service | Agent teammate: the guest daemon connected until it took the agent (the queued hand-off ran). |
+| `computer.agent.deliver` → `computers.agent_enrollment.issue` | agent_harness_service, authentication_service | The hand-off: the agent's environment issued and sent to the guest daemon (`agent.deliver`). |
+| `teammates.guest.agent.deliver` | teammates guest daemon | The daemon installing `agent.env` (and the setup `traceparent`). |
 | `computer.setup.agent_start` | agent_harness_service | Hand-off until the agent reports online: guest install, `start-agent` (clone, lock check), the runtime's start. Missing if the agent came online before its hand-off was recorded as finished. |
 | `agent.start` → `agent.launch` → `agent.launch.*` | macro-agent | `start-agent`'s steps (`settings`, `clone` on a first start, `configure`, `rollback`, `packages`, `compatibility` (the muppet API check)) until it execs the runtime; the script times them and the runtime exports them. |
 | `agent.start` → `agent.start.*`, `agent.online.report` | macro-agent | The agent's start, from `start-agent`'s start (its own process start without one), and its online report (`team_agents.agent_online` joins). |

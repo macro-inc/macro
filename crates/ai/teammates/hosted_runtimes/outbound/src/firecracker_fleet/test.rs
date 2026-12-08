@@ -87,12 +87,12 @@ struct FixtureEnrollment {
     claimed: bool,
     /// Issue an agent teammate's enrollment.
     agent: bool,
-    checked: std::sync::Mutex<Vec<PairingId>>,
+    checked: std::sync::Mutex<Vec<Option<PairingId>>>,
     issued: std::sync::atomic::AtomicUsize,
 }
 
 impl FleetEnrollment for FixtureEnrollment {
-    async fn claimed(&self, pairing: PairingId) -> Result<bool, EnrollmentIssueError> {
+    async fn claimed(&self, pairing: Option<PairingId>) -> Result<bool, EnrollmentIssueError> {
         self.checked.lock().unwrap().push(pairing);
         Ok(self.claimed)
     }
@@ -196,6 +196,16 @@ async fn an_agent_teammates_computer_is_restored_as_an_agent_from_the_agent_imag
         image,
         GuestImage::try_new("macro-box-agent/2026-11-17").unwrap()
     );
+    // Its guest daemon claims with the guest secret: no harness pairing.
+    let requests = server.received_requests().await.unwrap();
+    let create = requests
+        .iter()
+        .find(|request| request.method.as_str() == "PUT")
+        .unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&create.body).unwrap();
+    assert!(body.get("pairingId").is_none());
+    assert_eq!(body["enrollment"]["role"], "agent");
+    assert!(body["enrollment"].get("guest_secret").is_some());
 }
 
 #[tokio::test]
@@ -232,7 +242,7 @@ async fn a_claimed_guest_completes_creation_without_a_new_enrollment() {
     assert_eq!(image, GuestImage::try_new("macro-box/2026-11-17").unwrap());
     assert_eq!(
         *enrollment.checked.lock().unwrap(),
-        vec![PairingId::new_from_uuid(Uuid::from_u128(1))]
+        vec![Some(PairingId::new_from_uuid(Uuid::from_u128(1)))]
     );
     assert_eq!(
         enrollment.issued.load(std::sync::atomic::Ordering::SeqCst),

@@ -3,6 +3,7 @@ import {
   createForgottenEntries,
   createList,
   createPassOver,
+  createShownLocations,
   type HistorySlice,
   hostPath,
   normalizeBase,
@@ -30,7 +31,9 @@ export function createBrowserHistory(
   const win = options.window ?? window;
   const base = normalizeBase(options.base);
   const listeners = createList<(change: ExternalChange) => void>();
-  const forgotten = createForgottenEntries(sessionStorageOf(win));
+  const storage = sessionStorageOf(win);
+  const forgotten = createForgottenEntries(storage);
+  const shown = createShownLocations(storage);
   const passing = createPassOver();
 
   const hasListeners = () => listeners.items().length > 0;
@@ -55,6 +58,7 @@ export function createBrowserHistory(
   });
 
   let last = position(readSlice(win.history.state)?.index ?? 0);
+  shown.add(last.location, last.index);
   /** The highest index known to hold an entry; a push drops those after it. */
   let furthest = last.index;
 
@@ -74,6 +78,7 @@ export function createBrowserHistory(
     const stillThere = readSlice(win.history.state)?.index === landed.index;
     if (!stillThere) return;
 
+    const overwritten = read();
     const state = stateForWrite({
       index: landed.index,
       location: previous.location,
@@ -81,6 +86,7 @@ export function createBrowserHistory(
       current: win.history.state,
     });
     win.history.replaceState(state, '', href(previous.location));
+    shown.add(previous.location, landed.index, overwritten);
     last = position(landed.index);
   };
 
@@ -103,6 +109,7 @@ export function createBrowserHistory(
     }
 
     last = position(landed?.index ?? previous.index + 1);
+    shown.add(last.location, last.index);
 
     const change: ExternalChange = {
       location: last.location,
@@ -133,12 +140,14 @@ export function createBrowserHistory(
       if (replace) win.history.replaceState(state, '', url);
       else win.history.pushState(state, '', url);
 
+      shown.add(location, index, replace ? last.location : undefined);
       last = position(index);
       furthest = replace ? Math.max(furthest, index) : index;
     },
 
     forget: forgotten.add,
     skip: forgotten.skip,
+    shown: shown.list,
 
     subscribe(listener) {
       if (!hasListeners()) win.addEventListener('popstate', onPopState);

@@ -156,6 +156,7 @@ pub struct TextBody {
 
 /// One step of a rich-text delta (the shape Loro's `applyDelta` takes).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(untagged)]
 pub enum DeltaOp {
     /// Keep characters, changing the listed attributes (`None` removes one).

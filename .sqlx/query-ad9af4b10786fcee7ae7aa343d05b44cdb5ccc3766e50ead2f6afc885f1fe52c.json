@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO connector_connections (user_id, provider_id, server_name, grant_id) VALUES ($1, 'notion-mcp', 'Notion', 'g-old')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ad9af4b10786fcee7ae7aa343d05b44cdb5ccc3766e50ead2f6afc885f1fe52c"
+}

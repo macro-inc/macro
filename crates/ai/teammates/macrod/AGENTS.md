@@ -10,10 +10,11 @@ shows them in a terminal panel. See `docs/architecture/macro-computers.md`.
 - `cargo nextest run -p macrod` (~20 s; nextest kills a test
   stuck past two minutes). Plain `cargo test` has no such limit.
 - `just run` here serves `<repo root>/macrod.toml`, not `~/.macrod/macrod.toml`.
-- Release: `OPENSSL_NO_VENDOR=0 just build-static` (Nix devshell); after panel,
+- Release: `just build-static` (Nix devshell); after panel,
   relay or allocator changes run `e2e/memory_soak.py --binary` on it.
 - `cargo tree -p macrod -i rdkafka-sys --target
-  x86_64-unknown-linux-musl` must find nothing (breaks static/Windows builds).
+  x86_64-unknown-linux-musl` must find nothing (breaks static/Windows builds);
+  so must `-i openssl-sys` (the musl build has no OpenSSL to link).
 
 ## Gotchas
 
@@ -23,12 +24,10 @@ shows them in a terminal panel. See `docs/architecture/macro-computers.md`.
   `ControlRequest.action_id` through retries; external chat replies need it.
 - Paired credentials stay scope-free; resolve webhook scope from current
   `shared_team_ids`.
-- Enrollment writes only config, credential and markers (`/etc` is read-only
-  on the guest), never agent credentials: those arrive over the socket
-  (`ApplyAgent`). It also writes the deployment's `runtime_bucket_url` to
-  `/var/lib/macrod/runtime-bucket-url` (one line, no trailing slash; removed
-  when none), the only origin `nix/macro-box/files/agent-runtime-update`
-  downloads bundles from.
+- Enrollment writes only config, credential, `telemetry.env` and the marker
+  (`/etc` is read-only on the guest). macrod runs only on a person's
+  computer; an agent's runs the teammate guest daemon (`teammates_admin
+  guest`) instead, so nothing here handles agents.
 - Bump `FORMAT_VERSION` in `src/handoff.rs` when `HandoffState` changes.
 - Updates wait for idle; only tagged release builds update, never `macrod
   service`.

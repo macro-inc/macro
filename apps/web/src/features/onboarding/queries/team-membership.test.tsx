@@ -54,6 +54,7 @@ const northwind: Team = {
   allow_non_admin_invites: true,
   crm_enabled: true,
   enterprise: false,
+  prevent_completing_blocked_tasks: false,
 };
 const ready = {
   t: 'ready',

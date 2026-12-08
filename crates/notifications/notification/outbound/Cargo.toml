@@ -30,7 +30,7 @@ redis = { workspace = true, features = [
   "tokio-comp",
   "tokio-rustls-comp",
 ] }
-reqwest = { workspace = true }
+connection_gateway_client = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

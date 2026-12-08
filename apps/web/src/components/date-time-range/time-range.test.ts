@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  addClockMinutes,
   dateTimeRangeValue,
   moveAllDayRange,
   moveTimedRange,
@@ -129,6 +130,68 @@ describe('moving the start', () => {
       start: '2026-03-08T01:30',
       end: '2026-03-08T04:00',
     });
+  });
+
+  // Class web-cal-range-zone: when this fails, moving the start of an event
+  // written in another zone than the device's keeps its length on the
+  // device's clock, so a daylight-saving change only one zone has stretches
+  // or shrinks the event.
+  it('keeps the duration in the zone the range is written in', () => {
+    // London skips 01:00–02:00 on March 31, 2030; New York does not.
+    process.env.TZ = 'Europe/London';
+    expect(
+      moveTimedRange(
+        { allDay: false, start: '2030-03-31T00:30', end: '2030-03-31T03:00' },
+        '2030-04-01T00:30',
+        'America/New_York'
+      )
+    ).toEqual({
+      allDay: false,
+      start: '2030-04-01T00:30',
+      end: '2030-04-01T03:00',
+    });
+    // New York skips 02:00–03:00 on March 10, 2030; London does not.
+    expect(
+      moveTimedRange(
+        { allDay: false, start: '2030-03-09T09:00', end: '2030-03-09T10:30' },
+        '2030-03-10T01:30',
+        'America/New_York'
+      )
+    ).toEqual({
+      allDay: false,
+      start: '2030-03-10T01:30',
+      end: '2030-03-10T04:00',
+    });
+  });
+
+  it('counts minutes in the zone the value is written in', () => {
+    process.env.TZ = 'Europe/London';
+    expect(addClockMinutes('2030-03-31T00:55', 5, 'America/New_York')).toBe(
+      '2030-03-31T01:00'
+    );
+    expect(addClockMinutes('2030-03-10T01:55', 5, 'America/New_York')).toBe(
+      '2030-03-10T03:00'
+    );
+    expect(addClockMinutes('', 5, 'America/New_York')).toBeUndefined();
+  });
+
+  // Class web-cal-range-zone: when this fails, a moved range or the end
+  // wheel's minimum lands before its start in the hour a zone repeats.
+  it('never goes back on the clock in the hour a zone repeats', () => {
+    process.env.TZ = 'Europe/London';
+    expect(addClockMinutes('2026-11-01T01:55', 5, 'America/New_York')).toBe(
+      '2026-11-01T02:00'
+    );
+    expect(addClockMinutes('2026-11-01T00:30', 60, 'America/New_York')).toBe(
+      '2026-11-01T01:30'
+    );
+    expect(
+      moveTimedRange(
+        { start: '2026-11-01T00:30', end: '2026-11-01T01:30' },
+        '2026-11-01T01:00',
+        'America/New_York'
+      )
+    ).toEqual({ start: '2026-11-01T01:00', end: '2026-11-01T02:00' });
   });
 });
 

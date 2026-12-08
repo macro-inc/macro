@@ -2,7 +2,7 @@
 
 Task projects (`initiative`/`INITIATIVE`, `TOKENS.create.initiative`; `project`
 is legacy Drive folders): collections, saved views, detail pages (Overview,
-Tasks, Time), and creation from task pickers. They live in the Tasks workspace.
+Tasks, Files, Time), and creation from task pickers in the Tasks workspace.
 
 ## Start here
 
@@ -26,25 +26,19 @@ Tasks, Time), and creation from task pickers. They live in the Tasks workspace.
   filtered-empty stays distinct from empty.
 - Template creation goes through the application ledger. Failed assignment
   picks stay selected; stale completions are rejected.
-- The page's own delete (`commands.delete`) resolves when the server answers:
-  it leaves at once with no toast while the refresh runs on.
-- Before resolving it drops the record from the GraphQL cache (`deleteRecords`,
-  at most 1 s, skipped while paused), so the Projects list never shows it from
-  a cached page (`project.delete.cache_drop` span).
-- The page holds the project it showed (`createShownProjectDeleteHold`) until
-  `leaveDeletedProject`, never flashing a skeleton or "Project unavailable"; a
-  refused delete releases at once.
-- The title menu captures the id and callbacks before sending
-  (`primitives/delete-shown-project.ts`): the delete's Soup update can dispose
-  it. `leaveDeletedProject` clears the project from every pane's Back/Forward.
+- `commands.delete` resolves on server reply, drops the cache record
+  (`deleteRecords`, <=1 s), and holds the shown view (`createShownProjectDeleteHold`)
+  until `leaveDeletedProject` clears Back/Forward (closing its split beside others
+  when nothing came before it); title menu captures callbacks first (`primitives/delete-shown-project.ts`).
 - Rename and delete use owner-bound imperative dialogs; recheck edit rights.
+- Under `enable-project-folders`, `projectSections` adds `files` (`project-files-tab.tsx`
+  via `ensureInitiativeFolder`), phones render `project-files-section.tsx`, and
+  Drive placement uses `project-location-picker.tsx`.
 
 ## Checks
 
 From `apps/web`:
 
 - `bun run test src/features/projects src/features/tasks-view src/features/saved-views src/components/app/mobile`
-- `bunx playwright test --config src/features/projects/browser-test/create-from-picker/playwright.config.ts`
-- `bunx playwright test --config src/features/projects/browser-test/tasks-header/playwright.config.ts`
 
 Docs: `docs/agent-guide/tasks.md`, `docs/guides/project-templates.md`.

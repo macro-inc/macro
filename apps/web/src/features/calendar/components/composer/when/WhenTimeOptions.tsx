@@ -1,8 +1,10 @@
+import {
+  TimeOptionItem,
+  TimeOptionList,
+} from '@app/components/date-time-range/DesktopCalendarTime';
 import type { TimeOption } from '@app/components/date-time-range/time-options';
 import { formatLocale } from '@app/lib/i18n';
 import { formatLocalDate, parseLocalDate } from '@core/util/local-date';
-import CheckIcon from '@icon/system/regular/check.svg';
-import { cn, Dropdown } from '@ui';
 import { addDays } from 'date-fns';
 import { For, Show } from 'solid-js';
 import { whenDateLabel } from '../../../core/when-summary';
@@ -25,13 +27,7 @@ export function WhenTimeOptions(props: {
       : '';
   };
   return (
-    <div
-      ref={props.ref}
-      id={props.id}
-      role="listbox"
-      aria-label={props.label}
-      class="max-h-56 overflow-y-auto py-1"
-    >
+    <TimeOptionList ref={props.ref} id={props.id} label={props.label}>
       <For each={props.options}>
         {(option, index) => (
           <>
@@ -41,24 +37,15 @@ export function WhenTimeOptions(props: {
                 props.options[index() - 1]?.dayOffset !== option.dayOffset
               }
             >
-              <div class="px-3 py-1 text-xs text-ink-extra-muted">
+              <div class="flex h-7 items-center px-2 text-xs text-ink-extra-muted">
                 {dayLabel(option.dayOffset)}
               </div>
             </Show>
-            <Dropdown.ItemFrame
+            <TimeOptionItem
               id={props.optionId(option)}
-              role="option"
-              aria-selected={option.id === props.selectedId}
-              data-highlighted={
-                option.id === props.highlightedId ? '' : undefined
-              }
-              class={cn(
-                'flex items-center justify-between gap-3',
-                option.id === props.selectedId && 'bg-selected! text-accent'
-              )}
-              onPointerDown={(event) => event.preventDefault()}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => props.onChoose(option)}
+              selected={option.id === props.selectedId}
+              highlighted={option.id === props.highlightedId}
+              onChoose={() => props.onChoose(option)}
             >
               <span class="flex-1">
                 {option.label.replace(/(\d)(am|pm)$/, '$1 $2')}
@@ -66,15 +53,10 @@ export function WhenTimeOptions(props: {
               <Show when={option.detail}>
                 <span class="text-ink-extra-muted">{option.detail}</span>
               </Show>
-              <span class="w-4 shrink-0">
-                <Show when={option.id === props.selectedId}>
-                  <CheckIcon class="size-4 text-accent" />
-                </Show>
-              </span>
-            </Dropdown.ItemFrame>
+            </TimeOptionItem>
           </>
         )}
       </For>
-    </div>
+    </TimeOptionList>
   );
 }

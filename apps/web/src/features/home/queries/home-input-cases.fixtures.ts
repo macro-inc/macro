@@ -27,32 +27,31 @@ const FACETS: Record<string, HomeViewContext['facets']> = {
 export function homeInputCases(): Record<string, HomeViewContext> {
   const cases: Record<string, HomeViewContext> = {};
   for (const tab of ['signal', 'noise'] as const)
-    for (const foreignEntities of [false, true])
-      for (const notifiedSort of [false, true])
-        for (const userId of [VIEWER, undefined])
-          for (const [facetName, facets] of Object.entries(FACETS))
-            cases[
-              [
-                'home',
-                tab,
-                foreignEntities ? 'foreign' : 'no-foreign',
-                notifiedSort ? 'notified' : 'updated',
-                userId ? 'viewer' : 'no-user',
-                facetName,
-              ].join('.')
-            ] = {
+    for (const notifiedSort of [false, true])
+      for (const userId of [VIEWER, undefined])
+        for (const [facetName, facets] of Object.entries(FACETS))
+          cases[
+            [
+              'home',
               tab,
-              facets,
-              facetContext: {},
-              capabilities: { foreignEntities, notifiedSort },
-              userId,
-            };
+              'foreign',
+              notifiedSort ? 'notified' : 'updated',
+              userId ? 'viewer' : 'no-user',
+              facetName,
+            ].join('.')
+          ] = {
+            tab,
+            facets,
+            facetContext: {},
+            capabilities: { notifiedSort },
+            userId,
+          };
   for (const id of TYPE_IDS)
     cases[`home.signal.type.${id}`] = {
       tab: 'signal',
       facets: { type: [id] },
       facetContext: {},
-      capabilities: { foreignEntities: true, notifiedSort: true },
+      capabilities: { notifiedSort: true },
       userId: VIEWER,
     };
   return cases;

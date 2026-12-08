@@ -1,9 +1,89 @@
+import { t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
-import { Button, Card, TextField } from '@ui';
-import { createSignal, Show } from 'solid-js';
+import { createMediaQuery } from '@solid-primitives/media';
+import {
+  Button,
+  Card,
+  ComposerSurface,
+  InputGroup,
+  SendButton,
+  TextField,
+} from '@ui';
+import {
+  createEffect,
+  createSignal,
+  createUniqueId,
+  onCleanup,
+  Show,
+} from 'solid-js';
 import { isComposing } from './composing';
+
+const EXAMPLES = [
+  'routineDrafts.exampleMeetings',
+  'routineDrafts.exampleInvoices',
+  'routineDrafts.exampleTasks',
+  'routineDrafts.exampleMentions',
+] as const;
+
+function InlineRoutinePrompt(props: {
+  value: string;
+  disabled: boolean;
+  pending: boolean;
+  onInput(value: string): void;
+  onKeyDown(event: KeyboardEvent): void;
+  onSubmit(): void;
+}) {
+  const [example, setExample] = createSignal(0);
+  const [focused, setFocused] = createSignal(false);
+  const reducedMotion = createMediaQuery('(prefers-reduced-motion: reduce)');
+
+  createEffect(() => {
+    if (focused() || props.value || props.disabled || reducedMotion()) return;
+    const rotation = window.setInterval(() => {
+      setExample((current) => (current + 1) % EXAMPLES.length);
+    }, 5500);
+    onCleanup(() => window.clearInterval(rotation));
+  });
+
+  return (
+    <ComposerSurface
+      as="div"
+      class="rounded-full keyboard:has-[:focus-visible]:ring-2 keyboard:has-[:focus-visible]:ring-edge-focus"
+    >
+      <InputGroup size="xl" variant="bare">
+        <InputGroup.Input
+          aria-label={t('routineDrafts.describe')}
+          class="ps-4 placeholder:text-composer-placeholder"
+          value={props.value}
+          placeholder={t('routineDrafts.tryExample', {
+            example: t(EXAMPLES[example()] ?? EXAMPLES[0]),
+          })}
+          disabled={props.disabled}
+          onInput={(event) => props.onInput(event.currentTarget.value)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onKeyDown={props.onKeyDown}
+        />
+        <InputGroup.Addon align="inline-end">
+          <SendButton
+            appearance="composer"
+            aria-label={t(
+              props.pending
+                ? 'routineDrafts.draftingRequest'
+                : 'routineDrafts.draftIt'
+            )}
+            tooltip={t('routineDrafts.draftIt')}
+            pending={props.pending}
+            disabled={props.disabled || !props.value.trim()}
+            onClick={props.onSubmit}
+          />
+        </InputGroup.Addon>
+      </InputGroup>
+    </ComposerSurface>
+  );
+}
 
 /** Describe a routine in words and let AI draft its triggers and steps. */
 export function RoutineDescribe(props: {
@@ -14,13 +94,17 @@ export function RoutineDescribe(props: {
   /** Why the request in `initialValue` couldn't be drafted. */
   initialError?: string;
   disabled?: boolean;
+  /** A compact form embedded in the routines overview. */
+  inline?: boolean;
 }) {
+  const headingId = createUniqueId();
   const [description, setDescription] = createSignal(props.initialValue ?? '');
   const [pending, setPending] = createSignal(false);
   const [error, setError] = createSignal(props.initialError);
+  const disabled = () => !!props.disabled || pending();
   const submit = async () => {
     const text = description().trim();
-    if (!text || pending()) return;
+    if (!text || disabled()) return;
     setPending(true);
     setError(undefined);
     try {
@@ -31,54 +115,86 @@ export function RoutineDescribe(props: {
       setPending(false);
     }
   };
+  const handleSubmit = () => fireAndForget(submit(), 'routines');
+  const onKeyDown = (event: KeyboardEvent) => {
+    // An Enter that confirms an IME candidate is not a request. Touch
+    // textareas use Enter for a new line.
+    if (
+      event.key === 'Enter' &&
+      !event.shiftKey &&
+      !isComposing(event) &&
+      !isTouchDevice()
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      handleSubmit();
+    }
+  };
   return (
-    <section aria-label="Describe your routine" class="grid gap-2">
-      {/* One box on the surface above the dialog's, as the template cards
-          are; the field fills it and the button sits inside it. */}
-      <Card variant="filled" depth={3} class="relative">
-        <TextField
-          value={description()}
-          onChange={setDescription}
-          disabled={props.disabled || pending()}
-        >
-          <TextField.Label class="sr-only">
-            Describe your routine
-          </TextField.Label>
-          <TextField.TextArea
-            autoResize
-            rows={2}
-            // Phones focus on intent: the keyboard would cover the templates.
-            autofocus={!isTouchDevice()}
-            class="min-h-28 border-transparent bg-transparent px-3.5 pb-12 pt-3 text-[15px] leading-[22px] not-touch:shadow-none"
-            placeholder="Describe what should happen, and when. “When an invoice arrives, label it Finance and make a task to pay it.”"
-            onKeyDown={(event: KeyboardEvent) => {
-              // Enter that confirms an IME candidate isn't a request yet, and
-              // on touch Enter is a new line: the button drafts.
-              if (
-                event.key === 'Enter' &&
-                !event.shiftKey &&
-                !isComposing(event) &&
-                !isTouchDevice()
-              ) {
-                event.preventDefault();
-                event.stopPropagation();
-                fireAndForget(submit(), 'routines');
-              }
-            }}
-          />
-        </TextField>
-        <div class="absolute bottom-2.5 right-2.5">
-          <Button
-            size="md"
-            variant="primary"
-            disabled={props.disabled || pending() || !description().trim()}
-            onClick={() => fireAndForget(submit(), 'routines')}
+    <section
+      aria-labelledby={props.inline ? headingId : undefined}
+      aria-label={props.inline ? undefined : t('routineDrafts.describe')}
+      class="grid gap-2"
+    >
+      <Show
+        when={props.inline}
+        fallback={
+          <Card
+            variant="filled"
+            depth={3}
+            class="relative touch:border-0 touch:shadow-none"
           >
-            <SparkleIcon class="size-3.5" />
-            {pending() ? 'Drafting…' : 'Draft it'}
-          </Button>
-        </div>
-      </Card>
+            <TextField
+              value={description()}
+              onChange={setDescription}
+              disabled={disabled()}
+            >
+              <TextField.Label class="sr-only">
+                {t('routineDrafts.describe')}
+              </TextField.Label>
+              <TextField.TextArea
+                autoResize
+                rows={2}
+                // On touch, open the keyboard when the user taps the field.
+                autofocus={!isTouchDevice()}
+                variant={isTouchDevice() ? 'embedded' : 'default'}
+                class="min-h-28 border-transparent bg-transparent px-3.5 pb-12 pt-3 text-[15px] leading-[22px] not-touch:shadow-none touch:text-base"
+                placeholder={t(
+                  isTouchDevice()
+                    ? 'routineDrafts.describe'
+                    : 'routineDrafts.describePlaceholder'
+                )}
+                onKeyDown={onKeyDown}
+              />
+            </TextField>
+            <div class="absolute bottom-2.5 right-2.5">
+              <Button
+                size="md"
+                variant="primary"
+                disabled={disabled() || !description().trim()}
+                onClick={handleSubmit}
+              >
+                <SparkleIcon class="size-3.5" aria-hidden="true" />
+                {pending()
+                  ? t('routineDrafts.draftingRequest')
+                  : t('routineDrafts.draftIt')}
+              </Button>
+            </div>
+          </Card>
+        }
+      >
+        <h2 id={headingId} class="text-sm font-semibold text-ink">
+          {t('routineDrafts.draftSection')}
+        </h2>
+        <InlineRoutinePrompt
+          value={description()}
+          disabled={disabled()}
+          pending={pending()}
+          onInput={setDescription}
+          onKeyDown={onKeyDown}
+          onSubmit={handleSubmit}
+        />
+      </Show>
       <Show when={error()}>
         {(message) => (
           <span role="alert" class="px-1 pt-3 text-xs text-failure">

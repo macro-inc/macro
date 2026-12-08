@@ -1,3 +1,4 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import { getWebOrigin } from '@core/util/webOrigin';
 import { authServiceClient } from '@service-auth/client';
@@ -63,6 +64,32 @@ const emailConnectionProvidersQuery = (
 export function fetchEmailConnectionProviders() {
   return queryClient.fetchQuery(
     emailConnectionProvidersQuery(currentQueryAccount(), false)
+  );
+}
+
+// A surface that can open the chooser asks again at most this often.
+const PREFETCH_FRESH_MS = 60_000;
+
+/**
+ * Reads the chooser's capabilities ahead of it, from a surface that can open
+ * it, so it opens with its rows. A failure is the chooser's to report.
+ */
+export function prefetchEmailConnectionProviders() {
+  const account = currentQueryAccount();
+  if (!account) return;
+  fireAndForget(
+    queryClient.prefetchQuery({
+      ...emailConnectionProvidersQuery(account, false),
+      staleTime: PREFETCH_FRESH_MS,
+    }),
+    'email-providers-prefetch'
+  );
+}
+
+/** The chooser's last successful read, shown while it reads again. */
+export function cachedEmailConnectionProviders() {
+  return queryClient.getQueryData(
+    emailConnectionProvidersQuery(currentQueryAccount(), false).queryKey
   );
 }
 

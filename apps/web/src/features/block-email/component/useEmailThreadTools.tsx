@@ -12,6 +12,7 @@ import {
   emailSenderBucket,
   makeMoveToProjectAction,
 } from '@app/features/next-soup/actions';
+import { removeTrashedEmailsFromHistory } from '@app/features/next-soup/email-trash-history';
 import { useMaybeSoup } from '@app/features/next-soup/soup-context';
 import {
   openEntityInSplitFromUnifiedList,
@@ -21,6 +22,7 @@ import {
 import { EmailReminderStatus } from '@app/features/reminders/email-reminder-status';
 import { t } from '@app/lib/i18n';
 import type { BlockTool } from '@components/app/block-tool';
+import { useMaybePreviewPanel } from '@components/app/PreviewPanel';
 import { getPermissions } from '@core/component/SharePermissions';
 import { toast } from '@core/component/Toast/Toast';
 import {
@@ -97,6 +99,7 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
     };
   });
   const soup = useMaybeSoup();
+  const preview = useMaybePreviewPanel();
   const linksQuery = useEmailLinksQuery();
   const moveToProjectAction = makeMoveToProjectAction({
     userId: useUserId(),
@@ -189,6 +192,8 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
       );
       return;
     }
+    // In a preview, the host's own Mark done takes what it shows and moves on.
+    if (preview?.markDone()?.()) return;
     // Prefer the active Mark done command so it drives soup navigation and
     // notifications; fall back to archiving the thread directly. A command
     // can be found but still decline (condition/handler returns false, e.g.
@@ -230,6 +235,7 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
         'email-thread-tools'
       );
     }
+    const releaseHistory = removeTrashedEmailsFromHistory([thread.db_id]);
 
     const toastId = toast.success('Moved to Trash', {
       dismissStyle: 'icon',
@@ -243,9 +249,10 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
             // A host that shows the thread again confirms the Undo; one
             // that left it restores it off screen.
             const undone = undoTrashWithNotice(handle, {
-              restored: props.onTrashUndone
-                ? undefined
-                : () => toast.success('Restored from Trash'),
+              restored: () => {
+                releaseHistory();
+                if (!props.onTrashUndone) toast.success('Restored from Trash');
+              },
               failed: () => toast.failure('Failed to restore from Trash'),
             });
             props.onTrashUndone?.(thread.db_id, undone);
@@ -259,6 +266,8 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
     });
 
     handle.done.catch(() => {
+      // A failed Trash puts the thread back, as Undo does.
+      releaseHistory();
       toast.failure('Failed to move to Trash');
     });
   };

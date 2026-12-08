@@ -590,15 +590,15 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                UNION SELECT lower(d.domain) FROM sync_off JOIN crm_domains d ON d.company_id = sync_off.id
                ORDER BY 1"#, team
         ).fetch_all(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        // Removing a team domain is refused while its company is archived,
-        // whatever its sync state, and archiving turns sync off, so these
-        // domains are all on the list above. Keep `NOT email_sync` and
+        // Legacy archives retain their exclusions until restored. New
+        // archives preserve email and do not own list entries.
+        // Keep `NOT email_sync` and
         // `d.team_id` out: either lets the planner read past the team's
         // archived companies.
         let archived_team_domains = sqlx::query!(
             r#"SELECT lower(d.domain) AS "domain!", c.id AS company_id FROM crm_companies c
                JOIN crm_domains d ON d.company_id = c.id
-               WHERE c.team_id = $1 AND c.hidden"#,
+               WHERE c.team_id = $1 AND c.hidden AND NOT c.archive_preserves_email"#,
             team
         )
         .fetch_all(&mut *tx)
@@ -764,13 +764,31 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                         "review your connected primary mailbox before contributing to CRM".into(),
                     ));
                 }
-                let changed = sqlx::query!(
-                    r#"INSERT INTO crm_email_consent (team_id, user_id, link_id, enabled)
-                       SELECT $1, $2, l.id, $3 FROM email_links l WHERE l.macro_id = $2 AND l.is_primary AND l.deleting_at IS NULL AND l.id = $4
-                       ON CONFLICT (team_id, user_id) DO UPDATE SET link_id = EXCLUDED.link_id,
-                         enabled = EXCLUDED.enabled, updated_at = now()"#, team, user, enabled, link_id
+                // Reclaim a re-homed link whose previous owner's consent was revoked
+                // by email_links_revoke_crm_consent. Contribution ownership is immutable,
+                // so clear the previous owner's disabled slot before claiming it for `user`.
+                Self::clear_superseded_link_state(&mut tx, team, link_id, user).await?;
+                // Rolling-deploy bridge while crm_email_consent_pkey (team_id, user_id)
+                // still exists: preserve single-primary replacement if a different
+                // link_id occupies the member's slot before running the per-link upsert.
+                let replaced = sqlx::query!(
+                    r#"UPDATE crm_email_consent
+                       SET link_id = $4, enabled = $3, updated_at = now()
+                       WHERE team_id = $1 AND member_user_id = $2 AND user_id = $2 AND link_id <> $4"#,
+                    team, user, enabled, link_id
                 ).execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
-                if enabled && changed.rows_affected() == 0 {
+                let rows_affected = if replaced.rows_affected() > 0 {
+                    replaced.rows_affected()
+                } else {
+                    sqlx::query!(
+                        r#"INSERT INTO crm_email_consent (team_id, user_id, link_id, enabled)
+                           SELECT $1, $2, l.id, $3 FROM email_links l WHERE l.macro_id = $2 AND l.is_primary AND l.deleting_at IS NULL AND l.id = $4
+                           ON CONFLICT (team_id, link_id) DO UPDATE SET
+                             enabled = EXCLUDED.enabled, updated_at = now()
+                           WHERE crm_email_consent.user_id = EXCLUDED.user_id"#, team, user, enabled, link_id
+                    ).execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?.rows_affected()
+                };
+                if enabled && rows_affected == 0 {
                     return Err(CrmError::InvalidRequest(
                         "connect your email before contributing to CRM".into(),
                     ));
@@ -783,7 +801,7 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                 mailbox_domains::validate(&domain, scope, &mailboxes)?;
                 match scope {
                     EmailBlockScope::Team => {
-                        sqlx::query!("INSERT INTO crm_blocked_domains (team_id, domain) VALUES ($1, $2) ON CONFLICT DO NOTHING", team, domain)
+                        sqlx::query!("INSERT INTO crm_blocked_domains (team_id, domain) VALUES ($1, $2) ON CONFLICT (team_id, domain) DO UPDATE SET archive_company_id = NULL", team, domain)
                             .execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
                     }
                     EmailBlockScope::Personal => {
@@ -797,8 +815,14 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                 match scope {
                     EmailBlockScope::Team => {
                         let hidden = sqlx::query_scalar!(
-                            r#"SELECT EXISTS (SELECT 1 FROM crm_domains d JOIN crm_companies c ON c.id = d.company_id
-                               WHERE d.team_id = $1 AND lower(d.domain) = $2 AND c.hidden) AS "hidden!""#, team, domain
+                            r#"SELECT EXISTS (
+                               SELECT 1 FROM (
+                                   SELECT team_id, hidden, archive_preserves_email FROM crm_companies
+                                   WHERE id = (SELECT company_id FROM crm_domains
+                                               WHERE team_id = $1 AND lower(domain) = $2)
+                                   OFFSET 0
+                               ) c WHERE c.team_id = $1 AND c.hidden AND NOT c.archive_preserves_email
+                           ) AS "hidden!""#, team, domain
                         ).fetch_one(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
                         if hidden {
                             return Err(CrmError::CompanyHidden);
@@ -813,8 +837,14 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                                ON CONFLICT DO NOTHING"#, team, domain
                         ).execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
                         sqlx::query!(
-                            r#"UPDATE crm_companies c SET email_sync = TRUE WHERE c.team_id = $1 AND NOT c.hidden
-                               AND EXISTS (SELECT 1 FROM crm_domains d WHERE d.company_id = c.id AND lower(d.domain) = $2)"#, team, domain
+                            r#"UPDATE crm_companies c SET email_sync = TRUE
+                               WHERE c.id = (SELECT target.id FROM (
+                                   SELECT id, team_id, hidden, archive_preserves_email FROM crm_companies
+                                   WHERE id = (SELECT company_id FROM crm_domains
+                                               WHERE team_id = $1 AND lower(domain) = $2)
+                                   OFFSET 0
+                               ) target WHERE target.team_id = $1
+                                 AND (NOT target.hidden OR target.archive_preserves_email))"#, team, domain
                         ).execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
                         sqlx::query!(
                             "DELETE FROM crm_blocked_domains WHERE team_id = $1 AND domain = $2",

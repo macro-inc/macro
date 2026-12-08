@@ -1,6 +1,7 @@
 //! Conservative native control decisions, independent of terminal I/O.
 
 use super::acp_agent::TuiAgent;
+use super::cli::AgentStatus;
 
 #[cfg(test)]
 mod test;
@@ -67,7 +68,7 @@ pub(crate) fn same_dialog(
     after: &str,
     expected_seq: u64,
     actual_seq: u64,
-    status: &str,
+    status: AgentStatus,
 ) -> bool {
-    status == "blocked" && expected_seq == actual_seq && before == after
+    status == AgentStatus::Blocked && expected_seq == actual_seq && before == after
 }

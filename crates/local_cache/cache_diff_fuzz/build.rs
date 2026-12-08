@@ -55,10 +55,10 @@ fn main() {
     // `cfg(attachment_batches)`, so the fuzzer can write them as the host's
     // idle task does.
     println!("cargo::rustc-check-cfg=cfg(attachment_batches)");
-    let cache_turso = if manifest.ends_with("cache-diff-fuzz") {
-        "cache-turso"
+    let (cache_core, cache_turso) = if manifest.ends_with("cache-diff-fuzz") {
+        ("cache-core", "cache-turso")
     } else {
-        "cache_turso"
+        ("cache_core", "cache_turso")
     };
     if read(&manifest.join(format!("../{cache_turso}/src/storage.rs")))
         .contains("pub fn write_attachment_facts(")
@@ -91,6 +91,17 @@ fn main() {
     println!("cargo:rerun-if-env-changed=CACHE_DIFF_FUZZ_STAGED_HYDRATE");
     if std::env::var_os("CACHE_DIFF_FUZZ_STAGED_HYDRATE").is_some_and(|value| value == "1") {
         println!("cargo::rustc-cfg=staged_hydrate");
+    }
+    // Such a side whose cache core also stages query writes (`Engine::stage_write`) gets
+    // `cfg(staged_write)`, so `--stage-writes` can stage one ahead of an op.
+    println!("cargo::rustc-check-cfg=cfg(staged_write)");
+    if std::env::var_os("CACHE_DIFF_FUZZ_STAGED_HYDRATE").is_some_and(|value| value == "1")
+        && std::fs::read_to_string(
+            manifest.join(format!("../{cache_core}/src/engine/staged_write.rs")),
+        )
+        .is_ok_and(|source| source.contains("pub async fn stage_write("))
+    {
+        println!("cargo::rustc-cfg=staged_write");
     }
     // A side whose storage can stop a migration after a given step
     // (`cache_turso::migration_test_hooks`) is built with CACHE_DIFF_FUZZ_MIGRATION_HOOKS=1

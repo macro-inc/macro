@@ -65,6 +65,7 @@ const CHROME_PLACEHOLDERS: &[&str] = &["dt", "ftr", "sldNum", "hdr"];
 /// Shapes or slides copied from a presentation (`copyShapes`, `copySlides`),
 /// pasted with `pasteShapes` or `pasteSlides`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ClipboardPayload {
     /// Always [`CLIPBOARD_FORMAT`].
@@ -96,6 +97,7 @@ pub struct ClipboardPayload {
 
 /// A relationship of copied content.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ClipRel {
     /// Relationship id in the source part (what the markup references).
@@ -114,6 +116,7 @@ pub struct ClipRel {
 
 /// A part copied along with shapes or slides.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ClipPart {
     /// Part name in the source package.
@@ -129,6 +132,7 @@ pub struct ClipPart {
 
 /// A copied slide.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ClipSlide {
     /// Source slide id.
@@ -153,6 +157,7 @@ pub struct ClipSlide {
 
 /// The layout of a copied slide.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ClipLayout {
     /// Source part name.
@@ -167,6 +172,7 @@ pub struct ClipLayout {
 
 /// The position a placeholder inherited, in points.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ClipFrame {
     /// Shape id.
@@ -192,6 +198,7 @@ pub struct ClipFrame {
 
 /// The speaker notes of a copied slide.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ClipNotes {
     /// The notes slide part's XML.

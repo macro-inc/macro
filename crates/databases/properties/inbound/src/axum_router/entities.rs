@@ -27,7 +27,9 @@ use {
     macro_authorization_inbound::UserOrInternal,
 };
 
-use super::extract::{EditReceiptExtractor, ViewReceiptExtractor};
+use super::extract::{
+    EditReceiptExtractor, SetPropertyReceipt, SetPropertyReceiptExtractor, ViewReceiptExtractor,
+};
 use super::extract::{mint_authenticated_receipt, mint_view_receipt, target_entity_type};
 use super::{PropertiesRouterState, properties_err_status};
 use properties_core::error::PropertiesErr;
@@ -54,6 +56,12 @@ pub struct SetEntityPropertyRequest {
     /// The value to set for the property. If None, the property is attached to the entity without a value.
     #[serde(default)]
     pub value: Option<SetPropertyValue>,
+    /// Task dependencies to add to the currently stored relationships.
+    #[serde(default)]
+    pub add_ids: Option<Vec<Uuid>>,
+    /// Task dependencies to remove from the currently stored relationships.
+    #[serde(default)]
+    pub remove_ids: Option<Vec<Uuid>>,
 }
 
 /// Request for getting properties for multiple entities in bulk
@@ -359,7 +367,7 @@ impl IntoResponse for SetEntityPropertyErr {
     responses(
         (status = 204, description = "Entity property set successfully (with or without value)"),
         (status = 400, description = "Invalid request or entity type"),
-        (status = 403, description = "No edit access to the entity"),
+        (status = 403, description = "Insufficient access to the entity or changed task dependencies"),
         (status = 404, description = "Entity or property not found"),
         (status = 500, description = "Internal server error")
     ),
@@ -373,15 +381,57 @@ pub async fn set_entity_property<
 >(
     Path((_entity_type, _entity_id, property_uuid)): Path<(PropertyTargetEntityType, String, Uuid)>,
     State(state): State<PropertiesRouterState<S, A, Auth>>,
-    access: EditReceiptExtractor,
+    access: SetPropertyReceiptExtractor,
     Json(request): Json<SetEntityPropertyRequest>,
 ) -> Result<StatusCode, SetEntityPropertyErr> {
     tracing::info!("setting entity property");
 
-    state
-        .properties_service
-        .set_entity_property(&access.0, property_uuid, request.value)
-        .await?;
+    let delta = if request.add_ids.is_some() || request.remove_ids.is_some() {
+        if request.value.is_some() {
+            return Err(PropertiesErr::Validation(
+                "Dependency deltas cannot include a value".into(),
+            )
+            .into());
+        }
+        Some(properties_core::model::TaskDependencyDelta {
+            add_ids: request.add_ids.unwrap_or_default(),
+            remove_ids: request.remove_ids.unwrap_or_default(),
+        })
+    } else {
+        None
+    };
+    match access.0 {
+        SetPropertyReceipt::Blocking(access) => {
+            if let Some(delta) = delta {
+                state
+                    .properties_service
+                    .apply_task_dependency_delta(&access, None, property_uuid, delta, None)
+                    .await?;
+            } else {
+                state
+                    .properties_service
+                    .set_task_blocking_with_effects(&access, request.value, None)
+                    .await?;
+            }
+        }
+        SetPropertyReceipt::Edit(access) => {
+            if let Some(delta) = delta {
+                let view = access
+                    .clone()
+                    .try_into_requirement::<entity_access_core::models::ViewAccessLevel>()
+                    .map_err(|_| PropertiesErr::PermissionDenied)?;
+                state
+                    .properties_service
+                    .apply_task_dependency_delta(&view, Some(&access), property_uuid, delta, None)
+                    .await?;
+            } else {
+                state
+                    .properties_service
+                    .set_entity_property(&access, property_uuid, request.value)
+                    .await?;
+            }
+        }
+    }
 
     tracing::info!("successfully set entity property");
 
@@ -623,7 +673,7 @@ fn validate_bulk_option_request(
     request_body = BulkUpdateEntityPropertyOptionsRequest,
     responses(
         (status = 200, description = "Options updated; returns final ids per property", body = BulkUpdateEntityPropertyOptionsResponse),
-        (status = 400, description = "Invalid request, a property is not multi-select, or an option does not belong to its property"),
+        (status = 400, description = "Invalid request, invalid options, or DEPENDENCY_OPTION_DELTA_UNSUPPORTED for Blocked by/Blocking. Use PUT /properties/entities/{entity_type}/{entity_id}/{property_id} with add_ids/remove_ids for dependencies.", body = String, content_type = "text/plain"),
         (status = 403, description = "No edit access to the entity"),
         (status = 500, description = "Internal server error")
     ),
@@ -784,7 +834,7 @@ fn validate_bulk_entities_option_request(
     request_body = BulkUpdateEntitiesPropertyOptionsRequest,
     responses(
         (status = 200, description = "Per-entity results: each entity applied, skipped, or failed", body = BulkUpdateEntitiesPropertyOptionsResponse),
-        (status = 400, description = "Invalid request, the property is not multi-select, or an option does not belong to the property"),
+        (status = 400, description = "Invalid request, invalid options, or DEPENDENCY_OPTION_DELTA_UNSUPPORTED for Blocked by/Blocking. Use PUT /properties/entities/{entity_type}/{entity_id}/{property_id} with add_ids/remove_ids for dependencies.", body = String, content_type = "text/plain"),
         (status = 401, description = "Unauthenticated"),
         (status = 500, description = "Internal server error")
     ),
@@ -850,36 +900,35 @@ pub async fn bulk_update_entities_property_options<
         }
     }
 
-    if !receipts.is_empty() {
-        let outcomes = state
-            .properties_service
-            .bulk_update_entities_property_options(
-                &receipts,
-                property_id,
-                add_option_ids,
-                remove_option_ids,
-            )
-            .await?;
+    // Validate the shared property even when there are no authorized entities.
+    let outcomes = state
+        .properties_service
+        .bulk_update_entities_property_options(
+            &receipts,
+            property_id,
+            add_option_ids,
+            remove_option_ids,
+        )
+        .await?;
 
-        for (index, outcome) in granted_indices.into_iter().zip(outcomes) {
-            let entity_ref = &entities[index];
-            results[index] = Some(match outcome {
-                EntityOptionUpdateOutcome::Applied { option_ids } => BulkEntityOptionUpdateResult {
-                    entity_type: entity_ref.entity_type,
-                    entity_id: entity_ref.entity_id.clone(),
-                    status: BulkEntityOptionUpdateStatus::Applied,
-                    option_ids: Some(option_ids),
-                    error: None,
-                },
-                EntityOptionUpdateOutcome::Failed { message } => BulkEntityOptionUpdateResult {
-                    entity_type: entity_ref.entity_type,
-                    entity_id: entity_ref.entity_id.clone(),
-                    status: BulkEntityOptionUpdateStatus::Failed,
-                    option_ids: None,
-                    error: Some(message),
-                },
-            });
-        }
+    for (index, outcome) in granted_indices.into_iter().zip(outcomes) {
+        let entity_ref = &entities[index];
+        results[index] = Some(match outcome {
+            EntityOptionUpdateOutcome::Applied { option_ids } => BulkEntityOptionUpdateResult {
+                entity_type: entity_ref.entity_type,
+                entity_id: entity_ref.entity_id.clone(),
+                status: BulkEntityOptionUpdateStatus::Applied,
+                option_ids: Some(option_ids),
+                error: None,
+            },
+            EntityOptionUpdateOutcome::Failed { message } => BulkEntityOptionUpdateResult {
+                entity_type: entity_ref.entity_type,
+                entity_id: entity_ref.entity_id.clone(),
+                status: BulkEntityOptionUpdateStatus::Failed,
+                option_ids: None,
+                error: Some(message),
+            },
+        });
     }
 
     let results = results

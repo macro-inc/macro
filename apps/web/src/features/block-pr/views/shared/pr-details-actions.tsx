@@ -1,6 +1,7 @@
 import { MobileDrawer } from '@app/components/app/mobile/MobileDrawer';
 import { t } from '@app/lib/i18n';
 import { useFlow } from '@app/observability/flow';
+import { sheetActionClasses } from '@components/app/mobile/SheetFooter';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button } from '@ui';
 import { Match, Show, Switch } from 'solid-js';
@@ -54,7 +55,8 @@ export function PrDetailsActions(props: {
           </Match>
           <Match when={status() === 'draft'}>
             <Button
-              size="sheet"
+              size="lg"
+              class={sheetActionClasses()}
               fullWidth
               disabled={actions.pending()}
               onClick={() => run('ready-for-review')}
@@ -64,7 +66,8 @@ export function PrDetailsActions(props: {
           </Match>
           <Match when={status() === 'closed'}>
             <Button
-              size="sheet"
+              size="lg"
+              class={sheetActionClasses()}
               fullWidth
               disabled={actions.pending()}
               onClick={() => run('reopen')}

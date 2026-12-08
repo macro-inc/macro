@@ -775,6 +775,43 @@ pub trait HostImages: Send + Sync + 'static {
         image: &GuestImage,
         shape: ComputerResources,
     ) -> impl Future<Output = Result<GoldenState, Self::Err>> + Send;
+
+    /// Every golden on the host and what depends on it.
+    fn goldens(&self) -> impl Future<Output = Result<Vec<HostGolden>, Self::Err>> + Send;
+
+    /// Delete a golden; absent is fine. The host keeps one that a computer
+    /// or a dataset still uses, or while a golden build is under way
+    /// ([`GoldenDeletion::InUse`]).
+    fn delete_golden(
+        &self,
+        golden: &HostGolden,
+    ) -> impl Future<Output = Result<GoldenDeletion, Self::Err>> + Send;
+}
+
+/// A golden on a host, keyed as the host keys it, and what depends on it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostGolden {
+    /// Its image.
+    pub image: GuestImage,
+    /// Virtual CPUs of the shape it restores.
+    pub vcpus: u8,
+    /// Guest memory of that shape, in MiB.
+    pub memory_mib: u32,
+    /// Where its build stands.
+    pub state: GoldenState,
+    /// Datasets cloned from it, not counting the host's spare disk sets.
+    pub clones: u32,
+    /// Computers on the host whose image and shape it is.
+    pub computers: u32,
+}
+
+/// What became of a golden the control plane asked a host to delete.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GoldenDeletion {
+    /// Deleted, or it was absent.
+    Deleted,
+    /// Kept: the host found it still in use.
+    InUse,
 }
 
 /// The shapes new computers are created in: a host restores each from the

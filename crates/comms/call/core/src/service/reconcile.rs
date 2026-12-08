@@ -32,6 +32,23 @@ where
         call: &Call,
         now: DateTime<Utc>,
     ) -> Result<(), CallError> {
+        let mut participant_left = false;
+        let result = self
+            .reconcile_call_presence(call, now, &mut participant_left)
+            .await;
+        // Earlier writes commit independently of later guest or archive work.
+        if participant_left || matches!(result, Ok(true)) {
+            self.publish_call_record_change(call, "call_participant_left");
+        }
+        result.map(|_| ())
+    }
+
+    async fn reconcile_call_presence(
+        &self,
+        call: &Call,
+        now: DateTime<Utc>,
+        participant_left: &mut bool,
+    ) -> Result<bool, CallError> {
         let settled = |joined_at: DateTime<Utc>| now - joined_at >= RECONCILE_GRACE;
         let connected: HashSet<String> = self
             .rtc_client
@@ -63,6 +80,7 @@ where
                 .remove_participant(&call.id, user_id)
                 .await
                 .map_err(|e| CallError::Internal(e.into()))?;
+            *participant_left = true;
         }
 
         let guests = self
@@ -76,12 +94,14 @@ where
             }
             tracing::info!(%guest_id, "marking disconnected guest as left");
             self.repo.reconcile_guest(&call.id, guest_id, false).await?;
+            *participant_left = true;
         }
 
         // A call created moments ago may not have anyone connected yet.
         if settled(call.created_at) {
-            self.finish_empty_call(call).await?;
-        } else if now - call.created_at >= TimeDelta::seconds(60) {
+            return self.finish_empty_call(call).await;
+        }
+        if now - call.created_at >= TimeDelta::seconds(60) {
             let has_participants = self
                 .repo
                 .get_participant_count(&call.id)
@@ -89,9 +109,9 @@ where
                 .map_err(|e| CallError::Internal(e.into()))?
                 > 0;
             if has_participants {
-                self.finish_empty_call(call).await?;
+                return self.finish_empty_call(call).await;
             }
         }
-        Ok(())
+        Ok(false)
     }
 }

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH c AS MATERIALIZED (\n                   SELECT team_id, member_user_id, user_id, link_id\n                   FROM crm_email_consent\n                   WHERE team_id = $1 AND member_user_id IS NOT NULL\n                     AND ($2::text IS NULL OR member_user_id = $2)\n                     AND (enabled OR selected_enabled)\n               )\n               DELETE FROM crm_email_backfill_outbox o\n               USING c\n               WHERE o.team_id = c.team_id AND o.member_user_id = c.member_user_id\n                 AND o.user_id = c.user_id AND o.mailbox_link_id <> c.link_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1b48ddab9aad76a413e91b2b5e5a89c6e45a0c0e05143fff5625036c60961104"
+}

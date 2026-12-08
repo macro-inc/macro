@@ -149,6 +149,13 @@ impl KmsCiphertext {
         Self(bytes)
     }
 
+    /// A blob read from storage that keeps it outside a typed column, such as
+    /// the IMAP engine's credential documents, handed over as bytes.
+    #[must_use]
+    pub fn from_stored(bytes: Vec<u8>) -> Self {
+        Self(bytes)
+    }
+
     /// The blob, to bind into its column.
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {

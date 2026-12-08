@@ -173,8 +173,6 @@ when sources changed, and `bun run dev` runs it.
   against LibreOffice and Word reference renders (SSIM and page counts, with
   an HTML report) and dumps line positions for line-break comparisons. The
   corpus is listed in [tests/corpus](tests/corpus/README.md).
-- The web editor has Playwright tests against the real sync service:
-  `apps/web/src/features/block-write/browser-test`.
 
 Current state (61 documents, 36 of them legal; references rendered with the
 engine's fonts): against Word's own PDF exports (18 documents) mean SSIM

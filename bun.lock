@@ -114,9 +114,11 @@
         "@solid-primitives/keyed": "^1.5.3",
         "@solid-primitives/lifecycle": "^0.1.2",
         "@solid-primitives/map": "^0.4.13",
+        "@solid-primitives/media": "^2.3.6",
         "@solid-primitives/memo": "^1.4.5",
         "@solid-primitives/platform": "^0.2.1",
         "@solid-primitives/promise": "^1.1.2",
+        "@solid-primitives/refs": "^1.1.4",
         "@solid-primitives/resize-observer": "^2.1.3",
         "@solid-primitives/rootless": "^1.5.2",
         "@solid-primitives/scheduled": "^1.5.2",
@@ -159,6 +161,7 @@
         "katex": "^0.16.22",
         "lexical": "0.45.0",
         "libheif-js": "^1.19.8",
+        "libphonenumber-js": "^1.13.18",
         "livekit-client": "^2.18.0",
         "loro-crdt": "catalog:",
         "nanoid": "^3.3.7",
@@ -457,7 +460,7 @@
     },
     "packages/sdk": {
       "name": "@macro-inc/sdk",
-      "version": "0.6.0",
+      "version": "0.8.1",
       "dependencies": {
         "@opentelemetry/api": "^1.9.1",
         "ts-pattern": "^5.8.0",
@@ -3432,6 +3435,8 @@
     "lexical-service": ["lexical-service@workspace:services/lexical_service"],
 
     "libheif-js": ["libheif-js@1.19.8", "", {}, "sha512-vQJWusIxO7wavpON1dusciL8Go9jsIQ+EUrckauFYAiSTjcmLAsuJh3SszLpvkwPci3JcL41ek2n+LUZGFpPIQ=="],
+
+    "libphonenumber-js": ["libphonenumber-js@1.13.18", "", {}, "sha512-2Llz3WJHYERXg0S23G9oSK2FX2eVDwjJlNiCaujI7CPedP44tFfChBv6f63hzuHQJnkIXoMOxQZ0M+XmEKjc3Q=="],
 
     "lie": ["lie@3.3.0", "", { "dependencies": { "immediate": "~3.0.5" } }, "sha512-UaiMJzeWRlEujzAuw5LokY1L5ecNQYZKfmyZ9L7wDHb/p5etKaxXhohBcrw0EYby+G/NA52vRSN4N39dxHAIwQ=="],
 

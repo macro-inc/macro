@@ -8,6 +8,7 @@ const SLIDE = {
   id: 256,
   index: 0,
   layout: 'Blank',
+  background: { kind: 'none', own: false },
   layoutId: 1,
   hidden: false,
   title: '',

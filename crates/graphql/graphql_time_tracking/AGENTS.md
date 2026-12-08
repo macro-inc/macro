@@ -12,6 +12,8 @@ owns rules and storage; exports stay on REST. Mounts on documents and `GraphqlUs
 
 ## Gotchas
 
+- Keep every required `SoupEntityEdges` method implemented in `src/test.rs`'s `TestEdges` adapter, returning empty facts for unrelated domains.
+
 - Receipts are minted in `src/context.rs` as the REST router mints them: view to list,
   edit to log or start; `timeSummary` mints the project's view receipt.
 - Error codes the web reads live in `graphql_error` (`src/lib.rs`); `TIMER_OVER_LIMIT`

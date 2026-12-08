@@ -1,63 +1,12 @@
 import { copyCalendarEventMentionTarget } from '@app/features/calendar-view/copy-event-mention';
 import { t } from '@app/lib/i18n';
-import { getChannelParams } from '@block-channel/utils/link';
 import { toast } from '@core/component/Toast/Toast';
-import { fileTypeToBlockName } from '@core/constant/allBlocks';
 import { writeClipboardData } from '@core/util/dataTransfer';
 import { buildSimpleEntityUrl } from '@core/util/url';
-import { type EntityData, isGithubPrEntity } from '@entity';
+import type { EntityData } from '@entity';
 import { calendarEventLinkTarget } from '../utils';
 import type { EntityActionListState } from './entity-action-context';
-
-/**
- * Get the URL type/path segment for an entity
- */
-const getEntityUrlType = (entity: EntityData): string => {
-  if (entity.type === 'agent_session') return 'agent';
-  if (entity.type === 'document') {
-    const { fileType, subType } = entity;
-    return fileTypeToBlockName(subType?.type ?? fileType);
-  } else if (
-    entity.type === 'channel_message' ||
-    entity.type === 'channel_thread'
-  ) {
-    return 'channel';
-  }
-  return entity.type;
-};
-
-const getEntityUrlId = (entity: EntityData): string => {
-  if (entity.type === 'channel_message' || entity.type === 'channel_thread') {
-    return entity.channelId;
-  }
-  return entity.id;
-};
-
-const getEntityUrlParams = (
-  entity: EntityData
-): Record<string, string> | undefined => {
-  if (entity.type !== 'channel_message' && entity.type !== 'channel_thread') {
-    return undefined;
-  }
-  return getChannelParams(entity.messageId, entity.threadId);
-};
-
-const getEntityUrl = (entity: EntityData): string => {
-  if (isGithubPrEntity(entity)) {
-    return buildSimpleEntityUrl({
-      type: 'reviews/pr',
-      id: encodeURIComponent(entity.id),
-    });
-  }
-
-  return buildSimpleEntityUrl(
-    {
-      type: getEntityUrlType(entity),
-      id: getEntityUrlId(entity),
-    },
-    getEntityUrlParams(entity)
-  );
-};
+import { getEntityUrl } from './entity-url';
 
 export const makeCopyLinkAction = (options: { silent?: boolean } = {}) => {
   const canExecute = (_entity: EntityData): boolean => true;

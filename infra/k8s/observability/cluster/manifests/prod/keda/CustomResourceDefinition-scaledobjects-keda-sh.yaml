@@ -1,0 +1,353 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.21.0
+  labels:
+    app.kubernetes.io/component: operator
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: keda-operator
+    app.kubernetes.io/part-of: keda-operator
+    app.kubernetes.io/version: 2.21.1
+    helm.sh/chart: keda-2.21.1
+  name: scaledobjects.keda.sh
+spec:
+  group: keda.sh
+  names:
+    kind: ScaledObject
+    listKind: ScaledObjectList
+    plural: scaledobjects
+    shortNames:
+      - so
+    singular: scaledobject
+  scope: Namespaced
+  versions:
+    - additionalPrinterColumns:
+        - jsonPath: .status.scaleTargetKind
+          name: ScaleTargetKind
+          type: string
+        - jsonPath: .spec.scaleTargetRef.name
+          name: ScaleTargetName
+          type: string
+        - jsonPath: .spec.minReplicaCount
+          name: Min
+          type: integer
+        - jsonPath: .spec.maxReplicaCount
+          name: Max
+          type: integer
+        - jsonPath: .status.conditions[?(@.type=="Ready")].status
+          name: Ready
+          type: string
+        - jsonPath: .status.conditions[?(@.type=="Active")].status
+          name: Active
+          type: string
+        - jsonPath: .status.conditions[?(@.type=="Fallback")].status
+          name: Fallback
+          type: string
+        - jsonPath: .status.conditions[?(@.type=="Paused")].status
+          name: Paused
+          type: string
+        - jsonPath: .status.triggersTypes
+          name: Triggers
+          type: string
+        - jsonPath: .status.authenticationsTypes
+          name: Authentications
+          type: string
+        - jsonPath: .metadata.creationTimestamp
+          name: Age
+          type: date
+      name: v1alpha1
+      schema:
+        openAPIV3Schema:
+          properties:
+            apiVersion:
+              type: string
+            kind:
+              type: string
+            metadata:
+              type: object
+            spec:
+              properties:
+                advanced:
+                  properties:
+                    horizontalPodAutoscalerConfig:
+                      properties:
+                        behavior:
+                          properties:
+                            scaleDown:
+                              properties:
+                                policies:
+                                  items:
+                                    properties:
+                                      periodSeconds:
+                                        format: int32
+                                        type: integer
+                                      type:
+                                        type: string
+                                      value:
+                                        format: int32
+                                        type: integer
+                                    required:
+                                      - periodSeconds
+                                      - type
+                                      - value
+                                    type: object
+                                  type: array
+                                  x-kubernetes-list-type: atomic
+                                selectPolicy:
+                                  type: string
+                                stabilizationWindowSeconds:
+                                  format: int32
+                                  maximum: 3600
+                                  minimum: 0
+                                  type: integer
+                                tolerance:
+                                  anyOf:
+                                    - type: integer
+                                    - type: string
+                                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                  x-kubernetes-int-or-string: true
+                              type: object
+                            scaleUp:
+                              properties:
+                                policies:
+                                  items:
+                                    properties:
+                                      periodSeconds:
+                                        format: int32
+                                        type: integer
+                                      type:
+                                        type: string
+                                      value:
+                                        format: int32
+                                        type: integer
+                                    required:
+                                      - periodSeconds
+                                      - type
+                                      - value
+                                    type: object
+                                  type: array
+                                  x-kubernetes-list-type: atomic
+                                selectPolicy:
+                                  type: string
+                                stabilizationWindowSeconds:
+                                  format: int32
+                                  maximum: 3600
+                                  minimum: 0
+                                  type: integer
+                                tolerance:
+                                  anyOf:
+                                    - type: integer
+                                    - type: string
+                                  pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                                  x-kubernetes-int-or-string: true
+                              type: object
+                          type: object
+                        name:
+                          type: string
+                      type: object
+                    restoreToOriginalReplicaCount:
+                      type: boolean
+                    scalingModifiers:
+                      properties:
+                        activationTarget:
+                          type: string
+                        formula:
+                          type: string
+                        metricType:
+                          enum:
+                            - AverageValue
+                            - Value
+                          type: string
+                        target:
+                          type: string
+                      type: object
+                  type: object
+                cooldownPeriod:
+                  format: int32
+                  minimum: 0
+                  type: integer
+                fallback:
+                  properties:
+                    behavior:
+                      default: static
+                      enum:
+                        - static
+                        - currentReplicas
+                        - currentReplicasIfHigher
+                        - currentReplicasIfLower
+                        - scalingModifiers
+                      type: string
+                    failureThreshold:
+                      format: int32
+                      minimum: 0
+                      type: integer
+                    replicas:
+                      format: int32
+                      minimum: 0
+                      type: integer
+                  required:
+                    - failureThreshold
+                    - replicas
+                  type: object
+                idleReplicaCount:
+                  format: int32
+                  minimum: 0
+                  type: integer
+                initialCooldownPeriod:
+                  format: int32
+                  minimum: 0
+                  type: integer
+                maxReplicaCount:
+                  format: int32
+                  minimum: 1
+                  type: integer
+                minReplicaCount:
+                  format: int32
+                  minimum: 0
+                  type: integer
+                pollingInterval:
+                  format: int32
+                  minimum: 1
+                  type: integer
+                scaleTargetRef:
+                  properties:
+                    apiVersion:
+                      type: string
+                    envSourceContainerName:
+                      type: string
+                    kind:
+                      type: string
+                    name:
+                      minLength: 1
+                      type: string
+                  required:
+                    - name
+                  type: object
+                triggers:
+                  items:
+                    properties:
+                      authenticationRef:
+                        properties:
+                          kind:
+                            enum:
+                              - TriggerAuthentication
+                              - ClusterTriggerAuthentication
+                            type: string
+                          name:
+                            type: string
+                        required:
+                          - name
+                        type: object
+                      metadata:
+                        additionalProperties:
+                          type: string
+                        type: object
+                      metricType:
+                        type: string
+                      name:
+                        type: string
+                      type:
+                        minLength: 1
+                        type: string
+                      useCachedMetrics:
+                        type: boolean
+                    required:
+                      - metadata
+                      - type
+                    type: object
+                  minItems: 1
+                  type: array
+              required:
+                - scaleTargetRef
+                - triggers
+              type: object
+              x-kubernetes-validations:
+                - message: minReplicaCount must be less than or equal to maxReplicaCount
+                  rule: '!has(self.minReplicaCount) || self.minReplicaCount <= (has(self.maxReplicaCount) ? self.maxReplicaCount : 100)'
+            status:
+              properties:
+                authenticationsTypes:
+                  type: string
+                compositeScalerName:
+                  type: string
+                conditions:
+                  items:
+                    properties:
+                      message:
+                        type: string
+                      reason:
+                        type: string
+                      status:
+                        type: string
+                      type:
+                        type: string
+                    required:
+                      - status
+                      - type
+                    type: object
+                  type: array
+                externalMetricNames:
+                  items:
+                    type: string
+                  type: array
+                health:
+                  additionalProperties:
+                    properties:
+                      numberOfFailures:
+                        format: int32
+                        type: integer
+                      status:
+                        type: string
+                    type: object
+                  type: object
+                hpaName:
+                  type: string
+                lastActiveTime:
+                  format: date-time
+                  type: string
+                originalReplicaCount:
+                  format: int32
+                  type: integer
+                pausedReplicaCount:
+                  format: int32
+                  type: integer
+                resourceMetricNames:
+                  items:
+                    type: string
+                  type: array
+                scaleTargetGVKR:
+                  properties:
+                    group:
+                      type: string
+                    kind:
+                      type: string
+                    resource:
+                      type: string
+                    version:
+                      type: string
+                  required:
+                    - group
+                    - kind
+                    - resource
+                    - version
+                  type: object
+                scaleTargetKind:
+                  type: string
+                triggersActivity:
+                  additionalProperties:
+                    properties:
+                      isActive:
+                        type: boolean
+                    type: object
+                  type: object
+                triggersTypes:
+                  type: string
+              type: object
+          required:
+            - spec
+          type: object
+      served: true
+      storage: true
+      subresources:
+        status: {}

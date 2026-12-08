@@ -1,5 +1,7 @@
-//! The catalog's directory over the hosted app directory: the apps users
-//! browse, and the actions each advertises before it is connected.
+//! The catalog's directories: the apps users browse, and the actions each
+//! advertises before it is connected. [`native`] serves the apps a native
+//! source connects, [`HostedAppDirectory`] the hosted app directory, and
+//! [`merged`] both, the native entry winning for every app it serves.
 
 use crate::pipedream::models::{CatalogEntry, CatalogPage as DirectoryPage};
 use connectors_core::discovery::{AppDirectory, AppTool, CatalogApp, CatalogPage};
@@ -10,11 +12,14 @@ use rootcause::compat::IntoRootcause as _;
 use std::collections::HashSet;
 use std::sync::Arc;
 
+/// The catalog of a user on the ConnectV2 rollout, and the per-user pick.
+pub(crate) mod connector;
+pub(crate) mod merged;
+pub(crate) mod native;
 #[cfg(test)]
 mod test;
 
-/// Port for browsing the directory of connectable apps. Pipedream's
-/// directory is the catalog, whatever source a user connects an app through.
+/// Port for browsing the hosted directory of connectable apps.
 pub(crate) trait ConnectorDirectory: Send + Sync + 'static {
     /// Search the directory.
     ///
@@ -141,9 +146,11 @@ where
     }
 }
 
-/// The directory of a process without Pipedream: no apps.
+/// A directory with no apps, for tests of routes that need none.
+#[cfg(any(test, feature = "test-fakes"))]
 pub(crate) struct NoAppDirectory;
 
+#[cfg(any(test, feature = "test-fakes"))]
 #[async_trait::async_trait]
 impl AppDirectory for NoAppDirectory {
     async fn search(

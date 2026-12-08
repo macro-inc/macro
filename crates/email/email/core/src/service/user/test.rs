@@ -71,6 +71,9 @@ fn service(repo: FakeUserRepo) -> EmailServiceImpl<FakeUserRepo, (), (), (), (),
         entity_access_management_service: (),
         macro_event_broker: (),
         sent_undo_delay_secs: 0,
+        markdown_renderer: std::sync::Arc::new(
+            crate::markdown_body::UnavailableMarkdownBodyRenderer,
+        ),
         sender_provider: Arc::new(crate::senders::UnavailableEmailSenderProvider),
         shared_thread_replies: Arc::new(crate::shared_thread_replies::NoSharedThreadReplies),
     }
@@ -155,6 +158,7 @@ async fn links_are_scoped_to_the_user_and_enriched_by_domain_policy() {
             photo_url: Some("https://example.com/photo.png".to_owned()),
             provider: UserProvider::Gmail,
             is_sync_active: true,
+            removing: false,
             needs_reauth: false,
             mailbox_unavailable: false,
             settings: UserEmailLinkSettings {

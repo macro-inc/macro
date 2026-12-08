@@ -8,8 +8,8 @@ nothing.
 
 Use it for what only the whole path can decide: what the composer really
 sends, what the list and thread view do with what the services answer, what
-reaches the provider. Logic of one component belongs in that feature's
-`browser-test/` fixture suite, which needs no backend and is much cheaper.
+reaches the provider. Isolated component interactions belong in the CI-wired `tests/functional/`
+suite, which uses the app's Vite configuration and needs no backend.
 
 ## Running
 
@@ -77,11 +77,10 @@ the app's disconnected paths.
 - Not in the stack: the notification, search, contacts and calendar services.
   The live Mail tests need an isolated Kafka broker. Other tests wait for sync
   before opening the list.
-- The bundle has unified notifications on (`enable-unified-notifications` is
-  on in dev), so the navigation's unread marks, the Mail badge among them,
-  follow the server's count of unread notification rows, which only the
-  notification service writes: on a test's own stack they never light. Test
-  them on the full-stack tier.
+- The navigation's unread marks, the Mail badge among them, follow the
+  server's count of unread notification rows, which only the notification
+  service writes: on a test's own stack they never light. Test them on the
+  full-stack tier.
 
 `authority-requests.spec.ts` counts permission reads through inbox navigation,
 thread reads and draft autosaves against the real services. It sends a fixed
@@ -323,15 +322,7 @@ One spec file per area; helpers a file shares with others are in `harness/`.
 
 ## Fixture tests
 
-Bugs that one component decides are covered in the features' `browser-test/`
-suites instead (the email composer, the calendar, event details, signatures,
-the tag submenu, unavailable mentions) and in `packages/email-renderer`. `just
-apps/web/test-email-fixtures-browser` runs the ones that cover an email or
-calendar bug class; the recipe lists them. The CI job runs it beside this
-suite, each shard its share of every fixture suite (`--shard`). `src/features/calendar/browser-test` mounts the calendar over scripted
-`/calendar` routes and a scripted answer to Soup's `CalendarOccurrences`
-GraphQL read (`graphql-occurrences.ts`) until `calendar_service` is part of
-the stack.
+Email rendering fixtures live in `packages/email-renderer`.
 
 ### IMAP and SMTP
 

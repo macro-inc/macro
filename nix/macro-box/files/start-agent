@@ -275,9 +275,10 @@ if [[ -n $endpoint ]]; then
     export OTEL_DEPLOYMENT_ENVIRONMENT=$deployment
   fi
 fi
-# The computer's setup trace, which macrod stages beside agent.env: the
-# runtime's start (agent.start) joins it once. A restart after that (a land,
-# a crash) is not setup, so a context already used is left out.
+# The computer's setup trace, which the guest daemon's first agent.deliver of
+# the boot writes beside agent.env: the runtime's start (agent.start) joins it
+# once. A restart after that (a land, a crash) is not setup, so a context
+# already used is left out.
 if [[ -s $setup_traceparent ]]; then
   trace=$(head -c 64 "$setup_traceparent")
   if [[ $trace =~ ^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$ ]] &&

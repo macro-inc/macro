@@ -429,7 +429,6 @@ export function EventGuests(props: {
     <EventAttendeesSection
       attendees={props.event.attendees}
       guestListHidden={guestListHidden(props.event)}
-      notice={props.invites.restrictedReason()}
       actions={
         <EventGuestActions
           event={props.event}

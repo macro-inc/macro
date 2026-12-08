@@ -1,0 +1,165 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: keda-operator
+    app.kubernetes.io/component: operator
+    app.kubernetes.io/instance: keda
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: keda-operator
+    app.kubernetes.io/part-of: keda-operator
+    app.kubernetes.io/version: 2.21.1
+    helm.sh/chart: keda-2.21.1
+    name: keda-operator
+  name: keda-operator
+  namespace: keda
+spec:
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: keda-operator
+  template:
+    metadata:
+      labels:
+        app: keda-operator
+        app.kubernetes.io/component: operator
+        app.kubernetes.io/instance: keda
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: keda-operator
+        app.kubernetes.io/part-of: keda-operator
+        app.kubernetes.io/version: 2.21.1
+        helm.sh/chart: keda-2.21.1
+        name: keda-operator
+    spec:
+      automountServiceAccountToken: true
+      containers:
+        - args:
+            - --leader-elect
+            - --disable-compression=true
+            - --zap-log-level=info
+            - --zap-encoder=console
+            - --zap-time-encoding=rfc3339
+            - --enable-webhook-patching=true
+            - --cert-dir=/certs
+            - --enable-cert-rotation=false
+            - --cert-secret-name=kedaorg-certs
+            - --operator-service-name=keda-operator
+            - --metrics-service-bind-address=:9666
+            - --metrics-server-service-name=keda-operator-metrics-apiserver
+            - --webhooks-service-name=keda-admission-webhooks
+            - --k8s-cluster-name=kubernetes-default
+            - --k8s-cluster-domain=cluster.local
+            - --enable-prometheus-metrics=true
+            - --metrics-bind-address=:8080
+            - --http-max-idle-conns=0
+            - --http-max-idle-conns-per-host=1000
+            - --http-idle-conn-timeout=90s
+            - --service-account-token-mode=enforce-audience
+            - --vault-kubernetes-auth-token-file=/var/run/secrets/keda-vault/token
+          command:
+            - /keda
+          env:
+            - name: KEDA_SERVICE_ACCOUNT_TOKEN_AUDIENCES
+              value: '[{"audience":"vault"}]'
+            - name: WATCH_NAMESPACE
+              value: ""
+            - name: WATCH_LABEL_SELECTOR
+              value: ""
+            - name: WATCH_LABEL_SELECTOR_FOR_TRIGGERAUTH
+              value: ""
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: OPERATOR_NAME
+              value: keda-operator
+            - name: KEDA_HTTP_DEFAULT_TIMEOUT
+              value: "3000"
+            - name: KEDA_KUBERNETES_API_TIMEOUT
+              value: 5s
+            - name: KEDA_HTTP_MIN_TLS_VERSION
+              value: TLS12
+            - name: KEDA_HTTP_TLS_CIPHER_LIST
+              value: ""
+            - name: KEDA_SERVICE_MIN_TLS_VERSION
+              value: TLS13
+            - name: KEDA_SERVICE_TLS_CIPHER_LIST
+              value: ""
+            - name: KEDA_RESTRICT_SECRET_ACCESS
+              value: "true"
+          image: ghcr.io/kedacore/keda:2.21.1
+          imagePullPolicy: Always
+          livenessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /healthz
+              port: 8081
+            initialDelaySeconds: 25
+            periodSeconds: 10
+            successThreshold: 1
+            timeoutSeconds: 1
+          name: keda-operator
+          ports:
+            - containerPort: 8080
+              name: metrics
+              protocol: TCP
+            - containerPort: 9666
+              name: metricsservice
+              protocol: TCP
+          readinessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /readyz
+              port: 8081
+            initialDelaySeconds: 20
+            periodSeconds: 3
+            successThreshold: 1
+            timeoutSeconds: 1
+          resources:
+            limits:
+              cpu: 1
+              memory: 512Mi
+            requests:
+              cpu: 50m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - mountPath: /var/run/secrets/keda-vault
+              name: keda-vault-e6f0a1fbb43c8919
+              readOnly: true
+            - mountPath: /certs
+              name: certificates
+              readOnly: true
+      dnsPolicy: ClusterFirst
+      enableServiceLinks: true
+      hostNetwork: false
+      nodeSelector:
+        kubernetes.io/os: linux
+      securityContext:
+        runAsNonRoot: true
+      serviceAccountName: keda-operator
+      volumes:
+        - name: keda-vault-e6f0a1fbb43c8919
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: vault
+                  expirationSeconds: 3600
+                  path: token
+        - name: certificates
+          secret:
+            defaultMode: 420
+            optional: false
+            secretName: kedaorg-certs

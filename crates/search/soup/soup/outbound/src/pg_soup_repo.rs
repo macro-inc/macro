@@ -646,6 +646,8 @@ macro_rules! map_soup_type {
                         .map(Uuid::parse_str)
                         .transpose()
                         .map_err(type_err)?,
+                    initiative_id: r.initiative_id,
+                    appearance: r.appearance.map(serde_json::from_value).transpose().map_err(type_err)?,
                     created_at: r.created_at,
                     updated_at: r.updated_at,
                     viewed_at: r.viewed_at,

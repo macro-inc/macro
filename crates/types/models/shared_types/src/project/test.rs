@@ -16,6 +16,7 @@ fn project_serde_keeps_user_id_wire_name() {
         created_at: None,
         updated_at: None,
         deleted_at: None,
+        initiative_id: None,
     };
 
     let serialized = serde_json::to_value(&original).unwrap();
@@ -38,6 +39,7 @@ fn project_serde_accepts_bot_and_team_owners() {
             created_at: None,
             updated_at: None,
             deleted_at: None,
+            initiative_id: None,
         };
         let serialized = serde_json::to_value(&original).unwrap();
         assert_eq!(serialized["userId"], principal);
@@ -54,6 +56,7 @@ fn basic_project_serde_keeps_user_id_wire_name() {
         parent_id: None,
         name: "Project".to_string(),
         deleted_at: None,
+        initiative_id: None,
     };
 
     let serialized = serde_json::to_value(&original).unwrap();

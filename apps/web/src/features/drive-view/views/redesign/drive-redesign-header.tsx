@@ -10,13 +10,17 @@ import { createFolderDropTargets } from '@app/features/next-soup/actions';
 import { t } from '@app/lib/i18n';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
+import { EntityIcon } from '@core/component/EntityIcon';
+import { ShareTrigger } from '@core/component/TopBar/ShareButton';
 import { createLabelCollapse } from '@core/signal/create-label-collapse';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ShareIcon from '@icon/share.svg';
+import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import ColumnsIcon from '@icon/system/regular/columns.svg';
 import DotsIcon from '@icon/system/regular/dots-three.svg';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
+import LinkIcon from '@icon/system/regular/link.svg';
 import ListIcon from '@icon/system/regular/list.svg';
 import PencilIcon from '@icon/system/regular/pencil-line.svg';
 import SortAscIcon from '@icon/system/regular/sort-ascending.svg';
@@ -31,6 +35,7 @@ import {
 } from '../../components/redesign/redesign-breadcrumbs';
 import { useDriveView } from '../../context/drive-context';
 import { useDriveRedesign } from '../../context/drive-redesign-context';
+import { isOptimisticFolderId } from '../../core/drive-optimistic-folders';
 import type { DriveRootBrowseMode } from '../../core/drive-view-mode';
 import { folderAncestors } from '../../core/folder-tree';
 import { DRIVE_SORT_OPTIONS, type DriveSort } from '../../core/types';
@@ -43,12 +48,21 @@ import {
 import { DriveDesktopFilterBar } from './drive-filter-bar';
 
 /** What the header gives up, in order, when its actions would overflow it. */
-const HEADER_COLLAPSE_ORDER = ['viewOptions', 'rootTabs'] as const;
+const HEADER_COLLAPSE_ORDER = [
+  'shareLabel',
+  'viewOptions',
+  'rootTabs',
+  'copyLink',
+  'crumbs',
+] as const;
 
+export type DriveHeaderProjectMode = 'files' | 'tasks' | 'overview';
 export function DriveRedesignHeader(props: {
   onStartInlineFolder: () => void;
+  projectMode?: () => DriveHeaderProjectMode;
+  onProjectModeChange?: (mode: DriveHeaderProjectMode) => void;
 }) {
-  const { state, sidebar, actions } = useDriveView();
+  const { state, sidebar, actions, projectFoldersEnabled } = useDriveView();
   const { preferences, inlineEdit, host, registerFocusSearch } =
     useDriveRedesign();
   const display = useDriveDisplayItems();
@@ -58,10 +72,13 @@ export function DriveRedesignHeader(props: {
   });
 
   let focusSearchFn: (() => void) | undefined;
-  const [filterMenuOpen, setFilterMenuOpen] = createSignal(false);
-  // A narrow pane (the desktop window has no minimum width) hides List, Grid
-  // and Sort, then the Browse and All files tabs, rather than push New and
-  // Search past the header's edge. Each comes back once there is room.
+  let openFilterFn: (() => boolean) | undefined;
+  // A narrow pane (the desktop window has no minimum width) drops Share's
+  // label, then hides List, Grid and Sort, then the Browse and All files tabs,
+  // then Copy Share Link (the folder's "…" menu keeps Copy Link: a folder's
+  // Share dialog has no link card), then the middle breadcrumbs, rather than
+  // push New, Search and Share past the header's edge. Each comes back once
+  // there is room.
   const [headerActions, setHeaderActions] = createSignal<HTMLDivElement>();
   const collapsed = createLabelCollapse(
     headerActions,
@@ -107,6 +124,16 @@ export function DriveRedesignHeader(props: {
     if (!id) return [];
     return folderAncestors(sidebar.folders(), id);
   });
+
+  // A folder still being created has no id the server knows to share.
+  const shareableFolder = () => {
+    const folder = activeFolder();
+    return folder && !isOptimisticFolderId(folder.id) ? folder : undefined;
+  };
+  const shareOpenFolder = () => {
+    const folder = shareableFolder();
+    if (folder) host.shareEntities([folderToProjectEntity(folder)]);
+  };
 
   const parentFolder = createMemo(() => {
     const chain = ancestors();
@@ -163,15 +190,28 @@ export function DriveRedesignHeader(props: {
       description: t('drive.viewOptions'),
       run: () => {
         if (!showFilters()) return false;
-        setFilterMenuOpen(true);
-        return true;
+        return openFilterFn?.() ?? false;
       },
     },
   });
 
-  const showFilters = () => !isTrash() && !isStarred();
-  const showViewModeControls = () => !isTrash();
-  const showSortMenu = () => !isTrash() && !isRecent() && !isStarred();
+  const activeProject = createMemo(() => {
+    if (!projectFoldersEnabled?.()) return undefined;
+    const folder = activeFolder();
+    return folder?.initiativeId ? folder : undefined;
+  });
+  const currentProjectMode = (): DriveHeaderProjectMode =>
+    activeProject() ? (props.projectMode?.() ?? 'files') : 'files';
+
+  const showFilters = () =>
+    !isTrash() && !isStarred() && currentProjectMode() === 'files';
+  const showViewModeControls = () =>
+    !isTrash() && currentProjectMode() === 'files';
+  const showSortMenu = () =>
+    !isTrash() &&
+    !isRecent() &&
+    !isStarred() &&
+    currentProjectMode() === 'files';
   const showRootTabs = () =>
     display.isMyDriveRoot() && !display.isSearching() && !display.hasFilters();
 
@@ -226,6 +266,7 @@ export function DriveRedesignHeader(props: {
                 return (
                   <RedesignBreadcrumbs
                     segments={breadcrumbSegments()}
+                    compact={collapsed('crumbs')}
                     createDropTarget={createDropTarget}
                     parentLabel={parentFolder()?.name ?? t('drive.myDrive')}
                     onNavigateUp={() => {
@@ -245,6 +286,25 @@ export function DriveRedesignHeader(props: {
                           <DotsIcon class="size-4" aria-hidden="true" />
                         </Dropdown.Trigger>
                         <Dropdown.Content class="min-w-48">
+                          <Show
+                            when={
+                              folder().initiativeId && host.openInProjects
+                                ? folder().initiativeId
+                                : undefined
+                            }
+                          >
+                            {(initId) => (
+                              <Dropdown.Item
+                                onSelect={() => host.openInProjects?.(initId())}
+                              >
+                                <ArrowSquareOutIcon
+                                  class="size-3.5 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                <span>{t('drive.openInProjects')}</span>
+                              </Dropdown.Item>
+                            )}
+                          </Show>
                           <Show when={canMutate()}>
                             <Dropdown.Item
                               onSelect={() => props.onStartInlineFolder()}
@@ -283,6 +343,20 @@ export function DriveRedesignHeader(props: {
                             />
                             <span>{t('drive.share')}</span>
                           </Dropdown.Item>
+                          <Dropdown.Item
+                            onSelect={() =>
+                              fireAndForget(
+                                host.copyLink(folderEntity()),
+                                'drive-header-copy-folder-link'
+                              )
+                            }
+                          >
+                            <LinkIcon
+                              class="size-3.5 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span>{t('entityActions.copyLink')}</span>
+                          </Dropdown.Item>
                           <Show when={actions.canOpenNewSplit()}>
                             <Dropdown.Item
                               onSelect={() =>
@@ -296,11 +370,38 @@ export function DriveRedesignHeader(props: {
                               <span>{t('drive.openInNewSplit')}</span>
                             </Dropdown.Item>
                           </Show>
+                          <Show
+                            when={
+                              folder().initiativeId && host.openInProjects
+                                ? folder().initiativeId
+                                : undefined
+                            }
+                          >
+                            {(initId) => (
+                              <Dropdown.Item
+                                onSelect={() => host.openInProjects?.(initId())}
+                              >
+                                <ArrowSquareOutIcon
+                                  class="size-3.5 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                <span>{t('drive.openInProjects')}</span>
+                              </Dropdown.Item>
+                            )}
+                          </Show>
                           <Show when={canMutate()}>
                             <Dropdown.Separator />
                             <Dropdown.Item
                               class="text-failure-ink"
                               onSelect={() => {
+                                const initId = folder().initiativeId;
+                                if (initId && host.deleteProject) {
+                                  fireAndForget(
+                                    host.deleteProject(initId, folder().name),
+                                    'drive-header-delete-project'
+                                  );
+                                  return;
+                                }
                                 const parent = parentFolder();
                                 const trashAndLeave = async () => {
                                   const ok = await host.trashEntitiesWithUndo([
@@ -320,7 +421,11 @@ export function DriveRedesignHeader(props: {
                                 class="size-3.5 shrink-0"
                                 aria-hidden="true"
                               />
-                              <span>{t('drive.moveToTrash')}</span>
+                              <span>
+                                {folder().initiativeId
+                                  ? t('drive.deleteProject')
+                                  : t('drive.moveToTrash')}
+                              </span>
                             </Dropdown.Item>
                           </Show>
                         </Dropdown.Content>
@@ -436,7 +541,78 @@ export function DriveRedesignHeader(props: {
             focusSearchFn = focus;
           }}
         />
+
+        {/* Keyed so copy feedback stays with its folder. No Cmd+S: a
+            document open beside the list binds it in this pane. */}
+        <Show when={shareableFolder()?.id} keyed>
+          {(id) => (
+            <div
+              class="group/header-labels contents"
+              data-labels-hidden={collapsed('shareLabel') ? '' : undefined}
+            >
+              <ShareTrigger
+                size="md"
+                id={id}
+                blockType="project"
+                showCopyLink={!collapsed('copyLink')}
+                onClick={shareOpenFolder}
+              />
+            </div>
+          )}
+        </Show>
       </ListHeader>
+
+      <Show when={activeProject()}>
+        {(project) => (
+          <div
+            data-drive-project-bar=""
+            class="flex shrink-0 items-center justify-between gap-3 border-b border-edge-muted bg-panel/40 px-4 py-1.5"
+          >
+            <div class="flex min-w-0 items-center gap-2.5">
+              <div class="flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+                <EntityIcon
+                  targetType="initiative"
+                  appearance={project().appearance}
+                  size="xs"
+                />
+                <span>{t('drive.kindProject')}</span>
+              </div>
+              <Show when={props.onProjectModeChange}>
+                {(onChange) => (
+                  <Tabs<DriveHeaderProjectMode>
+                    aria-label={t('drive.projectModeLabel')}
+                    size="sm"
+                    value={currentProjectMode()}
+                    onChange={onChange()}
+                    options={[
+                      { value: 'files', label: t('drive.projectModeFiles') },
+                      { value: 'tasks', label: t('drive.projectModeTasks') },
+                      {
+                        value: 'overview',
+                        label: t('drive.projectModeOverview'),
+                      },
+                    ]}
+                  />
+                )}
+              </Show>
+            </div>
+            <Show when={host.openInProjects && project().initiativeId}>
+              <Button
+                variant="ghost"
+                size="xs"
+                class="shrink-0 gap-1 text-xs text-ink-muted hover:text-ink"
+                onClick={() => {
+                  const id = project().initiativeId;
+                  if (id) host.openInProjects?.(id);
+                }}
+              >
+                <span>{t('drive.openInProjects')}</span>
+                <ArrowSquareOutIcon class="size-3.5" aria-hidden="true" />
+              </Button>
+            </Show>
+          </div>
+        )}
+      </Show>
 
       <Show when={display.isSearching() ? activeFolder() : undefined}>
         {(folder) => (
@@ -461,8 +637,9 @@ export function DriveRedesignHeader(props: {
 
       <Show when={showFilters()}>
         <DriveDesktopFilterBar
-          filterOpen={filterMenuOpen()}
-          onFilterOpenChange={setFilterMenuOpen}
+          registerOpenFilter={(open) => {
+            openFilterFn = open;
+          }}
         />
       </Show>
     </>

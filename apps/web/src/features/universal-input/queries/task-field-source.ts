@@ -6,6 +6,7 @@ import {
   SYSTEM_PROPERTY_IDS,
 } from '@property/constants';
 import type { PropertyApiValues } from '@property/types';
+import { propertyNameMatches } from '@property/utils/transforms';
 import { useContactReferences } from '@queries/contacts/use-references';
 import {
   loadPropertyDefinitionsWithOptions,
@@ -180,10 +181,12 @@ export function createTaskFieldSource(
             ? ['Due date']
             : []),
           ...inferred.unresolved.filter((name) => {
-            const field = definitions().find(
-              (f) =>
-                f.definition.display_name.trim().toLowerCase() ===
-                name.trim().toLowerCase()
+            const field = definitions().find((f) =>
+              propertyNameMatches(
+                f.definition.id,
+                f.definition.display_name,
+                name
+              )
             );
             return !field || !manual[field.definition.id];
           }),

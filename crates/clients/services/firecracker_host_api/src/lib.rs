@@ -43,7 +43,8 @@ pub use computer_id::ComputerId;
 pub use computer_types::{ComputerRole, ControlPlaneId, EnrollmentGeneration, GuestImage};
 pub use error::{ErrorCode, ErrorResponse};
 pub use host::{
-    GoldenImage, GoldenKey, GoldenState, HostInfo, HostLimits, InvalidHostLimits, NetworkSlots,
+    GoldenImage, GoldenKey, GoldenState, GoldenUsage, HostInfo, HostLimits, InvalidHostLimits,
+    NetworkSlots,
 };
 pub use images::{
     ImageFileDigest, ImageFileName, ImageFileSource, ImageState, InvalidSha256Digest, Sha256Digest,

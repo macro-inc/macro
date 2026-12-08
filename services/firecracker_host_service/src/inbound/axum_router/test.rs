@@ -9,7 +9,7 @@ use firecracker_host_api::exec::{ExecRequest, Frame, MAX_FRAME_BYTES, read_frame
 use firecracker_host_api::{
     Action, Computer, ComputerId, ComputerResources, ComputerRole, ControlPlaneId, CreateComputer,
     EnrollmentDocument, EnrollmentGeneration, ErrorCode, GoldenImage, GoldenKey, GoldenState,
-    GuestImage, HostInfo, HostLimits, ImageState, NetworkSlots, PairingId, PowerState,
+    GoldenUsage, GuestImage, HostInfo, HostLimits, ImageState, NetworkSlots, PairingId, PowerState,
     ReplaceSystemDisk, SetEnrollment, StageImage, StagedImage,
 };
 use tower::ServiceExt;
@@ -18,7 +18,7 @@ use uuid::Uuid;
 use super::{HostRouterState, host_router, stamp_trace_id};
 use crate::domain::ports::HostOperations;
 use crate::domain::power::NotApplicable;
-use crate::domain::service::HostError;
+use crate::domain::service::{GoldenInUse, HostError};
 
 /// Computers in a map; a golden is ready unless its image is `building`;
 /// the guest agent answers every exec with `hello` and exit 0.
@@ -71,6 +71,17 @@ impl HostOperations for FakeOperations {
 
     fn goldens(&self) -> Vec<GoldenImage> {
         Vec::new()
+    }
+
+    async fn golden_usage(&self) -> Result<Vec<GoldenUsage>, HostError> {
+        Ok(Vec::new())
+    }
+
+    async fn delete_golden(&self, key: GoldenKey) -> Result<(), HostError> {
+        if key.image.as_str() == "in-use" {
+            return Err(HostError::GoldenInUse(key.image, GoldenInUse::Cloned));
+        }
+        Ok(())
     }
 
     fn stage_image(&self, request: StageImage) -> Result<StagedImage, HostError> {
@@ -218,7 +229,7 @@ fn create_request(image: &str) -> CreateComputer {
     CreateComputer {
         control_plane_id: ControlPlaneId::try_new("test").unwrap(),
         generation: EnrollmentGeneration::new(1),
-        pairing_id: PairingId::new_from_uuid(Uuid::from_u128(9)),
+        pairing_id: Some(PairingId::new_from_uuid(Uuid::from_u128(9))),
         image: GuestImage::try_new(image).unwrap(),
         role: ComputerRole::Agent,
         resources: ComputerResources {
@@ -350,6 +361,17 @@ async fn the_client_and_the_router_agree_on_every_route() {
         .await
         .unwrap();
     assert!(matches!(golden.state, GoldenState::Ready { .. }));
+    assert_eq!(client.golden_usage().await.unwrap(), Vec::new());
+    client.delete_golden(&golden.key).await.unwrap();
+    let refused = client
+        .delete_golden(&GoldenKey {
+            image: GuestImage::try_new("in-use").unwrap(),
+            vcpus: 2,
+            memory_mib: 2048,
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code(), Some(ErrorCode::GoldenInUse));
     let stage = StageImage {
         image: GuestImage::try_new("macro-box/2").unwrap(),
         files: Vec::new(),
@@ -396,13 +418,13 @@ async fn the_client_and_the_router_agree_on_every_route() {
             computer_id(),
             &SetEnrollment {
                 generation: EnrollmentGeneration::new(1),
-                pairing_id,
+                pairing_id: Some(pairing_id),
                 enrollment: EnrollmentDocument(serde_json::json!({})),
             },
         )
         .await
         .unwrap();
-    assert_eq!(enrolled.pairing_id, pairing_id);
+    assert_eq!(enrolled.pairing_id, Some(pairing_id));
     client.clear_enrollment(computer_id()).await.unwrap();
     assert!(
         !client

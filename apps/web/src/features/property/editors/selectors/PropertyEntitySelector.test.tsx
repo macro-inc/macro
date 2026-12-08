@@ -6,8 +6,9 @@ import {
   screen,
   waitFor,
 } from '@solidjs/testing-library';
-import type { JSX } from 'solid-js';
+import { createRoot, createSignal, type JSX } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useDropdownSearch } from './PropertyOptionSelector';
 
 const sources = vi.hoisted(() => ({
   emailBrowse: [] as boolean[],
@@ -340,6 +341,92 @@ function renderSelector(
     />
   ));
 }
+
+describe('dropdown header action navigation', () => {
+  it('reaches the header by arrows without shifting numeric option shortcuts', () => {
+    const select = vi.fn();
+    const [count, setCount] = createSignal(10);
+    let dispose = () => {};
+    const dropdown = createRoot((cleanup) => {
+      dispose = cleanup;
+      return useDropdownSearch({
+        itemCount: count,
+        numericItemCount: () => 9,
+        onSelect: select,
+        onClose: () => {},
+      });
+    });
+    try {
+      expect(dropdown.shouldShowHotkeys()).toBe(true);
+      dropdown.handleKeyDown(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+      expect(dropdown.selectedIndex()).toBe(9);
+      dropdown.handleKeyDown(new KeyboardEvent('keydown', { key: 'Enter' }));
+      expect(select.mock.calls.map(([index]) => index)).toEqual([9]);
+      dropdown.handleKeyDown(new KeyboardEvent('keydown', { key: '8' }));
+      expect(select.mock.calls.map(([index]) => index)).toEqual([9, 8]);
+      dropdown.handleKeyDown(new KeyboardEvent('keydown', { key: '9' }));
+      expect(select).toHaveBeenCalledTimes(2);
+      dropdown.handleKeyDown(
+        new KeyboardEvent('keydown', { key: 'ArrowDown' })
+      );
+      expect(dropdown.selectedIndex()).toBe(0);
+      dropdown.handleKeyDown(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+      setCount(9);
+      expect(dropdown.selectedIndex()).toBe(8);
+    } finally {
+      dispose();
+    }
+  });
+});
+
+describe('explicit row highlight intent', () => {
+  it('ignores the initial highlight and clears intent when the search changes', () => {
+    Element.prototype.scrollIntoView = () => {};
+    const highlighted: (string | undefined)[] = [];
+    render(() => (
+      <PropertyEntitySelector
+        config={{
+          isMultiSelect: false,
+          specificEntityType: 'TASK',
+          placeholder: 'Find',
+        }}
+        selectedOptions={() => new Set()}
+        setSelectedOptions={() => {}}
+        onHighlightedEntity={(entity) => highlighted.push(entity?.id)}
+      />
+    ));
+
+    expect(highlighted).not.toContain('task-1');
+    fireEvent.mouseEnter(
+      screen.getByText('Ship it').closest('[data-entity-index]')!
+    );
+    expect(highlighted.at(-1)).toBe('task-1');
+    fireEvent.mouseOut(screen.getByText('Ship it'), {
+      relatedTarget: screen.getByText('Ship it').parentElement,
+    });
+    expect(highlighted.at(-1)).toBe('task-1');
+    fireEvent.mouseOut(
+      screen.getByText('Ship it').closest('[data-entity-index]')!,
+      { relatedTarget: screen.getByPlaceholderText('Find') }
+    );
+    expect(highlighted.at(-1)).toBeUndefined();
+
+    fireEvent.input(screen.getByPlaceholderText('Find'), {
+      target: { value: 'Ship' },
+    });
+    expect(highlighted.at(-1)).toBeUndefined();
+
+    fireEvent.keyDown(screen.getByPlaceholderText('Find'), {
+      key: 'ArrowDown',
+    });
+    expect(highlighted.at(-1)).toBe('task-1');
+    fireEvent.mouseOut(
+      screen.getByText('Ship it').closest('[data-entity-index]')!,
+      { relatedTarget: screen.getByPlaceholderText('Find') }
+    );
+    expect(highlighted.at(-1)).toBe('task-1');
+  });
+});
 
 describe('an entity selector limited to several kinds', () => {
   it('browses and searches email threads when they are one of them', async () => {

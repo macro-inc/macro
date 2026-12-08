@@ -34,18 +34,21 @@ const entityOf = (id: string) => rows.find((row) => row.entity.id === id)!;
 function createMailList() {
   const [shown, setShown] = createSignal<string>();
   const [hasPane, setHasPane] = createSignal(true);
+  const [visibleRows, setRows] = createSignal(rows);
   const openInPane = vi.fn((entity: EntityData) => setShown(entity.id));
   const list = createListController({
-    items: () => rows,
+    items: visibleRows,
     getKey: (row) => row.key,
     selection: { getKey: (row) => row.entity.id },
   });
   const paneThread = createEmailOpenThread({
     shownThreadId: () => (hasPane() ? shown() : undefined),
-    rowIdOf: (threadId) => rows.find((row) => row.entity.id === threadId)?.key,
+    rowIdOf: (threadId) =>
+      visibleRows().find((row) => row.entity.id === threadId)?.key,
     list,
     focusList: () => {},
     openInPane,
+    closePane: () => setShown(undefined),
   });
   let previousCursorId: string | undefined;
   createComputed(
@@ -61,6 +64,8 @@ function createMailList() {
     getEntity: (row) => row.entity,
     onFocus: (target) =>
       paneThread.actionMovedCursor(target?.entity, previousCursorId),
+    onEmailTrash: paneThread.trashed,
+    restoreRowFocus: paneThread.restoreRowFocus,
     openEntity: paneThread.openEntity,
   });
   const open = (id: string) => {
@@ -93,6 +98,7 @@ function createMailList() {
     shown,
     setShown,
     setHasPane,
+    setRows,
     open,
     navigate,
     select,
@@ -162,6 +168,116 @@ describe('createEmailOpenThread', () => {
       vi.advanceTimersByTime(60);
       expect(openInPane).toHaveBeenCalledOnce();
       expect(shown()).toBe('birch');
+      dispose();
+    });
+  });
+
+  it.each([
+    { name: 'middle row', opened: 'birch', removed: ['birch'], next: 'cedar' },
+    { name: 'last row', opened: 'fir', removed: ['fir'], next: 'elm' },
+    {
+      name: 'selected rows',
+      opened: 'birch',
+      removed: ['birch', 'cedar'],
+      next: 'dogwood',
+    },
+  ])(
+    'follows after the $name disappears before the action advances the cursor',
+    ({ opened, removed, next }) => {
+      createRoot((dispose) => {
+        const { open, setRows, moveOn, shown, actionState } = createMailList();
+        open(opened);
+        setRows(rows.filter((row) => !removed.includes(row.entity.id)));
+        moveOn(next);
+        actionState.onEmailTrash?.(new Set(removed), entityOf(next).entity);
+        vi.advanceTimersByTime(60);
+        expect(shown()).toBe(next);
+        dispose();
+      });
+    }
+  );
+
+  it('keeps another open thread when an action row disappears before the cursor advances', () => {
+    createRoot((dispose) => {
+      const { open, focusActionRow, setRows, moveOn, shown, actionState } =
+        createMailList();
+      open('alder');
+      focusActionRow('cedar');
+      setRows(rows.filter((row) => row.entity.id !== 'cedar'));
+      moveOn('dogwood');
+      actionState.onEmailTrash?.(
+        new Set(['cedar']),
+        entityOf('dogwood').entity
+      );
+      vi.advanceTimersByTime(60);
+      expect(shown()).toBe('alder');
+      dispose();
+    });
+  });
+
+  it('moves past successive trashed rows before the pane follows', () => {
+    createRoot((dispose) => {
+      const { open, setRows, moveOn, shown, actionState } = createMailList();
+      open('alder');
+      setRows(rows.filter((row) => row.entity.id !== 'alder'));
+      moveOn('birch');
+      actionState.onEmailTrash?.(new Set(['alder']), entityOf('birch').entity);
+      setRows(
+        rows.filter((row) => !['alder', 'birch'].includes(row.entity.id))
+      );
+      moveOn('cedar');
+      actionState.onEmailTrash?.(new Set(['birch']), entityOf('cedar').entity);
+      vi.advanceTimersByTime(60);
+      expect(shown()).toBe('cedar');
+      dispose();
+    });
+  });
+
+  it('cancels a pending follow when another row is trashed', () => {
+    createRoot((dispose) => {
+      const { open, navigate, shown, actionState } = createMailList();
+      open('alder');
+      navigate('birch');
+      actionState.onEmailTrash?.(new Set(['birch']), entityOf('cedar').entity);
+      vi.advanceTimersByTime(60);
+      expect(shown()).toBe('alder');
+      dispose();
+    });
+  });
+
+  it('clears the only trashed thread and restores its row without reopening the pane', () => {
+    createRoot((dispose) => {
+      const { open, setRows, shown, actionState, list } = createMailList();
+      setRows([entityOf('alder')]);
+      open('alder');
+      setRows([]);
+      actionState.onEmailTrash?.(new Set(['alder']), undefined);
+      vi.advanceTimersByTime(60);
+      expect(shown()).toBeUndefined();
+      setRows([entityOf('alder')]);
+      actionState.restoreRowFocus?.(rowKey('alder'));
+      vi.advanceTimersByTime(60);
+      expect(list.focus.key()).toBe(rowKey('alder'));
+      expect(shown()).toBeUndefined();
+      dispose();
+    });
+  });
+
+  it('restores a trashed row without replacing the successor in the pane', () => {
+    createRoot((dispose) => {
+      const { open, setRows, moveOn, shown, actionState, list } =
+        createMailList();
+      open('birch');
+      setRows(rows.filter((row) => row.entity.id !== 'birch'));
+      moveOn('cedar');
+      actionState.onEmailTrash?.(new Set(['birch']), entityOf('cedar').entity);
+      vi.advanceTimersByTime(60);
+      expect(shown()).toBe('cedar');
+      setRows(rows);
+      actionState.restoreRowFocus?.(rowKey('birch'));
+      vi.advanceTimersByTime(60);
+      expect(list.focus.key()).toBe(rowKey('birch'));
+      expect(shown()).toBe('cedar');
       dispose();
     });
   });

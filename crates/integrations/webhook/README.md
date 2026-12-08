@@ -2,8 +2,8 @@
 
 This crate provides webhook management, Kafka event ingestion, workspace and
 filter matching, FIFO SQS fan-out, tracked HTTP delivery, and retry handling.
-`document_storage_service` composes the production adapters and runs both the
-Kafka consumer and the queue worker.
+`event_stream_service` runs the Kafka ingestion consumer, and
+`document_storage_service` the management API and the queue worker.
 
 ## Management and validation
 
@@ -518,13 +518,14 @@ encrypts the secret before calling it.
 - **Live subscribers.** Most events reach no subscriber, so fan-out first
   narrows the audience to the users with a live subscription, held in memory
   by `McpLiveSubscribers`; an audience with none costs no query.
-  `document_storage_service` reloads the set every 2 s in each replica with
-  one index-only read of the live end of the `(expires_at) INCLUDE (user_id)`
-  index. A new subscription is matched from the first reload that starts after it
-  commits, in each replica, so its events until then (up to 2 s plus that
-  reload's time) pass unmatched. When a reload fails the replica forgets the
-  set, and past 10,000 live subscriptions, or when the set is 5 s old because a
-  reload hangs, fan-out matches every audience member by query instead.
+  `event_stream_service`, which ingests, reloads the set every 2 s in each
+  task with one index-only read of the live end of the
+  `(expires_at) INCLUDE (user_id)` index. A new subscription is matched from
+  the first reload that starts after it commits, in each task, so its events
+  until then (up to 2 s plus that reload's time) pass unmatched. When a
+  reload fails the task forgets the set, and past 10,000 live subscriptions,
+  or when the set is 5 s old because a reload hangs, fan-out matches every
+  audience member by query instead.
 - **Filter.** `core/src/mcp/filter.rs`: an OR of clauses, each exact event
   names, optional parent ids (the webhook `ids` semantics) and an AND of
   conditions on whitelisted message fields (`parent_type`, `parent_id`,
@@ -569,8 +570,9 @@ encrypts the secret before calling it.
   queue, 16 sends at a time (group `mcp:<row id>`, dedup
   `mcp:<row id>:<event id>`). Ingestion runs it for each stable event in
   `MCP_EVENT_NAMES` after queueing the event's webhooks (even when no webhook
-  names the event: `may_want` overrides the interest skip unless the live
-  subscriber set is known empty) and tries it three times within 30 s; a fan-out that still fails
+  names the event: `may_want` overrides the interest skip, and the Kafka
+  consumer's skip of unwanted topics, unless the live subscriber set is
+  known empty) and tries it three times within 30 s; a fan-out that still fails
   or runs out of time is dropped
   for that event with an error log, so it never fails ingestion or queues the
   webhooks again. The webhook

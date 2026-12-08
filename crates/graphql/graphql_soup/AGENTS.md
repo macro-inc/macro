@@ -11,10 +11,15 @@ is `crates/graphql/graphql_soup_filter_input`.
 
 ## Gotchas
 
+- Expose `dependentTasks` on task documents only; use `SoupEntityEdges::resolve_dependent_tasks` for authorization.
+- `GraphqlSoupDocument.taskDependencies` is task-only and uses the composition-supplied request dependency loader; ordinary documents return null.
+
 - By-id reads follow the REST rules, not list scope: email threads resolve
-  through entity-access view receipts (also in `src/mutation_thread.rs`), and a
-  channel by id returns any named channel the viewer can open, joined or not.
-  Joined-only lists must still filter on `isParticipant`.
+  through entity-access view receipts (also in `src/mutation_thread.rs`), a
+  channel by id returns any named channel the viewer can open, joined or not
+  (joined-only lists must still filter on `isParticipant`), and a CRM company
+  by id resolves archived companies for team admins/owners through
+  `CrmService::list_companies_for_soup` while lists stay active-only.
 - `channelReads: PRIMARY` admits only bounded channel directory pages
   (`SoupRequest::is_channel_directory_page`) and errors without
   `PrimaryChannelSoup` in request data; never fall back to the replica. Type

@@ -9,7 +9,7 @@ shared Office foundation lives in `crates/engines/pptx/pptx_engine`.
   unchanged: don't drop unknown attributes or children while editing a block.
 - After a native change, rebuild the wasm bundle from `apps/web`:
   `just build-docx-engine-wasm` (or `just ensure-docx-engine-wasm` if stale).
-- Fidelity scoring: `cargo run -p docx_engine --bin docx_corpus --features cli`
+- Fidelity scoring: `cargo run -p docx_native_engine --bin docx_corpus --features cli`
   (`tests/corpus/README.md`).
 - `collab::loro` (feature `loro`, native only; never enable it in the wasm
   build) is the server's side of the web's

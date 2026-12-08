@@ -1,10 +1,20 @@
+import { t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { emailToId, getShownEmailFor } from '@core/user';
 import { Entity, type EntityData } from '@entity';
 import CheckIcon from '@icon/system/regular/check.svg';
-import { InlineCheckbox } from '@ui';
-import { createEffect, Show } from 'solid-js';
+import LockIcon from '@icon/system/regular/lock.svg';
+import PlusIcon from '@icon/system/regular/plus.svg';
+import {
+  isAccessiblePreviewItem,
+  isPreviewItemNoAccess,
+  useItemIdentityQuery,
+} from '@queries/preview';
+import { cn, InlineCheckbox } from '@ui';
+import { createEffect, createMemo, For, type JSX, Show } from 'solid-js';
+import { AgentPortrait } from '../../agent-assignee/AgentPortrait';
+import { isAgentAssigneeId } from '../../agent-assignee/agent-assignee';
 import type { CombinedEntity } from './entityUtils';
 import { OptionCheckBox } from './OptionCheckBox';
 
@@ -51,13 +61,37 @@ export function PropertyEntityRow(props: {
   divider: boolean;
   /** A section's heading above the row. */
   heading?: string;
+  /**
+   * The row is in an Agents section: it says `hint` beside the agent's name
+   * in place of the word "Agent".
+   */
+  agentRow?: { hint?: string };
   multiselect: boolean;
   visibleCheckboxes?: boolean;
   inSheet: boolean;
+  /** A status mark after the name. */
+  accessory?: JSX.Element;
+  dependencyTask?: boolean;
   onToggle: () => void;
   onMouseEnter: () => void;
 }) {
   let row!: HTMLDivElement;
+  const taskIdentity = createMemo(() =>
+    props.dependencyTask
+      ? useItemIdentityQuery(() => ({ type: 'document', id: props.entity.id }))
+      : undefined
+  );
+  const taskUnavailable = () => {
+    const current = taskIdentity()?.data();
+    return current !== undefined && isPreviewItemNoAccess(current);
+  };
+  const taskName = () => {
+    const current = taskIdentity()?.data();
+    if (current && isAccessiblePreviewItem(current)) {
+      return current.name || t('entityActions.taskUntitled');
+    }
+    return getEntityName(props.entity) || t('entityActions.taskUntitled');
+  };
   // The virtualizer scrolls its own list, not a scroller around it.
   createEffect(() => {
     if (props.highlighted && props.keyboardMode)
@@ -67,7 +101,7 @@ export function PropertyEntityRow(props: {
   return (
     <>
       <Show when={props.divider}>
-        <div class="my-1 border-t border-edge-muted" />
+        <div class="my-1 border-t border-edge-divider" />
       </Show>
       <Show when={props.heading}>
         {(heading) => (
@@ -117,25 +151,47 @@ export function PropertyEntityRow(props: {
             <Show
               when={props.entity.kind === 'entity'}
               fallback={
-                <UserIcon
-                  id={props.entity.id}
-                  name={
-                    props.entity.kind === 'user'
-                      ? props.entity.data.name
-                      : undefined
+                // An agent shows the avatar a person does: its photo or its
+                // initial.
+                <Show
+                  when={isAgentAssigneeId(props.entity.id)}
+                  fallback={
+                    <UserIcon
+                      id={props.entity.id}
+                      name={
+                        props.entity.kind === 'user'
+                          ? props.entity.data.name
+                          : undefined
+                      }
+                      size="sm"
+                      isDeleted={false}
+                      suppressClick={true}
+                      photoUrl={
+                        props.entity.kind === 'user'
+                          ? props.entity.data.photoUrl
+                          : undefined
+                      }
+                    />
                   }
-                  size="sm"
-                  isDeleted={false}
-                  suppressClick={true}
-                  photoUrl={
-                    props.entity.kind === 'user'
-                      ? props.entity.data.photoUrl
-                      : undefined
-                  }
-                />
+                >
+                  <AgentPortrait
+                    id={props.entity.id}
+                    name={getEntityName(props.entity)}
+                    photoUrl={
+                      props.entity.kind === 'user'
+                        ? props.entity.data.photoUrl
+                        : undefined
+                    }
+                  />
+                </Show>
               }
             >
-              <Entity.Icon entity={props.entity.data as EntityData} />
+              <Show
+                when={!taskUnavailable()}
+                fallback={<LockIcon class="size-4 text-ink-muted" />}
+              >
+                <Entity.Icon entity={props.entity.data as EntityData} />
+              </Show>
             </Show>
           </div>
           <span class="truncate min-w-0 max-w-full">
@@ -149,7 +205,8 @@ export function PropertyEntityRow(props: {
                   {(parts) => (
                     <>
                       {parts().name}
-                      <Show when={parts().email}>
+                      {/* An agent's handle would crowd out what it does. */}
+                      <Show when={!props.agentRow && parts().email}>
                         {/* An en space is the 0.5em gap; unlike a margin, Safari's truncated-text tooltip keeps it. */}
                         {' '}
                         <span class="opacity-50">{parts().email}</span>
@@ -159,11 +216,39 @@ export function PropertyEntityRow(props: {
                 </Show>
               }
             >
-              <Entity.Title entity={props.entity.data as EntityData} />
+              <Show
+                when={props.dependencyTask}
+                fallback={
+                  <Entity.Title entity={props.entity.data as EntityData} />
+                }
+              >
+                <Show
+                  when={!taskUnavailable()}
+                  fallback={t('entityActions.taskUnavailable')}
+                >
+                  {taskName()}
+                </Show>
+              </Show>
             </Show>
           </span>
-          <Show when={isBotPrincipalId(props.entity.id)}>
-            <span class="shrink-0 text-xs text-ink-muted">Agent</span>
+          {props.accessory}
+          <Show
+            when={props.agentRow}
+            fallback={
+              <Show when={isBotPrincipalId(props.entity.id)}>
+                <span class="shrink-0 text-xs text-ink-muted">Agent</span>
+              </Show>
+            }
+          >
+            {(agentRow) => (
+              <Show when={agentRow().hint}>
+                {(hint) => (
+                  <span class="ml-auto min-w-0 max-w-[60%] shrink truncate text-xs text-ink-muted">
+                    {hint()}
+                  </span>
+                )}
+              </Show>
+            )}
           </Show>
         </div>
         <Show when={!props.multiselect && props.selected}>
@@ -173,7 +258,6 @@ export function PropertyEntityRow(props: {
     </>
   );
 }
-
 /** The row after the listed people for a typed address. */
 export type AddressRow = {
   email: string;
@@ -187,6 +271,7 @@ export type AddressRow = {
 export function PropertyAddressRow(props: {
   row: AddressRow;
   multiselect: boolean;
+  visibleCheckboxes?: boolean;
   highlighted: boolean;
   onMouseEnter: () => void;
 }) {
@@ -201,7 +286,11 @@ export function PropertyAddressRow(props: {
     >
       <Show when={props.multiselect && props.row.checkbox}>
         <div class="shrink-0">
-          <OptionCheckBox checked={false} multiselect />
+          <OptionCheckBox
+            checked={false}
+            multiselect
+            visible={props.visibleCheckboxes}
+          />
         </div>
       </Show>
       <div class="flex items-center gap-2 flex-1 min-w-0">
@@ -217,5 +306,119 @@ export function PropertyAddressRow(props: {
         <span class="truncate min-w-0">{props.row.label}</span>
       </div>
     </div>
+  );
+}
+
+/** The Agents section's row that sets up a new agent. */
+export function CreateAgentRow(props: {
+  label: string;
+  highlighted: boolean;
+  keyboardMode: boolean;
+  onChoose: () => void;
+  onMouseEnter: () => void;
+}) {
+  let row!: HTMLDivElement;
+  createEffect(() => {
+    if (props.highlighted && props.keyboardMode)
+      row.scrollIntoView({ block: 'nearest' });
+  });
+  return (
+    <div
+      ref={row}
+      data-create-agent
+      role="button"
+      class="group rounded-lg w-full flex items-center gap-2 p-1.5 px-2 text-left text-ink font-normal cursor-default min-w-0 touch:min-h-12"
+      classList={{ 'bg-hover': props.highlighted }}
+      onClick={() => props.onChoose()}
+      onMouseEnter={() => props.onMouseEnter()}
+    >
+      <PlusIcon class="size-4 shrink-0 text-ink-muted" />
+      <span class="truncate min-w-0">{props.label}</span>
+    </div>
+  );
+}
+
+/**
+ * An Assignees list's Agents section: its heading and note, the agents, and
+ * Create an agent. Nothing when it has neither agents nor that row.
+ */
+export function AgentSectionRows(props: {
+  rows: readonly CombinedEntity[];
+  /** The list index of the first agent. */
+  start: number;
+  /** A line above it, after the people. */
+  separated: boolean;
+  /** In a sheet, the agents may take more room. */
+  fills: boolean;
+  hint: (id: string) => string | undefined;
+  selected: (id: string) => boolean;
+  /** The list index of the highlighted row. */
+  highlighted: number;
+  keyboardMode: boolean;
+  multiselect: boolean;
+  visibleCheckboxes?: boolean;
+  inSheet: boolean;
+  create?: { label: string };
+  createIndex: number;
+  onToggle: (entity: CombinedEntity) => void;
+  onHover: (index: number) => void;
+  onCreate: () => void;
+}) {
+  return (
+    <Show when={props.rows.length > 0 || props.create}>
+      <div
+        data-agent-section
+        class={cn(
+          'flex shrink-0 flex-col',
+          props.separated && 'mt-1 border-t border-edge-muted'
+        )}
+      >
+        <div class="shrink-0 px-2 pt-2 pb-1 text-xs font-medium text-ink-muted">
+          {t('agentAssignee.agents')}
+        </div>
+        <p class="shrink-0 px-2 pb-1.5 text-xs text-ink-muted">
+          {t('agentAssignee.agentsNote')}
+        </p>
+        <div
+          class={cn(
+            'overflow-y-auto overflow-x-hidden touch:overscroll-none scrollbar-hidden',
+            props.fills ? 'max-h-60' : 'max-h-42'
+          )}
+        >
+          <For each={props.rows}>
+            {(entity, offset) => {
+              const index = () => props.start + offset();
+              return (
+                <PropertyEntityRow
+                  entity={entity}
+                  index={index()}
+                  selected={props.selected(entity.id)}
+                  highlighted={index() === props.highlighted}
+                  keyboardMode={props.keyboardMode}
+                  divider={false}
+                  agentRow={{ hint: props.hint(entity.id) }}
+                  multiselect={props.multiselect}
+                  visibleCheckboxes={props.visibleCheckboxes}
+                  inSheet={props.inSheet}
+                  onToggle={() => props.onToggle(entity)}
+                  onMouseEnter={() => props.onHover(index())}
+                />
+              );
+            }}
+          </For>
+          <Show when={props.create}>
+            {(create) => (
+              <CreateAgentRow
+                label={create().label}
+                highlighted={props.createIndex === props.highlighted}
+                keyboardMode={props.keyboardMode}
+                onChoose={props.onCreate}
+                onMouseEnter={() => props.onHover(props.createIndex)}
+              />
+            )}
+          </Show>
+        </div>
+      </div>
+    </Show>
   );
 }

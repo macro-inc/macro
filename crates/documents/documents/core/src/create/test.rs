@@ -44,6 +44,8 @@ struct FakeCreationService {
     lifecycle: Arc<Mutex<Vec<&'static str>>>,
     fail_content_update: Arc<AtomicBool>,
     fail_task_properties: Arc<AtomicBool>,
+    refuse_task_values: Arc<AtomicBool>,
+    checked_task_values: Mutex<usize>,
     content_ready: Mutex<bool>,
     snapshot_exists: Mutex<bool>,
 }
@@ -136,6 +138,20 @@ impl DocumentCreationService for FakeCreationService {
 
     async fn task_content_exists(&self, _: &str) -> Result<bool, DocumentError> {
         Ok(*self.snapshot_exists.lock().unwrap())
+    }
+
+    async fn check_task_property_values(
+        &self,
+        _: &CreationPrincipal,
+        _: Option<&[crate::models::PropertyInput]>,
+    ) -> Result<(), DocumentError> {
+        *self.checked_task_values.lock().unwrap() += 1;
+        if self.refuse_task_values.load(Ordering::SeqCst) {
+            return Err(DocumentError::BadRequest(
+                "A task can have only one agent".to_string(),
+            ));
+        }
+        Ok(())
     }
 
     async fn apply_task_properties_strict(
@@ -362,6 +378,49 @@ async fn task_assignments_are_applied_only_after_content_is_readable() {
         *lifecycle.lock().unwrap(),
         ["create", "initialize", "content_ready", "properties"]
     );
+}
+
+/// Values the creator couldn't set on the task (more than one agent, an
+/// agent they can't use) refuse the creation with the reason before any task
+/// exists, on both creation paths.
+#[tokio::test]
+async fn refused_task_values_create_no_task() {
+    let tracker = RecordingMentionTracker::default();
+    let lifecycle = Arc::new(Mutex::new(Vec::new()));
+    let creator = DocumentCreator::new(
+        FakeCreationService {
+            lifecycle: lifecycle.clone(),
+            refuse_task_values: Arc::new(AtomicBool::new(true)),
+            ..Default::default()
+        },
+        RecordingMarkdownInitializer {
+            lifecycle: lifecycle.clone(),
+            received_pins: Arc::new(Mutex::new(Vec::new())),
+            fail: false,
+        },
+        FakeBytesUploader,
+        &tracker,
+    );
+    let principal = CreationPrincipal::User(owner());
+    let result = creator
+        .create_markdown_text(&principal, task_document("Two agents"))
+        .await;
+    assert!(
+        matches!(result, Err(DocumentError::BadRequest(reason)) if reason == "A task can have only one agent")
+    );
+    let mut replay_safe = task_document("Two agents");
+    replay_safe.metadata = NewDocumentMetadata::builder("task")
+        .id(uuid::Uuid::now_v7())
+        .build();
+    let result = creator
+        .create_task_replay_safe(&principal, replay_safe)
+        .await;
+    assert!(matches!(result, Err(DocumentError::BadRequest(_))));
+    assert_eq!(
+        *creator.document_service.checked_task_values.lock().unwrap(),
+        2
+    );
+    assert!(lifecycle.lock().unwrap().is_empty(), "no task was created");
 }
 
 #[tokio::test]

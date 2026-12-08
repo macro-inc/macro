@@ -31,6 +31,7 @@ import type {
   ShapeOutline,
   SlideOutline,
   TextDirection,
+  TextDirectionName,
   TextPos,
   TransitionPatch,
 } from '@core/pptx-engine/types';
@@ -395,7 +396,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
   };
 
   /** The text direction Text Direction shows: the edited or first target's. */
-  const textDirection = (): TextDirection => {
+  const textDirection = (): TextDirectionName => {
     const edit = editor.editing();
     const t = options.tableTarget();
     if (t && (!edit || edit.cell))
@@ -620,7 +621,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     const result = await apply([
       { op: 'addShape', slide: s.id, shape, ...box },
     ]);
-    return result?.created[0]?.shape;
+    return result?.created[0]?.shape ?? undefined;
   };
 
   const insertTextBox = (box = centered(300, 40)) => {

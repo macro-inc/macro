@@ -38,11 +38,31 @@ mod statistics;
 const UNGROUPED_GROUP_PREFIX: &str = "macro-event-broker-independent";
 const MESSAGE_TIMEOUT_MS: &str = "5000";
 const SEND_TIMEOUT: Duration = Duration::from_secs(5);
+const STATISTICS_INTERVAL_MS: &str = "10000";
 /// How long librdkafka waits to check again a partition it found over a
 /// [`Prefetch::Bounded`] queue. Its 1 s default holds every partition back that
 /// long, and caps how fast a partition of quick records drains to one fetch a
 /// second.
 const BOUNDED_FETCH_QUEUE_BACKOFF_MS: &str = "10";
+
+/// Bytes a broker gathers before answering a consumer's fetch, unless
+/// [`FETCH_WAIT_MAX_MS`] passes first.
+///
+/// librdkafka's default of one byte answers a fetch as soon as any assigned
+/// partition has a record, so a consumer of many partitions under a steady
+/// trickle of records sends and receives a fetch per record or two: TLS and
+/// socket work on both ends for nothing. 64 KiB lets a busy consumer take
+/// many records per fetch.
+const FETCH_MIN_BYTES: &str = "65536";
+
+/// Most time a broker holds a fetch waiting for [`FETCH_MIN_BYTES`].
+///
+/// This bounds the latency a quiet partition adds to delivery (live event
+/// streams push to browsers, so it stays well under a second) and caps each
+/// consumer at about ten fetch responses a second per broker under a
+/// trickle. Progress checks (`progress`) judge a consumer by polls and
+/// partition positions over tens of seconds, far longer than this wait.
+const FETCH_WAIT_MAX_MS: &str = "100";
 
 #[derive(Default)]
 struct TraceHeaderInjector(HashMap<String, String>);
@@ -285,7 +305,10 @@ fn base_config(brokers: &str) -> ClientConfig {
 
 fn consumer_config(brokers: &str) -> ClientConfig {
     let mut config = base_config(brokers);
-    config.set("enable.auto.commit", "false");
+    config
+        .set("enable.auto.commit", "false")
+        .set("fetch.min.bytes", FETCH_MIN_BYTES)
+        .set("fetch.wait.max.ms", FETCH_WAIT_MAX_MS);
     // librdkafka reports an out-of-range offset reset only as a warning, and
     // rust-rdkafka starts from the `log` crate's level, which can be lower.
     if (config.log_level as i32) < (RDKafkaLogLevel::Warning as i32) {
@@ -597,6 +620,17 @@ impl<T: GroupName> KafkaEventConsumer<T> {
         create_consumer_from_env(grouped_config::<T>(brokers), None)
     }
 
+    /// Creates a named-group consumer with statistics sampled every ten seconds.
+    /// The observer runs while polling and must not block or perform I/O.
+    pub fn from_env_with_statistics(
+        brokers: &str,
+        observer: ConsumerStatistics,
+    ) -> Result<Self, KafkaConsumerError> {
+        let mut config = grouped_config::<T>(brokers);
+        config.set("statistics.interval.ms", STATISTICS_INTERVAL_MS);
+        create_consumer_from_env(config, Some(observer))
+    }
+
     /// Subscribes the consumer to exactly the provided topics.
     pub fn subscribe(&self, topics: &[&str]) -> KafkaResult<()> {
         either::for_both!(&self.consumer.0, consumer => consumer.subscribe(topics))
@@ -642,7 +676,7 @@ impl KafkaEventConsumer<Ungrouped> {
         observer: ConsumerStatistics,
     ) -> Result<Self, KafkaConsumerError> {
         let mut config = ungrouped_config(brokers);
-        config.set("statistics.interval.ms", "10000");
+        config.set("statistics.interval.ms", STATISTICS_INTERVAL_MS);
         create_consumer_from_env(config, Some(observer))
     }
 

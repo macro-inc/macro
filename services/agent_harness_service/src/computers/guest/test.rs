@@ -262,6 +262,8 @@ struct Served {
     published: Arc<Mutex<Vec<(Uuid, CommandEvent)>>>,
     /// The computers whose harness was asked for, in order.
     harness_asked: Arc<Mutex<Vec<ComputerId>>>,
+    /// The proxy pool a guest serving `browser.*` is pushed its lease from.
+    browser: Arc<browser::test::FakeNetwork>,
 }
 
 /// `COMPUTER`'s harness.
@@ -282,6 +284,8 @@ async fn serve(verdict: ClaimVerdict) -> Served {
     let presence = Arc::new(RecordedPresence::default());
     let harness_asked = Arc::new(Mutex::new(Vec::new()));
     let asked = Arc::clone(&harness_asked);
+    let browser = Arc::new(browser::test::FakeNetwork::default());
+    *browser.lease.lock().unwrap() = browser::setting(browser::test::residential(None));
     let routes = GuestRoutes {
         commands: Arc::new(GuestCommandService::new(commands, bus)),
         guests: Arc::new(GuestService::new(FakeGuests {
@@ -312,6 +316,8 @@ async fn serve(verdict: ClaimVerdict) -> Served {
             asked.lock().unwrap().push(computer_id);
             Box::pin(async move { Ok((computer_id == COMPUTER).then_some(HARNESS)) })
         })),
+        browser_network: Some(Arc::clone(&browser) as Arc<dyn GuestBrowserNetwork>),
+        browser_rhythm: browser::BrowserRhythm::default(),
     };
     let app = router(routes.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -326,6 +332,7 @@ async fn serve(verdict: ClaimVerdict) -> Served {
         commands: rows,
         published,
         harness_asked,
+        browser,
     }
 }
 
@@ -363,7 +370,7 @@ fn hello_frame(protocol: u16, generation: u64) -> tungstenite::Message {
             // A newer daemon's capability rides along, unknown here.
             capabilities: Capabilities {
                 known: vec![Capability::AgentDeliver],
-                unknown: vec!["browserLease".to_owned()],
+                unknown: vec!["screenZoom".to_owned()],
             },
             image: None,
             generation,
@@ -442,7 +449,7 @@ async fn a_guest_that_says_hello_is_pinged_and_replaced_by_its_next_socket() {
     assert_eq!(connected["build.commit"], "abc123");
     assert_eq!(connected["capability_count"], "1");
     assert_eq!(connected["unknown_capability_count"], "1");
-    assert_eq!(connected["unknown_capabilities"], "browserLease");
+    assert_eq!(connected["unknown_capabilities"], "screenZoom");
 
     let recorded = served.routes.sockets.live();
     assert_eq!(recorded.len(), 1);
@@ -700,6 +707,80 @@ async fn a_guest_serving_screen_identify_is_told_its_harness_on_connect() {
     );
     // Only the guest that serves it was looked up for.
     assert_eq!(*served.harness_asked.lock().unwrap(), [COMPUTER]);
+}
+
+/// A guest serving `browser.*` is pushed its lease as it connects; what it
+/// answers is the pool's observation, and its fallback events reach the pool.
+#[tokio::test]
+async fn a_guest_serving_browser_leases_is_pushed_its_lease_and_heard_when_it_falls_back() {
+    use teammate_guest_protocol::browser::{
+        BrowserCommand, BrowserFallback, BrowserOutcome, FallbackReason,
+    };
+
+    let served = serve(ClaimVerdict::Granted).await;
+    let mut client = dial(&served).await;
+    client
+        .send(guest_frame(&GuestFrame::Hello {
+            hello: Hello {
+                protocol: PROTOCOL_VERSION,
+                build: Build {
+                    version: "0.1.0".to_owned(),
+                    commit: "abc123".to_owned(),
+                },
+                capabilities: vec![Capability::BrowserLease, Capability::BrowserNone].into(),
+                image: None,
+                generation: 1,
+                runtime: Some("4".repeat(40)),
+                home: HomeStatus::Active,
+            },
+        }))
+        .await
+        .unwrap();
+    let HarnessFrame::Command { envelope } = harness_frame(&mut client).await else {
+        panic!("expected a command");
+    };
+    let GuestCommand::Browser(BrowserCommand::Lease { setting }) = &envelope.command else {
+        panic!("expected a lease, got {:?}", envelope.command);
+    };
+    assert_eq!(
+        (setting.proxy_id, setting.generation),
+        (browser::test::PROXY, 3)
+    );
+    // Its sign-in is never recorded with the command.
+    assert!(served.commands.lock().unwrap().contains_key(&envelope.id));
+    client
+        .send(guest_frame(&GuestFrame::Outcome {
+            id: envelope.id,
+            outcome: GuestOutcome::Browser(BrowserOutcome::Residential {}),
+        }))
+        .await
+        .unwrap();
+    assert_eq!(
+        harness_frame(&mut client).await,
+        HarnessFrame::Ack { id: envelope.id }
+    );
+
+    let fallback = BrowserFallback {
+        reason: FallbackReason::ForwarderExited,
+        id: Uuid::from_u128(0xf1),
+        proxy_id: browser::test::PROXY,
+        generation: 3,
+    };
+    let heard = served.browser.heard.notified();
+    client
+        .send(guest_frame(&GuestFrame::Event {
+            event: GuestEvent::BrowserFallback { fallback },
+        }))
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(10), heard)
+        .await
+        .unwrap();
+    assert_eq!(*served.browser.fell_back.lock().unwrap(), [fallback]);
+    assert_eq!(
+        served.browser.answered.lock().unwrap()[0],
+        ((browser::test::PROXY, 3), BrowserOutcome::Residential {})
+    );
 }
 
 #[tokio::test]

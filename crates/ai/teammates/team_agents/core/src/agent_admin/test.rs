@@ -15,10 +15,7 @@ use macro_user_id::cowlike::CowLike;
 use uuid::Uuid;
 
 use super::*;
-use crate::browser_network::key::BrowserNetworkKey;
-use crate::browser_network::{
-    AgentBrowserNetwork, LeaseRenewed, ProxyCountry, ProxyFailed, ProxyUpstream, RenewLease,
-};
+use crate::browser_network::{AgentBrowserNetwork, ProxyCountry, ProxyFailed, ProxyUpstream};
 use crate::browser_proxies::{
     BrowserNetworkEvents, ComputerCaller, EventCursor, ImportReport, ImportedProxy, PoolCounts,
     RoundReport,
@@ -131,13 +128,6 @@ impl TeamAgentRepository for Agents {
         _: ProxyCountry,
     ) -> Result<(), Self::Err> {
         unreachable!("the control plane never sets a country")
-    }
-    async fn set_browser_network_key(
-        &self,
-        _: &MacroUserIdStr<'_>,
-        _: Option<crate::browser_network::key::BrowserNetworkKeyHash>,
-    ) -> Result<(), Self::Err> {
-        unreachable!("the control plane never sets a key")
     }
 }
 
@@ -305,17 +295,21 @@ impl AgentMailboxReader for Mail {
 struct Pool;
 
 impl BrowserProxyService for Pool {
-    async fn computer(&self, _: &BrowserNetworkKey) -> Result<ComputerCaller, TeamAgentError> {
+    async fn caller_of(
+        &self,
+        _: crate::models::ComputerId,
+    ) -> Result<ComputerCaller, TeamAgentError> {
         unreachable!("not a pool route")
     }
     async fn own_network(&self, _: ComputerCaller) -> Result<AgentBrowserNetwork, TeamAgentError> {
         unreachable!("not a pool route")
     }
-    async fn renew(
+    async fn observed(
         &self,
         _: ComputerCaller,
-        _: RenewLease,
-    ) -> Result<LeaseRenewed, TeamAgentError> {
+        _: (uuid::Uuid, i64),
+        _: crate::browser_proxies::lease::Observation,
+    ) -> Result<(), TeamAgentError> {
         unreachable!("not a pool route")
     }
     async fn report_failed(&self, _: ComputerCaller, _: ProxyFailed) -> Result<(), TeamAgentError> {

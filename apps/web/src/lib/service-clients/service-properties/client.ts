@@ -13,7 +13,9 @@ import type { BulkUpdateEntityPropertyOptionsResponse } from './generated/schema
 import type { EntityPropertiesResponse } from './generated/schemas/entityPropertiesResponse';
 import type { GetBulkEntityProperties200 } from './generated/schemas/getBulkEntityProperties200';
 import type { GetEntityPropertiesParams } from './generated/schemas/getEntityPropertiesParams';
+import type { PatchTaskSettingsRequest } from './generated/schemas/patchTaskSettingsRequest';
 import type { PropertyTargetEntityType } from './generated/schemas/propertyTargetEntityType';
+import type { TaskSettings } from './generated/schemas/taskSettings';
 
 type PropertiesEntityType = PropertyTargetEntityType;
 
@@ -60,6 +62,15 @@ function propertiesFetch<T extends ObjectLike = never>(
 }
 
 export const propertiesServiceClient = {
+  getTaskSettings: () =>
+    propertiesFetch<TaskSettings>('/properties/task_settings'),
+
+  patchTaskSettings: (body: PatchTaskSettingsRequest) =>
+    propertiesFetch<TaskSettings>('/properties/task_settings', {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+
   getEntityProperties: async (args: GetEntityPropertiesArgs) => {
     const queryParams = new URLSearchParams();
 

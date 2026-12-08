@@ -2,6 +2,11 @@ import {
   formatClockRange,
   formatClockTime,
 } from '@app/components/date-time-range/clock-format';
+import {
+  dayTimeOptions,
+  endTimeOptions,
+  type TimeOption,
+} from '@app/components/date-time-range/time-options';
 import type { GanttDate } from '@app/components/gantt/gantt-date';
 import { toGanttInstant } from '@app/components/gantt/gantt-time';
 import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
@@ -12,6 +17,7 @@ import {
   differenceInCalendarDays,
   differenceInMinutes,
   endOfDay,
+  format,
   isSameDay,
   startOfDay,
   startOfHour,
@@ -151,6 +157,29 @@ const LAST_CLOCK_MINUTES = 23 * 60 + 45;
 /** Whether `field` of `dates` holds a time of day. */
 export function hasTimeAt(dates: StartDue, field: DateField): boolean {
   return !!dates.timed && dates[field] != null && dates.wholeDay !== field;
+}
+
+/**
+ * The clock times `field`'s picker lists. Due times on a timed start's day
+ * count on from the start with the length each gives, as an event's end
+ * times do.
+ */
+export function pickerTimeOptions(
+  dates: StartDue,
+  field: DateField,
+  hour12: boolean
+): TimeOption[] {
+  const { start, due, wholeDay } = dates;
+  if (field === 'due' && start && (!due || isSameDay(start, due))) {
+    // The task date picker isn't translated yet, so its lengths stay English
+    // beside its English labels.
+    const ends = endTimeOptions(format(start, 'HH:mm'), hour12, true);
+    // Beside a date without a time there is no length to label times with.
+    return wholeDay
+      ? ends.map((option) => ({ ...option, detail: undefined }))
+      : ends;
+  }
+  return dayTimeOptions(hour12);
 }
 
 function timedEndsOf(dates: StartDue): DateField[] {

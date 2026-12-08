@@ -10,6 +10,7 @@ mod gmail_sender_provider;
 #[cfg(feature = "gmail_token")]
 mod gmail_token_provider;
 pub mod invitation_pg;
+mod lexical_markdown_renderer;
 pub mod read_receipts_pg;
 #[cfg(feature = "s3")]
 mod s3_draft_attachment_storage;
@@ -19,6 +20,7 @@ mod shared_thread_replies;
 pub mod sqs_enqueuer;
 
 pub use email_pg_repo::EmailPgRepo;
+pub use lexical_markdown_renderer::LexicalMarkdownRenderer;
 #[cfg(feature = "mailbox")]
 pub mod imap_catchup_pg;
 #[cfg(feature = "mailbox")]

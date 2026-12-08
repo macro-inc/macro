@@ -236,6 +236,9 @@ pub struct InboxDetails {
     /// Whether folder discovery found that the provider serves no mailbox
     /// for the account (Outlook only), so sync is waiting for one.
     pub mailbox_unavailable: bool,
+    /// Whether the inbox was disconnected and its background deletion has not
+    /// finished yet.
+    pub removing: bool,
 }
 
 struct DbInboxDetailsRow {
@@ -251,6 +254,7 @@ struct DbInboxDetailsRow {
     is_primary: bool,
     needs_reauth: bool,
     mailbox_unavailable: bool,
+    removing: bool,
     last_sync_error_at: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
@@ -288,6 +292,7 @@ pub async fn fetch_inbox_details_for_macro_id(
             l.is_primary as "is_primary!",
             l.needs_reauth as "needs_reauth!",
             l.mailbox_unavailable_at IS NOT NULL as "mailbox_unavailable!",
+            (l.disconnect_requested_at IS NOT NULL OR l.deleting_at IS NOT NULL) as "removing!",
             ils.mailbox_issue as "mailbox_issue?",
             ils.sender_name as "sender_name?",
             COALESCE(ils.unreadable_messages, 0) as "unreadable_messages!",
@@ -369,7 +374,9 @@ pub async fn fetch_inbox_details_for_macro_id(
                 el.updated_at,
                 el.sync_generation,
                 el.grant_generation,
-                el.mailbox_unavailable_at
+                el.mailbox_unavailable_at,
+                el.disconnect_requested_at,
+                el.deleting_at
             FROM
                 email_links el
             WHERE
@@ -389,7 +396,9 @@ pub async fn fetch_inbox_details_for_macro_id(
                 el.updated_at,
                 el.sync_generation,
                 el.grant_generation,
-                el.mailbox_unavailable_at
+                el.mailbox_unavailable_at,
+                el.disconnect_requested_at,
+                el.deleting_at
             FROM
                 email_links el
                 JOIN macro_user_links mul ON el.id = mul.link_id
@@ -457,6 +466,7 @@ pub async fn fetch_inbox_details_for_macro_id(
                 calendar_disabled: row.calendar_disabled,
                 has_calendar_data: row.has_calendar_data,
                 mailbox_unavailable: row.mailbox_unavailable,
+                removing: row.removing,
             })
         })
         .collect()

@@ -14,6 +14,21 @@ type EditorPopoverProps = {
   portalScope?: 'local';
   /** Where the popover mounts in place of the page body. */
   mount?: HTMLElement;
+  /** Receives the positioned menu element for sibling surfaces anchored to it. */
+  contentRef?: (element: HTMLElement) => void;
+  /** A portaled child surface that also belongs to this editor. */
+  additionalContentRef?: () => HTMLElement | undefined;
+  /**
+   * Called before closing on Escape. Return `true` when a nested popup handled
+   * Escape so this popover stays open.
+   */
+  onEscape?: () => boolean;
+  /**
+   * Optional `tabIndex` override for the menu wrapper element (e.g. `-1` when
+   * inner controls own the Tab cycle). Omitted by default to keep Kobalte's
+   * standard menu wrapper tabIndex.
+   */
+  contentTabIndex?: number;
   /**
    * Called on ESC or outside-interaction. Default: <Property.Root>'s closeEditor.
    * Override to save-on-close, or to host the popover outside a Property.Root.
@@ -47,6 +62,7 @@ export function EditorPopover(props: EditorPopoverProps) {
   const handleEscapeKeyDown = (event: KeyboardEvent) => {
     event.preventDefault();
     event.stopPropagation();
+    if (props.onEscape?.()) return;
     close();
   };
 
@@ -61,6 +77,7 @@ export function EditorPopover(props: EditorPopoverProps) {
     event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation();
+    if (props.onEscape?.()) return;
     close();
   };
 
@@ -74,7 +91,17 @@ export function EditorPopover(props: EditorPopoverProps) {
     });
   });
 
-  const handleInteractOutside = () => {
+  const handleInteractOutside = (
+    event: CustomEvent<{ originalEvent: Event }>
+  ) => {
+    const target = event.detail.originalEvent.target;
+    if (
+      target instanceof Node &&
+      props.additionalContentRef?.()?.contains(target)
+    ) {
+      event.preventDefault();
+      return;
+    }
     if (props.withClickBlock === false) {
       close();
       return;
@@ -120,12 +147,18 @@ export function EditorPopover(props: EditorPopoverProps) {
       event.preventDefault();
   };
 
+  const contentTabIndexProps = () =>
+    props.contentTabIndex !== undefined
+      ? { tabIndex: props.contentTabIndex }
+      : {};
+
   return (
     // Virtual anchors normally use the body portal. Modal hosts opt into
     // their own portal scope to keep focus and outside interactions local.
     <Dropdown.Content
       portalScope={props.portalScope}
       mount={props.mount}
+      {...contentTabIndexProps()}
       class={cn(
         'max-h-96 overflow-hidden flex flex-col w-full max-w-70 p-0 text-sm',
         isInsideHoverCard && 'z-nested-action-menu!',
@@ -133,7 +166,10 @@ export function EditorPopover(props: EditorPopoverProps) {
       )}
       onInteractOutside={handleInteractOutside}
       onEscapeKeyDown={handleEscapeKeyDown}
-      ref={keepFocusOnMount}
+      ref={(element: HTMLElement) => {
+        keepFocusOnMount(element);
+        props.contentRef?.(element);
+      }}
       onOpenAutoFocus={keepFocusOnOpen}
       onPointerDown={keepFocusOnTap}
       onMouseDown={keepFocusOnTap}

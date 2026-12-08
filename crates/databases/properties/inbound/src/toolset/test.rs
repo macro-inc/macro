@@ -41,6 +41,7 @@ fn test_set_entity_property_schema_documents_delta_options() {
         schema_json.contains("remove_option_ids"),
         "schema should expose remove_option_ids"
     );
+    assert!(schema_json.contains("add_entity_ids") && schema_json.contains("remove_entity_ids"));
     assert!(
         validated.description.contains("atomically"),
         "description should steer to atomic add/remove over full replace"

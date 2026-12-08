@@ -1,4 +1,6 @@
 import { confirmJoiningTeam } from '@app/features/team-invitations/confirm-join-team';
+import { t } from '@app/lib/i18n';
+import { usePending } from '@app/observability/flow';
 import { useUserId } from '@core/context/user';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -14,6 +16,7 @@ import {
 import { useInviteToTeamMutation } from '@queries/team/invites';
 import {
   useCreateTeamWithInvitesMutation,
+  useCurrentTeamQuery,
   useTeamQuery,
   useUserTeamsQuery,
 } from '@queries/team/teams';
@@ -718,14 +721,25 @@ export function useTeamViewer(team: Accessor<TeamSummary>) {
   };
 }
 
-function TeamContent(props: { children: (team: TeamSummary) => JSX.Element }) {
+function TeamContent(props: {
+  teamId?: string;
+  children: (team: TeamSummary) => JSX.Element;
+}) {
   const userTeamsQuery = useUserTeamsQuery();
   const userInvitesQuery = useUserInvitesQuery();
 
+  const linkedTeamQuery = useCurrentTeamQuery(() => props.teamId !== undefined);
+  usePending(
+    'settings.linked_team',
+    () => props.teamId !== undefined && linkedTeamQuery.isPending
+  );
+
   const team = createMemo(() => {
-    const teams = userTeamsQuery.data;
-    if (!teams || teams.length === 0) return null;
-    return teams[0];
+    if (props.teamId === undefined) return userTeamsQuery.data?.[0];
+    // The team endpoint reads the signed-in user's current team. Recheck the
+    // returned ID before opening the roster in case membership has changed.
+    const linkedTeam = linkedTeamQuery.data?.team;
+    return linkedTeam?.id === props.teamId ? linkedTeam : undefined;
   });
 
   const hasInvites = () => (userInvitesQuery.data?.invites?.length ?? 0) > 0;
@@ -734,6 +748,13 @@ function TeamContent(props: { children: (team: TeamSummary) => JSX.Element }) {
     <Switch>
       <Match when={team()} keyed>
         {(t) => props.children(t)}
+      </Match>
+      <Match when={props.teamId !== undefined}>
+        <SettingsPage title={t('settingsNav.teamMembers')}>
+          <p class="text-sm text-ink-muted">
+            {t('settingsNav.teamUnavailable')}
+          </p>
+        </SettingsPage>
       </Match>
       <Match when={hasInvites()}>
         <TeamInvites />
@@ -751,13 +772,14 @@ function TeamContent(props: { children: (team: TeamSummary) => JSX.Element }) {
  * they don't have one.
  */
 export function TeamPage(props: {
+  teamId?: string;
   children: (team: TeamSummary) => JSX.Element;
 }) {
   return (
     // Each state renders its own SettingsPage (scrolling, centered column) so
     // Team matches the Account/Appearance layout.
     <Suspense fallback={<SettingsPageSkeleton label="Loading team" />}>
-      <TeamContent>{props.children}</TeamContent>
+      <TeamContent teamId={props.teamId}>{props.children}</TeamContent>
     </Suspense>
   );
 }

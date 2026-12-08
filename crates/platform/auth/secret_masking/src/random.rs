@@ -114,7 +114,9 @@ fn labelled(table: &Compiled, text: &str, at: usize) -> bool {
 /// after a secret's label, on the line or as `label`. A run with `/` in it is
 /// a path more often than base64: each piece between the slashes is judged on
 /// its own, and the whole run is masked only when it reads as base64 (a `+`
-/// or `=` padding, not starting at a `/`).
+/// or `=` padding, not starting at a `/`). Once a piece is masked, the pieces
+/// before it are a run of their own, as when the text is masked again, and
+/// are judged as one.
 fn mask_run(
     table: &Compiled,
     run: &str,
@@ -133,31 +135,47 @@ fn mask_run(
             None => false,
         }
     };
+    let base64 = |run: &str| {
+        !run.starts_with('/')
+            && !table.public_ids.is_match(run)
+            && (run.contains('+') || run.ends_with('='))
+            && kind_of(table, &run.replace('/', "")) == Some(Kind::Random)
+    };
 
     if !run.contains('/') {
         return secret(run).then(|| (masked_as("", run), 1));
     }
 
-    let count = run.split('/').filter(|piece| secret(piece)).count();
-    if count > 0 {
-        let pieces: Vec<String> = run
-            .split('/')
-            .map(|piece| {
-                if secret(piece) {
-                    masked_as("", piece)
-                } else {
-                    piece.to_owned()
-                }
-            })
-            .collect();
-        return Some((pieces.join("/"), count));
-    }
+    let pieces: Vec<&str> = run.split('/').collect();
+    let secrets: Vec<bool> = pieces.iter().map(|piece| secret(piece)).collect();
+    let Some(first_secret) = secrets.iter().position(|is_secret| *is_secret) else {
+        return base64(run).then(|| (masked_as("", run), 1));
+    };
+    let masked: Vec<String> = pieces
+        .iter()
+        .zip(&secrets)
+        .map(|(piece, is_secret)| {
+            if *is_secret {
+                masked_as("", piece)
+            } else {
+                (*piece).to_owned()
+            }
+        })
+        .collect();
+    let count = secrets.iter().filter(|is_secret| **is_secret).count();
 
-    let base64 = !run.starts_with('/')
-        && !table.public_ids.is_match(run)
-        && (run.contains('+') || run.ends_with('='))
-        && kind_of(table, &run.replace('/', "")) == Some(Kind::Random);
-    base64.then(|| (masked_as("", run), 1))
+    // The pieces before the first secret one, with the `/` after them, end
+    // at its mask: a run of their own when the text is masked again.
+    let head_length: usize = pieces[..first_secret]
+        .iter()
+        .map(|piece| piece.len() + 1)
+        .sum();
+    let head = &run[..head_length];
+    if head.len() >= table.random.shortest && base64(head) {
+        let tail = masked[first_secret..].join("/");
+        return Some((format!("{}{tail}", masked_as("", head)), count + 1));
+    }
+    Some((masked.join("/"), count))
 }
 
 /// The first run of token characters at least `shortest` long that starts

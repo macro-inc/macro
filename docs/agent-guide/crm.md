@@ -77,7 +77,9 @@ On desktop, each workspace activity view keeps its title, **New**, and expandabl
 **Search** in one header row, including when empty or loading. Command-F expands
 and focuses Search; Escape leaves it with the query kept, and Close clears and
 closes it. Phone activity views keep the
-search field and creation action below the CRM navigation tabs. Record-detail
+search field and filter controls below the CRM navigation tabs and put
+**+ Task**, **+ Email**, **+ Note**, or **+ Call** in the floating action
+above the dock (without duplicating it in the header). Record-detail
 tabs retain their own section toolbar.
 
 Activity rows show stored Companies and Contacts reference pills in the shared
@@ -98,8 +100,7 @@ uses bounded contact pages in the desktop submenu and mobile drawer; Me and
 persisted/unknown selections are independent of the suggestion pages. Further
 pages list below the earlier ones as the end scrolls into view, and Only affects creators without clearing other
 facets or the fixed CRM association.
-Desktop/phone regression: `src/lib/core/internal/browser-test/list-filters.browser.e2e.ts`
-with stand-in data. Sales Email, Sales Notes and Sales Calls support
+Sales Email, Sales Notes and Sales Calls support
 last-updated/created/viewed sorting, newest/oldest direction, and date/none grouping.
 Sales Email defaults to last-update date groups; Sales Notes and Sales Calls start ungrouped. Date
 headings use the selected sort field and viewer-local time. Filter controls share one
@@ -128,7 +129,7 @@ fields must be absent from the teammate's property lists, including their names,
 values, and edit controls. Verify denied mutations at the service boundary as well.
 
 Companies lists every visible company, ungrouped, with a Last Interaction
-column. Deals are pipeline entries. Legacy Stage, Owner and Revenue disappear
+column. Company icons use the logo resolved for the primary (earliest-created) domain across lists, record headers, mentions and pickers, on desktop and phone. The shared icon reserves its existing size and shows the building while loading, when no logo exists or when loading fails. Images use the same unfurl proxy as link favicons. Only authorized company projections carry the logo URL; upload is not supported. Deals are pipeline entries. Legacy Stage, Owner and Revenue disappear
 from a company's Properties only after their copy is recorded. Uncopied values
 remain readable and frozen. An archived company's values stay on that company,
 under its existing archive access rules, until restore copies them into the
@@ -173,8 +174,10 @@ header like Companies; on touch the filter button opens a drawer with only its
 **Sort** section (Last contacted, A to Z, Z to A). `Search people` matches name or
 email on the server after a short typing pause, so results include contacts not
 yet scrolled into view. The desktop header has the title, shared **New** menu,
-and expandable Search; choose **Contact** from New. On touch, **New contact**
-is unchanged. The **Visible / Archived** filter selects one view on People,
+and expandable Search; choose **Contact** from New. On touch, the floating
+action above the dock reads **+ Contact** (opening the same New contact dialog
+and navigating to the created contact) and People omits a duplicate inline
+**New contact** button below the tabs. The **Visible / Archived** filter selects one view on People,
 Companies and company Team. Archived is available to admins/owners; People recovery
 is scoped to their current team. Search and sorting stay in place when switching.
 Archived rows carry a chip. Open a record and choose **Restore** beside its identity
@@ -259,11 +262,7 @@ stay in Notifications as notifications about the company that stays and open
 it at their message. The same
 merge is available through `POST /crm/merges/preview` then `POST /crm/merges`,
 the SDK's `crm.merges`, and the agent's PreviewMerge and MergeRecords tools.
-Verify with two throwaway companies on desktop and at phone width. The dialog's
-unanswered review and confirm, a refused review, keyboard focus and where it
-lands after closing, and a confirm held offline or online have a backend-free
-desktop/phone regression over scripted answers:
-`bunx playwright test --config src/features/crm/browser-test/playwright.config.ts merge-review.browser.e2e.ts`.
+Verify with two throwaway companies on desktop and at phone width.
 
 Duplicate people merge the same way from a People list: Merge in the selection
 toolbar, Merge people (several selected) or Merge with… (one) in a row's menu,
@@ -301,9 +300,7 @@ filters lead the strip when available. On mobile, pipelines omit their title
 and sharing row and use an edge-to-edge table, below the top safe area and above
 the bottom dock. The compact **Pipeline actions** button in the table toolbar
 opens rename, **Export CSV**, **Import CSV** (editors) and sharing controls;
-only owners see **Trash pipeline**, which requires confirmation. Sharing opens the existing share dialog. Companies uses
-the full-frame list with the global **+ Company** action above the dock. People keeps its search and **New contact** below the tab
-strip. The embedded detail stack stays out of the mobile flow, so selecting a
+only owners see **Trash pipeline**, which requires confirmation. Sharing opens the existing share dialog. On touch, the floating action above the dock follows the active CRM view instead of staying **+ Company** everywhere: **+ Company** on Companies, lists, and company pipelines; **+ Contact** on People and contact pipelines; **+ Entry** on editable generic pipelines (omitting the duplicate toolbar **Add entry**, and hiding the floating pill when read-only); and **+ Task**, **+ Email**, **+ Note**, or **+ Call** on Sales activity tabs (each omitting the duplicate inline header button). CRM Settings suppresses the floating pill, and members without CRM access on a shared pipeline keep the app-wide **+ New** pill and toolbar **Add entry**. People keeps its search and visibility menu below the tab strip. The embedded detail stack stays out of the mobile flow, so selecting a
 row navigates in place.
 
 Verify touch spacing with a nonzero top safe area (for example 47px): the CRM
@@ -313,12 +310,6 @@ record navigation. Switch tabs and check the first title/search control is
 visible and tappable. Scroll to the end to check content clears the dock. Repeat
 at tablet width; desktop retains its usual spacing. An embedded record header
 consumes the top inset once, so its content must not add it again.
-
-The account-free browser layout regression is
-`bunx playwright test --config src/features/crm/browser-test/playwright.config.ts mobile-insets.browser.e2e.ts`
-from `apps/web`. It mounts the production layout components with local content
-at phone, tablet, and desktop sizes; authenticated route and native-device
-checks remain separate.
 
 On desktop, clicking a company or a person in the list (or pressing Enter on a
 focused row) opens its details inside the CRM workspace, keeping the left
@@ -392,6 +383,8 @@ differing one under **Different values**. The SDK (`contact.linkedinUrl`,
 `contact.setLinkedinUrl`, `contact.clearLinkedinUrl`) and `PUT`/`DELETE
 /crm/contacts/{id}/linkedin` do the same; `GetCompany` lists each person's link.
 
+Phone numbers are built-in person fields, available when `enable-crm-phone-numbers` is on. **Record details** offers **Add phone**, **Edit phone**, and **Remove phone**, including the phone **Show details** sheet. Include an international country code; national-only numbers and extensions are refused. Saves wait for the server, and a refused value stays in the editor with its reason. Each number has a **Call** link in the header and the user hover card (or its phone sheet); these actions require CRM access. Links use `tel:` with the normalized number, while labels use readable formatting. Verify add, change, remove, refusal, and access revocation at desktop and phone widths. Older servers omit `phones`, hiding the editor. The SDK exposes `contact.phones`, `readPhones()`, `setPhones([...])`, and `clearPhones()`; GET/PUT `/crm/contacts/{id}/phones` and `GetCompany` expose the same numbers. PUT replaces by default; CSV uses `append: true` to retain existing numbers. Manual entry and each CSV row accept up to ten distinct numbers; a larger set retained by merges or repeated imports can be replaced without increasing its count. Merges keep the union of distinct numbers, preserving the survivor's source for duplicates. Calls never supply numbers automatically.
+
 The company is one split pill: its name opens the company, or brings forward the
 split that already shows it. Shift-click opens a separate split on desktop, and
 also brings forward a split that already shows the company. Its caret opens the
@@ -438,7 +431,9 @@ Each domain row has **Remove** (on hover or focus on desktop, always on touch).
 Removing deletes no contact or mail; new mail
 from the domain is then filed as before it was added. The domain the company is
 named after can't be removed until the company is renamed, and only a team
-admin can remove a domain from a company whose email sync is off. The SDK
+admin can remove a domain from a company whose email sync is off. Removing a
+company domain leaves its **Blocked domains** entry in place until an admin
+removes that entry in CRM settings. The SDK
 (`company.addDomain`, `company.removeDomain`), `PUT`/`DELETE
 /crm/companies/{id}/domains` and the `AddCompanyDomain` and
 `RemoveCompanyDomain` agent tools do the same.
@@ -507,7 +502,7 @@ References. Record details rows use the same text size and small muted labels as
 Properties rows. Neither panel has a
 duplicate visibility control. A contact's
 Properties hold the team's custom properties only, like a company's, and
-**Add property** leaves out task-only properties. **Add property** attaches one, such as a Phone text,
+**Add property** leaves out task-only properties. **Add property** attaches one, such as a Job title text,
 and it saves, clears and survives a reload like a company
 property. Its value field opens right after picking or creating it, and a value
 typed straight away is saved after the add, not cleared by it. On a phone the panel opens from **Show details** in the record header.
@@ -516,20 +511,7 @@ Verify successful changes update open People, Companies, Team and ordinary Cmd-K
 late responses must not reintroduce archived rows or hide restored rows with an
 old empty page. Returning to a cached company
 must show confirmed embedded contacts. Failed reads after a successful save must not
-claim the save failed. Run the actual-control desktop/phone fixture with
-`bunx playwright test --config src/features/crm/browser-test/archive/playwright.config.ts`.
-
-The archived-People discovery check is
-`bunx playwright test --config src/features/crm/browser-test/people/playwright.config.ts`
-from `apps/web`. It covers desktop/phone discovery, server-side search and cursor
-paging, query errors, unfiled records, hidden-parent behavior, rejected writes,
-member filter injection, and account/team/list transitions with synthetic data.
-
-The backend-free browser check is
-`bunx playwright test --config src/features/crm/browser-test/playwright.config.ts visibility.browser.e2e.ts`
-from `apps/web`. It exercises cancellation, pending/error handling, restoration,
-permissions, and changing records with an open confirmation on desktop, phone,
-and tablet.
+claim the save failed.
 
 Their information panel is the same floating bubble. On a pane at least 960px
 wide it opens beside the record on each visit and the overview pads so the
@@ -780,12 +762,27 @@ Anyone who can edit a pipeline can share it from the standard **Share** dialog.
 Pick people or channels and an access level, and the message carries the pipeline.
 The **People** list changes or removes their access. A teammate who receives a private
 pipeline sees it in their Customers sidebar. Only the owner sees **Team access**:
-choose **Edit** to share with the team or **None** to make the pipeline private.
+choose **Can edit** to share with the team or **No team access** to make the pipeline private.
 Viewers see only **Copy Link**. **Copy Link** copies the pipeline's
 `/app/companies/pipeline/<uuid>` URL, which opens it for anyone who has access;
 pasted into an editor it becomes a pipeline mention (see
 [CRM pipeline mentions](documents.md#crm-pipeline-mentions)). On mobile, team
 access is in the **Team** tab.
+
+Company pipelines include the read-only **Last Interaction** date field in their
+schema, table, Sort and Filter controls. Existing company pipelines acquire it
+once on opening; it is appended after their current columns. It matches Companies:
+the latest eligible incoming or outgoing CRM email interaction, initially the
+creation time for a manually created company. It does not track pipeline edits,
+tasks, notes or calls. Renaming preserves its values; deleting keeps it removed.
+Choose descending for newest first; the default sort is unchanged. Contact and
+generic pipelines do not acquire this field. Record access controls the values:
+without full company access, including hidden and private restrictions, they are
+blank and behave as empty during server-side filtering and sorting before paging.
+A failed legacy-schema upgrade leaves the pipeline readable and retries on a later
+read. Verify that two simultaneous first opens create just one column. Activity
+sort/filter projection shares a 15-second request budget and fails the query on
+overrun rather than returning a partially sorted or filtered page.
 
 A **Generic** pipeline needs no company or contact. It starts like a new database,
 with one optional **Name** text column and no Stage, Owner or Revenue. Name is an
@@ -888,7 +885,33 @@ bottom still adds a row inline. On mobile the dialog is a bottom drawer. To veri
 the person picker, choose an **Owner** in the dialog: its menu must accept the
 click.
 Stored views are everyone's and are written through the pipeline, so changing one
-changes it for all viewers; All records is each viewer's own. A board can move a
+changes it for all viewers. All records keeps its filters, sort and layout in
+the current browser, separately for each pipeline. Choose a sort from **Sort**
+or a table column's menu, leave through Home and reopen Customers, then reload:
+the property and direction stay selected. Another pipeline keeps its own settings.
+Named table and board views retain their shared settings through the same walk.
+A saved-view change blocked by a busy pipeline uses the existing failure toast:
+**This view is busy. Try again in a moment.** The view restores its saved settings
+and reloads; choose the setting again to retry. A failed view delete reports through
+the same failure toast (not a duplicate inline error), restores the view, and
+returns selection to it unless you switched views. Verify that the rejected change
+leaves the stored sort untouched and that the same change saves once the pipeline
+is available.
+Ask Macro's `ListPipelines` includes saved view IDs, names and current sort keys.
+`EditPipeline.viewSort` replaces one named view's sort using existing field names;
+`sort: []` clears it. A sort-only edit preserves filters, layout and board grouping.
+Deleting fields or options in the same edit still cleans their references; sorting
+by a field being deleted is refused before any changes. Only a pipeline editor
+can make this shared change. A concurrent table change is refused
+so an older filter cannot overwrite a newer one; reread before retrying.
+All records has no server-side saved-view ID. A null `viewId` is refused with a
+message to choose or create a named view in the app; the agent must explain that
+it cannot change the browser's personal setting. Verify the returned saved sort,
+reopen the named view, and check both the order and its unchanged filter.
+
+For SDK/code-mode calls, list `(await pipeline.table()).views()`, read each view's `detail()` to choose the named view, and call `pipeline.setViewSort(view, [{ field: "Stage", direction: "descending" }])`. Pass `[]` to clear it; read `view.detail()` afterwards to confirm. All records is a personal browser preference and has no saved view handle.
+
+A board can move a
 card to another group from its card menu or by dragging, which sets the row's
 grouping cell. Stored boards restore card order after a reload and keep each
 view's positions separate. Switching boards during a save clears the previous
@@ -923,6 +946,8 @@ lists each refused entry by its import position, domain or email, and missing fi
 Use **Add deal** or **Add contact** to correct and add a refused entry, including a
 second deal for a company whose valid entry was imported. Reimporting skips records
 already present in the pipeline.
+
+Contact CSV imports reserve Phone, Phone number, Mobile, Mobile phone, Work phone, and Telephone (case-insensitive) for the person's numbers. Commas or semicolons separate multiple values; include country codes. Invalid numbers are left out while the person and valid numbers are kept; each affected phone cell increments the invalid-cell count. These columns do not create pipeline fields. Both browser and agent CSV imports append numbers to existing people. The external CRM record import currently receives no phone values.
 
 Agent CSV imports report ambiguous contact emails as unresolved records with an
 actionable reason and continue the valid rows. They never create another contact
@@ -983,13 +1008,17 @@ and email mentions. Open an excluded thread and remove its exclusion while CRM
 access is denied; no CRM record data is required. Restoring access returns
 the default stages and Email sync.
 
+Company and person overview headers show **Team**, using the sharing dialog’s
+visibility badge. It describes record access, not email contribution; archived
+records also retain their separate **Archived** status. A company’s **Email blocked** action opens the Blocked domains section in CRM settings and focuses its add field when a team domain block or legacy veto applies. A person whose company has the legacy sync veto shows **Email blocked**; a personal-address veto never blocks other senders on the same provider.
+
 CRM access does not require contributing email. The banner **Your emails aren’t
 contributing to CRM** opens **Review and opt in**. The dialog's **Your email
 contribution** row shows the exact connected primary mailbox and its status,
 with **Share my emails with CRM** (or **Stop sharing my emails**) beside it; on
 phones the button wraps under the status. The line above the row says what
-opting in shares and asks the member to review **Team blacklist** and **My
-blacklist**, below it, first. Opt-in shares full content from all available
+opting in shares and asks the member to review **Blocked domains** and
+**My blocked domains**, below it, first. Opt-in shares full content from all available
 historical and future messages, excluding blocked threads. The same controls
 are in CRM settings and **Email contribution settings** on a company. A
 changed or reconnecting mailbox requires a fresh review; a disconnected mailbox
@@ -1002,7 +1031,7 @@ member opts in.
 
 When selective contribution is enabled, the contribution row holds **Change**
 and, while sharing, **Stop sharing my emails**, and **Sharing rules** sits below
-**Your email contribution** and above the blacklists and excluded threads. **Edit JSON**,
+**Your email contribution** and above the blocked domains and excluded threads. **Edit JSON**,
 **Preview counts**, and **History** open separate settings pages, including inside
 the phone settings sheet. Opening these pages never initializes consent.
 **Save and share** validates the JSON first and shows server validation problems,
@@ -1023,7 +1052,7 @@ members retain the existing controls; selected contributors can still inspect
 rules/history and withdraw with the single **Stop sharing my emails** action.
 
 Any member can add a team domain; only team admins/owners can remove one, and
-only they see **Remove** on **Team blacklist** rows. A long domain wraps beside
+only they see **Remove** on **Blocked domains** rows. A long domain wraps beside
 **Remove** instead of pushing it onto its own line. Archiving a company lists
 its domains there until it is restored. Admins see that the row's company is
 archived and get **Open company** (where **Restore** is) instead of **Remove**;
@@ -1055,10 +1084,10 @@ search pages append to the visible companies as the end scrolls into view (or
 with PageDown on desktop). A failed page shows Retry options and waits for it. Selecting a company keeps singleton
 replacement and the separate Go to action unchanged. Vendor, brand and bulk-sender filters still
 apply. Turning the filter back on stops future
-capture without deleting contacts. The existing admin **Blocked domains**
-controls use the same team exclusions as the privacy dialog. Blocking or
-unblocking never archives or restores records. A partially failed multi-domain
-change retains successful blocks and offers **Retry failed domains**.
+capture without deleting contacts. **Blocked domains** is the single team list
+in CRM settings and the privacy
+dialog. Any member adds a domain; only admins and owners remove one. Blocking
+or unblocking never archives or restores records.
 
 Blocking a domain equal to or above an affected connected primary mailbox's
 domain is refused. Team exclusions protect every member's primary mailbox;
@@ -1131,12 +1160,10 @@ records it doesn't list; **Restore** brings one back, **Restore all** the rest,
 listed or not.
 Anything CRM has again by domain or address is not restored: it leaves the
 Trash with the rest, and the toast counts it. Sharing again leaves the Trash alone. Removal never
-changes the blacklists. The SDK has the same through `crm.sharedMailboxes`
+changes the blocked domains. The SDK has the same through `crm.sharedMailboxes`
 and `crm.trash`.
 
-Verify with `bunx playwright test --config src/features/crm/browser-test/privacy/playwright.config.ts removal.browser.e2e.ts`
-from `apps/web` (desktop and phone, in-memory removals; CI doesn't run it). On a
-local stack, seed sources for a mailbox, stop sharing, remove, and restore one
+On a local stack, seed sources for a mailbox, stop sharing, remove, and restore one
 company and then all; use made-up `example.*` domains and never a real mailbox.
 
 ### Exclude one thread from CRM
@@ -1243,10 +1270,16 @@ boot, focus and reconnect trigger a background proof. Ordinary requests, respons
 frames and cached reads never wait for it. A transient failure retains the last
 proven policy, so offline caches remain available until a proven access change.
 Missing hints alone do not change the policy. The first
-allowed or team-less proof preserves existing offline content. A proven denial
-or team-scope change performs conservative cleanup of mixed mail/database snapshots, so independent
-content removed by that cleanup needs an authorized refresh before it is
-available offline again. Every read and subscription frame retains its original
+allowed or team-less proof preserves existing offline content. On updated engines,
+a proven denial or change away from a known team clears the device's cached
+content the way an account change does, in one step: records, lists, mail, calendar and Quick Access come
+back from the server under the access the person holds now, so what the clear
+dropped is not available offline until it has been fetched again. The owner's own
+privacy controls stay loaded in the open page, since they need no CRM access.
+Queued writes, unsent drafts and open editors stay; a queued write whose cached copy
+can no longer be read loses that copy like every other and does not stop the
+denial. A same-team regrant keeps what was fetched while denied. Switching or
+leaving a known team clears it; joining a team from `none` preserves it. Every read and subscription frame retains its original
 session generation and is discarded if access changes while it is in flight;
 active queries refetch once after local retirement. Native webviews and browser
 tabs share the same generation comparison at the cache owner. A completed write
@@ -1288,6 +1321,37 @@ shared pipeline before denial, trigger fresh proof in each view and wait for loc
 retirement, then verify record access is denied while the pipeline's own values and
 its rows' record names remain visible. Check
 Quick Access, email, references, and structured agent activity for stale results.
-Regrant and verify fresh results return. Offline authored drafts and unrelated
-documents must survive this transition. Native verification requires a binary
-containing the permission commands, not only an updated web bundle.
+Regrant and verify fresh results return. Offline authored drafts, queued writes
+and open documents must survive this transition; their cached rows come back
+by refetch. Native full-clear verification requires a binary containing the
+updated engine. Installed binaries can support the permission commands while
+still using selective retirement after an OTA web update.
+
+### Already-loaded activity on denial
+
+With a Team Activity feed already loaded, turn off the test member's CRM
+access and refresh its proof in the same tab. Cached CRM rows must disappear,
+including names embedded in merge actions. The next server response supplies
+only rows the member can still view.
+
+Separately, with access enabled, open My Activity and perform a CRM merge as
+the test member. Confirm its pushed row and embedded record name appear before
+a refetch. Turn off CRM access and refresh the denial proof in the same tab;
+the pushed row and its name must disappear and stay absent after a fresh response.
+
+### Phone rollout
+
+`enable-crm-phone-numbers` starts off in deployed environments. The local IMAP
+lab profile enables it for verification. The app hides phone
+controls while off; web and agent CSV imports keep phone columns as ordinary
+pipeline fields.
+Backend replace, append, and CSV phone writes evaluate the same key using the
+stable service context `crm-phone-numbers`, failing closed on missing or failed
+flag reads. Configure that context along with the intended frontend audience.
+This gate is independent of CRM access checks.
+
+Enable only after every running server, including agent CSV hosts and all
+merge/teardown consumers, understands phone storage. Once enabled, this version
+is the rollback floor: disabling the flag stops new writes but does not make
+older binaries safe for stored numbers. A write admitted before disabling may
+finish. No database compatibility trigger is used.

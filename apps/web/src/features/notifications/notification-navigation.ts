@@ -59,6 +59,7 @@ import {
   getMostRecentNotification,
   stackNotifications,
 } from './notification-stacking';
+import { joinedTeamId } from './team-member-joined';
 import type { UnifiedNotification } from './types';
 
 /**
@@ -879,6 +880,16 @@ function getSupportedHandler(
             { newSplit, sourceHandle, onApplied }
           );
       })
+      .with('team_member_joined', () => {
+        const teamId = joinedTeamId(notification);
+        if (!teamId) return null;
+        return async (lm: SplitManager, newSplit = false) =>
+          openTeamMembersSettings(
+            lm,
+            { newSplit, sourceHandle, onApplied },
+            teamId
+          );
+      })
       .with('inbox_reauth_required', () => null)
       // Opens where the recipient reviews their CRM email sharing rules.
       .with('crm_email_sharing_changed', () => {
@@ -1004,22 +1015,29 @@ export function openRuntimesSettings(
   );
 }
 
-/** Settings → Members, where an agent teammate's row shows its setup. */
+/** Settings → Members for the specified team, or for the viewer's current team. */
 export function openTeamMembersSettings(
   layoutManager: SplitManager,
-  options: OpenOptions
+  options: OpenOptions,
+  teamId?: string
 ) {
-  openContent(
-    layoutManager,
-    {
-      type: 'component',
-      id: 'settings',
-      entryMetadata: {
-        route: paneRoute({ id: 'settings', params: { tab: 'team-members' } }),
-      },
+  const content: SplitContent = {
+    type: 'component',
+    id: 'settings',
+    entryMetadata: {
+      route: paneRoute({
+        id: 'settings',
+        params: { tab: 'team-members', teamId },
+      }),
     },
-    options
-  );
+  };
+  const result = openContentWithResult(layoutManager, content, options);
+  if (result?.status === 'reused')
+    result.split?.replace({
+      next: content,
+      mergeHistory: true,
+      referredFrom: null,
+    });
 }
 
 /**

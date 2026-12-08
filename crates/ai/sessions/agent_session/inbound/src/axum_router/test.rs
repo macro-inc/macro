@@ -2,6 +2,7 @@ use super::*;
 use agent_session_core::model::{SessionStatus, session_owner_user};
 use axum::body::Body;
 use axum::http::{Request, header};
+use bot_id::BotId;
 use chrono::Utc;
 use rootcause::Report;
 use std::sync::{Arc, Mutex};
@@ -124,6 +125,7 @@ impl JwtValidator for FakeJwtValidator {
                 agent_id: None,
                 agent_via: None,
                 routine_id: None,
+                artifact_id: None,
                 user_id: jwt.to_string(),
                 fusion_user_id: "fusion-user".to_string(),
                 organization_id: None,
@@ -156,6 +158,7 @@ impl BotAuthorizer for SelfBotAuthorizer {
                     agent_id: None,
                     agent_via: None,
                     routine_id: None,
+                    artifact_id: None,
                     macro_user_id,
                     user_context: model_user::UserContext {
                         user_id,
@@ -206,6 +209,7 @@ impl HarnessAuthorizer for SelfHarnessAuthorizer {
                 agent_id: None,
                 agent_via: None,
                 routine_id: None,
+                artifact_id: None,
                 macro_user_id,
                 user_context: model_user::UserContext {
                     user_id,
@@ -1784,6 +1788,7 @@ async fn an_external_open_carries_its_instructions() {
     );
 }
 
+mod agent_defaults;
 mod coding_preferences;
 mod log_credentials;
 mod owned_purge;
@@ -1980,6 +1985,7 @@ fn an_agents_program_is_not_a_user_principal() {
             agent_id: agent.then_some(BotId::TEST_A),
             agent_via: None,
             routine_id: None,
+            artifact_id: None,
             macro_user_id: MacroUserIdStr::try_from_email("owner@example.com").unwrap(),
             user_context: model_user::UserContext {
                 user_id: "macro|owner@example.com".to_owned(),
@@ -2017,6 +2023,7 @@ fn an_agents_program_is_not_a_user_principal() {
     };
     let routine_step = UserBotOrHarnessAuthorization::User(MacroUserAuthentication {
         routine_id: Some(macro_uuid::Uuid::from_u128(0x7001)),
+        artifact_id: None,
         ..owner
     });
     assert!(matches!(

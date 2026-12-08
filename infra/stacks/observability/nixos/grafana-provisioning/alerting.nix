@@ -11,8 +11,10 @@ let
   datadog = import ./datadog { inherit lib; };
   # Service level objectives' burn-rate rules (slo/default.nix).
   slo = import ./slo { inherit lib; };
-  # Error tracking's new-issue and spike rules, in shadow (error-tracking.nix).
+  # Error tracking's dashboard and its series-bounds rule (error-tracking.nix).
   errorTracking = import ./error-tracking.nix { inherit lib; };
+  # The connector service's rules (connector.nix).
+  connector = import ./connector.nix { inherit lib; };
   # A mute timing that covers all time: a route with it sends nothing.
   muteAlways = "always";
   # Reduce query A to one value per series (B), then compare it (C).
@@ -221,10 +223,12 @@ let
       })
     ]
     # An entry without `warning` has only its critical rule.
-    ++ lib.optional (alert ? warning) (makeRule alert {
-      severity = "warning";
-      condition = "is_number($B) && $B ${past} ${warning} && $B ${within} ${critical}${floor}";
-    });
+    ++ lib.optional (alert ? warning) (
+      makeRule alert {
+        severity = "warning";
+        condition = "is_number($B) && $B ${past} ${warning} && $B ${within} ${critical}${floor}";
+      }
+    );
   prodRules = lib.concatMap (
     row:
     lib.concatMap (
@@ -379,18 +383,17 @@ in
   # channel and re-posts until acknowledged. Paging criticals go to the
   # paging service, everything else to `Notify`. GoAlert dedups by alert
   # fingerprint, so repeats only refresh the open alert.
+  #
+  # One alert per notification (`...`): GoAlert's Grafana handler keeps only
+  # the first 10 alerts of a notification, so a group's resolves past the
+  # tenth were dropped and their GoAlert alerts stayed open for good.
   policies = {
     apiVersion = 1;
     policies = [
       {
         orgId = 1;
         receiver = "GoAlert notify";
-        group_by = [
-          "grafana_folder"
-          "alertname"
-          "severity"
-          "pages"
-        ];
+        group_by = [ "..." ];
         group_wait = "30s";
         group_interval = "5m";
         repeat_interval = "4h";
@@ -437,8 +440,12 @@ in
               }
             ];
           }
-          # SLO burn-rate rules (slo/) are in shadow too: one notification per
+          # SLO burn-rate rules (slo/) are in shadow too: one alert per
           # service, objective and tier, however many of its windows burn.
+          # Only the fast tier notifies; the slow tier (the budget gone in
+          # 10 to 28 days) shows on the On call dashboard's SLO burn list.
+          # A slow-burn alert open in GoAlert when this mute landed gets no
+          # resolve and is closed by hand.
           {
             receiver = "GoAlert notify";
             object_matchers = [
@@ -448,13 +455,20 @@ in
                 "slo"
               ]
             ];
-            group_by = [
-              "grafana_folder"
-              "service"
-              "slo"
-              "severity"
-            ];
             repeat_interval = "4h";
+            routes = [
+              {
+                receiver = "GoAlert notify";
+                object_matchers = [
+                  [
+                    "burn"
+                    "="
+                    "slow"
+                  ]
+                ];
+                mute_time_intervals = [ muteAlways ];
+              }
+            ];
           }
           # Dev rules labelled `goalert=notify` (prod-alerts.nix) notify
           # GoAlert like prod ones; other dev rules email the team.
@@ -481,6 +495,13 @@ in
                 "="
                 "dev"
               ]
+            ];
+            # One email per rule, not per alert.
+            group_by = [
+              "grafana_folder"
+              "alertname"
+              "severity"
+              "pages"
             ];
           }
           {
@@ -533,7 +554,10 @@ in
       }
     ]
     ++ datadog.groups
-    ++ [ errorTracking.group ];
+    ++ [
+      errorTracking.group
+      connector.group
+    ];
     # Grafana keeps a provisioned rule removed from its file until told to
     # delete it; deleting a rule that is already gone does nothing.
     # The Datadog dev migration rules are Datadog shadows now: dd-1291772 is
@@ -544,7 +568,9 @@ in
     # depth anomaly), dropped warning bands (link maintenance age, DSS 5xx and
     # SES sends), and
     # `rds-storage-utilization` for the four MacroDB instances, whose storage
-    # autoscales past the size the rule divided by (datadog/rds.nix).
+    # autoscales past the size the rule divided by (datadog/rds.nix). The
+    # error tracking new and spiking issue rules are the dashboard's now
+    # (error-tracking.nix).
     deleteRules =
       map
         (uid: {
@@ -584,25 +610,30 @@ in
             # macrodb-free-storage-forecast, a free-bytes forecast that
             # autoscaling reset (datadog/macrodb.nix)
             "dd-b9093b523f81-crit"
+            "errors-new-prod"
+            "errors-new-dev"
+            "errors-spike-prod"
+            "errors-spike-dev"
           ]
-          ++ lib.concatMap
-            (
-              instance:
-              let
-                # datadog/default.nix's uid for a monitor's part.
-                key = builtins.substring 0 12 (builtins.hashString "sha256" "rds-storage-utilization/${instance}");
-              in
+          ++
+            lib.concatMap
+              (
+                instance:
+                let
+                  # datadog/default.nix's uid for a monitor's part.
+                  key = builtins.substring 0 12 (builtins.hashString "sha256" "rds-storage-utilization/${instance}");
+                in
+                [
+                  "dd-${key}-crit"
+                  "dd-${key}-warn"
+                ]
+              )
               [
-                "dd-${key}-crit"
-                "dd-${key}-warn"
+                "macro-db-prod"
+                "macro-db-prod-read-replica"
+                "macro-db-dev"
+                "macro-db-dev-read-replica"
               ]
-            )
-            [
-              "macro-db-prod"
-              "macro-db-prod-read-replica"
-              "macro-db-dev"
-              "macro-db-dev-read-replica"
-            ]
         );
   };
   # The SLO rules, as a document of their own: they are nearly half a

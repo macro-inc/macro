@@ -5,13 +5,15 @@
 pub mod authority;
 mod calendar;
 mod hydration;
+mod optimistic_replay;
 mod pass_reads;
 mod people;
-mod retirement;
 mod staged_hydrate;
+mod staged_write;
 pub use hydration::HydrationScope;
 pub use pass_reads::{PassReadSet, PassReads};
 pub use staged_hydrate::StagedHydrate;
+pub use staged_write::StagedWrite;
 #[cfg(test)]
 mod test;
 
@@ -381,6 +383,8 @@ pub enum RollbackOptimisticWriteResult {
 
 /// Borrowed inputs for atomically beginning one optimistic mutation.
 pub struct BeginOptimisticWrite<'a> {
+    /// Authored task relationship assignment, without copied neighborhood state.
+    pub task_dependency_recipe: Option<&'a crate::task_dependency::TaskDependencyRecipe>,
     /// Opaque durable client correlation, never sent to the server.
     pub client_metadata: Option<&'a Json>,
     /// Local entities whose IDs must be resolved from the committed response.
@@ -489,16 +493,6 @@ const MAX_UNCERTAIN_CALENDAR_EVENTS: usize = 256;
 // leaving room for the production operation catalog and fragment variants.
 const DOCUMENT_CACHE_CAPACITY: usize = 128;
 
-/// Application metadata derived from an authoritative normalized response.
-/// Returned records commit in the response's existing storage transaction.
-pub type ResponseRecords = fn(
-    &crate::meta::Schema,
-    &crate::document::Operation,
-    &serde_json::Map<String, Json>,
-    &Json,
-    &RecordUpdates,
-) -> Result<RecordUpdates, NormalizeError>;
-
 pub struct Engine<S: Storage> {
     schema: std::sync::Arc<crate::meta::Schema>,
     live_queries: live_query::LiveQueries,
@@ -514,7 +508,7 @@ pub struct Engine<S: Storage> {
     identity: IdentityState,
     /// Single-owner authority cache, invalidated alongside the identity witness.
     authority: std::sync::OnceLock<Option<authority::CacheAuthority>>,
-    response_records: Option<ResponseRecords>,
+    optimistic_replay: Option<crate::replay::OptimisticReplay>,
     /// Ordered optimistic mutation layers hydrated from durable storage.
     optimistic: Vec<OptimisticLayer>,
     optimistic_hydrated: bool,
@@ -559,7 +553,7 @@ impl<S: Storage> Engine<S> {
             deps: DepIndex::new(),
             identity: IdentityState::NotHydrated,
             authority: std::sync::OnceLock::new(),
-            response_records: None,
+            optimistic_replay: None,
             optimistic: Vec::new(),
             optimistic_hydrated: false,
             kept_reads: None,
@@ -568,9 +562,9 @@ impl<S: Storage> Engine<S> {
         }
     }
 
-    /// Compose host-owned metadata with each admitted response, without another write.
-    pub fn with_response_records(mut self, records: ResponseRecords) -> Self {
-        self.response_records = Some(records);
+    /// Register application-owned replay policy without coupling the engine to its schema.
+    pub fn with_optimistic_replay(mut self, replay: crate::replay::OptimisticReplay) -> Self {
+        self.optimistic_replay = Some(replay);
         self
     }
 
@@ -797,11 +791,35 @@ impl<S: Storage> Engine<S> {
             for projection in &mut source.projection_mutations {
                 identity::remap_projection(projection, &identities);
             }
-            // A retired overlay adds no records. Its document is not
-            // normalized: it may select a field a later schema removed.
+            // Retired overlays contribute no copied records or task replay, and
+            // their documents can name fields the incoming schema removed.
+            let mut allow_missing_parents = false;
             let normalized = if crate::schema_change::is_retired(&source) {
                 RecordUpdates::new()
             } else {
+                if let (Some(hook), Some(recipe)) =
+                    (self.optimistic_replay, &source.task_dependency_recipe)
+                {
+                    // Keep the legacy optional envelope field while application policy
+                    // interprets its opaque serialized intent outside the engine.
+                    let recipe = serde_json::to_value(recipe).map_err(|error| {
+                        EngineError::InvalidOptimisticProjection(error.to_string())
+                    })?;
+                    let (data, missing_parents) = self
+                        .replay_optimistic(
+                            hook,
+                            &recipe,
+                            &source.mutation_data,
+                            &queued.mutation.request.query,
+                            queued.mutation.request.operation_name.as_deref(),
+                            &variables,
+                            &layers,
+                            staged,
+                        )
+                        .await?;
+                    source.mutation_data = data;
+                    allow_missing_parents = missing_parents;
+                }
                 let document = Self::document(&mut self.docs, &queued.mutation.request.query)?;
                 let operation =
                     document.operation(queued.mutation.request.operation_name.as_deref())?;
@@ -833,12 +851,13 @@ impl<S: Storage> Engine<S> {
             // Missing query fields after a format wipe are intentionally not
             // recreated from stale recipes during hydration. A newly submitted
             // tail remains strict so invalid caller patches cannot be persisted.
-            apply_link_patches(
+            optimistic_replay::apply_replayed_links(
                 &self.schema,
                 &mut effective,
                 &mut updates,
                 &patches,
                 strict_tail != Some(queued.id),
+                allow_missing_parents,
             )?;
             if updates
                 .keys()
@@ -1615,7 +1634,6 @@ impl<S: Storage> Engine<S> {
     /// Normalizes a network response into the records it writes.
     fn network_records(
         schema: &crate::meta::Schema,
-        response_records: Option<ResponseRecords>,
         op: &crate::document::Operation,
         input: NetworkData<'_>,
         retain_pages: bool,
@@ -1628,34 +1646,17 @@ impl<S: Storage> Engine<S> {
         } = input;
         let mut normalized =
             normalize_with_dependencies(schema, op, variables, data, entity_resolvers)?;
-        Self::complete_network_records(
-            schema,
-            response_records,
-            op,
-            (variables, data),
-            &mut normalized.updates,
-            retain_pages,
-            allow_contacts,
-        )?;
+        Self::complete_network_records(&mut normalized.updates, retain_pages, allow_contacts)?;
         Ok(normalized)
     }
 
-    /// Turns a response's normalized records into those it writes: adds the
-    /// records the host derives from it, refuses an unfenced contact, and
-    /// drops hydration pages unless they are kept.
+    /// Turns a response's normalized records into those it writes: refuses an
+    /// unfenced contact, and drops hydration pages unless they are kept.
     fn complete_network_records(
-        schema: &crate::meta::Schema,
-        response_records: Option<ResponseRecords>,
-        op: &crate::document::Operation,
-        (variables, data): (&serde_json::Map<String, Json>, &Json),
         updates: &mut RecordUpdates,
         retain_pages: bool,
         allow_contacts: bool,
     ) -> Result<(), EngineError<S::Error>> {
-        if let Some(records) = response_records {
-            let extra = records(schema, op, variables, data, updates)?;
-            updates.extend(extra);
-        }
         if !allow_contacts
             && updates
                 .keys()
@@ -1682,9 +1683,8 @@ impl<S: Storage> Engine<S> {
         let NetworkWrite {
             query,
             operation_name,
-            variables,
-            data,
             identity,
+            ..
         } = input;
         self.hydrate_optimistic().await?;
         let normalized = match normalization {
@@ -1708,15 +1708,7 @@ impl<S: Storage> Engine<S> {
         // search on each event, whatever the event touched.
         let reports_search_changes = is_query || op.kind == OperationKind::Subscription;
         let mut normalized = normalized;
-        Self::complete_network_records(
-            &self.schema,
-            self.response_records,
-            op,
-            (variables, data),
-            &mut normalized.updates,
-            retain_pages,
-            allow_contacts,
-        )?;
+        Self::complete_network_records(&mut normalized.updates, retain_pages, allow_contacts)?;
         let mut updates = normalized.updates;
 
         if let Some(observed) = identity {
@@ -2373,6 +2365,7 @@ impl<S: Storage> Engine<S> {
         self.ensure_revision_can_advance()?;
         let mut live_projection_keys = live_query::projection_keys(&self.optimistic);
         let BeginOptimisticWrite {
+            task_dependency_recipe,
             client_metadata,
             uuid: _,
             query,
@@ -2448,6 +2441,7 @@ impl<S: Storage> Engine<S> {
             IdentityState::NotHydrated | IdentityState::Missing => None,
         };
         let source = OptimisticSource {
+            task_dependency_recipe: task_dependency_recipe.cloned(),
             client_metadata: client_metadata.cloned(),
             identity_bindings: identity_bindings.to_vec(),
             mutation_data: data.clone(),
@@ -3224,9 +3218,6 @@ impl<S: Storage> Engine<S> {
             }
         };
         let publish_snapshot = publish_snapshot && unwritable.is_none();
-        if publish_snapshot && let Some(records) = self.response_records {
-            updates.extend(records(&self.schema, op, variables, data, &updates)?);
-        }
         if updates
             .keys()
             .any(|key| key.typename() == Some("GraphqlContact"))

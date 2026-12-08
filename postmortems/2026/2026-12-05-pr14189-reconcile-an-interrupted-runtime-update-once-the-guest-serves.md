@@ -3,17 +3,19 @@ pr: 14189
 title: "fix(teammates_admin): reconcile an interrupted runtime update once the guest serves, and fix the macro-box VM tests' drift"
 date: 2026-12-05
 area: "teammates_admin"
-crates: ["teammates_admin", "macro-box"]
+crates:
+  - "teammates_admin"
+  - "macro-box"
 paths:
-  - tooling/teammates_admin/src/guest.rs
-  - tooling/teammates_admin/src/guest/transaction.rs
-  - tooling/teammates_admin/src/guest/transaction/test.rs
-  - nix/macro-box/_agent.nix
-  - nix/macro-box/_firecracker-restore.nix
-  - nix/macro-box/files/macro-restore
-  - nix/macro-box/_guest-daemon-test.nix
-  - nix/macro-box/_firecracker-test.nix
-  - nix/macro-box/_vm-test.nix
+  - "tooling/teammates_admin/src/guest.rs"
+  - "tooling/teammates_admin/src/guest/transaction.rs"
+  - "tooling/teammates_admin/src/guest/transaction/test.rs"
+  - "nix/macro-box/_agent.nix"
+  - "nix/macro-box/_firecracker-restore.nix"
+  - "nix/macro-box/files/macro-restore"
+  - "nix/macro-box/_guest-daemon-test.nix"
+  - "nix/macro-box/_firecracker-test.nix"
+  - "nix/macro-box/_vm-test.nix"
 severity: user-facing
 source: written
 ---

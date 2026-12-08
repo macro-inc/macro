@@ -16,7 +16,7 @@ source: written
 
 # fix(pptx_engine): keep a styled placeholder in its inherited text style
 
-[#13979](https://github.com/macro-inc/macro/pull/13979), merged YYYY-MM-DD.
+[#13979](https://github.com/macro-inc/macro/pull/13979), merged 2026-12-04.
 
 ## Symptom
 

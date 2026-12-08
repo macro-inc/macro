@@ -19,6 +19,7 @@ use std::collections::HashMap;
 
 /// A comment thread on a slide.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct CommentOutline {
     /// Thread id, as the comment operations take it: a GUID such as
@@ -59,6 +60,7 @@ pub struct CommentOutline {
 
 /// A reply in a comment thread.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct CommentReplyOutline {
     /// Reply id (as `editComment` and `deleteComment` take it).

@@ -18,6 +18,8 @@ export type ImapSubmission = {
   imap: { endpoint: Endpoint; password: string };
   smtp: { endpoint: Endpoint; password: string };
   confirmedHosts: string[];
+  /** The name on sent mail; absent leaves a reconnect's saved name alone. */
+  displayName?: string;
 };
 
 /** What discovery found, fixed until the dialog discovers again. */

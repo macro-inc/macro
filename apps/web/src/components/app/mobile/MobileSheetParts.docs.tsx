@@ -3,7 +3,7 @@ import ClockIcon from '@icon/system/regular/clock.svg';
 import { Button } from '@ui';
 import { createSignal, For } from 'solid-js';
 import { MobileDrawer } from './MobileDrawer';
-import { SheetFooter } from './SheetFooter';
+import { SheetFooter, sheetActionClasses } from './SheetFooter';
 import { SheetGroup } from './SheetGroup';
 import { SheetRow } from './SheetRow';
 
@@ -30,7 +30,12 @@ function MobileSheetPartsDemo() {
         </div>
       </div>
       <SheetFooter scrollElement={scroller}>
-        <Button variant="primary" size="sheet" fullWidth>
+        <Button
+          variant="primary"
+          size="lg"
+          class={sheetActionClasses()}
+          fullWidth
+        >
           Create event
         </Button>
       </SheetFooter>

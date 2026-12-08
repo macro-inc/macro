@@ -213,7 +213,7 @@ async fn a_list_reads_its_viewers_history_once_with_fresh_statistics(
             &team,
             VIEWER,
             &listed(),
-            None,
+            CrmCompanyHiddenFilter::VisibleOnly,
             None,
             CrmCompanyListSort::ViewedAt,
             None,

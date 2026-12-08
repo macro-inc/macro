@@ -796,7 +796,14 @@ export class Sdk extends HeyApiClient {
      * a reply draft.
      */
     public draftReply<ThrowOnError extends boolean = false>(options: Options<DraftReplyData, ThrowOnError>): RequestResult<DraftReplyResponses, DraftReplyErrors, ThrowOnError> {
-        return (options.client ?? this.client).post<DraftReplyResponses, DraftReplyErrors, ThrowOnError>({ url: '/email/threads/{thread_id}/draft-reply', ...options });
+        return (options.client ?? this.client).post<DraftReplyResponses, DraftReplyErrors, ThrowOnError>({
+            url: '/email/threads/{thread_id}/draft-reply',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
     }
 
     /**

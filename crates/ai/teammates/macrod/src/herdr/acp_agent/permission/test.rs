@@ -65,8 +65,8 @@ async fn answer_next(
 ) -> Value {
     let request = output.recv().await.unwrap();
     adapter.answered(
-        &request["id"],
-        json!({"jsonrpc": "2.0", "id": request["id"], "result": {"outcome": {"outcome": "selected", "optionId": option}}}),
+        &serde_json::from_value(request["id"].clone()).unwrap(),
+        Ok(json!({"outcome": {"outcome": "selected", "optionId": option}})),
     );
     request
 }
@@ -156,8 +156,8 @@ async fn a_dialog_answered_in_the_window_meanwhile_records_no_standing_approval(
             let request = output.recv().await.unwrap();
             std::fs::write(&screen, "a different dialog").unwrap();
             adapter.answered(
-                &request["id"],
-                json!({"result": {"outcome": {"outcome": "selected", "optionId": "always"}}}),
+                &serde_json::from_value(request["id"].clone()).unwrap(),
+                Ok(json!({"outcome": {"outcome": "selected", "optionId": "always"}})),
             );
         },
     );

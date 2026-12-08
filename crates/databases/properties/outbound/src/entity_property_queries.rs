@@ -6,7 +6,7 @@ mod test;
 use anyhow::Context as _;
 use properties_types::service::{entity_property::EntityProperty, property_value::PropertyValue};
 use properties_types::{EntityReference, EntityType};
-use sqlx::{PgExecutor, Pool, Postgres};
+use sqlx::{Pool, Postgres};
 use std::collections::HashMap;
 use uuid::Uuid;
 
@@ -284,38 +284,69 @@ pub async fn upsert_entity_property_in_transaction(
     .await
 }
 
-/// Append references under the same locks as replacement writes so concurrent
-/// task assignments cannot overwrite each other's assignees.
-pub async fn add_entity_property_references(
+/// Attach a property to an entity with no value, only where the entity lacks
+/// it: a value another writer stored first is kept. Answers whether a row was
+/// added.
+pub async fn attach_entity_property_if_absent(
     pool: &Pool<Postgres>,
     entity_id: &str,
     entity_type: EntityType,
     property_definition_id: Uuid,
-    references: Vec<EntityReference>,
-) -> anyhow::Result<EntityPropertyMutationSnapshot> {
+) -> Result<bool, PropertyQueryError> {
+    let attached = sqlx::query!(
+        r#"
+        INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
+        VALUES ($1, $2, $3, $4, NULL)
+        ON CONFLICT (entity_id, entity_type, property_definition_id) DO NOTHING
+        "#,
+        macro_uuid::generate_uuid_v7(),
+        entity_id,
+        entity_type as EntityType,
+        property_definition_id,
+    )
+    .execute(pool)
+    .await?
+    .rows_affected();
+    Ok(attached > 0)
+}
+
+/// Add `agent` to an Assignees value unless it already holds an agent (a
+/// `bot|` user), under the same locks as replacement writes, so a concurrent
+/// assignment is neither overwritten nor joined by a second agent. `None` when
+/// the value already holds an agent: nothing is written.
+pub async fn add_agent_assignee_unless_assigned(
+    pool: &Pool<Postgres>,
+    entity_id: &str,
+    entity_type: EntityType,
+    property_definition_id: Uuid,
+    agent: EntityReference,
+) -> anyhow::Result<Option<EntityPropertyMutationSnapshot>> {
     let mut tx = pool.begin().await?;
-    let snapshot = mutate_entity_property_in_transaction(
+    let previous =
+        lock_entity_property(&mut tx, entity_id, entity_type, property_definition_id).await?;
+    let mut current = match decode_stored_property_value(previous)? {
+        Some(PropertyValue::EntityRef(current)) => current,
+        None => Vec::new(),
+        Some(_) => return Err(InvalidStoredPropertyValue.into()),
+    };
+    let is_agent = |reference: &EntityReference| {
+        reference.entity_type == EntityType::User
+            && bot_id::BotIdStr::parse_from_str(&reference.entity_id).is_ok()
+    };
+    if current.iter().any(is_agent) {
+        return Ok(None);
+    }
+    current.push(agent);
+    let snapshot = write_locked_entity_property::<anyhow::Error>(
         &mut tx,
         entity_id,
         entity_type,
         property_definition_id,
-        |previous| -> anyhow::Result<Option<PropertyValue>> {
-            let mut current = match decode_stored_property_value(previous)? {
-                Some(PropertyValue::EntityRef(current)) => current,
-                None => Vec::new(),
-                Some(_) => return Err(InvalidStoredPropertyValue.into()),
-            };
-            for reference in references {
-                if !current.contains(&reference) {
-                    current.push(reference);
-                }
-            }
-            Ok(Some(PropertyValue::EntityRef(current)))
-        },
+        Some(PropertyValue::EntityRef(current)),
     )
     .await?;
     tx.commit().await?;
-    Ok(snapshot)
+    Ok(Some(snapshot))
 }
 
 async fn mutate_entity_property_in_transaction<Error>(
@@ -328,6 +359,19 @@ async fn mutate_entity_property_in_transaction<Error>(
 where
     Error: From<sqlx::Error> + From<serde_json::Error>,
 {
+    let previous = lock_entity_property(tx, entity_id, entity_type, property_definition_id).await?;
+    let value = update(previous)?;
+    write_locked_entity_property(tx, entity_id, entity_type, property_definition_id, value).await
+}
+
+/// Take the locks every writer of one entity property serializes on, and
+/// read its stored value under them. Held until the transaction ends.
+async fn lock_entity_property(
+    tx: &mut sqlx::PgConnection,
+    entity_id: &str,
+    entity_type: EntityType,
+    property_definition_id: Uuid,
+) -> Result<Option<serde_json::Value>, sqlx::Error> {
     // Serialize first assignments even when no row exists to lock yet. Keep
     // this separate from the UPSERT so its statement snapshot starts after
     // the preceding writer commits, rather than before waiting for that row.
@@ -353,9 +397,21 @@ where
     )
     .fetch_optional(&mut *tx)
     .await?;
+    Ok(previous.flatten())
+}
 
-    let value = update(previous.flatten())?;
-
+/// Store `value` once [`lock_entity_property`] holds the locks, returning it
+/// with the value it replaced.
+async fn write_locked_entity_property<Error>(
+    tx: &mut sqlx::PgConnection,
+    entity_id: &str,
+    entity_type: EntityType,
+    property_definition_id: Uuid,
+    value: Option<PropertyValue>,
+) -> Result<EntityPropertyMutationSnapshot, Error>
+where
+    Error: From<sqlx::Error> + From<serde_json::Error>,
+{
     let id = macro_uuid::generate_uuid_v7();
 
     // Serialize PropertyValue to JSONB (or NULL if None)
@@ -704,8 +760,8 @@ pub async fn count_valid_property_options(
 ) -> anyhow::Result<i64> {
     let count: (i64,) = sqlx::query_as(
         r#"
-        SELECT COUNT(*) 
-        FROM property_options 
+        SELECT COUNT(*)
+        FROM property_options
         WHERE property_definition_id = $1
         AND id = ANY($2)
         "#,
@@ -734,19 +790,86 @@ pub async fn delete_entity_property(
     Ok(())
 }
 
-/// Deletes all properties attached to an entity.
-#[tracing::instrument(skip(executor))]
+/// Delete assignments and capture surviving dependency endpoints before cascades
+/// erase the edges needed to identify them. Return receipts only after commit.
+#[tracing::instrument(skip_all, fields(entity_id = tracing::field::Empty, entity_type = ?entity_reference.entity_type), err)]
 pub async fn delete_entity_properties(
-    executor: impl PgExecutor<'_>,
+    pool: &Pool<Postgres>,
     entity_reference: &EntityReference,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<Vec<EntityPropertyMutationSnapshot>> {
+    // Canonical documents use both legacy DOCUMENT and task-specific storage.
+    // The document subtype can already be gone when a cleanup job is redelivered.
+    let document_namespaces = matches!(
+        entity_reference.entity_type,
+        EntityType::Document | EntityType::Task
+    );
+    let entity_id = Uuid::parse_str(&entity_reference.entity_id).ok();
+    if let Some(entity_id) = entity_id {
+        tracing::Span::current().record("entity_id", tracing::field::display(entity_id));
+    }
+    let task_id = entity_id.filter(|_| document_namespaces);
+    let mut tx = pool.begin().await?;
+    sqlx::query!("SET LOCAL statement_timeout = '10s'")
+        .execute(&mut *tx)
+        .await?;
+    if let Some(task_id) = task_id {
+        let discovered = super::task_dependency_queries::neighbors(&mut tx, task_id).await?;
+        super::task_dependency_queries::lock_cleanup_endpoints(&mut tx, task_id, &discovered)
+            .await?;
+    }
+    let before = sqlx::query!(
+        r#"SELECT target.id AS "id!", target.values FROM (
+            SELECT blocking_property_id AS id FROM task_dependency_edges WHERE dependent_task_id = $1
+            UNION
+            SELECT dependent_property_id AS id FROM task_dependency_edges WHERE blocker_task_id = $1
+        ) reciprocal
+        CROSS JOIN LATERAL (SELECT id, entity_id, values FROM entity_properties
+            WHERE id = reciprocal.id LIMIT 1) target
+        WHERE target.entity_id <> $2"#,
+        task_id,
+        entity_reference.entity_id,
+    )
+    .fetch_all(&mut *tx)
+    .await?;
     sqlx::query!(
-        "DELETE FROM entity_properties WHERE entity_id = $1 AND entity_type = $2",
+        "DELETE FROM entity_properties WHERE entity_id = $1 AND (entity_type = $2 OR ($3 AND entity_type IN ('DOCUMENT', 'TASK')))",
         entity_reference.entity_id,
         entity_reference.entity_type as _,
+        document_namespaces,
     )
-    .execute(executor)
+    .execute(&mut *tx)
     .await?;
-
-    Ok(())
+    let ids = before.iter().map(|row| row.id).collect::<Vec<_>>();
+    let after = sqlx::query!(
+        r#"SELECT id, entity_id, entity_type AS "entity_type: EntityType",
+            property_definition_id, created_at, updated_at, values
+            FROM entity_properties WHERE id = ANY($1)"#,
+        &ids
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut previous = before
+        .into_iter()
+        .map(|row| (row.id, row.values))
+        .collect::<std::collections::HashMap<_, _>>();
+    let mut reciprocal = Vec::with_capacity(after.len());
+    for row in after {
+        reciprocal.push(EntityPropertyMutationSnapshot {
+            property: EntityProperty {
+                id: row.id,
+                entity_id: row.entity_id,
+                entity_type: row.entity_type,
+                property_definition_id: row.property_definition_id,
+                created_at: row.created_at,
+                updated_at: row.updated_at,
+            },
+            value: decode_stored_property_value(row.values)?,
+            // Previous metadata must not prevent cleanup from repairing legacy data.
+            previous_value: decode_stored_property_value(previous.remove(&row.id).flatten())
+                .ok()
+                .flatten(),
+        });
+    }
+    tx.commit().await?;
+    Ok(reciprocal)
 }

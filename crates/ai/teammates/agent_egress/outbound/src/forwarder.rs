@@ -9,13 +9,16 @@ use http_body_util::{BodyDataStream, BodyExt};
 use {connectors_outbound::guarded_http, connectors_outbound::guarded_http::AddressPolicy};
 
 use agent_egress_core::error::EgressError;
-use agent_egress_core::model::{BoxError, ProxyRequest, ProxyResponse};
+use agent_egress_core::model::{BoxError, ConnectorCall, ProxyRequest, ProxyResponse};
 use agent_egress_core::ports::Forwarder;
 
 /// Forwards over a shared reqwest client.
 pub struct ReqwestForwarder {
     policy: AddressPolicy,
     client: reqwest::Client,
+    /// For the connector service, Macro's own: its origin was pinned when
+    /// the call was resolved, so it is not address-guarded; no redirects.
+    connector_client: reqwest::Client,
 }
 
 impl ReqwestForwarder {
@@ -29,7 +32,13 @@ impl ReqwestForwarder {
     /// - no redirects. reqwest follows up to ten redirects by
     ///   default, which would replay a request - stamped credential and all -
     ///   at whatever host the response named. A redirect is the upstream's
-    ///   answer and belongs to the caller, who can decide about it.
+    ///   answer and belongs to the caller, who can decide about it. The
+    ///   connector service is no exception: the egress proxy only ever
+    ///   forwards its MCP paths (`/proxy/<provider>/mcp/<server>`), and a
+    ///   vendor's pre-signed download comes back inside a tool result
+    ///   (`download_url`) for the agent to GET itself, not as a 3xx. Only
+    ///   Macro's own API calls follow a vendor redirect, credentials
+    ///   stripped (`connectors_outbound`'s `connector::redirects`).
     /// - no timeout. `Client::timeout` bounds the *whole* request including the
     ///   response body, and both bodies here are long-lived by design: an MCP
     ///   event stream stays open for a tool call, a packfile takes as long as
@@ -43,7 +52,20 @@ impl ReqwestForwarder {
                 ))
             })?;
 
-        Ok(Self { policy, client })
+        let connector_client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(|error| {
+                EgressError::Internal(rootcause::report!(
+                    "could not build the connector http client: {error}"
+                ))
+            })?;
+
+        Ok(Self {
+            policy,
+            client,
+            connector_client,
+        })
     }
 }
 
@@ -53,7 +75,12 @@ impl Forwarder for ReqwestForwarder {
         host = request.uri().host(),
         status = tracing::field::Empty,
     ))]
-    async fn forward(&self, request: ProxyRequest) -> Result<ProxyResponse, EgressError> {
+    async fn forward(&self, mut request: ProxyRequest) -> Result<ProxyResponse, EgressError> {
+        let connector_call = request.extensions().get::<ConnectorCall>().is_some();
+        if connector_call {
+            // Macro's own service joins this trace; third parties get none.
+            macro_tower_layers::inject_trace_headers(request.headers_mut());
+        }
         // Streamed both ways. `wrap_stream` rather than `Body::wrap` because
         // the latter wants a `Sync` body and a request body arriving off a
         // socket is not one; the cost is trailers, which neither MCP nor git
@@ -63,9 +90,14 @@ impl Forwarder for ReqwestForwarder {
             EgressError::Internal(rootcause::report!("request is not sendable: {error}"))
         })?;
 
-        guarded_http::check_url(self.policy, request.url())
-            .map_err(|error| EgressError::Upstream(rootcause::report!(error).into()))?;
-        let response = self.client.execute(request).await.map_err(|error| {
+        let client = if connector_call {
+            &self.connector_client
+        } else {
+            guarded_http::check_url(self.policy, request.url())
+                .map_err(|error| EgressError::Upstream(rootcause::report!(error).into()))?;
+            &self.client
+        };
+        let response = client.execute(request).await.map_err(|error| {
             EgressError::Upstream(rootcause::report!(
                 "upstream did not answer: {}",
                 with_causes(&error.without_url())

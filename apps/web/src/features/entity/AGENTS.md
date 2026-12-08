@@ -10,6 +10,8 @@
   `lib/core/component/AI/primitives/create-composer-item-drop.ts` and preserve
   source selection; move targets own clearing selection.
 
+- Use canonical property labels at conversion boundaries; task hosts compose dependency hover cards around shared status/blocked icons.
+
 ## Pull request display
 
 `composed/list-entity/foreign.tsx` exports `CheckStateIcon` and
@@ -38,13 +40,7 @@ is further in than the row has room for. Email and call rows do it with
 raw markup. Measure `chars` (`useCharacterCount`) on a container whose width
 does not follow its text, or each trim narrows the row and trims again.
 
-## Checks
-
-From `apps/web`:
+## Checks (from `apps/web`)
 
 - `bun run test src/features/entity src/lib/core/component/AI/primitives`
 - `bun run type-check`
-- `bunx playwright test --config src/features/entity/browser-test/playwright.config.ts search-snippet.browser.e2e.ts`
-  for search rows
-- `bunx playwright test --config src/features/entity/browser-test/playwright.config.ts member-address.browser.e2e.ts`
-  for where a channel row shows a member's address

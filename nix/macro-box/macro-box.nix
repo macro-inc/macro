@@ -21,6 +21,8 @@ let
     assert lib.assertMsg (homeManagerRelease == lib.trivial.release)
       "the home-manager input is release ${homeManagerRelease}, but nixpkgs is ${lib.trivial.release}; pin home-manager to a commit from the nixpkgs lock's day";
     {
+      # Only the image's /etc carries the commit; the packages don't.
+      macro.box.revision = inputs.self.rev or inputs.self.dirtyRev or null;
       macro.box.herdrSource = inputs.herdr;
       # Teammates' own tools (`_home.nix`).
       macro.box.home.homeManager = inputs.home-manager;

@@ -14,6 +14,7 @@
 - Register controlled/uncontrolled MobileDrawer open accessors with the float-region registry, never document-wide mutation observers.
 - Use PickerSheet.Search for phone picker bodies; preserve desktop popover search styling.
 - Keep phone fields composed from existing sheet/row/wheel parts; selection, permissions and active-field state belong to the consuming view.
+- Use SheetFooter's sheetActionClasses and SheetRow's sheetRowButtonClasses over generic Button sizes; keep sheet geometry out of Button.
 - Auto-close touch sheets/dialogs on navigation with createCloseOnNavigation.
 
 ## Navigation
@@ -21,10 +22,20 @@
 Split routes mount before Solid Router updates location; wait for a location
 match before acting on missing query parameters.
 
+- Forward calendar composer preview, failure recovery, and generated-default provenance
+  through the split registry; never persist transient callbacks.
+
+## Swipe rows
+
+Give `SwipableRow`'s surface `min-height: 0` only from the start of a fold
+until the row has unfolded again. WebKit keeps a zero-minimum grid item at its
+old height when the row narrows, and the row then clips its rewrapped content.
+
 ## Checks
 
 From `apps/web`, run `bun run test src/components/app src/components/drag-drop`
-and `bun run type-check`.
+and `bun run type-check`. In the running app, rotate a phone viewport with
+swipe rows open to verify text reflows without clipping.
 
 ## Guides
 

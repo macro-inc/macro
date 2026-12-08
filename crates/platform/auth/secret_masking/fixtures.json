@@ -518,6 +518,54 @@
     "count": 1
   },
   {
+    "name": "token in a URL's scheme",
+    "text": [
+      "db+xox",
+      "b-1234567890-abcdefghij://u:pw@host"
+    ],
+    "expected": [
+      "db+xoxb-…[redacted 21 chars]://…[redacted 4 chars]@host"
+    ],
+    "count": 2
+  },
+  {
+    "name": "token in a scheme that runs on from a mask's start",
+    "text": [
+      "…[redactedxox",
+      "b-xox",
+      "b-xox",
+      "b-postgres://u:xoxb-@"
+    ],
+    "expected": [
+      "…[redactedxoxb-xoxb-…[redacted 13 chars]://…[redacted 7 chars]@"
+    ],
+    "count": 2
+  },
+  {
+    "name": "path pieces before a random one that read as base64 together",
+    "text": [
+      "blob 9fQ+x2Lm7Wd/Zr8+Kw4Pq7Tn3Bv/Hb5cVy3Nd8Rf2Gk6Mp9Ws4Jt1Xe"
+    ],
+    "expected": [
+      "blob …[redacted 28 chars]…[redacted 27 chars]"
+    ],
+    "count": 2
+  },
+  {
+    "name": "access key in a private key's label",
+    "text": [
+      "-----BEGIN AKI",
+      "A1234567890ABCDEF ",
+      "PRIVATE KEY-----\nMIIEow\n-----END ",
+      "PRIVATE KEY-----"
+    ],
+    "expected": [
+      "-----BEGIN AKIA…[redacted 16 chars] ",
+      "PRIVATE KEY-----…[redacted 33 chars]"
+    ],
+    "count": 2
+  },
+  {
     "name": "token after a JSON escape",
     "text": [
       "{\"title\":\"Tokens\\nxox",

@@ -15,6 +15,7 @@ the conventions below are what schema review must check. Walkthrough:
 
 ## Gotchas
 
+- Keep `addIds`/`removeIds` alongside legacy `value`; compose non-recursive `GraphqlTaskDependencyState` with canonical task IDs through the properties helper.
 - Clients key records by `__typename:id`, so `id: ID!` is global identity: two
   responses with the same pair merge. Name references to other things' ids
   descriptively (`propertyDefinitionId`).

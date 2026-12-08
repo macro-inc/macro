@@ -120,6 +120,7 @@ fn a_rename_or_a_deleted_task_is_a_change_but_another_deleted_document_is_not() 
             previous_project_id: None,
             project_id: None,
             file_type: None,
+            is_task: Some(true),
             share_permission_updated: false,
             lost_access: Vec::new(),
         },

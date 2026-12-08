@@ -16,7 +16,7 @@ source: written
 
 # fix(discussion): keep a linked comment in view when it grows after landing
 
-[#13739](https://github.com/macro-inc/macro/pull/13739), merged YYYY-MM-DD.
+[#13739](https://github.com/macro-inc/macro/pull/13739), merged 2026-12-04.
 
 ## Symptom
 

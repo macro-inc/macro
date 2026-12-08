@@ -33,6 +33,8 @@ struct WriteReplyBody<'a> {
     messages: &'a [email_core::draft_reply::ReplyContextMessage],
     model: Option<&'a str>,
     trigger: email_core::draft_reply::DraftReplyTrigger,
+    #[serde(flatten)]
+    input: &'a email_core::draft_reply::DraftReplyInput,
 }
 
 #[derive(serde::Deserialize)]
@@ -83,6 +85,7 @@ impl ReplyWriter for HarnessReplyWriter {
             messages: &request.messages,
             model: request.model.as_ref().map(|model| model.as_str()),
             trigger: request.trigger,
+            input: &request.input,
         };
         let mut headers = reqwest::header::HeaderMap::new();
         macro_tower_layers::inject_trace_headers(&mut headers);

@@ -33,7 +33,6 @@ vi.stubGlobal(
 );
 
 const device = vi.hoisted(() => ({ touch: false }));
-// A pointer gets the card grid; phones and tablets keep the table.
 vi.mock('@core/mobile/isTouchDevice', () => ({
   isTouchDevice: () => device.touch,
 }));
@@ -160,38 +159,43 @@ describe('routines list', () => {
     expect(props.onToggle).not.toHaveBeenCalled();
     expect(props.onOpen).not.toHaveBeenCalled();
   });
-  it('groups routines by what starts them and shows how each last ran, on touch', () => {
+  it('opens and toggles routines from their cards on touch', () => {
     device.touch = true;
-    setup();
-    const groups = screen
-      .getAllByRole('row')
-      .filter((row) =>
-        /When something happens|On a schedule/.test(row.textContent ?? '')
-      );
-    expect(groups.map((row) => row.textContent)).toEqual([
-      'When something happens1',
-      'On a schedule1',
-    ]);
-    // How AI takes part reads as a chip before what the routine does.
-    expect(screen.getAllByText('Ask AI').length).toBe(2);
-    expect(
-      screen.getByText('Label invoices · Archive newsletters')
-    ).toBeTruthy();
-    const table = screen.getByRole('table', { name: 'Routines' });
-    expect(table.textContent).toContain(
-      'Monday · Failed: No label named "Receipts" in this thread\'s inbox.'
+    const props = setup();
+    const scheduled = within(
+      screen.getByRole('region', { name: 'On a schedule' })
     );
-    expect(table.textContent).toContain('9:00 AM · Asked AI');
+    fireEvent.click(
+      scheduled.getByRole('switch', { name: 'Enabled for Morning briefing' })
+    );
+    expect(props.onToggle).toHaveBeenCalledWith(rows[0]);
+    expect(props.onOpen).not.toHaveBeenCalled();
+    const activity = within(
+      screen.getByRole('region', { name: 'When something happens' })
+    );
+    fireEvent.click(activity.getByRole('button', { name: 'Revenue signals' }));
+    expect(props.onOpen).toHaveBeenCalledWith('revenue');
   });
-  it('shows only routines that are on under On', () => {
+  it('filters your routines to those that are on and clears the filter', () => {
     setup();
-    fireEvent.click(screen.getByRole('radio', { name: /^On/ }));
+    const filter = screen.getByRole('switch', {
+      name: 'On only',
+      checked: false,
+    });
+    fireEvent.click(filter);
     expect(
       screen.getByRole('button', { name: 'Morning briefing' })
     ).toBeTruthy();
     expect(
       screen.queryByRole('button', { name: 'Revenue signals' })
     ).toBeNull();
+    expect(screen.getByRole('switch', { name: 'On only', checked: true })).toBe(
+      filter
+    );
+    fireEvent.click(filter);
+    expect(
+      screen.getByRole('button', { name: 'Revenue signals' })
+    ).toBeTruthy();
   });
   it('starts a routine from a template card above the list', () => {
     const onTemplate = vi.fn();
@@ -229,6 +233,38 @@ describe('routines list', () => {
     expect(screen.queryByRole('region', { name: 'Templates' })).toBeNull();
   });
 
+  it('keeps a draft being written while a search or Discover hides it', () => {
+    setup({
+      composer: <input aria-label="Describe a routine" />,
+      discover: {
+        row: () => null,
+        page: () => <p>Discover page</p>,
+        unseen: () => false,
+      },
+    });
+    const field = screen.getByRole('textbox', {
+      name: 'Describe a routine',
+    }) as HTMLInputElement;
+    fireEvent.input(field, { target: { value: 'Sum up my inbox' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search routines' }));
+    fireEvent.input(screen.getByRole('searchbox'), {
+      target: { value: 'invoice' },
+    });
+    expect(
+      screen.queryByRole('textbox', { name: 'Describe a routine' })
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close search' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Discover' }));
+    expect(
+      screen.queryByRole('textbox', { name: 'Describe a routine' })
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: /^All/ }));
+    expect(screen.getByRole('textbox', { name: 'Describe a routine' })).toBe(
+      field
+    );
+    expect(field.value).toBe('Sum up my inbox');
+  });
+
   it('opens a blank routine without a templates section', () => {
     const props = setup();
     fireEvent.click(screen.getByRole('button', { name: 'Create routine' }));
@@ -238,7 +274,6 @@ describe('routines list', () => {
 
   describe('with suggestions', () => {
     function withDiscover(unseen = true) {
-      const onSeen = vi.fn();
       const discover: RoutinesDiscover = {
         row: (openDiscover) => (
           <section aria-label="Suggested for you">
@@ -249,14 +284,12 @@ describe('routines list', () => {
         ),
         page: (search) => <p>Discover page, search “{search()}”</p>,
         unseen: () => unseen,
-        onSeen,
       };
-      const props = setup({
+      return setup({
         discover,
         templates: featuredTemplates(TEST_CATALOG, true),
         onTemplate: vi.fn(),
       });
-      return { props, onSeen };
     }
 
     it('shows one row of them above the list instead of the templates', () => {
@@ -266,22 +299,21 @@ describe('routines list', () => {
       ).toBeTruthy();
       expect(screen.queryByRole('region', { name: 'Templates' })).toBeNull();
       expect(screen.getByRole('region', { name: 'Routines' })).toBeTruthy();
-      // Only on All, and never over a search.
-      fireEvent.click(screen.getByRole('radio', { name: /^On/ }));
+      // The status filter only applies to saved routines.
+      fireEvent.click(screen.getByRole('switch', { name: 'On only' }));
       expect(
         screen.queryByRole('region', { name: 'Suggested for you' })
-      ).toBeNull();
+      ).toBeTruthy();
     });
 
-    it('opens Discover from its tab or the row, in place of the list, marking it seen', () => {
-      const { onSeen } = withDiscover();
+    it('opens Discover from its tab or the row, in place of the list', () => {
+      withDiscover();
       fireEvent.click(screen.getByRole('button', { name: '10 more' }));
       expect(
         screen.getByRole('radio', { name: 'Discover', checked: true })
       ).toBeTruthy();
       expect(screen.getByText('Discover page, search “”')).toBeTruthy();
       expect(screen.queryByRole('region', { name: 'Routines' })).toBeNull();
-      expect(onSeen).toHaveBeenCalledOnce();
       // The list's search narrows Discover too.
       fireEvent.click(screen.getByRole('button', { name: 'Search routines' }));
       fireEvent.input(screen.getByRole('searchbox'), {
@@ -289,7 +321,6 @@ describe('routines list', () => {
       });
       expect(screen.getByText('Discover page, search “inbox”')).toBeTruthy();
       fireEvent.click(screen.getByRole('radio', { name: /^All/ }));
-      expect(onSeen).toHaveBeenCalledTimes(2);
       expect(screen.getByRole('region', { name: 'Routines' })).toBeTruthy();
     });
 
@@ -310,9 +341,12 @@ describe('routines list', () => {
     it('lays routines out in a section per kind of trigger, each compact card saying how it last ran', () => {
       setup();
       expect(screen.queryByRole('table')).toBeNull();
+      const routines = within(
+        screen.getByRole('region', { name: 'Your routines' })
+      );
       expect(
-        screen
-          .getAllByRole('heading', { level: 2 })
+        routines
+          .getAllByRole('heading', { level: 3 })
           .map((heading) => heading.textContent)
       ).toEqual(['When something happens', 'On a schedule']);
       expect(card('Morning briefing').textContent).toContain(
@@ -384,7 +418,6 @@ describe('routines list', () => {
     });
 
     it('starts someone with no routines from a new one or Discover', () => {
-      const openDiscover = vi.fn();
       const discover: RoutinesDiscover = {
         row: (open) => (
           <button type="button" onClick={open}>
@@ -393,7 +426,6 @@ describe('routines list', () => {
         ),
         page: () => <p>Discover page</p>,
         unseen: () => false,
-        onSeen: openDiscover,
       };
       const props = setup({ rows: [], discover });
       expect(

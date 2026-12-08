@@ -50,6 +50,7 @@ export type {
   NavigationResult,
   RouteMatchInfo,
   SplitCloseAction,
+  SplitCloseOptions,
   SplitNavigateOptions,
   SplitPanePolicy,
   SplitRouterOptions,

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO user_agent_defaults\n                (user_id, chat_agent_id, chat_model, code_agent_id, code_model, modified_at)\n            VALUES ($1, $2, $3, $4, $5, NOW())\n            ON CONFLICT (user_id) DO UPDATE\n            SET chat_agent_id = EXCLUDED.chat_agent_id,\n                chat_model = EXCLUDED.chat_model,\n                code_agent_id = EXCLUDED.code_agent_id,\n                code_model = EXCLUDED.code_model,\n                modified_at = NOW()\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aa9d29637c223bc1544891ba0412c9968e9efefefbfe21d8298e3ee30cf2544d"
+}

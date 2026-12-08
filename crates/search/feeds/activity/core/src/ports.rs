@@ -45,6 +45,9 @@ pub trait ActivityMetadataResolver: Send + Sync + 'static {
 /// Activity rows grouped per requested entity, newest first within each.
 pub type EntityActivityMap = HashMap<(EntityType, String), Vec<ActivityRecord>>;
 
+/// Historical source keys mapped to the requested, visible current record.
+pub type EntityActivitySources = HashMap<(EntityType, String), (EntityType, String)>;
+
 /// One keyset page of a subject's activity.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ActivityFeedPage {
@@ -126,6 +129,24 @@ pub trait ActivityAudienceExpander: Send + Sync {
                 }
             }
             Ok(visible)
+        }
+    }
+
+    /// Sources for current CRM entity panels. Unlike a feed visibility check,
+    /// a requested old id grants nothing. Adapters with merge aliases expand
+    /// only after checking the exact requested current records.
+    fn crm_history_sources(
+        &self,
+        viewer: &MacroUserIdStr<'_>,
+        entities: &[(EntityType, String)],
+    ) -> impl Future<Output = Result<EntityActivitySources, Self::Err>> + Send {
+        async move {
+            Ok(self
+                .visible_entities(viewer, entities)
+                .await?
+                .into_iter()
+                .map(|key| (key.clone(), key))
+                .collect())
         }
     }
 
@@ -285,13 +306,44 @@ pub trait ActivityReads {
     ) -> impl Future<Output = Result<ActivityFeedPage, Self::Err>> + Send;
 
     /// The newest `per_entity_limit` activities for each requested entity,
-    /// in one round trip. Entities with no activity are absent from the map.
+    /// in a batched read. Entities with no activity are absent from the map.
     fn entity_activity(
         &self,
         viewer: &MacroUserIdStr<'_>,
         keys: &[(EntityType, String)],
         per_entity_limit: u32,
     ) -> impl Future<Output = Result<EntityActivityMap, Self::Err>> + Send;
+
+    /// The newest activities across each requested entity's history sources.
+    /// Storage adapters should apply the combined limit before transferring rows.
+    /// This default preserves the contract for readers without a grouped query.
+    fn entity_activity_from_sources(
+        &self,
+        viewer: &MacroUserIdStr<'_>,
+        sources: &EntityActivitySources,
+        per_entity_limit: u32,
+    ) -> impl Future<Output = Result<EntityActivityMap, Self::Err>> + Send
+    where
+        Self: Sync,
+    {
+        async move {
+            let keys: Vec<_> = sources.keys().cloned().collect();
+            let stored = self
+                .entity_activity(viewer, &keys, per_entity_limit)
+                .await?;
+            let mut result = EntityActivityMap::new();
+            for (source, records) in stored {
+                if let Some(current) = sources.get(&source) {
+                    result.entry(current.clone()).or_default().extend(records);
+                }
+            }
+            for records in result.values_mut() {
+                records.sort_unstable_by_key(|row| std::cmp::Reverse((row.occurred_at, row.id)));
+                records.truncate(per_entity_limit as usize);
+            }
+            Ok(result)
+        }
+    }
 
     /// Sparse day counts and the top entities for `subject_id` inside one
     /// local-date window. Counts every stored action, including views.

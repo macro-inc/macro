@@ -1,3 +1,4 @@
+import { TOUCH_LAUNCH_ROUTE } from '@app/constants/defaultRoute';
 import { useCheckoutCompletionListener } from '@app/features/paywall/use-checkout-completion-listener';
 import { prefetchChannelTarget } from '@channel/queries/prefetch-channel-target';
 import {
@@ -6,6 +7,7 @@ import {
 } from '@components/app/SessionExpiredRedirect';
 import { defaultPage } from '@components/app/sidebar-next/default-page';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { hasLoginCookie } from '@core/util/cookies';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { consumePostLoginRedirect } from '@core/util/postLoginRedirect';
@@ -120,7 +122,11 @@ export function BasePathComponent() {
 
   // Preserve existing query parameters when redirecting
   const queryString = () => getCurrentQueryString(location.search);
-  const redirectPath = () => `${defaultPage().href}${queryString()}`;
+  // Touch opens Notifications, which its dock's bell stands for; desktop
+  // opens the default page, the top item of its sidebar.
+  const launchRoute = () =>
+    isTouchDevice() ? TOUCH_LAUNCH_ROUTE : defaultPage().href;
+  const redirectPath = () => `${launchRoute()}${queryString()}`;
 
   return (
     <Switch>

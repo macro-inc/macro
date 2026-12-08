@@ -16,6 +16,7 @@ function setup(stored: Partial<TasksViewState>) {
       facets: {},
       startDate: { type: 'next_7_days' },
       collapsedGroupIds: [],
+      collapsedTaskIds: [],
       collapsedSidebarSectionIds: [],
       ...stored,
     });

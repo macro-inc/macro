@@ -17,7 +17,7 @@ fn a_reporting_agent_shows_its_own_status() {
     assert_eq!(
         info,
         AgentInfo {
-            status: "blocked".to_owned(),
+            status: AgentStatus::Blocked,
             session_id: None,
             cwd: Some("/work".into()),
             state_change_seq: 42,
@@ -31,7 +31,7 @@ fn an_agent_without_status_is_unknown_while_it_runs() {
         r#"{"address":"t4","state":"live","cwd":"/work","labels":{"macro.agent":"codex"},"status":null,"foreground":{"pid":1,"name":"codex","argv":[],"cwd":"/work"}}"#,
     )
     .unwrap();
-    assert_eq!(info.status, "unknown");
+    assert_eq!(info.status, AgentStatus::Unknown);
 }
 
 #[test]

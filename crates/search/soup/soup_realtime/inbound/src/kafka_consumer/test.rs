@@ -97,6 +97,7 @@ fn user() -> MacroUserIdStr<'static> {
 
 fn updated_event() -> Event<DocumentTopicEvent> {
     Event::new(DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+        is_task: None,
         appearance_change: None,
         document_id: DOCUMENT_ID.to_string(),
         owner: Owner::User(user()),
@@ -148,6 +149,43 @@ fn flaky_service(failures: usize) -> FlakyService {
         failures: (1..=failures).collect(),
         patches: Arc::new(Mutex::new(Vec::new())),
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn neighbor_deadline_publishes_direct_patch_without_retrying() {
+    struct PendingNeighbors(AtomicUsize);
+
+    impl TaskDependencyNeighbors for PendingNeighbors {
+        async fn neighbors(&self, _: &[Uuid], _: bool) -> Result<Vec<Entity<'static>>, Report> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            std::future::pending().await
+        }
+    }
+
+    let neighbors = PendingNeighbors(AtomicUsize::new(0));
+    let event = DeclaredMacroEvent::DocumentMacroEvent(DocumentMacroEvent::updated(
+        DOCUMENT_ID,
+        match updated_event().event {
+            DocumentTopicEvent::Updated(metadata) => metadata,
+            _ => unreachable!(),
+        },
+    ));
+    let service = flaky_service(0);
+    let commits = AtomicUsize::new(0);
+    let started = tokio::time::Instant::now();
+    let outcome = process_event(&service, &NoPullRequestSessions, &neighbors, &event, || {
+        commits.fetch_add(1, Ordering::SeqCst);
+    })
+    .await;
+
+    assert!(matches!(outcome, EventOutcome::Notified));
+    assert_eq!(started.elapsed(), Duration::from_millis(250));
+    assert_eq!(neighbors.0.load(Ordering::SeqCst), 1);
+    assert_eq!(commits.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        *service.patches.lock().expect("patches lock"),
+        vec![update(EntityType::Document, DOCUMENT_ID)]
+    );
 }
 
 #[test]
@@ -207,9 +245,15 @@ async fn logged_time_reaches_the_task_viewers_and_commits() {
     let commits = AtomicUsize::new(0);
 
     assert!(matches!(
-        process_event(&service, &NoPullRequestSessions, &event, || {
-            commits.fetch_add(1, Ordering::SeqCst);
-        })
+        process_event(
+            &service,
+            &NoPullRequestSessions,
+            &NoNeighbors,
+            &event,
+            || {
+                commits.fetch_add(1, Ordering::SeqCst);
+            }
+        )
         .await,
         EventOutcome::Notified
     ));
@@ -279,6 +323,7 @@ fn released_email_attachments_leave_open_lists_only_when_trashed() {
 fn moving_a_document_out_of_a_project_updates_the_previous_project() {
     let previous_project_id = Uuid::now_v7().to_string();
     let event = DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+        is_task: None,
         appearance_change: None,
         document_id: DOCUMENT_ID.to_string(),
         owner: Owner::User(user()),
@@ -306,6 +351,7 @@ fn unsharing_a_document_removes_it_for_the_viewers_left_out() {
         MacroUserIdStr::try_from("macro|viewer@example.com".to_string()).expect("valid user id"),
     ];
     let event = DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+        is_task: None,
         appearance_change: None,
         document_id: DOCUMENT_ID.to_string(),
         owner: Owner::User(user()),
@@ -333,6 +379,7 @@ fn unsharing_a_document_removes_it_for_the_viewers_left_out() {
 #[test]
 fn a_document_update_from_before_lost_access_existed_names_no_one() {
     let mut encoded = serde_json::to_value(DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+        is_task: None,
         appearance_change: None,
         document_id: DOCUMENT_ID.to_string(),
         owner: Owner::User(user()),
@@ -599,6 +646,8 @@ fn initiative_purge_cleanup_cannot_replace_the_deletion_in_either_event_order() 
     let purged = InitiativeTopicEvent::Purged {
         initiative_id: project_core::models::InitiativeId::from_uuid(id),
         audience_user_ids: Vec::new(),
+        folder_id: None,
+        parent_folder_id: None,
     };
     let cleanup = PropertyTopicEvent::EntityPropertiesCleared(EntityPropertiesClearedMetadata {
         entity_id: id.to_string(),
@@ -828,6 +877,7 @@ fn posted(
     mentions: Vec<SimpleMention>,
 ) -> MessagePostedMetadata {
     MessagePostedMetadata {
+        silent: false,
         parent,
         message_id,
         thread_id: None,
@@ -923,6 +973,7 @@ fn attachment_events_update_referenced_documents_for_channel_members() {
     let channel_id = Uuid::now_v7();
     let message_id = Uuid::now_v7();
     let event = MessageTopicEvent::AttachmentCreated(MessageAttachmentCreatedMetadata {
+        triggered_by: None,
         parent: MessageParent::Channel(channel_id),
         message_id,
         thread_id: None,
@@ -1031,9 +1082,15 @@ async fn updated_payload_maps_to_document_patch_and_commits() {
     let commits = AtomicUsize::new(0);
 
     assert!(matches!(
-        process_event(&service, &NoPullRequestSessions, &event, || {
-            commits.fetch_add(1, Ordering::SeqCst);
-        })
+        process_event(
+            &service,
+            &NoPullRequestSessions,
+            &NoNeighbors,
+            &event,
+            || {
+                commits.fetch_add(1, Ordering::SeqCst);
+            }
+        )
         .await,
         EventOutcome::Notified
     ));
@@ -1069,10 +1126,16 @@ async fn transient_service_failures_are_retried_before_committing() {
     let commits = AtomicUsize::new(0);
     let started = tokio::time::Instant::now();
 
-    let outcome = process_event(&service, &NoPullRequestSessions, &event, || {
-        assert_eq!(service.attempts.load(Ordering::SeqCst), MAX_NOTIFY_ATTEMPTS);
-        commits.fetch_add(1, Ordering::SeqCst);
-    })
+    let outcome = process_event(
+        &service,
+        &NoPullRequestSessions,
+        &NoNeighbors,
+        &event,
+        || {
+            assert_eq!(service.attempts.load(Ordering::SeqCst), MAX_NOTIFY_ATTEMPTS);
+            commits.fetch_add(1, Ordering::SeqCst);
+        },
+    )
     .await;
 
     assert!(matches!(outcome, EventOutcome::Notified));
@@ -1090,11 +1153,17 @@ async fn exhausted_service_retries_drop_and_commit_the_event() {
     let commits = AtomicUsize::new(0);
     let started = tokio::time::Instant::now();
 
-    let outcome = process_event(&service, &NoPullRequestSessions, &event, || {
-        assert_eq!(service.attempts.load(Ordering::SeqCst), MAX_NOTIFY_ATTEMPTS);
-        assert_eq!(started.elapsed(), Duration::from_secs(15));
-        commits.fetch_add(1, Ordering::SeqCst);
-    })
+    let outcome = process_event(
+        &service,
+        &NoPullRequestSessions,
+        &NoNeighbors,
+        &event,
+        || {
+            assert_eq!(service.attempts.load(Ordering::SeqCst), MAX_NOTIFY_ATTEMPTS);
+            assert_eq!(started.elapsed(), Duration::from_secs(15));
+            commits.fetch_add(1, Ordering::SeqCst);
+        },
+    )
     .await;
 
     assert!(matches!(outcome, EventOutcome::Dropped));
@@ -1108,20 +1177,32 @@ async fn dropped_event_does_not_prevent_later_events_from_being_processed() {
     let service = flaky_service(MAX_NOTIFY_ATTEMPTS);
     let committed_offsets = Mutex::new(Vec::new());
 
-    let first_outcome = process_event(&service, &NoPullRequestSessions, &first_event, || {
-        assert_eq!(service.attempts.load(Ordering::SeqCst), MAX_NOTIFY_ATTEMPTS);
-        committed_offsets.lock().expect("offsets lock").push(0);
-    })
+    let first_outcome = process_event(
+        &service,
+        &NoPullRequestSessions,
+        &NoNeighbors,
+        &first_event,
+        || {
+            assert_eq!(service.attempts.load(Ordering::SeqCst), MAX_NOTIFY_ATTEMPTS);
+            committed_offsets.lock().expect("offsets lock").push(0);
+        },
+    )
     .await;
     assert!(matches!(first_outcome, EventOutcome::Dropped));
 
-    let next_outcome = process_event(&service, &NoPullRequestSessions, &next_event, || {
-        assert_eq!(
-            service.attempts.load(Ordering::SeqCst),
-            MAX_NOTIFY_ATTEMPTS + 1
-        );
-        committed_offsets.lock().expect("offsets lock").push(1);
-    })
+    let next_outcome = process_event(
+        &service,
+        &NoPullRequestSessions,
+        &NoNeighbors,
+        &next_event,
+        || {
+            assert_eq!(
+                service.attempts.load(Ordering::SeqCst),
+                MAX_NOTIFY_ATTEMPTS + 1
+            );
+            committed_offsets.lock().expect("offsets lock").push(1);
+        },
+    )
     .await;
     assert!(matches!(next_outcome, EventOutcome::Notified));
     assert_eq!(*committed_offsets.lock().expect("offsets lock"), vec![0, 1]);
@@ -1146,10 +1227,16 @@ async fn multi_batch_event_retries_only_the_failed_batch_before_committing() {
     service.failures.insert(2);
     let commits = AtomicUsize::new(0);
 
-    let outcome = process_event(&service, &NoPullRequestSessions, &event, || {
-        assert_eq!(service.attempts.load(Ordering::SeqCst), 3);
-        commits.fetch_add(1, Ordering::SeqCst);
-    })
+    let outcome = process_event(
+        &service,
+        &NoPullRequestSessions,
+        &NoNeighbors,
+        &event,
+        || {
+            assert_eq!(service.attempts.load(Ordering::SeqCst), 3);
+            commits.fetch_add(1, Ordering::SeqCst);
+        },
+    )
     .await;
 
     assert!(matches!(outcome, EventOutcome::Notified));
@@ -1179,13 +1266,19 @@ async fn partial_event_failure_discards_remaining_batches_and_commits() {
     service.failures = (2..=MAX_NOTIFY_ATTEMPTS + 1).collect();
     let commits = AtomicUsize::new(0);
 
-    let outcome = process_event(&service, &NoPullRequestSessions, &event, || {
-        assert_eq!(
-            service.attempts.load(Ordering::SeqCst),
-            MAX_NOTIFY_ATTEMPTS + 1
-        );
-        commits.fetch_add(1, Ordering::SeqCst);
-    })
+    let outcome = process_event(
+        &service,
+        &NoPullRequestSessions,
+        &NoNeighbors,
+        &event,
+        || {
+            assert_eq!(
+                service.attempts.load(Ordering::SeqCst),
+                MAX_NOTIFY_ATTEMPTS + 1
+            );
+            commits.fetch_add(1, Ordering::SeqCst);
+        },
+    )
     .await;
 
     assert!(matches!(outcome, EventOutcome::Dropped));
@@ -1206,9 +1299,15 @@ async fn ignored_event_commits_without_notifying() {
     let service = flaky_service(0);
     let commits = AtomicUsize::new(0);
 
-    let outcome = process_event(&service, &NoPullRequestSessions, &event, || {
-        commits.fetch_add(1, Ordering::SeqCst);
-    })
+    let outcome = process_event(
+        &service,
+        &NoPullRequestSessions,
+        &NoNeighbors,
+        &event,
+        || {
+            commits.fetch_add(1, Ordering::SeqCst);
+        },
+    )
     .await;
 
     assert!(matches!(outcome, EventOutcome::Ignored));
@@ -1230,9 +1329,15 @@ async fn offset_is_committed_only_after_every_batch_finishes() {
     let event = reindex_event((0..NOTIFY_BATCH_SIZE + 1).map(|_| Uuid::now_v7()).collect());
     let service = GatedService(tokio::sync::Semaphore::new(0));
     let commits = AtomicUsize::new(0);
-    let process = process_event(&service, &NoPullRequestSessions, &event, || {
-        commits.fetch_add(1, Ordering::SeqCst);
-    });
+    let process = process_event(
+        &service,
+        &NoPullRequestSessions,
+        &NoNeighbors,
+        &event,
+        || {
+            commits.fetch_add(1, Ordering::SeqCst);
+        },
+    );
     tokio::pin!(process);
 
     assert!(futures::poll!(&mut process).is_pending());
@@ -1251,9 +1356,15 @@ async fn cancellation_during_publication_leaves_the_event_uncommitted() {
     let service = GatedService(tokio::sync::Semaphore::new(0));
     let commits = AtomicUsize::new(0);
     {
-        let process = process_event(&service, &NoPullRequestSessions, &event, || {
-            commits.fetch_add(1, Ordering::SeqCst);
-        });
+        let process = process_event(
+            &service,
+            &NoPullRequestSessions,
+            &NoNeighbors,
+            &event,
+            || {
+                commits.fetch_add(1, Ordering::SeqCst);
+            },
+        );
         tokio::pin!(process);
         assert!(futures::poll!(&mut process).is_pending());
     }
@@ -1267,9 +1378,15 @@ async fn cancellation_during_retry_backoff_leaves_the_event_uncommitted() {
     let service = flaky_service(MAX_NOTIFY_ATTEMPTS);
     let commits = AtomicUsize::new(0);
     {
-        let process = process_event(&service, &NoPullRequestSessions, &event, || {
-            commits.fetch_add(1, Ordering::SeqCst);
-        });
+        let process = process_event(
+            &service,
+            &NoPullRequestSessions,
+            &NoNeighbors,
+            &event,
+            || {
+                commits.fetch_add(1, Ordering::SeqCst);
+            },
+        );
         tokio::pin!(process);
         assert!(futures::poll!(&mut process).is_pending());
         assert_eq!(service.attempts.load(Ordering::SeqCst), 1);
@@ -1292,12 +1409,18 @@ fn initiative_lifecycle_and_properties_refresh_the_soup_entity() {
             attribution: None,
             occurred_at: Utc::now(),
             lost_access: Vec::new(),
+            folder_id: None,
+            parent_folder_id: None,
+            previous_parent_folder_id: None,
         }),
         InitiativeTopicEvent::Updated(InitiativeChange {
             initiative_id: id,
             attribution: None,
             occurred_at: Utc::now(),
             lost_access: Vec::new(),
+            folder_id: None,
+            parent_folder_id: None,
+            previous_parent_folder_id: None,
         }),
     ] {
         assert_eq!(
@@ -1313,6 +1436,8 @@ fn initiative_lifecycle_and_properties_refresh_the_soup_entity() {
         patches_from_initiative_event(&InitiativeTopicEvent::Purged {
             initiative_id: id,
             audience_user_ids: Vec::new(),
+            folder_id: None,
+            parent_folder_id: None,
         }),
         vec![delete(EntityType::Initiative, id)]
     );
@@ -1331,6 +1456,9 @@ fn an_initiative_update_that_ended_access_removes_it_for_those_left_out() {
         attribution: None,
         occurred_at: Utc::now(),
         lost_access: removed.clone(),
+        folder_id: None,
+        parent_folder_id: None,
+        previous_parent_folder_id: None,
     });
 
     assert_eq!(
@@ -1362,6 +1490,61 @@ fn an_initiative_update_from_before_lost_access_existed_still_decodes() {
     };
     assert!(change.lost_access.is_empty());
     assert_eq!(patches_from_initiative_event(&event).len(), 1);
+}
+
+#[test]
+fn initiative_events_emit_backing_and_parent_folder_patches_for_drive() {
+    use project_core::{events::InitiativeChange, models::InitiativeId};
+
+    let init_id = InitiativeId::from_uuid(Uuid::from_u128(101));
+    let folder_id = Uuid::from_u128(102);
+    let old_parent = Uuid::from_u128(103);
+    let new_parent = Uuid::from_u128(104);
+    let removed = vec![
+        MacroUserIdStr::try_from("macro|removed@example.com".to_string()).expect("valid user id"),
+    ];
+
+    let moved = InitiativeTopicEvent::Updated(InitiativeChange {
+        initiative_id: init_id,
+        attribution: None,
+        occurred_at: Utc::now(),
+        lost_access: removed.clone(),
+        folder_id: Some(folder_id),
+        parent_folder_id: Some(new_parent),
+        previous_parent_folder_id: Some(old_parent),
+    });
+    assert_eq!(
+        patches_from_initiative_event(&moved),
+        vec![
+            update(EntityType::Initiative, init_id),
+            update(EntityType::Project, folder_id),
+            update(EntityType::Project, new_parent),
+            update(EntityType::Project, old_parent),
+            SoupRealtimePatch::only_for_former_accessors(
+                Patch::Deleted(entity(EntityType::Initiative, init_id)),
+                removed.clone(),
+            ),
+            SoupRealtimePatch::only_for_former_accessors(
+                Patch::Deleted(entity(EntityType::Project, folder_id)),
+                removed,
+            ),
+        ]
+    );
+
+    let purged = InitiativeTopicEvent::Purged {
+        initiative_id: init_id,
+        audience_user_ids: Vec::new(),
+        folder_id: Some(folder_id),
+        parent_folder_id: Some(new_parent),
+    };
+    assert_eq!(
+        patches_from_initiative_event(&purged),
+        vec![
+            delete(EntityType::Initiative, init_id),
+            delete(EntityType::Project, folder_id),
+            update(EntityType::Project, new_parent),
+        ]
+    );
 }
 
 #[test]
@@ -1472,4 +1655,11 @@ fn attendance_and_deletion_use_explicit_call_viewers() {
             vec![user()]
         ),]
     );
+}
+
+struct NoNeighbors;
+impl TaskDependencyNeighbors for NoNeighbors {
+    async fn neighbors(&self, _: &[Uuid], _: bool) -> Result<Vec<Entity<'static>>, Report> {
+        Ok(Vec::new())
+    }
 }

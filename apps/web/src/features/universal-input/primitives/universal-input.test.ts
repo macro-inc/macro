@@ -247,6 +247,106 @@ describe('universal draft lifecycle', () => {
       expect.any(Number)
     );
   });
+  it('brings a draft back with what inference found, inferring again only once it changes', async () => {
+    const searchSource = () =>
+      source({
+        classify: vi.fn(async (_text, revision) => ({
+          revision,
+          scores: scored('search'),
+        })),
+        extract: vi.fn(async (_text, intent, revision) => ({
+          intent,
+          revision,
+          suggestions: {
+            query: 'budget',
+            recipients: [],
+            guests: [],
+            searchFilters: searchFiltersSchema.parse({
+              type: 'channels',
+              channels: { in: [], from: ['Julia'] },
+            }),
+          },
+        })),
+      });
+    const first = mount(searchSource());
+    first.setText('search messages from Julia about budget');
+    await tick();
+    expect(first.fields().query).toBe('budget');
+
+    const observe = vi.fn();
+    const again = { ...searchSource(), initialDraft: first.draft(), observe };
+    const reopened = mount(again);
+    expect(observe).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'changed', restoredInference: true })
+    );
+    expect(reopened.draft().intent).toBe('search');
+    expect(reopened.fields().query).toBe('budget');
+    expect(reopened.fields().searchFilters).toBe(first.fields().searchFilters);
+    expect(reopened.scores()).toEqual(scored('search'));
+    expect(reopened.pending()).toBe(false);
+    await tick();
+    expect(again.classify).not.toHaveBeenCalled();
+    expect(again.extract).not.toHaveBeenCalled();
+    expect(reopened.fields().query).toBe('budget');
+
+    reopened.setText('search messages from Julia about forecast');
+    expect(reopened.draft().inferred).toBeUndefined();
+    await tick();
+    expect(again.classify).toHaveBeenCalledOnce();
+    expect(again.extract).toHaveBeenCalledOnce();
+
+    const { scores: _, ...extractedOnly } = first.draft().inferred ?? {};
+    const observeUnclassified = vi.fn();
+    const unclassified = {
+      ...searchSource(),
+      initialDraft: { ...first.draft(), inferred: extractedOnly },
+      observe: observeUnclassified,
+    };
+    const classifiedLater = mount(unclassified);
+    expect(
+      observeUnclassified.mock.calls
+        .map(([event]) => event)
+        .find((event) => event.event === 'changed')
+    ).not.toHaveProperty('restoredInference');
+    await tick();
+    expect(unclassified.classify).toHaveBeenCalledOnce();
+    expect(unclassified.extract).not.toHaveBeenCalled();
+    expect(classifiedLater.fields().query).toBe('budget');
+    expect(classifiedLater.pending()).toBe(false);
+  });
+  it('extracts a draft brought back after its extraction failed', async () => {
+    const first = mount(
+      source({ extract: vi.fn().mockRejectedValue(new Error('timeout')) })
+    );
+    first.setText('Call John tomorrow at 3');
+    await tick();
+    expect(first.error()).toBe('timeout');
+    expect(first.draft().inferred?.extracted).toBeUndefined();
+    const again = source({ initialDraft: first.draft() });
+    mount(again);
+    await tick();
+    expect(again.classify).not.toHaveBeenCalled();
+    expect(again.extract).toHaveBeenCalledOnce();
+  });
+  it('infers a draft brought back before its inference finished', async () => {
+    const first = mount();
+    first.setText('Call John tomorrow at 3');
+    const observe = vi.fn();
+    const again = source({ initialDraft: first.draft(), observe });
+    mount(again);
+    const changed = observe.mock.calls
+      .map(([event]) => event)
+      .find((event) => event.event === 'changed');
+    expect(changed).toBeDefined();
+    expect(changed).not.toHaveProperty('restoredInference');
+    await tick();
+    expect(again.classify).toHaveBeenCalledOnce();
+    expect(again.extract).toHaveBeenCalledWith(
+      'Call John tomorrow at 3',
+      'calendar',
+      expect.any(Number)
+    );
+  });
   it('keeps a manually chosen search type in later extraction requests', async () => {
     const capabilities = source({
       classify: vi.fn(async (_text, revision) => ({

@@ -6,15 +6,21 @@ import { Tooltip } from '@ui';
 import { createMemo } from 'solid-js';
 import { TASK_VIEWER } from './task-facets';
 
-export function taskViewerOption(viewer: string | undefined) {
+export function taskViewerOption(
+  viewer: string | undefined,
+  showRelativeHint = true
+) {
   return {
     id: TASK_VIEWER,
     label: 'Me',
-    content: () => (
-      <Tooltip label="Matches whoever opens this saved view." as="span">
-        Me
-      </Tooltip>
-    ),
+    content: () =>
+      showRelativeHint ? (
+        <Tooltip label="Matches whoever opens this saved view." as="span">
+          Me
+        </Tooltip>
+      ) : (
+        'Me'
+      ),
     icon: () => (
       <UserIcon
         id={viewer ?? ''}

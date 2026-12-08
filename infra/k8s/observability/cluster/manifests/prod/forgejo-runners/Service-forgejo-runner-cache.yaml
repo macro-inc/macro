@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: forgejo-runner-cache
+  namespace: forgejo-runners
+spec:
+  ports:
+    - name: cache
+      port: 4001
+      targetPort: cache
+  selector:
+    app.kubernetes.io/name: forgejo-runner-cache

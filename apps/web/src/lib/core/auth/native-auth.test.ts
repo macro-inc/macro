@@ -75,7 +75,7 @@ describe('native browser authentication', () => {
       payload: {
         authUrl: 'https://accounts.google.com/authorize',
         callbackScheme: 'macro',
-        ephemeralSession: true,
+        ephemeralSession: false,
       },
     });
   });

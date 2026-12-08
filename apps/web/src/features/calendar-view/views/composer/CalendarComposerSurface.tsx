@@ -10,11 +10,25 @@ import {
 } from '@app/features/calendar/utils/open-event-outside-press';
 import { usePlanSpan } from '@app/features/time-tracking/plan-time';
 import { t } from '@app/lib/i18n';
+import { startUiOperation } from '@app/observability/ui-operation';
 import { ScopedPortal } from '@core/component/ScopedPortal';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { onElementConnect } from '@core/util/onElementConnect';
 import { Popover } from '@kobalte/core/popover';
 import { Layer } from '@ui';
-import { onCleanup, onMount, Show } from 'solid-js';
+import {
+  createEffect,
+  createSignal,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+} from 'solid-js';
+import './calendar-composer-surface.css';
+import {
+  CALENDAR_COMPOSER_DOCK_WIDTH,
+  CALENDAR_COMPOSER_WIDTH,
+} from '@app/features/calendar/primitives/create-calendar-composer-pinning';
 
 type ComposerSession = NonNullable<CalendarComposerSession['state']['session']>;
 
@@ -24,15 +38,57 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
   if (!host)
     throw new Error('CalendarComposerSurface requires CalendarComposerHost');
   const session = props.session;
+  const previewOwner = Symbol('composer-preview');
   const pinned = host.composerPinned;
   let content: HTMLDivElement | undefined;
+  let lastPreviewAnchor: DOMRectReadOnly | undefined;
+  const [positioner, setPositioner] = createSignal<HTMLElement>();
+  const [readyToMove, setReadyToMove] = createSignal(false);
+  const [anchorRevision, setAnchorRevision] = createSignal(0);
+  createEffect(
+    on(host.boundary, (boundary) => {
+      if (!boundary) return;
+      const observer = new MutationObserver(() =>
+        setAnchorRevision((value) => value + 1)
+      );
+      observer.observe(boundary, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['inert'],
+      });
+      onCleanup(() => observer.disconnect());
+    })
+  );
+  const previewRange = () => {
+    const preview = host.preview();
+    return preview
+      ? `${preview.start}/${preview.end}/${preview.allDay}`
+      : undefined;
+  };
   const { drag, docked, dockRect, anchorRect, maxWidth, maxHeight } =
     createCalendarPanelPlacement({
       kind: 'composer',
       boundary: host.boundary,
       dock: host.dock,
       surface: () => content,
-      anchor: () => session.request.anchorRect?.(),
+      anchorVersion: () => [previewRange(), anchorRevision()],
+      anchor: () => {
+        if (!host.preview()) return session.request.anchorRect?.();
+        const element = [
+          ...(host
+            .boundary()
+            ?.querySelectorAll<HTMLElement>('.calendar-composer-preview') ??
+            []),
+        ].find((element) => !element.closest('[inert]'));
+        if (element) lastPreviewAnchor = element.getBoundingClientRect();
+        // Agenda has no grid chip: use pane placement, not a detached grid anchor.
+        if (!host.boundary()?.querySelector('.fc')) {
+          lastPreviewAnchor = undefined;
+          return undefined;
+        }
+        return lastPreviewAnchor ?? session.request.anchorRect?.();
+      },
       disabled: () => host.sessions.state.transitioning,
       pinned,
       canPin: host.canPinComposer,
@@ -47,7 +103,47 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
         host.setDrag(undefined);
       },
     });
+  createEffect(() => {
+    const wrapper = positioner();
+    if (wrapper)
+      wrapper.dataset.composerMotion = String(
+        readyToMove() && !docked() && !drag.state.active
+      );
+  });
+  createEffect(
+    on(
+      previewRange,
+      (range, previous) => {
+        if (!range || !previous || range === previous) return;
+        const operation = startUiOperation('calendar.composer.move', {
+          attributes: {
+            'calendar.composer.mode': session.request.event ? 'edit' : 'create',
+            'calendar.event_id': session.request.event?.eventId ?? 'draft',
+            'calendar.composer.all_day': host.preview()?.allDay ?? false,
+          },
+        });
+        operation.mark('preview');
+        const frame = requestAnimationFrame(() => {
+          operation.mark('anchor');
+          operation.afterPaint();
+        });
+        onCleanup(() => {
+          cancelAnimationFrame(frame);
+          if (!operation.ended) operation.cancel();
+        });
+      },
+      { defer: true }
+    )
+  );
   onMount(() => {
+    let motionFrame: number | undefined;
+    const settledFrame = requestAnimationFrame(() => {
+      motionFrame = requestAnimationFrame(() => setReadyToMove(true));
+    });
+    onCleanup(() => {
+      cancelAnimationFrame(settledFrame);
+      if (motionFrame !== undefined) cancelAnimationFrame(motionFrame);
+    });
     // Let the creation menu finish its focus handoff before focusing the editor.
     const openingFrame = requestAnimationFrame(() => {
       const target = content?.querySelector<HTMLElement>('textarea') ?? content;
@@ -85,14 +181,25 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
           {/* Local menus must escape the card; the editor body owns scrolling. */}
           <Popover.Content
             data-calendar-composer-surface
-            ref={content}
+            ref={(element) => {
+              content = element;
+              onElementConnect(element, () => {
+                const wrapper = element.parentElement;
+                if (wrapper) {
+                  wrapper.setAttribute('data-calendar-composer-positioner', '');
+                  setPositioner(wrapper);
+                }
+              });
+            }}
             class="portal-scope menu-surface z-modal flex min-h-0 flex-col overflow-visible outline-none"
             classList={{
-              'rounded-3xl shadow-lg': !docked(),
+              'rounded-3xl': !docked(),
               'rounded-none border-r border-edge shadow-none': docked(),
             }}
             style={{
-              width: docked() ? `${dockRect()?.width ?? 384}px` : '476px',
+              width: docked()
+                ? `${dockRect()?.width ?? CALENDAR_COMPOSER_DOCK_WIDTH}px`
+                : `${CALENDAR_COMPOSER_WIDTH}px`,
               height: docked() ? `${dockRect()?.height ?? 0}px` : undefined,
               'max-width': docked() ? undefined : `${maxWidth()}px`,
               'max-height': `${maxHeight()}px`,
@@ -131,6 +238,9 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
             </Popover.Title>
             <CalendarComposerEditor
               {...session.request}
+              onPreviewReady={(read) =>
+                host.bindPreview(previewOwner, read, session.request.event)
+              }
               pinned={pinned()}
               onTogglePin={
                 host.canPinComposer()

@@ -5,5 +5,6 @@
 //! when a route or tool changes.
 
 pub mod axum_router;
+pub mod task_settings;
 #[cfg(feature = "ai_tools")]
 pub mod toolset;

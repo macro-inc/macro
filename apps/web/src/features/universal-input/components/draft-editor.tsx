@@ -133,6 +133,8 @@ export function DraftEditor(props: {
         placeholder="Your input"
         initialValue={initialValue}
         disabled={props.disabled}
+        portalScope="local"
+        linkMenuPortalScope="local"
         class="h-auto! [&>[data-markdown-editable]]:max-h-80! [&>[data-markdown-editable]]:outline-none [&>[data-markdown-placeholder]]:hidden min-h-0! py-0.5 text-[length:inherit]! leading-[inherit]! [&>[data-markdown-editable]]:min-h-0! [&>[data-markdown-editable]]:text-ink-muted [&>[data-markdown-editable]]:leading-[inherit]!"
         refFn={(element) => {
           element.setAttribute('aria-label', 'Your input');

@@ -1,0 +1,18 @@
+id: kms-only-through-macro-kms
+valid:
+  - |
+    use macro_kms::{AwsKms, DirectCipher};
+  - |
+    fn cipher(kms: macro_kms::AwsKms, key: macro_kms::KmsKeyId) -> macro_kms::DirectCipher<macro_kms::AwsKms> { macro_kms::DirectCipher::writer(kms, key) }
+  - |
+    // aws_sdk_kms is named in a comment only.
+    fn f() {}
+invalid:
+  - |
+    use aws_sdk_kms::primitives::Blob;
+  - |
+    use aes_gcm::{Aes256Gcm, KeyInit};
+  - |
+    fn client(config: &Config) -> aws_sdk_kms::Client { aws_sdk_kms::Client::new(config) }
+  - |
+    fn cipher(key: &[u8]) { let _ = aes_gcm::Aes256Gcm::new_from_slice(key); }

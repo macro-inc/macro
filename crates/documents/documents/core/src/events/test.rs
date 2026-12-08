@@ -50,6 +50,7 @@ fn owner_bearing_events_round_trip_all_owner_kinds_as_strings() {
                 created_at: None,
             }),
             DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+                is_task: None,
                 appearance_change: None,
                 document_id: DOCUMENT_ID.to_string(),
                 owner: owner.clone(),
@@ -354,6 +355,7 @@ mod access {
 
     fn appearance_update() -> DocumentTopicEvent {
         DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+            is_task: None,
             appearance_change: Some([
                 entity_kind::EntityAppearance::default(),
                 entity_kind::EntityAppearance::default(),

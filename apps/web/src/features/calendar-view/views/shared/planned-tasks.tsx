@@ -10,6 +10,7 @@ import { createMemo, onCleanup } from 'solid-js';
 
 /** Which of my tasks the Tasks list marks planned, and whether a row can be dropped on the grid. */
 export interface PlannedTasksHandle {
+  ids: () => readonly string[];
   isPlanned: (taskId: string) => boolean;
   canPlan: boolean;
 }
@@ -37,7 +38,9 @@ export function PlannedTasks(props: {
     spans().map((span) => span.end.getTime())
   );
   const planned = createMemo(() => plannedTaskIds(spans(), now()));
+  const ids = createMemo(() => [...planned()]);
   props.onHandle({
+    ids,
     isPlanned: (taskId) => planned().has(taskId),
     get canPlan() {
       return !reads.failed();

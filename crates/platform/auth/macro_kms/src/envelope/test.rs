@@ -232,7 +232,12 @@ async fn a_pinned_cipher_unwraps_with_its_own_key_not_the_rows() {
 
     let result = pinned.open(&context, &sealed).await;
 
-    assert!(matches!(result, Err(CipherError::Kms(_))));
+    // KMS answers another key's blob with IncorrectKeyException: a refusal,
+    // not an invalid ciphertext.
+    assert!(matches!(
+        result,
+        Err(CipherError::Kms(error)) if !error.is_retryable() && !error.is_invalid_ciphertext()
+    ));
     assert_eq!(kms.calls()[1].key_id, "alias/configured");
 }
 

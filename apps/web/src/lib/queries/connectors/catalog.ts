@@ -60,29 +60,39 @@ function useConnectorCatalogQuery(search: () => string) {
   return useInfiniteQuery(() => connectorCatalogQueryOptions(search().trim()));
 }
 
-async function fetchIconPage() {
-  return await throwOnErr(
-    async () =>
-      await cognitionApiServiceClient.browseConnectorCatalog({ limit: 50 })
-  );
-}
+/** Catalog pages read for icons, at most: a bound on a runaway cursor. */
+const ICON_PAGES_MAX = 40;
 
-function iconsBySlug(page: CatalogPage) {
-  return new Map(page.apps.map((app) => [app.slug, app.iconUrl]));
+/** Every catalog app's logo, page by page: connected apps carry only a slug. */
+async function fetchIcons() {
+  const icons = new Map<string, string | null | undefined>();
+  let cursor: string | undefined;
+  for (let page = 0; page < ICON_PAGES_MAX; page++) {
+    const result = await throwOnErr(
+      async () =>
+        await cognitionApiServiceClient.browseConnectorCatalog({
+          limit: 50,
+          cursor,
+        })
+    );
+    for (const app of result.apps) icons.set(app.slug, app.iconUrl);
+    cursor = nextCatalogCursor(result);
+    if (!cursor) break;
+  }
+  return icons;
 }
 
 function connectorCatalogIconsQueryOptions() {
   return queryOptions({
     queryKey: connectorKeys.catalogIcons.queryKey,
-    queryFn: fetchIconPage,
-    select: iconsBySlug,
+    queryFn: fetchIcons,
     staleTime: 5 * 60 * 1000,
   });
 }
 
 /**
- * App logos by slug, from one full-size catalog page: connectors carry only a
- * slug. An app outside the most popular ones keeps its fallback icon.
+ * App logos by slug, from every catalog page: connectors carry only a slug.
+ * An app the catalog doesn't list keeps its fallback icon.
  */
 export function useConnectorCatalogIconsQuery() {
   return useQuery(connectorCatalogIconsQueryOptions);

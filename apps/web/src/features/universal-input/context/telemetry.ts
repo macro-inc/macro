@@ -16,6 +16,8 @@ export type InputObservation = { draftId: string } & (
       length: number;
       reason: 'text' | 'type' | 'field';
       intent?: Intent;
+      /** A draft brought back with all the inference it needs. */
+      restoredInference?: boolean;
     }
   | { event: 'queue'; phase: InputPhase; observation: QueueObservation }
   | {

@@ -209,19 +209,6 @@ impl TeamAgentRepository for FakeRepository {
         }
         Ok(())
     }
-
-    async fn set_browser_network_key(
-        &self,
-        _: &MacroUserIdStr<'_>,
-        key_hash: Option<crate::browser_network::key::BrowserNetworkKeyHash>,
-    ) -> Result<(), FakeError> {
-        self.journal.record(if key_hash.is_some() {
-            "agent.browser_network_key issued".to_owned()
-        } else {
-            "agent.browser_network_key cleared".to_owned()
-        });
-        Ok(())
-    }
 }
 
 /// The ready notices sent.
@@ -817,7 +804,6 @@ async fn a_refused_purchase_takes_back_the_repo_seat_and_account() {
             // Its computer may have been handed the agent before the
             // purchase failed: its key and mailbox go first.
             "api_key.revoke_all".to_owned(),
-            "agent.browser_network_key cleared".to_owned(),
             "mailbox.release".to_owned(),
             "repo.delete".to_owned(),
             "team.undo".to_owned(),
@@ -859,7 +845,6 @@ async fn a_refused_purchase_whose_repo_cannot_be_deleted_keeps_the_agent_for_rem
         [
             "computer.purchase Undeletable Repo by macro|admin@example.com".to_owned(),
             "api_key.revoke_all".to_owned(),
-            "agent.browser_network_key cleared".to_owned(),
             "mailbox.release".to_owned(),
             "repo.delete".to_owned(),
         ]
@@ -1212,7 +1197,6 @@ async fn removing_an_agent_deactivates_it_and_keeps_its_account() {
         [
             "computer.release".to_owned(),
             "api_key.revoke_all".to_owned(),
-            "agent.browser_network_key cleared".to_owned(),
             "connections.revoke_all".to_owned(),
             "mailbox.release".to_owned(),
             "repo.delete".to_owned(),
@@ -1246,7 +1230,6 @@ async fn an_undone_invite_takes_the_agent_back_and_again_is_a_no_op() {
         journal.entries()[5..],
         [
             "api_key.revoke_all".to_owned(),
-            "agent.browser_network_key cleared".to_owned(),
             "connections.revoke_all".to_owned(),
             "mailbox.release".to_owned(),
             "repo.delete".to_owned(),
@@ -1260,7 +1243,7 @@ async fn an_undone_invite_takes_the_agent_back_and_again_is_a_no_op() {
         .undo_invite(team_id, &created.user_id)
         .await
         .unwrap();
-    assert_eq!(journal.entries().len(), 12);
+    assert_eq!(journal.entries().len(), 11);
 }
 
 /// A connection that would not go leaves the agent on its team, where its
@@ -1479,23 +1462,10 @@ async fn an_agents_computer_enrolls_with_fresh_credentials_and_its_addresses() {
     assert_eq!(env["MACRO_COMPUTER_ID"], COMPUTER.to_string());
     assert_eq!(env["MACRO_REPO_URL"], "https://git.example.com/ada.git");
     assert!(env["MACRO_REPO_TOKEN"].len() > 20);
-    // The computer's own browser network key, distinct from the agent's,
-    // beside the environment and never in it.
-    assert!(!env.contains_key("MACRO_BROWSER_NETWORK_KEY"));
-    let browser_network_key = crate::browser_network::key::BrowserNetworkKey::parse(
-        enrollment
-            .browser_network_key
-            .as_ref()
-            .expect("a browser network key")
-            .expose(),
-    )
-    .expect("a browser network key's shape");
-    assert_ne!(browser_network_key.expose(), env["MACRO_API_KEY"]);
     assert_eq!(
         journal.entries()[5..],
         [
             "api_key.mint".to_owned(),
-            "agent.browser_network_key issued".to_owned(),
             "repo.create Sam Rivera".to_owned()
         ]
     );
@@ -1540,7 +1510,6 @@ async fn a_redelivery_keeps_the_agents_key_until_it_reports_online_with_the_new_
         journal.entries()[before..],
         [
             "api_key.mint_alongside".to_owned(),
-            "agent.browser_network_key issued".to_owned(),
             "repo.create Sam Rivera".to_owned()
         ]
     );
@@ -1640,10 +1609,8 @@ async fn credentials_issued_as_a_removal_releases_the_computer_are_revoked() {
         journal.entries()[before..],
         [
             "api_key.mint".to_owned(),
-            "agent.browser_network_key issued".to_owned(),
             "repo.create Sam Rivera".to_owned(),
             "api_key.revoke_all".to_owned(),
-            "agent.browser_network_key cleared".to_owned(),
             // The repository goes, as the removal deleted it; creating it
             // again to void the token would bring it back.
             "repo.delete".to_owned(),

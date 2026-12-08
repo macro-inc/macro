@@ -4,6 +4,8 @@ import type { IncomingChannelCall } from '../core/incoming-channel-calls';
 type IncomingChannelCalls = {
   calls: Accessor<IncomingChannelCall[]>;
   join: (call: IncomingChannelCall) => void;
+  /** Open the call's conversation without answering; its card stays. */
+  open: (call: IncomingChannelCall) => void;
   decline: (call: IncomingChannelCall) => void;
 };
 

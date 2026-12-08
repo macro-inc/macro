@@ -16,7 +16,7 @@ source: written
 
 # fix(channel): opening a channel with an unread pill no longer freezes the tab
 
-[#13607](https://github.com/macro-inc/macro/pull/13607), merged YYYY-MM-DD.
+[#13607](https://github.com/macro-inc/macro/pull/13607), merged 2026-12-04.
 
 ## Symptom
 

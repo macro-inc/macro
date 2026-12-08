@@ -76,6 +76,10 @@ export const MAIL_CATCH_UP_DEADLINE_MS = 30_000;
 export const MAIL_CATCH_UP_SPREAD_MS = 5_000;
 /** How long after a pass that did not read every list it is tried again. */
 export const MAIL_CATCH_UP_RETRY_MS = 30_000;
+/** At most this long on top of `SUBSCRIBE_REGISTRATION_MS`, chosen at random,
+ * before the mounted queries read what a socket break kept from the cache: a
+ * server restart ends every client's break at once. */
+export const MISSED_UPDATES_SPREAD_MS = 5_000;
 
 /**
  * Reads the first page of every mounted list that shows mail once more, after
@@ -386,6 +390,9 @@ const AI_USAGE_SUMMARY: AiUsageSummaryCache = {
 export function createGraphqlSoupSubscriptionsLifecycle(
   options: {
     suspendOnPagehide?: boolean;
+    /** Reads every mounted query again, after updates pushed while the
+     * socket was down never reached the cache. */
+    onUpdatesMissed?: () => void;
     /** Where pushed AI usage goes; the page's summary query by default. */
     aiUsage?: AiUsageSummaryCache;
   } = {}
@@ -481,6 +488,33 @@ export function createGraphqlSoupSubscriptionsLifecycle(
     catchingUpMail = true;
     fireAndForget(runMailCatchUp(), 'graphql-soup-subscriptions');
   });
+  // Everything else pushed during the break is in neither the cache nor what
+  // the mounted queries show. Once the server listens again they read it, a
+  // hidden tab when it shows; breaks that end close together get one read.
+  let stopWatchingForReattach: (() => void) | undefined;
+  let missedUpdatesTimer: ReturnType<typeof setTimeout> | undefined;
+  // A set waiting to reattach schedules the read itself once it has.
+  const missedUpdates = createHiddenDeferral(() => {
+    if (
+      disposed ||
+      !socketOpen ||
+      missedUpdatesTimer !== undefined ||
+      stopWatchingForReattach !== undefined
+    )
+      return;
+    options.onUpdatesMissed?.();
+  });
+  const readMissedUpdatesOnceLive = () => {
+    if (!options.onUpdatesMissed) return;
+    clearTimeout(missedUpdatesTimer);
+    missedUpdatesTimer = setTimeout(
+      () => {
+        missedUpdatesTimer = undefined;
+        missedUpdates.request();
+      },
+      SUBSCRIBE_REGISTRATION_MS + Math.random() * MISSED_UPDATES_SPREAD_MS
+    );
+  };
   const catchUpMailOnceLive = (reason: MailCatchUpReason) => {
     mailBreak += 1;
     mailCatchUpRetried = false;
@@ -490,7 +524,6 @@ export function createGraphqlSoupSubscriptionsLifecycle(
     );
   };
   let soupUpdatesActive = false;
-  let stopWatchingForReattach: (() => void) | undefined;
   let socketOpen = false;
   // The set writes the cache (it holds SoupUpdates), and none of its
   // subscriptions has ended, failed, or failed to write the cache since.
@@ -515,7 +548,11 @@ export function createGraphqlSoupSubscriptionsLifecycle(
     stopWatchingForReattach ??= onReconnectOpportunity(() => {
       lifecycle.replace(currentClient, currentHost);
       // On a socket that stayed open no reconnect follows to catch mail up.
-      if (socketOpen) catchUpMailOnceLive('reattach');
+      if (!socketOpen) return;
+      catchUpMailOnceLive('reattach');
+      // What the ended subscriptions missed is a break too; a read still
+      // waiting, on its timer or for a hidden tab, waits for the new set.
+      readMissedUpdatesOnceLive();
     });
   };
 
@@ -719,7 +756,10 @@ export function createGraphqlSoupSubscriptionsLifecycle(
       lifecycle.connected();
       // A cache resume calls `connected` alone and reads every query again.
       socketConnections += 1;
-      if (socketConnections > 1) catchUpMailOnceLive('reconnect');
+      if (socketConnections > 1) {
+        catchUpMailOnceLive('reconnect');
+        readMissedUpdatesOnceLive();
+      }
     },
     socketClosed() {
       socketOpen = false;
@@ -728,6 +768,8 @@ export function createGraphqlSoupSubscriptionsLifecycle(
       clearTimeout(mailCatchUpTimer);
       mailCatchUpTimer = undefined;
       mailCatchUpQueued = false;
+      clearTimeout(missedUpdatesTimer);
+      missedUpdatesTimer = undefined;
     },
     updatesLiveSince() {
       const since = liveSince();
@@ -748,6 +790,8 @@ export function createGraphqlSoupSubscriptionsLifecycle(
       disposed = true;
       clearTimeout(mailCatchUpTimer);
       mailCatchUp.dispose();
+      clearTimeout(missedUpdatesTimer);
+      missedUpdates.dispose();
     },
   };
   return lifecycle;

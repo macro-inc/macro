@@ -4,7 +4,6 @@ import { Hono } from 'hono';
 import { toBody } from '../../../../packages/sdk/src/mentions';
 import type { AlertChannel } from './channel';
 import {
-  alertStatusBundlePost,
   compactAlert,
   isPage,
   onCallPost,
@@ -14,7 +13,6 @@ import {
   statusPost,
   statusReply,
   stillOpenReply,
-  unacknowledgedReply,
 } from './format';
 import {
   type AlertBundlePayload,
@@ -23,15 +21,8 @@ import {
   type GoAlertPayload,
   parseGoAlertPayload,
 } from './goalert';
-import type { GoAlertApi } from './goalert-api';
 import type { AlertStore } from './store';
-import type { ServiceSummaries } from './summary';
-import {
-  tracedChannel,
-  tracedGoAlertApi,
-  tracedStore,
-  tracedSummaries,
-} from './traced';
+import { tracedChannel, tracedStore } from './traced';
 
 const MAX_BODY_BYTES = 256 * 1024;
 
@@ -40,15 +31,7 @@ export type AppConfig = {
   webhookSecret: string;
   channel: AlertChannel;
   store: AlertStore;
-  /** One edited message per non-paging service. */
-  summaries: ServiceSummaries;
-  /** Lists a page bundle's alerts, which GoAlert's bundle does not name. */
-  goalert: GoAlertApi;
-  clock: () => Date;
 };
-
-/** Runs work after the response, within the request's lifetime (`waitUntil`). */
-type Defer = (task: Promise<unknown>) => void;
 
 /** What the bot did with a webhook, for logs and the response body. */
 type Outcome =
@@ -58,9 +41,7 @@ type Outcome =
   | 'status_posted'
   | 'unmatched_close_ignored'
   | 'page_bundle_posted'
-  | 'summary_posted'
-  | 'summary_edited'
-  | 'bundle_posted'
+  | 'bundle_ignored'
   | 'notice_posted';
 
 function sameSecret(given: string, expected: string): boolean {
@@ -118,60 +99,32 @@ async function handleAlertStatus(
   return 'status_replied';
 }
 
-/** Reply in a page bundle's thread with the alerts it stands for. */
-function listBundleAlerts(
-  config: AppConfig,
-  payload: AlertBundlePayload,
-  messageId: string
-): Promise<void> {
-  return Telemetry.span('goalert_bot.bundle.list_alerts', async (span) => {
-    span.setAttr('goalert.service_id', payload.ServiceID);
-    span.setAttr('goalert.message_id', messageId);
-    try {
-      const found = await config.goalert.unacknowledgedAlerts(
-        payload.ServiceID
-      );
-      await config.channel.reply(
-        messageId,
-        unacknowledgedReply(found, payload.GoAlertURL, config.clock())
-      );
-    } catch (error) {
-      // The page is already up with its service link; the span records why
-      // the list is missing.
-      span.error(error);
-    }
-  });
-}
-
+/**
+ * GoAlert's message bundles are off (`General.DisableMessageBundles` in
+ * infra/stacks/observability/nixos/goalert.nix), so each alert arrives on its
+ * own. Should one still come, say GoAlert restarted with an older config, a
+ * page bundle still pages with its count: dropping it could miss a page. A
+ * Notify bundle is only a count of open alerts, so it posts nothing.
+ */
 async function handleAlertBundle(
   config: AppConfig,
-  payload: AlertBundlePayload,
-  defer: Defer
+  payload: AlertBundlePayload
 ): Promise<Outcome> {
-  if (!isPage(payload.ServiceName)) {
-    return config.summaries.upsert(payload);
-  }
-  // The page goes out first; listing its alerts must not delay or fail it.
-  const messageId = await config.channel.post(pageBundlePost(payload));
-  defer(listBundleAlerts(config, payload, messageId));
+  if (!isPage(payload.ServiceName)) return 'bundle_ignored';
+  await config.channel.post(pageBundlePost(payload));
   return 'page_bundle_posted';
 }
 
 async function handle(
   config: AppConfig,
-  payload: GoAlertPayload,
-  defer: Defer
+  payload: GoAlertPayload
 ): Promise<Outcome> {
   const { channel } = config;
   if (payload.Type === 'Alert') return handleAlert(config, payload);
   if (payload.Type === 'AlertStatus') return handleAlertStatus(config, payload);
-  if (payload.Type === 'AlertBundle') {
-    return handleAlertBundle(config, payload, defer);
-  }
-  if (payload.Type === 'AlertStatusBundle') {
-    await channel.post(alertStatusBundlePost(payload));
-    return 'bundle_posted';
-  }
+  if (payload.Type === 'AlertBundle') return handleAlertBundle(config, payload);
+  // A count of status changes; each alert's own thread already shows them.
+  if (payload.Type === 'AlertStatusBundle') return 'bundle_ignored';
   if (payload.Type === 'ScheduleOnCallUsers') {
     await channel.post(onCallPost(payload));
     return 'notice_posted';
@@ -190,8 +143,7 @@ async function handle(
  * GoAlert's outgoing webhooks cannot set headers, so the URL carries a shared
  * secret: POST /goalert/{WEBHOOK_SECRET}. GoAlert abandons a webhook after
  * about three seconds, so each request does at most a store read, the channel
- * calls (in parallel), and a store write; a page bundle lists its alerts after
- * the response.
+ * calls (in parallel), and a store write.
  *
  * Unrecognized payloads are acknowledged and ignored; a failed channel call
  * returns 502 so it shows in GoAlert's logs.
@@ -202,8 +154,6 @@ export function createApp(config: AppConfig) {
     ...config,
     channel: tracedChannel(config.channel),
     store: tracedStore(config.store),
-    summaries: tracedSummaries(config.summaries),
-    goalert: tracedGoAlertApi(config.goalert),
   };
 
   app.get('/health', (c) => c.json({ ok: true }));
@@ -245,9 +195,7 @@ export function createApp(config: AppConfig) {
         span.setAttr('goalert.service_id', payload.ServiceID);
       }
       try {
-        const outcome = await handle(tracedConfig, payload, (task) =>
-          c.executionCtx.waitUntil(task)
-        );
+        const outcome = await handle(tracedConfig, payload);
         span.setAttr('goalert.outcome', outcome);
         return c.json({ ok: true, outcome });
       } catch (error) {

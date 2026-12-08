@@ -4,6 +4,9 @@ mod test;
 use email_thread_id::EmailThreadId;
 use std::{collections::HashMap, marker::PhantomData, sync::Arc};
 
+use crate::access_inheritance::{
+    AccessInheritanceMutationRoot, GraphqlAccessInheritanceState, resolve_access_inheritance,
+};
 use crate::edges::GraphqlAgentSessionLogEntry;
 use crate::realtime::{AgentSessionActivitySubscriptions, AgentSessionLogSubscriptions};
 use crate::saved_view::{GraphqlSavedView, GraphqlSavedViewPage, SavedViewMutationRoot};
@@ -133,6 +136,7 @@ pub struct CompleteMutationRoot<
     NotificationInboxMutationRoot<E>,
     SavedViewMutationRoot,
     graphql_passwords::PasswordsMutationRoot,
+    AccessInheritanceMutationRoot,
 );
 
 impl<
@@ -167,6 +171,7 @@ impl<
             NotificationInboxMutationRoot::<E>::default(),
             SavedViewMutationRoot,
             graphql_passwords::PasswordsMutationRoot,
+            AccessInheritanceMutationRoot,
         )
     }
 }
@@ -528,6 +533,8 @@ where
             AiUsageSubscriptionRoot,
         ),
     )
+    // Authored operations peak at depth 10; retain headroom without unbounded nesting.
+    .limit_depth(32)
     .extension(graphql_soup::ShareProvenancePerOperation)
     .extension(graphql_entity_mutation::FolderCopyRequestLimit)
     .finish()
@@ -878,6 +885,15 @@ where
         async_graphql::ID(self.user_id.to_string())
     }
 
+    /// Authorized dependency facts for a bounded page of task search results.
+    async fn task_dependency_states(
+        &self,
+        ctx: &Context<'_>,
+        task_ids: Vec<ID>,
+    ) -> async_graphql::Result<Vec<graphql_properties::GraphqlTaskDependencyState>> {
+        graphql_properties::load_task_dependency_batch(ctx, task_ids).await
+    }
+
     /// A page filtered and ordered across the entire authorized table.
     async fn database_view_rows(
         &self,
@@ -1088,6 +1104,18 @@ where
         ctx: &Context<'_>,
     ) -> async_graphql::Result<Vec<GraphqlSoupProject<SoupEdges<NR, PR, ER, FR, AR, AcR>>>> {
         resolve_folders(ctx, &self.user_id).await
+    }
+
+    /// Current parent-container access inheritance state for an entity the viewer can read.
+    ///
+    /// Parent container metadata is omitted when the viewer does not also have read access to the
+    /// parent container.
+    async fn access_inheritance(
+        &self,
+        ctx: &Context<'_>,
+        entity: graphql_entity_mutation::EntityRefInput,
+    ) -> async_graphql::Result<GraphqlAccessInheritanceState> {
+        resolve_access_inheritance(ctx, self.user_id.clone(), entity).await
     }
 
     /// A page of activity, newest first: by default the authenticated

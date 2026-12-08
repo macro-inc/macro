@@ -11,6 +11,9 @@ guide](../../../docs/development/database.md).
 
 ## Gotchas
 
+- Test task-dependency migration backfill with dense sources, inter-phase legacy writes and contention retries (`src/test/task_dependencies.rs`).
+- Document runtime CALLs to temporary procedures absent from the final compiler schema; keep ordinary fixture DML macro-checked.
+
 - Start historical-schema tests (`src/test.rs`) with an empty public schema;
   CI's test template may already contain all migrations.
 - Use SQL fixtures (`src/test/*.sql`) for statements that target a historical

@@ -46,6 +46,7 @@ people AS MATERIALIZED (
                         AND ep."values" IS NOT NULL)
       AND NOT EXISTS (SELECT 1 FROM comms_messages m WHERE m.crm_contact_message_parent_id = p.id)
       AND NOT EXISTS (SELECT 1 FROM crm_contact_aliases a WHERE a.contact_id = p.id)
+      AND NOT EXISTS (SELECT 1 FROM crm_contact_phones ph WHERE ph.contact_id = p.id)
       AND NOT EXISTS (SELECT 1 FROM favorite f
                       WHERE f.entity_type = 'crm_contact' AND f.entity_id = p.id::text)
       AND NOT EXISTS (SELECT 1 FROM reminder r
@@ -97,7 +98,7 @@ untouched AS MATERIALIZED (
     JOIN crm_companies c ON c.id = cc.id
     WHERE NOT c.manually_created
       AND c.custom_name IS NULL
-      AND (c.email_sync OR (c.hidden AND $3::boolean))
+      AND ((NOT c.hidden AND c.email_sync) OR (c.hidden AND $3::boolean))
       AND NOT EXISTS (SELECT 1 FROM listed l WHERE l.id = c.id::text)
       AND NOT EXISTS (SELECT 1 FROM entity_properties ep
                       WHERE ep.entity_id = c.id::text AND ep.entity_type = 'COMPANY'

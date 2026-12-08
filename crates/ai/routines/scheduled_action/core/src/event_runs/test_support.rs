@@ -264,6 +264,24 @@ impl EventRunRepository for Repo {
         state.pending.push(pending);
         Ok(AdmissionResult::Admitted)
     }
+    async fn recent_admissions(
+        &self,
+        id: Uuid,
+        since: DateTime<Utc>,
+        limit: u16,
+    ) -> Result<u16, Report> {
+        let state = self.0.lock().unwrap();
+        let keys = state
+            .pending
+            .iter()
+            .map(PendingEventRun::key)
+            .chain(state.started.iter().map(|(p, _, _)| p.key()))
+            .chain(state.finished.iter().map(|(key, _)| *key));
+        let count = keys
+            .filter(|key| key.action_id == id && key.event_id.published_at() >= since)
+            .count();
+        Ok(u16::try_from(count).unwrap_or(u16::MAX).min(limit))
+    }
     async fn pending_runs(&self, limit: PageSize) -> Result<Vec<PendingEventRun>, Report> {
         let state = self.0.lock().unwrap();
         let mut actions = Vec::new();

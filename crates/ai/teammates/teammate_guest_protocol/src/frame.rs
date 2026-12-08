@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::browser::BrowserFallback;
 use crate::command::{Capabilities, GuestCommand, GuestOutcome};
 use crate::runtime::RuntimeUpdateProgress;
 
@@ -89,7 +90,9 @@ pub enum GuestFrame {
 /// 2: a runtime command's `result` is an object carrying a refusal's reason.
 /// 3: capabilities decode with unknown names set aside; `screen`,
 /// `clipboard` and `home`'s `current` outcome came with it.
-pub const PROTOCOL_VERSION: u16 = 3;
+/// 4: `agent.deliver` lost `browserNetwork` (and its two refusals): the
+/// harness pushes the browser network's lease itself (`browser.*`).
+pub const PROTOCOL_VERSION: u16 = 4;
 
 /// A guest's first frame.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -117,7 +120,10 @@ pub struct Hello {
 pub struct Build {
     /// Its version.
     pub version: String,
-    /// The commit it was built from.
+    /// The source revision of the image it runs on (the flake's rev, or
+    /// `<rev>-dirty`), or `unknown` when the image names none. The image,
+    /// not the daemon's package, carries it, so the package doesn't change
+    /// with every commit.
     pub commit: String,
 }
 
@@ -156,5 +162,20 @@ pub enum GuestEvent {
     Home {
         /// The new state.
         status: HomeStatus,
+    },
+    /// The browser fell back to direct from its lease. Sent once per
+    /// fallback (when a socket is up, else on the next); a lease's outcome
+    /// repeats it while it lasts.
+    BrowserFallback {
+        /// Which, and why.
+        fallback: BrowserFallback,
+    },
+    /// The bytes the browser's forwarder has moved so far in one run (both
+    /// directions), every minute while it runs and as it stops.
+    BrowserUsage {
+        /// The run, minted when the forwarder starts.
+        run_id: Uuid,
+        /// Its running total.
+        total_bytes: u64,
     },
 }

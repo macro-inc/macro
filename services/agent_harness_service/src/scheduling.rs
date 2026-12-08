@@ -50,7 +50,6 @@ use scheduled_action_inbound::kafka_consumer::run_scheduled_action_event_consume
 use scheduled_action_inbound::swagger::ApiDoc;
 use scheduled_action_inbound::task_dates::RoutineTaskDates;
 use scheduled_action_inbound::usage_router::{RoutineUsageRouterState, routine_usage_router};
-use scheduled_action_outbound::agent_session_client::AgentSessionClient;
 use scheduled_action_outbound::conn_gateway_live_updates::ConnGatewayLiveUpdates;
 use scheduled_action_outbound::email_owner_inboxes::EmailOwnerInboxes;
 use scheduled_action_outbound::event_access::EventAccessAdapter;
@@ -311,15 +310,15 @@ where
 /// Background runs of suggestions: hidden sessions of the person's, with the full
 /// toolset, billed as their agent usage. The in-process agent takes no
 /// permission prompts; the run's prompt says what, if anything, it sends.
-struct SuggestionRunSessions<Stored> {
-    sessions: Arc<AgentSessionClient>,
+struct SuggestionRunSessions<Sessions, Stored> {
+    sessions: Arc<Sessions>,
     creations: ActivityCreations,
     /// The stored sessions, to tell a missing session from one that can't
     /// be read.
     stored: Stored,
 }
 
-impl<Stored> SuggestionRunSessions<Stored> {
+impl<Sessions, Stored> SuggestionRunSessions<Sessions, Stored> {
     fn action(
         run: &suggestions_core::model::StoredRun,
     ) -> agent_session_core::routines::RoutineSessionAction {
@@ -333,8 +332,10 @@ impl<Stored> SuggestionRunSessions<Stored> {
 }
 
 #[async_trait::async_trait]
-impl<Stored> suggestions_core::ports::RunSessions for SuggestionRunSessions<Stored>
+impl<Sessions, Stored> suggestions_core::ports::RunSessions
+    for SuggestionRunSessions<Sessions, Stored>
 where
+    Sessions: agent_session_core::routines::RoutineSessions,
     Stored: agent_session_core::ports::AgentSessionRepo,
 {
     async fn start(
@@ -623,20 +624,21 @@ impl SchedulingRuntime {
     clippy::too_many_arguments,
     reason = "each argument is a separate resource the composition root shares with scheduling; bundling them only moves the list"
 )]
-pub async fn build<Ingress, S>(
+pub async fn build<Ingress, S, Sessions>(
     config: Config,
     db: sqlx::PgPool,
-    harness_address: std::net::SocketAddr,
     code: Option<crate::routine_code::SdkRoutineCode>,
     ready: tokio::sync::watch::Receiver<bool>,
     notifications: Arc<Ingress>,
     search: search_service_client::SearchServiceClient,
     connectors: Arc<S>,
     owner_zones: Arc<dyn crate::routine_code::OwnerTimeZones>,
+    sessions: Arc<Sessions>,
 ) -> Result<SchedulingRuntime>
 where
     Ingress: notification_core::service::NotificationIngress,
     S: McpConnectionsService + ConnectionManagementService,
+    Sessions: agent_session_core::routines::RoutineSessions,
 {
     let environment = config.environment;
     let lifecycle = ServiceLifecycle::default();
@@ -691,10 +693,9 @@ where
         config.enable_ai_usage_enforcement,
         config.ai_pricing(),
     );
-    let sessions = Arc::new(AgentSessionClient::new(
-        &format!("http://{harness_address}"),
-        &config.internal_api_key,
-    )?);
+    let sessions = Arc::new(crate::routine_sessions::BoundedRoutineSessions::new(
+        sessions,
+    ));
     // Conditions and decisions share one classifier, the only model work this
     // process meters (agent targets are funded by the harness); both are off
     // without a TypeSafe key. Counted usage asks the authentication service to
@@ -1398,7 +1399,12 @@ fn event_content(
                 ),
             ),
             None::<NoTaskNotifications>,
-        ),
+        )
+        .with_agent_assignees(Arc::new(
+            bots_core::assignee_agents::BotRepoAgentAssignees::new(
+                bots_outbound::pg_bots_repo::PgBotsRepo::new(db.clone()),
+            ),
+        )),
         call_core::service::CallRecordQueryServiceImpl::new(
             call_outbound::pg_call_repo::PgCallRepo::new(
                 db.clone(),

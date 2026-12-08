@@ -35,7 +35,15 @@ async fn kms_configuration_drift_never_parks_a_fleet_and_corruption_needs_a_good
             let ciphertext = STANDARD
                 .decode(request["CiphertextBlob"].as_str().unwrap())
                 .unwrap();
-            let rejected = mismatch.load(Ordering::Acquire) || ciphertext.last() == Some(&255);
+            let error_code = if mismatch.load(Ordering::Acquire) {
+                Some("InvalidCiphertextException")
+            } else {
+                match ciphertext.last() {
+                    Some(255) => Some("InvalidCiphertextException"),
+                    Some(254) => Some("AccessDeniedException"),
+                    _ => None,
+                }
+            };
             let login = Login {
                 endpoint: Endpoint {
                     host: "mail.example.com".into(),
@@ -65,31 +73,26 @@ async fn kms_configuration_drift_never_parks_a_fleet_and_corruption_needs_a_good
                 smtp: login,
             })
             .unwrap();
-            let response = if rejected {
-                serde_json::json!({"__type": "InvalidCiphertextException", "message": "synthetic failure"})
-            } else {
-                serde_json::json!({"KeyId": "arn:aws:kms:us-east-1:000000000000:key/synthetic", "Plaintext": STANDARD.encode(plaintext)})
-            }.to_string();
-            let status = if rejected { 400 } else { 200 };
+            let (status, response) = match (error_code, ciphertext.last()) {
+                (Some(code), _) => (
+                    400,
+                    serde_json::json!({"__type": code, "message": "synthetic failure"}),
+                ),
+                (None, Some(253)) => (200, serde_json::json!({})),
+                (None, _) => (
+                    200,
+                    serde_json::json!({
+                        "KeyId": "arn:aws:kms:us-east-1:000000000000:key/synthetic",
+                        "Plaintext": STANDARD.encode(plaintext),
+                    }),
+                ),
+            };
+            let response = response.to_string();
             socket.get_mut().write_all(format!("HTTP/1.1 {status} Synthetic\r\nContent-Type: application/x-amz-json-1.1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{response}", response.len()).as_bytes()).await.unwrap();
             socket.get_mut().flush().await.unwrap();
         }
     });
-    let config = aws_sdk_kms::Config::builder()
-        .behavior_version_latest()
-        .region(aws_sdk_kms::config::Region::new("us-east-1"))
-        .credentials_provider(aws_sdk_kms::config::Credentials::new(
-            "test",
-            "test",
-            None,
-            None,
-            "synthetic",
-        ))
-        .endpoint_url(format!("http://{address}"))
-        .retry_config(aws_sdk_kms::config::retry::RetryConfig::standard().with_max_attempts(1))
-        .build();
-    let client = Client::from_conf(config);
-    let isolated = KmsCipher::new(client.clone(), "alias/synthetic".into());
+    let isolated = aws_cipher(address);
     verification_only.store(true, Ordering::Release);
     for _ in 0..30 {
         assert!(
@@ -107,10 +110,18 @@ async fn kms_configuration_drift_never_parks_a_fleet_and_corruption_needs_a_good
         isolated.decrypt(account, "owner", &[1, 255]).await,
         Err(Error::CredentialsUnavailable)
     ));
-    let cipher = KmsCipher::new(client, "alias/synthetic".into());
+    let cipher = aws_cipher(address);
     let ids: Vec<_> = (0..25).map(|_| Uuid::now_v7()).collect();
     for id in &ids {
         assert!(cipher.decrypt(*id, "owner", &[1]).await.is_ok());
+    }
+    // The known-good blob still opens, but policy failures and incomplete
+    // KMS responses must stay unavailable rather than marking the row damaged.
+    for ciphertext in [&[1, 254][..], &[1, 253][..]] {
+        assert!(matches!(
+            cipher.decrypt(ids[0], "owner", ciphertext).await,
+            Err(Error::CredentialsUnavailable)
+        ));
     }
     context_mismatch.store(true, Ordering::Release);
     for id in &ids {

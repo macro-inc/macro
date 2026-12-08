@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { match } from 'ts-pattern';
+import { QUEUED_WRITE_TIMEOUT_MS } from '../host/read-availability';
 import type { CacheResponse } from '../protocol';
 import {
   type CacheResetReason,
@@ -177,8 +178,6 @@ export function keepsHiddenOwners(
   return /\bFirefox\/\d/.test(userAgent) && !/\bAndroid\b/.test(userAgent);
 }
 
-/** How long a write waits for an owner while some page is visible. */
-export const QUEUED_WRITE_TIMEOUT_MS = 30_000;
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 2_000;
 /** How often to look for a silent owner's page when looking fails. */
 const MAX_PAGE_PROBES = 3;

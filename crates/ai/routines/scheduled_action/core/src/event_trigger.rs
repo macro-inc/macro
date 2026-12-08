@@ -1177,7 +1177,7 @@ pub enum EventRejection {
     UnsupportedSchema,
     #[error("unsupported event name")]
     UnsupportedEvent,
-    #[error("event attribution is not unambiguously human")]
+    #[error("event is not attributed to a Macro account")]
     UnsafeAttribution,
     #[error("event identity is not a verifiable UUIDv7")]
     InvalidIdentity,
@@ -1185,30 +1185,36 @@ pub enum EventRejection {
     InvalidEntityId,
     #[error("event context does not match its event name")]
     InvalidContext,
-    #[error("event was written by a routine run")]
-    RoutineWrite,
 }
 
-fn require_human(actor: Option<&Actor<'static>>, delegated: bool) -> Result<(), EventRejection> {
-    if !delegated && actor.is_some_and(|actor| actor.as_user().is_some()) {
+/// A Macro account wrote it: a person, or an agent or bot. Guests and call
+/// participants are not Macro accounts and never start routines.
+fn macro_author(actor: &Actor<'static>) -> Result<(), EventRejection> {
+    if actor.as_user().is_some() || actor.as_bot().is_some() {
         Ok(())
     } else {
         Err(EventRejection::UnsafeAttribution)
     }
 }
 
+/// A document or property change's author, else the user it falls back to
+/// (`actor_user_id`, from producers that predate `actor`), else the person an
+/// agent made it for. A change attributed to no one starts nothing.
 fn document_actor(
     actor: Option<&Actor<'static>>,
     fallback: Option<&MacroUserIdStr<'static>>,
-    delegated: bool,
+    on_behalf_of: Option<&MacroUserIdStr<'static>>,
 ) -> Result<(), EventRejection> {
-    if actor.is_some() || delegated {
-        require_human(actor, delegated)
-    } else if fallback.is_some() {
-        Ok(())
-    } else {
-        Err(EventRejection::UnsafeAttribution)
+    match actor {
+        Some(actor) => macro_author(actor),
+        None if fallback.is_some() || on_behalf_of.is_some() => Ok(()),
+        None => Err(EventRejection::UnsafeAttribution),
     }
+}
+
+/// The person an agent's or bot's post was for, when it names one.
+fn bot_invoker<'a>(sender: &Actor<'static>, triggered_by: Option<&'a str>) -> Option<&'a str> {
+    sender.as_bot().and(triggered_by)
 }
 
 impl IncomingEvent {
@@ -1247,6 +1253,98 @@ impl IncomingEvent {
         }
     }
 
+    /// The person an agent or bot made this change for: who invoked it, or
+    /// whom it acted on behalf of. None for a person's own change, an
+    /// autonomous bot's, and changes that say neither.
+    ///
+    /// An agent working for someone never starts their routines: a routine's
+    /// agent step works for the routine's owner, and its writes carry no
+    /// routine stamp, so this is what keeps it from starting its own routine
+    /// again. Labels a program put on (`automated`) with no routine stamp are
+    /// an agent working in the inbox owner's mail.
+    pub fn agent_acting_for(&self) -> Option<&str> {
+        match &self.payload {
+            EventPayload::Document(DocumentTopicEvent::Created(data)) => {
+                data.on_behalf_of.as_ref().map(|user| user.as_ref())
+            }
+            EventPayload::Document(DocumentTopicEvent::Updated(data)) => {
+                data.on_behalf_of.as_ref().map(|user| user.as_ref())
+            }
+            EventPayload::Document(DocumentTopicEvent::Deleted(data)) => {
+                data.on_behalf_of.as_ref().map(|user| user.as_ref())
+            }
+            EventPayload::Channel(ChannelTopicEvent::Created(data)) => {
+                data.on_behalf_of.as_ref().map(|user| user.as_ref())
+            }
+            EventPayload::Message(MessageFact::Posted(data)) => {
+                bot_invoker(&data.sender, data.triggered_by.as_deref())
+            }
+            EventPayload::Message(MessageFact::Mentioned(data)) => {
+                bot_invoker(&data.sender, data.triggered_by.as_deref())
+            }
+            EventPayload::Message(MessageFact::AttachmentCreated(data)) => {
+                bot_invoker(&data.actor, data.triggered_by.as_deref())
+            }
+            EventPayload::Message(MessageFact::Patched(data)) => data
+                .completed_reply
+                .as_ref()
+                .and_then(|reply| bot_invoker(&reply.sender, reply.triggered_by.as_deref())),
+            EventPayload::Property(PropertyTopicEvent::EntityPropertyUpdated(data)) => {
+                data.on_behalf_of.as_ref().map(|user| user.as_ref())
+            }
+            EventPayload::Property(PropertyTopicEvent::EntityPropertyDeleted(data)) => {
+                data.on_behalf_of.as_ref().map(|user| user.as_ref())
+            }
+            EventPayload::Property(PropertyTopicEvent::EntityPropertiesCleared(data)) => {
+                data.on_behalf_of.as_ref().map(|user| user.as_ref())
+            }
+            EventPayload::Email(EmailTopicEvent::ThreadLabelsUpdated(data))
+                if data.automated && self.routine_id.is_none() =>
+            {
+                Some(data.owner.as_ref())
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether an agent, a bot or a routine made this change rather than a
+    /// person. Only these count against a routine's automated run budget, so
+    /// a cycle of routines and agents starting each other runs down while a
+    /// person's changes always start their routines.
+    pub fn automated(&self) -> bool {
+        if self.routine_id.is_some() || self.agent_acting_for().is_some() {
+            return true;
+        }
+        let is_bot = |actor: &Actor<'static>| actor.as_bot().is_some();
+        match &self.payload {
+            EventPayload::Document(DocumentTopicEvent::Created(data)) => {
+                data.actor.as_ref().is_some_and(is_bot)
+            }
+            EventPayload::Document(DocumentTopicEvent::Updated(data)) => {
+                data.actor.as_ref().is_some_and(is_bot)
+            }
+            EventPayload::Document(DocumentTopicEvent::Deleted(data)) => {
+                data.actor.as_ref().is_some_and(is_bot)
+            }
+            EventPayload::Channel(ChannelTopicEvent::Created(data)) => is_bot(&data.actor),
+            EventPayload::Message(MessageFact::Posted(data)) => is_bot(&data.sender),
+            EventPayload::Message(MessageFact::Mentioned(data)) => is_bot(&data.sender),
+            EventPayload::Message(MessageFact::Patched(data)) => is_bot(&data.actor),
+            EventPayload::Message(MessageFact::AttachmentCreated(data)) => is_bot(&data.actor),
+            EventPayload::Property(PropertyTopicEvent::EntityPropertyUpdated(data)) => {
+                data.actor.as_ref().is_some_and(is_bot)
+            }
+            EventPayload::Property(PropertyTopicEvent::EntityPropertyDeleted(data)) => {
+                data.actor.as_ref().is_some_and(is_bot)
+            }
+            EventPayload::Property(PropertyTopicEvent::EntityPropertiesCleared(data)) => {
+                data.actor.as_ref().is_some_and(is_bot)
+            }
+            EventPayload::Email(EmailTopicEvent::ThreadLabelsUpdated(data)) => data.automated,
+            _ => false,
+        }
+    }
+
     /// Fail closed on attribution, identity and schema. Wildcard arms are
     /// deliberate: future source variants remain non-triggering by default.
     pub fn normalize(&self) -> Result<EventReference, EventRejection> {
@@ -1255,11 +1353,11 @@ impl IncomingEvent {
         if self.schema_version != 1 {
             return Err(EventRejection::UnsupportedSchema);
         }
-        // Like agents' writes, a routine's never start routines, even when it
-        // writes as its owner: any routine, so two can't trigger each other.
-        if self.routine_id.is_some() {
-            return Err(EventRejection::RoutineWrite);
-        }
+        // People's, agents' and routines' changes all start routines. The
+        // loop guards are per routine, at admission: a routine's own run, or
+        // an agent working for its owner, never starts it, and changes an
+        // agent, bot or routine made start each routine only so often
+        // (`EventAdmissionService`).
         let event_id = EventId::try_from(self.event_id)?;
         let mut change_source = None;
         let mut property_change = None;
@@ -1269,7 +1367,11 @@ impl IncomingEvent {
             EventPayload::Document(event) => {
                 let (name, id) = match event {
                     DocumentTopicEvent::Created(data) => {
-                        require_human(data.actor.as_ref(), data.on_behalf_of.is_some())?;
+                        if let Some(actor) = &data.actor {
+                            macro_author(actor)?;
+                        } else if data.on_behalf_of.is_none() {
+                            return Err(EventRejection::UnsafeAttribution);
+                        }
                         let name = if data.sub_type == Some(DocumentSubType::Task) {
                             EventName::TaskCreated
                         } else {
@@ -1281,7 +1383,7 @@ impl IncomingEvent {
                         document_actor(
                             data.actor.as_ref(),
                             data.actor_user_id.as_ref(),
-                            data.on_behalf_of.is_some(),
+                            data.on_behalf_of.as_ref(),
                         )?;
                         if data.sub_type == Some(DocumentSubType::Task) {
                             return Err(EventRejection::UnsupportedEvent);
@@ -1295,7 +1397,7 @@ impl IncomingEvent {
                         document_actor(
                             data.actor.as_ref(),
                             data.actor_user_id.as_ref(),
-                            data.on_behalf_of.is_some(),
+                            data.on_behalf_of.as_ref(),
                         )?;
                         (EventName::DocumentUpdated, &data.document_id)
                     }
@@ -1306,7 +1408,7 @@ impl IncomingEvent {
             }
             EventPayload::Channel(event) => match event {
                 ChannelTopicEvent::Created(data) => {
-                    require_human(Some(&data.actor), data.on_behalf_of.is_some())?;
+                    macro_author(&data.actor)?;
                     (EventName::ChannelCreated, data.channel_id, None)
                 }
                 _ => return Err(EventRejection::UnsupportedEvent),
@@ -1314,7 +1416,13 @@ impl IncomingEvent {
             EventPayload::Message(fact) => match fact {
                 MessageFact::Posted(data) => {
                     let channel_id = channel_parent(&data.parent)?;
-                    require_human(Some(&data.sender), data.triggered_by.is_some())?;
+                    macro_author(&data.sender)?;
+                    // An agent's silent post is a placeholder or a step on the
+                    // way ("thinking…"); its finished reply arrives as an edit
+                    // carrying `completed_reply`, and is the post.
+                    if data.sender.as_bot().is_some() && data.silent {
+                        return Err(EventRejection::UnsupportedEvent);
+                    }
                     (
                         EventName::ChannelMessagePosted,
                         channel_id,
@@ -1323,7 +1431,7 @@ impl IncomingEvent {
                 }
                 MessageFact::Mentioned(data) => {
                     let channel_id = channel_parent(&data.parent)?;
-                    require_human(Some(&data.sender), false)?;
+                    macro_author(&data.sender)?;
                     if data.mentioned.entity_type != "user" {
                         return Err(EventRejection::UnsupportedEvent);
                     }
@@ -1335,16 +1443,28 @@ impl IncomingEvent {
                 }
                 MessageFact::Patched(data) => {
                     let channel_id = channel_parent(&data.parent)?;
-                    require_human(Some(&data.actor), false)?;
-                    (
-                        EventName::ChannelMessagePatched,
-                        channel_id,
-                        Some(data.message_id),
-                    )
+                    macro_author(&data.actor)?;
+                    if let Some(reply) = &data.completed_reply {
+                        // An agent's finished reply: news like a new post.
+                        (
+                            EventName::ChannelMessagePosted,
+                            channel_id,
+                            Some(reply.message_id),
+                        )
+                    } else if data.actor.as_bot().is_some() {
+                        // An agent rewriting its reply as it works.
+                        return Err(EventRejection::UnsupportedEvent);
+                    } else {
+                        (
+                            EventName::ChannelMessagePatched,
+                            channel_id,
+                            Some(data.message_id),
+                        )
+                    }
                 }
                 MessageFact::AttachmentCreated(data) => {
                     let channel_id = channel_parent(&data.parent)?;
-                    require_human(Some(&data.actor), false)?;
+                    macro_author(&data.actor)?;
                     (
                         EventName::ChannelMessageAttachmentCreated,
                         channel_id,
@@ -1377,13 +1497,9 @@ impl IncomingEvent {
             }
             EventPayload::Email(EmailTopicEvent::ThreadLabelsUpdated(data)) => {
                 // Only labels the thread didn't have. Labels an agent or a
-                // routine put on never start routines, so two can't set each
-                // other off.
+                // routine put on count too (see `automated`).
                 if data.labels_gained.is_empty() {
                     return Err(EventRejection::UnsupportedEvent);
-                }
-                if data.automated {
-                    return Err(EventRejection::UnsafeAttribution);
                 }
                 inbox = Some(data.link_id);
                 labels_gained = data.labels_gained.clone();
@@ -1460,7 +1576,7 @@ struct TaskPropertyEvent<'event> {
 fn task_property_event(
     event: &PropertyTopicEvent,
 ) -> Result<TaskPropertyEvent<'_>, EventRejection> {
-    let (entity_type, entity_id, change, actor, fallback, delegated, source) = match event {
+    let (entity_type, entity_id, change, actor, fallback, on_behalf_of, source) = match event {
         PropertyTopicEvent::EntityPropertyUpdated(data) => {
             if data.value == data.previous_value {
                 return Err(EventRejection::UnsupportedEvent);
@@ -1475,7 +1591,7 @@ fn task_property_event(
                 )),
                 data.actor.as_ref(),
                 data.actor_user_id.as_ref(),
-                data.on_behalf_of.is_some(),
+                data.on_behalf_of.as_ref(),
                 data.source.clone(),
             )
         }
@@ -1485,7 +1601,7 @@ fn task_property_event(
             Some(PropertyChange::removed(data.property_definition_id)),
             data.actor.as_ref(),
             data.actor_user_id.as_ref(),
-            data.on_behalf_of.is_some(),
+            data.on_behalf_of.as_ref(),
             None,
         ),
         PropertyTopicEvent::EntityPropertiesCleared(data) => (
@@ -1494,7 +1610,7 @@ fn task_property_event(
             None,
             data.actor.as_ref(),
             data.actor_user_id.as_ref(),
-            data.on_behalf_of.is_some(),
+            data.on_behalf_of.as_ref(),
             None,
         ),
         _ => return Err(EventRejection::UnsupportedEvent),
@@ -1505,12 +1621,12 @@ fn task_property_event(
     }
     let name = task_property_event_name(change.as_ref().map(PropertyChange::definition_id));
     // GitHub reports what happened to a pull request whether or not its account
-    // has a Macro user, so its status changes need no Macro actor. An actor that
-    // is present still has to be a person.
-    let from_github =
-        name == EventName::TaskStatusChanged && source.is_some() && actor.is_none() && !delegated;
+    // has a Macro user, so its status changes need no Macro actor.
+    let from_github = name == EventName::TaskStatusChanged && source.is_some();
     if !from_github {
-        document_actor(actor, fallback, delegated)?;
+        document_actor(actor, fallback, on_behalf_of)?;
+    } else if let Some(actor) = actor {
+        macro_author(actor)?;
     }
     Ok(TaskPropertyEvent {
         name,

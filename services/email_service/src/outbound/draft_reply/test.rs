@@ -73,3 +73,28 @@ async fn draft_reply_is_on_locally_and_off_without_posthog_elsewhere() {
             .await
     );
 }
+
+#[test]
+fn draft_guidance_accepts_old_and_empty_requests_and_crosses_the_harness_boundary() {
+    use email_core::draft_reply::{DraftReplyInput, DraftReplyTrigger};
+    let old: DraftReplyInput = serde_json::from_str("{}").unwrap();
+    assert!(old.instruction.is_none());
+    assert!(old.current_draft.is_none());
+    let empty: DraftReplyInput = serde_json::from_str(r#"{"instruction":""}"#).unwrap();
+    assert_eq!(empty.instruction.as_deref(), Some(""));
+    assert!(empty.validate().is_ok());
+    let input: DraftReplyInput =
+        serde_json::from_str(r#"{"instruction":"Shorter","current_draft":"Current edits"}"#)
+            .unwrap();
+    let body = WriteReplyBody {
+        thread_id: uuid::Uuid::nil(),
+        subject: None,
+        messages: &[],
+        model: None,
+        trigger: DraftReplyTrigger::Click,
+        input: &input,
+    };
+    let json = serde_json::to_value(body).unwrap();
+    assert_eq!(json["instruction"], "Shorter");
+    assert_eq!(json["current_draft"], "Current edits");
+}

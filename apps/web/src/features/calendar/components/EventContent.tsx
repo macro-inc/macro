@@ -1,12 +1,15 @@
+import { t } from '@app/lib/i18n';
 import ExclamationIcon from '@icon/system/regular/exclamation-mark.svg';
-import { cn } from '@ui';
-import { Show } from 'solid-js';
+import { cn, HoverCard } from '@ui';
+import { createMemo, Show } from 'solid-js';
+import { getCalendarCall } from '../core/calendar-call';
 import type { CalendarEvent, CalendarTimeFormat } from '../types';
 import { calendarEventLocation } from '../utils/macro-call-link';
 import {
   formatCompactCalendarTime,
   formatCompactCalendarTimeRange,
 } from '../utils/time-format';
+import { CallJoinPreview } from './call/CalendarCallPresentation';
 
 interface EventContentProps {
   event: CalendarEvent;
@@ -76,7 +79,8 @@ export function EventContent(props: EventContentProps) {
     return formatCompactCalendarTimeRange(start, end, props.timeFormat);
   };
 
-  return (
+  const call = createMemo(() => getCalendarCall(props.event));
+  const content = () => (
     <div
       class={cn(
         'calendar-event-content w-full min-w-0 overflow-hidden',
@@ -121,7 +125,7 @@ export function EventContent(props: EventContentProps) {
                 : 'truncate'
             )}
           >
-            {props.event.title}
+            {props.event.title || t('calendar.agendaUntitled')}
           </span>
         </span>
         <Show when={isMonthView() && timeText()}>
@@ -147,5 +151,24 @@ export function EventContent(props: EventContentProps) {
         </Show>
       </div>
     </div>
+  );
+  return (
+    <Show when={call()} fallback={content()}>
+      {(meeting) => (
+        <HoverCard
+          triggerClass="flex h-full min-w-0 w-full"
+          triggerTabIndex={-1}
+          disabled={props.isSelected}
+          content={
+            <CallJoinPreview
+              call={meeting()}
+              accountEmail={props.event.calendar.emailAddress}
+            />
+          }
+        >
+          {content()}
+        </HoverCard>
+      )}
+    </Show>
   );
 }

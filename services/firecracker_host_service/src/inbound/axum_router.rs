@@ -3,7 +3,9 @@
 //!
 //! - `GET /v1/host`: the host, its capacity and goldens.
 //! - `PUT /v1/host/limits`: its memory limits.
-//! - `GET /v1/goldens`, `POST /v1/goldens`: list, build one.
+//! - `GET /v1/goldens`, `POST /v1/goldens`, `DELETE /v1/goldens`: list,
+//!   build one, delete one nothing depends on.
+//! - `GET /v1/goldens/usage`: every golden and what depends on it.
 //! - `GET /v1/images`, `POST /v1/images`: list, stage one.
 //! - `GET /v1/computers`: every computer.
 //! - `GET | PUT | DELETE /v1/computers/{computer_id}`: read, create, destroy.
@@ -34,7 +36,8 @@ use axum::{Json, Router};
 use firecracker_host_api::exec::{ExecRequest, Frame, MAX_FRAME_BYTES, read_frame, write_frame};
 use firecracker_host_api::{
     Action, Computer, ComputerId, CreateComputer, ErrorCode, ErrorResponse, GoldenImage, GoldenKey,
-    GoldenState, HostInfo, HostLimits, ReplaceSystemDisk, SetEnrollment, StageImage, StagedImage,
+    GoldenState, GoldenUsage, HostInfo, HostLimits, ReplaceSystemDisk, SetEnrollment, StageImage,
+    StagedImage,
 };
 use futures::{SinkExt, StreamExt};
 
@@ -68,8 +71,11 @@ pub fn host_router<Operations: HostOperations>(state: HostRouterState<Operations
         .route("/v1/host/limits", put(set_host_limits::<Operations>))
         .route(
             "/v1/goldens",
-            get(goldens::<Operations>).post(build_golden::<Operations>),
+            get(goldens::<Operations>)
+                .post(build_golden::<Operations>)
+                .delete(delete_golden::<Operations>),
         )
+        .route("/v1/goldens/usage", get(golden_usage::<Operations>))
         .route(
             "/v1/images",
             get(images::<Operations>).post(stage_image::<Operations>),
@@ -105,9 +111,10 @@ pub fn host_router<Operations: HostOperations>(state: HostRouterState<Operations
 fn status(code: ErrorCode) -> StatusCode {
     match code {
         ErrorCode::NotFound => StatusCode::NOT_FOUND,
-        ErrorCode::GenerationMismatch | ErrorCode::InvalidState | ErrorCode::ImageConflict => {
-            StatusCode::CONFLICT
-        }
+        ErrorCode::GenerationMismatch
+        | ErrorCode::InvalidState
+        | ErrorCode::ImageConflict
+        | ErrorCode::GoldenInUse => StatusCode::CONFLICT,
         ErrorCode::InvalidRequest | ErrorCode::ImageMissing => StatusCode::UNPROCESSABLE_ENTITY,
         ErrorCode::GoldenNotReady | ErrorCode::NoNetworkSlot => StatusCode::SERVICE_UNAVAILABLE,
         ErrorCode::GuestUnreachable => StatusCode::GATEWAY_TIMEOUT,
@@ -204,6 +211,42 @@ pub(crate) async fn build_golden<Operations: HostOperations>(
         GoldenState::Building | GoldenState::Failed { .. } => StatusCode::ACCEPTED,
     };
     Ok((status, Json(golden)).into_response())
+}
+
+/// Every golden and what depends on it.
+#[utoipa::path(
+    get,
+    path = "/v1/goldens/usage",
+    responses((status = 200, body = Vec<GoldenUsage>)),
+    tag = "goldens"
+)]
+#[tracing::instrument(skip_all, err)]
+pub(crate) async fn golden_usage<Operations: HostOperations>(
+    State(state): Service<Operations>,
+) -> Result<Json<Vec<GoldenUsage>>, HostError> {
+    Ok(Json(state.service.golden_usage().await?))
+}
+
+/// Delete a golden; absent is fine. Refused while a computer runs its image
+/// in its shape, a dataset is cloned from it or a golden build is under way.
+#[utoipa::path(
+    delete,
+    path = "/v1/goldens",
+    request_body = GoldenKey,
+    responses(
+        (status = 204, description = "Deleted, or absent"),
+        (status = 409, body = ErrorResponse, description = "goldenInUse"),
+        (status = 422, body = ErrorResponse, description = "invalidRequest"),
+    ),
+    tag = "goldens"
+)]
+#[tracing::instrument(skip_all, fields(image = %key.image), err)]
+pub(crate) async fn delete_golden<Operations: HostOperations>(
+    State(state): Service<Operations>,
+    Json(key): Json<GoldenKey>,
+) -> Result<StatusCode, HostError> {
+    state.service.delete_golden(key).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Every computer, oldest first.

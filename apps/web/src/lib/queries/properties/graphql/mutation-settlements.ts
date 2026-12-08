@@ -1,5 +1,6 @@
 import type { CacheHost } from '@graphql-cache/host/types';
 import type { MutationSettlement } from '@graphql-cache/protocol';
+import { PropertyWriteRefused } from '../save-refusal';
 
 /** Observe before submitting: settlement pushes can precede the queued result. */
 export function observePropertyMutationSettlements(
@@ -41,7 +42,7 @@ export function observePropertyMutationSettlements(
       }
       if (settlement.status === 'committed') return;
       if (settlement.status === 'permanently-failed') {
-        throw new Error(settlement.error);
+        throw new PropertyWriteRefused(settlement.error, settlement.errorCode);
       }
       current = settlement.replacementTransactionId;
     }

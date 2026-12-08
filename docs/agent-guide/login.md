@@ -353,7 +353,7 @@ cream background, black headings, muted warm text, and brighter ivory inputs and
 integration tiles. Dark mode retains its black palette. Verify both modes at
 desktop and mobile widths, including the below-fold security and pricing details.
 For a safe local walkthrough with simulated connections and billing, use the real
-view fixture documented in `apps/web/src/features/onboarding/browser-test/README.md`;
+view fixture documented in `apps/web/tests/ui/onboarding/README.md`;
 `/?view=flow&theme=cream` forces its cream preview without changing account settings.
 
 The steps are workspace color (titled **Welcome to &lt;team name&gt;** for someone
@@ -387,8 +387,7 @@ At desktop and phone widths, verify scrolling over the cards moves the page,
 the last row remains reachable, and Continue stays fully visible after searching.
 
 GitHub connects like any other tool: the server answers how (the Macro
-GitHub account link through `/app/connect/github`, or Macro Connect's consent
-page for someone on Connect), and the tile reads **Connected** only when the
+GitHub account link through `/app/connect/github`), and the tile reads **Connected** only when the
 server says GitHub is. Once it is, a **Configure GitHub repositories** action
 opens native GitHub App installation; repository access must not be inferred
 from the connection. No catalog GitHub card is offered. The same setup remains
@@ -517,8 +516,8 @@ Stripe Checkout as described above.
 
 - UI: `http://localhost:<mailpit-port>/`
 - API: `curl -s http://localhost:<mailpit-port>/api/v1/messages` — newest message first.
-  Login codes arrive as subject `Your Macro login code` with snippet
-  `Your Macro login code: NNNNNN`.
+  Open the message with subject `Your Macro login code` and copy the
+  case-sensitive code from the message body, for example `aB3kX9mQ`.
 
 ## Known crash on first landing (local)
 

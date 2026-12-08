@@ -72,6 +72,19 @@ fn refusal(error: CrmError) -> Result<Created, TransferError> {
 impl<Crm: CrmService, Access: EntityAccessService> TransferRecords
     for CrmTransferRecords<Crm, Access>
 {
+    async fn phone_numbers_enabled(&self) -> bool {
+        self.crm.phone_numbers_enabled().await
+    }
+
+    async fn add_contact_phones(
+        &self,
+        viewer: &Viewer,
+        phones: &[(Uuid, phone_number::PhoneNumber)],
+    ) -> Result<u64, TransferError> {
+        let team = self.team(viewer).await?;
+        Ok(self.crm.import_contact_phones(&team, phones).await?)
+    }
+
     async fn company_domains(
         &self,
         viewer: &Viewer,
@@ -86,7 +99,7 @@ impl<Crm: CrmService, Access: EntityAccessService> TransferRecords
                     &team,
                     viewer.user_id.as_ref(),
                     &[],
-                    Some(false),
+                    crate::companies_repo::CrmCompanyHiddenFilter::VisibleOnly,
                     None,
                     CrmCompanyListSort::UpdatedAt,
                     cursor,

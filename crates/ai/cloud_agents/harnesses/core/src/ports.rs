@@ -15,7 +15,7 @@ use super::account_logins::{
     HarnessAccountLogin,
 };
 use super::models::{
-    ApprovePairingRequest, ClaimOutcome, ClaimPairingRequest, CreateHostedPairing,
+    ApprovePairingRequest, ClaimOutcome, ClaimPairingRequest, CreateHostedHarness,
     CreatePairingRequest, CreatedPairing, Harness, HarnessAccess, HarnessAgent, HarnessOwner,
     HarnessPermission, HarnessResident, HarnessSession, HostedPairing, PairingClaimFacts,
     PairingDetails, PairingStatus, PatchHarnessRequest, SetHarnessTeamAccessRequest,
@@ -147,6 +147,14 @@ pub trait HarnessRepo: Send + Sync + 'static {
         pairing: NewPairing,
         harness: NewHarness,
     ) -> impl Future<Output = Result<HostedPairingUpsert, Self::Err>> + Send;
+
+    /// Create a computer's harness with no pairing, or return the live one,
+    /// atomically. Keyed by `harness.computer_id`, under the same lock as
+    /// [`Self::upsert_hosted_pairing`].
+    fn upsert_hosted_harness(
+        &self,
+        harness: NewHarness,
+    ) -> impl Future<Output = Result<HarnessId, Self::Err>> + Send;
 
     /// The live harness running on a computer.
     fn computer_harness(
@@ -411,8 +419,19 @@ pub trait HarnessService: Send + Sync + 'static {
     /// pairing for the same harness id.
     fn create_hosted_pairing(
         &self,
-        req: CreateHostedPairing,
+        req: CreateHostedHarness,
     ) -> impl Future<Output = Result<HostedPairing, HarnessError>> + Send;
+
+    /// Register an agent teammate's computer's team harness, with no
+    /// pairing: its guest daemon enrolls with its own claim
+    /// (`hosted_runtimes`' guest claim), never a harness credential.
+    ///
+    /// Trusted in-process callers only, like [`Self::create_hosted_pairing`].
+    /// Idempotent per computer: a retry returns the live harness.
+    fn create_hosted_harness(
+        &self,
+        req: CreateHostedHarness,
+    ) -> impl Future<Output = Result<HarnessId, HarnessError>> + Send;
 
     /// Trusted control-plane lookup of the exact hosted pairing claim. Presence
     /// is insufficient: a claim may commit before the daemon connects.

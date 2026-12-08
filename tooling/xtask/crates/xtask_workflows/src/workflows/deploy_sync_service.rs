@@ -6,10 +6,10 @@
 //! deployment ordering) and prod deploys through `release-production`. Generated
 //! into `deploy_sync_service.yml`.
 //!
-//! The job skips migrations, deployment and the wait when the live worker was
-//! built from the same inputs. It compares with the version Cloudflare is
-//! serving, not with the previous push, so runs that were cancelled in the
-//! queue can't make an undeployed change look deployed.
+//! The job skips migrations and deployment when the live worker was built from
+//! the same inputs. It compares with the version Cloudflare is serving, not
+//! with the previous push, so runs that were cancelled in the queue can't make
+//! an undeployed change look deployed.
 
 use gh_workflow::expr::typed::{Bool, Expr, Flag, StepHandle, StepOutput, Str, input};
 use gh_workflow::{
@@ -82,7 +82,6 @@ fn deploy() -> Job {
         .add_step(read_worker_state())
         .add_step(apply_d1_migrations())
         .add_step(deploy_step())
-        .add_step(wait_for_active_objects())
 }
 
 /// [`steps::setup_rust_light`] installs the channel explicitly, which skips
@@ -131,8 +130,6 @@ pub(crate) const WORKER_KEY: StepHandle<WorkerKeyOutputs> = StepHandle::new(
 pub(crate) struct WorkerStateOutputs {
     /// Whether the live worker was built from the same inputs.
     pub unchanged: StepOutput<Flag>,
-    /// Seconds left before active Durable Objects run the live version.
-    pub wait_seconds: StepOutput<Str>,
 }
 
 /// The step that compares the inputs with the live worker.
@@ -140,7 +137,6 @@ pub(crate) const WORKER_STATE: StepHandle<WorkerStateOutputs> = StepHandle::new(
     "worker-state",
     WorkerStateOutputs {
         unchanged: StepOutput::new("worker-state", "unchanged"),
-        wait_seconds: StepOutput::new("worker-state", "wait_seconds"),
     },
 );
 
@@ -191,15 +187,4 @@ fn deploy_step() -> Step<Run> {
         .add_env(("WORKER_KEY", WORKER_KEY.outputs.key.read()))
         .add_env(("CLOUDFLARE_API_TOKEN", vars::CLOUDFLARE_API_TOKEN))
         .add_env(("CLOUDFLARE_ACCOUNT_ID", vars::CLOUDFLARE_ACCOUNT_ID))
-}
-
-/// Active Durable Objects can defer code adoption for 300 seconds by default.
-/// Keep dependent clients behind that window without forcing sessions to reset
-/// early. Keep this delay aligned with any future `code_update_strategy` change.
-/// `sync-worker-state.sh` holds the 300 seconds; a skipped deployment waits only
-/// for what remains since the live version was deployed.
-fn wait_for_active_objects() -> Step<Run> {
-    Step::new("Wait for active Durable Objects to update")
-        .run("sleep \"$WAIT_SECONDS\"")
-        .add_env(("WAIT_SECONDS", WORKER_STATE.outputs.wait_seconds.read()))
 }

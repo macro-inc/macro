@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO \"Project\" (id, name, \"userId\", \"parentId\", initiative_id, \"createdAt\", \"updatedAt\")\n        VALUES ($1, $2, $3, $4, $5, NOW(), NOW())\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b0e78239d2e4075835d7226a5f0317e1a52bb96b3229476ddd6ae86e6f5f38f5"
+}
