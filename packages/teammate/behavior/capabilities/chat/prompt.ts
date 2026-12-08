@@ -48,8 +48,8 @@ export const replyPrompt = (
 
 /**
  * What the job that answers in a dead reply run's place is called. It is said
- * to whoever wrote (a quiet run's notice, the fallback line, its Macro task),
- * so it is in their words, never the runtime's.
+ * to whoever wrote (a quiet run's notice, the fallback line), so it is in their
+ * words, never the runtime's. It is internal and gets no Macro task.
  */
 export const rescueLabel = rescueLabelText.trim();
 

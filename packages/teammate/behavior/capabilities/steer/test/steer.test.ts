@@ -177,6 +177,7 @@ test('messages a job finished without reading are answered by a run of their own
       ]),
       channelId: 'c1',
       root: 'm1',
+      internal: true,
     },
   ]);
   // Answered once: nothing left for a second end.

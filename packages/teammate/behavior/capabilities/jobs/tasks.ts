@@ -2,9 +2,11 @@
  * Each job someone asked for is a Macro task assigned to the teammate's own
  * user (never in an agent-assigned project, which would start a session per
  * task), so the work shows where people track work, and Activity and
- * billing hang off it. The task follows the job: in progress while it waits
- * or runs, completed or canceled when it ends, with the final word as a
- * comment. Pure mapping here; the port is the later area's context.
+ * billing hang off it. Internal runtime follow-ups (unanswered-reply rescues,
+ * orphaned steering messages) are not tracked as Macro tasks. The task follows
+ * the job: in progress while it waits or runs, completed or canceled when it
+ * ends, with the final word as a comment. Pure mapping here; the port is the
+ * later area's context.
  */
 import type { TaskPriority, TaskStatus } from '@macro-inc/sdk';
 import { match } from 'ts-pattern';

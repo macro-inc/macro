@@ -732,10 +732,10 @@ export const resumeOn = async (
 };
 
 /**
- * Answers a conversation a reply run left unanswered, as a job of its own
- * at the front of the line (someone is waiting). Its messages stay waiting
- * until the rescue is saved: one that fails to be is asked again after a
- * restart, not forgotten.
+ * Answers a conversation a reply run left unanswered, as an internal job of
+ * its own at the front of the line (someone is waiting), without creating a
+ * Macro task. Its messages stay waiting until the rescue is saved: one that
+ * fails to be is asked again after a restart, not forgotten.
  */
 export const rescue = async (
   conversation: Conversation,
@@ -753,6 +753,7 @@ export const rescue = async (
     label: rescueLabel,
     channelId: conversation.channelId,
     root: threadOf(last),
+    internal: true,
   });
   await history.answered(
     conversation.channelId,
