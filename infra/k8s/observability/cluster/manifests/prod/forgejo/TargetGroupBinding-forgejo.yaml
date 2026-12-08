@@ -1,0 +1,12 @@
+apiVersion: elbv2.k8s.aws/v1beta1
+kind: TargetGroupBinding
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+  name: forgejo
+spec:
+  serviceRef:
+    name: forgejo-http
+    port: 3000
+  targetGroupName: obs-k8s-forgejo
+  targetType: ip

@@ -1,6 +1,7 @@
 # Event streams
 
-Public event streams: every `document_storage_service` process consumes the
+Public event streams: every `event_stream_service` process (2 tasks, reached
+through the gateway's `/dss/events/*` and `/dss/webhook/events/stream`) consumes the
 public Kafka topics with its own ungrouped consumer, keeps the last 2
 minutes in memory for streams that resume (a fresh process first fills them
 from the 2 minutes before it started), and fans events out to its SSE
@@ -14,7 +15,7 @@ flag is on (default off); webhooks deliver them either way.
 
 Every process reads all 27 public topics (main's stream read about 10) and
 re-reads the last 2 minutes of them each time it starts, so Kafka read load
-grows with the number of DSS processes; while the email flag is off the
+grows with the number of event stream service tasks; while the email flag is off the
 consumer still fetches `macro.email` and drops it before decoding.
 
 ## Feed evicting early

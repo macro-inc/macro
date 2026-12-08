@@ -248,6 +248,7 @@ impl Config {
             connect_v2_local_rollout: agent_tools::connectors_config::connect_v2_local_rollout(
                 self.environment,
             )?,
+            client_jwks: agent_tools::connectors_config::connector_client_jwks().await?,
             feature_flags: agent_tools::connectors_config::feature_flags_config(
                 self.posthog_api_key.value(),
                 self.posthog_host.value(),

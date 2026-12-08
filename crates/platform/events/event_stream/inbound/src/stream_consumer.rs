@@ -11,10 +11,15 @@
 //! was published meanwhile arrives late rather than never. Each record is
 //! normalized from its declared access and handed to [`FanOut`], which keeps
 //! public events in the process' feed for two minutes. A record that cannot
-//! be decoded or violates its access contract is logged and skipped, and so
-//! is every record of a family its [`StreamSwitches`] leave off (email,
-//! until `public-event-stream-email` is on). Webhooks are the durable
-//! delivery.
+//! be decoded or violates its access contract is logged and skipped. A family
+//! its [`StreamSwitches`] leave off (email, until `public-event-stream-email`
+//! is on) is not assigned at all, so its records are never fetched: every
+//! process would otherwise fetch, decrypt and decompress them only to drop
+//! them. When a switch flips, the run ends at its next heartbeat tick and the
+//! caller's restart assigns the new set: a topic switched on starts at its
+//! head, and one switched off forgets its position, so switching it back on
+//! never replays what was published meanwhile as live. Webhooks are the
+//! durable delivery.
 //!
 //! Every [`STREAM_HEARTBEAT_INTERVAL`] it also hands every stream a
 //! heartbeat, but only while the consumer is making progress by its
@@ -65,6 +70,13 @@ impl StreamConsumerState {
     fn position(&self, topic: &str, partition: i32) -> Option<i64> {
         self.positions.get(topic)?.get(&partition).copied()
     }
+
+    /// Forget the positions of every topic but `assigned`, so one assigned
+    /// again later starts at its head.
+    fn forget_unassigned(&mut self, assigned: &[&str]) {
+        self.positions
+            .retain(|topic, _| assigned.contains(&topic.as_str()));
+    }
 }
 
 /// Record that the next record to read on a partition is `next`.
@@ -85,11 +97,12 @@ fn advance(
 }
 
 /// Consume the public topics into `fan_out` until `shutdown`, then close
-/// every stream, skipping the families `switches` leaves off. The first run
-/// to get an assignment fills the feed from [`FEED_RETENTION`] back; a
+/// every stream, assigning only the families `switches` leaves on. The first
+/// run to get an assignment fills the feed from [`FEED_RETENTION`] back; a
 /// restart, with the same `state`, resumes where the last run left off.
-/// Returns an error when the consumer cannot start or stops receiving; the
-/// caller restarts it.
+/// Returns `Ok` without closing streams when the switches change, and an
+/// error when the consumer cannot start or stops receiving; the caller
+/// restarts it either way.
 pub async fn run_stream_consumer<A, T, C, G>(
     brokers: &str,
     fan_out: &FanOut<A, T, C, G>,
@@ -107,6 +120,7 @@ where
     let feed = fan_out.feed();
     let consumer = KafkaEventConsumer::<Ungrouped>::from_env_with_statistics(brokers, observer)
         .map_err(|error| rootcause::report!(error))?;
+    let topics = switches.enabled(StreamMacroEvent::topics());
     let consumer = if state.positions.is_empty() {
         // Nothing assigned yet: fill from the retention before now, never
         // from before an earlier attempt that failed, which `since` could not
@@ -115,7 +129,8 @@ where
         let since_ms = chrono::Utc::now()
             .timestamp_millis()
             .saturating_sub(retention);
-        let (consumer, ranges) = StreamKafkaAdapter::since(consumer, since_ms, METADATA_TIMEOUT)?;
+        let (consumer, ranges) =
+            StreamKafkaAdapter::since(consumer, &topics, since_ms, METADATA_TIMEOUT)?;
         for range in &ranges {
             advance(
                 &mut state.positions,
@@ -127,9 +142,12 @@ where
         state.fill = Some(Fill::new(&ranges));
         consumer
     } else {
-        // Late rather than lost: what was published while it was down.
+        // Late rather than lost: what was published while it was down. A
+        // topic switched off since forgets where it was.
+        state.forget_unassigned(&topics);
         StreamKafkaAdapter::at(
             consumer,
+            &topics,
             |topic, partition| state.position(topic, partition),
             METADATA_TIMEOUT,
         )?
@@ -140,7 +158,7 @@ where
     } = state;
     let fill = fill.get_or_insert_with(Fill::default);
     tracing::info!(
-        topics = ?StreamMacroEvent::topics(),
+        topics = ?topics,
         filling_partitions = fill.pending.len(),
         "live event stream consumer listening"
     );
@@ -158,6 +176,10 @@ where
                 return Ok(());
             }
             _ = ticks.tick() => {
+                if switches.enabled(StreamMacroEvent::topics()) != topics {
+                    tracing::info!("live event stream switches changed; reassigning topics");
+                    return Ok(());
+                }
                 if heartbeat.beat() == Progress::Progressing {
                     fan_out.heartbeat();
                 }
@@ -176,6 +198,8 @@ where
         // Before decoding: a poison record still moves its partition on.
         let backfill = fill.consumed(topic, partition, offset);
         fill.settle(feed);
+        // A switch turned off acts at once on records already fetched; the
+        // next tick unassigns the topic.
         if !switches.consumes(topic) {
             continue;
         }

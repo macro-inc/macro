@@ -441,6 +441,16 @@ async fn run_server() -> anyhow::Result<()> {
         ),
         None => None,
     };
+    // One real signed login to the connector with this service's own client
+    // key, so a key or JWKS mistake shows at deploy. Never fails startup.
+    if let Some(check) = connectors
+        .as_ref()
+        .and_then(|composed| composed.connector_login_check.clone())
+    {
+        tokio::spawn(async move {
+            check.run().await;
+        });
+    }
     // The agent API checks a newly selected MCP app against the connectors
     // catalog, the same check the ConfigureAgent tool makes.
     let bots_service = BotServiceImpl::new(
@@ -1397,129 +1407,6 @@ async fn run_server() -> anyhow::Result<()> {
         contact_lists.clone(),
         contacts_core::list_reads::ContactListReads::new(flags.clone()),
     ));
-    // Public event streams: this process consumes the public topics, keeps
-    // the last two minutes for streams that resume (filled from the two
-    // minutes before it started), and fans each event out, resolving its
-    // audience once for all local streams.
-    let event_stream_feed = Arc::new(event_stream_core::feed::StreamFeed::unfilled(
-        event_stream_core::feed::FEED_CAPACITY,
-        event_stream_core::feed::FEED_RETENTION,
-    ));
-    let event_stream_registry = Arc::new(event_stream_core::registry::Registry::default());
-    let event_audience_resolver: Arc<crate::api::context::DssEventAudienceResolver> =
-        Arc::new(event_stream_core::access::AudienceResolver::new(
-            event_stream_outbound::entity_access::EntityAccessDirectory::new(
-                entity_access_service.clone(),
-            ),
-            event_stream_outbound::pg_teams::PgTeamDirectory::new(db.clone()),
-            crate::outbound::stream_contacts::ContactsStreamChecker::new(contact_reads.clone()),
-            crate::outbound::event_stream::InstallationClaims::new(
-                github_outbound::pg_installation_claims::PgGithubInstallationClaims::new(
-                    db.clone(),
-                ),
-                PgGithubSyncRepo::new(db.clone()),
-            ),
-            Arc::new(event_stream_core::access::AccessCaches::default()),
-        ));
-    let event_stream_service = event_stream_core::stream::StreamService::new(
-        event_stream_registry.clone(),
-        event_audience_resolver.clone(),
-        event_stream_feed.clone(),
-        Arc::new(event_stream_outbound::preview_flag::FeatureFlagPreview::new(flags.clone())),
-        Arc::new(
-            event_stream_outbound::stream_limiter::LeaseStreamLimiter::new(
-                rate_limit_outbound::redis_concurrency::RedisConcurrencyLimitAdapter {
-                    redis: redis_client.clone(),
-                },
-            ),
-        ),
-    )
-    .with_team_agents(Arc::new(
-        crate::outbound::stream_team_agents::TeamAgentStreamChecker::new(
-            team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
-        ),
-    ));
-    let sse_stream_state = event_stream_inbound::stream_router::EventStreamRouterState::new(
-        event_stream_service,
-        crate::outbound::event_stream::RepoBotOwners::new(Arc::new(PgBotsRepo::new(db.clone()))),
-        authorization_state.clone(),
-    );
-    // The email family streams live only once its default-off flag is on.
-    let event_stream_switches = Arc::new(event_stream_core::switches::StreamSwitches::default());
-    consumer_tracker.spawn(feature_flags_core::polling::run(
-        Some(flags.clone()),
-        feature_flags_core::polling::DefaultOffFlag {
-            key: event_stream_core::switches::PUBLIC_EVENT_STREAM_EMAIL_FLAG,
-            name: "live email event streams",
-            context: feature_flags_core::ServiceContext::new(
-                event_stream_core::switches::STREAM_SWITCHES_CONTEXT,
-            ),
-            set: {
-                let switches = event_stream_switches.clone();
-                move |enabled| switches.set_email(enabled)
-            },
-        },
-        consumer_cancellation_token.clone().cancelled_owned(),
-    ));
-    consumer_tracker.spawn({
-        let brokers = config.kafka_brokers.as_ref().to_string();
-        let fan_out = event_stream_core::fan_out::FanOut::new(
-            event_stream_registry,
-            event_audience_resolver,
-            event_stream_feed,
-        );
-        let cancellation_token = consumer_cancellation_token.clone();
-        async move {
-            // Carried across restarts: a restart resumes where the last run
-            // left off.
-            let mut state = event_stream_inbound::stream_consumer::StreamConsumerState::default();
-            loop {
-                let result = event_stream_inbound::stream_consumer::run_stream_consumer(
-                    &brokers,
-                    &fan_out,
-                    &event_stream_switches,
-                    &mut state,
-                    cancellation_token.cancelled(),
-                )
-                .await;
-                if cancellation_token.is_cancelled() {
-                    break;
-                }
-                if let Err(error) = result {
-                    tracing::error!(error = ?error, "live event stream consumer stopped");
-                }
-                tokio::select! {
-                    biased;
-                    _ = cancellation_token.cancelled() => {
-                        fan_out.close_all(event_stream_core::models::CloseReason::Shutdown);
-                        break;
-                    }
-                    _ = tokio::time::sleep(Duration::from_secs(1)) => {}
-                }
-            }
-        }
-    });
-
-    let webhook_ingestion_service = webhook_core::ingestion::WebhookEventIngestionServiceImpl::new(
-        entity_access_service.clone(),
-        webhook_repository.clone(),
-        webhook_event_queue.clone(),
-    )
-    .with_interest(Arc::new(webhook_core::interest::CachedInterest::new(
-        webhook_repository,
-    )))
-    .with_preview_flag(Arc::new(
-        event_stream_outbound::preview_flag::FeatureFlagPreview::new(flags.clone()),
-    ))
-    .with_audience_directories(
-        Arc::new(event_stream_outbound::pg_teams::PgTeamDirectory::new(
-            db.clone(),
-        )),
-        Arc::new(crate::outbound::event_stream::InstallationClaims::new(
-            github_outbound::pg_installation_claims::PgGithubInstallationClaims::new(db.clone()),
-            PgGithubSyncRepo::new(db.clone()),
-        )),
-    );
     let webhook_delivery_repository =
         webhook_outbound::PgWebhookDeliveryRepository::new(db.clone());
     let webhook_delivery_service = webhook_core::delivery::WebhookEventDeliveryServiceImpl::new(
@@ -1539,43 +1426,6 @@ async fn run_server() -> anyhow::Result<()> {
             Ok(()) => tracing::error!("webhook event worker exited unexpectedly"),
             Err(error) => {
                 tracing::error!(error = ?error, "webhook event worker exited unexpectedly");
-            }
-        }
-    });
-
-    let webhook_consumer_brokers = config.kafka_brokers.as_ref().to_string();
-    consumer_tracker.spawn({
-        let cancellation_token = consumer_cancellation_token.clone();
-        async move {
-            loop {
-                if cancellation_token.is_cancelled() {
-                    break;
-                }
-
-                tracing::info!("starting webhook event consumer");
-                let result = webhook_inbound::kafka_consumer::run_webhook_event_consumer(
-                    &webhook_consumer_brokers,
-                    webhook_ingestion_service.clone(),
-                    cancellation_token.cancelled(),
-                )
-                .await;
-
-                if cancellation_token.is_cancelled() {
-                    break;
-                }
-
-                match result {
-                    Ok(()) => tracing::error!("webhook event consumer exited unexpectedly"),
-                    Err(error) => {
-                        tracing::error!(error = ?error, "webhook event consumer exited unexpectedly");
-                    }
-                }
-
-                tokio::select! {
-                    biased;
-                    _ = cancellation_token.cancelled() => break,
-                    _ = tokio::time::sleep(Duration::from_secs(5)) => {}
-                }
             }
         }
     });
@@ -3600,7 +3450,6 @@ async fn run_server() -> anyhow::Result<()> {
         sync_stream_switch,
         docx_live,
         webhook_state,
-        sse_stream_state,
         call_internal_state,
         cal_webhook_state,
         entity_access_management_service,

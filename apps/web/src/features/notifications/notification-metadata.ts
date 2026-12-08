@@ -8,6 +8,7 @@ import { format } from 'date-fns';
 import { match, P } from 'ts-pattern';
 import { isEntityDiscussionEvent } from './entity-discussion';
 import { GITHUB_EVENT_TYPES } from './github-event-types';
+import { teamJoinMethod } from './team-member-joined';
 import type { UnifiedNotification } from './types';
 
 // Helper functions for derived notification data
@@ -144,6 +145,7 @@ export function getNotificationAction(n: UnifiedNotification): string {
         return `New ${providerIdentity(meta.content.provider).label} message in`;
       })
       .with('invite_to_team', () => 'invited you to')
+      .with('team_member_joined', () => 'joined')
       .with('task_assigned', () => 'assigned you a task')
       // Self-set, so there is no actor — the sentence reads "Reminder about X"
       // rather than "<someone> reminded you about X".
@@ -230,6 +232,7 @@ export function getNotificationTargetName(
       .with({ tag: 'commented_on_document' }, (m) => m.content.documentName)
       .with({ tag: 'crm_discussion' }, (m) => m.content.recordName)
       .with({ tag: 'invite_to_team' }, (m) => m.content.teamName)
+      .with({ tag: 'team_member_joined' }, (m) => m.content.teamName)
       .with({ tag: 'task_assigned' }, (m) => m.content.taskName ?? undefined)
       .with(
         { tag: P.union(...GITHUB_EVENT_TYPES) },
@@ -391,6 +394,9 @@ export function getNotificationContent(
       .with({ tag: 'channel_invite' }, () => undefined)
       .with({ tag: 'channel_access_requested' }, () => undefined)
       .with({ tag: 'invite_to_team' }, () => undefined)
+      .with({ tag: 'team_member_joined' }, ({ content }) =>
+        teamJoinMethod(content)
+      )
       // The description the user wrote is the whole point of a reminder.
       .with({ tag: 'reminder' }, (m) => m.content.description)
       .with({ tag: 'calendar_event_reminder' }, (m) =>
@@ -522,7 +528,10 @@ export function shouldShowNotificationTarget(n: UnifiedNotification): boolean {
       .with({ tag: 'crm_discussion' }, () => true)
       .with({ tag: 'channel_invite' }, () => true)
       .with({ tag: 'channel_access_requested' }, () => true)
-      .with({ tag: 'invite_to_team' }, () => true)
+      .with(
+        { tag: P.union('invite_to_team', 'team_member_joined') },
+        () => true
+      )
       // Shown so "Reminder" reads as being about something; a standalone
       // reminder resolves to no target name and renders without one anyway.
       .with({ tag: 'reminder' }, () => true)

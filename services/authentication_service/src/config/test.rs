@@ -522,3 +522,14 @@ fn the_computers_agents_worker_is_off_unless_turned_on() {
     let config: Config = serde_json::from_value(values).unwrap();
     assert!(config.computer_agent_effects().is_err());
 }
+
+#[test]
+fn the_team_join_notification_relay_waits_for_explicit_activation() {
+    let config: Config = serde_json::from_value(config_values()).unwrap();
+    assert!(!config.team_join_notification_delivery);
+
+    let mut values = config_values();
+    values["TEAM_JOIN_NOTIFICATION_DELIVERY"] = serde_json::json!(true);
+    let config: Config = serde_json::from_value(values).unwrap();
+    assert!(config.team_join_notification_delivery);
+}

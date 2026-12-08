@@ -14,8 +14,8 @@ use crate::app_directory::merged::MergedAppDirectory;
 use crate::app_directory::native::{NativeAppDirectory, ShippedMetadata};
 use crate::connect_v2_flag::CachedConnectV2Flag;
 use crate::connector::{
-    ConnectorAccess, ConnectorCatalog as ConnectorAppCatalog, ConnectorEvents, ConnectorSource,
-    GrantsRepo, RedisFlows, VendorRedirects,
+    ConnectorAccess, ConnectorCatalog as ConnectorAppCatalog, ConnectorEvents, ConnectorLoginCheck,
+    ConnectorSource, GrantsRepo, RedisFlows, VendorRedirects,
 };
 use crate::connector_connections::ConnectionsRepo;
 use crate::github_link::GithubLinkSource;
@@ -65,6 +65,7 @@ pub type Permitted<'a> = connectors_core::models::Permitted<'a, mcp_toolset::Mcp
 // The types a process fills [`ConnectorsConfig`] with, named here so the
 // composition root never reaches into a source's module.
 pub use crate::connector::ConnectorConfig;
+pub use crate::connector::client_jwks::{PublicKeys, client_jwks, client_jwks_from_kms};
 pub use crate::connector::signing::{SigningKey, signer as connector_signer};
 pub use crate::nango::{
     NangoAppSettings, NangoConfig, default_apps as nango_default_apps,
@@ -78,6 +79,7 @@ pub use crate::pipedream::api::{
     PipedreamConfig,
 };
 pub use connectors_core::catalog::NangoPrecedence;
+pub use connectors_core::models::ClientJwks;
 
 /// How long one read of the rollout flag may take before it counts as off.
 const FLAG_READ_TIMEOUT: Duration = Duration::from_secs(3);
@@ -112,6 +114,10 @@ pub struct ConnectorsConfig {
     /// A local stack's switch putting every user on ConnectV2, PostHog
     /// unread. Refused outside [`Environment::Local`].
     pub connect_v2_local_rollout: bool,
+    /// The public keys this process publishes as the connector's client
+    /// (`GET /connectors/jwks.json`), read at startup; `None` publishes
+    /// nothing (the route answers 404).
+    pub client_jwks: Option<ClientJwks>,
 }
 
 /// The PostHog project the rollout flag is read from.
@@ -157,9 +163,13 @@ pub struct Composed {
     pub catalog: ConnectorCatalog,
     /// Finishing sign-ins to servers by URL, for the OAuth callback route.
     pub sign_ins: ServerSignIns,
-    /// The connector's pushed grant events, when this process is its client
-    /// and has its pinned keys.
+    /// The connector's pushed grant events, when this process is its client.
     pub connector_events: Option<ConnectorEvents>,
+    /// The startup check of Macro's signed login to the connector, when this
+    /// process is its client.
+    pub connector_login_check: Option<ConnectorLoginCheck>,
+    /// The public keys to publish as the connector's client.
+    pub client_jwks: Option<ClientJwks>,
 }
 
 /// The connection services over every source this process is configured
@@ -229,10 +239,6 @@ pub fn compose(
     };
     // The connector service, with Macro as its OAuth client: grants sealed
     // with KMS, connections in their own table, connect flows in Redis.
-    let connector_events_keys = config
-        .connector
-        .as_ref()
-        .and_then(|connector| connector.events_jwks.clone());
     let connector = config
         .connector
         .map(|connector| {
@@ -244,10 +250,10 @@ pub fn compose(
             Ok::<_, Report>(Arc::new(ConnectorAccess::new(connector, grants, redirects)))
         })
         .transpose()?;
-    let connector_events = connector
-        .clone()
-        .zip(connector_events_keys)
-        .map(|(access, keys)| ConnectorEvents::new(keys, access));
+    // Its pushed events, verified against the keys it publishes at
+    // `{api origin}/jwks.json` (fetched, never pinned).
+    let connector_events = connector.clone().map(ConnectorEvents::new).transpose()?;
+    let connector_login_check = connector.clone().map(ConnectorLoginCheck::new);
 
     let shipped = Arc::new(ShippedMetadata::load()?);
 
@@ -350,6 +356,8 @@ pub fn compose(
         sign_ins: ServerSignIns::new(Arc::new(sign_in), overlays),
         connectors,
         connector_events,
+        connector_login_check,
+        client_jwks: config.client_jwks,
     })
 }
 
