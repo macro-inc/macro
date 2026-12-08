@@ -38,4 +38,5 @@ The domain: models, ports and services. No I/O. Family guide: [`databases`](../A
 Activity models use `activity_core` with defaults disabled.
 
 - `StorageRowProjection` supplies authorized host-computed values in bounded batches
-  before the common storage query applies filtering, ordering and pagination.
+  before filtering/ordering when the query uses them; otherwise project only the
+  returned page. Retained-row queries narrow to their requested rows first.

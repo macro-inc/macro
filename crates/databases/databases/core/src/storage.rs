@@ -70,7 +70,8 @@ pub struct StorageRowsQuery {
 }
 
 /// A trusted host's computed cells. Values must already obey its viewer's access.
-/// Applied to bounded batches before the shared query engine filters or orders rows.
+/// Applied before filtering/ordering when the query uses these cells, otherwise
+/// only to the returned page.
 pub trait StorageRowProjection: Sync {
     /// The placements this projection owns; other stored cells remain untouched.
     fn columns(&self) -> &[ColumnId];

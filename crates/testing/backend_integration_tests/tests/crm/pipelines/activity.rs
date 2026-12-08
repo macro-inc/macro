@@ -36,7 +36,7 @@ async fn legacy(pool: &PgPool, s: &Service, a: &Access, p: &Pipeline) {
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn activity_orders_and_filters_the_whole_relation_before_paging(pool: PgPool) {
-    let (s, _, a, team, old) = fixture(&pool).await;
+    let (s, db, a, team, old) = fixture(&pool).await;
     let p = create(&s, team, PipelineRecordType::Company).await;
     let activity = p
         .last_activity_column_id
@@ -48,6 +48,46 @@ async fn activity_orders_and_filters_the_whole_relation_before_paging(pool: PgPo
     let inserts: Vec<_> = (0..500).map(|_| insert(&p, old)).collect();
     write(&s, &a, &p, inserts).await.unwrap();
     let newest = inserted(&write(&s, &a, &p, vec![insert(&p, recent)]).await.unwrap());
+    // A display-only projection must not look up rows outside this page, and
+    // retained-row reads must ignore the active view before projecting cells.
+    use databases_core::storage::{DatabaseStorageService, StorageRow, StorageRowProjection};
+    struct CountRows {
+        columns: [databases_types::ColumnId; 1],
+        rows: std::sync::atomic::AtomicUsize,
+    }
+    impl StorageRowProjection for CountRows {
+        fn columns(&self) -> &[databases_types::ColumnId] {
+            &self.columns
+        }
+        async fn project(
+            &self,
+            _: &[databases_types::ColumnId],
+            rows: &mut [StorageRow],
+        ) -> Result<(), databases_core::models::DatabaseError> {
+            self.rows
+                .fetch_add(rows.len(), std::sync::atomic::Ordering::Relaxed);
+            Ok(())
+        }
+    }
+    let count = CountRows {
+        columns: [activity],
+        rows: std::sync::atomic::AtomicUsize::new(0),
+    };
+    db.storage_rows_projected(
+        p.database_id,
+        p.table_id,
+        StorageRowsQuery::default(),
+        &count,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        count.rows.swap(0, std::sync::atomic::Ordering::Relaxed),
+        500
+    );
+    db.storage_rows_projected(p.database_id, p.table_id,
+        serde_json::from_value(json!({"rowIds":[newest], "query":{"sort":[{"column":activity,"direction":"descending"}]}})).unwrap(), &count).await.unwrap();
+    assert_eq!(count.rows.load(std::sync::atomic::Ordering::Relaxed), 1);
     let ordered = json!({"sort":[{"column":activity,"direction":"descending"}]});
     let page = query(&s, &a, &p, json!({"query":ordered})).await;
     assert_eq!(page.rows.len(), 500);

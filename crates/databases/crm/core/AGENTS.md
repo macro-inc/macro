@@ -36,3 +36,5 @@ The domain: models, ports and services. No I/O. Family guide: [`crm`](../AGENTS.
   filtering and paging; never persist its values in shared row cells. Its stable
   metadata identity survives deletion, and legacy upgrades hold the pipeline write
   guard through schema creation and marker commit. Failed upgrades leave reads usable.
+  Deduplicate projected records per request and share its 15-second deadline across
+  all batches; emit aggregate counts and budget exhaustion without partial results.

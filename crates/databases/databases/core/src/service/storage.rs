@@ -203,6 +203,16 @@ where
             .ok_or(DatabaseError::NotFound)?;
         // Scan in bounded batches, then let the shared SQL engine apply the complete
         // view before paging. Sorting one fetched page would give incorrect results.
+        let columns: Vec<_> = entry
+            .columns
+            .iter()
+            .map(|column| column.column.id)
+            .collect();
+        let has_projection = columns
+            .iter()
+            .any(|column| projection.columns().contains(column));
+        let project_before_query =
+            has_projection && query::uses_columns(&entry, &request, projection.columns());
         let mut after = None;
         let mut source = Vec::new();
         let mut values = HashMap::new();
@@ -216,13 +226,18 @@ where
                 break;
             }
             after = refs.last().map(|row| row.id);
+            let refs: Vec<_> = refs
+                .into_iter()
+                .filter(|row| {
+                    request
+                        .row_ids
+                        .as_ref()
+                        .is_none_or(|ids| ids.contains(&row.id))
+                })
+                .collect();
             let ids: Vec<_> = refs.iter().map(|row| row.id).collect();
             let mut cells = self.cells.cells(&ids).await.map_err(repository_error)?;
-            if entry
-                .columns
-                .iter()
-                .any(|column| projection.columns().contains(&column.column.id))
-            {
+            if project_before_query {
                 let mut projected: Vec<_> = refs
                     .iter()
                     .map(|row| {
@@ -232,11 +247,6 @@ where
                             &entry.columns,
                         )
                     })
-                    .collect();
-                let columns: Vec<_> = entry
-                    .columns
-                    .iter()
-                    .map(|column| column.column.id)
                     .collect();
                 projection.project(&columns, &mut projected).await?;
                 for row in projected {
@@ -260,13 +270,6 @@ where
             }
             for row in refs {
                 let cells = cells.get(&row.id).cloned().unwrap_or_default();
-                if request
-                    .row_ids
-                    .as_ref()
-                    .is_some_and(|ids| !ids.contains(&row.id))
-                {
-                    continue;
-                }
                 source.push(query::row(&row, &cells));
                 values.insert(row.id, cells);
             }
@@ -292,7 +295,7 @@ where
             .last()
             .copied()
             .filter(|_| start + page.len() < ordered.len());
-        let rows = page
+        let mut rows: Vec<_> = page
             .into_iter()
             .map(|row_id| {
                 storage_row(
@@ -302,6 +305,9 @@ where
                 )
             })
             .collect();
+        if has_projection && !project_before_query {
+            projection.project(&columns, &mut rows).await?;
+        }
         let version = self
             .repository
             .table_versions(&[table])

@@ -8,6 +8,12 @@ use databases_core::{
 use databases_types::{ColumnChange, ColumnKind, DatabaseOp, NewColumn, RowChanges, RowsChange};
 use macro_user_id::cowlike::CowLike;
 use properties_types::{DataType, shared::date_value::DateValue};
+use std::{
+    sync::atomic::{AtomicBool, AtomicU64, Ordering},
+    time::Duration,
+};
+use tokio::{sync::Mutex, time::Instant};
+use tracing::Instrument;
 
 /// A normal appended field whose values CRM supplies.
 pub(super) fn column() -> ProvisionedColumn {
@@ -83,17 +89,101 @@ pub(super) fn validate_writes(
     Ok(())
 }
 
+/// One deadline and trace for all batches of a request, never renewed per page.
+struct ProjectionBudget {
+    start: Instant,
+    deadline: Instant,
+    span: tracing::Span,
+    batches: AtomicU64,
+    companies: AtomicU64,
+    exceeded: AtomicBool,
+}
+
+impl ProjectionBudget {
+    fn new(pipeline: Uuid, duration: Duration) -> Self {
+        let start = Instant::now();
+        Self {
+            start,
+            deadline: start + duration,
+            span: tracing::info_span!("crm.pipeline.activity_projection", pipeline_id = %pipeline,
+                batches = tracing::field::Empty, companies_projected = tracing::field::Empty,
+                elapsed_ms = tracing::field::Empty, budget_exceeded = tracing::field::Empty),
+            batches: AtomicU64::new(0),
+            companies: AtomicU64::new(0),
+            exceeded: AtomicBool::new(false),
+        }
+    }
+
+    fn check(&self) -> Result<(), DatabaseError> {
+        if Instant::now() >= self.deadline {
+            self.exceeded.store(true, Ordering::Relaxed);
+            return Err(DatabaseError::Repo(rootcause::report!(
+                "Pipeline activity query timed out"
+            )));
+        }
+        Ok(())
+    }
+
+    async fn run<T>(
+        &self,
+        companies: usize,
+        future: impl Future<Output = Result<T, DatabaseError>>,
+    ) -> Result<T, DatabaseError> {
+        self.check()?;
+        self.batches.fetch_add(1, Ordering::Relaxed);
+        let result =
+            tokio::time::timeout_at(self.deadline, future.instrument(self.span.clone())).await;
+        self.check()?;
+        let value = result.map_err(|error| {
+            self.exceeded.store(true, Ordering::Relaxed);
+            DatabaseError::Repo(rootcause::Report::new(error).into_dynamic())
+        })??;
+        self.companies
+            .fetch_add(companies as u64, Ordering::Relaxed);
+        Ok(value)
+    }
+}
+
+impl Drop for ProjectionBudget {
+    fn drop(&mut self) {
+        self.span
+            .record("batches", self.batches.load(Ordering::Relaxed));
+        self.span.record(
+            "companies_projected",
+            self.companies.load(Ordering::Relaxed),
+        );
+        self.span
+            .record("elapsed_ms", self.start.elapsed().as_millis() as u64);
+        self.span
+            .record("budget_exceeded", self.exceeded.load(Ordering::Relaxed));
+    }
+}
+
 pub(super) struct CompanyActivity<'a, R> {
-    pub repo: &'a R,
-    pub pipeline: &'a Pipeline,
-    pub viewer: &'a str,
+    repo: &'a R,
+    pipeline: &'a Pipeline,
+    viewer: &'a str,
+    budget: ProjectionBudget,
+    // Cache denied and missing records too; repeated deals never repeat lookups.
+    values: Mutex<HashMap<Uuid, Option<DateTime<Utc>>>>,
+}
+
+impl<'a, R> CompanyActivity<'a, R> {
+    pub fn new(repo: &'a R, pipeline: &'a Pipeline, viewer: &'a str) -> Self {
+        Self {
+            repo,
+            pipeline,
+            viewer,
+            budget: ProjectionBudget::new(pipeline.id, Duration::from_secs(15)),
+            values: Mutex::new(HashMap::new()),
+        }
+    }
 }
 
 impl<R: PipelineRepo> StorageRowProjection for CompanyActivity<'_, R> {
     fn columns(&self) -> &[ColumnId] {
         self.pipeline.last_activity_column_id.as_slice()
     }
-    #[tracing::instrument(name = "crm.pipeline.project_activity", skip_all, fields(pipeline_id = %self.pipeline.id, row_count = rows.len()))]
     async fn project(
         &self,
         columns: &[ColumnId],
@@ -119,26 +209,77 @@ impl<R: PipelineRepo> StorageRowProjection for CompanyActivity<'_, R> {
             )
             .collect();
         let records: std::collections::BTreeSet<_> = referenced.iter().flatten().copied().collect();
-        let records: Vec<_> = records.into_iter().collect();
-        let mut activity = HashMap::new();
-        for batch in records.chunks(super::super::previews::MAX_PREVIEW_IDS) {
-            activity.extend(
-                self.repo
-                    .company_activity(self.viewer, batch)
-                    .await
-                    .map_err(|error| {
-                        DatabaseError::Repo(rootcause::Report::new(error).into_dynamic())
-                    })?,
-            );
+        self.budget.check()?;
+        let pending: Vec<_> = {
+            let cached = self.values.lock().await;
+            records
+                .into_iter()
+                .filter(|id| !cached.contains_key(id))
+                .collect()
+        };
+        for batch in pending.chunks(super::super::previews::MAX_PREVIEW_IDS) {
+            let found = self
+                .budget
+                .run(batch.len(), async {
+                    self.repo
+                        .company_activity(self.viewer, batch)
+                        .await
+                        .map_err(|error| {
+                            DatabaseError::Repo(rootcause::Report::new(error).into_dynamic())
+                        })
+                })
+                .await?;
+            let mut cached = self.values.lock().await;
+            for id in batch {
+                cached.insert(*id, found.get(id).copied());
+            }
         }
+        self.budget.check()?;
+        let activity = self.values.lock().await;
         for (row, reference) in rows.iter_mut().zip(referenced) {
             row.cells.remove(&column);
-            if let Some(at) = reference.and_then(|id| activity.get(&id)) {
+            if let Some(at) = reference
+                .and_then(|id| activity.get(&id))
+                .and_then(Option::as_ref)
+            {
                 row.cells
                     .insert(column, PropertyValue::Date(DateValue::with_time(*at)));
             }
         }
         Ok(())
+    }
+}
+
+impl<R, D, A, S> PipelineServiceImpl<R, D, A, S>
+where
+    R: PipelineRepo,
+    D: DatabaseStorageService,
+{
+    pub(super) async fn read_projected_rows(
+        &self,
+        pipeline: &Pipeline,
+        viewer: &str,
+        rows: &[RowId],
+    ) -> Result<Vec<StorageRow>, PipelineError> {
+        let mut table = self
+            .databases
+            .storage_tables_rows(&[databases_core::storage::StorageRowsRead {
+                database: pipeline.database_id,
+                table: pipeline.table_id,
+                rows: rows.to_vec(),
+            }])
+            .await?
+            .pop()
+            .ok_or(PipelineError::NotFound)?;
+        let columns: Vec<_> = table
+            .columns
+            .iter()
+            .map(|column| column.column.id)
+            .collect();
+        CompanyActivity::new(&self.repo, pipeline, viewer)
+            .project(&columns, &mut table.rows)
+            .await?;
+        Ok(table.rows)
     }
 }
 
@@ -240,3 +381,6 @@ where
         Ok(column.id)
     }
 }
+
+#[cfg(test)]
+mod test;

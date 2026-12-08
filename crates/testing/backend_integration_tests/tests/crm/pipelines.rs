@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 //! Pipeline policy and access boundaries, exercised through real domain services.
 
 #[path = "pipelines/activity.rs"]

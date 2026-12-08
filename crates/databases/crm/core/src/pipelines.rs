@@ -1659,11 +1659,7 @@ where
                 continue;
             };
             activity::decorate_columns(pipeline, &mut table.columns);
-            let projection = activity::CompanyActivity {
-                repo: &self.repo,
-                pipeline,
-                viewer: viewer.as_ref(),
-            };
+            let projection = activity::CompanyActivity::new(&self.repo, pipeline, viewer.as_ref());
             let column_ids: Vec<_> = table
                 .columns
                 .iter()
@@ -2000,11 +1996,7 @@ where
             .map_err(storage)?
             .ok_or(PipelineError::NotFound)?;
         let viewer = actor(&receipt)?;
-        let projection = activity::CompanyActivity {
-            repo: &self.repo,
-            pipeline: &pipeline,
-            viewer: viewer.as_ref(),
-        };
+        let projection = activity::CompanyActivity::new(&self.repo, &pipeline, viewer.as_ref());
         Ok(self
             .databases
             .storage_rows_projected(pipeline.database_id, pipeline.table_id, query, &projection)
@@ -2031,31 +2023,9 @@ where
                 return Err(super::model::CrmError::Contended.into());
             }
         };
-        let mut rows = self
-            .databases
-            .storage_row_cells(pipeline.database_id, pipeline.table_id, rows)
-            .await?;
-        if let Some(column) = pipeline.last_activity_column_id {
-            let table = self.databases.storage_tables(pipeline.database_id).await?;
-            if table
-                .iter()
-                .any(|table| table.columns.iter().any(|entry| entry.column.id == column))
-            {
-                let viewer = actor(&receipt)?;
-                let projection = activity::CompanyActivity {
-                    repo: &self.repo,
-                    pipeline: &pipeline,
-                    viewer: viewer.as_ref(),
-                };
-                databases_core::storage::StorageRowProjection::project(
-                    &projection,
-                    &[column],
-                    &mut rows,
-                )
-                .await?;
-            }
-        }
-        Ok(rows)
+        let viewer = actor(&receipt)?;
+        self.read_projected_rows(&pipeline, viewer.as_ref(), rows)
+            .await
     }
 
     async fn read_rows(
@@ -2072,31 +2042,9 @@ where
             .await
             .map_err(storage)?
             .ok_or(PipelineError::NotFound)?;
-        let mut rows = self
-            .databases
-            .storage_row_cells(pipeline.database_id, pipeline.table_id, rows)
-            .await?;
-        if let Some(column) = pipeline.last_activity_column_id {
-            let table = self.databases.storage_tables(pipeline.database_id).await?;
-            if table
-                .iter()
-                .any(|table| table.columns.iter().any(|entry| entry.column.id == column))
-            {
-                let viewer = actor(&receipt)?;
-                let projection = activity::CompanyActivity {
-                    repo: &self.repo,
-                    pipeline: &pipeline,
-                    viewer: viewer.as_ref(),
-                };
-                databases_core::storage::StorageRowProjection::project(
-                    &projection,
-                    &[column],
-                    &mut rows,
-                )
-                .await?;
-            }
-        }
-        Ok(rows)
+        let viewer = actor(&receipt)?;
+        self.read_projected_rows(&pipeline, viewer.as_ref(), rows)
+            .await
     }
 
     async fn record_rows(
