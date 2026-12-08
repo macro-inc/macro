@@ -179,22 +179,12 @@ async fn chat_loads_the_tools_of_usable_connections_only() {
     );
 }
 
-/// A flagged user's app that Macro Connect serves loads through Connect; an
-/// unflagged user holding the same app through Pipedream loads it too. Each
-/// gets the connection the rules count for them, and nothing else.
+/// A user's app loads through the connection the rules count for them,
+/// and nothing else.
 #[tokio::test]
 async fn chat_loads_the_connection_that_counts_for_the_user() {
     use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
-    let flagged = MacroUserIdStr::try_from_email("flagged@example.com").unwrap();
     let connectors = FakeConnectors::new()
-        .with_connect_app("linear", true)
-        .with_macro_connect_enabled(&flagged)
-        .with_connection(
-            &flagged,
-            FakeConnection::app("linear")
-                .named("Linear")
-                .with_tools(&["create_issue"]),
-        )
         .with_connection(
             &chat_user(),
             FakeConnection::app("linear")
@@ -203,10 +193,8 @@ async fn chat_loads_the_connection_that_counts_for_the_user() {
         )
         .build();
 
-    for user in [flagged, chat_user()] {
-        let names = tool_names(&user_mcp_tools(&connectors, &user).await);
-        assert_eq!(names.len(), 1, "{names:?}");
-    }
+    let names = tool_names(&user_mcp_tools(&connectors, &chat_user()).await);
+    assert_eq!(names.len(), 1, "{names:?}");
 }
 
 #[tokio::test]

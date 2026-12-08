@@ -19,11 +19,13 @@ import type { Connector } from './generated/schemas/connector';
 import type { ConnectStep } from './generated/schemas/connectStep';
 import type { DatabaseQueryAnswer } from './generated/schemas/databaseQueryAnswer';
 import type { DatabaseQueryRequest } from './generated/schemas/databaseQueryRequest';
+import type { FinishConnectRequest } from './generated/schemas/finishConnectRequest';
 import type { GetBatchPreviewRequest } from './generated/schemas/getBatchPreviewRequest';
 import type { GetBatchPreviewResponse } from './generated/schemas/getBatchPreviewResponse';
 import type { GetChatPermissionsResponse } from './generated/schemas/getChatPermissionsResponse';
 import type { GetChatResponse } from './generated/schemas/getChatResponse';
 import type { GetChatsForAttachmentResponse } from './generated/schemas/getChatsForAttachmentResponse';
+import type { RemovedConnector } from './generated/schemas/removedConnector';
 import type { StopChatStreamRequest } from './generated/schemas/stopChatStreamRequest';
 import type { StopChatStreamResponse } from './generated/schemas/stopChatStreamResponse';
 import type { StructuredCompletionRequest } from './generated/schemas/structuredCompletionRequest';
@@ -216,6 +218,18 @@ export const cognitionApiServiceClient = {
     ).map((result) => result);
   },
 
+  /**
+   * Finish a connect with the redirect the connector service sent the
+   * browser back with. Only the user who started it (or who manages its
+   * account) finishes it.
+   */
+  async finishConnectorCallback(body: FinishConnectRequest) {
+    return await dcsFetch<Connector>('/connectors/callback', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+
   /** Turn a connection on or off, or rename it. */
   async updateConnector(args: ConnectorArgs & UpdateConnectorRequest) {
     const { key, account, ...body } = args;
@@ -226,13 +240,15 @@ export const cognitionApiServiceClient = {
   },
 
   /**
-   * Remove a connection, revoking its grant; removing the user's own GitHub
+   * Remove a connection, revoking its grant where its source can, and
+   * answer what happened at the vendor; removing the user's own GitHub
    * unlinks the account.
    */
   async removeConnector(args: ConnectorArgs) {
-    return await dcsFetch(`${connectorsPath(args.account)}/${args.key}`, {
-      method: 'DELETE',
-    });
+    return await dcsFetch<RemovedConnector>(
+      `${connectorsPath(args.account)}/${args.key}`,
+      { method: 'DELETE' }
+    );
   },
 
   async databaseQuery(args: DatabaseQueryRequest) {

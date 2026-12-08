@@ -10,12 +10,13 @@ use mcp_toolset::McpServer;
 use std::sync::Arc;
 
 use crate::fake::source::{FakeRow, FakeSource, FakeStore, SharedStore, lock};
-use crate::fake::{FakeConnection, FakeConnectors, FakeMacroConnectEnabledFlag, FakeOverlays};
+use crate::fake::{FakeConnectV2Flag, FakeConnection, FakeConnectors, FakeOverlays};
 use ai_toolset::ToolSet;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
 type Connectors = connectors_core::service::Connectors<crate::mcp_runtime::RmcpRuntime>;
+mod connect_v2;
 mod remove_all;
 
 const STRIPE_SERVER: &str = "https://mcp.stripe.com";
@@ -41,15 +42,14 @@ fn server_key(url: &str) -> ConnectorKey {
 }
 
 /// Every source over one table, with the catalog the tests share:
-/// Pipedream lists Notion, Linear, Granola and Asana; Connect serves Linear
-/// with an API and Granola and GitHub for MCP only; Stripe is overlaid.
+/// Pipedream lists Notion, Linear, Granola and Asana; Stripe is overlaid;
+/// the connector serves Linear (with an API), Slack and Stripe.
 struct World {
     store: SharedStore,
+    /// Users on the `connect-v2` flag, or whose flag read fails.
     flags: HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
     /// Sources whose listing fails.
     down: Vec<SourceKind>,
-    /// Sources whose catalog (`supports`) fails.
-    catalog_down: Vec<SourceKind>,
     /// Sources that fail to remove a connection.
     removal_down: Vec<SourceKind>,
 }
@@ -60,9 +60,13 @@ impl World {
             store: Arc::new(Mutex::new(FakeStore::default())),
             flags: HashMap::new(),
             down: Vec::new(),
-            catalog_down: Vec::new(),
             removal_down: Vec::new(),
         }
+    }
+
+    fn holding(self, row: FakeRow) -> Self {
+        lock(&self.store).rows.push(row);
+        self
     }
 
     fn flagged(mut self, user: &MacroUserIdStr<'static>) -> Self {
@@ -72,22 +76,12 @@ impl World {
 
     fn flag_failing(mut self, user: &MacroUserIdStr<'static>) -> Self {
         self.flags
-            .insert(user.clone(), Err("flag service down".to_owned()));
-        self
-    }
-
-    fn holding(self, row: FakeRow) -> Self {
-        lock(&self.store).rows.push(row);
+            .insert(user.clone(), Err("the flag service is down".to_owned()));
         self
     }
 
     fn source_down(mut self, kind: SourceKind) -> Self {
         self.down.push(kind);
-        self
-    }
-
-    fn catalog_down(mut self, kind: SourceKind) -> Self {
-        self.catalog_down.push(kind);
         self
     }
 
@@ -106,14 +100,14 @@ impl World {
                 .into_iter()
                 .map(|slug| (app(slug), Surfaces::new(true, true)))
                 .collect(),
-            SourceKind::Connect => HashMap::from([
-                (app("linear"), Surfaces::new(true, true)),
-                (app("granola"), Surfaces::new(true, false)),
-                (app("github"), Surfaces::new(true, false)),
-            ]),
             SourceKind::GithubLink => {
                 HashMap::from([(ConnectorId::github(), Surfaces::new(true, false))])
             }
+            SourceKind::ConnectV2 => HashMap::from([
+                (app("linear"), Surfaces::new(true, true)),
+                (app("slack"), Surfaces::new(true, false)),
+                (app("stripe"), Surfaces::new(true, false)),
+            ]),
             SourceKind::Native => HashMap::new(),
         };
 
@@ -130,19 +124,17 @@ impl World {
             SourceKind::Native,
             SourceKind::GithubLink,
             SourceKind::Pipedream,
-            SourceKind::Connect,
+            SourceKind::ConnectV2,
         ]
         .into_iter()
         .map(|kind| -> Arc<dyn Source<McpServer>> {
             let source = self.source(kind);
             let store_down = self.down.contains(&kind);
-            let catalog_down = self.catalog_down.contains(&kind);
             let removal_down = self.removal_down.contains(&kind);
-            if store_down || catalog_down || removal_down {
+            if store_down || removal_down {
                 Arc::new(Down {
                     source,
                     store_down,
-                    catalog_down,
                     removal_down,
                 })
             } else {
@@ -154,7 +146,7 @@ impl World {
         Connectors::new(
             sources,
             Some(Arc::new(self.source(SourceKind::Native))),
-            FakeMacroConnectEnabledFlag(self.flags.clone()),
+            FakeConnectV2Flag(self.flags.clone()),
             FakeOverlays(Self::overlays()),
         )
     }
@@ -164,12 +156,11 @@ impl World {
     }
 }
 
-/// A source with an outage: its store (listing fails), its catalog
-/// (`supports` fails), its removals, or several. The rest still answers.
+/// A source with an outage: its store (listing fails), its removals, or
+/// both. The rest still answers.
 struct Down {
     source: FakeSource,
     store_down: bool,
-    catalog_down: bool,
     removal_down: bool,
 }
 
@@ -190,9 +181,6 @@ impl Source<McpServer> for Down {
     }
 
     async fn supports(&self, app: &ConnectorId) -> Result<Option<Surfaces>, rootcause::Report> {
-        if self.catalog_down {
-            return Err(rootcause::report!("catalog down"));
-        }
         self.source.supports(app).await
     }
 
@@ -259,8 +247,7 @@ impl Source<McpServer> for Down {
 }
 
 fn row(source: SourceKind, key: ConnectorKey) -> FakeRow {
-    let api = matches!(source, SourceKind::Pipedream)
-        || (source == SourceKind::Connect && key == app_key("linear"));
+    let api = matches!(source, SourceKind::Pipedream | SourceKind::ConnectV2);
     FakeRow::new(user(), source, key, api)
 }
 
@@ -271,62 +258,16 @@ fn status_in(listing: &[Connector], key: &ConnectorKey) -> Option<Status> {
         .map(Connector::status)
 }
 
-// MCP connections and the flag.
+// MCP connections.
 
 #[tokio::test]
-async fn an_unflagged_users_pipedream_connection_is_connected() {
+async fn a_pipedream_connection_is_connected() {
     let world = World::new().holding(row(SourceKind::Pipedream, app_key("linear")));
 
     let connections = world.connectors().connections(&user()).await.unwrap();
 
     assert_eq!(connections.status(&app_key("linear")), Status::Connected);
     assert_eq!(connections.handles().count(), 1);
-}
-
-#[tokio::test]
-async fn a_flagged_users_old_connection_to_a_connect_app_reads_as_not_connected() {
-    let world = World::new()
-        .flagged(&user())
-        .holding(row(SourceKind::Pipedream, app_key("linear")));
-    let connectors = world.connectors();
-
-    let connections = connectors.connections(&user()).await.unwrap();
-    assert_eq!(connections.status(&app_key("linear")), Status::NotConnected);
-    assert_eq!(connections.handles().count(), 0);
-
-    // The settings list says so, and that the Connect connection would give
-    // an API.
-    let listing = connectors.list(&user()).await.unwrap();
-    let linear = listing
-        .iter()
-        .find(|connector| *connector.key() == app_key("linear"))
-        .unwrap();
-    assert_eq!(linear.status(), Status::NotConnected);
-    assert!(linear.surfaces().api());
-}
-
-#[tokio::test]
-async fn a_flagged_users_connect_connection_is_connected() {
-    let world = World::new()
-        .flagged(&user())
-        .holding(row(SourceKind::Connect, app_key("linear")));
-
-    let connections = world.connectors().connections(&user()).await.unwrap();
-
-    assert_eq!(connections.status(&app_key("linear")), Status::Connected);
-}
-
-#[tokio::test]
-async fn a_failed_flag_read_counts_as_off() {
-    let world = World::new()
-        .flag_failing(&user())
-        .holding(row(SourceKind::Connect, app_key("linear")))
-        .holding(row(SourceKind::Pipedream, app_key("asana")));
-
-    let connections = world.connectors().connections(&user()).await.unwrap();
-
-    assert_eq!(connections.status(&app_key("linear")), Status::NotConnected);
-    assert_eq!(connections.status(&app_key("asana")), Status::Connected);
 }
 
 #[tokio::test]
@@ -348,46 +289,6 @@ async fn tool_loading_answers_without_a_source_that_is_down_but_listing_fails() 
     assert_eq!(connections.status(&app_key("notion")), Status::NotConnected);
 
     assert!(connectors.list(&user()).await.is_err());
-}
-
-#[tokio::test]
-async fn connects_catalog_down_answers_as_if_the_rollout_were_off_for_tool_loading() {
-    let world = World::new()
-        .flagged(&user())
-        .holding(row(SourceKind::Connect, app_key("linear")))
-        .holding(row(SourceKind::Pipedream, app_key("asana")))
-        .holding(row(
-            SourceKind::Native,
-            server_key("https://tools.example.com/mcp"),
-        ))
-        .catalog_down(SourceKind::Connect);
-    let connectors = world.connectors();
-
-    let connections = connectors.connections(&user()).await.unwrap();
-    assert_eq!(connections.status(&app_key("linear")), Status::NotConnected);
-    assert_eq!(connections.status(&app_key("asana")), Status::Connected);
-    assert_eq!(
-        connections.status(&server_key("https://tools.example.com/mcp")),
-        Status::Connected
-    );
-    assert_eq!(connections.handles().count(), 2);
-
-    // Settings and API lookups must not guess.
-    assert!(connectors.list(&user()).await.is_err());
-    assert!(connectors.connection(&user(), &app("asana")).await.is_err());
-}
-
-#[tokio::test]
-async fn connects_catalog_is_not_asked_for_an_unflagged_user() {
-    let world = World::new()
-        .holding(row(SourceKind::Pipedream, app_key("linear")))
-        .catalog_down(SourceKind::Connect);
-    let connectors = world.connectors();
-
-    assert_eq!(
-        status_in(&connectors.list(&user()).await.unwrap(), &app_key("linear")),
-        Some(Status::Connected)
-    );
 }
 
 #[tokio::test]
@@ -527,18 +428,14 @@ async fn an_unconnected_app_outside_the_scope_is_never_permitted() {
 }
 
 /// An app whose counted source reaches it only through the user's own
-/// connection is not addressed: Connect for a flagged user (even one still
-/// holding a Pipedream row, which the rules ignore), an overlaid app's
-/// native server, and the GitHub link. The caller keeps the connect prompt.
+/// connection is not addressed: an overlaid app's native server and the
+/// GitHub link. The caller keeps the connect prompt.
 #[tokio::test]
 async fn an_unconnected_app_whose_source_needs_a_connection_is_not_addressed() {
-    let world = World::new()
-        .flagged(&user())
-        .holding(row(SourceKind::Pipedream, app_key("linear")));
-    let connectors = world.connectors();
+    let connectors = World::new().connectors();
     let connections = connectors.connections(&user()).await.unwrap();
 
-    for slug in ["linear", "stripe", "github"] {
+    for slug in ["stripe", "github"] {
         let permitted = connections.permit_unconnected(&app_key(slug)).unwrap();
         assert!(!permitted.is_connected());
 
@@ -633,15 +530,7 @@ async fn a_pipedream_connection_gives_api_access() {
 
 #[tokio::test]
 async fn an_mcp_only_connection_gives_no_api_access() {
-    let world = World::new()
-        .flagged(&other_user())
-        .holding(row(SourceKind::Native, server_key(STRIPE_SERVER)))
-        .holding(FakeRow::new(
-            other_user(),
-            SourceKind::Connect,
-            app_key("granola"),
-            false,
-        ));
+    let world = World::new().holding(row(SourceKind::Native, server_key(STRIPE_SERVER)));
     let connectors = world.connectors();
 
     // Stripe counts through its native server, which has no API.
@@ -654,20 +543,10 @@ async fn an_mcp_only_connection_gives_no_api_access() {
             .unwrap()
             .is_none()
     );
-
-    // Connect holds Granola as MCP only.
-    assert!(
-        connectors
-            .connection(&other_user(), &app("granola"))
-            .await
-            .unwrap()
-            .is_none()
-    );
 }
 
 #[tokio::test]
 async fn holders_are_only_users_whose_counted_connection_gives_api() {
-    let flagged_old = MacroUserIdStr::parse_from_str("macro|flagged-old@example.com").unwrap();
     let mut disabled = FakeRow::new(
         MacroUserIdStr::parse_from_str("macro|disabled@example.com").unwrap(),
         SourceKind::Pipedream,
@@ -676,20 +555,12 @@ async fn holders_are_only_users_whose_counted_connection_gives_api() {
     );
     disabled.enabled = false;
     let world = World::new()
-        .flagged(&other_user())
-        .flagged(&flagged_old)
         .holding(row(SourceKind::Pipedream, app_key("granola")))
         .holding(FakeRow::new(
             other_user(),
-            SourceKind::Connect,
-            app_key("granola"),
+            SourceKind::Native,
+            server_key("https://mcp.granola.ai/mcp"),
             false,
-        ))
-        .holding(FakeRow::new(
-            flagged_old,
-            SourceKind::Pipedream,
-            app_key("granola"),
-            true,
         ))
         .holding(disabled);
 
@@ -714,7 +585,6 @@ async fn holders_fail_when_a_candidates_own_source_is_down() {
 async fn holders_answer_without_a_source_that_holds_none_of_them() {
     let world = World::new()
         .holding(row(SourceKind::Pipedream, app_key("granola")))
-        .source_down(SourceKind::Connect)
         .source_down(SourceKind::GithubLink)
         .source_down(SourceKind::Native);
 
@@ -746,31 +616,6 @@ async fn an_api_connection_reads_only_the_sources_that_can_count_for_its_app() {
             .await
             .is_err()
     );
-}
-
-#[tokio::test]
-async fn holders_fail_when_a_candidates_flag_cannot_be_read() {
-    let world = World::new()
-        .flag_failing(&other_user())
-        .holding(row(SourceKind::Pipedream, app_key("granola")))
-        .holding(FakeRow::new(
-            other_user(),
-            SourceKind::Pipedream,
-            app_key("granola"),
-            true,
-        ));
-
-    assert!(world.connectors().holders(&app("granola")).await.is_err());
-}
-
-#[tokio::test]
-async fn holders_fail_when_connects_catalog_is_down_for_a_flagged_candidate() {
-    let world = World::new()
-        .flagged(&user())
-        .holding(row(SourceKind::Pipedream, app_key("granola")))
-        .catalog_down(SourceKind::Connect);
-
-    assert!(world.connectors().holders(&app("granola")).await.is_err());
 }
 
 // Managing connections.
@@ -858,18 +703,18 @@ async fn an_overlaid_app_is_connectable_without_a_hosted_source_listing_it() {
 
 #[tokio::test]
 async fn connecting_goes_through_the_source_that_counts() {
-    let world = World::new().flagged(&other_user());
+    let world = World::new();
     let connectors = world.connectors();
     let opened = |step: ConnectStep| match step {
         ConnectStep::OpenUrl(url) => url.query().unwrap_or_default().to_owned(),
         ConnectStep::EmbeddedDialog { .. } => panic!("fake sources open URLs"),
     };
 
-    let flagged = connectors
-        .start_connect(&other_user(), &app_key("linear"), ConnectingFor::Themselves)
+    let hosted = connectors
+        .start_connect(&user(), &app_key("linear"), ConnectingFor::Themselves)
         .await
         .unwrap();
-    assert_eq!(opened(flagged), "source=Connect&key=linear");
+    assert_eq!(opened(hosted), "source=Pipedream&key=linear");
 
     let overlaid = connectors
         .start_connect(&user(), &app_key("stripe"), ConnectingFor::Themselves)
@@ -885,25 +730,6 @@ async fn connecting_goes_through_the_source_that_counts() {
         .await
         .unwrap_err();
     assert!(matches!(unknown, ConnectorsError::UnknownApp(_)));
-}
-
-#[tokio::test]
-async fn completing_through_connect_replaces_the_pipedream_row() {
-    let world = World::new()
-        .flagged(&user())
-        .holding(row(SourceKind::Pipedream, app_key("linear")));
-    let connectors = world.connectors();
-
-    let connector = connectors
-        .complete_connect(&user(), &app("linear"))
-        .await
-        .unwrap();
-
-    assert_eq!(connector.status(), Status::Connected);
-    assert!(connector.surfaces().api());
-    let rows = world.rows();
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].source, SourceKind::Connect);
 }
 
 #[tokio::test]
@@ -958,9 +784,7 @@ async fn a_server_added_at_an_overlay_address_is_that_app() {
 #[tokio::test]
 async fn the_shared_fake_puts_each_connection_where_the_rules_count_it() {
     let fake = FakeConnectors::new()
-        .with_connect_app("linear", true)
         .with_overlay("stripe", STRIPE_SERVER)
-        .with_macro_connect_enabled(&other_user())
         .with_connection(&user(), FakeConnection::app("linear"))
         .with_connection(&user(), FakeConnection::app("stripe").disabled())
         .with_connection(&other_user(), FakeConnection::app("linear"));
@@ -1061,30 +885,4 @@ async fn a_fake_account_switch_is_another_credential_and_a_disable_disconnects()
             .unwrap()
             .is_none()
     );
-}
-
-#[tokio::test]
-async fn a_connect_api_handle_names_no_credential_but_a_pipedream_one_does() {
-    let fake = FakeConnectors::new()
-        .with_catalog_app("linear")
-        .with_connect_app("attio", true)
-        .with_macro_connect_enabled(&user())
-        .with_connection(&user(), FakeConnection::app("attio"))
-        .with_connection(&other_user(), FakeConnection::app("linear"));
-    let connectors = fake.build();
-
-    let connect = connectors
-        .connection(&user(), &app("attio"))
-        .await
-        .unwrap()
-        .unwrap();
-    let pipedream = connectors
-        .connection(&other_user(), &app("linear"))
-        .await
-        .unwrap()
-        .unwrap();
-
-    assert!(!connect.has_credential_identity());
-    assert!(!connect.uses_same_credential(&connect));
-    assert!(pipedream.has_credential_identity());
 }

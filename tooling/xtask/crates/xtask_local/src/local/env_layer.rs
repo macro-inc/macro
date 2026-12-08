@@ -203,6 +203,13 @@ pub fn resolve(
         env.extend(super::agent_mailbox_fake_vendor::env());
     }
 
+    // A local stack given a macro-inc/connect checkout runs the connector
+    // service, with the services as its client `macro-local`.
+    if let Some(checkout) = super::connector::checkout(mode, &env) {
+        let connector = super::connector::env(instance, &checkout, &env)?;
+        env.extend(connector);
+    }
+
     // Remote-AWS modes (dev): pin ENVIRONMENT/project, strip any leaked local
     // endpoints, and resolve the developer's real AWS credentials (incl. session
     // token) over the dev_personal placeholders — the process-env layer can't add
