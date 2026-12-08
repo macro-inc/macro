@@ -1,0 +1,181 @@
+services/authentication_service/src/api/webhooks/user/populate_jwt.rs
+  s_55c563e60f8661::t_81da995c2b13b0 1-3,11-13,15,21-56,68-73
+services/authentication_service/src/service/user/signup_recovery.rs
+  s_55c563e60f8661::t_81da995c2b13b0 1-318
+crates/macro_db/macro_db_client/migrations/20261208183511_add_macro_user_signup_confirmed.sql
+  s_55c563e60f8661::t_81da995c2b13b0 1-9
+crates/databases/crm/core/src/service/test.rs
+  s_55c563e60f8661::t_81da995c2b13b0 27,486,496,1558,1580-1659
+  s_55c563e60f8661::t_88e2f4acbade31 1660-1662
+services/authentication_service/src/outbound.rs
+  s_55c563e60f8661::t_81da995c2b13b0 13
+crates/databases/crm/outbound/src/companies_repo/list_companies_for_soup.sql
+  s_55c563e60f8661::t_81da995c2b13b0 60
+crates/integrations/connector_client/src/lib.rs
+  s_55c563e60f8661::t_81da995c2b13b0 31-33
+services/authentication_service/src/service/user/mod.rs
+  s_55c563e60f8661::t_81da995c2b13b0 6
+crates/databases/crm/inbound/src/toolset/list_companies.rs
+  s_55c563e60f8661::t_81da995c2b13b0 126,141
+services/authentication_service/src/service/user/signup_recovery/test.rs
+  s_55c563e60f8661::t_81da995c2b13b0 1-560
+crates/databases/crm/outbound/src/companies_repo/test/list_companies_for_soup.rs
+  s_55c563e60f8661::t_81da995c2b13b0 99-108,161,188-197,223,261,269,276,287,318,362,390,419,472,558,695,719,750-759,828,881-884,930-945,959-961,963,966-972,1048,1068,1159-1170,1183-1192,1196-1205,1237-1246,1277-1286
+crates/macro_db/macro_db_client/src/macro_user.rs
+  s_55c563e60f8661::t_81da995c2b13b0 75-98
+crates/search/soup/soup/core/src/service.rs
+  s_55c563e60f8661::t_81da995c2b13b0 1235,1958-1963,1977-1982
+services/authentication_service/src/api/webhooks/user/delete_user_webhook.rs
+  s_55c563e60f8661::t_81da995c2b13b0 21-24,66-69,71-76,79-85,88-138,140,142
+postmortems/2026/2026-12-08-pr14905-resolve-archived-companies-for-admins-on-exact-id-soup-reads.md
+  s_55c563e60f8661::t_81da995c2b13b0 1-70
+apps/docs/AI/bring-your-own.mdx
+  s_55c563e60f8661::t_81da995c2b13b0 19-22
+infra/stacks/fusionauth-instance/index.ts
+  s_55c563e60f8661::t_81da995c2b13b0 98-100,105-106,121-122,127-128
+tooling/xtask/crates/xtask_local/src/local/kickstart.rs
+  s_55c563e60f8661::t_81da995c2b13b0 414-415,431-432
+crates/integrations/connectors/outbound/src/connector/redirects.rs
+  s_55c563e60f8661::t_81da995c2b13b0 1-191
+crates/search/soup/soup/core/src/models/test/exclusions.rs
+  s_55c563e60f8661::t_81da995c2b13b0 539,551-665
+  s_55c563e60f8661::t_1d126e93acccfe 666
+postmortems/2026/2026-12-08-pr14896-recover-stranded-sign-ups-after-timeout-or-failed-deletion.md
+  s_55c563e60f8661::t_81da995c2b13b0 1-70
+crates/local_cache/item_filter_index/src/test/crm.rs
+  s_55c563e60f8661::t_81da995c2b13b0 116-122,209-215
+crates/macro_db/macro_db_client/src/user/get.rs
+  s_55c563e60f8661::t_81da995c2b13b0 189-224
+services/authentication_service/src/api/webhooks/user/create_user_webhook/test.rs
+  s_55c563e60f8661::t_81da995c2b13b0 126-144,261-865
+crates/databases/crm/core/src/crm_transfer/records.rs
+  s_55c563e60f8661::t_81da995c2b13b0 102
+tooling/xtask/crates/xtask_local/src/local/kickstart/test.rs
+  s_55c563e60f8661::t_81da995c2b13b0 162-192
+crates/integrations/connectors/outbound/AGENTS.md
+  s_55c563e60f8661::t_81da995c2b13b0 9
+crates/local_cache/item_filter_index/AGENTS.md
+  s_55c563e60f8661::t_81da995c2b13b0 21-24
+crates/macro_db/macro_db_client/src/user/signup_recovery.rs
+  s_55c563e60f8661::t_81da995c2b13b0 1-395
+crates/databases/crm/outbound/src/companies_repo/list_companies_by_name.sql
+  s_55c563e60f8661::t_81da995c2b13b0 29
+crates/databases/crm/core/src/companies_repo.rs
+  s_55c563e60f8661::t_81da995c2b13b0 11-49,786-790,808
+crates/databases/crm/inbound/src/axum_extractors/test.rs
+  s_55c563e60f8661::t_81da995c2b13b0 566
+crates/integrations/connectors/outbound/src/composition.rs
+  s_55c563e60f8661::t_81da995c2b13b0 18,214-224
+crates/testing/backend_integration_tests/tests/crm/http/member_access.rs
+  s_55c563e60f8661::t_81da995c2b13b0 12,292,361-560
+  s_55c563e60f8661::t_7ef86d1c5a275c 561-563
+infra/stacks/website/index.ts
+  s_55c563e60f8661::t_81da995c2b13b0 514-515
+services/authentication_service/src/api/webhooks/user/populate_jwt/test.rs
+  s_55c563e60f8661::t_81da995c2b13b0 1-49
+crates/macro_db/macro_db_client/migrations/20261208191053_index_in_progress_email_link_macro_user_id.sql
+  s_55c563e60f8661::t_81da995c2b13b0 1-9
+crates/search/soup/soup/core/src/service/crm_association/test.rs
+  s_55c563e60f8661::t_81da995c2b13b0 260
+crates/integrations/connectors/outbound/src/connector/events/test.rs
+  s_55c563e60f8661::t_81da995c2b13b0 68-76
+crates/integrations/connectors/outbound/src/connector/source/test.rs
+  s_55c563e60f8661::t_81da995c2b13b0 138-143,885-932
+  s_55c563e60f8661::t_aebd86494a3a9f 933
+crates/databases/crm/outbound/src/companies_repo/test/list_companies_for_soup_plan.rs
+  s_55c563e60f8661::t_81da995c2b13b0 216
+crates/integrations/connectors/outbound/src/connector/access.rs
+  s_55c563e60f8661::t_81da995c2b13b0 64-65,73-79,87,91-92
+  s_55c563e60f8661::t_2688f0de0b69a6 93-94
+crates/graphql/graphql_soup/AGENTS.md
+  s_55c563e60f8661::t_81da995c2b13b0 18-22
+crates/local_cache/item_filter_index/src/crm.rs
+  s_55c563e60f8661::t_81da995c2b13b0 224-227,229-231,253-258
+  s_55c563e60f8661::t_405abc6ab6ece7 259-260
+crates/macro_db/macro_db_client/src/user/signup_recovery/test.rs
+  s_55c563e60f8661::t_81da995c2b13b0 1-606
+infra/stacks/fusionauth-instance/update-theme-message.ts
+  s_55c563e60f8661::t_81da995c2b13b0 10
+services/authentication_service/src/outbound/signup_recovery.rs
+  s_55c563e60f8661::t_81da995c2b13b0 1-384
+services/authentication_service/src/service/user/create_user.rs
+  s_55c563e60f8661::t_81da995c2b13b0 94-95,97-111
+crates/integrations/connectors/outbound/src/connector/connection.rs
+  s_55c563e60f8661::t_81da995c2b13b0 11-13,346-353,359-365,372-373,399-422,432-466,468
+  s_55c563e60f8661::t_5f84f8dd0f57bf 467
+crates/integrations/connectors/outbound/src/connector/redirects/test.rs
+  s_55c563e60f8661::t_81da995c2b13b0 1-246
+infra/stacks/fusionauth-instance/README.md
+  s_55c563e60f8661::t_81da995c2b13b0 40-45
+crates/databases/crm/outbound/src/companies_repo/test/create_company.rs
+  s_55c563e60f8661::t_81da995c2b13b0 271
+crates/ai/teammates/agent_egress/outbound/src/forwarder.rs
+  s_55c563e60f8661::t_81da995c2b13b0 35-41
+crates/databases/crm/core/src/service.rs
+  s_55c563e60f8661::t_81da995c2b13b0 16-18,437-442,449,1689,1700-1722,1730,2342
+crates/databases/crm/outbound/src/companies_repo.rs
+  s_55c563e60f8661::t_81da995c2b13b0 2896,2927,2930-2933,2941
+crates/search/soup/soup/core/src/service/tests/crm_association.rs
+  s_55c563e60f8661::t_81da995c2b13b0 9,40,43,392,399,1213-1272
+  s_55c563e60f8661::t_e6e18be436cbb2 1273
+crates/macro_db/macro_db_client/src/user/create_user.rs
+  s_55c563e60f8661::t_81da995c2b13b0 30-31,34-35,42-43
+services/authentication_service/src/api/webhooks/user/create_user_webhook.rs
+  s_55c563e60f8661::t_81da995c2b13b0 5,20,27-29,35,56,178,180,182-194,201-207,222,232,271-279,313,317-320,329,333,339,356,359-372,374-391,393-411,414-415,427,443-447,600-664
+  s_55c563e60f8661::t_978432b739033e 665
+apps/docs/product/agents.mdx
+  s_55c563e60f8661::t_81da995c2b13b0 75
+crates/databases/crm/outbound/src/companies_repo/company_listing.rs
+  s_55c563e60f8661::t_81da995c2b13b0 8,81,90,109
+crates/integrations/connectors/outbound/src/connector.rs
+  s_55c563e60f8661::t_81da995c2b13b0 26,34
+crates/macro_db/macro_db_client/src/user/mod.rs
+  s_55c563e60f8661::t_81da995c2b13b0 21
+crates/search/soup/soup/core/src/models.rs
+  s_55c563e60f8661::t_81da995c2b13b0 14,763-764,783-807,812,1306-1310,1389-1396
+  s_55c563e60f8661::t_8e1e92bec6e2b1 1397-1399
+.sqlx/query-03643408006f4013964021705a3f2bc5e19c1efb0c72666457624a40923bb0dd.json
+  s_55c563e60f8661::t_44dd1fc22195c2 1-23
+.sqlx/query-2122379685795351b6d0b071a1048e6c461546554e9a2ecf0fc62e6835786b83.json
+  s_55c563e60f8661::t_4e423b5c5a6d40 3,101
+.sqlx/query-477283dc27232bbbd95189d18cca4013ee38dca622a080cc56740de7d8c412ec.json
+  s_55c563e60f8661::t_76c4da231f85a2 1-16
+.sqlx/query-48733183d65f41af4cd9f7a4279a1d0c1e57dbad022dcad73b637dae68ae20dd.json
+  s_55c563e60f8661::t_aba49932718699 3,18,26
+.sqlx/query-5e4a393f5b27d659dd924faabac48935b6a4eeae165b56e1cb832f2184f15d1f.json
+  s_55c563e60f8661::t_4cc926c672165c 1-46
+.sqlx/query-6c02d2a2bae2a22d6e1430b0d0fef8480b23a3cd01ae06b26960277fed1bddc3.json
+  s_55c563e60f8661::t_82c7b69ece4826 1-16
+.sqlx/query-703edb3476d824cb18cf27bd543d6dad7562f47fc8d981e0c5bbb14a729f0d88.json
+  s_55c563e60f8661::t_b8b174d57869e1 1-16
+.sqlx/query-7a13ccfdac3519b304ae0f03afc56eec7b8d6620c294f137d0c58a8bf2873293.json
+  s_55c563e60f8661::t_acc007e6372b03 3,102
+.sqlx/query-7f23f1b468d02e76a6480462800fa4f23be0b9268d19ce8bc238b4c532c502ac.json
+  s_55c563e60f8661::t_7ce99d14ef023e 1-22
+.sqlx/query-88c13a2519d86fca609e76628d24cc79723d1ed5d9bdc6b085f8c969dc1f3896.json
+  s_55c563e60f8661::t_093757a2e7a295 1-52
+.sqlx/query-a84edaa4f3f33e5153b6b3a37fbd432a1fe22f0ba1d8b9d54bfdb3e177694893.json
+  s_55c563e60f8661::t_ce52fdf432c888 1-22
+.sqlx/query-aa63b66bcf1f75c07174c736ae81109b959fa654579dff6346e01e99c4b7ad88.json
+  s_55c563e60f8661::t_cc4ab6000735c0 1-14
+.sqlx/query-b08ecf20541514537eccc6d8777f8e5ffc11bdbbc4f9562398a56f14822ff79e.json
+  s_55c563e60f8661::t_4e1df11c080449 1-22
+.sqlx/query-deecde278dd1877e6ed5e93b5141cf4df21103d4bdc549afc61d80f6940ae94d.json
+  s_55c563e60f8661::t_81d26b72db2165 1-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "267d182e81e27dc019710aa54d26d30310d3ff83",
+  "prompts": {},
+  "sessions": {
+    "s_55c563e60f8661": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0e26b48-9dca-4e85-945d-4fa58f9b06f0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
