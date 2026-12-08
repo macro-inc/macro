@@ -15,6 +15,7 @@ import {
   calendarEventTimeLock,
   calendarEventTimeLockMessage,
   canEditCalendarEventTime,
+  canRsvpToCalendarEvent,
   GOOGLE_GROUP_CALENDAR_DOMAIN,
   LOCKED_DRAG_LIMIT_PX,
   lockedDragOffset,
@@ -780,5 +781,61 @@ describe('lockedDragOffset', () => {
       Math.hypot(lockedDragOffset(100, 0).x, 0)
     );
     expect(diagonal.x / diagonal.y).toBeCloseTo(-60 / 80);
+  });
+});
+
+describe('canRsvpToCalendarEvent', () => {
+  const invite = (change?: (source: CalendarOccurrenceItem) => void) => {
+    const source = item([copy('primary')]);
+    source.event.viewerCan = { ...NO_VIEWER_CAPABILITIES, rsvp: true };
+    source.event.attendees = [
+      {
+        email: 'host@example.com',
+        isOrganizer: true,
+        isOptional: false,
+        isSelf: false,
+        responseStatus: 'accepted',
+      },
+      {
+        email: 'teo@example.com',
+        isOrganizer: false,
+        isOptional: false,
+        isSelf: true,
+        responseStatus: 'needs_action',
+      },
+    ];
+    change?.(source);
+    return mapCalendarOccurrence(source, { sourceById });
+  };
+
+  it('allows RSVP only when the viewer can answer a live, own-calendar invitation', () => {
+    expect(canRsvpToCalendarEvent(invite())).toBe(true);
+    expect(
+      canRsvpToCalendarEvent(
+        invite((source) => {
+          source.event.viewerCan = NO_VIEWER_CAPABILITIES;
+        })
+      )
+    ).toBe(false);
+    expect(
+      canRsvpToCalendarEvent(
+        invite((source) => {
+          source.event.attendees = [source.event.attendees[0]];
+        })
+      )
+    ).toBe(false);
+    expect(
+      canRsvpToCalendarEvent(
+        invite((source) => {
+          source.occurrence.isCancelled = true;
+        })
+      )
+    ).toBe(false);
+    expect(
+      canRsvpToCalendarEvent({
+        ...invite(),
+        teamProjection: { ownerId: 'macro|sam@example.com', kind: 'details' },
+      })
+    ).toBe(false);
   });
 });

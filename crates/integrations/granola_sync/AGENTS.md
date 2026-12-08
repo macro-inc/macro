@@ -27,6 +27,6 @@ the key already sees is gated by `enable-granola-backfill`. Layers: [`core`](cor
   `enable-granola-backfill` targeted.
 - Deleted notes are skipped; private scratch notes are never imported. Store
   the canonical response id, whatever casing the request used.
-- Users on Macro Connect hold Granola as MCP only, so they are not holders.
+- A connection holding Granola as MCP only (no API) is not a holder.
 - Reconcile can't see a reconnect to another Granola account; the connect
   hook's restart moves the webhook.
