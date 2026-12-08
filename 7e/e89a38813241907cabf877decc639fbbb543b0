@@ -1,0 +1,35 @@
+crates/integrations/connectors/inbound/src/axum_router/test.rs
+  s_b929662a22e8e6::t_360fa2980d7a80 205-206,208,215-224
+crates/integrations/connectors/core/src/resolve/test/properties.rs
+  s_b929662a22e8e6::t_360fa2980d7a80 260-262
+crates/integrations/connectors/core/src/resolve.rs
+  s_b929662a22e8e6::t_eebff292ceb662 152
+crates/integrations/connectors/outbound/src/connector/apps.rs
+  s_b929662a22e8e6::t_360fa2980d7a80 51-62,119-121
+docs/agent-guide/login.md
+  s_b929662a22e8e6::t_360fa2980d7a80 389-390
+crates/integrations/connectors/core/src/resolve/test.rs
+  s_b929662a22e8e6::t_360fa2980d7a80 152,161
+crates/integrations/connectors/core/proptest-regressions/resolve/test/properties.txt
+  s_b929662a22e8e6::t_360fa2980d7a80 1-9
+crates/integrations/connectors/outbound/src/connector/apps/test.rs
+  s_b929662a22e8e6::t_360fa2980d7a80 163-178
+  s_b929662a22e8e6::t_eebff292ceb662 162
+  s_b929662a22e8e6::t_3618b1e403c975 179
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7ee89a38813241907cabf877decc639fbbb543b0",
+  "prompts": {},
+  "sessions": {
+    "s_b929662a22e8e6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2563f-0056-7733-8fad-efdb7c1ba5cf",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
