@@ -371,6 +371,22 @@ impl crate::join_notification::TeamJoinOutbox for MockTeamRepository {
 }
 
 impl TeamRepository<stripe_sdk_types::StripeSdk> for MockTeamRepository {
+    async fn set_member_crm_access(
+        &self,
+        team_id: uuid::Uuid,
+        actor: &MacroUserIdStr<'_>,
+        target: &MacroUserIdStr<'_>,
+        enabled: bool,
+    ) -> Result<(), TeamError> {
+        self.crm_access_changes.lock().unwrap().push((
+            team_id,
+            actor.to_string(),
+            target.to_string(),
+            enabled,
+        ));
+        Ok(())
+    }
+
     async fn record_member_join(
         &self,
         join: &crate::join_notification::TeamJoinNotification,
