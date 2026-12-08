@@ -1,0 +1,39 @@
+crates/integrations/connectors/outbound/src/nango/models.rs
+  s_3fb491bc7d3598::t_9c97a0831e1aaf 160-162,170-172
+crates/integrations/connectors/outbound/src/nango/source.rs
+  s_3fb491bc7d3598::t_40183421928fb3 198,619
+  s_3fb491bc7d3598::t_1759f5487432f4 6,156-157,161,165-174,189-190,195-197,205-216,565-566,568-576,604-607,609-612,614-615,617-618,620-621
+crates/integrations/connectors/outbound/src/composition.rs
+  s_3fb491bc7d3598::t_9c97a0831e1aaf 277
+crates/integrations/connectors/outbound/src/nango/api/test.rs
+  s_3fb491bc7d3598::t_40183421928fb3 15,63-67,108,413-420,426-430,437,450-454
+crates/integrations/connectors/outbound/Cargo.toml
+  s_3fb491bc7d3598::t_1759f5487432f4 47
+crates/integrations/connectors/outbound/src/nango/source/test.rs
+  s_3fb491bc7d3598::t_40183421928fb3 34-36,111-114,337-338,343,345-348,356-376
+crates/integrations/connectors/outbound/src/nango/api.rs
+  s_3fb491bc7d3598::t_40183421928fb3 21
+  s_3fb491bc7d3598::t_2612e702cd0bc0 26-28,41-44,92-97,101-102,104,109-115,123-132,136,138,184-188,221,372-373,376-378,380-386,565-587,589-591,595
+crates/integrations/connectors/outbound/src/nango/models/test.rs
+  s_3fb491bc7d3598::t_9c97a0831e1aaf 87-90
+crates/integrations/connectors/outbound/src/app_directory/native_apps.json
+  s_3fb491bc7d3598::t_5c8feaa4e3f281 1368,1827,2868
+docs/runbooks/nango.md
+  s_3fb491bc7d3598::t_5e0d509854dc7c 51-64,95-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8f9cc463dd9d037711d3c1287a54a51b4206488e",
+  "prompts": {},
+  "sessions": {
+    "s_3fb491bc7d3598": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ae56fa55-b8a3-46f6-943b-7db8049637bc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
