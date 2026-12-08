@@ -948,12 +948,7 @@ where
         .map_err(|error| crate::task_dependencies::task_property_error(error, Some(task_id)))?;
         ids.extend(mutation.affected_task_ids);
         let property = mutation.property;
-        // Boxed: the effects read nests several loader awaits, and inlining its
-        // future in every mutation root's resolver overflows the layout depth.
-        let effects = Box::pin(crate::task_dependencies::load_task_property_effects(
-            ctx, task_id, ids,
-        ))
-        .await;
+        let effects = crate::task_dependencies::load_task_property_effects(ctx, task_id, ids).await;
         let (tasks, effects_complete) = match effects {
             Ok(tasks) => (tasks, true),
             Err(error) => {
