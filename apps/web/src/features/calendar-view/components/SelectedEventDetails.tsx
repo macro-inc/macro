@@ -17,6 +17,7 @@ import {
 import {
   canDeleteCalendarEvent,
   canEditCalendarEvent,
+  canRsvpToCalendarEvent,
 } from '@app/features/calendar/utils/event-interaction';
 import { eventEmailRecipients } from '@app/features/calendar/utils/guest-emails';
 import { handleOpenEventOutsidePress } from '@app/features/calendar/utils/open-event-outside-press';
@@ -32,6 +33,7 @@ import { t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { toast } from '@core/component/Toast/Toast';
 import { isMobile } from '@core/mobile/isMobile';
+import { virtualKeyboardVisible } from '@core/mobile/virtualKeyboard';
 import { openExternalUrl } from '@core/util/url';
 import ArrowBendUpRightIcon from '@icon/system/regular/arrow-bend-up-right.svg';
 import DownloadSimpleIcon from '@icon/system/regular/download-simple.svg';
@@ -49,6 +51,7 @@ import type { EventReminderOverride } from '@service-storage/generated/schemas/e
 import {
   Button,
   CopyButton,
+  cn,
   DeleteDialog,
   Layer,
   type ManagedDialogProps,
@@ -195,6 +198,7 @@ function EventDetailsDrawer(props: EventDetailsOverlayProps) {
   );
   const canEdit = () => canEditCalendarEvent(props.event);
   const canDelete = () => canDeleteCalendarEvent(props.event);
+  const canRsvp = () => canRsvpToCalendarEvent(props.event);
   const openEditor = () => {
     openEventComposer({ event: props.event });
     props.onOpenChange(false);
@@ -298,7 +302,9 @@ function EventDetailsDrawer(props: EventDetailsOverlayProps) {
               </Show>
             </div>
           </div>
-          <MobileDrawer.ScrollBody>
+          <MobileDrawer.ScrollBody
+            class={canRsvp() ? 'rounded-b-none pb-0' : undefined}
+          >
             <EveryoneElseDeclinedNotice
               event={props.event}
               canEdit={canEdit()}
@@ -334,10 +340,19 @@ function EventDetailsDrawer(props: EventDetailsOverlayProps) {
                 closeDetails={() => props.onOpenChange(false)}
               />
             </Show>
-            <Show when={!props.event.teamProjection}>
-              <EventRsvpSection event={props.event} buttonSize="md" />
-            </Show>
           </MobileDrawer.ScrollBody>
+          <Show when={canRsvp()}>
+            <footer
+              class={cn(
+                'shrink-0',
+                virtualKeyboardVisible()
+                  ? 'pb-4'
+                  : 'pb-[max(16px,var(--mobile-sheet-safe-padding))]'
+              )}
+            >
+              <EventRsvpSection event={props.event} buttonSize="md" />
+            </footer>
+          </Show>
         </MobileDrawer.Content>
       </MobileDrawer.Portal>
     </MobileDrawer>

@@ -193,8 +193,13 @@ and they open their item like the list rows do; its loading rows take the same
 shape. The References empty and error states are muted lines at the same edge,
 like the Lists section's. Companies and contacts list only the team's custom
 properties (a job title); a company's deal stage, owner and revenue live on
-its pipeline entries. Both use the shared `EntityPropertiesSection` and the same
-edit rule.
+its pipeline entries. Any uncopied legacy company deal value still returned on a
+company renders in a separated read-only block at the foot of Properties with
+plain values (including full Owner display name), no edit, remove, tooltip, or
+focus affordances, and a short note pointing to pipeline entries; a company
+`Deal Stage` whose ownership is still unresolved after a failed catalog read
+also stays read-only until confirmed. Both use the shared
+`EntityPropertiesSection` and the same edit rule.
 
 Contact headers and Record details share `ContactEmailField` and
 `ContactCompanyField`, drawn like task properties. In the header the email
@@ -213,7 +218,7 @@ an add field above the same rows; adding keeps the field for the next address
 while the contact can take one. The single address in `companyDomainEmails`
 shows no Remove and nothing in its place.
 
-A person's phone numbers are built-in fields. `ContactPhonesField` renders `tel:` chips in the header and `ContactPhonesList` in Record details, including the mobile details sheet. The server normalizes international numbers and supplies readable labels. The editor retains refused values and stays open during saves. The mutation publishes only the returned phone field to authorized detail/address caches; omitted `phones` on older servers hides the editor. `createCrmUserCardActions` exposes Call actions under the existing CRM-access gate. Merge unions numbers; CSV phone headers populate the person rather than pipeline fields.
+A person's phone numbers are built-in fields. `ContactPhonesField` renders `tel:` chips in the header and `ContactPhonesList` in Record details, including the mobile details sheet. `PhoneEditor` pairs a searchable country calling-code picker (`PhoneCountryPicker`, a Kobalte combobox on desktop and a stacked `PickerSheet` on touch, with country names from `Intl.DisplayNames` in the interface language and no flag emoji) with national-number as-you-type formatting (`core/phone.ts` over `libphonenumber-js/min`). It defaults to the browser's locale region (falling back to `US`), selects the existing number's country when editing, switches country on pasted or typed `+`/`00` numbers, drops national trunk prefixes, and sends canonical E.164 `+<digits>` strings so the server's rule stays unchanged. The server normalizes international numbers and supplies readable labels. The editor retains refused values and stays open during saves. The mutation publishes only the returned phone field to authorized detail/address caches; omitted `phones` on older servers hides the editor. `createCrmUserCardActions` exposes Call actions under the existing CRM-access gate. Merge unions numbers; CSV phone headers populate the person rather than pipeline fields.
 
 A person's LinkedIn profile is their own field, not a property:
 `ContactLinkedinField` draws a LinkedIn chip after the company pill in the

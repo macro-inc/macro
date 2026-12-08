@@ -57,7 +57,7 @@ limited_companies AS (
             LEFT JOIN listed_views uh ON uh.company_id = c.id
             WHERE cardinality($2::uuid[]) BETWEEN 1 AND 500
               AND c.team_id = $1
-              AND c.hidden = COALESCE($5::bool, FALSE)
+              AND ($5::bool IS NULL OR c.hidden = $5::bool)
               AND ($9::text IS NULL
                    OR STRPOS(LOWER(c.custom_name), LOWER($9::text)) > 0
                    OR EXISTS (

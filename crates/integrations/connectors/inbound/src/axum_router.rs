@@ -7,7 +7,8 @@
 
 use crate::dto::{
     AddServerRequest, CatalogPageResponse, CatalogParams, ConnectStepResponse, ConnectorPath,
-    ConnectorResponse, Importable, InvalidKey, UpdateConnectorRequest,
+    ConnectorResponse, FinishConnectRequest, Importable, InvalidKey, RemovedResponse,
+    UpdateConnectorRequest,
 };
 use crate::managed::ManagedAccounts;
 use crate::{ConnectorHook, fire};
@@ -208,6 +209,10 @@ where
             post(complete_connect::<S, C, Auth>),
         )
         .route(
+            "/connectors/callback",
+            post(finish_connector_callback::<S, C, Auth>),
+        )
+        .route(
             "/internal/connectors/user/{user}",
             axum::routing::delete(remove_account_connectors::<S, C, Auth>),
         )
@@ -247,15 +252,16 @@ impl IntoResponse for ConnectorsHttpError {
             Self::NotAnAgent | Self::NotManaged => StatusCode::NOT_FOUND,
             Self::ManagedElsewhere | Self::NotAPerson => StatusCode::FORBIDDEN,
             Self::Service(error) => match error {
-                ConnectorsError::UnknownApp(_) | ConnectorsError::NotFound(_) => {
-                    StatusCode::NOT_FOUND
-                }
+                ConnectorsError::UnknownApp(_)
+                | ConnectorsError::NotFound(_)
+                | ConnectorsError::UnknownConnect => StatusCode::NOT_FOUND,
                 ConnectorsError::NeedsReauth(_) | ConnectorsError::SignedInAccountOnly(_) => {
                     StatusCode::CONFLICT
                 }
                 ConnectorsError::NonPublicServer(_)
                 | ConnectorsError::NotHttps(_)
-                | ConnectorsError::EmptyName => StatusCode::BAD_REQUEST,
+                | ConnectorsError::EmptyName
+                | ConnectorsError::RefusedConnect(_) => StatusCode::BAD_REQUEST,
                 ConnectorsError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
             },
         };
@@ -570,6 +576,69 @@ where
 }
 
 #[utoipa::path(
+    post,
+    path = "/connectors/callback",
+    tag = "connectors",
+    operation_id = "finish_connector_callback",
+    request_body = FinishConnectRequest,
+    responses(
+        (status = 200, body = ConnectorResponse),
+        (status = 400, body = ErrorResponse, description = "The connect was refused or its redirect does not check out"),
+        (status = 401, body = String),
+        (status = 404, body = ErrorResponse, description = "No connect flow of the caller's has this state"),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+/// Finish a connect flow with the redirect the connector sent the browser
+/// back with: the web app's callback page posts it as received. Only the
+/// account the flow was started for, or the person managing it, finishes
+/// it; anyone else's flow is answered as unknown.
+#[tracing::instrument(skip_all, err, fields(managed = tracing::field::Empty))]
+pub async fn finish_connector_callback<S, C, Auth>(
+    State(state): State<ConnectorsRouterState<S, C, Auth>>,
+    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    Json(body): Json<FinishConnectRequest>,
+) -> Result<Json<ConnectorResponse>, ConnectorsHttpError>
+where
+    S: ConnectionManagementService,
+    C: ConnectorCatalogService,
+    Auth: MacroAuthorizationService,
+{
+    let caller = &authorization.authorization.user.macro_user_id;
+    let account = state.connectors.redirect_account(&body.state).await?;
+    if account == *caller {
+        refuse_managed(&state, caller).await?;
+    } else {
+        let manages = match &state.managed {
+            Some(managed) => managed
+                .manages(caller, &account)
+                .await
+                .map_err(|error| ConnectorsHttpError::Service(ConnectorsError::Internal(error)))?,
+            None => false,
+        };
+        if !manages {
+            return Err(ConnectorsError::UnknownConnect.into());
+        }
+        tracing::Span::current().record("managed", true);
+    }
+
+    let connector = state
+        .connectors
+        .finish_connect(&account, &body.into())
+        .await?;
+    fire(
+        state.on_connected.as_ref(),
+        &account,
+        std::slice::from_ref(connector.key()),
+    )
+    .await;
+    Ok(Json(ConnectorResponse::new(
+        &connector,
+        &state.importable_for(&account).await,
+    )))
+}
+
+#[utoipa::path(
     patch,
     path = "/connectors/{kind}/{id}",
     tag = "connectors",
@@ -637,7 +706,7 @@ where
     operation_id = "remove_connector",
     params(ConnectorPath),
     responses(
-        (status = 204),
+        (status = 200, body = RemovedResponse),
         (status = 400, body = ErrorResponse),
         (status = 401, body = String),
         (status = 403, body = ErrorResponse, description = "Someone else manages this account's connections"),
@@ -652,7 +721,7 @@ pub async fn remove_connector<S, C, Auth>(
     State(state): State<ConnectorsRouterState<S, C, Auth>>,
     authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     Path(path): Path<ConnectorPath>,
-) -> Result<StatusCode, ConnectorsHttpError>
+) -> Result<Json<RemovedResponse>, ConnectorsHttpError>
 where
     S: ConnectionManagementService,
     C: ConnectorCatalogService,
@@ -668,15 +737,17 @@ pub(crate) async fn remove_for<S, C, Auth>(
     state: &ConnectorsRouterState<S, C, Auth>,
     user: &MacroUserIdStr<'static>,
     path: &ConnectorPath,
-) -> Result<StatusCode, ConnectorsHttpError>
+) -> Result<Json<RemovedResponse>, ConnectorsHttpError>
 where
     S: ConnectionManagementService,
 {
     let key = path.key()?;
-    state.connectors.remove(user, &key).await?;
+    let revocation = state.connectors.remove(user, &key).await?;
     fire(state.on_removed.as_ref(), user, std::slice::from_ref(&key)).await;
 
-    Ok(StatusCode::NO_CONTENT)
+    Ok(Json(RemovedResponse {
+        vendor_revoke: revocation.map(Into::into),
+    }))
 }
 
 /// Remove every connection an agent teammate's account holds, revoking each

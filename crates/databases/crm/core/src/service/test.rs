@@ -24,6 +24,7 @@ struct StubRepo {
     privacy_changes: Arc<Mutex<Vec<(uuid::Uuid, String, EmailPrivacyChange)>>>,
     contact_calls: Arc<Mutex<Vec<ContactListCall>>>,
     company_searches: Arc<Mutex<Vec<Option<String>>>>,
+    company_hidden_filters: Arc<Mutex<Vec<CrmCompanyHiddenFilter>>>,
     association_calls: Arc<Mutex<Vec<Option<(uuid::Uuid, bool)>>>>,
     association: Option<crate::association::CrmRecordAssociation>,
     created_contact_emails: Arc<Mutex<Vec<String>>>,
@@ -496,7 +497,7 @@ impl CompaniesRepository for StubRepo {
         _team_id: &uuid::Uuid,
         _user_id: &str,
         _company_ids: &[uuid::Uuid],
-        _hidden: Option<bool>,
+        hidden: CrmCompanyHiddenFilter,
         search: Option<&str>,
         _sort: CrmCompanyListSort,
         _cursor: Option<CrmCompanySoupCursor>,
@@ -506,6 +507,7 @@ impl CompaniesRepository for StubRepo {
             .lock()
             .unwrap()
             .push(search.map(str::to_owned));
+        self.company_hidden_filters.lock().unwrap().push(hidden);
         Ok(vec![])
     }
 
@@ -1569,7 +1571,7 @@ async fn company_search_matches_a_website_address_by_its_host() {
                 &access,
                 "bot-viewer",
                 &[],
-                None,
+                CrmCompanyHiddenFilter::VisibleOnly,
                 typed,
                 CrmCompanyListSort::UpdatedAt,
                 None,
@@ -1756,6 +1758,89 @@ async fn company_logo_rechecks_access_after_public_image_import() {
         Err(CrmError::AccessDenied)
     ));
     assert!(repo.logo_writes.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn soup_company_hidden_policy_matches_single_company_role_rules() {
+    let svc = service();
+    let company_id = uuid::Uuid::from_u128(99);
+    let member = receipt_with_role(TeamRole::Member);
+    let admin = receipt_with_role(TeamRole::Admin);
+    let owner = receipt_with_role(TeamRole::Owner);
+
+    // Explicit archived listing still rejects plain members with AdminRoleRequired.
+    let err = svc
+        .list_companies_for_soup(
+            &member,
+            "macro|user@example.com",
+            &[company_id],
+            CrmCompanyHiddenFilter::HiddenOnly,
+            None,
+            CrmCompanyListSort::UpdatedAt,
+            None,
+            20,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CrmError::AdminRoleRequired));
+
+    // Exact-ID IncludeHidden admits archived rows for admins/owners on bounded
+    // batches (`<= MAX_EXACT_ID_INCLUDE_HIDDEN`), narrows to VisibleOnly for
+    // plain members (no error), and never widens empty-id or oversized lists.
+    let oversized_ids = vec![company_id; crate::companies_repo::MAX_EXACT_ID_INCLUDE_HIDDEN + 1];
+    for (access, ids, requested) in [
+        (
+            &admin,
+            &[company_id][..],
+            CrmCompanyHiddenFilter::IncludeHidden,
+        ),
+        (
+            &owner,
+            &[company_id][..],
+            CrmCompanyHiddenFilter::IncludeHidden,
+        ),
+        (
+            &member,
+            &[company_id][..],
+            CrmCompanyHiddenFilter::IncludeHidden,
+        ),
+        (&admin, &[][..], CrmCompanyHiddenFilter::IncludeHidden),
+        (&owner, &[][..], CrmCompanyHiddenFilter::IncludeHidden),
+        (
+            &admin,
+            oversized_ids.as_slice(),
+            CrmCompanyHiddenFilter::IncludeHidden,
+        ),
+        (&admin, &[][..], CrmCompanyHiddenFilter::HiddenOnly),
+    ] {
+        svc.list_companies_for_soup(
+            access,
+            "macro|user@example.com",
+            ids,
+            requested,
+            None,
+            CrmCompanyListSort::UpdatedAt,
+            None,
+            20,
+        )
+        .await
+        .unwrap();
+    }
+    assert_eq!(
+        *svc.companies_repository
+            .company_hidden_filters
+            .lock()
+            .unwrap(),
+        vec![
+            CrmCompanyHiddenFilter::IncludeHidden,
+            CrmCompanyHiddenFilter::IncludeHidden,
+            CrmCompanyHiddenFilter::VisibleOnly,
+            CrmCompanyHiddenFilter::VisibleOnly,
+            CrmCompanyHiddenFilter::VisibleOnly,
+            CrmCompanyHiddenFilter::VisibleOnly,
+            CrmCompanyHiddenFilter::HiddenOnly,
+        ]
+    );
 }
 
 impl crate::contact_phones::ContactPhonesRepository for StubRepo {

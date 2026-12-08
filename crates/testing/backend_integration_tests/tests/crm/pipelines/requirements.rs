@@ -811,35 +811,41 @@ async fn contended_pipeline_guards_release_pool_connections(pool: PgPool) {
         bounded.clone(),
         PgCellStore::new(bounded.clone(), PropertiesPgRepo::new(bounded.clone())),
     );
-    let holder = repo.lock_write(pipeline.id).await.unwrap().unwrap();
+    let crm_core::pipelines::PipelineLock::Locked(holder) =
+        repo.lock_write(pipeline.id).await.unwrap()
+    else {
+        panic!("uncontended pipeline must lock");
+    };
 
-    // The waiter uses the only remaining connection. It must release that
-    // connection while the holder still owns the row lock, so storage can run.
-    for reader in [false, true] {
-        let waiting = async {
-            if reader {
-                repo.lock_live(pipeline.id).await
-            } else {
-                repo.lock_write(pipeline.id).await
-            }
-        };
-        let failure = tokio::time::timeout(Duration::from_secs(10), waiting)
-            .await
-            .expect("a queued guard must not exhaust the pool indefinitely")
-            .unwrap_err();
-        let PipelineRepoError::Sqlx(failure) = failure else {
-            panic!("expected a PostgreSQL lock timeout");
-        };
-        assert_eq!(
-            failure
-                .as_database_error()
-                .and_then(|error| error.code())
-                .as_deref(),
-            Some("55P03")
-        );
-        let connection = bounded.acquire().await.unwrap();
-        drop(connection);
-    }
+    // Each waiter must release the other pool connection while the holder still
+    // owns the row lock, allowing storage to continue using the bounded pool.
+    let failure = tokio::time::timeout(Duration::from_secs(10), repo.lock_live(pipeline.id))
+        .await
+        .expect("reader must time out")
+        .unwrap_err();
+    let PipelineRepoError::Sqlx(failure) = failure else {
+        panic!("expected a PostgreSQL lock timeout");
+    };
+    assert_eq!(
+        failure
+            .as_database_error()
+            .and_then(|error| error.code())
+            .as_deref(),
+        Some("55P03")
+    );
+    drop(bounded.acquire().await.unwrap());
+    let refusal = tokio::time::timeout(Duration::from_secs(10), repo.lock_write(pipeline.id))
+        .await
+        .expect("writer must time out")
+        .unwrap();
+    assert!(matches!(
+        refusal,
+        crm_core::pipelines::PipelineLock::Contended
+    ));
+    drop(bounded.acquire().await.unwrap());
     holder.rollback().await.unwrap();
-    assert!(repo.lock_write(pipeline.id).await.unwrap().is_some());
+    assert!(matches!(
+        repo.lock_write(pipeline.id).await.unwrap(),
+        crm_core::pipelines::PipelineLock::Locked(_)
+    ));
 }

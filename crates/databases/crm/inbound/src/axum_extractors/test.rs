@@ -571,7 +571,7 @@ impl CrmService for FakeCrmService {
         _access: &CrmTeamReceipt<MemberTeamRole>,
         _user_id: &str,
         _company_ids: &[Uuid],
-        _hidden: Option<bool>,
+        _hidden: crm_core::companies_repo::CrmCompanyHiddenFilter,
         _search: Option<&str>,
         _sort: CrmCompanyListSort,
         _cursor: Option<CrmCompanySoupCursor>,

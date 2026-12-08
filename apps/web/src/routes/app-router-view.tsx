@@ -104,6 +104,7 @@ import {
 } from './lazy-route-views';
 import {
   BookingReceiptRoutePage,
+  ConnectorCallbackRoutePage,
   EmailCallback,
   EmailLinkCallback,
   GithubConnectRoutePage,
@@ -144,6 +145,7 @@ import {
   channelsSplitRoute,
   codersRoute,
   companiesRoute,
+  connectorCallbackRoute,
   crmItemRoute,
   crmPipelineItemRoute,
   crmPipelineRecordFileItemRoute,
@@ -314,6 +316,10 @@ export function appRouteElements(): JSX.Element {
         <Route
           definition={githubConnectRoute}
           component={GithubConnectRoutePage}
+        />
+        <Route
+          definition={connectorCallbackRoute}
+          component={ConnectorCallbackRoutePage}
         />
         <Route definition={loginRoute} component={LoginPage} />
         <Route definition={welcomeRoute} component={WelcomePage} />

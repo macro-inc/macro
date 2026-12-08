@@ -6,7 +6,7 @@ use channels_core::models::{MessageParent, ReferenceSource, ReferenceTarget, Ref
 use crm_core::{
     association::{CrmAssociation, CrmRecordAssociation},
     auth::{CrmCompanyReceipt, CrmContactReceipt, CrmTeamReceipt},
-    companies_repo::{CrmCompanyListSort, CrmCompanySoupCursor},
+    companies_repo::{CrmCompanyHiddenFilter, CrmCompanyListSort, CrmCompanySoupCursor},
     email_privacy::{
         EmailContributionConsent, EmailContributionMailbox, EmailPrivacyChange,
         EmailPrivacyService, EmailPrivacySettings,
@@ -37,9 +37,10 @@ const CHANNEL: Uuid = Uuid::from_u128(0xc4a);
 struct FakeCrm {
     activity_calls: Arc<Mutex<Vec<ActivityCall>>>,
     edge_access: Arc<Mutex<Vec<Option<EdgeAccess>>>>,
-    /// Every company listing returns these, and records its order and cursor.
+    /// Every company listing returns these, and records its order, cursor, and hidden filter.
     companies: Vec<CrmCompanyForSoup>,
     company_listings: Arc<Mutex<Vec<(CrmCompanyListSort, Option<CrmCompanySoupCursor>)>>>,
+    company_hidden_filters: Arc<Mutex<Vec<CrmCompanyHiddenFilter>>>,
 }
 
 /// The team a receipt grants, and the scope of the bot holding it.
@@ -396,13 +397,14 @@ impl CrmService for FakeCrm {
         _access: &CrmTeamReceipt<MemberTeamRole>,
         _user_id: &str,
         _company_ids: &[uuid::Uuid],
-        _hidden: Option<bool>,
+        hidden: CrmCompanyHiddenFilter,
         _search: Option<&str>,
         sort: CrmCompanyListSort,
         cursor: Option<CrmCompanySoupCursor>,
         _limit: i64,
     ) -> Result<Vec<CrmCompanyForSoup>, CrmError> {
         self.company_listings.lock().unwrap().push((sort, cursor));
+        self.company_hidden_filters.lock().unwrap().push(hidden);
         Ok(self.companies.clone())
     }
 
@@ -1216,4 +1218,65 @@ async fn a_name_sort_over_other_sources_leaves_crm_records_out() {
 
     assert!(page.into_items().is_empty());
     assert!(crm.company_listings.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn favorites_and_crm_association_clamp_company_id_lookups_to_visible_only() {
+    struct StaticFavorites(Vec<entity_kind::Entity<'static>>);
+    impl crate::service::favorites::FavoriteReader for StaticFavorites {
+        fn read<'a>(
+            &'a self,
+            _: &'a MacroUserIdStr<'_>,
+        ) -> std::pin::Pin<
+            Box<
+                dyn std::future::Future<Output = Result<Vec<entity_kind::Entity<'static>>, SoupErr>>
+                    + Send
+                    + 'a,
+            >,
+        > {
+            let items = self.0.clone();
+            Box::pin(async move { Ok(items) })
+        }
+    }
+
+    let crm = FakeCrm {
+        companies: vec![company(COMPANY, Some("Acme"), "acme.example")],
+        ..FakeCrm::default()
+    };
+    let mut repo = MockSoupRepo::new();
+    repo.expect_expanded_generic_cursor_soup()
+        .returning(|_| Box::pin(async { Ok(Vec::new()) }));
+    let mut soup = service_with(repo, ReferencingComms::default(), crm.clone());
+    soup.favorites = Some(Arc::new(StaticFavorites(vec![
+        EntityType::CrmCompany.with_entity_string(COMPANY.to_string()),
+    ])));
+
+    // A plain single-company exact-ID lookup passes IncludeHidden.
+    let single = EntityFilterAst {
+        crm_company_filter: Some(Arc::new(Expr::val(
+            item_filters::ast::crm_company::CrmCompanyLiteral::Id(COMPANY),
+        ))),
+        ..companies_tab()
+    };
+    soup.get_user_soup(request(single.clone()), Some(crm_team()))
+        .await
+        .unwrap();
+
+    // Favorites with an explicit company ID still narrows to VisibleOnly even
+    // though `favorites::apply` clears `favorites_only` before request building.
+    let fav_single = EntityFilterAst {
+        favorites_only: Some(true),
+        ..single
+    };
+    soup.get_user_soup(request(fav_single), Some(crm_team()))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        *crm.company_hidden_filters.lock().unwrap(),
+        vec![
+            CrmCompanyHiddenFilter::IncludeHidden,
+            CrmCompanyHiddenFilter::VisibleOnly,
+        ]
+    );
 }

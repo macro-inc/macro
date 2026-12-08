@@ -45,6 +45,9 @@ pub(crate) struct FakeRow {
     pub(crate) api: bool,
     /// The tools its MCP server lists.
     pub(crate) tools: Vec<String>,
+    /// The MCP servers it reaches when more than one (a connector provider
+    /// covering several products), each listing `tools`.
+    pub(crate) servers: Vec<String>,
     /// What every API call through it answers once `in_turn` is empty.
     pub(crate) response: (http::StatusCode, String),
     /// Answers given one per API call, in order, before `response`.
@@ -55,6 +58,10 @@ pub(crate) struct FakeRow {
     /// The vendor account its credential is for, as `credential_identity`
     /// reports it.
     pub(crate) account: String,
+    /// Whether `credential_identity` names `account` at all.
+    pub(crate) names_account: bool,
+    /// Whether its API can carry raw bodies (`downloads_bytes`).
+    pub(crate) downloads_bytes: bool,
 }
 
 /// Answers an API call from what it asks for, as a model of a vendor API.
@@ -85,10 +92,13 @@ impl FakeRow {
             grant: GrantState::Working,
             api,
             tools: Vec::new(),
+            servers: Vec::new(),
             response: (http::StatusCode::OK, "{}".to_owned()),
             in_turn: Arc::default(),
             responder: None,
             account: DEFAULT_ACCOUNT.to_owned(),
+            names_account: true,
+            downloads_bytes: true,
         }
     }
 }
@@ -144,10 +154,8 @@ impl FakeSource {
                 response: row.response.clone(),
                 in_turn: row.in_turn.clone(),
                 responder: row.responder.clone(),
-                // Macro Connect names no credential, as `ConnectApp` does not.
-                account: (row.source != SourceKind::Connect).then(|| row.account.clone()),
-                // Nor does it carry raw bodies.
-                downloads: row.source != SourceKind::Connect,
+                account: row.names_account.then(|| row.account.clone()),
+                downloads: row.downloads_bytes,
                 store: self.store.clone(),
             }) as Arc<dyn ApiConnection>
         });
@@ -162,6 +170,7 @@ impl FakeSource {
             mcp: Some(Arc::new(FakeMcp {
                 name: row.name.clone(),
                 tools: row.tools.clone(),
+                servers: row.servers.clone(),
                 scope: match (&row.source, &row.key) {
                     (SourceKind::Pipedream, ConnectorKey::App(app)) => {
                         Some((row.user.clone(), app.clone()))
@@ -200,7 +209,7 @@ impl FakeSource {
     }
 
     fn is_hosted(kind: SourceKind) -> bool {
-        matches!(kind, SourceKind::Pipedream | SourceKind::Connect)
+        kind == SourceKind::Pipedream
     }
 }
 
@@ -261,6 +270,7 @@ impl Source<McpServer> for FakeSource {
         let mcp = FakeMcp {
             name: app.to_string(),
             tools: Vec::new(),
+            servers: Vec::new(),
             scope: Some((user.clone(), app.clone())),
         };
 
@@ -298,8 +308,8 @@ impl Source<McpServer> for FakeSource {
             return Err(rootcause::Report::new(SourceRefusal::Unsupported(key)).into_dynamic());
         };
 
-        // Pipedream and Connect share one table keyed by user and app, so
-        // connecting through one replaces the other's row.
+        // Hosted sources share one table keyed by user and app, so
+        // connecting through one replaces another's row.
         let mut store = lock(&self.store);
         store.rows.retain(|row| {
             let same_slot = row.user == *user && row.key == key;
@@ -399,6 +409,7 @@ impl ServerDirectory<McpServer> for FakeSource {
 struct FakeMcp {
     name: String,
     tools: Vec<String>,
+    servers: Vec<String>,
     /// For a Pipedream row, the user and app its upstream is scoped to,
     /// stamped as Pipedream's own scoping headers.
     scope: Option<(MacroUserIdStr<'static>, ConnectorId)>,
@@ -409,12 +420,11 @@ const PIPEDREAM_USER_HEADER: &str = "x-pd-external-user-id";
 /// Pipedream's header naming the app a call is to.
 const PIPEDREAM_APP_HEADER: &str = "x-pd-app-slug";
 
-#[async_trait::async_trait]
-impl McpConnection<McpServer> for FakeMcp {
-    async fn dial(&self) -> Result<McpServer, rootcause::Report> {
+impl FakeMcp {
+    async fn open(&self, name: String) -> Result<McpServer, rootcause::Report> {
         let (server_side, client_side) = tokio::io::duplex(SESSION_BUFFER);
         let server = FakeServer {
-            name: self.name.clone(),
+            name,
             tools: self.tools.clone(),
         };
         tokio::spawn(async move {
@@ -427,6 +437,25 @@ impl McpConnection<McpServer> for FakeMcp {
             .serve(client_side)
             .await
             .map_err(|error| rootcause::report!("fake MCP handshake failed: {error}"))
+    }
+}
+
+#[async_trait::async_trait]
+impl McpConnection<McpServer> for FakeMcp {
+    async fn dial(&self) -> Result<McpServer, rootcause::Report> {
+        self.open(self.name.clone()).await
+    }
+
+    async fn dial_servers(&self) -> Result<Vec<(Option<String>, McpServer)>, rootcause::Report> {
+        if self.servers.len() <= 1 {
+            return Ok(vec![(None, self.dial().await?)]);
+        }
+        let mut sessions = Vec::new();
+        for server in &self.servers {
+            let session = self.open(format!("{} {server}", self.name)).await?;
+            sessions.push((Some(server.clone()), session));
+        }
+        Ok(sessions)
     }
 
     async fn upstream(&self) -> Result<Upstream, rootcause::Report> {

@@ -13,7 +13,9 @@ pub use create_as::ImportContactParent;
 use crate::contact_phones::{MAX_CONTACT_PHONES, PhoneSource, parse_contact_phones_with_limit};
 use crate::{
     auth::{CrmCompanyReceipt, CrmContactReceipt, CrmTeamReceipt},
-    companies_repo::{CompaniesRepository, CrmCompanyListSort, CrmCompanySoupCursor},
+    companies_repo::{
+        CompaniesRepository, CrmCompanyHiddenFilter, CrmCompanyListSort, CrmCompanySoupCursor,
+    },
     company_domains::{CompanyDomainEditor, CompanyDomainUpdate},
     company_metadata_resolver::{CompanyMetadataResolver, DomainResolution},
     generic_email_domains::{is_generic_email_domain, is_personal_email_domain},
@@ -440,16 +442,19 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
     /// `UserHistory` join); see
     /// [`CompaniesRepository::list_companies_for_soup`].
     ///
-    /// `hidden = Some(true)` requires an admin/owner role on the
-    /// receipt; the service returns [`CrmError::AdminRoleRequired`]
-    /// otherwise. `search` narrows the list by shown name or domain.
+    /// `HiddenOnly` requires an admin/owner role on the receipt; the service
+    /// returns [`CrmError::AdminRoleRequired`] otherwise. `IncludeHidden`
+    /// resolves both active and archived companies for explicit-ID reads by
+    /// admins/owners and narrows to active companies for plain members (or
+    /// when `company_ids` is empty). `search` narrows the list by shown name
+    /// or domain.
     #[allow(clippy::too_many_arguments)]
     fn list_companies_for_soup(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
         user_id: &str,
         company_ids: &[uuid::Uuid],
-        hidden: Option<bool>,
+        hidden: CrmCompanyHiddenFilter,
         search: Option<&str>,
         sort: CrmCompanyListSort,
         cursor: Option<CrmCompanySoupCursor>,
@@ -1710,7 +1715,7 @@ where
         access: &CrmTeamReceipt<MemberTeamRole>,
         user_id: &str,
         company_ids: &[uuid::Uuid],
-        hidden: Option<bool>,
+        hidden: CrmCompanyHiddenFilter,
         search: Option<&str>,
         sort: CrmCompanyListSort,
         cursor: Option<CrmCompanySoupCursor>,
@@ -1721,9 +1726,29 @@ where
             Err(CrmError::AccessDenied) => return Ok(vec![]),
             Err(error) => return Err(error),
         }
-        if hidden == Some(true) && !access.include_hidden() {
-            return Err(CrmError::AdminRoleRequired);
-        }
+        let effective_hidden = match hidden {
+            CrmCompanyHiddenFilter::VisibleOnly => CrmCompanyHiddenFilter::VisibleOnly,
+            CrmCompanyHiddenFilter::HiddenOnly => {
+                if !access.include_hidden() {
+                    return Err(CrmError::AdminRoleRequired);
+                }
+                CrmCompanyHiddenFilter::HiddenOnly
+            }
+            CrmCompanyHiddenFilter::IncludeHidden => {
+                // Match single-company REST reads (`get_company_for_team`):
+                // admins/owners see archived companies on bounded exact-id
+                // hydrations (`1..=MAX_EXACT_ID_INCLUDE_HIDDEN`); plain members,
+                // empty-id browse lists, and oversized batches stay active-only.
+                if !company_ids.is_empty()
+                    && company_ids.len() <= crate::companies_repo::MAX_EXACT_ID_INCLUDE_HIDDEN
+                    && access.include_hidden()
+                {
+                    CrmCompanyHiddenFilter::IncludeHidden
+                } else {
+                    CrmCompanyHiddenFilter::VisibleOnly
+                }
+            }
+        };
         let team_id = access.team_id();
         let search = search.and_then(super::company_search::company_search_text);
         self.companies_repository
@@ -1731,7 +1756,7 @@ where
                 &team_id,
                 user_id,
                 company_ids,
-                hidden,
+                effective_hidden,
                 search.as_deref(),
                 sort,
                 cursor,
@@ -2351,7 +2376,7 @@ impl CrmService for NoOpCrmService {
         _access: &CrmTeamReceipt<MemberTeamRole>,
         _user_id: &str,
         _company_ids: &[uuid::Uuid],
-        _hidden: Option<bool>,
+        _hidden: CrmCompanyHiddenFilter,
         _search: Option<&str>,
         _sort: CrmCompanyListSort,
         _cursor: Option<CrmCompanySoupCursor>,

@@ -499,7 +499,8 @@ remain usable. Wait for named conversation buttons before selecting a session;
 the placeholders are decorative and cannot be focused. Reduced motion disables
 the shimmer.
 
-- On desktop the Agents sidebar lists the team's agent teammates in an
+- On desktop the Agents sidebar lists the agent teammates the viewer owns (their
+  creator while still on the team, else the team's owner) in an
   **Agents** section above the conversation lists (behind
   `enable-agent-teammates`): each row shows the teammate's face with a status
   badge (working, waiting on you, online, setting up, setup failed, offline,
@@ -523,8 +524,8 @@ the shimmer.
   last DM. The section's count leaves out agents not added yet. On a
   phone the section heads the Agents list and its rows and `+` open the DM,
   or the creator, as a page; for a viewer who can invite, that `+` is the
-  list's one create control (no **New agent** bubble beside it). Teammates' DMs are listed here,
-  not in Chat.
+  list's one create control (no **New agent** bubble beside it). Owned teammates' DMs are listed here,
+  while Chat's lists omit agent teammates' DMs.
 
 - If session creation fails, the session view shows **Unable to start this agent**
   with the service's reason. Repository access requires a GitHub connection to
@@ -2797,6 +2798,12 @@ Google for paid Macro users. Carbon becomes eligible on December 1, 2026 UTC.
 Any conversation can switch to Neon or Carbon, including one another model
 replied in or one that was compacted. If a saved Neon or Carbon selection
 becomes unavailable, choose another model before sending.
+
+The catalog is off unless the `agent-harness-service` Doppler config sets
+both `ENABLE_GEMINI_4_MODELS=true` and `GOOGLE_GEMINI_FRONTIER_API_KEY`; it is
+always off locally. The service reads them only at startup, so restart it
+after changing either. When Neon or Carbon is missing from the picker, check
+those two values in that environment first.
 
 To verify, start a Macro conversation as a free user with a previously saved
 paid-model preference: the composer should show Gemini and send that model.
