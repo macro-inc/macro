@@ -93,6 +93,11 @@ pub async fn get_user_names_with_email(
 ) -> anyhow::Result<Vec<UserName>> {
     let user_profile_ids_str: Vec<&str> = user_profile_ids.iter().map(|id| id.as_ref()).collect();
 
+    let mut tx = db.begin().await?;
+    sqlx::query!("SET LOCAL statement_timeout = '5s'")
+        .execute(&mut *tx)
+        .await?;
+
     let user_names = sqlx::query_file!(
         "src/user/get_user_name/names_with_email.sql",
         macro_user_id,
@@ -106,8 +111,10 @@ pub async fn get_user_names_with_email(
         status: AccountStatus::from_deactivated(row.deactivated),
         email: None,
     })
-    .fetch_all(db)
+    .fetch_all(&mut *tx)
     .await?;
+
+    tx.commit().await?;
 
     Ok(user_names)
 }

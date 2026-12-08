@@ -11026,6 +11026,7 @@ dependencies = [
  "sha2 0.10.9",
  "soup_types",
  "strum 0.27.2",
+ "subsequence_match",
  "subtle",
  "test_visibility",
  "thiserror 2.0.18",

@@ -683,6 +683,18 @@ impl EmailUserService for CountingEmailService {
             updated_at: Default::default(),
         }])
     }
+
+    async fn get_user_email_recipient_scores(
+        &self,
+        macro_id: MacroUserIdStr<'static>,
+        _limit: usize,
+    ) -> Result<Vec<email_core::models::EmailRecipientScore>, EmailErr> {
+        self.user_catalog_identities
+            .lock()
+            .expect("user catalog identities lock")
+            .push(macro_id);
+        Ok(vec![])
+    }
 }
 
 impl EmailService for CountingEmailService {

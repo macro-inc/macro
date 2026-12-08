@@ -6229,6 +6229,7 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "authentication_service": [
@@ -13085,6 +13086,7 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "email_db_client": [
@@ -13277,6 +13279,7 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "email_focus_worker": [
@@ -13460,6 +13463,7 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack",
       "services/email_focus_service"
     ],
@@ -13607,6 +13611,7 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "email_outbound": [
@@ -13754,6 +13759,7 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "email_refresh_handler": [
@@ -13958,6 +13964,7 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack",
       "services/email_scheduled_service"
     ],
@@ -14308,6 +14315,7 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "email_sfs_delete_handler": [
@@ -14818,6 +14826,7 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "event_stream_inbound": [
@@ -15004,6 +15013,7 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "event_stream_outbound": [
@@ -15183,6 +15193,7 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "external_chat_core": [
@@ -16949,6 +16960,7 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "graphql_databases": [
@@ -17198,6 +17210,7 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "graphql_entity_mutation": [
@@ -17338,6 +17351,7 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "graphql_favorite": [
@@ -17479,6 +17493,7 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "graphql_initiative": [
@@ -17624,6 +17639,7 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "graphql_notification": [
@@ -17817,6 +17833,7 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "graphql_passwords": [
@@ -18056,6 +18073,7 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "graphql_scheduled_action": [
@@ -18216,6 +18234,7 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "graphql_soup": [
@@ -18355,6 +18374,7 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "graphql_soup_filter_input": [
@@ -18589,6 +18609,7 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "graphql_work_feed": [
@@ -18738,6 +18759,7 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "grouping_types": [
@@ -22732,6 +22754,7 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "reminders_inbound": [
@@ -22835,6 +22858,7 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "reminders_outbound": [
@@ -22935,6 +22959,7 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "remote_env_var": [
@@ -23459,6 +23484,7 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "scheduled_action_inbound": [
@@ -23631,6 +23657,7 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "scheduled_action_outbound": [
@@ -23837,6 +23864,7 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "search_cursor_types": [
@@ -24122,6 +24150,7 @@
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
       "crates/types/primitives/search_cursor_types",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack",
       "services/search_processing_service"
     ],
@@ -24785,6 +24814,7 @@
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
       "crates/types/primitives/search_cursor_types",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack",
       "tooling/seed_cli"
     ],
@@ -25224,6 +25254,7 @@
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
       "crates/types/primitives/search_cursor_types",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "slack_import_worker": [
@@ -25902,6 +25933,7 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "soup_core": [
@@ -26010,6 +26042,7 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "soup_inbound": [
@@ -26140,6 +26173,7 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "soup_outbound": [
@@ -26260,6 +26294,7 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "soup_property": [
@@ -26444,6 +26479,7 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "soup_realtime_outbound": [
@@ -26933,6 +26969,7 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "suggestion_generation_inbound": [
@@ -27100,6 +27137,7 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "suggestion_generation_outbound": [
@@ -27262,6 +27300,7 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "suggestions_core": [
@@ -27447,6 +27486,7 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "suggestions_outbound": [
@@ -27599,6 +27639,7 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "sync_service": [
@@ -29493,6 +29534,7 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "webhook_inbound": [
@@ -29682,6 +29724,7 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "webhook_outbound": [
@@ -29865,6 +29908,7 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/phone_number",
       "crates/types/primitives/s3_key",
+      "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
     "webhook_signature": [

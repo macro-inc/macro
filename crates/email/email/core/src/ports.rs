@@ -102,6 +102,20 @@ pub trait EmailUserRepo: Send + Sync + 'static {
         &self,
         macro_id: MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<Vec<EmailInboxDetails>, EmailErr>> + Send;
+
+    /// Compute bounded sent-mail recipient frecency scores across authorized
+    /// inboxes, excluding `excluded_emails` (already lowercased).
+    fn user_email_recipient_scores_for_links(
+        &self,
+        link_ids: &[Uuid],
+        excluded_emails: &[String],
+        per_link_message_limit: usize,
+        limit: usize,
+    ) -> impl Future<Output = Result<Vec<super::models::RawEmailRecipientScore>, EmailErr>> + Send
+    {
+        let _ = (link_ids, excluded_emails, per_link_message_limit, limit);
+        async { Ok(Vec::new()) }
+    }
 }
 
 pub trait EmailRepo: Send + Sync + 'static {
@@ -781,6 +795,14 @@ pub trait EmailUserService: Send + Sync + 'static {
         &self,
         macro_id: MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<Vec<UserEmailLink>, EmailErr>> + Send;
+
+    /// Sent-mail recipient correspondence scores across every owned or
+    /// delegated inbox accessible to the user, ordered by descending frecency.
+    fn get_user_email_recipient_scores(
+        &self,
+        macro_id: MacroUserIdStr<'static>,
+        limit: usize,
+    ) -> impl Future<Output = Result<Vec<super::models::EmailRecipientScore>, EmailErr>> + Send;
 }
 
 pub trait EmailService: Send + Sync + 'static {
@@ -1379,6 +1401,14 @@ impl EmailUserService for NoOpEmailService {
         &self,
         _macro_id: MacroUserIdStr<'static>,
     ) -> Result<Vec<UserEmailLink>, EmailErr> {
+        Err(no_op_email_err())
+    }
+
+    async fn get_user_email_recipient_scores(
+        &self,
+        _macro_id: MacroUserIdStr<'static>,
+        _limit: usize,
+    ) -> Result<Vec<super::models::EmailRecipientScore>, EmailErr> {
         Err(no_op_email_err())
     }
 }

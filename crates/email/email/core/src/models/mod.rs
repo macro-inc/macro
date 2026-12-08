@@ -24,7 +24,12 @@ pub use attachment::{
     Attachment, AttachmentDraft, AttachmentForwarded, MAX_DRAFT_ATTACHMENTS_BYTES,
     MessageAttachment, SourcedAttachment,
 };
-pub use contact::{Contact, ContactInfo, RecipientType};
+pub use contact::{
+    Contact, ContactInfo, DEFAULT_EMAIL_RECIPIENT_SCORE_LIMIT,
+    EMAIL_RECIPIENT_SCORE_TOTAL_MESSAGE_BUDGET, EmailRecipientScore,
+    MAX_EMAIL_RECIPIENT_SCORE_INBOXES, MAX_EMAIL_RECIPIENT_SCORE_LIMIT, RawEmailRecipientScore,
+    RecipientType,
+};
 pub use draft::{
     CreateDraftInput, CreatedDraft, DeletedUserDraft, DraftDeletion, MessageTimestamps,
     ParsedAddresses, ResolvedDraftInput, SavedUserDraft, SettledDraftIds, SimpleMessageInfo,

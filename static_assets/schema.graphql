@@ -6444,6 +6444,27 @@ enum GraphqlEmailProvider {
 }
 
 """
+Sent-mail correspondence score for one email recipient.
+"""
+type GraphqlEmailRecipientScore {
+	"""
+	Canonical Macro user identifier (`macro|<email>`).
+	"""
+	userId: String!
+	"""
+	Exponential-decay effective correspondence timestamp in Unix
+	milliseconds (30-day half-life; `To` weighted 1.0, `Cc`/`Bcc` 0.5).
+	Larger values rank higher in email recipient suggestions.
+	"""
+	frecencyMs: Float!
+	"""
+	Timestamp in Unix milliseconds of the most recent sent message to this
+	recipient within the bounded sent-message window.
+	"""
+	lastSentMs: Float!
+}
+
+"""
 A verified provider sender, embedded under the inbox that authorizes it.
 An address alone is not a global identity: two inboxes may send as it.
 """
@@ -13807,6 +13828,16 @@ type GraphqlUser {
 	Enriched owned or delegated email links accessible to the authenticated user.
 	"""
 	emailLinks: [GraphqlEmailLink!]!
+	"""
+	Sent-mail correspondence scores across every owned or delegated inbox
+	accessible to the authenticated user, ordered by descending frecency.
+	"""
+	emailRecipientScores(
+		"""
+		Maximum number of recipients to return (1..=500; defaults to 500).
+		"""
+		limit: Int
+	): [GraphqlEmailRecipientScore!]!
 	"""
 	Inspect a queued send after reconnect or restart without resending it.
 	"""

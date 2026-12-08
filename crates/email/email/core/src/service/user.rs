@@ -1,8 +1,14 @@
+use std::collections::{BTreeSet, HashSet};
+
 use crate::{
-    models::{EmailErr, LinkLabel, UserEmailLink},
+    models::{
+        EMAIL_RECIPIENT_SCORE_TOTAL_MESSAGE_BUDGET, EmailErr, EmailRecipientScore, LinkLabel,
+        MAX_EMAIL_RECIPIENT_SCORE_INBOXES, MAX_EMAIL_RECIPIENT_SCORE_LIMIT, UserEmailLink,
+    },
     ports::{EmailUserRepo, EmailUserService},
 };
-use macro_user_id::user_id::MacroUserIdStr;
+use macro_user_id::{email::ReadEmailParts, user_id::MacroUserIdStr};
+use subsequence_match::ranking::is_automated_recipient_local_part;
 
 use super::EmailServiceImpl;
 
@@ -71,6 +77,84 @@ where
             links.push(UserEmailLink::from_details(details, draft_is_signal));
         }
         Ok(links)
+    }
+
+    async fn get_user_email_recipient_scores(
+        &self,
+        macro_id: MacroUserIdStr<'static>,
+        limit: usize,
+    ) -> Result<Vec<EmailRecipientScore>, EmailErr> {
+        let limit = limit.clamp(1, MAX_EMAIL_RECIPIENT_SCORE_LIMIT);
+        let mut inboxes = self
+            .email_repo
+            .user_accessible_inboxes(macro_id.clone())
+            .await?;
+        if inboxes.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        // Primary owned inboxes stay ahead of secondary/delegated ones when a
+        // viewer has many links, matching the composer's From-list precedent.
+        inboxes.sort_by(|left, right| {
+            right
+                .is_primary
+                .cmp(&left.is_primary)
+                .then_with(|| right.created_at.cmp(&left.created_at))
+                .then_with(|| left.id.cmp(&right.id))
+        });
+
+        let mut excluded = BTreeSet::new();
+        excluded.insert(macro_id.email_str().to_ascii_lowercase());
+        let mut seen_links = HashSet::new();
+        let mut link_ids = Vec::with_capacity(inboxes.len().min(MAX_EMAIL_RECIPIENT_SCORE_INBOXES));
+        for inbox in inboxes {
+            excluded.insert(inbox.email_address.0.as_ref().to_ascii_lowercase());
+            if seen_links.insert(inbox.id) && link_ids.len() < MAX_EMAIL_RECIPIENT_SCORE_INBOXES {
+                link_ids.push(inbox.id);
+            }
+        }
+        let excluded_emails: Vec<String> = excluded.into_iter().collect();
+
+        // Automated addresses (noreply, notifications, etc.) are filtered after
+        // the query so the database stays free of local-part regex rules;
+        // over-fetch slightly to still fill `limit`. Divide the total message
+        // budget across accessible inboxes so total DB work stays bounded even
+        // when a viewer has many connected or delegated inboxes.
+        let per_link_message_limit =
+            (EMAIL_RECIPIENT_SCORE_TOTAL_MESSAGE_BUDGET / link_ids.len()).max(1);
+        let sql_limit = limit.saturating_add(100).min(1_000);
+        let raw_scores = self
+            .email_repo
+            .user_email_recipient_scores_for_links(
+                &link_ids,
+                &excluded_emails,
+                per_link_message_limit,
+                sql_limit,
+            )
+            .await?;
+
+        let mut seen_users = HashSet::with_capacity(raw_scores.len().min(limit));
+        let mut scores = Vec::with_capacity(raw_scores.len().min(limit));
+        for row in raw_scores {
+            let Ok(user_id) = MacroUserIdStr::try_from_email(&row.email) else {
+                continue;
+            };
+            if is_automated_recipient_local_part(user_id.email_part().local_part()) {
+                continue;
+            }
+            if !seen_users.insert(user_id.clone()) {
+                continue;
+            }
+            scores.push(EmailRecipientScore {
+                user_id,
+                frecency_ms: row.frecency_ms.max(1),
+                last_sent_ms: row.last_sent_ms.max(1),
+            });
+            if scores.len() == limit {
+                break;
+            }
+        }
+        Ok(scores)
     }
 }
 
