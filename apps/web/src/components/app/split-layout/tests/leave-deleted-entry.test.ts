@@ -308,6 +308,48 @@ describe('deleting directly opened tasks', () => {
     }
   );
 
+  it('closes a redirected phone task deleted from the list beside it', async () => {
+    const app = openApp(`/task/${deleted}`, '/home');
+    await app.openBeside('/tasks');
+
+    await leaveDeletedTasks(app.router, [deleted]);
+
+    expect(app.shown()).toEqual(['view-tasks']);
+    expect(await app.traverse('back')).toEqual(['view-tasks']);
+    expect(await app.traverse('forward')).toEqual(['view-tasks']);
+  });
+
+  it('replaces a lone legacy task with Home when nothing came before it', async () => {
+    const app = openApp(`/task/${deleted}`, '/home');
+
+    await leaveDeletedTasks(app.router, [deleted]);
+
+    expect(app.history()).toEqual(['view-home']);
+    expect(app.browser.entries().map((entry) => entry.path)).toEqual(['/home']);
+    expect(await app.traverse('back')).toEqual(['view-home']);
+    expect(await app.traverse('forward')).toEqual(['view-home']);
+  });
+
+  it('returns a deleted legacy task to its preceding list', async () => {
+    const app = openApp('/tasks', '/home');
+    await app.open(`/task/${deleted}`);
+
+    await leaveDeletedTasks(app.router, [deleted]);
+
+    expect(app.history()).toEqual(['view-tasks']);
+    expect(app.shown()).toEqual(['view-tasks']);
+    expect(await app.traverse('forward')).toEqual(['view-tasks']);
+  });
+
+  it('leaves a standalone document to its existing deletion handler', async () => {
+    const app = openApp(`/md/${deleted}`, '/home');
+    await app.openBeside('/tasks');
+
+    await leaveDeletedTasks(app.router, [deleted]);
+
+    expect(app.shown()).toEqual([`legacy-content:${deleted}`, 'view-tasks']);
+  });
+
   it('returns to an earlier surviving task and keeps other open tasks', async () => {
     const app = openApp('/tasks', '/tasks');
     await app.open(`/tasks/${other}`);
