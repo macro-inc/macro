@@ -3,7 +3,10 @@
 
 import { loadAppSteadily } from './harness/drafts';
 import { expect, test } from './harness/fixtures';
-import { deliverEach } from './harness/ways-thread';
+import { catchUpFinished } from './harness/list';
+import { sidebarTab } from './harness/states-list';
+import { deliverEach, row } from './harness/ways-thread';
+import { failThreadUntilRetry } from './harness/ways-thread-more';
 import { did } from './ledger/record';
 
 // The thread is read from Macro's own store, whichever mailbox it came
@@ -18,28 +21,24 @@ test.describe('a thread that fails to load', () => {
     page,
     mailbox,
   }) => {
+    // Finish startup before delivery and keep live recovery out of this
+    // manual-Retry check. The list request brings the fresh thread in.
+    await page.routeWebSocket(/\/dss\/items\/soup\/graphql\/ws/, () => {});
+    await mailbox.open();
+    await expect
+      .poll(() => catchUpFinished(page), { timeout: 60_000 })
+      .toBe(true);
     const ids = await deliverEach(mailbox, ['Agenda']);
-    // The thread's own request fails until the test lets it through: over
-    // GraphQL the request names the thread in its variables, over REST in
-    // its path.
-    let failing = true;
-    await page.route(/\/graphql(\?|$)|\/email\/threads\//, (route) => {
-      const request = route.request();
-      const names =
-        request.url().includes(ids.Agenda) ||
-        (request.postData() ?? '').includes(ids.Agenda);
-      if (!failing || !names) return route.fallback();
-      return route.fulfill({ status: 500, body: 'unavailable' });
-    });
+    const retry = await failThreadUntilRetry(page, ids.Agenda);
 
-    await mailbox.open(`/app/mail/${ids.Agenda}`);
+    await sidebarTab(page, 'All mail');
+    await row(page, ids.Agenda).click();
     await expect(page.getByText('Unable to load this email')).toBeVisible({
       timeout: 60_000,
     });
     await expect(page.getByText('About Agenda.')).toHaveCount(0);
 
-    failing = false;
-    await page.getByRole('button', { name: 'Retry', exact: true }).click();
+    await retry();
     did('AL-191');
     await expect(page.getByText('About Agenda.').first()).toBeVisible();
     await expect(page.getByText('Unable to load this email')).toHaveCount(0);
