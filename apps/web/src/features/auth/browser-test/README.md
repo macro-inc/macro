@@ -21,7 +21,7 @@ To click through by hand, run
 `bunx vite --config src/features/auth/browser-test/vite.config.ts` and open
 `http://127.0.0.1:3022/`:
 
-- `/?page=login` is sign-in. Use `returning@acme.com` with code `424242`; any
+- `/?page=login` is sign-in. Use `returning@example.com` with code `aB3kX9mQ`; any
   other address signs up as a first-time user.
 - `/?page=signup` is the web sign-up through onboarding's opening slides.
   Add `&sso_error=admin_consent_required` (or `cancelled`, `failed`) for the

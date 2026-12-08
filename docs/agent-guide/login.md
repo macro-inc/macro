@@ -517,8 +517,8 @@ Stripe Checkout as described above.
 
 - UI: `http://localhost:<mailpit-port>/`
 - API: `curl -s http://localhost:<mailpit-port>/api/v1/messages` — newest message first.
-  Login codes arrive as subject `Your Macro login code` with snippet
-  `Your Macro login code: NNNNNN`.
+  Open the message with subject `Your Macro login code` and copy the
+  case-sensitive code from the message body, for example `aB3kX9mQ`.
 
 ## Known crash on first landing (local)
 
